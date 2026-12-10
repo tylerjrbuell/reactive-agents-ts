@@ -19,6 +19,7 @@ export const RUN_SCOPED_META_KEYS = [
   "runBudgetMeter",
   "runBudgetLimits",
   "nominatedTools",
+  "numCtxHighWater",
 ] as const satisfies readonly (keyof KernelState["meta"])[];
 
 /** Cumulative spend fields, carried (not summed) because the reinit state starts at zero. */

@@ -24,8 +24,6 @@ const PER_PASS_META_KEYS: Readonly<Record<string, readonly string[]>> = {
     "maxIterations", "horizonProfile", "entropy", "runMaxIterations", "runIterationsLeft", "requiredTools",
   ],
   "plan-names-a-strategy": ["harnessPlan"],
-  // Run-scoped by nature (written mid-run) but not carried today; reported, not changed.
-  "gap-not-carried-today": ["numCtxHighWater"],
   "terminal-record": [
     "abstention", "allVerdicts", "assessment", "budgetTerminalPartial", "completionJudgmentRef",
     "deliverableDecision", "deliverableProvenance", "errorClass", "escalateTo", "escalationReason",
