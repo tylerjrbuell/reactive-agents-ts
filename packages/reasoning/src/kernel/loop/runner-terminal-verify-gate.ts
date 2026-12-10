@@ -205,7 +205,7 @@ export function runTerminalVerifierGate(args: {
           meta: {
             ...state.meta,
             groundingBlockRetry: (state.meta.groundingBlockRetry ?? 0) + 1,
-          } as KernelState["meta"],
+          },
         });
         const llmOpt = yield* Effect.serviceOption(LLMService);
         if (llmOpt._tag !== "Some") {

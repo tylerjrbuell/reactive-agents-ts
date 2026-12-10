@@ -17,7 +17,6 @@ import { Effect, Option } from "effect";
 import type { ReasoningStep } from "../../types/index.js";
 import { ExecutionError } from "../../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { type FinalAnswerCapture } from "@reactive-agents/tools";
 
 import { runKernel } from "./runner.js";
 import {
@@ -280,7 +279,7 @@ export const reActResultFromState = (state: KernelState): ReActKernelResult => {
       iterations: state.iteration,
       terminatedBy,
       ...(rawTerminatedBy !== undefined ? { rawTerminatedBy } : {}),
-      finalAnswerCapture: state.meta.finalAnswerCapture as FinalAnswerCapture | undefined,
+      finalAnswerCapture: state.meta.finalAnswerCapture,
       ...(state.meta.abstention !== undefined ? { abstention: state.meta.abstention } : {}),
       llmCalls: state.llmCalls ?? 0,
       // Durable pause rails (Phase D) — a sub-kernel that paused for human

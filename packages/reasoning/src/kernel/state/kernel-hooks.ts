@@ -75,7 +75,7 @@ export function llmMessageToSynthesisPayload(m: LLMMessage): { readonly role: st
 
 /** Extract kernelPass from state meta with fallback to strategy:main. */
 function getKernelPass(state: KernelState): string {
-  return (state.meta.kernelPass as string | undefined) ?? `${state.strategy}:main`;
+  return state.meta.kernelPass ?? `${state.strategy}:main`;
 }
 
 /**
@@ -267,7 +267,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
         _tag: "ReasoningIterationProgress",
         taskId: state.taskId,
         iteration: state.iteration,
-        maxIterations: (state.meta.maxIterations as number | undefined) ?? 10,
+        maxIterations: state.meta.maxIterations ?? 10,
         strategy: state.strategy,
         toolsThisStep,
       }),

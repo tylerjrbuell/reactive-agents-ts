@@ -218,7 +218,7 @@ export function runStallDeliverableStep(
         currentInput.stallPolicy?.ignoredNudgeTolerance ??
         args.horizonIgnoredNudgeTolerance ??
         policy.ignoredNudgeTolerance;
-      const prevMissing = (state.meta.lastMissingRequiredCount as number | undefined) ?? -1;
+      const prevMissing = state.meta.lastMissingRequiredCount ?? -1;
       // E2 (audit 02-#6): a gathering-phase iteration that hasn't yet called the
       // required (terminal write) tool is NOT ignoring the nudge — don't accrue
       // it toward fast-escalation. OFF (gatheringPhase falsy) → byte-identical.
@@ -228,7 +228,7 @@ export function runStallDeliverableStep(
         missingRequiredByCount.length,
       );
       const consecutiveIgnoredNudges = ignored
-        ? ((state.meta.consecutiveIgnoredNudges as number | undefined) ?? 0) + 1
+        ? (state.meta.consecutiveIgnoredNudges ?? 0) + 1
         : 0;
       const fastEscalate = consecutiveIgnoredNudges >= ignoredNudgeTolerance;
 
@@ -316,7 +316,7 @@ export function runStallDeliverableStep(
           ...state.meta,
           consecutiveIgnoredNudges,
           lastMissingRequiredCount: missingRequiredByCount.length,
-        } as KernelState["meta"],
+        },
       });
       return { outcome: "next", state, requiredToolNudgeCount, failureRecoveryRedirects };
     }

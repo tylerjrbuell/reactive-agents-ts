@@ -97,7 +97,7 @@ export function runIcsNudgeStep(args: {
           availableTools: (currentInput.availableToolSchemas ?? []) as readonly { name: string; description: string; parameters: unknown[] }[],
           tier: profile.tier ?? "mid",
           iteration: state.iteration,
-          maxIterations: (state.meta.maxIterations as number) ?? 10,
+          maxIterations: state.meta.maxIterations ?? 10,
           lastErrors: getLastErrors(state),
         });
         if (icsResult.steeringNudge) {
