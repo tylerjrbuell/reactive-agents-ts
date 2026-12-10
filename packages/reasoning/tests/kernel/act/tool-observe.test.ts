@@ -182,3 +182,76 @@ describe("executeToolAndObserve — ledger sink announce", () => {
     expect(events.length).toBe(0);
   });
 });
+
+describe("executeToolAndObserve — early returns emit ToolCallStarted/Completed when emitToolCallEvents is true", () => {
+  const captureToolEvents = () => {
+    const events: Array<{ readonly _tag: string; readonly callId?: string; readonly success?: boolean; readonly replaced?: string }> = [];
+    const bus: EventBusInstance = {
+      publish: (event) =>
+        Effect.sync(() => {
+          const ev = event as { readonly _tag?: string; readonly callId?: string; readonly success?: boolean; readonly replaced?: string };
+          if (ev._tag === "ToolCallStarted" || ev._tag === "ToolCallCompleted") {
+            events.push({ _tag: ev._tag, callId: ev.callId, success: ev.success, replaced: ev.replaced });
+          }
+        }),
+    };
+    return { bus: Option.some(bus), events };
+  };
+
+  it("policy block emits ToolCallStarted + ToolCallCompleted(replaced='tool-policy')", async () => {
+    const { bus, events } = captureToolEvents();
+    const res = await runNoLLM(
+      executeToolAndObserve(
+        stubToolService(),
+        { toolName: "web-search", args: { query: "x" } },
+        { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-pol" },
+        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: bus, taskId: "t1", allowedTools: ["file-read"] },
+      ),
+    );
+    expect(res.success).toBe(false);
+    expect(events).toEqual([
+      { _tag: "ToolCallStarted", callId: "c-pol", success: undefined, replaced: undefined },
+      { _tag: "ToolCallCompleted", callId: "c-pol", success: false, replaced: "tool-policy" },
+    ]);
+  });
+
+  it("callBudget refusal emits ToolCallStarted + ToolCallCompleted(replaced='tool-policy')", async () => {
+    const { bus, events } = captureToolEvents();
+    const res = await runNoLLM(
+      executeToolAndObserve(
+        stubToolService(),
+        { toolName: "web-search", args: { query: "x" } },
+        { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-bud" },
+        {
+          extractFactsLLM: false,
+          emitToolCallEvents: true,
+          eventBus: bus,
+          taskId: "t1",
+          callBudget: { reserve: () => "cap reached" },
+        },
+      ),
+    );
+    expect(res.success).toBe(false);
+    expect(events).toEqual([
+      { _tag: "ToolCallStarted", callId: "c-bud", success: undefined, replaced: undefined },
+      { _tag: "ToolCallCompleted", callId: "c-bud", success: false, replaced: "tool-policy" },
+    ]);
+  });
+
+  it("missing ToolService emits ToolCallStarted + ToolCallCompleted(success=false)", async () => {
+    const { bus, events } = captureToolEvents();
+    const res = await runNoLLM(
+      executeToolAndObserve(
+        Option.none(),
+        { toolName: "web-search", args: { query: "x" } },
+        { iteration: 1, phase: "act", strategy: "plan-execute", state: syntheticState, callId: "c-none" },
+        { extractFactsLLM: false, emitToolCallEvents: true, eventBus: bus, taskId: "t1" },
+      ),
+    );
+    expect(res.success).toBe(false);
+    expect(events).toEqual([
+      { _tag: "ToolCallStarted", callId: "c-none", success: undefined, replaced: undefined },
+      { _tag: "ToolCallCompleted", callId: "c-none", success: false, replaced: undefined },
+    ]);
+  });
+});

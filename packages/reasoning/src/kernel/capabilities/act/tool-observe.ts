@@ -505,6 +505,25 @@ export function executeToolAndObserve(
         policyForbiddenTools = derivedForbidden;
       }
     }
+    const emitEarlyToolOutcome = (
+      content: string,
+      opts: { readonly success: boolean; readonly policyRefusal?: boolean },
+    ): Effect.Effect<void, never> => {
+      if (!config.emitToolCallEvents || !config.eventBus) return Effect.void;
+      const ids = { taskId: config.taskId ?? "reasoning", toolName, callId: ctx.callId, iteration: ctx.iteration, args };
+      return Effect.gen(function* () {
+        yield* publishReasoningStep(config.eventBus!, toolCallStartedEvent(ids));
+        yield* publishReasoningStep(config.eventBus!, toolCallCompletedEvent({
+          ...ids,
+          durationMs: 0,
+          success: opts.success,
+          ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
+          content,
+          ...(opts.policyRefusal ? { outcome: TOOL_POLICY_OUTCOME, replaced: "tool-policy" as const } : {}),
+        }));
+      });
+    };
+
     const policyPosture = envelope?.rails.posture === "plan" && ctx.kernelGated !== true ? envelope.rails.posture : undefined;
     if (policyAllowedTools !== undefined || policyForbiddenTools !== undefined || policyPosture !== undefined) {
       const decision = evaluateToolPolicy(toolName, {
@@ -519,14 +538,7 @@ export function executeToolAndObserve(
         });
         // A refused call still reaches the trace as a call (plan-execute path only;
         // the kernel's hooks publish its own policy refusals in act.ts).
-        if (config.emitToolCallEvents && config.eventBus) {
-          const ids = { taskId: config.taskId ?? "reasoning", toolName, callId: ctx.callId, iteration: ctx.iteration, args };
-          yield* publishReasoningStep(config.eventBus, toolCallStartedEvent(ids));
-          yield* publishReasoningStep(config.eventBus, toolCallCompletedEvent({
-            ...ids, durationMs: 0, success: false, ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
-            content: decision.message, outcome: TOOL_POLICY_OUTCOME,
-          }));
-        }
+        yield* emitEarlyToolOutcome(decision.message, { success: false, policyRefusal: true });
         return {
           obsStep,
           content: decision.message,
@@ -543,6 +555,7 @@ export function executeToolAndObserve(
     const budgetRefusal = config.callBudget?.reserve(toolName);
     if (budgetRefusal !== undefined) {
       yield* emitBudgetRefusal({ taskId: config.taskId ?? "reasoning", iteration: ctx.iteration, toolName, reason: budgetRefusal, toolCallId: ctx.callId });
+      yield* emitEarlyToolOutcome(budgetRefusal, { success: false, policyRefusal: true });
       return {
         obsStep: makeStep("observation", budgetRefusal, {
           toolCallId: ctx.callId,
@@ -585,6 +598,7 @@ export function executeToolAndObserve(
           toolCallId: recoveredRecord.toolCallId,
         },
       });
+      yield* emitEarlyToolOutcome(content, { success: true });
       return {
         obsStep,
         content,
@@ -612,6 +626,7 @@ export function executeToolAndObserve(
       toolService, toolName, args, envelope?.rails.approvalPolicy, ctx.iteration,
     );
     if (preflightRefusal !== undefined) {
+      yield* emitEarlyToolOutcome(preflightRefusal, { success: false, policyRefusal: true });
       return {
         obsStep: makeStep("observation", preflightRefusal, {
           toolCallId: ctx.callId,
@@ -636,6 +651,7 @@ export function executeToolAndObserve(
         toolCallId: ctx.callId,
         observationResult: makeObservationResult(toolName, false, approval.message, NEVER_RAN),
       });
+      yield* emitEarlyToolOutcome(approval.message, { success: false, policyRefusal: true });
       return {
         obsStep,
         content: approval.message,
@@ -653,6 +669,7 @@ export function executeToolAndObserve(
         toolCallId: ctx.callId,
         observationResult: makeObservationResult(toolName, false, content, NEVER_RAN),
       });
+      yield* emitEarlyToolOutcome(content, { success: false });
       return {
         obsStep,
         content,
