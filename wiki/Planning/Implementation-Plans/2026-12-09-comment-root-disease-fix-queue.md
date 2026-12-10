@@ -40,6 +40,18 @@ Rule: 2nd instance of a defect class means fix the boundary, not the 3rd site. I
 
 **Order:** 0, then 1, 2, 3 (correctness-bearing, same files as most TRIM comments), then 6, then 4, 5, 7 (bulk typing and dedup, biggest by hint count but each is low-risk once the boundaries above are fixed), then 8-12.
 
+## Status (updated 2026-12-10)
+
+| Item | State | Commit | Notes |
+|---|---|---|---|
+| 0 | done | `2f2edbf33` | Dead recall capture and re-export removed. `runPerIterRecall` still called for effect; its seam returns values nothing reads (follow-up: trace and remove) |
+| 1 | done | `65c2bc543` | Confirmed: the field is `KernelState.output` (no `state.answer`); `commitDeliverable` was already the sole non-null writer, ungated. Added `check-output-writers` and a pin test. The `proposedBy` hint was already done (`ExitProposer` is closed) |
+| 2 | done (2a, 2b) | `2f9b5a8d3`, `1dfb96eb8` | Schema declares the 15 emitted keys; engine decodes from one table. Follow-ups: `runtime/src/types.ts` `reasoningResult` still hand-mirrors the metadata (size-pinned file); `failure-cause.ts` casts; schema `terminatedBy`/`selectedStrategy` are literal unions but runtime values are arbitrary strings (no decode path found, so no behavior change; fix the schema type) |
+| 3 | done | `322bddbe6` | Carry set unchanged; pin classifies all 83 `KernelMeta` keys. Open: `runner.ts` seed side does not yet adopt the shared lists (other session has uncommitted edits there); `numCtxHighWater` is run-scoped but not carried (owner call); `planBudget*` grouping not done (check public options shape first); #319 needs the owner (behavior change) |
+| 6, 4, 5, 7 | next | | |
+
+Docs metrics sync for the new test files is pending owner approval.
+
 ## Method per item
 
 1. Confirm the disease in code (2-3 call sites, quoted). If not real, drop the item and record why.
