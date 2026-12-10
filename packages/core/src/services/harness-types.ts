@@ -168,10 +168,15 @@ export type TapFor<P extends TagPattern> =
 
 // ── Lifecycle hook types ───────────────────────────────────────────────────────
 
+/**
+ * A lifecycle-phase hook. It may return `void` (observe only) or
+ * `{ abort }` to stop or terminate the run. No other return value is acted on;
+ * a `{ skip: true }` member was documented earlier but never implemented, and
+ * was removed from this type (GitHub #320).
+ */
 export type PhaseHookFn<_Ph extends Phase> = (ctx: { readonly phase: _Ph; readonly iteration: number; readonly state: Readonly<KernelStateLike> }) =>
   | void
   | Promise<void>
-  | { readonly skip: true }
   | {
       readonly abort: 'stop' | 'terminate';
       readonly reason?: string;

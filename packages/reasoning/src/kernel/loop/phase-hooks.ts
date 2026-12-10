@@ -6,11 +6,11 @@
  * `Effect.promise(() => hook())`, which mismodels `PhaseHookFn`'s
  * sync-capable union return as `Promise<void>`. `await hook(...)` is the
  * correct invocation: it unwraps the `Promise<void>` branch and passes sync
- * control objects (`{abort}` / `{skip}`) through untouched.
+ * control objects (`{abort}`) through untouched.
  *
- * NOTE: `{skip: true}` is intentionally not acted on here — current behavior is
- * abort-only, matching the prior runner.ts implementation. Defining skip
- * semantics is tracked as separate follow-up.
+ * NOTE: only `{abort}` is acted on. `{skip: true}` has no kernel semantics and
+ * is ignored (the next hook still runs); the `skip` member of `PhaseHookFn`'s
+ * return type lives in `@reactive-agents/core` and is a dead contract (#320).
  */
 import type { HarnessPipeline, Phase, PhaseHookFn } from "@reactive-agents/core";
 import { type KernelState, asKernelStateLike } from "../state/kernel-state.js";
