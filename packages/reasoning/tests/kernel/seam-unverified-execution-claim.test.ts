@@ -41,6 +41,7 @@
 //   - claimed-actions.ts executor reach not read: 2 fail (no-command and
 //     command-runner wording); the code-only-outcome exception skipped: 1 fails.
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Effect, Layer } from "effect";
 import { EventBus, EventBusLive, modelSynthesisDeliverable } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
@@ -528,4 +529,79 @@ describe("seam-unverified-execution-claim: scripted runs (real kernel, zero toke
     expect(String(result.output)).toContain("All tests pass");
     expect(corrections(result.steps)).toEqual([]);
   }, 30000);
+});
+
+// ─── Structured claim items (2026-12-10): the rule reads data, not wording ────
+//
+// RED-ON-CUT (2026-12-10, each shown then restored):
+//   - exit-gate.ts record without `outstandingClaims`: the carry, handoff-item and reworded-rule pins fail.
+//   - unverified-execution-claim.ts `standingClaimItems` returning an empty list: the reworded-rule pin fails.
+//   - a claim-string parse helper re-added to unverified-execution-claim.ts or exit-gate.ts: the source pin fails.
+
+/** A correction record whose outstanding text is NOT the claim item wording the producer writes today. */
+const rewordedCorrection = (withClaims: boolean): ReasoningStep =>
+  makeStep("harness_signal", "correction turn", {
+    exitGate: {
+      proposedBy: "model",
+      gateDecision: "deny",
+      reason: `${CLAIM_CORRECTION_REASON}:final_answer`,
+      outstanding: ["REWORDED: the answer states a check passed that nothing ran"],
+      ...(withClaims
+        ? { outstandingClaims: [{ item: "REWORDED: the answer states a check passed that nothing ran", phrase: "✓ All tests pass", tools: ["code-execute"] }] }
+        : {}),
+    },
+  });
+
+async function earlyStopAfter(correction: ReasoningStep) {
+  const state = makeKernelState({
+    status: "thinking", iteration: 6, llmCalls: 6, output: null,
+    toolsUsed: new Set(["file-read", "file-write", "code-execute"]),
+    steps: [READ, WROTE, NUDGED, REFUSED, claimWithCall(CLAIM), correction],
+  });
+  return propose(state, { ...DISPATCHER_EARLY_STOP, deliverable: passthroughOutputDeliverable(null) });
+}
+
+describe("seam-unverified-execution-claim: structured claim items", () => {
+  it("the correction record carries the claim as data beside the outstanding text", async () => {
+    const { corrected } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM);
+    const record = corrected.state.steps.at(-1)?.metadata?.exitGate;
+    expect(record?.outstandingClaims).toHaveLength(1);
+    expect(record?.outstandingClaims?.[0]?.phrase).toBe("✓ All tests pass");
+    expect(record?.outstandingClaims?.[0]?.tools).toEqual(["code-execute"]);
+    expect(record?.outstanding).toContain(record?.outstandingClaims?.[0]?.item ?? "missing");
+  });
+
+  it("a handoff keeps the claim line only in `outstanding`, and the full item in `outstandingClaims`", async () => {
+    const { stopped } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM);
+    const record = stopped.state.steps.at(-1)?.metadata?.exitGate;
+    expect(record?.gateDecision).toBe("handoff");
+    expect(record?.outstanding).toContain('unverified claim: "✓ All tests pass"');
+    expect(record?.outstanding.some((o) => o.includes("No `code-execute` call ran"))).toBe(false);
+    expect(record?.outstandingClaims?.[0]?.item).toStartWith('unverified claim: "✓ All tests pass". No `code-execute` call ran successfully');
+  });
+
+  it("the claim rule fires from structured data when the item wording changes", async () => {
+    const d = await earlyStopAfter(rewordedCorrection(true));
+    expect(d.decision).toBe("handoff");
+    expect(d.claimEvent?.metadata?.["resolution"]).toBe("preempted");
+    expect(d.claimEvent?.metadata?.["claims"]).toEqual(["✓ All tests pass"]);
+    expect(d.state.steps.at(-1)?.metadata?.exitGate?.outstanding).toContain('unverified claim: "✓ All tests pass"');
+  });
+
+  it("a correction record persisted before the field existed yields no standing claim", async () => {
+    const d = await earlyStopAfter(rewordedCorrection(false));
+    expect(d.claimEvent).toBeUndefined();
+    expect(d.state.steps.at(-1)?.metadata?.exitGate?.outstandingClaims).toBeUndefined();
+  });
+
+  it("no claim rule reads a claim item's wording: the parse helpers are gone and the prefix stays in claimed-actions.ts", () => {
+    const code = (file: string): string =>
+      readFileSync(new URL(`../../src/kernel/loop/${file}`, import.meta.url), "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+        .join("\n");
+    const forbidden = /UNVERIFIED_CLAIM_PREFIX|isClaimItem|claimOfItem|unverified claim|\.indexOf\(|\.startsWith\(["'`]unverified/;
+    expect(code("unverified-execution-claim.ts")).not.toMatch(forbidden);
+    expect(code("exit-gate.ts")).not.toMatch(forbidden);
+  });
 });

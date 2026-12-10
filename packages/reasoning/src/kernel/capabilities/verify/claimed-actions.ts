@@ -338,6 +338,9 @@ function executionCheckGuidance(c: UnbackedClaim, definitions: readonly Executor
   return `Either run the check so its result backs the claim, or ${remove}`;
 }
 
+/** The `Unfinished:` line of an execution-outcome claim: `unverified claim: "<phrase>"`, without the guidance. */
+export const unfinishedClaimLine = (phrase: string): string => `${UNVERIFIED_CLAIM_PREFIX}"${phrase}"`;
+
 /**
  * The outstanding item an unbacked claim becomes (exit gate list, verifier
  * reason). `definitions`: the run's tool definitions, so an execution-outcome
@@ -348,7 +351,7 @@ export function describeUnbackedClaim(c: UnbackedClaim, definitions: readonly Ex
   if (c.kind === "execution-outcome") {
     const names = c.tools.map((t) => `\`${t}\``).join(" or ");
     return (
-      `${UNVERIFIED_CLAIM_PREFIX}"${c.phrase}". No ${names} call ran successfully in this run, so nothing checked it. ` +
+      `${unfinishedClaimLine(c.phrase)}. No ${names} call ran successfully in this run, so nothing checked it. ` +
       executionCheckGuidance(c, definitions)
     );
   }
