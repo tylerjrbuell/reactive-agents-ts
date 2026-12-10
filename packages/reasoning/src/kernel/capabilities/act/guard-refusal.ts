@@ -12,6 +12,7 @@
  */
 import { Effect } from "effect";
 import type { ToolCallSpec } from "@reactive-agents/tools";
+import type { ToolCallReplacedReason } from "@reactive-agents/core";
 import { transitionState, type KernelHooks, type KernelState } from "../../state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { blockedCallSteps, NOT_EXECUTED_OUTCOME } from "../../utils/observation-helpers.js";
@@ -28,6 +29,27 @@ export interface GuardRefusal {
   readonly replay?: true;
   /** Trace data the refusing guard saw (e.g. `repetition_guard`'s counts and threshold); merged into the event's metadata. */
   readonly detail?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Why the harness answered a refused call itself, by refusing guard (the
+ * `ToolCallCompleted.replaced` reason). A guard not named here (the
+ * available-tool guard: the tool is not on the run's tool surface; a custom
+ * `Guard`) leaves `replaced` absent.
+ */
+const REPLACED_BY_GUARD: Readonly<Record<string, ToolCallReplacedReason>> = {
+  // Refuses an identical repeat of a write that already succeeded.
+  side_effect_guard: "duplicate-refusal",
+  repetition_guard: "repetition-guard",
+  write_before_read_guard: "write-before-read",
+  // Refuses a tool the run's input lists as blocked (`blockedTools`).
+  blocked_guard: "tool-policy",
+};
+
+/** The replaced-call reason for `refusal`; a cached replay is `duplicate-replay` whichever guard served it. */
+export function replacedReasonOf(refusal: GuardRefusal): ToolCallReplacedReason | undefined {
+  if (refusal.replay === true) return "duplicate-replay";
+  return refusal.guard === undefined ? undefined : REPLACED_BY_GUARD[refusal.guard];
 }
 
 /** A missing tool is a hard failure; every other refusal answers the call successfully. */
@@ -56,11 +78,12 @@ export function refuseGuardedCall(
     // except a cached replay: it returns the earlier successful result, and a
     // failed receipt showed exact re-fetches as denied calls (owner trace 01M7T08Q64H1).
     const replay = refusal.replay === true;
+    const replaced = replacedReasonOf(refusal);
     yield* hooks.onObservation(
       transitionState(state, { steps: [...steps, pair[0]] }),
       refusal.observation,
       replay,
-      NOT_EXECUTED_OUTCOME,
+      replaced === undefined ? NOT_EXECUTED_OUTCOME : { ...NOT_EXECUTED_OUTCOME, replaced },
     );
     yield* emitGuardFired({
       taskId: state.taskId,

@@ -41,7 +41,8 @@ import { META_TOOLS } from "../../state/kernel-constants.js";
 import { type RunLedger } from "../../ledger/run-ledger.js";
 import { recordToolDispatch } from "../../ledger/emit.js";
 import { appendAnnounced, ledgerSinkTarget } from "../../ledger/ledger-sink.js";
-import { makeObservationResult, toolCallFailureFields } from "../../utils/observation-helpers.js";
+import { makeObservationResult, TOOL_POLICY_OUTCOME } from "../../utils/observation-helpers.js";
+import { toolCallCompletedEvent, toolCallStartedEvent } from "../../utils/tool-call-events.js";
 import { publishReasoningStep } from "../../utils/service-utils.js";
 import type { StrategyServices } from "../../utils/service-utils.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
@@ -516,6 +517,16 @@ export function executeToolAndObserve(
           toolCallId: ctx.callId,
           observationResult: makeObservationResult(toolName, false, decision.message, NEVER_RAN),
         });
+        // A refused call still reaches the trace as a call (plan-execute path only;
+        // the kernel's hooks publish its own policy refusals in act.ts).
+        if (config.emitToolCallEvents && config.eventBus) {
+          const ids = { taskId: config.taskId ?? "reasoning", toolName, callId: ctx.callId, iteration: ctx.iteration, args };
+          yield* publishReasoningStep(config.eventBus, toolCallStartedEvent(ids));
+          yield* publishReasoningStep(config.eventBus, toolCallCompletedEvent({
+            ...ids, durationMs: 0, success: false, ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
+            content: decision.message, outcome: TOOL_POLICY_OUTCOME,
+          }));
+        }
         return {
           obsStep,
           content: decision.message,
@@ -654,8 +665,7 @@ export function executeToolAndObserve(
 
     // ── 3. Emit ToolCallStarted (plan-execute path only) ─────────────────────
     if (config.emitToolCallEvents && config.eventBus) {
-      yield* publishReasoningStep(config.eventBus, {
-        _tag: "ToolCallStarted",
+      yield* publishReasoningStep(config.eventBus, toolCallStartedEvent({
         taskId: config.taskId ?? "reasoning",
         toolName,
         callId: ctx.callId,
@@ -674,7 +684,7 @@ export function executeToolAndObserve(
             }
           : {}),
         ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
-      });
+      }));
     }
 
     // ── 3b. Durable tool-effect START record (GH #262) ───────────────────────
@@ -771,8 +781,7 @@ export function executeToolAndObserve(
 
     // ── 5. Emit ToolCallCompleted (plan-execute path only) ───────────────────
     if (config.emitToolCallEvents && config.eventBus) {
-      yield* publishReasoningStep(config.eventBus, {
-        _tag: "ToolCallCompleted",
+      yield* publishReasoningStep(config.eventBus, toolCallCompletedEvent({
         taskId: config.taskId ?? "reasoning",
         toolName,
         callId: ctx.callId,
@@ -781,9 +790,9 @@ export function executeToolAndObserve(
         iteration: ctx.iteration,
         ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
         args,
-        ...(exec.success ? { result: exec.content } : { error: exec.content }),
-        ...toolCallFailureFields(exec.success, exec),
-      });
+        content: exec.content,
+        outcome: exec,
+      }));
     }
 
     // ── 6. Error-recovery guidance (config-bound) ────────────────────────────

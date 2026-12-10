@@ -17,7 +17,8 @@ import type { SynthesizedContext } from "../../context/synthesis-types.js";
 import { ledgerEntriesForEvent, type LedgerEntry } from "../ledger/run-ledger.js";
 import { publishReasoningStep } from "../../kernel/utils/service-utils.js";
 import { isDurablePauseReason } from "../loop/terminate-reason.js";
-import { toolCallFailureFields, type ToolCallOutcome } from "../utils/observation-helpers.js";
+import type { ToolCallOutcome } from "../utils/observation-helpers.js";
+import { toolCallCompletedEvent, toolCallStartedEvent } from "../utils/tool-call-events.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { maxIterationsOf } from "./max-iterations.js";
 
@@ -141,8 +142,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
       // all tool entries on reactive runs.
       if (opts?.callId) {
         effects.push(
-          publishReasoningStep(eventBus, {
-            _tag: "ToolCallStarted",
+          publishReasoningStep(eventBus, toolCallStartedEvent({
             taskId: state.taskId,
             toolName: tool,
             callId: opts.callId,
@@ -151,7 +151,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
             ...(opts.rationale ? { rationale: opts.rationale } : {}),
             ...llmCallIdOf(state),
             ...(opts.initiator !== undefined ? { initiator: opts.initiator } : {}),
-          }),
+          })),
         );
       }
       return Effect.all(effects).pipe(Effect.asVoid);
@@ -195,12 +195,10 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
         }),
       ];
       if (resolvedToolName) {
-        // Trace iter stamp: the core `ToolCallCompleted` type has no `iteration`
-        // yet (core follow-up). The widened intersection is still an
-        // `AgentEvent`; trace `normalize` reads the optional field, so
-        // `tool-call-end.iter` pairs with its `tool-call-start` instead of -1.
-        const completed: Extract<AgentEvent, { _tag: "ToolCallCompleted" }> & { readonly iteration: number } = {
-          _tag: "ToolCallCompleted",
+        // The iteration stamp lets trace `tool-call-end.iter` pair with its
+        // `tool-call-start` instead of -1. The outcome fields (a call that
+        // never ran, its typed failure kind, a replaced call) come from `outcome`.
+        const completed = toolCallCompletedEvent({
           taskId: state.taskId,
           toolName: resolvedToolName,
           callId: resolvedCallId,
@@ -209,12 +207,11 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
           kernelPass: getKernelPass(state),
           iteration: state.iteration,
           ...(resolvedArgs !== undefined ? { args: resolvedArgs } : {}),
-          ...(success ? { result } : { error: result }),
-          // A call that never ran, and the tool's typed failure kind (both absent on success).
-          ...toolCallFailureFields(success, outcome),
+          content: result,
+          ...(outcome !== undefined ? { outcome } : {}),
           ...llmCallIdOf(state),
           ...initiator,
-        };
+        });
         effects.push(publishReasoningStep(eventBus, completed));
       } else {
         // System-injected observation (e.g. completion-guard redirect, gate block).

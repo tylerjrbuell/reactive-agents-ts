@@ -10,7 +10,7 @@
  *
  * Same extraction pattern as Phase 1's `tool-parsing.ts`.
  */
-import type { ToolCallFailureKind } from "@reactive-agents/core";
+import type { ToolCallFailureKind, ToolCallReplacedReason } from "@reactive-agents/core";
 import type { ObservationResult } from "../../types/observation.js";
 import type { ReasoningStep } from "../../types/index.js";
 import {
@@ -125,16 +125,21 @@ export function makeObservationResult(
 
 /**
  * How a tool call failed, as reported to the kernel hooks: the call never ran
- * (`notExecuted`) and/or the tool's typed failure (`failureKind`). The
+ * (`notExecuted`) and/or the tool's typed failure (`failureKind`), and why the
+ * harness answered it itself instead of running the tool (`replaced`). The
  * observation's `ObservationResult` satisfies it structurally.
  */
 export type ToolCallOutcome = {
   readonly notExecuted?: boolean;
   readonly failureKind?: ToolCallFailureKind;
+  readonly replaced?: ToolCallReplacedReason;
 };
 
 /** Outcome for a call the harness refused before it ran (policy, guard, no tool service). */
 export const NOT_EXECUTED_OUTCOME: ToolCallOutcome = { notExecuted: true };
+
+/** Outcome for a call the run's tool policy refused: it never ran, and the harness answered it. */
+export const TOOL_POLICY_OUTCOME: ToolCallOutcome = { notExecuted: true, replaced: "tool-policy" };
 
 /**
  * The `ToolCallCompleted` failure fields for one call. Both stay absent on a

@@ -22,7 +22,8 @@ import type { KernelMetaToolsConfig } from "../types/kernel-meta-tools.js";
 import { makeStep } from "../kernel/capabilities/sense/step-utils.js";
 import type { JudgedReasoningResult } from "../kernel/capabilities/sense/finalize-result.js";
 import { RunEnvelope } from "../kernel/envelope/run-envelope.js";
-import { makeObservationResult } from "../kernel/utils/observation-helpers.js";
+import { makeObservationResult, NOT_EXECUTED_OUTCOME, TOOL_POLICY_OUTCOME } from "../kernel/utils/observation-helpers.js";
+import { sandboxCallEvents } from "./code-action/sandbox-tool-events.js";
 import { emitToCompose } from "@reactive-agents/core";
 import { noopVerifier } from "../kernel/capabilities/verify/noop-verifier.js";
 import type { Verifier } from "../kernel/capabilities/verify/verifier.js";
@@ -269,6 +270,10 @@ export const executeCodeAction = (
         const fnName = fnNames[i] ?? toolName;
         toolHandlers.set(toolName, async (args: unknown) => {
           toolAttempts.attempted++;
+          // Every sandbox call publishes ToolCallStarted / ToolCallCompleted
+          // through the shared builder, refused calls included (notExecuted).
+          const call = sandboxCallEvents(ebOpt, { taskId: input.taskId ?? "code-action", iteration }, toolName, args);
+          await runOnRunFiber(call.started());
           // P0-4 safety gate — code-action executes tools inside the sandbox
           // Worker (not the kernel act phase), so this closure is its ONLY
           // dispatch choke point. A blocked tool surfaces to the generated code
@@ -283,6 +288,7 @@ export const executeCodeAction = (
           const refusal = decision.blocked ? decision.message : shaped.error ?? run.toolCallBudget.reserve(toolName);
           if (refusal !== undefined) {
             if (!decision.blocked && shaped.error === undefined) budgetRefusals.push({ toolName, reason: refusal });
+            await runOnRunFiber(call.completed(false, refusal, decision.blocked ? TOOL_POLICY_OUTCOME : NOT_EXECUTED_OUTCOME));
             return failCall(refusal);
           }
           const output = await runOnRunFiber(
@@ -292,14 +298,19 @@ export const executeCodeAction = (
               agentId: input.agentId ?? "code-action-agent",
               sessionId: input.sessionId ?? "code-action-session",
             }),
-          ).catch((cause: unknown) =>
-            failCall(typeof cause === "object" && cause !== null && "message" in cause ? String(cause.message) : String(cause)),
-          );
+          ).catch(async (cause: unknown) => {
+            const message = typeof cause === "object" && cause !== null && "message" in cause ? String(cause.message) : String(cause);
+            await runOnRunFiber(call.completed(false, message));
+            return failCall(message);
+          });
           // A failed ToolOutput throws into the code like any other failure;
           // it never resolves as a value (trace 01M7T338WQJ4TV6Z6M6T3SNHHP).
           if (output.success === false) {
-            return failCall(`${toolName} failed: ${output.error ?? JSON.stringify(output.result) ?? "no error message"}`);
+            const message = `${toolName} failed: ${output.error ?? JSON.stringify(output.result) ?? "no error message"}`;
+            await runOnRunFiber(call.completed(false, message, output.failureKind !== undefined ? { failureKind: output.failureKind } : undefined));
+            return failCall(message);
           }
+          await runOnRunFiber(call.completed(true, output.result));
           // JSON text (how MCP tools return data) arrives decoded.
           const decoded = decodeSandboxToolResult(output.result);
           succeededCalls.push({ fnName, toolName, args: shaped.args, result: decoded });
