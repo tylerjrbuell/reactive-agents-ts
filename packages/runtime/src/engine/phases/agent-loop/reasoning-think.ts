@@ -375,9 +375,7 @@ export const runReasoningThink = (
       environmentContext,
       allowedTools: effectiveAllowedTools.length > 0 ? effectiveAllowedTools : undefined,
       metaTools: config.metaTools,
-      briefResolvedSkills: briefResolvedSkillsFromMetadata(
-        c.metadata as Record<string, unknown>,
-      ),
+      briefResolvedSkills: briefResolvedSkillsFromMetadata(c.metadata),
       skillsContext,
       initialMessages,
       resumeState,

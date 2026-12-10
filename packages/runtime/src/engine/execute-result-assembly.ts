@@ -123,7 +123,7 @@ export function assembleTaskResult(
 
   // A run paused at an approval gate / pending interaction has not ended: it
   // carries neither an outcome nor a failure cause (its pause rails say why).
-  const paused = rr?.metadata !== undefined && isPausedResult(rr.metadata as Record<string, unknown>);
+  const paused = rr?.metadata !== undefined && isPausedResult(rr.metadata);
 
   const result: TaskResult & {
     format?: string;
@@ -156,7 +156,7 @@ export function assembleTaskResult(
           error: deriveFailureCause({
             ...(verificationOutcome.error !== undefined ? { verificationError: verificationOutcome.error } : {}),
             ...(rr !== undefined ? { reasoning: rr } : {}),
-            markers: ctx.metadata as Record<string, unknown>,
+            markers: ctx.metadata,
             terminatedBy: ctx.metadata.rawTerminatedBy ?? terminatedByRaw,
           }),
         }
@@ -177,13 +177,13 @@ export function assembleTaskResult(
       // Cost completeness from the same settled meter as `cost`: `false`
       // when some call had no known price (`cost` is then a lower bound).
       // Absent = complete. Rides untyped: core ResultMetadata has no field.
-      ...(settledSplit?.costComplete === false ? ({ costComplete: false } as Record<string, unknown>) : {}),
+      ...(settledSplit?.costComplete === false ? { costComplete: false } : {}),
       // A mid-run kernel switch is invisible on ctx.selectedStrategy (the
       // strategy result names the entry strategy); report the switch target.
       strategyUsed: readStrategySwitchedTo(ctx.metadata) ?? ctx.selectedStrategy,
       ...(() => {
         const switches = readStrategySwitches(ctx.metadata);
-        return switches.length > 0 ? ({ strategySwitches: switches } as Record<string, unknown>) : {};
+        return switches.length > 0 ? { strategySwitches: switches } : {};
       })(),
       // Two counts, two units: `stepsCount` is reasoning steps (thought,
       // action, observation each count); `iterations` is the run's kernel
@@ -195,11 +195,11 @@ export function assembleTaskResult(
       // Exported copy only: inline media bytes in step contentParts are
       // stubbed (exportable-steps.ts) so they never reach SSE, run_events or
       // returned results. In-run readers keep ctx.metadata.reasoningSteps raw.
-      ...(ctx.metadata.reasoningSteps ? { reasoningSteps: exportableSteps(ctx.metadata.reasoningSteps) } as Record<string, unknown> : {}),
+      ...(ctx.metadata.reasoningSteps ? { reasoningSteps: exportableSteps(ctx.metadata.reasoningSteps) } : {}),
       // Forward the uncompressed tool-result store alongside reasoningSteps
       // so external evidence checks (validateCitations) aren't limited to
       // the lossy compressed step-content preview.
-      ...(ctx.metadata.scratchpad ? { scratchpad: ctx.metadata.scratchpad } as Record<string, unknown> : {}),
+      ...(ctx.metadata.scratchpad ? { scratchpad: ctx.metadata.scratchpad } : {}),
       // Trust receipt (Arc 1 Task 8): forward `{name, ok}` tool-call
       // outcomes collected from ToolCallCompleted events. This is the
       // ONLY grounding source on the minimal/inline loop (which
@@ -208,7 +208,7 @@ export function assembleTaskResult(
       // "ungrounded". Kernel runs carry both; the receipt sites
       // prefer step-derivation and use this as fallback.
       ...(toolCallLog.length > 0
-        ? { receiptToolCalls: toolCallLog.map((t) => ({ name: t.toolName, ok: t.success })) } as Record<string, unknown>
+        ? { receiptToolCalls: toolCallLog.map((t) => ({ name: t.toolName, ok: t.success })) }
         : {}),
       // Wave C1 (task 5): forward the strategy's RunLedger so the
       // trust receipt's deriveReceiptToolCalls can re-base its
@@ -229,7 +229,7 @@ export function assembleTaskResult(
       ...(() => {
         const runScoped = readRunLedger(ctx.metadata) ?? rr?.metadata?.runLedger;
         return runScoped && runScoped.length > 0
-          ? ({ runLedger: runScoped } as Record<string, unknown>)
+          ? { runLedger: runScoped }
           : {};
       })(),
       ...(rr?.metadata?.confidence !== undefined ? {
@@ -277,7 +277,7 @@ export function assembleTaskResult(
       // this exact boundary (found via engine-empty-output-
       // invariant.test.ts, Move 1 merge triage 2026-08-13).
       ...(ctx.metadata.harnessAuthoredOutput === true || rr?.metadata?.harnessAuthoredOutput === true
-        ? ({ harnessAuthoredOutput: true } as Record<string, unknown>)
+        ? { harnessAuthoredOutput: true }
         : {}),
       // W5 fold: the envelope honesty markers ride to the user.
       // Before this they were dropped at the normalize boundary
@@ -287,27 +287,27 @@ export function assembleTaskResult(
       // result-boundary warning below keeps authority when both
       // exist (later spread wins).
       ...(rr?.metadata?.outstandingCriteria !== undefined
-        ? ({ outstandingCriteria: rr.metadata.outstandingCriteria } as Record<string, unknown>)
+        ? { outstandingCriteria: rr.metadata.outstandingCriteria }
         : {}),
       ...(rr?.metadata?.budgetTerminalPartial === true
-        ? ({ budgetTerminalPartial: true } as Record<string, unknown>)
+        ? { budgetTerminalPartial: true }
         : {}),
       ...(rr?.metadata?.verificationWarning !== undefined
-        ? ({ verificationWarning: rr.metadata.verificationWarning } as Record<string, unknown>)
+        ? { verificationWarning: rr.metadata.verificationWarning }
         : {}),
       // Result-boundary verification: the verdict rides to the
       // receipt sites (run() + stream) via metadata, so BOTH
       // paths stamp receipt.verifierVerdict from one source.
       ...(boundaryVerification !== undefined
-        ? ({ verifierVerdict: boundaryVerification.verdict } as Record<string, unknown>)
+        ? { verifierVerdict: boundaryVerification.verdict }
         : {}),
       ...(boundaryVerification?.warning !== undefined
-        ? ({ verificationWarning: boundaryVerification.warning } as Record<string, unknown>)
+        ? { verificationWarning: boundaryVerification.warning }
         : {}),
       // onReject "annotate": the verifier's note rides its own field; the
       // answer in `output` is never edited (owner rule 2026-11-10).
       ...(verificationOutcome.note !== undefined
-        ? ({ verificationNote: verificationOutcome.note } as Record<string, unknown>)
+        ? { verificationNote: verificationOutcome.note }
         : {}),
       // A semantic-cache HIT short-circuits the whole loop: no LLM
       // call, no tool dispatch, no steps, no ledger. The flag was
@@ -316,20 +316,20 @@ export function assembleTaskResult(
       // the receipt read like one. It rides to both receipt sites
       // now, exactly as the boundary verdict above does.
       ...(ctx.metadata.cacheHit === true
-        ? ({ cacheHit: true } as Record<string, unknown>)
+        ? { cacheHit: true }
         : {}),
       // W0.5: run→trace linkage (Lift Protocol plumbing). Enumerated
       // by name like harnessAuthoredOutput above; present ONLY when
       // the trace file was flushed and verified to exist at mint.
       ...(traceLinkage !== null
-        ? ({ runId: traceLinkage.runId, tracePath: traceLinkage.tracePath } as Record<string, unknown>)
+        ? { runId: traceLinkage.runId, tracePath: traceLinkage.tracePath }
         : {}),
       // W5.4: the live run-meter total (parent calls + folded
       // delegated-child spend). Present ONLY when a budget was
       // armed for this run; absent on un-budgeted runs
       // (wire-or-delete honesty).
       ...(ambientRunMeter !== null
-        ? ({
+        ? {
             runBudgetSpend: {
               tokens: ambientRunMeter.tokens,
               cost: ambientRunMeter.cost,
@@ -338,7 +338,7 @@ export function assembleTaskResult(
               ...(typeof ambientRunMeter.outputTokens === "number" ? { outputTokens: ambientRunMeter.outputTokens } : {}),
               ...(typeof ambientRunMeter.llmCalls === "number" ? { llmCalls: ambientRunMeter.llmCalls } : {}),
             },
-          } as Record<string, unknown>)
+          }
         : {}),
     },
     completedAt: new Date(),

@@ -183,10 +183,7 @@ export const finalizeRun = (
       // channel isn't populated (legacy paths). Carries the dynamic
       // killswitch reason (e.g. "budget-limit:tokens:1000/512") OR the
       // enumerable TerminateReason value for kernel-driven termination.
-      const ctxMeta = (
-        ctx as unknown as { metadata?: { terminatedBy?: string; rawTerminatedBy?: string } }
-      ).metadata;
-      const terminationReason = ctxMeta?.rawTerminatedBy ?? ctxMeta?.terminatedBy;
+      const terminationReason = ctx.metadata.rawTerminatedBy ?? ctx.metadata.terminatedBy;
 
       // Final deliverable onto the completion event (replay-rail W-C). The
       // trace bridge maps this to `run-completed.output`, which is what
@@ -196,7 +193,7 @@ export const finalizeRun = (
       const RUN_OUTPUT_CAP = 64 * 1024;
       const finalOutput = typeof result.output === "string" ? result.output : undefined;
       const outputTruncated = finalOutput !== undefined && finalOutput.length > RUN_OUTPUT_CAP;
-      const signalTally = ((result.metadata as Record<string, unknown> | undefined)?.extensions as Record<string, unknown> | undefined)?.signalTally as
+      const signalTally = result.metadata?.extensions?.signalTally as
         | {
             opened: number
             rendered: number
@@ -216,7 +213,7 @@ export const finalizeRun = (
       const kernelOutcome = readTerminalOutcome(result.metadata);
       const reconciledOutcome =
         kernelOutcome !== undefined
-          ? foldRuntimeAuthority(kernelOutcome, ctx.metadata as Record<string, unknown>, executionSucceeded)
+          ? foldRuntimeAuthority(kernelOutcome, ctx.metadata,executionSucceeded)
           : undefined;
       yield* eb.publish({
         _tag: "AgentCompleted",

@@ -186,7 +186,7 @@ export const prepareDebrief = (
     // the debrief and the result name one cause. None on a success or a pause.
     const shipped =
       executionSucceeded !== undefined
-        ? applyVerificationOutcome(sanitizedOutput, executionSucceeded, ctx.metadata as Record<string, unknown>)
+        ? applyVerificationOutcome(sanitizedOutput, executionSucceeded, ctx.metadata)
         : undefined;
     const paused = rr?.metadata !== undefined && isPausedResult(rr.metadata as Record<string, unknown>);
     const failureCause =
@@ -196,7 +196,7 @@ export const prepareDebrief = (
             ...(rr !== undefined
               ? { reasoning: { status: rr.status ?? "", ...(rr.error !== undefined ? { error: rr.error } : {}), ...(rr.metadata !== undefined ? { metadata: rr.metadata } : {}) } }
               : {}),
-            markers: ctx.metadata as Record<string, unknown>,
+            markers: ctx.metadata,
             terminatedBy: ctx.metadata.rawTerminatedBy ?? terminatedByRaw,
           })
         : undefined;

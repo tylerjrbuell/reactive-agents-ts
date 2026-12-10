@@ -145,7 +145,7 @@ export const runReasoningHarnessHooks = (
       const request = {
       taskDescription: extractTaskText(task.input),
       taskType: task.type,
-      memoryContext: String((ctx.metadata as Record<string, unknown>)?.semanticContext ?? ""),
+      memoryContext: String(ctx.metadata?.semanticContext ?? ""),
       availableTools: availableToolNames,
       availableToolSchemas,
       allToolSchemas,
@@ -170,9 +170,7 @@ export const runReasoningHarnessHooks = (
       modelId: String(config.defaultModel ?? ""),
       taskCategory,
       metaTools: config.metaTools,
-      briefResolvedSkills: briefResolvedSkillsFromMetadata(
-        ctx.metadata as Record<string, unknown>,
-      ),
+      briefResolvedSkills: briefResolvedSkillsFromMetadata(ctx.metadata),
       initialMessages,
       synthesisConfig: resolveSynthesisConfigForStrategy(
         config.reasoningOptions,
