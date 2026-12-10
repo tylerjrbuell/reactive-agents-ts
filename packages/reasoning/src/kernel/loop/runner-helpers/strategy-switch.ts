@@ -37,6 +37,12 @@ import { unresolvedStrikesOf } from "../../capabilities/reason/unresolved-tool-c
 import { buildHandoffSummary, CARRIED_OBSERVATION_PREFIX } from "../../../kernel/capabilities/verify/harness-internal-text.js";
 import { recordHandoff } from "../../../kernel/ledger/emit.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
+import {
+  pickKeys,
+  RUN_SCOPED_CONTEXT_FIELDS,
+  RUN_SCOPED_META_KEYS,
+  RUN_SCOPED_SPEND_FIELDS,
+} from "../run-scoped-seeds.js";
 import type { RunLedger } from "../../../kernel/ledger/run-ledger.js";
 import {
   initialKernelState,
@@ -72,12 +78,9 @@ function dedupeCarriedToolResults(ledger: RunLedger): RunLedger {
 /**
  * Copy the run-scoped seeds from the pre-switch state onto the reinitialized
  * one. These are the fields the runner seeds ONCE before the loop and that
- * describe the RUN, not the strategy pass: the compiled goal (`runContract`),
- * the delivery conditions both terminal gates read (`postConditions`), the run
- * budget (`budgetLimits`, the live `runBudgetMeter`, `runBudgetLimits`), the
- * run's `nominatedTools`, and the environment
- * and skills context. `harnessPlan` / `horizonProfile` are left out: the plan
- * names a strategy, so it does not survive a strategy change unchanged.
+ * describe the RUN, not the strategy pass; the carried keys are the lists in
+ * `run-scoped-seeds.ts`. `harnessPlan` / `horizonProfile` are left out: the
+ * plan names a strategy, so it does not survive a strategy change unchanged.
  *
  * `initialKernelState` starts an empty meta bag and the runner never re-seeds
  * mid-loop, so without this a switched kernel ran CONTRACTLESS: no delivery
@@ -96,24 +99,10 @@ function dedupeCarriedToolResults(ledger: RunLedger): RunLedger {
  * derived from these fields.
  */
 export function carryRunScopedSeeds(prior: KernelState, next: KernelState): KernelState {
-  const m = prior.meta;
   return transitionState(next, {
-    tokens: prior.tokens,
-    inputTokens: prior.inputTokens,
-    outputTokens: prior.outputTokens,
-    cost: prior.cost,
-    llmCalls: prior.llmCalls,
-    meta: {
-      ...next.meta,
-      ...(m.runContract !== undefined ? { runContract: m.runContract } : {}),
-      ...(m.postConditions !== undefined ? { postConditions: m.postConditions } : {}),
-      ...(m.budgetLimits !== undefined ? { budgetLimits: m.budgetLimits } : {}),
-      ...(m.runBudgetMeter !== undefined ? { runBudgetMeter: m.runBudgetMeter } : {}),
-      ...(m.runBudgetLimits !== undefined ? { runBudgetLimits: m.runBudgetLimits } : {}),
-      ...(m.nominatedTools !== undefined ? { nominatedTools: m.nominatedTools } : {}),
-    },
-    ...(prior.environmentContext !== undefined ? { environmentContext: prior.environmentContext } : {}),
-    ...(prior.skillsContext !== undefined ? { skillsContext: prior.skillsContext } : {}),
+    ...pickKeys(prior, RUN_SCOPED_SPEND_FIELDS, false),
+    meta: { ...next.meta, ...pickKeys(prior.meta, RUN_SCOPED_META_KEYS, true) },
+    ...pickKeys(prior, RUN_SCOPED_CONTEXT_FIELDS, true),
   });
 }
 
