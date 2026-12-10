@@ -31,10 +31,30 @@ export interface Io {
 /** Default max lines of capped `out` per command run. */
 export const OUTPUT_CAP = 40
 
+/** Settles once stdout drains after a write that hit backpressure; undefined when nothing is queued. */
+let stdoutPending: Promise<void> | undefined
+
 /** Streams backed by the real process. */
 export const processStreams: Streams = {
-  stdout: (t) => void process.stdout.write(t),
+  stdout: (t) => {
+    if (!process.stdout.write(t) && stdoutPending === undefined) {
+      stdoutPending = new Promise((done) =>
+        process.stdout.once("drain", () => {
+          stdoutPending = undefined
+          done()
+        }),
+      )
+    }
+  },
   stderr: (t) => void process.stderr.write(t),
+}
+
+/**
+ * Wait until queued stdout is flushed. Call before `process.exit`: exiting earlier cuts piped output
+ * at the 64 KB pipe buffer (a large `--json` report reached `| jq` truncated).
+ */
+export async function drainStdout(): Promise<void> {
+  while (stdoutPending !== undefined) await stdoutPending
 }
 
 /** Build an Io. In json mode `out` is silent and `data` prints one JSON document. */

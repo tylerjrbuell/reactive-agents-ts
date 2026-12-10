@@ -5,6 +5,7 @@ import { isAbsolute, join } from "node:path"
 import type { Command } from "../cli.ts"
 import { rejectUnknown } from "../lib/args.ts"
 import { type CacheReading, cacheHogs, TEST_MEMORY_PREFIXES, testMemoryLeftovers } from "../lib/dev-hogs.ts"
+import { parseWorktreePorcelain } from "../lib/lanes.ts"
 import { realHome } from "../lib/test-home.ts"
 import { assessPressure, readPressure, type Pressure, type Verdict } from "../lib/mem-guard.ts"
 import type { Io } from "../lib/output.ts"
@@ -113,16 +114,10 @@ export interface WorktreeRecord {
  * `self` (the checkout the janitor runs in). Covers worktrees anywhere on disk, not only `.claude/worktrees`.
  */
 export function parseWorktreeList(porcelain: string, self: string): WorktreeRecord[] {
-  const out: WorktreeRecord[] = []
-  for (const block of porcelain.split(/\n\s*\n/).slice(1)) {
-    const lines = block.split("\n")
-    const head = lines.find((l) => l.startsWith("worktree "))
-    if (head === undefined) continue
-    const path = head.slice("worktree ".length)
-    if (path === self) continue
-    out.push({ path, prunable: lines.some((l) => l.startsWith("prunable")), locked: lines.some((l) => l.startsWith("locked")) })
-  }
-  return out
+  return parseWorktreePorcelain(porcelain)
+    .slice(1)
+    .filter((w) => w.path !== self)
+    .map(({ path, prunable, locked }) => ({ path, prunable, locked }))
 }
 
 /** Every linked worktree of this repo with its last activity. Never throws. */

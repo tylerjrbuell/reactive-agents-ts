@@ -9,7 +9,7 @@ description: Use at the start of any repo work and whenever a hook denies a comm
 
 ## Flow
 
-1. `bun run repo status` - branch, active plans, debt, authority-doc pointers.
+1. `bun run repo status` - branch, active plans, debt, authority-doc pointers. Before editing the main checkout, `bun run repo lanes`: every worktree with its branch, ahead/behind `dev`, uncommitted files and orphan flags (stale-dirty: changes untouched 24 h; merged-clean: clean, fully in `dev`, idle 24 h; prunable). Another session may own the main checkout: work in your own worktree. Report only; `--json` adds each cleanup command.
 2. `bun run repo scope <files>` - owner/warden, checks and docs the change touches (no files = your diff).
 3. `bun run repo find "<q>" [--wiki|--code|--scripts]` - locate; then `bun run repo outline <file>` and Read a range.
 4. `bun run repo place <path>` before creating a file (`place --kind plan` = where a kind goes).

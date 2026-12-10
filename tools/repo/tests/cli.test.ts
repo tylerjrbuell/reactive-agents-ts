@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { commands, main, type Streams } from "../src/cli.ts"
 
 function capture(): { s: Streams; out: () => string; err: () => string } {
@@ -48,5 +52,26 @@ describe("repo cli", () => {
     const rows = (JSON.parse(c.out()) as { commands: { name: string; summary: string; example: string }[] }).commands
     expect(rows.map((r) => r.name)).toContain("help")
     expect(Object.keys(rows[0]!).sort()).toEqual(["example", "name", "summary"])
+  })
+})
+
+describe("process stdout", () => {
+  test("output past the 64 KB pipe buffer reaches a piped reader whole before exit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "repo-drain-"))
+    try {
+      const script = join(dir, "big.ts")
+      const lib = join(import.meta.dir, "..", "src", "lib", "output.ts")
+      writeFileSync(
+        script,
+        `import { drainStdout, processStreams } from ${JSON.stringify(lib)}\n` +
+          `for (let i = 0; i < 8; i++) processStreams.stdout("x".repeat(131_071) + "\\n")\n` +
+          `await drainStdout()\nprocess.exit(0)\n`,
+      )
+      const r = spawnSync(process.execPath, [script], { encoding: "utf8", maxBuffer: 8 * 1024 ** 2 })
+      expect(r.status).toBe(0)
+      expect(r.stdout.length).toBe(8 * 131_072)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

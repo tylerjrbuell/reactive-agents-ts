@@ -1,4 +1,4 @@
-import { makeIo, processStreams, type Io, type Streams } from "./lib/output.ts"
+import { drainStdout, makeIo, processStreams, type Io, type Streams } from "./lib/output.ts"
 import { makeHelp } from "./commands/help.ts"
 import { makeCheck } from "./commands/check.ts"
 import { scopeCommand } from "./commands/scope.ts"
@@ -15,6 +15,7 @@ import { placeCommand } from "./commands/place.ts"
 import { ciCommand } from "./commands/ci.ts"
 import { guardCommand, janitorCommand } from "./commands/janitor.ts"
 import { worktreePrepCommand } from "./commands/worktree-prep.ts"
+import { lanesCommand } from "./commands/lanes.ts"
 
 export type { Io, Streams } from "./lib/output.ts"
 
@@ -48,6 +49,7 @@ export const commands: readonly Command[] = [
   janitorCommand,
   guardCommand,
   worktreePrepCommand,
+  lanesCommand,
 ]
 
 /**
@@ -90,5 +92,7 @@ export async function main(
 }
 
 if (import.meta.main) {
-  process.exit(await main(process.argv.slice(2)))
+  const code = await main(process.argv.slice(2))
+  await drainStdout()
+  process.exit(code)
 }
