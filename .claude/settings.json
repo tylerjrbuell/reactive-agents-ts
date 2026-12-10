@@ -7,7 +7,21 @@
       "mcp__ide__findReferences",
       "mcp__ide__hover",
       "mcp__ide__documentSymbol",
-      "mcp__ide__workspaceSymbol"
+      "mcp__ide__workspaceSymbol",
+      "Bash(bun run repo status:*)",
+      "Bash(bun run repo scope:*)",
+      "Bash(bun run repo find:*)",
+      "Bash(bun run repo outline:*)",
+      "Bash(bun run repo place:*)",
+      "Bash(bun run repo test:*)",
+      "Bash(bun run repo verify:*)",
+      "Bash(bun run repo check:*)",
+      "Bash(bun run repo ci)",
+      "Bash(bunx turbo run typecheck:*)",
+      "Bash(bun test:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
     ]
   },
   "env": {
