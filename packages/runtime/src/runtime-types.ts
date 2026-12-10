@@ -146,11 +146,11 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
   /**
    * LLM provider to use.
    * One of: `"anthropic"`, `"openai"`, `"ollama"`, `"gemini"`, `"litellm"`,
-   * `"groq"`, `"xai"`, or `"test"`
+   * `"groq"`, `"xai"`, `"ai-sdk"`, or `"test"`
    *
    * Default: `"test"` (mock provider)
    */
-  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test";
+  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "test";
 
   /**
    * OpenAI-compatible endpoint override — applies to `"openai"`, `"groq"`,
@@ -968,7 +968,7 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   memoryAgentId?: string;
   /** `persona.name`. With `agentDisplayName` it names the agent itself to memory (`MemoryConfig.selfNames`). */
   personaName?: string;
-  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test";
+  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "test";
   /** OpenAI-compatible endpoint override (openai/groq/xai/litellm) plus Ollama `keepAlive`. See `RuntimeOptions.providerConfig`. */
   providerConfig?: ProviderConfig;
   model?: string;

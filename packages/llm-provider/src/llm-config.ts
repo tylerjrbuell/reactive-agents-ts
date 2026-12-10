@@ -2,6 +2,7 @@ import { Context, Layer } from "effect";
 import type { LLMProvider, EmbeddingConfig, ObservabilityVerbosity } from "./types.js";
 import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
 import type { PricingRegistry } from "./price-book/schema.js";
+import type { AiSdkLanguageModel } from "./providers/ai-sdk-messages.js";
 
 /**
  * LLM service configuration.
@@ -123,6 +124,8 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
       readonly baseUrl?: string;
       readonly apiKey?: string;
       readonly headers?: Record<string, string>;
+      /** `"ai-sdk"` only: the Vercel AI SDK language model to drive (`.withProvider("ai-sdk", { model })`). */
+      readonly languageModel?: AiSdkLanguageModel;
     };
 
     /**

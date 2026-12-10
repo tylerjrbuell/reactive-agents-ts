@@ -10,6 +10,7 @@ import { makeEmbeddingCache } from "./embedding-cache.js";
 import { makeCircuitBreaker } from "./circuit-breaker.js";
 import type { CircuitBreakerConfig } from "./retry.js";
 import type { PricingRegistry } from "./price-book/schema.js";
+import type { AiSdkLanguageModel } from "./providers/ai-sdk-messages.js";
 import type { ThinkingOptions } from "./thinking/index.js";
 
 /**
@@ -63,6 +64,8 @@ export interface ProviderModelParams {
   readonly baseUrl?: string;
   readonly apiKey?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  /** `"ai-sdk"` only: the Vercel AI SDK language model to drive. */
+  readonly languageModel?: AiSdkLanguageModel;
 }
 
 /**
@@ -123,11 +126,12 @@ export const createLLMProviderLayer = (
   if (resolvedCacheTtl !== undefined) configOverrides.anthropicCacheTtl = resolvedCacheTtl;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
-  if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined) {
+  if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined || modelParams?.languageModel !== undefined) {
     configOverrides.providerConfig = {
       baseUrl: modelParams?.baseUrl,
       apiKey: modelParams?.apiKey,
       headers: modelParams?.headers,
+      languageModel: modelParams?.languageModel,
     };
   }
   if (pricingRegistry) configOverrides.pricingRegistry = pricingRegistry;

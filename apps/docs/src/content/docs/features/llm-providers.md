@@ -29,6 +29,7 @@ Reactive Agents supports multiple LLM providers through a unified `LLMService` i
 | **xAI**           | Grok 4, Grok 3                                           |     Yes      |    Yes    |       No        | Yes             |
 | **Ollama**        | Any locally hosted model — see [Local Models Guide](/guides/local-models/) |     Yes      |    Yes    |       Yes       | No              |
 | **LiteLLM**       | 40+ models via LiteLLM proxy                            |     Yes      |    Yes    |       No        | Depends         |
+| **AI SDK**        | Any Vercel AI SDK model: Bedrock, Mistral, Azure ([bridge](/features/ai-sdk-bridge/)) |     Yes      |    Yes    |       No        | No              |
 | **Test**          | Mock provider for testing (`withTestScenario`)          |     Yes\*    |    Yes\*  |       No        | No              |
 
 \*The test provider advertises native tool calling so kernels exercise the same FC path as real providers; responses are still fully deterministic from your scenario.
