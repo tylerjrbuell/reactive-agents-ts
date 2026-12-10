@@ -1,0 +1,166 @@
+{
+  "mode": {
+    "postHint": false,
+    "realOnly": false
+  },
+  "files": 5501,
+  "unreadable": 0,
+  "nonRunFiles": 184,
+  "skipped": {
+    "not-an-event": 3243,
+    "invalid-json": 185,
+    "duplicate-seq": 28254,
+    "schema:llm-exchange": 1,
+    "schema:decision-evaluated": 31,
+    "schema:intervention-suppressed": 31
+  },
+  "runsWithCalls": 1921,
+  "train": 1344,
+  "test": 577,
+  "trainSpan": [
+    1786763833051,
+    1795060951888
+  ],
+  "testSpan": [
+    1795060966629,
+    1796915593019
+  ],
+  "trainArgFailures": 203,
+  "trainRecovered": 140,
+  "lessonKeys": 39,
+  "lessonTools": 18,
+  "lessonRunsTotal": 75,
+  "testFailures": 125,
+  "matched": 6,
+  "matchedToolOnly": 14,
+  "checkable": 6,
+  "validated": 6,
+  "testRunsWithFailure": 66,
+  "perTool": {
+    "notion/notion-create-pages": {
+      "failures": 81,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "notion/notion-update-page": {
+      "failures": 14,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "umami/get_website_metrics": {
+      "failures": 6,
+      "matched": 5,
+      "checkable": 5,
+      "validated": 5,
+      "matchedToolOnly": 6
+    },
+    "umami/get_website_stats": {
+      "failures": 6,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 6
+    },
+    "add_object": {
+      "failures": 3,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "umami/get_events": {
+      "failures": 3,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "notion/notion-search": {
+      "failures": 2,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "reactive-agents-docs/search_docs": {
+      "failures": 2,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "update_object": {
+      "failures": 2,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "umami/get_website_traffic": {
+      "failures": 1,
+      "matched": 1,
+      "checkable": 1,
+      "validated": 1,
+      "matchedToolOnly": 1
+    },
+    "umami/get_website_daterange": {
+      "failures": 1,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 1
+    },
+    "notion/notion-search-agents": {
+      "failures": 1,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "notion/notion-delete-pages": {
+      "failures": 1,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "notion/notion-create-database": {
+      "failures": 1,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    },
+    "umami/get_goals": {
+      "failures": 1,
+      "matched": 0,
+      "checkable": 0,
+      "validated": 0,
+      "matchedToolOnly": 0
+    }
+  },
+  "lessonRunsPerTool": {
+    "file-write": 3,
+    "umami/get_website_stats": 5,
+    "code-execute": 4,
+    "session-control": 1,
+    "umami/get_website_metrics": 22,
+    "umami/get_website_traffic": 6,
+    "web-search": 21,
+    "shell-execute": 10,
+    "spawn-agent": 1,
+    "crypto-price": 8,
+    "umami/get_performance": 1,
+    "file-read": 1,
+    "umami/get_sessions": 2,
+    "umami/get_event_stats": 1,
+    "umami/run_journey": 1,
+    "umami/get_website_daterange": 2,
+    "umami/run_funnel": 1,
+    "youtube_transcript/get_video_info": 1
+  }
+}
