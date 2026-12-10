@@ -108,6 +108,25 @@ describe("Sandbox", () => {
     expect(results[1]).toBe("error:ToolTimeoutError");
   });
 
+  it("timeout interrupts a child forked in the handler's scope (blocking spawn-agent shape)", async () => {
+    let childInterrupted = false;
+    const handler = () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const child = yield* Effect.forkScoped(
+            Effect.sleep("10 seconds").pipe(Effect.onInterrupt(() => Effect.sync(() => { childInterrupted = true; }))),
+          );
+          yield* Effect.yieldNow();
+          return yield* child.await;
+        }),
+      ) as Effect.Effect<unknown, ToolExecutionError>;
+    const error = await Effect.runPromise(
+      sandbox.execute(handler, { timeoutMs: 50, toolName: "spawn-agent" }).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolTimeoutError");
+    expect(childInterrupted).toBe(true);
+  });
+
   it("should wrap nested effect errors, not swallow them", async () => {
     const error = await Effect.runPromise(
       sandbox

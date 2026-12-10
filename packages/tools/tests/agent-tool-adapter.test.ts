@@ -11,6 +11,8 @@ import {
   executeRemoteAgentTool,
   finalizeSubAgentResult,
   MAX_RECURSION_DEPTH,
+  DEFAULT_SPAWN_AGENT_TIMEOUT_MS,
+  DEFAULT_SPAWN_AGENTS_TIMEOUT_MS,
   type RemoteAgentClient,
 } from "../src/adapters/agent-tool-adapter.js";
 
@@ -223,6 +225,26 @@ describe("Agent Tool Adapter", () => {
     });
   });
 
+  describe("createSpawnAgentTool timeout", () => {
+    it("default is above 120s (a child with maxIterations 8 on a local model takes 60-200s)", () => {
+      expect(DEFAULT_SPAWN_AGENT_TIMEOUT_MS).toBeGreaterThan(120_000);
+      expect(createSpawnAgentTool().timeoutMs).toBe(DEFAULT_SPAWN_AGENT_TIMEOUT_MS);
+    });
+
+    it("accepts a timeoutMs option alongside allowedModels", () => {
+      const tool = createSpawnAgentTool(["m1"], { timeoutMs: 42_000 });
+      expect(tool.timeoutMs).toBe(42_000);
+      expect(tool.parameters.some((p) => p.name === "model")).toBe(true);
+    });
+
+    it("ignores a non-positive or non-finite timeoutMs option", () => {
+      expect(createSpawnAgentTool(undefined, { timeoutMs: -1 }).timeoutMs).toBe(DEFAULT_SPAWN_AGENT_TIMEOUT_MS);
+      expect(createSpawnAgentTool(undefined, { timeoutMs: Number.POSITIVE_INFINITY }).timeoutMs).toBe(
+        DEFAULT_SPAWN_AGENT_TIMEOUT_MS,
+      );
+    });
+  });
+
   describe("createSpawnAgentTool access", () => {
     it("has an optional enumerated access parameter, tighten-only", () => {
       const param = createSpawnAgentTool().parameters.find((p) => p.name === "access");
@@ -285,8 +307,18 @@ describe("Agent Tool Adapter", () => {
       expect(tool.description).toContain("spawn-agent");
     });
 
-    it("has 300s timeout to cover N parallel agents", () => {
-      expect(createSpawnAgentsTool().timeoutMs).toBe(300_000);
+    it("default timeout exceeds spawn-agent's so N parallel children fit", () => {
+      expect(createSpawnAgentsTool().timeoutMs).toBe(DEFAULT_SPAWN_AGENTS_TIMEOUT_MS);
+      expect(DEFAULT_SPAWN_AGENTS_TIMEOUT_MS).toBeGreaterThan(DEFAULT_SPAWN_AGENT_TIMEOUT_MS);
+    });
+
+    it("accepts a timeoutMs option", () => {
+      expect(createSpawnAgentsTool(undefined, { timeoutMs: 42_000 }).timeoutMs).toBe(42_000);
+    });
+
+    it("ignores a non-positive or non-finite timeoutMs option", () => {
+      expect(createSpawnAgentsTool(undefined, { timeoutMs: 0 }).timeoutMs).toBe(DEFAULT_SPAWN_AGENTS_TIMEOUT_MS);
+      expect(createSpawnAgentsTool(undefined, { timeoutMs: Number.NaN }).timeoutMs).toBe(DEFAULT_SPAWN_AGENTS_TIMEOUT_MS);
     });
 
     it("has medium riskLevel and no approval required", () => {

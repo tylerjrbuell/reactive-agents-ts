@@ -80,6 +80,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `dynamicSubAgents.maxIterations` | `number` | no |  |
 | `dynamicSubAgents.maxRecursionDepth` | `number` | no |  |
 | `dynamicSubAgents.model` | `string` | no |  |
+| `dynamicSubAgents.timeoutMs` | `number` | no |  |
 | `dynamicSubAgents.tools.access` | `inherit` \| `read-only` | no |  |
 | `dynamicSubAgents.tools.allow` | `array` | no |  |
 | `dynamicSubAgents.tools.deny` | `array` | no |  |

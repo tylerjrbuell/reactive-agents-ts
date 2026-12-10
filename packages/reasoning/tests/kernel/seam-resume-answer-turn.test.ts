@@ -127,14 +127,16 @@ describe("end to end: a run that spent its cap on the budget answer turn resumes
     // Run 1: cap 3. Two gathers; the third (last) call is the reserved answer
     // turn, and the model calls a tool on it anyway (refused): the run ends at the cap.
     const first = countingTools();
-    const firstModel = scriptedModel([gatherCall("a"), gatherCall("b")], [gatherCall("c")]);
+    // Since 2026-12-09 a slip on the last call earns exactly one re-ask call
+    // (`withinLoopBound`); it slips too here, so the run still ends at the cap.
+    const firstModel = scriptedModel([gatherCall("a"), gatherCall("b")], [gatherCall("c"), gatherCall("c2")]);
     const firstRun = await Effect.runPromise(
       runPass(reactKernel, input(), makeKernelRunOptions({ maxIterations: 3, taskId: "resume-answer-turn" })).pipe(
         Effect.provide(Layer.mergeAll(firstModel.layer, first.layer, EventBusLive)),
       ),
     );
     expect(first.executed).toEqual(["gather", "gather"]);
-    expect(firstModel.offered).toEqual([1, 1, 0]); // the last call was the answer turn
+    expect(firstModel.offered).toEqual([1, 1, 0, 0]); // the last call was the answer turn, then its one re-ask
     expect(firstRun.state.status).toBe("failed");
     // The spent run's codec round trip (the durable checkpoint the runtime resumes from).
     const restored = deserializeKernelState(serializeKernelState(firstRun.state));
@@ -142,7 +144,8 @@ describe("end to end: a run that spent its cap on the budget answer turn resumes
     // Since 2026-12-01 the gathers are evidence progress (`evidenceProgress`,
     // guard-adapters.ts), so this run stops with no low-delta streak to carry.
     // Until then it carried >= 2 and the resume reset was load-bearing here.
-    expect(restored.consecutiveLowDeltaCount ?? 0).toBe(0);
+    // The re-ask call (2026-12-09) is a second refused call: one low-delta count carried.
+    expect(restored.consecutiveLowDeltaCount ?? 0).toBe(1);
 
     // Run 2: resume with a raised cap of 9 (the runtime's resumeRun does this).
     const second = countingTools();

@@ -33,6 +33,7 @@ import {
 import { startChildRun } from "./child-run.js";
 import type {
   ParentContext,
+  SpawnToolOptions,
   SubAgentResult,
   ToolDefinition,
 } from "@reactive-agents/tools";
@@ -455,10 +456,12 @@ export const createLocalAgentToolRegistration = (
  */
 export interface DynamicSpawnDeps {
   readonly toolsMod: {
-    readonly createSpawnAgentTool: (allowedModels?: readonly string[]) => ToolDefinition;
-    readonly createSpawnAgentsTool: (allowedModels?: readonly string[]) => ToolDefinition;
+    readonly createSpawnAgentTool: (allowedModels?: readonly string[], options?: SpawnToolOptions) => ToolDefinition;
+    readonly createSpawnAgentsTool: (allowedModels?: readonly string[], options?: SpawnToolOptions) => ToolDefinition;
     readonly createManageAgentsTool: () => ToolDefinition;
   };
+  /** `.withDynamicSubAgents({ timeoutMs })`: blocking spawn tool timeout; unset keeps the tools defaults. */
+  readonly timeoutMs?: number;
   /** `.withDynamicSubAgents({ allowedModels })`: shown to the parent's LLM as the `model` choices and enforced per spawn. */
   readonly allowedModels?: readonly string[];
   /**
@@ -483,7 +486,8 @@ export const createDynamicSpawnRegistrations = (
   deps: DynamicSpawnDeps,
 ): readonly LocalAgentToolRegistration[] => {
   const { toolsMod, buildSubAgentTask, allowedModels } = deps;
-  const spawnToolDef = toolsMod.createSpawnAgentTool(allowedModels);
+  const spawnOptions: SpawnToolOptions = deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {};
+  const spawnToolDef = toolsMod.createSpawnAgentTool(allowedModels, spawnOptions);
 
   const handlers: SpawnHandlers = makeSpawnHandlers({
     buildSubAgentTask,
@@ -491,7 +495,7 @@ export const createDynamicSpawnRegistrations = (
     ...(allowedModels !== undefined ? { allowedModels } : {}),
   });
 
-  const spawnAgentsToolDef = toolsMod.createSpawnAgentsTool(allowedModels);
+  const spawnAgentsToolDef = toolsMod.createSpawnAgentsTool(allowedModels, spawnOptions);
   return [
     { def: spawnToolDef, handler: handlers.spawnHandler },
     { def: spawnAgentsToolDef, handler: handlers.spawnAgentsHandler },

@@ -69,6 +69,7 @@ import {
 import { runApprovalResumeReentry, runInteractionResumeReentry } from "./runner-resume-reentry.js";
 import { deriveForcedAbstentionInputs } from "./runner-forced-abstention-inputs.js";
 import { runKernelTerminalPipeline } from "./terminal-pipeline.js";
+import { withinLoopBound } from "./budget-answer-turn.js";
 
 import {
   runIterationPass,
@@ -683,8 +684,7 @@ export function runKernel(
     while (
       iterationCarrier.state.status !== "done" &&
       iterationCarrier.state.status !== "failed" &&
-      iterationCarrier.state.iteration < iterationCarrier.currentOptions.maxIterations &&
-      (iterationCarrier.state.llmCalls ?? 0) < iterationCarrier.currentOptions.maxIterations
+      withinLoopBound(iterationCarrier.state, iterationCarrier.currentInput, iterationCarrier.currentOptions.maxIterations)
     ) {
       const signal = yield* runIterationPass(iterationCarrier, iterationConfig);
       // Wave C.1 slice 3 — live ledger tap (exactly-once per entry, seq order).

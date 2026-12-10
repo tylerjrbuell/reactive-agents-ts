@@ -219,6 +219,18 @@ describe("mergeCortexAllowedTools", () => {
     });
     expect(merged).toEqual(expect.arrayContaining(["spawn-agent", "researcher", "final-answer"]));
   });
+
+  test("spawnAgent also adds manage-agents so the model can await spawned children", () => {
+    const merged = mergeCortexAllowedTools(["web-search"], undefined, { spawnAgent: true });
+    expect(merged).toEqual(expect.arrayContaining(["spawn-agent", "manage-agents"]));
+  });
+
+  test("without spawnAgent neither spawn-agent nor manage-agents is added", () => {
+    const merged = mergeCortexAllowedTools(["web-search"], undefined, { agentToolNames: ["researcher"] });
+    expect(merged).not.toContain("spawn-agent");
+    expect(merged).not.toContain("manage-agents");
+    expect(mergeCortexAllowedTools(["web-search"])).not.toContain("manage-agents");
+  });
 });
 
 describe("normalizeCortexAgentConfig — v0.12 fields (saved-agent durable/structured)", () => {

@@ -19,6 +19,8 @@ export const DynamicSubAgentsConfigSchema = Schema.Struct({
   allowedModels: Schema.optional(Schema.Array(Schema.String)),
   /** Open each child's prompt with the delegate charter (opt-in, default false = the bare directive; the ablation rejected it as default-on). */
   charter: Schema.optional(Schema.Boolean),
+  /** Tool timeout in ms for a blocking spawn-agent / spawn-agents call (default: the tools defaults, 600s / 900s). */
+  timeoutMs: Schema.optional(Schema.Number),
   /** Tool access for sub-agents: deny always wins, allow narrows (empty = none). */
   tools: Schema.optional(
     Schema.Struct({
