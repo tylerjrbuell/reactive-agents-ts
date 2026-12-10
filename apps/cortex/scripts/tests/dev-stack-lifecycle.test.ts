@@ -20,6 +20,7 @@ import {
   statusRows,
   stopRecords,
   type PidRecord,
+  type Probes,
 } from "../dev-stack-lifecycle.js";
 import { foregroundRefusal, parseFlags, runLifecycle } from "../dev-stack-cli.js";
 
@@ -252,6 +253,29 @@ describe("lifecycle with a dummy child", () => {
     if (res.ok) {
       strays.push(res.record.pid);
       expect((await stopRecords(runDir, { port, graceMs: 2000 })).map((o) => o.result)).toEqual(["stopped"]);
+    }
+  });
+});
+
+describe("start waits for the child to exec", () => {
+  test("a child still showing the parent's command line is not returned as started (stop would call it not ours)", async () => {
+    const dir = scratch();
+    const runDir = join(dir, "run");
+    const port = await freePort();
+    const argv = [process.execPath, dummyScript(dir), join(dir, "p.pid")];
+    let reads = 0;
+    const probes: Probes = {
+      isAlive: () => true,
+      isListening: async () => false,
+      // first reads: pre-exec (parent's line); later reads: the child's own argv
+      readCmdline: () => (++reads <= 3 ? ["bun", "test"] : argv),
+    };
+    const res = await startProcess({ role: "server", port, stackPort: port, argv, cwd: dir, env: process.env, runDir }, probes);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      strays.push(res.record.pid);
+      expect(reads).toBeGreaterThan(3);
+      expect(classify(res.record, probes)).toBe("alive");
     }
   });
 });

@@ -185,6 +185,21 @@ export type StartResult =
   | { readonly ok: false; readonly reason: string };
 
 /**
+ * Wait (bounded) until the freshly spawned child's command line is its own argv. Between fork and
+ * exec `/proc/<pid>/cmdline` still shows the parent's line (or is empty), so an immediate `stop`
+ * would classify a live child as "reused" and leave it running with its pid file removed. A child
+ * that dies, or never matches within `timeoutMs`, is left to the caller's readiness wait.
+ */
+async function untilExec(record: PidRecord, probes: Probes, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const state = classify(record, probes);
+    if (state !== "reused") return;
+    await sleep(10);
+  }
+}
+
+/**
  * Start one detached child and write its pid file. Refuses when a live pid file for this role and
  * port exists, or when the port already answers (that listener is not ours: never adopted). A
  * stale file (dead or reused pid) is replaced.
@@ -229,6 +244,7 @@ export async function startProcess(spec: StartSpec, probes: Probes = realProbes)
     argv: spec.argv,
   };
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  await untilExec(record, probes);
   return { ok: true, record, logFile };
 }
 
