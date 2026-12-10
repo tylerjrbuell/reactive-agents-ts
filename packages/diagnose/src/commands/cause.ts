@@ -6,9 +6,6 @@
 // (`attribution` in --json). `--all [dir]` tallies causes across a directory of
 // traces (audit §1.5 rule 13 cohort mode).
 
-import { readdir, readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { join, basename } from "node:path";
 import {
   analyzeCause,
   attributeFailure,
@@ -17,7 +14,6 @@ import {
   renderCause,
   tallyCauses,
   loadTrace,
-  classifyProvenance,
   withRunSegment,
   type Attribution,
   type CauseAnalysis,
@@ -26,6 +22,9 @@ import {
 } from "@reactive-agents/trace";
 import { candidateTraceDirs, resolveTracePath } from "../lib/resolve.js";
 import { pickRuns, type SegmentSelector } from "../lib/segments.js";
+import { loadCohort, renderSkippedLines, type CohortFile } from "../lib/cohort.js";
+
+export { listTraceFilesRecursive, renderSkippedLines } from "../lib/cohort.js";
 
 /** Options for {@link causeCommand}. */
 export interface CauseOpts {
@@ -38,48 +37,40 @@ export interface CauseOpts {
   readonly segment?: SegmentSelector;
 }
 
-/** Recursively list `.jsonl` trace files under `dir`, skipping the shared `llm-direct.jsonl` sink. */
-export async function listTraceFilesRecursive(dir: string): Promise<string[]> {
-  if (!existsSync(dir)) return [];
-  const entries = await readdir(dir, { recursive: true });
-  return entries
-    .filter((e) => e.endsWith(".jsonl") && basename(e) !== "llm-direct.jsonl")
-    .map((e) => join(dir, e))
-    .sort();
-}
-
 /** One classified run in a cohort. */
 export interface CohortCause {
   readonly path: string;
   readonly analysis: CauseAnalysis;
+  /** Lines of this run's file the loader skipped, by reason; absent when none were. */
+  readonly skippedLines?: TraceSkipCounts;
 }
 
 /**
- * Classify every trace under `dirs`, one entry per run: a file whose runId was
- * reused holds several runs, and each is classified on its own (its position
- * is `analysis.runSegment`). Files with no events, or with neither a
- * `run-started` nor a terminal event (stray sinks), are skipped.
+ * Classify the runs of loaded cohort files, one entry per run: a file whose
+ * runId was reused holds several runs, and each is classified on its own (its
+ * position is `analysis.runSegment`).
+ */
+export function classifyCohort(files: readonly CohortFile[]): readonly CohortCause[] {
+  return files.flatMap(({ path, trace }) => {
+    const skippedLines = Object.keys(trace.skipped ?? {}).length > 0 ? { skippedLines: trace.skipped } : {};
+    return pickRuns(trace, "all").map((run) => ({
+      path,
+      analysis: run.ref !== undefined ? withRunSegment(run.trace, run.ref) : analyzeCause(run.trace),
+      ...skippedLines,
+    }));
+  });
+}
+
+/**
+ * Classify every trace under `dirs` ({@link classifyCohort} over
+ * {@link loadCohort}). Files with no events, or with neither a `run-started`
+ * nor a terminal event (stray sinks), are left out.
  */
 export async function classifyDirectories(
   dirs: readonly string[],
   opts: { readonly real?: boolean } = {},
 ): Promise<readonly CohortCause[]> {
-  const out: CohortCause[] = [];
-  for (const dir of dirs) {
-    for (const path of await listTraceFilesRecursive(dir)) {
-      if (opts.real) {
-        const first = (await readFile(path, "utf8")).split("\n", 1)[0] ?? "";
-        if (classifyProvenance(first) === "synthetic") continue;
-      }
-      const trace = await loadTrace(path);
-      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted" || e.kind === "run-paused");
-      if (!hasRun) continue;
-      for (const run of pickRuns(trace, "all")) {
-        out.push({ path, analysis: run.ref !== undefined ? withRunSegment(run.trace, run.ref) : analyzeCause(run.trace) });
-      }
-    }
-  }
-  return out;
+  return classifyCohort((await loadCohort(dirs, opts)).files);
 }
 
 /** Render a {@link CauseTally} as a table (exported for tests). */
@@ -117,12 +108,14 @@ export function renderCauseReport(analysis: CauseAnalysis, attribution: Attribut
 export async function causeCommand(target: string | undefined, opts: CauseOpts = {}): Promise<void> {
   if (opts.all) {
     const dirs = target !== undefined ? [target] : candidateTraceDirs();
-    const cohort = await classifyDirectories(dirs, { real: opts.real });
+    const { files, skipped } = await loadCohort(dirs, { real: opts.real });
+    const cohort = classifyCohort(files);
     const tally = tallyCauses(cohort.map((c) => c.analysis));
+    const skippedLine = renderSkippedLines(skipped.byReason);
     console.log(
       opts.json
-        ? JSON.stringify({ dirs, tally, runs: cohort.map((c) => ({ path: c.path, ...(c.analysis.runSegment ? { runSegment: c.analysis.runSegment } : {}), cause: c.analysis.cause, subCause: c.analysis.subCause, confidence: c.analysis.confidence, outcomeStatus: c.analysis.outcomeStatus })) }, null, 2)
-        : renderCauseTally(tally, `Causes across ${dirs.join(", ")}${opts.real ? " (real traces only)" : ""}`),
+        ? JSON.stringify({ dirs, tally, skippedLines: skipped, runs: cohort.map((c) => ({ path: c.path, ...(c.analysis.runSegment ? { runSegment: c.analysis.runSegment } : {}), cause: c.analysis.cause, subCause: c.analysis.subCause, confidence: c.analysis.confidence, outcomeStatus: c.analysis.outcomeStatus, ...(c.skippedLines ? { skippedLines: c.skippedLines } : {}) })) }, null, 2)
+        : renderCauseTally(tally, `Causes across ${dirs.join(", ")}${opts.real ? " (real traces only)" : ""}`) + (skippedLine !== undefined ? `\n${skippedLine}` : ""),
     );
     return;
   }
@@ -148,15 +141,4 @@ export async function causeCommand(target: string | undefined, opts: CauseOpts =
       ? JSON.stringify(opts.segment === "all" ? json : json[0], null, 2)
       : reports.map(({ analysis, attribution }) => renderCauseReport(analysis, attribution)).join("\n\n") + (skipped !== undefined ? `\n${skipped}` : ""),
   );
-}
-
-/**
- * One line naming the trace lines the loader skipped, by reason, or
- * `undefined` when none were skipped (exported for tests).
- */
-export function renderSkippedLines(skipped: TraceSkipCounts | undefined): string | undefined {
-  const entries = Object.entries(skipped ?? {}).filter(([, n]) => (n ?? 0) > 0);
-  if (entries.length === 0) return undefined;
-  const total = entries.reduce((sum, [, n]) => sum + (n ?? 0), 0);
-  return `  skipped   ${total} trace line(s) not loaded, so not in this diagnosis: ${entries.map(([reason, n]) => `${reason}=${n}`).join(", ")}`;
 }

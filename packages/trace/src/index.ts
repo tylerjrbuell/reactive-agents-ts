@@ -8,11 +8,11 @@ export type { TraceRecorder, TraceRecorderOptions } from "./recorder.js"
 export { resolveTraceDir, defaultTraceDir, effectiveTraceDir } from "./paths.js"
 export { pruneTraceDir, planRunPrune, classifyProvenance, retentionPolicyFromEnv } from "./retention.js"
 export type { RetentionPolicy, TraceFileInfo, TraceProvenance } from "./retention.js"
-export { loadTrace, parseTrace, traceStats } from "./replay.js"
+export { loadTrace, parseTrace, traceStats, sumSkippedLines } from "./replay.js"
 /** A run's USD spend from its trace: the late `run-cost-finalized` total first, with completeness. */
 export { runCost, renderRunCost } from "./run-cost.js"
 export type { RunCost } from "./run-cost.js"
-export type { Trace, TraceSkipCounts, TraceStats } from "./replay.js"
+export type { Trace, TraceSkipCounts, TraceStats, SkippedLineTotals } from "./replay.js"
 export {
   analyzeInterventions,
   renderInterventionReport,

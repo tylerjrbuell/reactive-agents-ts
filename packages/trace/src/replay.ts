@@ -67,6 +67,39 @@ export function parseTrace(text: string): Trace {
   return { runId, events, skipped }
 }
 
+/** Skipped-line counts summed over several traces (see {@link sumSkippedLines}). */
+export interface SkippedLineTotals {
+  /** Skipped lines across all traces. */
+  readonly total: number
+  /** Traces with at least one skipped line. */
+  readonly traces: number
+  /** Skipped lines by reason; a reason with no skipped line is absent. */
+  readonly byReason: TraceSkipCounts
+}
+
+/**
+ * Sum `Trace.skipped` over several traces, so a reader that diagnoses a whole
+ * directory can say how many lines it did not see, in how many traces, and why.
+ *
+ * @param counts One entry per trace (`undefined` for a hand-built trace).
+ */
+export function sumSkippedLines(counts: readonly (TraceSkipCounts | undefined)[]): SkippedLineTotals {
+  const byReason: Partial<Record<TraceSkipReason, number>> = {}
+  let total = 0
+  let traces = 0
+  for (const c of counts) {
+    let inTrace = 0
+    for (const [reason, n] of Object.entries(c ?? {}) as [TraceSkipReason, number | undefined][]) {
+      if ((n ?? 0) <= 0) continue
+      byReason[reason] = (byReason[reason] ?? 0) + (n ?? 0)
+      inTrace += n ?? 0
+    }
+    total += inTrace
+    if (inTrace > 0) traces++
+  }
+  return { total, traces, byReason }
+}
+
 export interface TraceStats {
   readonly totalEvents: number
   readonly iterations: number

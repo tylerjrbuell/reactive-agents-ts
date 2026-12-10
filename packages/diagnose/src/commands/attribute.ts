@@ -9,13 +9,11 @@
 // requirements by source, so a change under test can be seen to have run.
 // Zero tokens: reads the recorded trace only.
 
-import { readFile } from "node:fs/promises";
 import {
   attributeFailure,
   renderAttribution,
   tallyAttributions,
   loadTrace,
-  classifyProvenance,
   mechanismActivity,
   runSegmentNote,
   cachedShareByToolSurfaceChange,
@@ -25,10 +23,11 @@ import {
   type AttributionTally,
   type MechanismActivity,
   type RunSegmentRef,
+  type TraceSkipCounts,
 } from "@reactive-agents/trace";
 import { candidateTraceDirs, resolveTracePath } from "../lib/resolve.js";
 import { pickRuns, type SegmentSelector } from "../lib/segments.js";
-import { listTraceFilesRecursive } from "./cause.js";
+import { loadCohort, renderSkippedLines, type CohortFile } from "../lib/cohort.js";
 
 /** Options for {@link attributeCommand}. */
 export interface AttributeOpts {
@@ -50,6 +49,8 @@ export interface CohortAttribution {
   readonly activity: MechanismActivity;
   /** The run's cached input share split by tool-surface-change trigger; empty when it had no llm-exchange. */
   readonly surfaceCache: readonly CachedShareBucket[];
+  /** Lines of this run's file the loader skipped, by reason; absent when none were. */
+  readonly skippedLines?: TraceSkipCounts;
 }
 
 /**
@@ -99,37 +100,31 @@ export function tallyActivity(runs: readonly MechanismActivity[]): readonly (rea
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+/** Attribute the runs of loaded cohort files, one entry per run (a file whose runId was reused holds several). */
+export function attributeCohort(files: readonly CohortFile[]): readonly CohortAttribution[] {
+  return files.flatMap(({ path, trace }) => {
+    const skippedLines = Object.keys(trace.skipped ?? {}).length > 0 ? { skippedLines: trace.skipped } : {};
+    return pickRuns(trace, "all").map((run) => ({
+      path,
+      ...(run.ref !== undefined ? { runSegment: run.ref } : {}),
+      attribution: attributeFailure(run.trace),
+      activity: mechanismActivity(run.trace),
+      surfaceCache: cachedShareByToolSurfaceChange(run.trace.events),
+      ...skippedLines,
+    }));
+  });
+}
+
 /**
- * Attribute every trace under `dirs`. Files with no run events (stray sinks)
- * are skipped, as in `cause --all`.
+ * Attribute every trace under `dirs` ({@link attributeCohort} over
+ * {@link loadCohort}). Files with no run events (stray sinks) are left out,
+ * as in `cause --all`.
  */
 export async function attributeDirectories(
   dirs: readonly string[],
   opts: { readonly real?: boolean } = {},
 ): Promise<readonly CohortAttribution[]> {
-  const out: CohortAttribution[] = [];
-  for (const dir of dirs) {
-    for (const path of await listTraceFilesRecursive(dir)) {
-      if (opts.real) {
-        const first = (await readFile(path, "utf8")).split("\n", 1)[0] ?? "";
-        if (classifyProvenance(first) === "synthetic") continue;
-      }
-      const trace = await loadTrace(path);
-      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted" || e.kind === "run-paused");
-      if (!hasRun) continue;
-      // One entry per run: a file whose runId was reused holds several.
-      for (const run of pickRuns(trace, "all")) {
-        out.push({
-          path,
-          ...(run.ref !== undefined ? { runSegment: run.ref } : {}),
-          attribution: attributeFailure(run.trace),
-          activity: mechanismActivity(run.trace),
-          surfaceCache: cachedShareByToolSurfaceChange(run.trace.events),
-        });
-      }
-    }
-  }
-  return out;
+  return attributeCohort((await loadCohort(dirs, opts)).files);
 }
 
 /** Render an {@link AttributionTally} as a table (exported for tests). */
@@ -155,15 +150,18 @@ export function renderAttributionTally(t: AttributionTally, label: string): stri
 export async function attributeCommand(target: string | undefined, opts: AttributeOpts = {}): Promise<void> {
   if (opts.all) {
     const dirs = target !== undefined ? [target] : candidateTraceDirs();
-    const cohort = await attributeDirectories(dirs, { real: opts.real });
+    const { files, skipped } = await loadCohort(dirs, { real: opts.real });
+    const cohort = attributeCohort(files);
     const tally = tallyAttributions(cohort.map((c) => c.attribution));
     const activity = tallyActivity(cohort.map((c) => c.activity));
     const surfaceCache = mergeSurfaceCache(cohort.map((c) => c.surfaceCache));
+    const skippedLine = renderSkippedLines(skipped.byReason);
     console.log(
       opts.json
         ? JSON.stringify({
             dirs,
             tally,
+            skippedLines: skipped,
             activity: Object.fromEntries(activity),
             surfaceCache,
             runs: cohort.map((c) => ({
@@ -174,6 +172,7 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
               confidence: c.attribution.confidence,
               ...(c.attribution.divergenceTurn ? { divergenceTurn: c.attribution.divergenceTurn } : {}),
               activity: [...c.activity].sort(),
+              ...(c.skippedLines ? { skippedLines: c.skippedLines } : {}),
             })),
           }, null, 2)
         : [
@@ -181,6 +180,7 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
             `  mechanisms that acted (runs):`,
             ...(activity.length > 0 ? activity.map(([k, n]) => `    ${String(n).padStart(5)}  ${k}`) : ["        none"]),
             ...renderSurfaceCache(surfaceCache),
+            ...(skippedLine !== undefined ? [skippedLine] : []),
           ].join("\n"),
     );
     return;
@@ -195,7 +195,12 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
     attribution: attributeFailure(run.trace),
     activity: [...mechanismActivity(run.trace)].sort(),
   }));
-  const json = reports.map(({ run, attribution, activity }) => ({ ...attribution, ...(run.ref ? { runSegment: run.ref } : {}), activity }));
+  // Lines the loader did not trust: the attribution never saw them, so say so (as `cause` does).
+  const skipped = renderSkippedLines(trace.skipped);
+  const json = reports.map(({ run, attribution, activity }) => ({
+    ...attribution, ...(run.ref ? { runSegment: run.ref } : {}), activity,
+    ...(skipped !== undefined ? { skippedLines: trace.skipped } : {}),
+  }));
   console.log(
     opts.json
       ? JSON.stringify(opts.segment === "all" ? json : json[0], null, 2)
@@ -204,6 +209,6 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
             const [head, ...rest] = renderAttribution(attribution).split("\n");
             return [head, ...(run.ref ? [`  note      ${runSegmentNote(run.ref)}`] : []), ...rest, `  activity  ${activity.length > 0 ? activity.join(", ") : "none"}`].join("\n");
           })
-          .join("\n\n"),
+          .join("\n\n") + (skipped !== undefined ? `\n${skipped}` : ""),
   );
 }
