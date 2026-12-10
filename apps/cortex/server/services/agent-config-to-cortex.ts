@@ -249,6 +249,7 @@ export function agentConfigToCortexFields(config: AgentConfig, savedMcp: readonl
   const dyn = objOf(config.dynamicSubAgents);
   if (config.dynamicSubAgents !== undefined) {
     exclude.add("spawn-agent");
+    exclude.add("manage-agents");
     fields.dynamicSubAgents = {
       enabled: true,
       maxIterations: typeof dyn.maxIterations === "number" ? dyn.maxIterations : 0,

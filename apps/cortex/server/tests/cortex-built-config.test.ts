@@ -164,7 +164,7 @@ describe("each former overlay maps onto its AgentConfig path", () => {
     const t = cfg().tools;
     expect(t?.allowedTools).toEqual([
       "web-search", "http-get", "shell-execute", "final-answer", "task-complete", "context-status",
-      "brief", "pulse", "recall", "todo", "spawn-agent", "researcher", "far",
+      "brief", "pulse", "recall", "todo", "spawn-agent", "manage-agents", "researcher", "far",
     ]);
     expect(t?.workspace).toBe(tmpdir());
     expect(t?.terminal).toEqual({ additionalCommands: ["bun"], cwd: "sub", timeoutMs: 9000, sandbox: "docker" });
