@@ -3,6 +3,7 @@ import type { RunOrigin, RunAbortCause, RunAbortReason } from "../origin.js";
 import type { DeliverableReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
 import type { RunControlKind, SteeringSource } from "../../streaming.js";
+import type { ToolCallReplacedReason } from "./tool-call-replaced.js";
 
 /**
  * Provenance of an LLM call's USD cost (`LLMRequestCompleted.priceSource`).
@@ -349,6 +350,14 @@ export type CoreAgentEvent =
        * Absent: the model requested the call, or the emitter does not say.
        */
       readonly initiator?: "harness";
+      /**
+       * Set when the harness answered the model's call itself instead of
+       * running the tool; see {@link ToolCallReplacedReason}. Present on both
+       * `success: true` (a duplicate replay) and `success: false` (a refusal).
+       * Absent when the tool ran, when the tool itself refused, or when the
+       * emitter does not carry it.
+       */
+      readonly replaced?: ToolCallReplacedReason;
     }
   // ─── Phase completion events (from @reactive-agents/runtime) ───
   | {

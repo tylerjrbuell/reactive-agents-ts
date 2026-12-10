@@ -284,6 +284,8 @@ export type {
 export type { PriceSource } from "./types/events/core-events.js";
 // Typed failure kind on ToolCallCompleted.failureKind (absent = not reported).
 export type { ToolCallFailureKind } from "./types/events/core-events.js";
+// Why the harness answered a tool call itself (ToolCallCompleted.replaced; absent = the tool ran).
+export type { ToolCallReplacedReason } from "./types/events/tool-call-replaced.js";
 // Plan primitive: plan IS the advisory checklist (plan/execute posture).
 export {
   PlanSchema,
