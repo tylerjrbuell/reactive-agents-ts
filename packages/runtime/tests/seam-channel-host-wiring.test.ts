@@ -216,3 +216,18 @@ describe(".withChannels inbox / outbox / followUp reach the router", () => {
     await agent.dispose();
   }, 20000);
 });
+
+describe("route.maxIterations reaches the channel agent builder", () => {
+  test("OpenSessionRequest.maxIterations sets maxIterations on the built agent", async () => {
+    const h: Harness = { builders: [], disposed: [] };
+    const resolver = resolverFor(h, () => ({ chat: async () => ({ message: "" }), end: async () => undefined }));
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* resolver.open({ ...base(), stateless: true, maxIterations: 3 });
+        }),
+      ),
+    );
+    expect(asBuilderState(h.builders[0]!)._maxIterations).toBe(3);
+  });
+});

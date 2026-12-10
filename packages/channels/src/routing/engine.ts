@@ -658,6 +658,7 @@ export class RouterEngine {
           conversationKey: conversationKeyOf(adapterId, msg),
           stateless,
           ...(followUp ? { followUp } : {}),
+          ...(route.maxIterations !== undefined ? { maxIterations: route.maxIterations } : {}),
         }),
         scope,
       ).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)));

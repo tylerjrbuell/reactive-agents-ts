@@ -259,6 +259,8 @@ export interface OpenSessionRequest {
    * the tool on the agent this session opens. Absent in simulations and on routers without timers.
    */
   readonly followUp?: FollowUpPort;
+  /** Optional per-route iteration cap forwarded to the agent builder when opening a session. */
+  readonly maxIterations?: number;
 }
 
 /**

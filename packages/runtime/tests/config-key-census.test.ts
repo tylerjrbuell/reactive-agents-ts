@@ -309,7 +309,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "channelRoutes[].session": wired(ROUTE_ENGINE),
   "channelRoutes[].senderTools._tag": DISCRIMINANT,
   "channelRoutes[].senderTools.tools": wired(ROUTE_MATCH),
-  ...under("channelRoutes[]", ["turnTimeoutMs", "maxTurnsPerSenderPerHour", "maxTurnsPerHour", "failureNotice", "resetCommands", "batchWindowMs", "midRun", "minGapMs", "ack"], wired(ROUTE_ENGINE)),
+  ...under("channelRoutes[]", ["turnTimeoutMs", "maxTurnsPerSenderPerHour", "maxTurnsPerHour", "maxIterations", "failureNotice", "resetCommands", "batchWindowMs", "midRun", "minGapMs", "ack"], wired(ROUTE_ENGINE)),
   "channelRoutes[].maxCostPerDayUsd": wired("packages/channels/src/routing/meter.ts"),
   ...under("channelRoutes[].ack", ["afterMs", "text", "typing", "source", "modelTimeoutMs"], wired(ROUTE_ACK)),
 
@@ -526,14 +526,10 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${R}/agent-config-gateway.ts`,
     note: "gateway-service.ts builds the adaptive heartbeat policy from policies.heartbeatPolicy only; nothing reads heartbeat.policy",
   },
-  "channelRoutes[].maxIterations": {
-    declaredIn: "packages/channels/src/routing/types.ts",
-    note: "channels validate.ts checks it is a positive number, but no routing or runtime code caps a channel turn's iterations with it",
-  },
 };
 
 /** Shrink-only ceiling for SILENT_KEYS. Lower it when a silent key is wired or deleted. */
-const SILENT_CEILING = 13;
+const SILENT_CEILING = 12;
 
 // ─── Key enumeration (derived from the schema AST) ─────────────────────────────
 

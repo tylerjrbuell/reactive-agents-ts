@@ -92,6 +92,7 @@ export const makeChannelAgentResolver = (options: ChannelAgentResolverOptions): 
         if (cached) return cached;
         const builder = factory();
         narrowToolSurface(builder, req.toolExposure);
+        if (req.maxIterations !== undefined) builder.withMaxIterations(req.maxIterations);
         // Additive (Environment block): a custom system prompt would replace the default persona.
         applyWithEnvironment(asBuilderState(builder), CHANNEL_NARRATION_ENVIRONMENT);
         if (perConversation) {
