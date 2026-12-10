@@ -180,7 +180,7 @@ export const makeFindHandler =
       const scope =
         typeof args.scope === "string"
           ? healEnumArg(args.scope, FIND_SCOPES, FIND_SCOPE_ALIASES).value
-          : "auto";
+          : state.config.preferredScope ?? "auto";
       const minRagScore = state.config.minRagScore ?? 0.1;
       const autoStoreThreshold = state.config.autoStoreThreshold ?? 800;
       const webFallback = state.config.webFallback ?? true;

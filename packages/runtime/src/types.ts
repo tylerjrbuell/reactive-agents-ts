@@ -980,7 +980,7 @@ export interface FindConfig {
   autoStoreThreshold?: number;
   minRagScore?: number;
   webFallback?: boolean;
-  /** @deprecated No effect: `find` never reads it. Use `minRagScore` and `webFallback` instead. */ preferredScope?: "documents" | "web";
+  preferredScope?: "documents" | "web";
 }
 
 export interface PulseConfig {

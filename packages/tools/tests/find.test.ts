@@ -345,3 +345,61 @@ describe("find over the real Cortex README (name-only queries, focused previews,
     expect(result.documents).toEqual(["README.md", "notes.txt"]);
   });
 });
+
+describe("find preferredScope", () => {
+  it("uses preferredScope='web' when scope arg is omitted", async () => {
+    const ragStore: RagMemoryStore = new Map();
+    const ingest = makeRagIngestHandler(makeInMemoryStoreCallback(ragStore));
+    await Effect.runPromise(ingest({ content: "Local doc about planets.", source: "planets.md" }));
+    const handler = await buildHandler({
+      ragStore,
+      webHandler: () => Effect.succeed({ results: [{ content: "Web result for planets", url: "https://example.com" }] }),
+      config: { preferredScope: "web" },
+    });
+    const result = (await Effect.runPromise(handler({ query: "planets" }))) as {
+      sourcesSearched: string[];
+      results: Array<{ source: string; content: string }>;
+    };
+    expect(result.sourcesSearched).toEqual(["web"]);
+    expect(result.results[0]!.source).toBe("web");
+  });
+
+  it("uses preferredScope='documents' and skips web fallback when no doc matches", async () => {
+    const ragStore: RagMemoryStore = new Map();
+    const ingest = makeRagIngestHandler(makeInMemoryStoreCallback(ragStore));
+    await Effect.runPromise(ingest({ content: "Local doc about planets.", source: "planets.md" }));
+    let webCalled = false;
+    const handler = await buildHandler({
+      ragStore,
+      webHandler: () => {
+        webCalled = true;
+        return Effect.succeed({ results: [] });
+      },
+      config: { preferredScope: "documents", webFallback: true },
+    });
+    const result = (await Effect.runPromise(handler({ query: "zebra" }))) as {
+      sourcesSearched: string[];
+      totalResults: number;
+    };
+    expect(result.sourcesSearched).toEqual(["documents"]);
+    expect(result.totalResults).toBe(0);
+    expect(webCalled).toBe(false);
+  });
+
+  it("explicit scope arg overrides preferredScope", async () => {
+    const ragStore: RagMemoryStore = new Map();
+    const ingest = makeRagIngestHandler(makeInMemoryStoreCallback(ragStore));
+    await Effect.runPromise(ingest({ content: "Local doc about planets.", source: "planets.md" }));
+    const handler = await buildHandler({
+      ragStore,
+      webHandler: () => Effect.succeed({ results: [{ content: "Web result", url: "https://example.com" }] }),
+      config: { preferredScope: "web" },
+    });
+    const result = (await Effect.runPromise(handler({ query: "planets", scope: "documents" }))) as {
+      sourcesSearched: string[];
+      results: Array<{ source: string }>;
+    };
+    expect(result.sourcesSearched).toEqual(["documents"]);
+    expect(result.results[0]!.source).toBe("documents");
+  });
+});

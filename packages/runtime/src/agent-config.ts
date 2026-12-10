@@ -169,7 +169,6 @@ export const MetaToolsConfigSchema = Schema.Struct({
       autoStoreThreshold: Schema.optional(Schema.Number),
       minRagScore: Schema.optional(Schema.Number),
       webFallback: Schema.optional(Schema.Boolean),
-      /** @deprecated No effect: `find` never reads it. Use `minRagScore` and `webFallback` to steer where `find` looks. */
       preferredScope: Schema.optional(Schema.Literal("documents", "web")),
     }),
   ),

@@ -416,7 +416,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "metaTools.harnessSkill.frontier": wired(`${R}/harness-resolver.ts`),
   "metaTools.harnessSkill.local": wired(`${R}/harness-resolver.ts`),
   "metaTools.findConfig": wired(`${K}/capabilities/act/tool-capabilities.ts`),
-  ...under("metaTools.findConfig", ["autoStoreThreshold", "minRagScore", "webFallback"], wired("packages/tools/src/skills/find.ts")),
+  ...under("metaTools.findConfig", ["autoStoreThreshold", "minRagScore", "webFallback", "preferredScope"], wired("packages/tools/src/skills/find.ts")),
   "metaTools.pulseConfig": wired(`${K}/capabilities/act/meta-tool-handlers.ts`),
   "metaTools.pulseConfig.includeControllerDecisions": wired(`${K}/capabilities/act/pulse-config.ts`),
   "metaTools.pulseConfig.includeBehavior": wired(`${K}/capabilities/act/pulse-config.ts`),
@@ -514,10 +514,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${R}/agent-config.ts`,
     note: "declared in reactive-intelligence types.ts; the only skillDir in source is an unrelated local in skill-registry.ts",
   },
-  "metaTools.findConfig.preferredScope": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "forwarded to find.ts's FindConfig type, but find.ts never reads it (types.ts says 'Declared, currently has no effect')",
-  },
   "metaTools.pulseConfig.useLLMRecommendation": {
     declaredIn: `${R}/agent-config.ts`,
     note: "runtime-construction.ts deliberately does not forward it ('no kernel counterpart'); pulse never reads it",
@@ -537,7 +533,7 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
 };
 
 /** Shrink-only ceiling for SILENT_KEYS. Lower it when a silent key is wired or deleted. */
-const SILENT_CEILING = 14;
+const SILENT_CEILING = 13;
 
 // ─── Key enumeration (derived from the schema AST) ─────────────────────────────
 
