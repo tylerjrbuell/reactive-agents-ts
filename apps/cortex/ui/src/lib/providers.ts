@@ -19,6 +19,7 @@ export const PROVIDER_FALLBACK: readonly ProviderOption[] = [
   { id: "litellm", label: "LiteLLM", local: true },
   { id: "groq", label: "Groq", local: false },
   { id: "xai", label: "xAI", local: false },
+  { id: "bedrock", label: "Amazon Bedrock", local: false },
   { id: "test", label: "Test (deterministic)", local: true },
 ];
 
