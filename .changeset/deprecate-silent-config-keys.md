@@ -10,6 +10,6 @@ Deprecate 16 agent config keys that change nothing. Each still parses, so no con
 - `reactiveIntelligence.learning.skillSynthesis`, `learning.skillDir`
 - `metaTools.findConfig.preferredScope`, `metaTools.pulseConfig.useLLMRecommendation`, `metaTools.recallConfig.maxEntries`, `recallConfig.maxTotalBytes`
 - `circuitBreaker.halfOpenRequests` (half-open always lets one test request through)
-- `gateway.webhooks[].events`, `gateway.heartbeat.policy` (use `gateway.policies.heartbeatPolicy`), `gateway.heartbeat.maxConsecutiveSkips` (the gateway forces a heartbeat after 6 skips)
+- `gateway.webhooks[].events`, `gateway.heartbeat.policy` (use `gateway.policies.heartbeatPolicy`)
 
 The three gateway keys are marked on `GatewayOptions` (`.withGateway()`) too. A census test now fails if a runtime-declared key that changes nothing is left unmarked.

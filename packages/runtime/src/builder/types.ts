@@ -877,7 +877,7 @@ export interface GatewayOptions {
         readonly intervalMs?: number
         /** @deprecated No effect: use `policies.heartbeatPolicy`. */ readonly policy?: 'always' | 'adaptive' | 'conservative'
         readonly instruction?: string
-        /** @deprecated No effect: the gateway always forces a heartbeat after 6 skips. */ readonly maxConsecutiveSkips?: number
+        /** After this many consecutive skipped heartbeats the next one runs (default 6). */ readonly maxConsecutiveSkips?: number
     }
     readonly crons?: readonly {
         readonly schedule: string

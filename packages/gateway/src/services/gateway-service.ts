@@ -99,14 +99,15 @@ export const GatewayServiceLive = (config: Partial<GatewayConfig>, bus?: EventBu
       const policies: SchedulingPolicy[] = [];
       const policyConfig = config.policies;
 
-      // Always add adaptive heartbeat
-      if (policyConfig?.heartbeatPolicy) {
-        policies.push(
-          createAdaptiveHeartbeatPolicy({ mode: policyConfig.heartbeatPolicy }),
-        );
-      } else {
-        policies.push(createAdaptiveHeartbeatPolicy());
-      }
+      // Always add adaptive heartbeat. heartbeat.maxConsecutiveSkips sets when a skipped beat is
+      // forced to run (the policy's default of 6 applies when it is unset).
+      const maxConsecutiveSkips = config.heartbeat?.maxConsecutiveSkips;
+      policies.push(
+        createAdaptiveHeartbeatPolicy({
+          ...(policyConfig?.heartbeatPolicy ? { mode: policyConfig.heartbeatPolicy } : {}),
+          ...(maxConsecutiveSkips !== undefined ? { maxConsecutiveSkips } : {}),
+        }),
+      );
 
       if (policyConfig?.dailyTokenBudget) {
         policies.push(

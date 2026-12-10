@@ -272,6 +272,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "gateway.heartbeat": wired("packages/gateway/src/services/scheduler-service.ts"),
   "gateway.heartbeat.intervalMs": wired(`${R}/builder/build-effect/agent-instantiation.ts`),
   "gateway.heartbeat.instruction": wired("packages/gateway/src/services/scheduler-service.ts"),
+  "gateway.heartbeat.maxConsecutiveSkips": wired("packages/gateway/src/services/gateway-service.ts"),
   "gateway.crons": wired(CRON_REGISTRY),
   ...under("gateway.crons[]", ["schedule", "instruction", "agentId", "priority", "timezone", "enabled"], wired(CRON_REGISTRY)),
   "gateway.webhooks": wired("packages/gateway/src/ingress/ingress-server.ts"),
@@ -544,10 +545,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${R}/agent-config-gateway.ts`,
     note: "gateway-service.ts builds the adaptive heartbeat policy from policies.heartbeatPolicy only; nothing reads heartbeat.policy",
   },
-  "gateway.heartbeat.maxConsecutiveSkips": {
-    declaredIn: `${R}/agent-config-gateway.ts`,
-    note: "gateway-service.ts calls createAdaptiveHeartbeatPolicy({ mode }) without it, so the policy always uses its default of 6",
-  },
   "channelRoutes[].maxIterations": {
     declaredIn: "packages/channels/src/routing/types.ts",
     note: "channels validate.ts checks it is a positive number, but no routing or runtime code caps a channel turn's iterations with it",
@@ -555,7 +552,7 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
 };
 
 /** Shrink-only ceiling for SILENT_KEYS. Lower it when a silent key is wired or deleted. */
-const SILENT_CEILING = 20;
+const SILENT_CEILING = 19;
 
 // ─── Key enumeration (derived from the schema AST) ─────────────────────────────
 

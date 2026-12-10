@@ -139,6 +139,35 @@ describe("GatewayService", () => {
     expect(result.state.consecutiveHeartbeatSkips).toBe(2);
   });
 
+  test("heartbeat.maxConsecutiveSkips sets when a skipped beat is forced to run", async () => {
+    const { GatewayService, GatewayServiceLive } = await import(
+      "../../src/services/gateway-service.js"
+    );
+    const beat = (n: number) => ({
+      id: `hb-${n}`,
+      source: "heartbeat" as const,
+      timestamp: new Date(),
+      priority: "normal" as const,
+      payload: {},
+      metadata: {},
+    });
+    const actions = await Effect.runPromise(
+      Effect.gen(function* () {
+        const gw = yield* GatewayService;
+        const out: string[] = [];
+        // Beat 1 runs (never executed), beats 2-3 skip (idle), beat 4 is forced after 2 skips.
+        // With the default of 6, beat 4 would still skip.
+        for (const n of [1, 2, 3, 4]) {
+          out.push((yield* gw.processEvent(beat(n))).action);
+        }
+        return out;
+      }).pipe(
+        Effect.provide(GatewayServiceLive({ heartbeat: { intervalMs: 60000, maxConsecutiveSkips: 2 } })),
+      ),
+    );
+    expect(actions).toEqual(["execute", "skip", "skip", "execute"]);
+  });
+
   test("increments cronsExecuted for cron events", async () => {
     const { GatewayService, GatewayServiceLive } = await import(
       "../../src/services/gateway-service.js"

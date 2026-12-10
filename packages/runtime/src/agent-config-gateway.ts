@@ -34,7 +34,7 @@ export const GatewayConfigSchema = Schema.Struct({
         Schema.Literal("always", "adaptive", "conservative"),
       ),
       instruction: Schema.optional(Schema.String),
-      /** @deprecated No effect: the gateway always forces a heartbeat after 6 skipped ones. Remove it; there is no replacement yet. */
+      /** After this many consecutive skipped heartbeats the gateway forces the next one to run (default 6). */
       maxConsecutiveSkips: Schema.optional(Schema.Number),
     }),
   ),

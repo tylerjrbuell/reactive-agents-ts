@@ -122,7 +122,7 @@ export const applyWithA2A = (state: BuilderState, options?: A2AOptions) => {
  *
  * @param options - Gateway configuration
  * @param options.timezone - Timezone for cron schedules
- * @param options.heartbeat - { intervalMs?, instruction? }. `policy` and `maxConsecutiveSkips` are deprecated and have no effect; set the policy with `policies.heartbeatPolicy`.
+ * @param options.heartbeat - { intervalMs?, instruction?, maxConsecutiveSkips? }. `policy` is deprecated and has no effect; set the policy with `policies.heartbeatPolicy`.
  * @param options.crons - Scheduled jobs: { schedule, instruction, agentId?, priority?, timezone?, enabled? }[]
  * @param options.webhooks - Webhook endpoints: { path, adapter, secret? }[] (`events` is deprecated and has no effect)
  * @param options.policies - Policy limits: { dailyTokenBudget?, maxActionsPerHour?, heartbeatPolicy?, mergeWindowMs?, requireApprovalFor? }
