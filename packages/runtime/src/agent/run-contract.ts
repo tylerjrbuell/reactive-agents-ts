@@ -47,6 +47,7 @@ import {
     type RuntimeErrors,
 } from '../errors.js'
 import type { AgentResult } from '../builder/types.js'
+import { BARE_BUILDER_THROWS_ON, runDisposition } from '../engine/finalize/derive-outcome.js'
 import { Effect, type ManagedRuntime } from 'effect'
 import { EventBus, emitErrorSwallowed, errorTag, type AgentEvent } from '@reactive-agents/core'
 
@@ -129,26 +130,20 @@ export const armAbortTerminal = (args: {
     return { emit, disarm: () => args.signal?.removeEventListener('abort', onAbort) }
 }
 
-/** `terminatedBy` values a bare builder (no explicit `.withReasoning()`) re-throws. */
-export const BARE_BUILDER_THROWS_ON: ReadonlySet<string> = new Set(['llm_error', 'max_iterations', 'guard_stop'])
+export { BARE_BUILDER_THROWS_ON }
 
 /**
  * The error `run()` must throw for `result`, or `undefined` when the result
  * resolves normally (explicit-reasoning builders and all non-listed reasons).
+ * Reads `runDisposition`, the one table `runStream()` shares.
  */
 export const bareBuilderFailure = (
     result: AgentResult,
     enableReasoning: boolean,
-): ExecutionError | undefined =>
-    result.terminatedBy !== undefined &&
-    BARE_BUILDER_THROWS_ON.has(result.terminatedBy) &&
-    !enableReasoning
-        ? new ExecutionError({
-              message: result.error ?? `Agent run failed: ${result.terminatedBy}`,
-              taskId: result.taskId,
-              phase: 'execution',
-          })
-        : undefined
+): ExecutionError | undefined => {
+    const disposition = runDisposition(result, { enableReasoning })
+    return disposition._tag === 'rejected' ? disposition.error : undefined
+}
 
 type ApprovalDecision = boolean | { approve: boolean; reason?: string }
 

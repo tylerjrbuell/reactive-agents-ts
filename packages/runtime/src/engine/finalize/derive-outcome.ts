@@ -4,10 +4,12 @@ import {
     resolveGoalAchieved,
     deriveReceiptToolCalls,
     deriveReceiptDeliverables,
+    deriveReceiptModelId,
 } from '../../builder/helpers.js'
 import type { ReasoningStep } from '@reactive-agents/reasoning'
 import type { RunLedgerEntryShape } from '../../types.js'
 import type { AgentOutcome } from '../../builder/agent-result.js'
+import { ExecutionError } from '../../errors.js'
 
 /**
  * Terminal outcome of a completed run — the single computed answer to "what
@@ -195,6 +197,94 @@ export function deriveAgentOutcome(input: AgentOutcomeInput): AgentOutcome {
     if (input.success) return 'success'
     if (input.kernelStatus === 'failed' || input.terminatedBy === 'llm_error') return 'failed'
     return input.output.trim().length > 0 ? 'partial' : 'failed'
+}
+
+/**
+ * The one builder of `deriveTaskOutcome`'s context, for `run()` and
+ * `runStream()`. Both pass raw config pieces; the model id, the omit-when-empty
+ * rules and `now` are decided here, so the two receipts cannot disagree on
+ * lineage or recovered-effect evidence. `runStream()` has no fork or recovery
+ * entry, so it leaves `forkedFrom` and `recoveredToolEffects` unset.
+ */
+export function buildOutcomeCtx(
+    deps: {
+        readonly requiredTools?: readonly string[]
+        readonly taskContract?: TaskContract
+        readonly model?: unknown
+        readonly provider?: unknown
+    },
+    task: string,
+    opts: {
+        readonly posture?: RunPosture
+        readonly configHash?: string
+        readonly forkedFrom?: string
+        readonly recoveredToolEffects?: readonly EffectReceiptRecord[]
+        readonly isPausedRun?: boolean
+    } = {},
+): DeriveTaskOutcomeCtx {
+    return {
+        task,
+        ...(deps.requiredTools ? { requiredTools: deps.requiredTools } : {}),
+        ...(deps.taskContract !== undefined ? { taskContract: deps.taskContract } : {}),
+        modelId: deriveReceiptModelId(deps.model, deps.provider),
+        ...(opts.configHash !== undefined ? { configHash: opts.configHash } : {}),
+        ...(opts.forkedFrom !== undefined ? { forkedFrom: opts.forkedFrom } : {}),
+        ...(opts.recoveredToolEffects !== undefined && opts.recoveredToolEffects.length > 0
+            ? { effects: opts.recoveredToolEffects }
+            : {}),
+        ...(opts.posture === 'plan' ? { posture: opts.posture } : {}),
+        ...(opts.isPausedRun !== undefined ? { isPausedRun: opts.isPausedRun } : {}),
+        now: Date.now(),
+    }
+}
+
+/** `terminatedBy` values a bare builder (no explicit `.withReasoning()`) re-throws. */
+export const BARE_BUILDER_THROWS_ON: ReadonlySet<string> = new Set(['llm_error', 'max_iterations', 'guard_stop'])
+
+/** What `run()` does with a terminal result: resolve it, or reject with `error`. */
+export type RunDisposition =
+    | { readonly _tag: 'resolved' }
+    | { readonly _tag: 'rejected'; readonly error: ExecutionError }
+
+/**
+ * The one table for "does this stop reject or resolve". `run()` throws on
+ * `rejected`; `runStream()` reads the same answer and reports it as a
+ * `StreamCompleted` with `success: false` (never a rejection). Only a bare
+ * builder (`enableReasoning` false) rejects, and only for the stops in
+ * `BARE_BUILDER_THROWS_ON`; an explicit `.withReasoning()` builder resolves them.
+ */
+export function runDisposition(
+    result: { readonly terminatedBy?: string; readonly error?: string; readonly taskId?: string },
+    opts: { readonly enableReasoning: boolean },
+): RunDisposition {
+    if (result.terminatedBy === undefined || opts.enableReasoning || !BARE_BUILDER_THROWS_ON.has(result.terminatedBy)) {
+        return { _tag: 'resolved' }
+    }
+    return {
+        _tag: 'rejected',
+        error: new ExecutionError({
+            message: result.error ?? `Agent run failed: ${result.terminatedBy}`,
+            taskId: result.taskId ?? '',
+            phase: 'execution',
+        }),
+    }
+}
+
+/**
+ * `terminatedBy` + `outcome` for a run that failed before any `TaskResult`
+ * existed (the `execute` Effect failed). `runStream()` puts these on its
+ * `StreamError`. An input-guardrail block is a harness guard stop
+ * (`guard_stop`); any other failure has no honest stop reason, so
+ * `terminatedBy` is omitted. `outcome` follows `terminalOutcomeFields`.
+ */
+export function failureOutcomeFields(err: unknown): { terminatedBy?: TerminatedBy; outcome: AgentOutcome } {
+    const guardBlocked = typeof err === 'object' && err !== null && '_tag' in err && err._tag === 'GuardrailViolationError'
+    const fields = terminalOutcomeFields(false, {
+        success: false,
+        ...(guardBlocked ? { terminatedBy: 'guard_stop' as const } : {}),
+        output: '',
+    })
+    return { ...(fields.terminatedBy !== undefined ? { terminatedBy: fields.terminatedBy } : {}), outcome: fields.outcome ?? 'failed' }
 }
 
 /**

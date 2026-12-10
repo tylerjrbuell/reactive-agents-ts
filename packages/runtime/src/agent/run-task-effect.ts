@@ -76,11 +76,10 @@ import {
     buildEvidenceCorpusFromSteps,
     groundFields,
 } from '@reactive-agents/reasoning'
-import { deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } from '../engine/finalize/derive-outcome.js'
+import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } from '../engine/finalize/derive-outcome.js'
 import { isPausedResult } from '../engine/finalize/run-finalize.js'
 import { publishRunReceipt } from '../engine/finalize/receipt-event.js'
 import { readRunCost, resultCost, withPostRunCost } from '../engine/finalize/run-cost.js'
-import { deriveReceiptModelId } from '../builder/helpers.js'
 import { appendTaskText, preflightTaskInput, taskInputText, toTaskInputPayload, type TaskInput } from './task-input.js'
 import { resolveReceiptSigningKey, signReceipt } from '../receipt-signing.js'
 import { projectAbstention } from '../engine/abstention-projection.js'
@@ -322,32 +321,28 @@ export const buildRunTaskEffect = (
             // the correct ambiguous (null). goalAchieved is still
             // reported on paused runs, matching prior behavior (it falls
             // back to the terminatedBy-only heuristic).
-            const outcome = deriveTaskOutcome(r, {
-                task: inputText,
-                ...((deps.config['requiredTools'] as { tools?: readonly string[] } | undefined)?.tools
-                    ? { requiredTools: (deps.config['requiredTools'] as { tools?: readonly string[] }).tools }
-                    : {}),
-                ...(deps.config['taskContract'] !== undefined
-                    ? { taskContract: deps.config['taskContract'] as import('@reactive-agents/core').TaskContract }
-                    : {}),
-                // Single shared source with the streaming site — see
-                // deriveReceiptModelId's JSDoc (builder/helpers.ts).
-                modelId: deriveReceiptModelId(deps.config.model, deps.config.provider),
-                ...(deps.durableResume?.configHash !== undefined
-                    ? { configHash: deps.durableResume.configHash }
-                    : {}),
-                ...(options?.forkedFrom !== undefined ? { forkedFrom: options.forkedFrom } : {}),
-                // Durable tool-effect reconciliation (GH #262) — the resume
-                // path threads the crashed run's effect rows here so the
-                // receipt surfaces them; omitted on ordinary runs.
-                ...(options?.recoveredToolEffects !== undefined &&
-                options.recoveredToolEffects.length > 0
-                    ? { effects: options.recoveredToolEffects }
-                    : {}),
-                ...(options?.posture === 'plan' ? { posture: options.posture } : {}),
-                isPausedRun,
-                now: Date.now(),
-            })
+            // The context comes from `buildOutcomeCtx`, shared with the
+            // streaming site. Durable tool-effect reconciliation (GH #262):
+            // the resume path threads the crashed run's effect rows through
+            // `recoveredToolEffects` so the receipt surfaces them.
+            const requiredTools = (deps.config['requiredTools'] as { tools?: readonly string[] } | undefined)?.tools
+            const taskContract = deps.config['taskContract'] as import('@reactive-agents/core').TaskContract | undefined
+            const outcome = deriveTaskOutcome(r, buildOutcomeCtx(
+                {
+                    ...(requiredTools !== undefined ? { requiredTools } : {}),
+                    ...(taskContract !== undefined ? { taskContract } : {}),
+                    model: deps.config.model,
+                    provider: deps.config.provider,
+                },
+                inputText,
+                {
+                    ...(options?.posture !== undefined ? { posture: options.posture } : {}),
+                    ...(deps.durableResume?.configHash !== undefined ? { configHash: deps.durableResume.configHash } : {}),
+                    ...(options?.forkedFrom !== undefined ? { forkedFrom: options.forkedFrom } : {}),
+                    ...(options?.recoveredToolEffects !== undefined ? { recoveredToolEffects: options.recoveredToolEffects } : {}),
+                    isPausedRun,
+                },
+            ))
             const goalAchieved = outcome.goalAchieved
             // A receipt belongs to a TERMINAL result only — suppressed
             // separately here even though `isPausedRun` already forced

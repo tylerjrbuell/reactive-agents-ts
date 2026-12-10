@@ -93,6 +93,10 @@ export type AgentStreamEvent =
       /** Execution failed. Last event on a failed stream. */
       readonly _tag: "StreamError";
       readonly cause: string;
+      /** Why the run stopped, when a stop reason is known (an input-guardrail block is `guard_stop`). Absent otherwise. */
+      readonly terminatedBy?: TerminatedBy;
+      /** Same as `AgentResult.outcome`; always `"failed"` on a `StreamError`. Absent on events from older producers. */
+      readonly outcome?: AgentOutcome;
       /** Steering messages the kernel never applied before the run failed. Absent when none. */
       readonly unconsumedSteering?: UnconsumedSteering;
     }

@@ -46,8 +46,7 @@ import type { EbLike } from "./runtime-context.js";
 import { RunStoreLive, RunStoreService, defaultDurableRunsDir, durableConfigHash } from "../services/run-store.js";
 import { installDurableCheckpointing, RunController, type DurableCheckpointing } from "../run-controller.js";
 import type { ActiveRuns } from "./active-runs.js";
-import { deriveReceiptModelId } from "../builder/helpers.js";
-import { deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } from "./finalize/derive-outcome.js";
+import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, failureOutcomeFields, terminalOutcomeFields } from "./finalize/derive-outcome.js";
 import { resolveReceiptSigningKey, signReceipt } from "../receipt-signing.js";
 import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
@@ -452,6 +451,7 @@ export const makeExecuteStream =
       // races an in-flight checkpoint write.
       let durableFlush: (() => Promise<void>) | undefined;
       let runStoreCtx: { runId: string; runStoreLayer: Layer.Layer<RunStoreService> } | undefined;
+      let streamConfigHash: string | undefined;
       if (config.durableRuns && options?.runController) {
         const agentId = config.agentId;
         const dir = config.durableRuns.dir ?? defaultDurableRunsDir(agentId);
@@ -472,6 +472,7 @@ export const makeExecuteStream =
           systemPrompt: config.systemPrompt,
           provider: config.provider,
         });
+        streamConfigHash = configHash;
 
         yield* Effect.gen(function* () {
           const store = yield* RunStoreService;
@@ -564,14 +565,23 @@ export const makeExecuteStream =
           // the SAME computation the receipt's verdict is derived from.
           const outcome = isPausedRun
             ? undefined
-            : deriveTaskOutcome(taskResult, {
-                task: String((task.input as { question?: unknown })?.question ?? task.id),
-                ...(config.requiredTools?.tools ? { requiredTools: config.requiredTools.tools } : {}),
-                ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
-                ...(readPosture(task) === "plan" ? { posture: "plan" as const } : {}),
-                modelId: deriveReceiptModelId(config.defaultModel, config.provider),
-                now: Date.now(),
-              });
+            : deriveTaskOutcome(
+                taskResult,
+                buildOutcomeCtx(
+                  {
+                    ...(config.requiredTools?.tools ? { requiredTools: config.requiredTools.tools } : {}),
+                    ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
+                    model: config.defaultModel,
+                    provider: config.provider,
+                  },
+                  String((task.input as { question?: unknown })?.question ?? task.id),
+                  {
+                    ...(readPosture(task) === "plan" ? { posture: "plan" as const } : {}),
+                    ...(streamConfigHash !== undefined ? { configHash: streamConfigHash } : {}),
+                    isPausedRun,
+                  },
+                ),
+              );
           const baseMetadata: AgentResultMetadata =
             ((taskResult as { metadata?: AgentResultMetadata }).metadata) ?? {
               duration: Date.now() - startMs,
@@ -754,7 +764,7 @@ export const makeExecuteStream =
                   _tag: "AgentStreamCompleted",
                   taskId: String(task.id),
                   agentId: config.agentId,
-                  success: true,
+                  success: completedEvent.success ?? false,
                   durationMs: Date.now() - startMs,
                 } as AgentEvent)
                 .pipe(
@@ -774,7 +784,7 @@ export const makeExecuteStream =
               ? String((err as { message: unknown }).message)
               : String(err);
           // Closes the steering queue on failure too: messages the kernel never applied ride out here.
-          const errorEvent: AgentStreamEvent = { _tag: "StreamError", cause, ...unconsumedSteeringField(options?.runController) };
+          const errorEvent: AgentStreamEvent = { _tag: "StreamError", cause, ...failureOutcomeFields(err), ...unconsumedSteeringField(options?.runController) };
           // Same durability gate as the success path — this is a hard
           // failure (never a pause), so `finish(false)` is always awaited
           // before the terminal event is offered. finish() flushes then
