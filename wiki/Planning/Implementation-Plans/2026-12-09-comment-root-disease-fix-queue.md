@@ -58,6 +58,21 @@ Owner-call list (behavior or public shape changes, not done): #319 steering acro
 
 Docs metrics sync for the new test files is pending owner approval.
 
+## Handed to the unified program (2026-12-10)
+
+Owner directive: the comment-campaign session stops after structured claim items; the unified-program session (Overhaul Program) owns everything below so two sessions do not diverge. Branch `chore/comment-pilot` (tip: the structured-claim commit) carries all landed work; it is unpushed and unmerged.
+
+Landed since the table above, owner-approved: #319 steering across passes (`74a83310d`, docs `d791cf9de`); `numCtxHighWater` carried on strategy switch (`c5dc60393`); structured claim items (`37bc0c400`: optional `exitGate.outstandingClaims`, claim rule no longer parses strings; a correction record persisted before it yields no standing claims on resume).
+
+Remaining, in order:
+
+1. **Exit-gate inputs from history (owner-approved, not started).** Derive `modelDenialsSpent` and `answerTurnGiven` from history in `exit-gate.ts` and the iterate seams instead of caller flags. May touch `runner.ts` (LOC-pinned, content-anchored); mind `check-termination-paths`. Needs a changeset. Rebase on dev's bounded answer-turn re-ask (`d7fa7e18e`, already merged into the pilot).
+2. **Merge decision (owner).** Pilot into `dev` now, after item 1, or after the 0.21.0 tag. Merging forces a rerun of `bun run release:dry 0.21.0`. Run `bun run repo ci` on the pilot tip first (last full green: `9c3fb6f01`). On conflict take dev's `Planning-Index.md` and `.agents/MEMORY.md`. #320 (hooks ignore skip) waits for this merge.
+3. **Comment campaign tail.** Reword the 118 TRIM comments (kernel/loop, runtime/engine); sweep `reasoning/kernel/capabilities`, then `strategies`, with the strict recheck, and extend `COMMENT_BASELINE` per subtree; ~20-25 ADRs in `wiki/Decisions/` last. Pipeline scripts were scratchpad-only (not durable): rebuild from `.agents/skills/delete-comments`.
+4. **Runtime and kernel follow-ups.** `runtime/src/types.ts` `reasoningResult` mirror; `failure-cause.ts` casts; `act/guard.ts` local `DEFAULT_MAX_ITERATIONS`; `react-kernel.ts` `input.maxIterations ?? 10`; `StrictCallArgs` `spendUsd`+`spendComplete` to `spend: CostSum`; `child-spend-probe.ts` costComplete spread; `evaluate-think-termination.ts` TerminationContext casts; unused `runPerIterRecall` seam values; `BudgetLimits` vs `RunBudgetLimits` casts.
+5. **Still owner-call, not approved:** `planBudget*` grouping; runtime Option/null and required-field rewrites; other union rows in item 5.
+6. **Housekeeping.** Docs metrics sync for the new seam tests (owner approval pending). Comment on and close #319 once the branch lands; #321 (`iterateUntil`) unworked. Release callouts: file-read numbered-lines default, openai SDK ^4 to ^7, optional `zod-to-json-schema` peer, `max_tokens` stop reason, http-only proxies, charter opt-in, `cacheTtl`.
+
 ## Method per item
 
 1. Confirm the disease in code (2-3 call sites, quoted). If not real, drop the item and record why.
