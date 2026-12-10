@@ -3,6 +3,7 @@ import { LLMService } from "@reactive-agents/llm-provider";
 import { gatewayComplete } from "@reactive-agents/reasoning";
 import type { FinalAnswerCapture } from "@reactive-agents/tools";
 import { EMPTY_COST_SUM, addCost, type TerminatedBy } from "@reactive-agents/core";
+import { costCompleteField } from "./engine/finalize/run-cost.js";
 import { deriveRunOutcome, foldRuntimeVeto } from "./engine/util.js";
 
 /**
@@ -463,7 +464,7 @@ export function synthesizeDebrief(
                 total: llmResponse.usage.totalTokens,
                 // Known USD; an unknown price is flagged, never a silent $0
                 // (same shape as the run meter: cost + costComplete).
-                ...((sum) => (sum.complete ? { cost: sum.usd } : { cost: sum.usd, costComplete: false }))(
+                ...((sum) => ({ cost: sum.usd, ...costCompleteField(sum.complete) }))(
                   addCost(EMPTY_COST_SUM, llmResponse.usage.estimatedCost),
                 ),
                 calls: 1,

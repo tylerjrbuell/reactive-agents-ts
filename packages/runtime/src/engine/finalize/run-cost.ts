@@ -74,11 +74,22 @@ export const runCostTotal = (answer: CostSum, debrief: CostSum): CostSum => {
   return debrief.complete ? sum : { usd: sum.usd, complete: false };
 };
 
+/**
+ * The `costComplete` field as spend records write it: absent = complete, only
+ * `false` is ever written. Spread it: `{ cost, ...costCompleteField(complete) }`.
+ */
+export const costCompleteField = (complete: boolean): { readonly costComplete?: false } =>
+  complete ? {} : { costComplete: false };
+
+/** Read the field back: only an explicit `false` is incomplete; absent or `true` is complete. */
+export const costCompleteOf = (record: { readonly costComplete?: boolean } | undefined): boolean =>
+  record?.costComplete !== false;
+
 /** The answer's spend as `result.metadata` reports it (`cost` + `costComplete`). */
 export const resultCost = (metadata: unknown): CostSum => {
   const m = (metadata ?? {}) as { readonly cost?: unknown; readonly costComplete?: unknown };
   if (typeof m.cost !== "number") return UNKNOWN_COST;
-  return costSumOf({ cost: m.cost, ...(m.costComplete === false ? { costComplete: false } : {}) });
+  return costSumOf({ cost: m.cost, ...costCompleteField(m.costComplete !== false) });
 };
 
 const RUN_COST_KEY = "_runCost";

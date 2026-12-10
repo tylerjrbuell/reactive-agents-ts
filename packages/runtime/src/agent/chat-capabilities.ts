@@ -22,6 +22,7 @@ import type { ChatEngineCapabilities, ChatEngineOptions } from '../chat/engine.j
 import type { ChatMessage, SessionOptions } from '../chat.js'
 import type { AgentResult } from '../builder/types.js'
 import { runFacadeEffect } from './run-facade-effect.js'
+import { costCompleteField } from '../engine/finalize/run-cost.js'
 import type { TaskInput } from './task-input.js'
 
 /** The services the chat capabilities run against (contravariant: any richer runtime fits). */
@@ -65,7 +66,7 @@ export const makeChatComplete =
                 : {}),
             cost: response.usage?.estimatedCost,
             // An unpriced call (or no usage) is unknown, not free (core addCost rule).
-            ...(addCost(EMPTY_COST_SUM, response.usage?.estimatedCost).complete ? {} : { costComplete: false }),
+            ...costCompleteField(addCost(EMPTY_COST_SUM, response.usage?.estimatedCost).complete),
         }
     }
 

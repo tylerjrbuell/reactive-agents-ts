@@ -24,6 +24,7 @@ import { readSettledRunSplit } from "./run-budget-arm.js";
 import { classifyComplexity, type EngineMetadataKey, type ExecutionReasoningMetadata } from "./util.js";
 import { exportableSteps } from "./exportable-steps.js";
 import { deriveFailureCause } from "./finalize/failure-cause.js";
+import { costCompleteField, costCompleteOf } from "./finalize/run-cost.js";
 import { deriveAgentOutcome } from "./finalize/derive-outcome.js";
 import { isPausedResult } from "./finalize/run-finalize.js";
 import type { AgentOutcome } from "../builder/agent-result.js";
@@ -177,7 +178,7 @@ export function assembleTaskResult(
       // Cost completeness from the same settled meter as `cost`: `false`
       // when some call had no known price (`cost` is then a lower bound).
       // Absent = complete. Rides untyped: core ResultMetadata has no field.
-      ...(settledSplit?.costComplete === false ? { costComplete: false } : {}),
+      ...costCompleteField(costCompleteOf(settledSplit)),
       // A mid-run kernel switch is invisible on ctx.selectedStrategy (the
       // strategy result names the entry strategy); report the switch target.
       strategyUsed: readStrategySwitchedTo(ctx.metadata) ?? ctx.selectedStrategy,
@@ -333,7 +334,7 @@ export function assembleTaskResult(
             runBudgetSpend: {
               tokens: ambientRunMeter.tokens,
               cost: ambientRunMeter.cost,
-              ...(ambientRunMeter.costComplete === false ? { costComplete: false } : {}),
+              ...costCompleteField(costCompleteOf(ambientRunMeter)),
               ...(typeof ambientRunMeter.inputTokens === "number" ? { inputTokens: ambientRunMeter.inputTokens } : {}),
               ...(typeof ambientRunMeter.outputTokens === "number" ? { outputTokens: ambientRunMeter.outputTokens } : {}),
               ...(typeof ambientRunMeter.llmCalls === "number" ? { llmCalls: ambientRunMeter.llmCalls } : {}),
