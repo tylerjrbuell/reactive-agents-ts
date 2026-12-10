@@ -8,12 +8,9 @@ export { ProviderTimingsSchema, ResolvedParamsSchema, type ProviderTimings, type
 
 /**
  * Schema for LLM provider selection.
- * Supported providers: anthropic, openai, ollama, gemini, litellm, groq, xai, custom.
+ * Supported providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, custom.
  *
- * @example
- * ```typescript
- * const provider: LLMProvider = "anthropic";
- * ```
+ * @example `const provider: LLMProvider = "anthropic";`
  */
 export const LLMProviderType = Schema.Literal(
   /** Claude models via Anthropic API. Requires ANTHROPIC_API_KEY. */
@@ -30,6 +27,8 @@ export const LLMProviderType = Schema.Literal(
   "groq",
   /** xAI Grok models (OpenAI-compatible). Requires XAI_API_KEY. */
   "xai",
+  /** Any Vercel AI SDK `LanguageModelV2` (Bedrock, Mistral, Azure, Vertex, ...), passed as `.withProvider("ai-sdk", { model })`. */
+  "ai-sdk",
   /** User-defined provider adapter — implement the LLMService interface. */
   "custom",
 );
@@ -43,6 +42,7 @@ export const LLMProviderType = Schema.Literal(
  * - "litellm": LiteLLM proxy (upstream providers configured in the proxy)
  * - "groq": Groq LPU inference (OpenAI-compatible)
  * - "xai": xAI Grok models (OpenAI-compatible)
+ * - "ai-sdk": a Vercel AI SDK language model instance
  * - "custom": User-defined provider adapter
  */
 export type LLMProvider = Schema.Schema.Type<typeof LLMProviderType>;

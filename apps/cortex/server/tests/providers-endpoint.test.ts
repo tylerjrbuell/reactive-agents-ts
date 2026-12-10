@@ -4,12 +4,12 @@ import { LLMProviderType } from "@reactive-agents/llm-provider";
 import { modelsRouter } from "../api/models.js";
 
 describe("GET /api/models/providers", () => {
-  it("ids equal the framework provider literals minus custom, plus test", async () => {
+  it("ids equal the framework provider literals minus custom and ai-sdk (a model instance is code), plus test", async () => {
     const app = new Elysia().use(modelsRouter);
     const res = await app.handle(new Request("http://localhost/api/models/providers"));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { providers: { id: string; label: string; local: boolean }[] };
-    const expected = [...LLMProviderType.literals.filter((p) => p !== "custom"), "test"].sort();
+    const expected = [...LLMProviderType.literals.filter((p) => p !== "custom" && p !== "ai-sdk"), "test"].sort();
     expect(body.providers.map((p) => p.id).sort()).toEqual(expected);
   });
 

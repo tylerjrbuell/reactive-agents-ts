@@ -1,3 +1,5 @@
+import type { AiSdkLanguageModel } from "@reactive-agents/llm-provider";
+
 /**
  * Connection and cache settings set with `.withProvider(provider, config)`.
  * One shape shared by builder state, `RuntimeOptions.providerConfig` and the
@@ -10,6 +12,8 @@ export interface ProviderConfig {
   apiKey?: string;
   /** Additional HTTP headers to send with requests. */
   headers?: Record<string, string>;
+  /** `"ai-sdk"` only: the Vercel AI SDK language model (`LanguageModelV2`) to drive, e.g. `bedrock("anthropic.claude-...")`. */
+  model?: AiSdkLanguageModel;
   /** Ollama only: how long the model stays loaded after each call (`keep_alive`). */
   keepAlive?: string | number;
   /** OpenAI only: sent as `prompt_cache_key` to improve prompt-cache routing. Unset = field omitted. */
@@ -30,4 +34,5 @@ export const providerModelParams = (config: ProviderConfig | undefined) => ({
   baseUrl: config?.baseUrl,
   apiKey: config?.apiKey,
   headers: config?.headers,
+  languageModel: config?.model,
 });

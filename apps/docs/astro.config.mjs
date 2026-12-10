@@ -319,6 +319,7 @@ export default defineConfig({
                                     label: 'LLM Providers',
                                     link: 'features/llm-providers/',
                                 },
+                                { label: 'Vercel AI SDK Bridge', link: 'features/ai-sdk-bridge/' },
                                 { label: 'Local Models', link: 'guides/local-models/' },
                                 {
                                     label: 'Ollama Tool Calling Fixes',

@@ -211,7 +211,8 @@ export const LOCAL_PROVIDERS: ReadonlySet<string> =new Set(["ollama", "litellm",
  * A new framework provider shows up here with no Cortex edit.
  */
 export function listProviders(): readonly ProviderInfo[] {
-  const ids = [...LLMProviderType.literals.filter((p) => p !== "custom"), "test"];
+  // "ai-sdk" needs a model instance (code), which a serialized Cortex agent config cannot carry.
+  const ids = [...LLMProviderType.literals.filter((p) => p !== "custom" && p !== "ai-sdk"), "test"];
   return ids.map((id) => ({ id, label: PROVIDER_LABELS[id] ?? id, local: LOCAL_PROVIDERS.has(id) }));
 }
 

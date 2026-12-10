@@ -54,6 +54,7 @@
     "features/gateway": "gateway",
     "features/interaction": "interaction",
     "features/judgment-layer": "judgment",
+    "features/ai-sdk-bridge": "llm-provider",
     "features/llm-providers": "llm-provider",
     "features/observability": "observability",
     "features/observe": "observe",

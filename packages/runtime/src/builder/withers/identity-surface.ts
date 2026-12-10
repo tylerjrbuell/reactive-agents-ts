@@ -15,7 +15,7 @@ import { validatePersona } from '../persona.js'
 import { compileSubAgentInputCheck } from '../build-effect/sub-agent-parameters.js'
 import type { DynamicSubAgentOptions } from '../build-effect/sub-agent-delegation-policy.js'
 import type { JsonSchemaObject } from '../../engine/finalize/json-schema-contract.js'
-import { isKeyedProvider, resolveProviderKey } from '@reactive-agents/llm-provider'
+import { isKeyedProvider, resolveProviderKey, type AiSdkLanguageModel } from '@reactive-agents/llm-provider'
 import { emitBuilderNotice } from '../builder-notice.js'
 
 /**
@@ -167,8 +167,11 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  * runtime, without predefining `LITELLM_BASE_URL`/`OPENAI_API_KEY`/etc.
  * Silently ignored for `"anthropic"`, `"gemini"`, and `"ollama"` — those
  * speak a different wire protocol. `keepAlive` is the one Ollama-only option.
+ * `"ai-sdk"` drives any Vercel AI SDK language model (`config.model`); the model
+ * instance carries its own credentials and its id becomes the agent's model.
  *
- * @param provider - One of: `"anthropic"`, `"openai"`, `"ollama"`, `"gemini"`, `"litellm"`, `"groq"`, `"xai"`, or `"test"`
+ * @param provider - One of: `"anthropic"`, `"openai"`, `"ollama"`, `"gemini"`, `"litellm"`, `"groq"`, `"xai"`, `"ai-sdk"`, or `"test"`
+ * @param config.model - `"ai-sdk"` only: the AI SDK model, e.g. `bedrock("anthropic.claude-...")`
  * @param config - Optional OpenAI-compatible endpoint override
  * @param config.baseUrl - Base URL for the OpenAI-compatible endpoint (e.g. `"http://localhost:8080/v1"`)
  * @param config.apiKey - API key for the endpoint
@@ -210,6 +213,8 @@ export const applyWithProvider = (state: BuilderState, provider: ProviderName, c
         return
     }
     const { useStoredKey, ...connection } = config
+    // The AI SDK model instance names the model: capability, pricing and telemetry key off its id.
+    if (provider === 'ai-sdk' && connection.model !== undefined) state._model = connection.model.modelId
     const resolved =
         useStoredKey === true && connection.apiKey === undefined ? withStoredKey(provider, connection) : connection
     state._providerConfig =
@@ -226,6 +231,8 @@ export interface WithProviderOptions {
     apiKey?: string
     /** Additional HTTP headers to send with requests. */
     headers?: Record<string, string>
+    /** `"ai-sdk"` only: the Vercel AI SDK language model to drive, e.g. `bedrock("anthropic.claude-...")` (its package carries the credentials). */
+    model?: AiSdkLanguageModel
     /**
      * Ollama only: how long the server keeps the model loaded after each call
      * (Ollama's `keep_alive`). A duration string (`"30m"`, `"1h"`), seconds as a

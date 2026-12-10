@@ -246,6 +246,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/cookbook/testing-agents/` | keep | self | Cookbook |  |
 | `/cookbook/workspace-and-skills/` | keep | self | Cookbook |  |
 | `/features/a2a-protocol/` | keep | self | Build > Connect |  |
+| `/features/ai-sdk-bridge/` | keep | self | Build > Foundations |  |
 | `/features/agentic-ui-blocks/` | keep | self | Frontend & UI > Components | hub "Drop-in UI Blocks": links the composer, lists-toasts and cards-config pages (split 2026-12-02 to stay under the length limit) |
 | `/features/agentic-ui-cards-config/` | keep | self | Frontend & UI > Components | new page: approval and question cards, config form shell |
 | `/features/agentic-ui-composer/` | keep | self | Frontend & UI > Components | new page: composer and slash menu |
