@@ -38,6 +38,7 @@ const WRITE = { ...schema("file-write", "path"), parameters: [{ name: "path", ty
 
 type GuardEvent = Extract<AgentEvent, { _tag: "GuardFiredEmitted" }>;
 type StartEvent = Extract<AgentEvent, { _tag: "ToolCallStarted" }>;
+type CompleteEvent = Extract<AgentEvent, { _tag: "ToolCallCompleted" }>;
 
 /** Run the real react kernel, recording bus events and per-call tool executions. */
 async function run(input: KernelInput, turns: TestTurn[]) {
@@ -60,7 +61,8 @@ async function run(input: KernelInput, turns: TestTurn[]) {
   );
   const refusals = events.filter((e): e is GuardEvent => e._tag === "GuardFiredEmitted" && e.guard === "tool-gate");
   const started = events.filter((e): e is StartEvent => e._tag === "ToolCallStarted");
-  return { pass, executed, refusals, started };
+  const completed = events.filter((e): e is CompleteEvent => e._tag === "ToolCallCompleted");
+  return { pass, executed, refusals, started, completed };
 }
 
 const refusalMeta = (e: GuardEvent) => e.metadata as { toolName: string; toolCallId: string; kind: string };
@@ -118,7 +120,7 @@ describe("tool gate — refused calls are visible", () => {
 
   it("(c) drift census: emitted calls == executed + refused-with-answer, disjoint", async () => {
     const emitted = ["w1", "w2", "s1", "s2", "s3"];
-    const { pass, refusals, started } = await run(
+    const { pass, refusals, started, completed } = await run(
       { task: "Write a.md, then look things up", availableToolSchemas: [WRITE, SEARCH], requiredTools: ["file-write"], maxCallsPerTool: { "web-search": 1 } },
       [
         {
@@ -133,11 +135,69 @@ describe("tool gate — refused calls are visible", () => {
         { text: "FINAL ANSWER: done." },
       ],
     );
-    const ran = started.map((e) => e.callId);
+    expect(started.map((e) => e.callId).sort()).toEqual([...emitted].sort());
+    expect(completed.map((e) => e.callId).sort()).toEqual([...emitted].sort());
+    const ran = completed.filter((e) => !e.notExecuted).map((e) => e.callId);
     const refused = refusals.map((e) => refusalMeta(e).toolCallId).filter((id) => resultFor(pass.messages, id) !== undefined);
     expect([...ran, ...refused].sort()).toEqual([...emitted].sort());
     expect(new Set([...ran, ...refused]).size).toBe(emitted.length);
     expect(refusals.map((e) => refusalMeta(e).kind)).toEqual(["required-first", "budget-exhausted"]);
+  }, 20000);
+
+  it("(d) all-refused turn emits ToolCallCompleted with replaced: 'tool-policy' and notExecuted: true", async () => {
+    const { started, completed } = await run(
+      { task: "Look up the answer with web-search", availableToolSchemas: [SEARCH], maxCallsPerTool: { "web-search": 1 } },
+      [
+        { toolCall: { id: "s1", name: "web-search", args: { query: "a" } } },
+        { toolCall: { id: "s2", name: "web-search", args: { query: "b" } } },
+        { text: "FINAL ANSWER: done." },
+      ],
+    );
+    const s2Starts = started.filter((e) => e.callId === "s2");
+    const s2Completes = completed.filter((e) => e.callId === "s2");
+    expect(s2Starts).toHaveLength(1);
+    expect(s2Completes).toHaveLength(1);
+    expect(s2Completes[0]!.toolName).toBe("web-search");
+    expect(s2Completes[0]!.success).toBe(false);
+    expect(s2Completes[0]!.notExecuted).toBe(true);
+    expect(s2Completes[0]!.failureKind).toBe("not-executed");
+    expect(s2Completes[0]!.replaced).toBe("tool-policy");
+    // Executed call stays clean (not replaced, not notExecuted).
+    const s1Completes = completed.filter((e) => e.callId === "s1");
+    expect(s1Completes).toHaveLength(1);
+    expect(s1Completes[0]!.success).toBe(true);
+    expect(s1Completes[0]!.replaced).toBeUndefined();
+    expect(s1Completes[0]!.notExecuted).toBeUndefined();
+  }, 20000);
+
+  it("(e) mixed batch (executed + refused) emits ToolCallCompleted once per call without double-emitting in Act", async () => {
+    const { started, completed } = await run(
+      { task: "Write a.md and b.md", availableToolSchemas: [WRITE, SEARCH], requiredTools: ["file-write"] },
+      [
+        {
+          toolCalls: [
+            { id: "w1", name: "file-write", args: { path: "a.md", content: "A" } },
+            { id: "w2", name: "file-write", args: { path: "b.md", content: "B" } },
+            { id: "s1", name: "web-search", args: { query: "x" } },
+          ],
+        },
+        { text: "FINAL ANSWER: wrote a.md and b.md." },
+      ],
+    );
+    expect(started.map((e) => e.callId).sort()).toEqual(["s1", "w1", "w2"]);
+    expect(completed.map((e) => e.callId).sort()).toEqual(["s1", "w1", "w2"]);
+    const s1 = completed.find((e) => e.callId === "s1")!;
+    expect(s1.toolName).toBe("web-search");
+    expect(s1.success).toBe(false);
+    expect(s1.notExecuted).toBe(true);
+    expect(s1.failureKind).toBe("not-executed");
+    expect(s1.replaced).toBe("tool-policy");
+    for (const id of ["w1", "w2"]) {
+      const ev = completed.find((e) => e.callId === id)!;
+      expect(ev.success).toBe(true);
+      expect(ev.notExecuted).toBeUndefined();
+      expect(ev.replaced).toBeUndefined();
+    }
   }, 20000);
 });
 

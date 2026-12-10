@@ -23,9 +23,9 @@
  */
 import { Effect } from "effect";
 import type { ToolCallSpec } from "@reactive-agents/tools";
-import { transitionState, type KernelState, type KernelInput, type KernelMessage } from "../../state/kernel-state.js";
+import { transitionState, type KernelHooks, type KernelState, type KernelInput, type KernelMessage } from "../../state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
-import { blockedCallSteps } from "../../utils/observation-helpers.js";
+import { blockedCallSteps, TOOL_POLICY_OUTCOME } from "../../utils/observation-helpers.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { META_TOOLS, TOOL_GATE_ACTOR } from "../../state/kernel-constants.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
@@ -47,6 +47,7 @@ export function refusalSteps(refused: readonly GateRefusal<ToolCallSpec>[], iter
   return refused.flatMap((r) =>
     blockedCallSteps(r.call, refusalText(r), false, {
       guard: true,
+      toolUsed: true,
       intervention: {
         actor: TOOL_GATE_ACTOR,
         authorityClass: "deterministic",
@@ -113,6 +114,7 @@ export function gateTurnToolCalls(
   state: KernelState,
   input: KernelInput,
   allCalls: readonly ToolCallSpec[],
+  hooks?: KernelHooks,
 ): Effect.Effect<GatedTurn, never> {
   return Effect.gen(function* () {
     // Stable tool list: a listed tool whose readiness rule fails is refused
@@ -146,9 +148,30 @@ export function gateTurnToolCalls(
     if (counts !== null && caps !== undefined) {
       for (const c of gate.effective) if (caps[c.name] !== undefined) chargeToolCall(counts, c.name);
     }
+    const steps = refusalSteps(gate.refused, state.iteration);
+    if (hooks !== undefined && gate.refused.length > 0) {
+      let runningSteps = state.steps;
+      for (let i = 0; i < gate.refused.length; i++) {
+        const r = gate.refused[i]!;
+        const actionStep = steps[i * 2]!;
+        const obsStep = steps[i * 2 + 1]!;
+        const callState = runningSteps === state.steps ? state : transitionState(state, { steps: runningSteps });
+        yield* hooks.onAction(callState, r.call.name, JSON.stringify(r.call.arguments), {
+          callId: r.call.id,
+          rationale: r.call.rationale,
+        });
+        yield* hooks.onObservation(
+          transitionState(state, { steps: [...runningSteps, actionStep] }),
+          refusalText(r),
+          false,
+          TOOL_POLICY_OUTCOME,
+        );
+        runningSteps = [...runningSteps, actionStep, obsStep];
+      }
+    }
     yield* emitRefusals(state.taskId, state.iteration, gate.refused);
     const guidance = emptyArgsGuidance(gate.refused, surface);
-    return { ...gate, refusalSteps: refusalSteps(gate.refused, state.iteration), ...(guidance !== undefined ? { guidance } : {}) };
+    return { ...gate, refusalSteps: steps, ...(guidance !== undefined ? { guidance } : {}) };
   });
 }
 

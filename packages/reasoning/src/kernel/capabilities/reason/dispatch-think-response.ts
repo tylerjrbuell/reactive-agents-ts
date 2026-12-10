@@ -173,7 +173,7 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
           // (nextMovesPlanning disabled ⇒ one call per step), and the
           // quotaBudgetConflict fail-fast via guardRequiredToolsBlock. No
           // remaining gate delta vs native is known at the decision point.
-          const gated = yield* gateTurnToolCalls(state, input, textParsedCalls);
+          const gated = yield* gateTurnToolCalls(state, input, textParsedCalls, hooks);
           const { effective } = gated;
           const redirect = guardRequiredToolsBlock(gated, input, state, hooks, newSteps, newTokens, newCost, thought, thinking);
           if (redirect) return { state: recordRefusedTurn(redirect, thought, gated), handled: true };
@@ -311,7 +311,7 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
         ) as readonly ToolCallSpec[];
         // Run-wide per-tool call counts (seeded passes included) for budget enforcement;
         // every refused call gets a guard-fired event + an answer in the thread.
-        const gated = yield* gateTurnToolCalls(state, input, rawCalls);
+        const gated = yield* gateTurnToolCalls(state, input, rawCalls, hooks);
         const { effective } = gated;
         // A batch the gate blocked outright (strict dependency, quota conflict) redirects or fails.
         const redirect = guardRequiredToolsBlock(gated, input, state, hooks, newSteps, newTokens, newCost, thought, thinking);

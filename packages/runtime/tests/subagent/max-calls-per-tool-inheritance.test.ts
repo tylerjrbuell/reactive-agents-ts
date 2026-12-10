@@ -63,16 +63,18 @@ const runSpawn = async (maxCallsPerTool?: Readonly<Record<string, number>>): Pro
       { text: "FINAL ANSWER: Done." },
     ])
     .build();
-  const started: string[] = [];
+  const ran: string[] = [];
   await parent.subscribe((e: AgentEvent) => {
-    if (e._tag === "ToolCallStarted" && e.toolName === "file-read") started.push(e.callId);
+    if (e._tag === "ToolCallCompleted" && e.toolName === "file-read" && !e.replaced) {
+      ran.push(e.callId);
+    }
   });
   try {
     await parent.run(parentTask);
   } finally {
     await parent.dispose();
   }
-  return started.length;
+  return ran.length;
 };
 
 /** A light runtime (the sub-agent runtime) with the given caps; returns how many `file-read` calls ran. */
@@ -97,20 +99,20 @@ const runLight = async (maxCallsPerTool?: Readonly<Record<string, number>>): Pro
     metadata: { tags: [] },
     createdAt: new Date(),
   };
-  const started: string[] = [];
+  const ran: string[] = [];
   await Effect.runPromise(
     Effect.gen(function* () {
       const bus = yield* EventBus;
-      yield* bus.on("ToolCallStarted", (e) =>
+      yield* bus.on("ToolCallCompleted", (e) =>
         Effect.sync(() => {
-          if (e.toolName === "file-read") started.push(e.callId);
+          if (e.toolName === "file-read" && !e.replaced) ran.push(e.callId);
         }),
       );
       const engine = yield* ExecutionEngine;
       yield* Effect.either(engine.execute(task));
     }).pipe(Effect.provide(runtime)),
   );
-  return started.length;
+  return ran.length;
 };
 
 describe("maxCallsPerTool reaches sub-agents", () => {
