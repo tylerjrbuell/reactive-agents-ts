@@ -20,7 +20,6 @@ export const GatewayWebhookSchema = Schema.Struct({
   path: Schema.String,
   adapter: Schema.String,
   secret: Schema.optional(Schema.String),
-  /** @deprecated No effect: webhooks are not filtered by event. Remove it; there is no replacement. */
   events: Schema.optional(Schema.Array(Schema.String)),
 });
 

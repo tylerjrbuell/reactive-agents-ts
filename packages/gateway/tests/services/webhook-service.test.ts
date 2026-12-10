@@ -138,4 +138,28 @@ describe("WebhookService", () => {
 
     expect(event.source).toBe("webhook");
   });
+
+  test("filters events via route events allowlist without erroring", async () => {
+    const secret = "hook-secret";
+    const layer = WebhookServiceLive([
+      { path: "/github", adapter: "github", secret, events: ["issues.opened", "push"] },
+    ]);
+    const opened = makeGitHubRequest({ action: "opened", issue: { number: 1 } }, "issues", secret);
+    const closed = makeGitHubRequest({ action: "closed", issue: { number: 1 } }, "issues", secret);
+    const pushReq = makeGitHubRequest({ ref: "refs/heads/main" }, "push", secret);
+
+    const outcomes = await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* WebhookService;
+        const r1 = yield* svc.handleRequestOutcome("/github", opened);
+        const r2 = yield* svc.handleRequestOutcome("/github", closed);
+        const r3 = yield* svc.handleRequestOutcome("/github", pushReq);
+        return [r1, r2, r3] as const;
+      }).pipe(Effect.provide(layer)),
+    );
+
+    expect(outcomes[0]._tag).toBe("accepted");
+    expect(outcomes[1]).toEqual({ _tag: "filtered", eventName: "issues.closed" });
+    expect(outcomes[2]._tag).toBe("accepted");
+  });
 });

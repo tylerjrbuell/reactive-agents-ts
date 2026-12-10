@@ -196,13 +196,16 @@ export const startIngress = (
       }
 
       return run(
-        webhooks.handleRequest(path, request).pipe(
+        webhooks.handleRequestOutcome(path, request).pipe(
           Effect.matchEffect({
             onFailure: (e) =>
               Effect.logWarning(`ingress: webhook ${path} rejected (${e.statusCode ?? 400})`).pipe(
                 Effect.as(reply(e.statusCode ?? 400)),
               ),
-            onSuccess: (event) => options.onEvent(event).pipe(Effect.as(reply(202))),
+            onSuccess: (outcome) =>
+              outcome._tag === "accepted"
+                ? options.onEvent(outcome.event).pipe(Effect.as(reply(202)))
+                : Effect.succeed(reply(202)),
           }),
         ),
       ).catch(() => reply(500));

@@ -575,7 +575,6 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
       path: string;
       adapter: string;
       secret?: string;
-      /** @deprecated No effect: webhooks are not filtered by event. */
       events?: readonly string[];
     }[];
     policies?: {

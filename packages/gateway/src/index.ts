@@ -32,6 +32,7 @@ export { createEventMergingPolicy } from "./policies/event-merging.js";
 export { createAccessControlPolicy, channelSenderKey } from "./policies/access-control.js";
 export type { ChannelAccessConfig } from "./types.js";
 export { WebhookService, WebhookServiceLive } from "./services/webhook-service.js";
+export type { WebhookOutcome, RegisterAdapterOptions } from "./services/webhook-service.js";
 export type { WebhookAdapter, WebhookRequest } from "./adapters/webhook-adapter.js";
 export { createGitHubAdapter } from "./adapters/github-adapter.js";
 export { createGenericAdapter } from "./adapters/generic-adapter.js";

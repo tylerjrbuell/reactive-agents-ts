@@ -174,7 +174,7 @@ webhooks: [
     path: "/github",
     adapter: "github",
     secret: process.env.GITHUB_WEBHOOK_SECRET,
-    events: ["push", "pull_request"],   // Deprecated: accepted but not yet applied
+    events: ["push", "pull_request"],   // Classified event allowlist (exact, prefix, or "*")
   },
   {
     path: "/stripe",

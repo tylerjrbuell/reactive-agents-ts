@@ -276,7 +276,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "gateway.crons": wired(CRON_REGISTRY),
   ...under("gateway.crons[]", ["schedule", "instruction", "agentId", "priority", "timezone", "enabled"], wired(CRON_REGISTRY)),
   "gateway.webhooks": wired("packages/gateway/src/ingress/ingress-server.ts"),
-  ...under("gateway.webhooks[]", ["path", "adapter", "secret"], wired("packages/gateway/src/services/webhook-service.ts")),
+  ...under("gateway.webhooks[]", ["path", "adapter", "secret", "events"], wired("packages/gateway/src/services/webhook-service.ts")),
   "gateway.policies": CONTAINER,
   ...under("gateway.policies", ["dailyTokenBudget", "maxActionsPerHour", "heartbeatPolicy", "mergeWindowMs"], wired(GATEWAY_SVC)),
   "gateway.policies.requireApprovalFor": proven("gateway-approval-wire.test.ts"),
@@ -518,10 +518,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${R}/agent-config.ts`,
     note: "runtime-construction.ts deliberately does not forward it ('no kernel counterpart'); pulse never reads it",
   },
-  "gateway.webhooks[].events": {
-    declaredIn: `${R}/agent-config-gateway.ts`,
-    note: "gateway webhook-service.ts seeds routes from path, adapter and secret only; no event filter reads events",
-  },
   "gateway.heartbeat.policy": {
     declaredIn: `${R}/agent-config-gateway.ts`,
     note: "gateway-service.ts builds the adaptive heartbeat policy from policies.heartbeatPolicy only; nothing reads heartbeat.policy",
@@ -529,7 +525,7 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
 };
 
 /** Shrink-only ceiling for SILENT_KEYS. Lower it when a silent key is wired or deleted. */
-const SILENT_CEILING = 12;
+const SILENT_CEILING = 11;
 
 // ─── Key enumeration (derived from the schema AST) ─────────────────────────────
 

@@ -265,7 +265,7 @@ SIZE_BASELINE=(
   "reasoning/src/strategies/reflexion.ts:849"
   "tools/src/mcp/mcp-client.ts:1111"
   "reasoning/src/strategies/tree-of-thought.ts:904"
-  "runtime/src/runtime-types.ts:1064"
+  "runtime/src/runtime-types.ts:1063"
   "tools/src/skills/shell-execution.ts:565"
   "runtime/src/types.ts:1015"
   "observability/src/exporters/console-exporter.ts:1042"
