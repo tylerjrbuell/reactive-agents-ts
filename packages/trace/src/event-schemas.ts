@@ -26,6 +26,8 @@ import {
   type RunAbortReason,
   type StructuredAttemptReport,
   type StructuredOutputReport,
+  type ToolCallFailureKind,
+  type ToolCallReplacedReason,
   type ToolSchemaManifest,
   type ToolSurfaceAllocation,
 } from "@reactive-agents/core"
@@ -62,6 +64,16 @@ const RationaleSchema: Schema.Schema<Rationale> = S.Struct({
 })
 
 const RunAbortReasonSchema: Schema.Schema<RunAbortReason> = S.Literal("timeout", "user-stop", "terminate", "abort", "guardrail")
+
+const ToolCallFailureKindSchema: Schema.Schema<ToolCallFailureKind> = S.Literal("not-executed", "failed", "timed-out")
+
+const ToolCallReplacedReasonSchema: Schema.Schema<ToolCallReplacedReason> = S.Literal(
+  "duplicate-replay",
+  "duplicate-refusal",
+  "repetition-guard",
+  "write-before-read",
+  "tool-policy",
+)
 
 const LlmCallPurposeSchema: Schema.Schema<LlmCallPurpose> = S.Literal("think", "plan", "synthesize", "extract", "classify", "verify")
 
@@ -237,6 +249,10 @@ const ToolCall = S.Struct({
   error: opt(Str),
   rationale: opt(RationaleSchema),
   llmCallId: opt(Str),
+  notExecuted: opt(Bool),
+  failureKind: opt(ToolCallFailureKindSchema),
+  initiator: opt(S.Literal("harness")),
+  replaced: opt(ToolCallReplacedReasonSchema),
 })
 
 const LLMExchange = S.Struct({

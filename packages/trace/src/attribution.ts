@@ -128,7 +128,7 @@ import {
   isMeta, isWriter, sameTool, HARNESS_STOP, OBJECT_LITERAL_FRAGMENT, LOCATOR_ARG, RECORDER_MESSAGE_CAP,
   str, strArr, ev1, clip, oneLine, gatherFacts, baseName, artifactRef, isTemplate, refMatcher,
   argPath, pickTargets, exchangeBefore, divergenceFor, requestView, ALREADY_DONE, resultText,
-  ELIDED_LINES, presence, curatedPresence, HARNESS_NOTICE, evidenceBefore, nativeCalls, executedOk,
+  ELIDED_LINES, presence, curatedPresence, isHarnessNotice, evidenceBefore, nativeCalls, executedOk,
   type Meta, type Facts, type Divergence, type RequestView, type Presence, type Ctx, type Hit, type Rule,
 } from "./attribution-facts.js";
 import {
@@ -463,7 +463,7 @@ const rulePrematureStop: Rule = ({ f, targets, divergences, first }) => {
   if (!anchor) return undefined;
   // A: the shipped answer comes from a turn that predates the run's evidence.
   if (first && first.target.kind === "answer") {
-    const later = f.toolEnds.filter((t) => t.seq > first.exchange.seq && t.ok !== false && !isMeta(t.toolName) && !HARNESS_NOTICE.test(resultText(t)) && !isWriter(t.toolName));
+    const later = f.toolEnds.filter((t) => t.seq > first.exchange.seq && t.ok !== false && !isMeta(t.toolName) && !isHarnessNotice(t) && !isWriter(t.toolName));
     if (later.length > 0 && evidenceBefore(f, first.exchange.seq).length === 0) {
       return {
         reason: "harness:premature-stop",
@@ -485,7 +485,7 @@ const rulePrematureStop: Rule = ({ f, targets, divergences, first }) => {
   if (last2.length < 2 || !last2.every((a) => a.evidenceDelta > 0)) return undefined;
   // Progress means NEW results: a repetition notice in the final iterations is a loop, not growth.
   const lastIter = last2[0]!.iter;
-  const repeating = f.toolEnds.some((t) => t.iter >= lastIter && (ALREADY_DONE.test(resultText(t)) || HARNESS_NOTICE.test(resultText(t))));
+  const repeating = f.toolEnds.some((t) => t.iter >= lastIter && (ALREADY_DONE.test(resultText(t)) || isHarnessNotice(t)));
   if (repeating) return undefined;
   const { observed, threshold } = stopBudget(f);
   const roomLeft = observed !== undefined && threshold !== undefined ? threshold - observed : undefined;

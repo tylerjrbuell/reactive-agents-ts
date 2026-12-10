@@ -30,10 +30,11 @@ import type { AttributionTarget } from "./attribution.js";
 import type { GuardFiredEvent, LLMExchangeEvent, ToolCallEvent, TraceEvent } from "./events.js";
 import {
   isMeta, isWriter, HARNESS_STOP, str, ev1, clip, oneLine, baseName, refMatcher, argPath, resultText,
-  executedOk, contentArg, nativeCalls, REPETITION_NOTICE, listedInputs, gatheredBefore, argsMention,
+  executedOk, contentArg, nativeCalls, listedInputs, gatheredBefore, argsMention,
   namesStem, evidenceCutoff,
   type Facts, type Rule,
 } from "./attribution-facts.js";
+import { replacedReasonOf } from "./replaced-call.js";
 
 // ─── harness:tool-not-offered ───────────────────────────────────────────────
 
@@ -195,13 +196,14 @@ const sameTarget = (a: unknown, b: unknown): boolean => {
 
 /** Repetition notices that replaced a call on a target no earlier call of that tool had run on. */
 const blockedFirstCalls = (f: Facts): readonly ToolCallEvent[] =>
-  f.toolEnds.filter((t) => REPETITION_NOTICE.test(resultText(t)) && !isMeta(t.toolName) &&
+  f.toolEnds.filter((t) => replacedReasonOf(t) === "repetition-guard" && !isMeta(t.toolName) &&
     !f.toolEnds.some((e) => e.seq < t.seq && e.toolName === t.toolName && executedOk(e) && sameTarget(e.args, t.args)));
 
 const describeBlocked = (f: Facts, b: ToolCallEvent): CauseEvidence => {
-  const ran = f.toolEnds.filter((e) => e.seq < b.seq && e.toolName === b.toolName && e.ok !== false && !REPETITION_NOTICE.test(resultText(e))).length;
+  const ran = f.toolEnds.filter((e) => e.seq < b.seq && e.toolName === b.toolName && executedOk(e)).length;
   const refused = f.ev.filter((e) => e.kind === "guard-fired" && e.guard === "tool-gate" && e.seq < b.seq && str(e.metadata, "toolName") === b.toolName).length;
-  const claimed = /already called \S+ (\d+) times/.exec(resultText(b))?.[1];
+  // A refusal recorded ok:false carries its notice in `error`, not `result`.
+  const claimed = /already called \S+ (\d+) times/.exec(`${resultText(b)} ${b.error ?? ""}`)?.[1];
   const p = argPath(b.args);
   return ev1(b, `repetition guard replaced the first ${b.toolName}${p !== undefined ? `(${baseName(p)})` : ""} call${claimed !== undefined ? ` ("already called ${claimed} times")` : ""}; ${ran} earlier ${b.toolName} call(s) had run${refused > 0 ? `, ${refused} were tool-gate refusals` : ""}`);
 };

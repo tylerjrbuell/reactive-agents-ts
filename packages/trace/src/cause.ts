@@ -65,6 +65,7 @@ import { verdictRejected, checkFailed } from "./verdict-severity.js";
 import { uncalledClaimedTools } from "./tool-claim.js";
 import { UNRESOLVED_TOOL_CALL_GUARD, acceptedAfterFailedPass, strategyAcceptedStatusConflict } from "./terminal-predicates.js";
 import { isMeta, metaOf, num, str, rec, ev1, gatherFacts, guardEvidence, type Facts, type Rule } from "./cause-facts.js";
+import { isReplacedCall } from "./replaced-call.js";
 import type { GuardFiredEvent, ToolCallEvent, StrategySwitchedEvent } from "./events.js";
 
 /** Closed set of failure causes (plus `none` for healthy runs and `undetermined`). */
@@ -580,11 +581,6 @@ const ruleToolFailure: Rule = (f) => {
   if (f.isSuccess) return undefined;
   const fails = f.realEnds.filter((t) => t.ok === false);
   const oks = f.realEnds.filter((t) => t.ok !== false);
-  let repeatedSame = false;
-  for (let i = 1; i < f.realEnds.length; i++) {
-    const a = f.realEnds[i - 1]!, b = f.realEnds[i]!;
-    if (a.ok === false && b.ok === false && argKey(a) === argKey(b)) repeatedSame = true;
-  }
   // An abstention after the command policy refused every real call: the agent
   // declined because the configured allowlist / sandbox forbids what the task
   // needs (Cortex scan 2026-12-01: 8 `unexplained` runs). Probable: a model that
@@ -599,21 +595,35 @@ const ruleToolFailure: Rule = (f) => {
       needs: ["whether the task needed the refused command (the trace does not record which commands the task required)"],
     };
   }
-  if (!((fails.length >= 3 && oks.length === 0) || repeatedSame)) return undefined;
-  const first = fails[0]!;
+  // A replaced call (the harness answered it; the tool never ran) says nothing
+  // about the tool or its arguments, so the generic counts leave it out (P7
+  // 2026-12-10: duplicate notices read as failing tools). The policy-denied
+  // reading above keeps every real call, unchanged.
+  const ran = f.realEnds.filter((t) => !isReplacedCall(t));
+  const ranFails = ran.filter((t) => t.ok === false);
+  const ranOks = ran.filter((t) => t.ok !== false);
+  let ranRepeatedSame = false;
+  for (let i = 1; i < ran.length; i++) {
+    const a = ran[i - 1]!, b = ran[i]!;
+    if (a.ok === false && b.ok === false && argKey(a) === argKey(b)) ranRepeatedSame = true;
+  }
+  if (!((ranFails.length >= 3 && ranOks.length === 0) || ranRepeatedSame)) return undefined;
+  const first = ranFails[0]!;
   return {
     cause: "tool-failure",
-    subCause: repeatedSame ? "repeated-identical-call" : "all-calls-failed",
-    evidence: [ev1(first, `${fails.length}/${f.realEnds.length} real tool calls ok:false; first ${first.toolName}: ${(first.error ?? String(first.result ?? "")).slice(0, 100)}`)],
+    subCause: ranRepeatedSame ? "repeated-identical-call" : "all-calls-failed",
+    evidence: [ev1(first, `${ranFails.length}/${ran.length} real tool calls that ran ok:false; first ${first.toolName}: ${(first.error ?? String(first.result ?? "")).slice(0, 100)}`)],
     needs: [],
   };
 };
 
 const ruleWrongToolArg: Rule = (f) => {
   if (f.isSuccess) return undefined;
-  const firstFail = f.realEnds.find((t) => t.ok === false);
+  // Replaced calls excluded: a harness notice is neither the failure nor the later success.
+  const ran = f.realEnds.filter((t) => !isReplacedCall(t));
+  const firstFail = ran.find((t) => t.ok === false);
   if (!firstFail) return undefined;
-  const later = f.realEnds.find((t) => t.seq > firstFail.seq && t.ok !== false && argKey(t) !== argKey(firstFail));
+  const later = ran.find((t) => t.seq > firstFail.seq && t.ok !== false && argKey(t) !== argKey(firstFail));
   if (!later) return undefined;
   return {
     cause: "wrong-tool-arg",

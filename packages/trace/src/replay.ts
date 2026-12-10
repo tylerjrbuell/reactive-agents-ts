@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises"
 import { checkTraceEvent, type TraceEvent, type TraceSkipReason } from "./events"
 import { verdictRejected } from "./verdict-severity"
+import { upgradeLegacyLine } from "./legacy-lines"
 
 /** Lines `parseTrace` did not load, counted by reason. A reason with no skipped line is absent. */
 export type TraceSkipCounts = Readonly<Partial<Record<TraceSkipReason, number>>>
@@ -32,7 +33,8 @@ export async function loadTrace(source: string | { readonly text: string }): Pro
  * Parse JSONL trace text into a Trace object. Synchronous and pure.
  * Each line must be valid JSON representing a TraceEvent whose payload matches
  * its kind's schema (`checkTraceEvent`: base fields, known `kind`, field types
- * and nested shapes). Other lines are skipped and counted by reason on
+ * and nested shapes), after `upgradeLegacyLine` fills fields older writers
+ * left out that the current writer derives. Other lines are skipped and counted by reason on
  * `Trace.skipped`, so a reader can say how much of the file it did not see.
  *
  * @param text JSONL, one TraceEvent per line.
@@ -56,7 +58,7 @@ export function parseTrace(text: string): Trace {
       } catch {
         return skip("invalid-json")
       }
-      const check = checkTraceEvent(parsed)
+      const check = checkTraceEvent(upgradeLegacyLine(parsed))
       if (!check.ok) return skip(check.reason)
       const key = `${check.event.runId}:${check.event.seq}`
       if (seen.has(key)) return skip("duplicate-seq")

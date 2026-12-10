@@ -10,6 +10,7 @@
 import { contentText, META_TOOLS } from "@reactive-agents/core";
 import type { Trace } from "./replay.js";
 import type { CauseEvidence } from "./cause.js";
+import { isReplacedCall, replacedReasonOf } from "./replaced-call.js";
 import type { AttributionTarget } from "./attribution.js";
 import type { AttributionReason } from "./taxonomy.js";
 import type {
@@ -182,14 +183,12 @@ export type Rule = (c: Ctx) => Hit | undefined;
 // ─── Executed vs. replaced calls ──────────────────────────────────────────────
 
 /**
- * The repetition guard's notice. A `tool-call-end` whose result is this notice
- * did NOT run the tool: the guard replaced the call (a write wrote nothing, a
- * read returned no content). Instrument fault I5 (2026-11-06 evidence audit).
+ * A tool call that ran and succeeded: not failed, and not a replaced call (the
+ * harness answered it, so a write wrote nothing and a read returned no new
+ * content). Instrument fault I5 (2026-11-06 evidence audit); `isReplacedCall`
+ * reads the trace's `replaced` field, with the notice text as the old-trace fallback.
  */
-export const REPETITION_NOTICE = /^⚠️ You have already called/;
-
-/** A tool call that ran and succeeded: not failed, not replaced by a repetition notice. */
-export const executedOk = (t: ToolCallEvent): boolean => t.ok !== false && !REPETITION_NOTICE.test(resultText(t));
+export const executedOk = (t: ToolCallEvent): boolean => t.ok !== false && !isReplacedCall(t);
 
 /** The `content` argument of a write call or a native tool call's arguments. */
 export const contentArg = (args: unknown): string | undefined => {
@@ -208,7 +207,8 @@ export interface NativeCall {
   readonly path?: string;
   /**
    * `ran`: a tool-call-end (or an unpaired tool-call-start) followed before the
-   * next exchange. `notice`: it ran into the repetition guard (not executed).
+   * next exchange (a duplicate replay counts: it served the earlier result).
+   * `notice`: a replaced call that served no content (a guard refusal; not executed).
    * `refused`: the tool gate refused it (`guard-fired{guard:"tool-gate"}`).
    * `dropped`: nothing followed: the harness never ran it and never said why.
    */
@@ -240,7 +240,9 @@ export function nativeCalls(f: Facts): readonly NativeCall[] {
     const claim = (ci: number, e: ToolCallEvent): void => {
       used.add(e);
       matched[ci] = e;
-      fates[ci] = REPETITION_NOTICE.test(resultText(e)) ? "notice" : "ran";
+      // A duplicate replay served the earlier result, so the model got the content: "ran".
+      const replaced = replacedReasonOf(e);
+      fates[ci] = replaced !== undefined && replaced !== "duplicate-replay" ? "notice" : "ran";
     };
     // Pass 1: same tool and same target path.
     calls.forEach((c, ci) => {
@@ -323,7 +325,7 @@ export const argsMention = (args: unknown, name: string): boolean =>
 /** True when a non-writer call that actually ran (ok or not) named `input` before `seq`. */
 export const gatheredBefore = (f: Facts, input: string, seq: number): boolean =>
   f.toolEnds.some((t) => t.seq < seq && !isMeta(t.toolName) && !isWriter(t.toolName) &&
-    !REPETITION_NOTICE.test(resultText(t)) && argsMention(t.args, input));
+    !isReplacedCall(t) && argsMention(t.args, input));
 
 // ─── Targets and the divergence turn ─────────────────────────────────────────
 
@@ -551,8 +553,11 @@ export function curatedPresence(f: Facts, x: LLMExchangeEvent, t: ToolCallEvent,
   return shrunk >= same ? "elided" : p === "present" ? "unverifiable" : p;
 }
 
-/** A result the harness wrote itself (repetition notices), not tool output. */
-export const HARNESS_NOTICE = /^⚠️ You have already called|^\[Code execution failed/;
+/** The harness's wrapper for a failed code run. */
+const CODE_RUN_FAILED = /^\[Code execution failed/;
+
+/** A result the harness wrote itself, not tool output: a replaced call, or a failed code run's wrapper. */
+export const isHarnessNotice = (t: ToolCallEvent): boolean => isReplacedCall(t) || CODE_RUN_FAILED.test(resultText(t));
 
 /** Distinct successful evidence results before `seq` (latest per tool+args; writes and meta excluded). */
 export function evidenceBefore(f: Facts, seq: number): readonly ToolCallEvent[] {
@@ -560,8 +565,7 @@ export function evidenceBefore(f: Facts, seq: number): readonly ToolCallEvent[] 
   for (const t of f.toolEnds) {
     if (t.seq >= seq || t.ok === false || isMeta(t.toolName)) continue;
     if (isWriter(t.toolName)) continue;
-    const text = resultText(t);
-    if (text.trim().length === 0 || HARNESS_NOTICE.test(text)) continue;
+    if (resultText(t).trim().length === 0 || isHarnessNotice(t)) continue;
     byKey.set(`${t.toolName}:${JSON.stringify(t.args ?? null)}`, t);
   }
   return [...byKey.values()];

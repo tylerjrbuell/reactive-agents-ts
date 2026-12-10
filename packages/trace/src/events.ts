@@ -2,7 +2,7 @@
 
 import type { Rationale } from "./rationale.js"
 import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation, ToolSurfaceChange } from "./context-attribution.js"
-import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason, ProviderTimingsReport } from "@reactive-agents/core"
+import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason, ProviderTimingsReport, ToolCallFailureKind, ToolCallReplacedReason } from "@reactive-agents/core"
 import type { HarnessSignalInjectedEvent, SignalRenderedEvent, SignalEffectEvent, RunSignalTally } from "./signal-events.js"
 
 // Signal-chain events live in ./signal-events.ts; re-exported so every import path stays the same.
@@ -362,6 +362,22 @@ export interface ToolCallEvent extends TraceEventBase {
    * (2026-12-01). Absent on harness-initiated calls and older traces.
    */
   readonly llmCallId?: string
+  /**
+   * "tool-call-end" only, copied from `ToolCallCompleted` (2026-12-10); each
+   * is absent on older traces and when the emitter does not say.
+   * `notExecuted`: the call never reached the tool.
+   */
+  readonly notExecuted?: boolean
+  /** Typed reason a failed call failed. */
+  readonly failureKind?: ToolCallFailureKind
+  /** `"harness"`: no model reply behind the call. */
+  readonly initiator?: "harness"
+  /**
+   * Why the harness answered the call itself instead of running the tool (a
+   * replaced call). Read it through `replacedReasonOf` / `isReplacedCall`,
+   * which also classify older traces by their notice text.
+   */
+  readonly replaced?: ToolCallReplacedReason
 }
 
 export interface MessageAppendedEvent extends TraceEventBase {

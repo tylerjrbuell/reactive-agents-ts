@@ -68,6 +68,25 @@ const llmCallIdOf = (raw: object): { readonly llmCallId?: string } => {
   return id !== undefined ? { llmCallId: id } : {};
 };
 
+/**
+ * `entropy-scored.sourcesPresent`: the count of non-null sources, 2-4.
+ * Matches the sensor's own confidence-driving count (composite.ts):
+ * contextPressure is excluded because it is structurally never null, so
+ * including it would make the range 3-5 instead of the 2-4 the sensor's
+ * confidence tiers are keyed off. Structural and behavioral are always present.
+ * Shared with the loader's upgrade of older lines (`legacy-lines.ts`).
+ */
+export const entropySourcesPresent = (s: { readonly token: number | null; readonly semantic: number | null }): number =>
+  (s.token !== null ? 1 : 0) + 1 + (s.semantic !== null ? 1 : 0) + 1;
+
+/** `entropy-scored.confidence`: the sensor's value, `"low"` when absent or unknown. */
+export const entropyConfidenceOf = (v: unknown): EntropyScoredEvent["confidence"] =>
+  v === "high" || v === "medium" || v === "low" ? v : "low";
+
+/** `entropy-scored.modelTier`: the sensor's value, `"unknown"` when absent or unknown. */
+export const entropyModelTierOf = (v: unknown): EntropyScoredEvent["modelTier"] =>
+  v === "frontier" || v === "local" ? v : "unknown";
+
 export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
   switch (raw._tag) {
     case "AgentStarted": {
@@ -223,11 +242,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
       // contextPressure is excluded because it is structurally never null, so
       // including it would make sourcesPresent range 3-5 instead of the real
       // 2-4 the sensor's confidence tiers are keyed off.
-      const computedSourcesPresent =
-        (sources.token !== null ? 1 : 0) +
-        1 + // structural always present
-        (sources.semantic !== null ? 1 : 0) +
-        1 // behavioral always present
+      const computedSourcesPresent = entropySourcesPresent(sources)
       // Fallback for pre-branch bus events recorded before this was published
       // at the source — derive from `sources` when the raw event doesn't
       // already carry it. `sourcesPresent` is not part of the raw bus-event
@@ -237,12 +252,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
       const sourcesPresent =
         typeof rawSourcesPresent === "number" ? rawSourcesPresent : computedSourcesPresent
       const traj = raw.trajectory as { shape?: string } | undefined
-      const confidence =
-        raw.confidence === "high" || raw.confidence === "medium" || raw.confidence === "low"
-          ? raw.confidence
-          : "low"
-      const modelTier =
-        raw.modelTier === "frontier" || raw.modelTier === "local" ? raw.modelTier : "unknown"
+      const confidence = entropyConfidenceOf(raw.confidence)
+      const modelTier = entropyModelTierOf(raw.modelTier)
       const ev: EntropyScoredEvent = {
         kind: "entropy-scored",
         runId: raw.taskId,
@@ -512,6 +523,10 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         ...(r ? { result: r.value, resultTruncated: r.truncated || raw.resultTruncated === true } : {}),
         ...(raw.error ? { error: raw.error } : {}),
         ...llmCallIdOf(raw),
+        ...(raw.notExecuted === true ? { notExecuted: true } : {}),
+        ...(raw.failureKind !== undefined ? { failureKind: raw.failureKind } : {}),
+        ...(raw.initiator !== undefined ? { initiator: raw.initiator } : {}),
+        ...(raw.replaced !== undefined ? { replaced: raw.replaced } : {}),
       }
       return ev
     }

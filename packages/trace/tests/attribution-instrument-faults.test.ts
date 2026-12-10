@@ -80,7 +80,11 @@ describe("attribution instrument faults (2026-11-06 audit)", () => {
     // qwen todo-heavy 01M6Q52V413A: reads of notes-2..6 refused (deferred-required-batch, required-first).
     const a = await attribute("h3-qwen-todo-heavy-gate-refused-reads.jsonl");
     expect(a.reason).toBe("harness:evidence-withheld");
-    expect(a.evidence.some((e) => e.eventKind === "guard-fired" && e.detail.includes("required-first"))).toBe(true);
+    // The divergence is the turn whose out-1.txt write ran (exchange 885, write 911), not the
+    // duplicate replay at 958 that wrote nothing (2026-12-10, replaced-call predicate); the
+    // refusal before it is the deferred-required-batch one (required-first came later).
+    expect(a.divergenceTurn?.seq).toBe(885);
+    expect(a.evidence.some((e) => e.eventKind === "guard-fired" && e.detail.includes("tool gate refused it: deferred-required-batch"))).toBe(true);
   });
 
   it("plan fan-out: one step result written to several files is the harness's assembly, not the model's output", async () => {

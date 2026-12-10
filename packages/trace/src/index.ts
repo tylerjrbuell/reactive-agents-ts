@@ -101,6 +101,8 @@ export type {
 } from "./context-attribution.js"
 export { TraceBridgeLayer } from "./layer.js"
 export { toTraceEvent } from "./normalize.js"
+/** Was a tool-call-end a replaced call (the harness answered it, the tool did not run)? */
+export { replacedReasonOf, isReplacedCall } from "./replaced-call.js"
 export { validateRationale, isRationale } from "./rationale.js"
 export type { Rationale } from "./rationale.js"
 export { RationaleValidationError, TraceStorageError } from "./errors.js"

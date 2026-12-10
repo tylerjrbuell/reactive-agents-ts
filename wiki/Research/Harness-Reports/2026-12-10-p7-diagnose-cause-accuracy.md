@@ -151,3 +151,34 @@ inferred exact 7/26 = 27% [14, 46]; inferred exact+partial 18/26 = 69% [50, 83]
 trivial exact 10/18 = 56% [34, 75]
 golden controls ok (none|success-with-warning): 6/7; exact 5/7
 ```
+
+## Addendum (2026-12-10): fixes 1 and 7 landed (branch `fasttrack/trace-replaced`)
+
+**Fix 1.** Trace `tool-call-end` now carries `replaced`, `notExecuted`, `failureKind` and `initiator` from `ToolCallCompleted`. One predicate answers "replaced call?": `replacedReasonOf` / `isReplacedCall` in `packages/trace/src/replaced-call.ts`. It reads the `replaced` field first. For older traces it falls back to matching the notice text, in `result` and then in `error`: `⚠️ You have already called`, `⚠️ BLOCKED: …`, `⚠️ … already ran successfully…`, `Not written: …` and `[Already done — do NOT repeat.`. A missing tool is not matched.
+
+How the readers use it:
+- `cause`: `ruleToolFailure` (`all-calls-failed`, `repeated-identical-call`) and `ruleWrongToolArg` leave replaced calls out. `policy-denied` still reads every call.
+- Attribution:
+  - `executedOk`, `gatheredBefore` and `evidenceBefore` treat any replaced call as not run.
+  - A call's fate is `notice` only for a replaced call that served no content; a duplicate replay counts as `ran`.
+  - `refusal-counted-as-repeat` keys on the reason `repetition-guard`.
+
+No other rule was changed.
+
+**Fix 7.** Decision rule, written before choosing: a field a later writer added is filled at load only when the writer (`normalize.ts`) derives or defaults it from data the old line already has, using the same function. Any other field becomes optional only if every reader handles its absence; otherwise the trace is re-recorded.
+
+All four `entropy-scored` fields pass this rule. `sourcesPresent` is derived from `sources`. `confidence`, `trajectoryShape` and `modelTier` take the writer's defaults for an absent field. The fill happens in `packages/trace/src/legacy-lines.ts`, called by `parseTrace`, so the event type and its readers are unchanged. Re-recording was rejected: the goldens detect drift, and a re-record rewrites all of them. The golden fixtures now load with no skipped lines (7/7; 13 lines were skipped before). The `decision-evaluated.reason` and `intervention-suppressed` (`savings-below-cost`) drift is still open. It appears only in home traces, and neither case passes the fill rule.
+
+**Before/after** (`rax-diagnose cause|attribute --all --json`, same corpora):
+
+| Corpus | `cause` changed | `attribute` changed | Skipped lines |
+|---|---|---|---|
+| golden (7) | 0 | 0 | 13 → 0 |
+| repo (610) | 14: 7 `wrong-tool-arg` and 7 `tool-failure/repeated-identical-call`, all now `budget-cap` | 1: #27 `environment:tool-failure` → `environment:budget-cap` | 3,442 → 3,428 |
+| home (5,058) | 4: `wrong-tool-arg` → `budget-cap` | 4: 3 `model:wrong-tool-arg` → `environment:budget-cap`; 01M6YZ1Q `harness:evidence-missing` → `harness:stall-after-work` | unchanged |
+
+In every changed `cause` run, the first "failure" was a harness notice. 01M6YZ1Q changed for a different reason: its four duplicate replays stacked `[Already done` notes, and those replays had been read as the latest evidence and found absent. The run ended at `stall_deliverable`.
+
+One test pin moved: attribution test I6. The divergence for `out-1.txt` now points at the turn whose write ran (seq 885). Before, it pointed at a duplicate replay that wrote nothing (seq 939).
+
+The P7 scorer rerun gives exact 19/44 and wrong 3/44 (before: 17 and 5). Cases #5, #6 and #27 are no longer wrong. This is in-sample: the fix was chosen from these cases, so it is not an accuracy claim until a held-out set is scored.
