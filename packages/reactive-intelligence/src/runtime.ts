@@ -66,7 +66,18 @@ export const createReactiveIntelligenceLayer = (
   skillStore?: SkillStore,
   skillConfig?: SkillLayerConfig,
 ) => {
-  const merged = { ...defaultReactiveIntelligenceConfig, ...config };
+  const merged: ReactiveIntelligenceConfig = {
+    ...defaultReactiveIntelligenceConfig,
+    ...config,
+    entropy: {
+      ...defaultReactiveIntelligenceConfig.entropy,
+      ...config?.entropy,
+    },
+    learning: {
+      ...defaultReactiveIntelligenceConfig.learning,
+      ...config?.learning,
+    },
+  };
 
   // Shared calibration store — used by both sensor and learning engine
   const calStore = new CalibrationStore(merged.calibrationDbPath);
@@ -75,44 +86,51 @@ export const createReactiveIntelligenceLayer = (
   // when `calibrationDbPath` is ":memory:".
   const banditStore = new BanditStore(merged.calibrationDbPath);
 
-  const entropyLayer = EntropySensorServiceLive(merged, calStore);
-  const learningLayer = LearningEngineServiceLive(calStore, banditStore, skillStore);
+  const learningLayer = LearningEngineServiceLive(calStore, banditStore, skillStore, {
+    skillSynthesis: merged.learning.skillSynthesis,
+  });
 
-  // Start with entropy + learning
-  let combined: ComposableLayer = widen(Layer.merge(entropyLayer, learningLayer));
+  // Start with learning; compose entropy sensor + calibration-drift subscriber
+  // only when `entropy.enabled` is not `false` (default `true`).
+  let combined: ComposableLayer = widen(learningLayer);
 
-  // Calibration-drift feedback loop (collected EntropyScored → recalibration →
-  // drift detection → controller response). `subscribeCalibrationUpdates`
-  // requires `EntropySensorService` and `EventBus`. `Layer.merge` does NOT
-  // cross-wire sibling requirements (each merged layer only sees its OWN
-  // external input) — so `entropyLayer` is `Layer.provide`d directly into the
-  // subscriber layer to satisfy `EntropySensorService` internally, leaving
-  // only `EventBus` as this layer's externally-visible requirement, which
-  // callers must provide (the runtime facade does this by piping the shared
-  // `eventBusLayer` into this layer — see `packages/runtime/src/runtime.ts`).
-  // `Layer.scopedDiscard` (not `effectDiscard`) so the `EventBus.on(...)`
-  // subscriptions are unsubscribed via the finalizers the subscriber
-  // registers when this layer's scope closes.
-  //
-  // NOTE: `subscribeEntropyScoring` (entropy-event-subscriber.ts) is
-  // deliberately NOT wired here. Its in-memory `(taskId, iteration)` dedup
-  // set only guards against re-scoring within itself — it has no visibility
-  // into the `EntropyScored` events kernel-runner strategies (direct,
-  // reactive, reflexion, tree-of-thought, plan-execute-reflect) already publish
-  // inline via `reactive-observer.ts`'s `runReactiveObserver` whenever
-  // `EntropySensorService` is present. Since it subscribes to the generic
-  // `ReasoningStepCompleted` event that ALL strategies emit (including
-  // kernel-runner ones, via `kernel-hooks.ts`'s `onThought`), wiring it
-  // unconditionally would double-score and double-publish `EntropyScored`
-  // for every kernel-runner-strategy step, corrupting calibration with
-  // duplicate samples. It remains genuinely useful for the strategies that
-  // have NO entropy coverage today (blueprint, code-action, adaptive), and
-  // now skips kernel-scored strategies via `scoresEntropyInline`, so it is
-  // safe to wire for those uncovered strategies.
-  const calibrationSubscriberLayer = Layer.scopedDiscard(subscribeCalibrationUpdates()).pipe(
-    Layer.provide(entropyLayer),
-  );
-  combined = widen(Layer.merge(combined, calibrationSubscriberLayer));
+  if (merged.entropy.enabled !== false) {
+    const entropyLayer = EntropySensorServiceLive(merged, calStore);
+    combined = widen(Layer.merge(combined, entropyLayer));
+
+    // Calibration-drift feedback loop (collected EntropyScored → recalibration →
+    // drift detection → controller response). `subscribeCalibrationUpdates`
+    // requires `EntropySensorService` and `EventBus`. `Layer.merge` does NOT
+    // cross-wire sibling requirements (each merged layer only sees its OWN
+    // external input) — so `entropyLayer` is `Layer.provide`d directly into the
+    // subscriber layer to satisfy `EntropySensorService` internally, leaving
+    // only `EventBus` as this layer's externally-visible requirement, which
+    // callers must provide (the runtime facade does this by piping the shared
+    // `eventBusLayer` into this layer — see `packages/runtime/src/runtime.ts`).
+    // `Layer.scopedDiscard` (not `effectDiscard`) so the `EventBus.on(...)`
+    // subscriptions are unsubscribed via the finalizers the subscriber
+    // registers when this layer's scope closes.
+    //
+    // NOTE: `subscribeEntropyScoring` (entropy-event-subscriber.ts) is
+    // deliberately NOT wired here. Its in-memory `(taskId, iteration)` dedup
+    // set only guards against re-scoring within itself — it has no visibility
+    // into the `EntropyScored` events kernel-runner strategies (direct,
+    // reactive, reflexion, tree-of-thought, plan-execute-reflect) already publish
+    // inline via `reactive-observer.ts`'s `runReactiveObserver` whenever
+    // `EntropySensorService` is present. Since it subscribes to the generic
+    // `ReasoningStepCompleted` event that ALL strategies emit (including
+    // kernel-runner ones, via `kernel-hooks.ts`'s `onThought`), wiring it
+    // unconditionally would double-score and double-publish `EntropyScored`
+    // for every kernel-runner-strategy step, corrupting calibration with
+    // duplicate samples. It remains genuinely useful for the strategies that
+    // have NO entropy coverage today (blueprint, code-action, adaptive), and
+    // now skips kernel-scored strategies via `scoresEntropyInline`, so it is
+    // safe to wire for those uncovered strategies.
+    const calibrationSubscriberLayer = Layer.scopedDiscard(subscribeCalibrationUpdates()).pipe(
+      Layer.provide(entropyLayer),
+    );
+    combined = widen(Layer.merge(combined, calibrationSubscriberLayer));
+  }
 
   // Compose controller layer when any controller feature is enabled. The
   // `controller` object merges over its defaults per key (resolveControllerConfig):

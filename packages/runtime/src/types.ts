@@ -980,11 +980,11 @@ export interface FindConfig {
   autoStoreThreshold?: number;
   minRagScore?: number;
   webFallback?: boolean;
-  /** Declared, currently has no effect: `find` does not read it yet. */ preferredScope?: "documents" | "web";
+  /** @deprecated No effect: `find` never reads it. Use `minRagScore` and `webFallback` instead. */ preferredScope?: "documents" | "web";
 }
 
 export interface PulseConfig {
-  /** Declared, currently has no effect: not forwarded, `pulse` does not read it. */ useLLMRecommendation?: boolean;
+  /** @deprecated No effect: not forwarded, and `pulse` never reads it. */ useLLMRecommendation?: boolean;
   includeControllerDecisions?: boolean;
   includeBehavior?: boolean;
 }

@@ -865,9 +865,9 @@ export interface A2AOptions {
  * @example
  * ```typescript
  * agent.withGateway({
- *   heartbeat: { intervalMs: 1800000, policy: "adaptive" },
+ *   heartbeat: { intervalMs: 1800000 },
  *   crons: [{ schedule: "0 9 * * MON", instruction: "Review PRs" }],
- *   policies: { dailyTokenBudget: 50000, maxActionsPerHour: 20 },
+ *   policies: { dailyTokenBudget: 50000, maxActionsPerHour: 20, heartbeatPolicy: "adaptive" },
  * })
  * ```
  */

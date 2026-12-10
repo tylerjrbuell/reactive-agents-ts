@@ -72,6 +72,12 @@ export type SkillStore = {
   readonly store: (entry: unknown) => Effect.Effect<unknown, unknown>;
 };
 
+/** Options controlling `LearningEngineServiceLive` behavior. */
+export type LearningEngineOptions = {
+  /** Whether to synthesize and persist skills from high-signal completed runs. Default `true`. */
+  readonly skillSynthesis?: boolean;
+};
+
 export class LearningEngineService extends Context.Tag(
   "LearningEngineService",
 )<
@@ -87,8 +93,11 @@ export const LearningEngineServiceLive = (
   calibrationStore: CalibrationStore,
   banditStore: BanditStore,
   skillStore?: SkillStore,
-): Layer.Layer<LearningEngineService> =>
-  Layer.succeed(LearningEngineService, {
+  options?: LearningEngineOptions,
+): Layer.Layer<LearningEngineService> => {
+  const skillSynthesisEnabled = options?.skillSynthesis !== false;
+
+  return Layer.succeed(LearningEngineService, {
     onRunCompleted: (data) =>
       Effect.gen(function* () {
         // Guard: skip all learning for test provider runs
@@ -128,62 +137,65 @@ export const LearningEngineServiceLive = (
         updateArm(contextBucket, data.strategy, banditReward(data.outcome), banditStore);
         const banditUpdated = true;
 
-        // 3. Check for skill synthesis
-        const calibration = calibrationStore.load(data.modelId);
-        // Use calibrated threshold only when conformal calibration has enough
-        // samples (sampleCount ≥ 20). With fewer samples, `computeCalibration`
-        // returns `highEntropyThreshold: 0` + `calibrated: false`, which would
-        // make `?? 0.8` collapse to `0` (since `??` only coalesces null/undef)
-        // and block skill synthesis indefinitely. Fall back to 0.8 default.
-        const threshold =
-          calibration?.calibrated && calibration.highEntropyThreshold > 0
-            ? calibration.highEntropyThreshold
-            : 0.8;
-        const skillSynthesized = shouldSynthesizeSkill({
-          entropyHistory: data.entropyHistory,
-          outcome: data.outcome,
-          highEntropyThreshold: threshold,
-        });
-
-        // 4. Extract and persist skill fragment when synthesis qualifies
+        // 3. Check for skill synthesis (skipped when `learning.skillSynthesis === false`)
+        let skillSynthesized = false;
         let skillFragment: SkillFragment | undefined;
-        if (skillSynthesized) {
-          skillFragment = extractSkillFragment({
-            strategy: data.strategy,
-            temperature: data.temperature,
-            maxIterations: data.maxIterations,
-            toolFilteringMode: data.toolFilteringMode ?? "none",
-            requiredToolsCount: data.requiredToolsCount ?? 0,
-            memoryTier: data.memoryTier ?? "basic",
-            semanticLines: data.semanticLines ?? 0,
-            episodicLines: data.episodicLines ?? 0,
-            consolidationEnabled: data.consolidationEnabled ?? false,
-            strategySwitchingEnabled: data.strategySwitchingEnabled ?? false,
-            adaptiveEnabled: data.adaptiveEnabled ?? false,
+        if (skillSynthesisEnabled) {
+          const calibration = calibrationStore.load(data.modelId);
+          // Use calibrated threshold only when conformal calibration has enough
+          // samples (sampleCount ≥ 20). With fewer samples, `computeCalibration`
+          // returns `highEntropyThreshold: 0` + `calibrated: false`, which would
+          // make `?? 0.8` collapse to `0` (since `??` only coalesces null/undef)
+          // and block skill synthesis indefinitely. Fall back to 0.8 default.
+          const threshold =
+            calibration?.calibrated && calibration.highEntropyThreshold > 0
+              ? calibration.highEntropyThreshold
+              : 0.8;
+          skillSynthesized = shouldSynthesizeSkill({
             entropyHistory: data.entropyHistory,
+            outcome: data.outcome,
+            highEntropyThreshold: threshold,
           });
 
-          if (skillStore) {
-            const entry = skillFragmentToProceduralEntry({
-              fragment: skillFragment,
-              agentId: "system",
-              taskCategory,
-              modelId: data.modelId,
+          // 4. Extract and persist skill fragment when synthesis qualifies
+          if (skillSynthesized) {
+            skillFragment = extractSkillFragment({
+              strategy: data.strategy,
+              temperature: data.temperature,
+              maxIterations: data.maxIterations,
+              toolFilteringMode: data.toolFilteringMode ?? "none",
+              requiredToolsCount: data.requiredToolsCount ?? 0,
+              memoryTier: data.memoryTier ?? "basic",
+              semanticLines: data.semanticLines ?? 0,
+              episodicLines: data.episodicLines ?? 0,
+              consolidationEnabled: data.consolidationEnabled ?? false,
+              strategySwitchingEnabled: data.strategySwitchingEnabled ?? false,
+              adaptiveEnabled: data.adaptiveEnabled ?? false,
+              entropyHistory: data.entropyHistory,
             });
-            // HS-109 / R11 — skill persistence is load-bearing. Routes
-            // through the canonical `emitLoadBearingFailure` primitive
-            // (HS-cleanup-3) which guarantees console.warn + logWarning +
-            // typed ErrorSwallowed event in one call. Trace consumers grep
-            // on `e.tag === "LoadBearingFailure:skill-persistence"`.
-            yield* Effect.catchAll(skillStore.store(entry), (err) =>
-              emitLoadBearingFailure({
-                capability: "skill-persistence",
-                site: "reactive-intelligence/src/learning/learning-engine.ts:165",
-                tag: errorTag(err),
-                entityId: entry.name,
-                message: err instanceof Error ? err.message : String(err),
-              }),
-            );
+
+            if (skillStore) {
+              const entry = skillFragmentToProceduralEntry({
+                fragment: skillFragment,
+                agentId: "system",
+                taskCategory,
+                modelId: data.modelId,
+              });
+              // HS-109 / R11 — skill persistence is load-bearing. Routes
+              // through the canonical `emitLoadBearingFailure` primitive
+              // (HS-cleanup-3) which guarantees console.warn + logWarning +
+              // typed ErrorSwallowed event in one call. Trace consumers grep
+              // on `e.tag === "LoadBearingFailure:skill-persistence"`.
+              yield* Effect.catchAll(skillStore.store(entry), (err) =>
+                emitLoadBearingFailure({
+                  capability: "skill-persistence",
+                  site: "reactive-intelligence/src/learning/learning-engine.ts:165",
+                  tag: errorTag(err),
+                  entityId: entry.name,
+                  message: err instanceof Error ? err.message : String(err),
+                }),
+              );
+            }
           }
         }
 
@@ -196,3 +208,4 @@ export const LearningEngineServiceLive = (
         };
       }),
   });
+};

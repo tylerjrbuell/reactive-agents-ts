@@ -74,7 +74,7 @@ export const ReasoningConfigSchema = Schema.Struct({
    * `.withReasoning({ strategies })`.
    */
   strategies: ReasoningOptionsJsonSchema.fields.strategies,
-  /** Adaptive strategy selection: `{ enabled, learning }`. */
+  /** Adaptive strategy selection: `{ enabled }` (`learning` is deprecated and has no effect). */
   adaptive: ReasoningOptionsJsonSchema.fields.adaptive,
   /** `false` runs the tool calls of one model response one at a time. Default: `true`. */
   parallelToolCalls: ReasoningOptionsJsonSchema.fields.parallelToolCalls,
@@ -185,9 +185,9 @@ export const MetaToolsConfigSchema = Schema.Struct({
     Schema.Struct({
       previewLength: Schema.optional(Schema.Number),
       autoFullThreshold: Schema.optional(Schema.Number),
-      /** @deprecated No effect: `recall` reads only `previewLength` and `autoFullThreshold`. Use those to bound what `recall` returns. */
+      /** Max entries retained in the recall store (FIFO eviction). */
       maxEntries: Schema.optional(Schema.Number),
-      /** @deprecated No effect: `recall` never reads it. Use `previewLength` and `autoFullThreshold` to bound what `recall` returns. */
+      /** Max aggregate UTF-8 byte size across all recall store entries. */
       maxTotalBytes: Schema.optional(Schema.Number),
     }),
   ),
@@ -437,7 +437,7 @@ export const ReactiveIntelligenceConfigSchema = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
   entropy: Schema.optional(
     Schema.Struct({
-      /** @deprecated No effect: the entropy sensor runs whenever reactive intelligence is on. Still required inside `entropy`; use `reactiveIntelligence.enabled` to turn the sensor off. */
+      /** Enable entropy sensing and calibration-drift updates. Default: true. */
       enabled: Schema.Boolean,
       tokenEntropy: Schema.optional(Schema.Boolean),
       semanticEntropy: Schema.optional(Schema.Boolean),
@@ -459,7 +459,7 @@ export const ReactiveIntelligenceConfigSchema = Schema.Struct({
   ),
   learning: Schema.optional(
     Schema.Struct({
-      /** @deprecated No effect: nothing reads it. Remove it; there is no replacement. */
+      /** Synthesize and persist skills from completed runs. Default: true. */
       skillSynthesis: Schema.optional(Schema.Boolean),
       /** @deprecated No effect: nothing reads it, and no skills are synthesized into it. Remove it; there is no replacement. */
       skillDir: Schema.optional(Schema.String),
@@ -644,7 +644,7 @@ export const CircuitBreakerConfigSchema = Schema.Union(
   Schema.Struct({
     failureThreshold: Schema.optional(Schema.Number),
     cooldownMs: Schema.optional(Schema.Number),
-    /** @deprecated No effect: the half-open state always lets exactly one test request through. Remove it; tune `failureThreshold` and `cooldownMs` instead. */
+    /** Consecutive half-open probe successes required to close the breaker. */
     halfOpenRequests: Schema.optional(Schema.Number),
   }),
 );

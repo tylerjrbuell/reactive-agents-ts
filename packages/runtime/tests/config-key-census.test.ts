@@ -326,12 +326,14 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   reactiveIntelligence: wired(`${R}/runtime.ts`),
   "reactiveIntelligence.enabled": wired(`${R}/runtime.ts`),
   "reactiveIntelligence.entropy": wired("packages/reactive-intelligence/src/sensor/entropy-sensor-service.ts"),
+  "reactiveIntelligence.entropy.enabled": wired(RI_RUNTIME),
   "reactiveIntelligence.entropy.tokenEntropy": wired("packages/reactive-intelligence/src/sensor/entropy-sensor-service.ts"),
   "reactiveIntelligence.entropy.semanticEntropy": wired("packages/reactive-intelligence/src/sensor/entropy-sensor-service.ts"),
   "reactiveIntelligence.controller": wired(RI_RUNTIME),
   "reactiveIntelligence.controller.earlyStop": wired("packages/reactive-intelligence/src/controller/controller-service.ts"),
   "reactiveIntelligence.controller.strategySwitch": wired("packages/reactive-intelligence/src/controller/controller-service.ts"),
   "reactiveIntelligence.learning": wired(RI_RUNTIME),
+  "reactiveIntelligence.learning.skillSynthesis": wired("packages/reactive-intelligence/src/learning/learning-engine.ts"),
   "reactiveIntelligence.learning.banditStrategySelection": wired(RI_RUNTIME),
   "reactiveIntelligence.learning.banditStrategySelection.enabled": wired(RI_RUNTIME),
   "reactiveIntelligence.learning.banditStrategySelection.armIds": wired(RI_RUNTIME),
@@ -380,6 +382,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   circuitBreaker: unobservable("breaker trips are only observable under live provider network failures (wither census: withCircuitBreaker / withoutCircuitBreaker)"),
   "circuitBreaker.failureThreshold": wired("packages/llm-provider/src/circuit-breaker.ts"),
   "circuitBreaker.cooldownMs": wired("packages/llm-provider/src/circuit-breaker.ts"),
+  "circuitBreaker.halfOpenRequests": wired("packages/llm-provider/src/circuit-breaker.ts"),
   rateLimiting: CONTAINER,
   ...under("rateLimiting", ["requestsPerMinute", "tokensPerMinute", "maxConcurrent"], wired("packages/llm-provider/src/rate-limiter.ts")),
   skillPersistence: proven("../src/__tests__/builder-with-skill-persistence.test.ts", "withSkillPersistence"),
@@ -420,6 +423,8 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "metaTools.recallConfig": wired(`${K}/capabilities/act/tool-capabilities.ts`),
   "metaTools.recallConfig.previewLength": wired("packages/tools/src/skills/recall.ts"),
   "metaTools.recallConfig.autoFullThreshold": wired("packages/tools/src/skills/recall.ts"),
+  "metaTools.recallConfig.maxEntries": wired("packages/tools/src/skills/recall.ts"),
+  "metaTools.recallConfig.maxTotalBytes": wired("packages/tools/src/skills/recall.ts"),
 
   // ─── Sub-agents, documents, routing ─────────────────────────────────────────
   agentTools: CONTAINER,
@@ -489,10 +494,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${RS}/types/config.ts`,
     note: "child of the unread toolElaboration bag; only a type field in tool-gating.ts",
   },
-  "reactiveIntelligence.entropy.enabled": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "the entropy sensor runs whenever RI is on; entropy-sensor-service.ts reads tokenEntropy/semanticEntropy but never entropy.enabled",
-  },
   "reactiveIntelligence.entropy.trajectoryTracking": {
     declaredIn: `${R}/agent-config.ts`,
     note: "declared in reactive-intelligence types.ts with a default; no code reads it",
@@ -509,10 +510,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
     declaredIn: `${R}/agent-config.ts`,
     note: "misleading, not fully readerless: its compress evaluator was deleted (RI controller census 2026-11-06). Setting it alone still composes the controller layer (the OR in reactive-intelligence runtime.ts), which runs toolFailureRedirect, but nothing compresses context",
   },
-  "reactiveIntelligence.learning.skillSynthesis": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "declared in reactive-intelligence types.ts with default true; no code reads it",
-  },
   "reactiveIntelligence.learning.skillDir": {
     declaredIn: `${R}/agent-config.ts`,
     note: "declared in reactive-intelligence types.ts; the only skillDir in source is an unrelated local in skill-registry.ts",
@@ -524,18 +521,6 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
   "metaTools.pulseConfig.useLLMRecommendation": {
     declaredIn: `${R}/agent-config.ts`,
     note: "runtime-construction.ts deliberately does not forward it ('no kernel counterpart'); pulse never reads it",
-  },
-  "metaTools.recallConfig.maxEntries": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "forwarded to recall.ts's RecallConfig type, but recall.ts reads only previewLength and autoFullThreshold",
-  },
-  "metaTools.recallConfig.maxTotalBytes": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "forwarded to recall.ts's RecallConfig type, but recall.ts never reads it",
-  },
-  "circuitBreaker.halfOpenRequests": {
-    declaredIn: `${R}/agent-config.ts`,
-    note: "llm-provider circuit-breaker.ts destructures only failureThreshold and cooldownMs; half-open always allows exactly one test request",
   },
   "gateway.webhooks[].events": {
     declaredIn: `${R}/agent-config-gateway.ts`,
@@ -552,7 +537,7 @@ export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
 };
 
 /** Shrink-only ceiling for SILENT_KEYS. Lower it when a silent key is wired or deleted. */
-const SILENT_CEILING = 19;
+const SILENT_CEILING = 14;
 
 // ─── Key enumeration (derived from the schema AST) ─────────────────────────────
 

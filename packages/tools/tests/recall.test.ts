@@ -171,6 +171,104 @@ describe("recall write mode", () => {
   });
 });
 
+describe("recall write mode limits (maxEntries and maxTotalBytes)", () => {
+  it("enforces maxEntries by evicting oldest entries (FIFO)", async () => {
+    const limited = makeRecallHandler(storeRef, { maxEntries: 2 });
+    const r1 = (await Effect.runPromise(limited({ key: "k1", content: "one" }))) as any;
+    const r2 = (await Effect.runPromise(limited({ key: "k2", content: "two" }))) as any;
+    const r3 = (await Effect.runPromise(limited({ key: "k3", content: "three" }))) as any;
+
+    expect(r1.saved).toBe(true);
+    expect(r1.evicted).toBeUndefined();
+    expect(r2.saved).toBe(true);
+    expect(r2.evicted).toBeUndefined();
+    expect(r3.saved).toBe(true);
+    expect(r3.evicted).toEqual(["k1"]);
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["k2", "k3"]);
+  });
+
+  it("enforces maxTotalBytes by evicting oldest entries until within UTF-8 byte budget", async () => {
+    // Each emoji is 4 UTF-8 bytes; "🔥🔥" = 8 bytes.
+    const limited = makeRecallHandler(storeRef, { maxTotalBytes: 12 });
+    await Effect.runPromise(limited({ key: "a", content: "aaaa" })); // 4 bytes
+    await Effect.runPromise(limited({ key: "b", content: "bbbb" })); // 8 bytes total
+    const r3 = (await Effect.runPromise(limited({ key: "c", content: "🔥🔥" }))) as any; // 8 bytes -> must evict "a" (4+8=12 <= 12)
+
+    expect(r3.saved).toBe(true);
+    expect(r3.evicted).toEqual(["a"]);
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["b", "c"]);
+    expect(store.get("c")).toBe("🔥🔥");
+  });
+
+  it("evicts multiple oldest entries when needed to fit maxTotalBytes", async () => {
+    const limited = makeRecallHandler(storeRef, { maxTotalBytes: 10 });
+    await Effect.runPromise(limited({ key: "a", content: "1234" })); // 4
+    await Effect.runPromise(limited({ key: "b", content: "5678" })); // 8
+    const r3 = (await Effect.runPromise(limited({ key: "c", content: "1234567890" }))) as any; // 10 -> evicts a & b
+
+    expect(r3.saved).toBe(true);
+    expect(r3.evicted).toEqual(["a", "b"]);
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["c"]);
+  });
+
+  it("rejects a single entry exceeding maxTotalBytes without mutating the store", async () => {
+    const limited = makeRecallHandler(storeRef, { maxTotalBytes: 10 });
+    await Effect.runPromise(limited({ key: "existing", content: "hello" }));
+
+    // 4 emojis = 16 UTF-8 bytes > 10 (even though .length is 8)
+    const r = (await Effect.runPromise(limited({ key: "too-big", content: "🔥🔥🔥🔥" }))) as any;
+    expect(r.saved).toBe(false);
+    expect(r.key).toBe("too-big");
+    expect(typeof r.error).toBe("string");
+    expect(r.error).toContain("maxTotalBytes");
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["existing"]);
+    expect(store.get("existing")).toBe("hello");
+  });
+
+  it("refreshes recency when updating an existing key under limits", async () => {
+    const limited = makeRecallHandler(storeRef, { maxEntries: 2 });
+    await Effect.runPromise(limited({ key: "k1", content: "v1" }));
+    await Effect.runPromise(limited({ key: "k2", content: "v2" }));
+
+    // Update k1 -> should not evict k2, and k1 becomes most-recent
+    const rUpdate = (await Effect.runPromise(limited({ key: "k1", content: "v1-updated" }))) as any;
+    expect(rUpdate.saved).toBe(true);
+    expect(rUpdate.evicted).toBeUndefined();
+
+    // Now write k3 -> k2 (now oldest) should be evicted, not k1
+    const r3 = (await Effect.runPromise(limited({ key: "k3", content: "v3" }))) as any;
+    expect(r3.saved).toBe(true);
+    expect(r3.evicted).toEqual(["k2"]);
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["k1", "k3"]);
+    expect(store.get("k1")).toBe("v1-updated");
+  });
+
+  it("evicts older keys when updating an existing key grows total bytes past maxTotalBytes", async () => {
+    const limited = makeRecallHandler(storeRef, { maxTotalBytes: 10 });
+    await Effect.runPromise(limited({ key: "k1", content: "1234" })); // 4
+    await Effect.runPromise(limited({ key: "k2", content: "5678" })); // 8
+
+    // Growing k1 to 8 bytes puts total at 12 > 10 -> k2 (now oldest) is evicted, k1 is kept
+    const rUpdate = (await Effect.runPromise(limited({ key: "k1", content: "12345678" }))) as any;
+    expect(rUpdate.saved).toBe(true);
+    expect(rUpdate.evicted).toEqual(["k2"]);
+
+    const store = await Effect.runPromise(Ref.get(storeRef));
+    expect([...store.keys()]).toEqual(["k1"]);
+    expect(store.get("k1")).toBe("12345678");
+  });
+});
+
 describe("recall read mode", () => {
   it("returns preview by default for large entries", async () => {
     const big = "a".repeat(500);

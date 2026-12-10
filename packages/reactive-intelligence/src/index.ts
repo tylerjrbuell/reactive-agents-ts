@@ -97,7 +97,7 @@ export type { ArmStats, ArmStatsView, ArmStatsFilter } from "./learning/bandit-s
 export { banditReward, selectArm, updateArm } from "./learning/bandit.js";
 export { shouldSynthesizeSkill, extractSkillFragment, skillFragmentToProceduralEntry, skillFragmentToSkillRecord } from "./learning/skill-synthesis.js";
 export { LearningEngineService, LearningEngineServiceLive } from "./learning/learning-engine.js";
-export type { RunCompletedData, LearningResult } from "./learning/learning-engine.js";
+export type { RunCompletedData, LearningResult, LearningEngineOptions } from "./learning/learning-engine.js";
 export {
   StrategySelectorService,
   StrategySelectorServiceLive,

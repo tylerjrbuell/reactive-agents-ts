@@ -1252,7 +1252,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * @param options - Reasoning configuration overrides — see {@link ReasoningOptions} for all fields
      * @param options.defaultStrategy - Default strategy name (e.g. "reactive", "plan-execute-reflect", "tree-of-thought", "blueprint")
      * @param options.strategies - Per-strategy config overrides (reactive, planExecute, treeOfThought, reflexion)
-     * @param options.adaptive - Adaptive strategy switching: { enabled, learning }
+     * @param options.adaptive - Adaptive strategy selection: { enabled } (`learning` is deprecated and has no effect)
      * @param options.enableStrategySwitching - Switch strategy on loop detection (default: false — opt-in; 2026-11-05 ablation: no lift, +28% tokens)
      * @param options.maxStrategySwitches - Max strategy switches per run
      * @param options.fallbackStrategy - Fallback strategy name when switching

@@ -553,13 +553,12 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    */
   enableGateway?: boolean;
 
-  /**
-   * Gateway configuration options (heartbeat, crons, webhooks, policies).
-   */
+  /** Gateway configuration options (heartbeat, crons, webhooks, policies). */
   gatewayOptions?: {
     timezone?: string;
     heartbeat?: {
       intervalMs?: number;
+      /** @deprecated No effect: use `policies.heartbeatPolicy`. */
       policy?: string;
       instruction?: string;
       maxConsecutiveSkips?: number;
@@ -576,6 +575,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
       path: string;
       adapter: string;
       secret?: string;
+      /** @deprecated No effect: webhooks are not filtered by event. */
       events?: readonly string[];
     }[];
     policies?: {

@@ -7,7 +7,22 @@ import { currentScratchpadStore, resolveStore } from "./run-tool-stores.js";
 export interface RecallConfig {
   previewLength?: number;
   autoFullThreshold?: number;
+  /**
+   * Maximum number of entries retained in the recall store. When a write
+   * pushes the entry count past `maxEntries`, the oldest entries (FIFO by
+   * Map insertion order) are evicted until the store is within the limit.
+   * Updating an existing key refreshes its position to most-recent; the key
+   * being written is never evicted.
+   */
   maxEntries?: number;
+  /**
+   * Maximum aggregate UTF-8 byte size (`Buffer.byteLength(v, "utf8")`) across
+   * all entries in the recall store. A single write whose UTF-8 byte length
+   * exceeds `maxTotalBytes` is rejected (`{ saved: false, key, error }`)
+   * without mutating the store. Otherwise, oldest entries (FIFO by Map
+   * insertion order) are evicted until total bytes fit within `maxTotalBytes`,
+   * never evicting the key just written.
+   */
   maxTotalBytes?: number;
   /**
    * Hard ceiling on `recall(key, full: true)` in a single call. Without this,
@@ -97,6 +112,8 @@ export const makeRecallHandler =
       const previewLength = config?.previewLength ?? 200;
       const autoFullThreshold = config?.autoFullThreshold ?? 300;
       const fullReturnCapChars = config?.fullReturnCapChars ?? 20_000;
+      const maxEntries = config?.maxEntries;
+      const maxTotalBytes = config?.maxTotalBytes;
 
       const key = args.key as string | undefined;
       const content = args.content as string | undefined;
@@ -121,16 +138,48 @@ export const makeRecallHandler =
         if (looksLikeSpillMarker(content)) {
           return { saved: false, key, error: "content may not begin with the reserved spill marker prefix" };
         }
-        yield* Ref.update(storeRef, (m) => {
+        const contentBytes = Buffer.byteLength(content, "utf8");
+        if (maxTotalBytes !== undefined && contentBytes > maxTotalBytes) {
+          return {
+            saved: false,
+            key,
+            error: `content size (${contentBytes} bytes) exceeds recall maxTotalBytes (${maxTotalBytes})`,
+          };
+        }
+        const evicted = yield* Ref.modify(storeRef, (m): readonly [readonly string[], Map<string, string>] => {
           const next = new Map(m);
+          next.delete(key);
           next.set(key, content);
-          return next;
+
+          const evictedKeys: string[] = [];
+          if (maxEntries !== undefined || maxTotalBytes !== undefined) {
+            let totalBytes = 0;
+            if (maxTotalBytes !== undefined) {
+              for (const v of next.values()) {
+                totalBytes += Buffer.byteLength(v, "utf8");
+              }
+            }
+            for (const candidateKey of next.keys()) {
+              if (candidateKey === key) break;
+              const overEntries = maxEntries !== undefined && next.size > maxEntries;
+              const overBytes = maxTotalBytes !== undefined && totalBytes > maxTotalBytes;
+              if (!overEntries && !overBytes) break;
+              const removed = next.get(candidateKey);
+              next.delete(candidateKey);
+              evictedKeys.push(candidateKey);
+              if (maxTotalBytes !== undefined && removed !== undefined) {
+                totalBytes -= Buffer.byteLength(removed, "utf8");
+              }
+            }
+          }
+          return [evictedKeys, next];
         });
         return {
           saved: true,
           key,
           bytes: content.length,
           preview: content.slice(0, previewLength),
+          ...(evicted.length > 0 ? { evicted } : {}),
         };
       }
 

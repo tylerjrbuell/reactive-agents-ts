@@ -26,31 +26,45 @@ export interface CircuitBreaker {
  * Create a circuit breaker with configurable thresholds.
  *
  * - After `failureThreshold` consecutive failures → OPEN (fast-fail).
- * - After `cooldownMs` → HALF_OPEN (allow one test request).
- * - If test request succeeds → CLOSED. If it fails → OPEN again.
+ * - After `cooldownMs` → HALF_OPEN (allow probe requests).
+ * - After `halfOpenRequests` consecutive probe successes → CLOSED.
+ * - Any failure during HALF_OPEN → OPEN immediately.
  */
 export const makeCircuitBreaker = (
   config: Partial<CircuitBreakerConfig> = {},
 ): CircuitBreaker => {
-  const { failureThreshold, cooldownMs } = {
+  const { failureThreshold, cooldownMs, halfOpenRequests } = {
     ...defaultCircuitBreakerConfig,
     ...config,
   };
+  const requiredHalfOpenSuccesses = Number.isFinite(halfOpenRequests)
+    ? Math.max(1, Math.floor(halfOpenRequests))
+    : 1;
 
   let currentState: State = "closed";
   let consecutiveFailures = 0;
+  let halfOpenSuccesses = 0;
   let openedAt = 0;
 
   const onSuccess = () => {
     consecutiveFailures = 0;
+    if (currentState === "half_open") {
+      halfOpenSuccesses++;
+      if (halfOpenSuccesses >= requiredHalfOpenSuccesses) {
+        currentState = "closed";
+        halfOpenSuccesses = 0;
+      }
+      return;
+    }
     currentState = "closed";
   };
 
   const onFailure = () => {
     consecutiveFailures++;
-    if (consecutiveFailures >= failureThreshold) {
+    if (currentState === "half_open" || consecutiveFailures >= failureThreshold) {
       currentState = "open";
       openedAt = Date.now();
+      halfOpenSuccesses = 0;
     }
   };
 
@@ -60,6 +74,7 @@ export const makeCircuitBreaker = (
         if (currentState === "open") {
           if (Date.now() - openedAt >= cooldownMs) {
             currentState = "half_open";
+            halfOpenSuccesses = 0;
           } else {
             return yield* Effect.fail(
               new LLMError({
@@ -86,6 +101,7 @@ export const makeCircuitBreaker = (
     reset: () => {
       currentState = "closed";
       consecutiveFailures = 0;
+      halfOpenSuccesses = 0;
       openedAt = 0;
     },
   };
