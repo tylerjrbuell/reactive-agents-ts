@@ -57,6 +57,12 @@ export interface DynamicSubAgentOptions {
    * Applies to `spawn-agent(s)` and `.withAgentTool()` children.
    */
   charter?: boolean;
+  /**
+   * Tool timeout in ms for a blocking `spawn-agent` / `spawn-agents` call, for
+   * the parent and for nested children. Unset (or non-positive / non-finite):
+   * the tools defaults apply (600s `spawn-agent`, 900s `spawn-agents`).
+   */
+  timeoutMs?: number;
 }
 
 /** True when a name is permitted by the policy. */

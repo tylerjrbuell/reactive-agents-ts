@@ -396,7 +396,10 @@ export {
   ALWAYS_INCLUDE_TOOLS,
   SPAWN_AGENT_TOOL_NAME,
   SPAWN_AGENTS_TOOL_NAME,
+  DEFAULT_SPAWN_AGENT_TIMEOUT_MS,
+  DEFAULT_SPAWN_AGENTS_TIMEOUT_MS,
 } from "./adapters/agent-tool-adapter.js";
+export type { SpawnToolOptions } from "./adapters/agent-tool-adapter.js";
 // Spawn delegation guards: model allowlist check and requested-tools report.
 export { resolveSpawnModel, reportRequestedTools } from "./adapters/spawn-delegation-guard.js";
 export type { SpawnModelDecision, RequestedToolsReport } from "./adapters/spawn-delegation-guard.js";

@@ -175,6 +175,8 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly parentName?: string;
   /** `.withDynamicSubAgents({ charter })`: `true` = the charter; absent/false = the pre-charter prompt. */
   readonly charter?: boolean;
+  /** `.withDynamicSubAgents({ timeoutMs })`: blocking spawn tool timeout, also for a child's own spawn tools. */
+  readonly spawnTimeoutMs?: number;
   /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
   readonly subAgentModel?: string;
   /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick; children that sub-delegate get the same list. */
@@ -596,15 +598,16 @@ export const startSubAgentTask = (
             startBackgroundSubAgent: (childArgs, childShared) => startBackgroundSubAgent(childArgs, childDeps, childShared),
             ...(allowedModels !== undefined ? { allowedModels } : {}),
           });
+          const childSpawnOptions = deps.spawnTimeoutMs !== undefined ? { timeoutMs: deps.spawnTimeoutMs } : {};
           if (childSpawnToolNames.includes(SPAWN_AGENT_TOOL_NAME)) {
             yield* subTs.register(
-              subToolsMod.createSpawnAgentTool(allowedModels),
+              subToolsMod.createSpawnAgentTool(allowedModels, childSpawnOptions),
               adaptToolHandler(childHandlers.spawnHandler),
             );
           }
           if (childSpawnToolNames.includes(SPAWN_AGENTS_TOOL_NAME)) {
             yield* subTs.register(
-              subToolsMod.createSpawnAgentsTool(allowedModels),
+              subToolsMod.createSpawnAgentsTool(allowedModels, childSpawnOptions),
               adaptToolHandler(childHandlers.spawnAgentsHandler),
             );
           }

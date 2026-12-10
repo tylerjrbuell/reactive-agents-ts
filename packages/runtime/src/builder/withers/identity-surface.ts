@@ -338,6 +338,7 @@ export const applyWithAgentTool = (
  * @param options.model - Model sub-agents run on when the spawn call names none (default: the parent's; same provider)
  * @param options.allowedModels - Models the parent's LLM may pick per spawn via a `model` argument. Unset: it cannot choose; a model outside the list is refused and the refusal is returned to the parent's LLM
  * @param options.tools - `{ allow, deny }` tool access for sub-agents. Deny always wins; allow narrows the parent's permitted set (empty allow = no tools); the parent LLM's per-spawn `tools` can only narrow further. A refused or dropped tool is reported to the parent's LLM
+ * @param options.timeoutMs - Tool timeout in ms for a blocking `spawn-agent` / `spawn-agents` call, parent and nested children (default: tools defaults, 600s / 900s)
  * Children are only told about `spawn-agent`/`spawn-agents` when they are really registered for them (nesting needs `maxRecursionDepth`, and the policy must permit them).
  * @returns `this` for chaining
  */

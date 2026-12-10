@@ -193,8 +193,10 @@ export const buildToolMcpRegistrations = (
         const maxRecursionDepth =
           deps.dynamicSubAgentOptions?.maxRecursionDepth;
         const allowedModels = deps.dynamicSubAgentOptions?.allowedModels;
+        const spawnTimeoutMs = deps.dynamicSubAgentOptions?.timeoutMs;
 
         const executorDeps: SubAgentExecutorDeps = {
+              ...(spawnTimeoutMs !== undefined ? { spawnTimeoutMs } : {}),
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
               ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
@@ -262,6 +264,7 @@ export const buildToolMcpRegistrations = (
           startBackgroundSubAgent: (t, runtimeShared) =>
             startBackgroundSubAgent(t, executorDeps, runtimeShared),
           ...(allowedModels !== undefined ? { allowedModels } : {}),
+          ...(spawnTimeoutMs !== undefined ? { timeoutMs: spawnTimeoutMs } : {}),
         })) {
           registrations.push(reg);
         }

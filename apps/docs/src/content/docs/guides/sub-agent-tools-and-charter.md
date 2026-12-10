@@ -127,6 +127,12 @@ Implementation reference: `filterToolsByAccess()` in `packages/tools/src/adapter
 
 ---
 
+## Blocking spawn timeout
+
+A blocking `spawn-agent` call times out after 10 minutes and `spawn-agents` after 15. For a longer or shorter limit, set `.withDynamicSubAgents({ timeoutMs })` (agent file `dynamicSubAgents.timeoutMs`). It applies to the parent's spawn tools and to the spawn tools of nested children. On expiry the call fails and its children are interrupted. `background: true` spawns are not affected.
+
+---
+
 ## The child charter
 
 With `charter: true`, a delegated child starts with a charter in its system prompt, in place of the bare sub-agent directive. The charter tells the child:

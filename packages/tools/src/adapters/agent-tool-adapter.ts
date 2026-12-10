@@ -641,6 +641,35 @@ const spawnAccessParameter: ToolParameter = {
 };
 
 /**
+ * Default time a blocking `spawn-agent` call may run before the tool timeout
+ * interrupts its child: 10 min. A child with `maxIterations` 8 on a local model
+ * legitimately takes 60-200 s; the old 120 s cap killed healthy children and
+ * prompted the parent to re-spawn duplicates. `background: true` spawns return
+ * at once and are not bound by it.
+ */
+export const DEFAULT_SPAWN_AGENT_TIMEOUT_MS = 600_000;
+
+/**
+ * Default time a blocking `spawn-agents` call may run: 15 min. Larger than
+ * {@link DEFAULT_SPAWN_AGENT_TIMEOUT_MS} because N children may queue behind one
+ * local model or a `maxConcurrency` cap.
+ */
+export const DEFAULT_SPAWN_AGENTS_TIMEOUT_MS = 900_000;
+
+/** Options shared by {@link createSpawnAgentTool} and {@link createSpawnAgentsTool}. */
+export interface SpawnToolOptions {
+  /**
+   * Tool timeout in ms for a blocking call. On expiry the tool call fails with
+   * `ToolTimeoutError` and the child fibers are interrupted. Non-positive or
+   * non-finite values are ignored and the default applies.
+   */
+  readonly timeoutMs?: number;
+}
+
+const resolveSpawnTimeout = (timeoutMs: number | undefined, fallback: number): number =>
+  typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : fallback;
+
+/**
  * Create the `spawn-agent` tool definition used when `.withDynamicSubAgents()`
  * is enabled on the builder. The handler is registered separately by the
  * builder so it can capture the parent's provider/model config as a closure.
@@ -649,8 +678,13 @@ const spawnAccessParameter: ToolParameter = {
  *   non-empty the tool gains an enumerated `model` parameter; when absent or
  *   empty the schema is unchanged. The handler must check the choice with
  *   `resolveSpawnModel` ({@link ./spawn-delegation-guard.ts}).
+ * @param options Optional {@link SpawnToolOptions}; `timeoutMs` defaults to
+ *   {@link DEFAULT_SPAWN_AGENT_TIMEOUT_MS}.
  */
-export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDefinition => ({
+export const createSpawnAgentTool = (
+  allowedModels?: readonly string[],
+  options?: SpawnToolOptions,
+): ToolDefinition => ({
   name: SPAWN_AGENT_TOOL_NAME,
   description:
     "Spawn a sub-agent to handle a self-contained subtask. The sub-agent automatically " +
@@ -719,7 +753,7 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
   returnType: "object" as const,
   category: "custom" as const,
   riskLevel: "medium" as const,
-  timeoutMs: 120_000,
+  timeoutMs: resolveSpawnTimeout(options?.timeoutMs, DEFAULT_SPAWN_AGENT_TIMEOUT_MS),
   requiresApproval: false,
   source: "function" as const,
 });
@@ -728,8 +762,14 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
  * Create the `spawn-agents` tool definition used when `.withDynamicSubAgents()`
  * is enabled. Dispatches N sub-agents in parallel with a single tool call.
  * The handler is registered by the builder alongside `spawn-agent`.
+ *
+ * @param options Optional {@link SpawnToolOptions}; `timeoutMs` defaults to
+ *   {@link DEFAULT_SPAWN_AGENTS_TIMEOUT_MS}.
  */
-export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDefinition => ({
+export const createSpawnAgentsTool = (
+  allowedModels?: readonly string[],
+  options?: SpawnToolOptions,
+): ToolDefinition => ({
   name: SPAWN_AGENTS_TOOL_NAME,
   description:
     "Dispatch multiple sub-agents in parallel with a single tool call. Each sub-agent " +
@@ -807,7 +847,7 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
   returnType: "object" as const,
   category: "custom" as const,
   riskLevel: "medium" as const,
-  timeoutMs: 300_000, // 5 min — N agents in parallel; multiply spawn-agent's 2 min by headroom
+  timeoutMs: resolveSpawnTimeout(options?.timeoutMs, DEFAULT_SPAWN_AGENTS_TIMEOUT_MS),
   requiresApproval: false,
   source: "function" as const,
 });
