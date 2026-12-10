@@ -359,7 +359,6 @@ export type EngineMetadataKey = (typeof ENGINE_METADATA_KEYS)[number];
 
 /** Keys whose runtime type is wider or narrower than the schema's (see decoders). */
 type EngineMetadataOverrides = {
-  terminatedBy: string;
   selectedStrategy: string;
   lastDialectObserved: ObservedDialect;
 };

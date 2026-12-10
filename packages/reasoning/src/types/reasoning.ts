@@ -5,7 +5,7 @@ import { ReasoningStepSchema } from "./step.js";
 // ─── Reasoning Strategy ───
 // Canonical definition lives in @reactive-agents/core.
 // Re-export here so downstream reasoning code can import from either package.
-import { ReasoningStrategy, TerminatedBy } from "@reactive-agents/core";
+import { ReasoningStrategy } from "@reactive-agents/core";
 import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 export { ReasoningStrategy };
 
@@ -100,9 +100,9 @@ export const ReasoningMetadataSchema = Schema.Struct({
    * field (runtime `normalizeReasoningResult`) derives from it instead of
    * silently dropping a key the source schema omitted.
    */
-  /** Closed public narrowing of why the run ended. */
-  terminatedBy: Schema.optional(TerminatedBy),
-  /** Open-string terminal reason outside the closed enum (e.g. `budget-limit:tokens:1/0`). */
+  /** Why the run ended. Open string: values such as `budget-limit:tokens:1/0` are not in the closed core union. */
+  terminatedBy: Schema.optional(Schema.String),
+  /** Open-string terminal reason before narrowing (e.g. `budget-limit:tokens:1/0`). */
   rawTerminatedBy: Schema.optional(Schema.String),
   /** The kernel flagged the output as harness-authored, not model-authored. */
   harnessAuthoredOutput: Schema.optional(Schema.Boolean),
