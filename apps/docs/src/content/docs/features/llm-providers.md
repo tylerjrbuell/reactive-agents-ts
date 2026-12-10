@@ -5,12 +5,13 @@ mixed: true
 stability: stable
 description: >-
   Multi-provider LLM support — Anthropic, OpenAI, Google Gemini, Groq, xAI,
-  Bedrock, Ollama, LiteLLM, and custom providers.
+  Ollama, LiteLLM, and custom providers.
 sidebar:
   order: 4
 topic: providers
 updated: "0.18"
 related:
+  - features/amazon-bedrock
   - guides/local-models
   - reference/configuration
   - features/resilience
@@ -30,7 +31,6 @@ Reactive Agents supports multiple LLM providers through a unified `LLMService` i
 | **Ollama**        | Any locally hosted model — see [Local Models Guide](/guides/local-models/) |     Yes      |    Yes    |       Yes       | No              |
 | **LiteLLM**       | 40+ models via LiteLLM proxy                            |     Yes      |    Yes    |       No        | Depends         |
 | **AI SDK**        | Any Vercel AI SDK model: Bedrock, Mistral, Azure ([bridge](/features/ai-sdk-bridge/)) |     Yes      |    Yes    |       No        | No              |
-| **Amazon Bedrock** | Claude ([setup](/features/amazon-bedrock/))               |     Yes      |    Yes    | No (use OpenAI) | Yes (automatic) |
 | **Test**          | Mock provider for testing (`withTestScenario`)          |     Yes\*    |    Yes\*  |       No        | No              |
 
 \*The test provider advertises native tool calling so kernels exercise the same FC path as real providers; responses are still fully deterministic from your scenario.
@@ -160,7 +160,6 @@ OPENAI_API_KEY=sk-...
 GOOGLE_API_KEY=...
 GROQ_API_KEY=gsk_...
 XAI_API_KEY=xai-...
-AWS_REGION=us-east-1                     # Bedrock
 OLLAMA_ENDPOINT=http://localhost:11434   # defaults to this
 LITELLM_BASE_URL=http://localhost:4000   # LiteLLM proxy endpoint
 
