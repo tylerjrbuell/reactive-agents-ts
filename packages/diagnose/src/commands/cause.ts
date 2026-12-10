@@ -22,6 +22,7 @@ import {
   type Attribution,
   type CauseAnalysis,
   type CauseTally,
+  type TraceSkipCounts,
 } from "@reactive-agents/trace";
 import { candidateTraceDirs, resolveTracePath } from "../lib/resolve.js";
 import { pickRuns, type SegmentSelector } from "../lib/segments.js";
@@ -135,12 +136,27 @@ export async function causeCommand(target: string | undefined, opts: CauseOpts =
     // Harness-vs-model attribution rides along (see `rax-diagnose attribute` for the full report).
     return { analysis, attribution: attributeFailure(run.trace) };
   });
+  // Lines the loader did not trust (bad JSON, unknown kind, payload off its
+  // schema): the diagnosis above never saw them, so say so.
+  const skipped = renderSkippedLines(trace.skipped);
   const json = reports.map(({ analysis, attribution }) => ({
     ...analysis, description: causeDescription(analysis.cause, analysis.subCause), nextActions: causeNextActions(analysis), attribution,
+    ...(skipped !== undefined ? { skippedLines: trace.skipped } : {}),
   }));
   console.log(
     opts.json
       ? JSON.stringify(opts.segment === "all" ? json : json[0], null, 2)
-      : reports.map(({ analysis, attribution }) => renderCauseReport(analysis, attribution)).join("\n\n"),
+      : reports.map(({ analysis, attribution }) => renderCauseReport(analysis, attribution)).join("\n\n") + (skipped !== undefined ? `\n${skipped}` : ""),
   );
+}
+
+/**
+ * One line naming the trace lines the loader skipped, by reason, or
+ * `undefined` when none were skipped (exported for tests).
+ */
+export function renderSkippedLines(skipped: TraceSkipCounts | undefined): string | undefined {
+  const entries = Object.entries(skipped ?? {}).filter(([, n]) => (n ?? 0) > 0);
+  if (entries.length === 0) return undefined;
+  const total = entries.reduce((sum, [, n]) => sum + (n ?? 0), 0);
+  return `  skipped   ${total} trace line(s) not loaded, so not in this diagnosis: ${entries.map(([reason, n]) => `${reason}=${n}`).join(", ")}`;
 }

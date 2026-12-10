@@ -25,7 +25,7 @@ const cleanTraceLines = (runId: string): string[] => [
   { runId, iter: 1, seq: 2, timestamp: 3, kind: "guard-fired", guard: "terminal_decision", outcome: "terminate", reason: "end_turn", metadata: { terminatedBy: "end_turn", status: "done", authority: "model-final" } },
   {
     runId, iter: -1, seq: 3, timestamp: 4, kind: "run-completed", status: "success", totalTokens: 1, totalCostUsd: 0, durationMs: 1,
-    terminatedBy: "end_turn", output: "the answer is 42", outcome: { authority: "model-final", status: "completed", success: true },
+    terminatedBy: "end_turn", output: "the answer is 42", outcome: { authority: "model-final", status: "completed", terminatedBy: "end_turn", provenance: "model-final", verdict: null, answerSatisfied: true, success: true },
   },
 ].map((e) => JSON.stringify(e))
 

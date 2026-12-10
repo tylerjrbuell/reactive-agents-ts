@@ -4,7 +4,7 @@
 // cause and the next steps the diagnosis justifies (one vocabulary with Cortex).
 import { describe, it, expect } from "bun:test";
 import { analyzeCause, attributeFailure, causeDescription, parseTrace } from "@reactive-agents/trace";
-import { renderCauseReport } from "../src/commands/cause.js";
+import { renderCauseReport, renderSkippedLines } from "../src/commands/cause.js";
 
 const line = (o: Record<string, unknown>): string => JSON.stringify(o);
 const providerFailure = [
@@ -45,5 +45,15 @@ describe("rax-diagnose cause — single-run report", () => {
     const out = renderCauseReport(analyzeCause(trace), attributeFailure(trace));
     expect(out).toContain("meaning   The run used up its token budget");
     expect(out).not.toContain("iteration budget");
+  });
+
+  it("names trace lines the loader skipped, by reason, and stays silent when none were", () => {
+    expect(renderSkippedLines(parseTrace(providerFailure).skipped)).toBeUndefined();
+    // A run-completed whose nested outcome has the wrong type is off its schema.
+    const bad = line({ kind: "run-completed", runId: "P", iter: -1, seq: 9, timestamp: 9, status: "failure", totalTokens: 0, totalCostUsd: 0, durationMs: 1, outcome: { status: 1 } });
+    const trace = parseTrace(`${providerFailure}\n${bad}\n{oops`);
+    expect(renderSkippedLines(trace.skipped)).toBe(
+      "  skipped   2 trace line(s) not loaded, so not in this diagnosis: schema:run-completed=1, invalid-json=1",
+    );
   });
 });

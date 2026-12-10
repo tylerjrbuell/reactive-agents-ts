@@ -71,7 +71,7 @@ describe("I1: a strategy-body error is a decisive strategy-error cause", () => {
   it("after G2: a strategy-error terminal authority alone is enough", () => {
     const c = analyzeCause(synthetic([
       { kind: "guard-fired", iter: 2, guard: "terminal_decision", outcome: "terminate", reason: "strategy_error", metadata: { terminatedBy: "strategy_error", status: "failed", authority: "strategy-error" } },
-      { kind: "run-completed", status: "failure", terminatedBy: "strategy_error", totalTokens: 40, totalCostUsd: 0, durationMs: 1, outcome: { authority: "strategy-error", status: "failed", success: false } },
+      { kind: "run-completed", status: "failure", terminatedBy: "strategy_error", totalTokens: 40, totalCostUsd: 0, durationMs: 1, outcome: { authority: "strategy-error", status: "failed", terminatedBy: "strategy_error", provenance: "none", verdict: null, answerSatisfied: null, success: false } },
     ]));
     expect(c.cause).toBe("strategy-error");
     expect(c.subCause).toBe("body-error");

@@ -1,12 +1,20 @@
 // packages/trace/src/replay.ts
 
 import { readFile } from "node:fs/promises"
-import { isTraceEvent, type TraceEvent } from "./events"
+import { checkTraceEvent, type TraceEvent, type TraceSkipReason } from "./events"
 import { verdictRejected } from "./verdict-severity"
+
+/** Lines `parseTrace` did not load, counted by reason. A reason with no skipped line is absent. */
+export type TraceSkipCounts = Readonly<Partial<Record<TraceSkipReason, number>>>
 
 export interface Trace {
   readonly runId: string
   readonly events: readonly TraceEvent[]
+  /**
+   * Non-empty lines `parseTrace` skipped, by reason (see {@link TraceSkipReason}).
+   * `{}` when every line loaded. Absent on a `Trace` built by hand rather than parsed.
+   */
+  readonly skipped?: TraceSkipCounts
 }
 
 /**
@@ -22,12 +30,10 @@ export async function loadTrace(source: string | { readonly text: string }): Pro
 
 /**
  * Parse JSONL trace text into a Trace object. Synchronous and pure.
- * Each line must be valid JSON representing a TraceEvent; other lines are skipped.
- *
- * `isTraceEvent` checks the base fields, that `kind` is a known trace-event
- * kind, and that the fields that kind's payload requires are present (see
- * `REQUIRED_FIELDS_BY_KIND` in `events.ts`) — it does not validate nested
- * shapes or field types.
+ * Each line must be valid JSON representing a TraceEvent whose payload matches
+ * its kind's schema (`checkTraceEvent`: base fields, known `kind`, field types
+ * and nested shapes). Other lines are skipped and counted by reason on
+ * `Trace.skipped`, so a reader can say how much of the file it did not see.
  *
  * @param text JSONL, one TraceEvent per line.
  */
@@ -35,23 +41,30 @@ export function parseTrace(text: string): Trace {
   // A run that is cut off (cell timeout) can flush its sink twice, writing every
   // event again; `seq` is unique within a run, so the first copy wins.
   const seen = new Set<string>()
+  const skipped: Partial<Record<TraceSkipReason, number>> = {}
+  const skip = (reason: TraceSkipReason): readonly TraceEvent[] => {
+    skipped[reason] = (skipped[reason] ?? 0) + 1
+    return []
+  }
   const events = text
     .split("\n")
-    .filter(Boolean)
-    .flatMap((line) => {
+    .filter((line) => line.trim() !== "")
+    .flatMap((line): readonly TraceEvent[] => {
+      let parsed: unknown
       try {
-        const parsed: unknown = JSON.parse(line)
-        if (!isTraceEvent(parsed)) return []
-        const key = `${parsed.runId}:${parsed.seq}`
-        if (seen.has(key)) return []
-        seen.add(key)
-        return [parsed]
+        parsed = JSON.parse(line)
       } catch {
-        return []
+        return skip("invalid-json")
       }
+      const check = checkTraceEvent(parsed)
+      if (!check.ok) return skip(check.reason)
+      const key = `${check.event.runId}:${check.event.seq}`
+      if (seen.has(key)) return skip("duplicate-seq")
+      seen.add(key)
+      return [check.event]
     })
   const runId = events[0]?.runId ?? "unknown"
-  return { runId, events }
+  return { runId, events, skipped }
 }
 
 export interface TraceStats {

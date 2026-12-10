@@ -23,7 +23,7 @@ export interface HarnessSignalInjectedEvent extends TraceEventBase {
   // Per-signal identity + targeting. `signalId` is REQUIRED on every NEW
   // event (the emit-side helper always stamps the ledger id) but MUST be
   // tolerated absent by readers: it is deliberately NOT in
-  // ``REQUIRED_FIELDS_BY_KIND`` so pre-instrumentation JSONL lines and
+  // the load schema's required fields so pre-instrumentation JSONL lines and
   // pre-upgrade bus events still load (fill-in `""` in the normalize bridge,
   // never a fabricated id). Readers must treat `""`/absent as
   // "pre-instrumentation", never as an id, and must not use it in joins

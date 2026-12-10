@@ -122,7 +122,7 @@ export interface RunStartedEvent extends TraceEventBase {
   /**
    * Who started the run: `"user" | "gateway" | "cortex-chat" | "cortex-utility"
    * | "subagent" | "scheduled" | "eval"`. Additive optional
-   * (REQUIRED_FIELDS_BY_KIND unchanged): absent on traces recorded before it
+   * (optional in the load schema too): absent on traces recorded before it
    * existed; readers treat absent as `"user"`.
    */
   readonly origin?: string
@@ -184,14 +184,13 @@ export interface RunCompletedEvent extends TraceEventBase {
   /**
    * `false` when `totalCostUsd` understates the spend (an LLM call had an
    * unknown price, or no cost was reported). Additive optional
-   * (REQUIRED_FIELDS_BY_KIND unchanged): absent on traces recorded before it
+   * (optional in the load schema too): absent on traces recorded before it
    * existed, where completeness is not known.
    */
   readonly costComplete?: boolean
   readonly durationMs: number
   // ─── Signal consumption edge (2026-10-25) ───
-  // Additive optional: REQUIRED_FIELDS_BY_KIND for run-completed does NOT
-  // grow, so every trace recorded before the tally existed (and any
+  // Additive optional: the run-completed load schema keeps it optional, so every trace recorded before the tally existed (and any
   // publisher predating Task 6) still loads unchanged. Absent means "the
   // publisher had no ledger to tally", never "zero signals".
   /** Per-signal consumption tally (see `RunSignalTally`). Absent on runs without a signal ledger. */
@@ -200,7 +199,7 @@ export interface RunCompletedEvent extends TraceEventBase {
    * The ONE reconciled terminal outcome (Plan 8 K1): status, terminatedBy,
    * deliverable provenance, gate verdict, answer-satisfied and the
    * kernel-supported success claim, derived once so they cannot disagree.
-   * Additive optional (REQUIRED_FIELDS_BY_KIND unchanged): absent on traces
+   * Additive optional (optional in the load schema too): absent on traces
    * recorded before it existed and on publishers that do not forward it.
    */
   readonly outcome?: RunOutcome
@@ -569,7 +568,7 @@ export interface LLMExchangeEvent extends TraceEventBase {
      * replay` can show that a starved visible channel was outcompeted by
      * reasoning tokens (the S2 baseline: 4-char content vs 1.8-2.6K thinking
      * tokens per run). Additive optional — traces recorded before this field
-     * load unchanged (REQUIRED_FIELDS_BY_KIND did not grow).
+     * load unchanged (optional in the load schema).
      */
     readonly thinkingChars?: number
     /**
@@ -830,76 +829,6 @@ export interface EvalGradedEvent extends TraceEventBase {
   readonly source?: "bench" | "trace-regrade"
 }
 
-/**
- * Required (non-optional) field names per `kind`, beyond the base
- * `runId`/`timestamp`/`iter`/`seq`. Used by `isTraceEvent` to catch a
- * truncated or hand-edited JSONL line whose `kind` is a real trace-event
- * kind but whose payload doesn't match it — a gap `isTraceEvent` left open
- * (F-8 residue, 2026-08-24 external-research-convergence amendment, W7):
- * previously it checked only that `kind` and `runId` were present, so any
- * object with those two keys parsed as a valid event of whatever kind it
- * claimed. This does not validate nested shapes or field types — only that
- * the fields a reader of that `kind` will dereference actually exist.
- */
-const REQUIRED_FIELDS_BY_KIND: Readonly<Record<TraceEvent["kind"], readonly string[]>> = {
-  "run-started": ["task", "model", "provider", "config"],
-  "run-completed": ["status", "totalTokens", "totalCostUsd", "durationMs"],
-  "run-aborted": ["causeClass", "durationMs"],
-  "run-paused": ["gate", "iteration", "durationMs"],
-  "phase-enter": ["phase"],
-  "phase-exit": ["phase"],
-  "iteration-enter": [],
-  "iteration-exit": [],
-  "entropy-scored": ["composite", "sources", "sourcesPresent", "confidence"],
-  "decision-evaluated": ["decisionType", "confidence", "reason"],
-  "intervention-dispatched": ["decisionType", "patchKind", "cost", "telemetry"],
-  "intervention-suppressed": ["decisionType", "reason"],
-  "state-patch-applied": ["patchKind", "diff"],
-  "tool-call-start": ["toolName"],
-  "tool-call-end": ["toolName"],
-  "message-appended": ["role", "tokenCount"],
-  "strategy-switched": ["from", "to", "reason"],
-  "kernel-state-snapshot": [
-    "status", "toolsUsed", "scratchpadKeys", "stepsCount", "stepsByType",
-    "outputPreview", "outputLen", "messagesCount", "tokens", "cost", "llmCalls",
-  ],
-  "verifier-verdict": ["action", "terminal", "verified", "summary", "checks"],
-  "guard-fired": ["guard", "outcome", "reason"],
-  "llm-exchange": ["provider", "model", "requestKind", "messages", "toolSchemaNames", "response"],
-  "content-part-degraded": ["part", "role", "reason"],
-  "harness-signal-injected": ["signalKind", "origin", "contentPreview", "contentLen"],
-  "signal-rendered": ["signalId", "renderedInIter", "renderedSection"],
-  "signal-effect": ["signalId", "response"],
-  "assumption-recorded": ["assumption", "rationale"],
-  "curator-decision": ["action", "targetRef", "rationale"],
-  "tool-surface-resolved": ["visible", "callable", "reasons"],
-  "contract-compiled": ["requirements", "deliverables", "horizon"],
-  "assessment": [
-    "phase", "band", "evidenceDelta", "requirementsSatisfied", "requirementsOutstanding",
-    "deliverablesProduced", "deliverablesMissing", "burnRatio",
-  ],
-  "projection-rendered": ["sections", "refs", "droppedRefs", "chars"],
-  "control-resolution": ["action", "reason", "proposals"],
-  "ledger-entry": ["entries"],
-  "checklist-inferred": ["itemId", "groupKey", "evidence"],
-  "environment-updated": ["changes"],
-  "eval-graded": ["score", "passed", "checks", "grader", "taskId"],
-  "structured-output-reported": ["report"],
-  "run-cost-finalized": ["totalCostUsd", "costComplete"],
-}
-
-/** Type-narrowing helper. Validates the base fields, that `kind` is a known
- * trace-event kind, and that the fields that kind's payload requires are
- * present — see `REQUIRED_FIELDS_BY_KIND`. */
-export function isTraceEvent(x: unknown): x is TraceEvent {
-  if (typeof x !== "object" || x === null) return false
-  const record = x as Record<string, unknown>
-  if (typeof record.runId !== "string") return false
-  if (typeof record.timestamp !== "number") return false
-  if (typeof record.iter !== "number") return false
-  if (typeof record.seq !== "number") return false
-  if (typeof record.kind !== "string") return false
-  const required = REQUIRED_FIELDS_BY_KIND[record.kind as TraceEvent["kind"]]
-  if (required === undefined) return false
-  return required.every((field) => field in record)
-}
+// The load-time check (one schema per kind, pinned to the types above) lives
+// in ./event-schemas.ts; re-exported so `isTraceEvent` keeps its import path.
+export { isTraceEvent, checkTraceEvent, type TraceEventCheck, type TraceSkipReason } from "./event-schemas.js"
