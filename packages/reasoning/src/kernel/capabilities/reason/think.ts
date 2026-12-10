@@ -602,7 +602,7 @@ export function handleThinking(
     yield* emitPostureApplied({ posture: input.posture, signalId: postureSignal?.signalId, taskId: state.taskId, iteration: state.iteration, steps: state.steps });
     const rendered = renderGuidance(shownGuidance, { loopDetectedMessage });
     // The one join (Plan 9 Phase 4 stage D2): guidance renders as text parts.
-    const planTurn = planTurnTools(input, { iteration: state.iteration, maxIterations: (state.meta.maxIterations as number | undefined) ?? 10, steps: state.steps });
+    const planTurn = planTurnTools(input, { iteration: state.iteration, maxIterations: state.meta.maxIterations ?? 10, steps: state.steps });
     const guidanceParts = planPosture
       ? planPostureGuidanceParts(
           input.harness?.planToolCatalog === true ? buildPlanProducerContext({ schemas: input.allToolSchemas ?? input.availableToolSchemas, now: new Date(), reconTools: reconEligibleSchemas(input) }).catalogLine : undefined,

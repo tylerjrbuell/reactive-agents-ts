@@ -128,7 +128,7 @@ export function runReactiveObserver(
             taskDescription: s.meta.entropy?.taskDescription ?? "",
             strategy: s.strategy,
             iteration: completedIteration,
-            maxIterations: (s.meta.maxIterations as number) ?? 10,
+            maxIterations: s.meta.maxIterations ?? 10,
             modelId: s.meta.entropy?.modelId ?? "unknown",
             providerName: s.meta.entropy?.providerName,
             temperature: s.meta.entropy?.temperature ?? 0,

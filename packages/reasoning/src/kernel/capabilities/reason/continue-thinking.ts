@@ -74,7 +74,7 @@ export function continueThinking(p: ContinueThinkingParams): KernelState {
       requiredTools: reqTools,
       missingTools: missingReq,
       iteration: state.iteration,
-      maxIterations: (state.meta.maxIterations as number) ?? 10,
+      maxIterations: state.meta.maxIterations ?? 10,
       lastToolName: lastToolNameForHint,
       lastToolResultPreview: lastObsForHint?.content?.slice(0, 200),
     });

@@ -416,7 +416,7 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
         // iterationsRemaining: budget left this run (clamped ≥ 0).
         const iterationsRemaining = Math.max(
           0,
-          ((state.meta.maxIterations as number) ?? 10) - state.iteration,
+          (state.meta.maxIterations ?? 10) - state.iteration,
         );
 
         const legitimacyVerdict = checkAbstentionLegitimacy({
