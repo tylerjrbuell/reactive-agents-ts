@@ -171,7 +171,7 @@ export function handleActing(
     // For text-parse mode: extract tool calls from the last assistant message text
     // using the TextParseDriver's parse pipeline. For native-fc mode: use the
     // provider-parsed calls already stored in state.meta.pendingNativeToolCalls.
-    const pendingNativeCalls = state.meta.pendingNativeToolCalls as readonly ToolCallSpec[] | undefined;
+    const pendingNativeCalls = state.meta.pendingNativeToolCalls;
 
     // Pruned schemas shown to the model — used for extractCalls() to match model context
     const filteredToolSchemas = (input.availableToolSchemas ?? []) as readonly {

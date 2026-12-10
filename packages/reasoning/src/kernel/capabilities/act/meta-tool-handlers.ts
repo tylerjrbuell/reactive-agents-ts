@@ -119,7 +119,7 @@ function handlePulseTool(
       controllerDecisionLog: state.controllerDecisionLog,
       steps: allSteps as ReasoningStep[],
       iteration: state.iteration,
-      maxIterations: (state.meta.maxIterations as number | undefined) ?? 10,
+      maxIterations: state.meta.maxIterations ?? 10,
       tokens: state.tokens,
       tokenBudget: context.profile.maxTokens ?? 8000,
       task: input.task,

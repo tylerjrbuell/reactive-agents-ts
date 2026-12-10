@@ -751,13 +751,13 @@ export function arbitrationContextFromState(
   // the veto stays run-cumulative and the terminal gate stays one-shot.
   const horizon = resolveHorizonProfile({
     horizonProfile: state.meta.horizonProfile,
-    maxIterations: (state.meta.maxIterations as number | undefined) ?? 0,
+    maxIterations: state.meta.maxIterations ?? 0,
   });
   const spineConditions = deliveryConditions(state.meta);
 
   return {
     iteration: state.iteration,
-    maxIterations: state.meta.maxIterations as number | undefined,
+    maxIterations: state.meta.maxIterations,
     task: input.task, ...(input.currentTurnText !== undefined ? { currentTurnText: input.currentTurnText } : {}),
     steps: state.steps,
     // Wave C.2 — the run-scoped ledger, populated HERE (the one builder every

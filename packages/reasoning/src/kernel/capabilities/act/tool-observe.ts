@@ -278,7 +278,7 @@ export function toolPolicyFromInput(
   pending: readonly { readonly name: string }[] = [],
 ): Pick<ToolPolicy, "allowedTools" | "posture" | "reconAllowed"> {
   const recon = input.posture === "plan" && input.harness?.planRecon === true && state !== undefined
-    ? planTurnTools(input, { iteration: state.iteration, maxIterations: (state.meta.maxIterations as number | undefined) ?? 10, steps, pending: pending.map((c) => c.name) }).recon
+    ? planTurnTools(input, { iteration: state.iteration, maxIterations: state.meta.maxIterations ?? 10, steps, pending: pending.map((c) => c.name) }).recon
     : undefined;
   return {
     ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),

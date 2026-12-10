@@ -71,7 +71,7 @@ export function disposeModelExit(
     content: intent.output,
     iteration: state.iteration,
   });
-  const maxIterations = (state.meta.maxIterations as number | undefined) ?? 10;
+  const maxIterations = state.meta.maxIterations ?? 10;
   // Todo wrap-up: the gate would accept (nothing outstanding) but todo rows are
   // still open: one bounded turn to reconcile them (todo-wrap-up.ts).
   // Opt-in (`harness.todoWrapUp`, `RA_TODO_WRAPUP=1`): it costs a model call
