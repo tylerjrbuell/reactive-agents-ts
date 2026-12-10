@@ -63,6 +63,7 @@ import type {
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { conversationChars } from "../attend/recall-read.js";
 import { standingRunControl } from "../../utils/run-control-race.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /**
  * Marks a call refused before execution (tool policy, call budget, approval,
@@ -278,7 +279,7 @@ export function toolPolicyFromInput(
   pending: readonly { readonly name: string }[] = [],
 ): Pick<ToolPolicy, "allowedTools" | "posture" | "reconAllowed"> {
   const recon = input.posture === "plan" && input.harness?.planRecon === true && state !== undefined
-    ? planTurnTools(input, { iteration: state.iteration, maxIterations: (state.meta.maxIterations as number | undefined) ?? 10, steps, pending: pending.map((c) => c.name) }).recon
+    ? planTurnTools(input, { iteration: state.iteration, maxIterations: maxIterationsOf(state.meta), steps, pending: pending.map((c) => c.name) }).recon
     : undefined;
   return {
     ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),

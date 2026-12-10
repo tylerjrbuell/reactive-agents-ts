@@ -29,7 +29,6 @@ const isHosted = (provider: string): provider is HostedProvider =>
 /** A hosted provider whose key must come from the environment. */
 export interface ProviderKeyCheck {
   readonly provider: string;
-  /** The environment variable that supplies the key. */
   readonly envVar: string;
 }
 
@@ -39,7 +38,6 @@ export class AgentProviderKeyCheck extends Context.Tag("@reactive-agents/runtime
   ProviderKeyCheck
 >() {}
 
-/** Provide `check` as the agent's {@link AgentProviderKeyCheck}. */
 export const providerKeyCheckLayer = (check: ProviderKeyCheck): Layer.Layer<AgentProviderKeyCheck> =>
   Layer.succeed(AgentProviderKeyCheck, check);
 

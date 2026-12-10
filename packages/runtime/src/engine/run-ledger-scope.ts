@@ -19,15 +19,12 @@
 import type { LedgerPass, RunLedger } from "@reactive-agents/reasoning";
 import { mergePassLedger } from "@reactive-agents/reasoning";
 
-/** The engine-context metadata key the run-scoped ledger accumulates under. */
 export const RUN_LEDGER_METADATA_KEY = "runLedger";
 
-/** The slice of a normalized reasoning result this seam reads. */
 export interface PassLedgerSource {
   readonly metadata?: { readonly runLedger?: RunLedger };
 }
 
-/** The run-scoped ledger accumulated so far, if any. */
 export function readRunLedger(
   metadata: Readonly<Record<string, unknown>> | undefined,
 ): RunLedger | undefined {

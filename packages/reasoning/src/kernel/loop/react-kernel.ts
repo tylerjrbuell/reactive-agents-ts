@@ -17,13 +17,6 @@ import { Effect, Option } from "effect";
 import type { ReasoningStep } from "../../types/index.js";
 import { ExecutionError } from "../../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
-import {
-  detectCompletionGaps,
-  type FinalAnswerCapture,
-} from "@reactive-agents/tools";
-
-// Re-export for test and consumer backward compatibility
-export { detectCompletionGaps } from "@reactive-agents/tools";
 
 import { runKernel } from "./runner.js";
 import {
@@ -39,8 +32,6 @@ import { carriedProtocolStrikes, chooseFallbackThought } from "../../kernel/capa
 import { handleActing } from "../../kernel/capabilities/act/act.js";
 import { envelopeFromKernelState } from "../../kernel/state/completion-envelope.js";
 
-// ── Public input / output types ──────────────────────────────────────────────
-
 // Defined in kernel-state to avoid circular imports; re-exported here for backward compatibility
 import type { ReActKernelInput, ReActKernelResult } from "../../kernel/state/kernel-state.js";
 export type { ReActKernelInput, ReActKernelResult };
@@ -51,8 +42,6 @@ import {
   buildRunEnvelope,
   mergeRunEnvelopeIntoKernelInput,
 } from "../../kernel/envelope/run-envelope.js";
-
-// ── makeKernel / reactKernel ─────────────────────────────────────────────────
 
 /**
  * Creates a ReAct kernel with a configurable phase pipeline.
@@ -78,7 +67,6 @@ export function makeKernel(options?: { phases?: Phase[] }): ThoughtKernel {
   ): Effect.Effect<KernelState, never, LLMService> => {
     if (state.status === "thinking") return thinkPhase!(state, context);
     if (state.status === "acting") return actPhase!(state, context);
-    // Any other status (done/failed) is terminal — return state unchanged
     return Effect.succeed(state);
   };
 }
@@ -101,9 +89,6 @@ export const reactKernel: ThoughtKernel = makeKernel();
 import { deriveTerminatedBy } from "./terminate-reason.js";
 export { deriveTerminatedBy };
 
-// ── Backwards-compatible wrapper ─────────────────────────────────────────────
-
-/** The inputs one ReAct pass hands `runKernel` — the output of {@link prepareReActPass}. */
 export interface PreparedReActPass {
   readonly kernelInput: KernelInput;
   readonly options: KernelRunOptions;
@@ -294,7 +279,7 @@ export const reActResultFromState = (state: KernelState): ReActKernelResult => {
       iterations: state.iteration,
       terminatedBy,
       ...(rawTerminatedBy !== undefined ? { rawTerminatedBy } : {}),
-      finalAnswerCapture: state.meta.finalAnswerCapture as FinalAnswerCapture | undefined,
+      finalAnswerCapture: state.meta.finalAnswerCapture,
       ...(state.meta.abstention !== undefined ? { abstention: state.meta.abstention } : {}),
       llmCalls: state.llmCalls ?? 0,
       // Durable pause rails (Phase D) — a sub-kernel that paused for human

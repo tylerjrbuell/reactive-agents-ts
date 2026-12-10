@@ -24,6 +24,7 @@ import {
   describeUnbackedClaim,
   succeededToolNames,
   unbackedClaimedActions,
+  type UnbackedClaim,
 } from "../capabilities/verify/claimed-actions.js";
 import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import { guardDisabled } from "../../harness-config.js";
@@ -82,20 +83,42 @@ export function classifyContractOutstanding(
   for (const a of unlandedActions(state.meta.runContract, state.steps, state.ledger)) {
     add(`perform the requested action: ${a.description}`, a.basis);
   }
-  // An action the answer claims that no successful tool call backs (claimed-actions.ts).
-  // A required tool already named above is not repeated. Respects the fabrication-guard off switch;
-  // `disabledGuards: ["unverified_execution_claim"]` drops claimed execution outcomes only.
-  if (resolveFabricationGuardMode(input.fabricationGuard) !== "off") {
-    const skip = new Set(missing);
-    const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !skip.has(t));
-    const executionOff = guardDisabled(input.harness, "unverified_execution_claim");
-    const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
-    for (const c of unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps))) {
-      if (executionOff && c.kind === "execution-outcome") continue;
-      add(describeUnbackedClaim(c, definitions), "evidence");
-    }
-  }
+  for (const { item } of unbackedItems(state, input, output, missing)) add(item, "evidence");
   return { blocking, advisory };
+}
+
+/** An execution-outcome claim the answer makes that no run observation backs, with its outstanding item text. */
+export interface ClaimItem {
+  readonly item: string;
+  readonly phrase: string;
+  readonly tools: readonly string[];
+}
+
+/**
+ * Actions the answer claims that no successful tool call backs (claimed-actions.ts).
+ * A required tool in `skip` is not repeated. Respects the fabrication-guard off switch;
+ * `disabledGuards: ["unverified_execution_claim"]` drops claimed execution outcomes only.
+ */
+function unbackedItems(
+  state: KernelState,
+  input: KernelInput,
+  output: string,
+  skip: readonly string[],
+): readonly { readonly item: string; readonly claim: UnbackedClaim }[] {
+  if (resolveFabricationGuardMode(input.fabricationGuard) === "off") return [];
+  const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !skip.includes(t));
+  const executionOff = guardDisabled(input.harness, "unverified_execution_claim");
+  const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
+  return unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps))
+    .filter((c) => !(executionOff && c.kind === "execution-outcome"))
+    .map((claim) => ({ item: describeUnbackedClaim(claim, definitions), claim }));
+}
+
+/** The execution-outcome claims of `output`, structured beside their outstanding item text. */
+export function unbackedClaimItems(state: KernelState, input: KernelInput, output: string): readonly ClaimItem[] {
+  return unbackedItems(state, input, output, missingRequiredToolsForInput(state, input))
+    .filter(({ claim }) => claim.kind === "execution-outcome")
+    .map(({ item, claim }) => ({ item, phrase: claim.phrase, tools: claim.tools }));
 }
 
 /**

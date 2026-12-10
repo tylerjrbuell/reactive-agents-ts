@@ -1,4 +1,3 @@
-// File: src/kernel/loop/budget-answer-turn.ts
 /**
  * Budget answer turn: the last think call a kernel run can make is the
  * model's turn to write the answer (Cortex runs 01M743KQ5KKKQQ9998SQGW9V66,

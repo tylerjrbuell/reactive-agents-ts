@@ -18,8 +18,6 @@ import { errorMessage, type StructuredOutputReport } from "@reactive-agents/core
 import { LLMService } from "@reactive-agents/llm-provider";
 import { StructuredOutputError } from "../../errors/structured-output-error.js";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 export interface ExtractObjectInput<A> {
   readonly contract: SchemaContract<A>;
   readonly finalAnswer: string;
@@ -34,13 +32,10 @@ export interface ExtractObjectOutput<A> {
   readonly objectReport?: StructuredOutputReport;
 }
 
-/** The report a pipeline failure carries (`StructuredOutputExtractionError`), if any. */
 const reportOf = (e: unknown): StructuredOutputReport | undefined =>
   typeof e === "object" && e !== null && (e as { _tag?: unknown })._tag === "StructuredOutputExtractionError"
     ? (e as { report?: StructuredOutputReport }).report
     : undefined;
-
-// ─── Implementation ───────────────────────────────────────────────────────────
 
 /**
  * Loosely parse the first complete JSON value (object `{…}` or array `[…]`)
@@ -54,16 +49,13 @@ const reportOf = (e: unknown): StructuredOutputReport | undefined =>
  */
 export const parseJsonLoose = (text: string): unknown => {
     const cleaned = stripThinking(text).trim()
-    // Strip markdown code fences: ```json … ``` or ``` … ```
     const defenced = cleaned
         .replace(/^```(?:json)?\s*\n?/i, "")
         .replace(/\n?```\s*$/, "")
         .trim()
 
-    // Try to find first `{` (object) or `[` (array) and parse from there.
     const braceIdx = defenced.indexOf("{")
     const bracketIdx = defenced.indexOf("[")
-    // Pick the earlier of the two (or whichever is present)
     let startIdx: number
     if (braceIdx === -1 && bracketIdx === -1) return null
     if (braceIdx === -1) startIdx = bracketIdx
@@ -74,7 +66,6 @@ export const parseJsonLoose = (text: string): unknown => {
     try {
         return JSON.parse(candidate)
     } catch {
-        // Try parsePartial for objects — handles truncated/fenced input
         if (candidate.startsWith("{")) {
             const partial = parsePartial(candidate)
             // parsePartial returns {} on failure; treat empty as failure

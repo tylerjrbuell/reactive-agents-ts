@@ -27,13 +27,6 @@ import type { ExecutionContext } from "../types.js";
 import type { Phase } from "./phase.js";
 import type { PhaseDeps, ObsLike, EbLike } from "./runtime-context.js";
 
-/**
- * Lifecycle guard — fails fast with `KillSwitchTriggeredError` when the agent has
- * been signalled to stop or terminate. Mirrors `execution-engine.ts:checkLifecycle`.
- *
- * Returns `void` on the happy path. Callers must `pipe(Effect.zipRight(...))` the
- * actual phase work after this guard.
- */
 export const checkLifecycle = (
   taskId: string,
   deps: Pick<PhaseDeps, "config" | "ks" | "eb">,
@@ -108,10 +101,6 @@ export const checkLifecycle = (
     }
   });
 
-/**
- * Run a single phase: fire before hooks, run body, fire after hooks. On error,
- * fire on-error hooks then propagate. Mirrors `execution-engine.ts:runPhase`.
- */
 const runPhase = <E>(
   ctx: ExecutionContext,
   phase: ExecutionContext["phase"],
@@ -187,13 +176,6 @@ const runPhase = <E>(
     return ctxFinal;
   });
 
-/**
- * Wrap `runPhase` with observability span + phase event publishing + metrics.
- * Mirrors `execution-engine.ts:runObservablePhase`.
- *
- * Exported (W26-A step 1) so the engine's inline `guardedPhase` can reuse this
- * helper instead of maintaining a duplicate closure.
- */
 export const runObservablePhase = <E>(
   ctx: ExecutionContext,
   phase: ExecutionContext["phase"],

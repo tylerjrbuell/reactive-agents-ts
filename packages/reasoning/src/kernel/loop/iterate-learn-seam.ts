@@ -10,7 +10,6 @@ import { Effect } from "effect";
 import { LearningPipeline } from "../capabilities/learn/learning-pipeline.js";
 import { type KernelState } from "../../kernel/state/kernel-state.js";
 
-/** Fire-and-forget this pass's learn write; return the advanced cursors. */
 export function forkIterLearnWrite(args: {
   readonly state: KernelState;
   prevStepCountForLearn: number;

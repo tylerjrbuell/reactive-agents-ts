@@ -20,10 +20,8 @@ import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { EbLike } from "./runtime-context.js";
 import { publishRunCostFinalized } from "./finalize/run-cost.js";
 
-/** Bus events that end a run. */
 const TERMINAL_TAGS = ["AgentCompleted", "TaskFailed", "ExecutionCancelled"] as const;
 
-/** The open/settled state of one streamed run, as the abort path reads it. */
 export interface RunTerminalWatch {
   /** Mark the run ended by its producer (no cancel event will follow). */
   readonly settle: Effect.Effect<void>;

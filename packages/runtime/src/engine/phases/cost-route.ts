@@ -29,7 +29,6 @@ import type { ModelTier } from "@reactive-agents/cost";
 import { extractIntentText } from "../util.js";
 import type { Phase } from "../phase.js";
 
-// Convenience narrow: TIER_ORDER imported from @reactive-agents/cost.
 const asTier = (t: unknown): ModelTier =>
   (TIER_ORDER as readonly string[]).includes(t as string)
     ? (t as ModelTier)

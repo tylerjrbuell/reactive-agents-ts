@@ -1,16 +1,11 @@
 import { contentText, type TaskMetadata, type TerminatedBy } from "@reactive-agents/core";
-import { extractCurrentTurn } from "@reactive-agents/reasoning";
+import { extractCurrentTurn, type ReasoningMetadata } from "@reactive-agents/reasoning";
 
 /**
  * Shared utilities used across phase modules. Keep this file tiny — only put
  * helpers here that are used by 2+ phases. Single-phase helpers stay in their
  * phase module.
  */
-
-// HS-cleanup-1 (2026-05-23): framework markup is stripped at producers
-// (think.ts + step.metadata.frameworkInstrumentation). Runtime no longer
-// needs stripFrameworkLeaks; the shim was removed from this file along with
-// its callers in `sanitizeOutput` and `normalizeReasoningResult`.
 
 /**
  * Resolve the effective model name for telemetry, snapshot, and capability lookup.
@@ -67,7 +62,6 @@ export function extractIntentText(input: unknown, metadata?: Pick<TaskMetadata, 
   return typedCurrentTurnText(metadata) ?? extractCurrentTurn(extractTaskText(input)).text.trim();
 }
 
-/** The text of `metadata.currentTurn`, or `undefined` when absent or blank. */
 export function typedCurrentTurnText(metadata?: Pick<TaskMetadata, "currentTurn">): string | undefined {
   const turn = metadata?.currentTurn;
   if (turn === undefined) return undefined;
@@ -94,7 +88,6 @@ export function checkAllowedToolsMismatch(
   return allowedTools.filter((name) => !registered.has(name.trim()));
 }
 
-/** Map SkillResolver rows on execution metadata into `brief` skill entries. */
 export function briefResolvedSkillsFromMetadata(
   metadata: Record<string, unknown>,
 ): readonly { readonly name: string; readonly purpose: string }[] | undefined {
@@ -132,17 +125,12 @@ export function sanitizeOutput(text: string): string {
     thinkBlocks.push(inner.trim());
     return "";
   });
-  // Strip "FINAL ANSWER:" prefix
   result = result.replace(/^FINAL ANSWER:\s*/i, "");
-  // Strip internal step markers
   result = result.replace(/^\[(?:STEP \d+\/\d+|EXEC s\d+|SYNTHESIS|REFLECT \d+|SKIP s\d+|PATCH)\]\s*/gim, "");
-  // Strip ReAct protocol prefixes at line start
   result = result.replace(/^(?:Thought|Action|Action Input|Observation):\s*/gim, "");
   // Strip tool call echo lines: "tool/name: {json}"
   result = result.replace(/^[\w\-]+\/[\w\-]+:\s*\{[^}]*\}\s*$/gm, "");
-  // Strip lines that are just raw JSON with internal keys
   result = result.replace(/^\s*\{\s*"(?:recipient|toolName|callId|stepId|_tag)"[^}]*\}\s*$/gm, "");
-  // Collapse multiple blank lines
   result = result.replace(/\n{3,}/g, "\n\n");
   result = result.trim();
   // Fallback: if stripping <think> blocks left nothing, use the last paragraph
@@ -154,8 +142,6 @@ export function sanitizeOutput(text: string): string {
   }
   return result;
 }
-
-// ─── Task Complexity Classification ───
 
 // MOVE-3 Phase 3 (2026-05-26) — type unification. Pre-Phase-3 this file
 // owned a duplicate `TaskComplexity = "trivial" | "moderate" | "complex"`
@@ -286,8 +272,6 @@ export function deriveRunOutcome(
   // a failure; this is the two lanes agreeing.
   if (terminatedBy === "llm_error") return "failure";
 
-  // Incomplete work, no provider fault — the iteration cap or a harness guard
-  // (loop / stall / low progress) stopped the run before it finished.
   if (terminatedBy === "max_iterations" || terminatedBy === "guard_stop") return "partial";
 
   // Errors occurred during the loop. An explicit finish (`final_answer` /
@@ -354,57 +338,34 @@ export type ExecutionReasoningResult = {
   /** Kernel failure detail (provider 413/400 message) carried through normalization. */
   error?: string;
   steps?: readonly { id: string; type: string; content: string; metadata?: { toolUsed?: string; duration?: number } }[];
-  metadata: { cost: number; tokensUsed: number; inputTokens?: number; outputTokens?: number; stepsCount: number; /** Iterations of this pass; absent when no kernel ran it. */ kernelIterations?: number; strategyFallback?: boolean; planOnly?: boolean; confidence?: number; llmCalls?: number; terminatedBy?: string; rawTerminatedBy?: string; selectedStrategy?: string; /** #40 honesty channel (Task 3): the kernel's own harness-authorship flag, present iff `onlyHarnessAuthorshipFailed` fired at the terminal verifier gate. */ harnessAuthoredOutput?: boolean; awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown }; /** Agentic-UI interaction rail (Task 10): the paused interaction descriptor — present iff terminatedBy === "awaiting-interaction". */ awaitingInteractionFor?: { interactionId: string; kind: string; prompt: string; schemaJson: string }; /** O3 C1: run-level abstention surface — present iff terminatedBy === "abstained". */ abstention?: { reason: string; missing: readonly string[] };
-    /**
-     * W5 fold (kernel review Important 2): the completion-envelope honesty
-     * markers minted by `honestEnvelopeMetadata` (W5.1 contract-coverage cap +
-     * honest-partial lanes). They must cross the normalize boundary on EVERY
-     * pass (primary, retry, hooks), same whitelist-drop class DEBT-REGISTER
-     * §3 tracks for runLedger/verdict/abstention. The engine's
-     * outstanding-partition success veto and the result.metadata forwarding
-     * read these.
-     */
-    outstandingCriteria?: readonly string[];
-    budgetTerminalPartial?: boolean;
-    verificationWarning?: string;
-    /** Cross-cutting cascade Task 9: terminal judgment record, preserved through normalization so the engine can forward it onto `TaskResult.metadata.verdict`. */
-    verdict?: { enforced: boolean; groundedOnRequired?: boolean; contractSatisfied?: boolean; failed: readonly string[]; auxiliaryPass?: boolean; repairGaps?: readonly string[] };
-    /** Cross-cutting cascade Task 9: the typed extension slot (DEBT-REGISTER §3), preserved through normalization so the engine can forward it onto `TaskResult.metadata.extensions` verbatim. */
-    extensions?: Readonly<Record<string, unknown>>;
-    /**
-     * The append-only RunLedger (Wave C1 ledger-convergence), forwarded by every
-     * strategy via `extraMetadata.runLedger`. Structurally typed here to mirror
-     * the `ctx.metadata.reasoningResult` declaration in `runtime/src/types.ts`.
-     *
-     * DEBT-REGISTER §3 (2026-07-23): this field was MISSING from the whitelist
-     * rebuild below while `types.ts` declared it, so `rr.metadata.runLedger` was
-     * `undefined` on every real engine run and both of the engine's readers
-     * silently saw nothing. Two types describing one slot, one narrower in fact:
-     * no compile error, total data loss.
-     *
-     * Wave C.2: it is now the REAL `RunLedger` rather than a hand-written
-     * structural mirror of it — the mirror was the drift the note above
-     * describes, waiting to happen a second time, and the run-scoped merge
-     * (`ledger/run-scope.ts`) needs the true entry union to be type-safe.
-     */
-    runLedger?: import("@reactive-agents/reasoning").RunLedger;
-    /**
-     * Full (uncompressed) tool-result store, forwarded by the reactive strategy
-     * via `extraMetadata.scratchpad` (packages/reasoning/src/strategies/reactive.ts).
-     * Same failure mode this file documents repeatedly above (runLedger,
-     * verdict, abstention, harnessAuthoredOutput): the whitelist rebuild below
-     * silently drops any field not explicitly listed here.
-     */
-    scratchpad?: Readonly<Record<string, string>>;
-    /**
-     * The tool-call dialect the kernel last resolved (`state.meta.lastDialectObserved`,
-     * relayed by `kernelTerminalMetadata`). Calibration learning and the RunReport
-     * read it; the whitelist rebuild dropped it, so every observation recorded
-     * "none" (calibration-by-class spike, 2026-12-02).
-     */
-    lastDialectObserved?: ObservedDialect;
-  };
+  metadata: ExecutionReasoningMetadata;
 };
+
+/**
+ * Metadata keys the engine reads off a strategy result, beyond the three
+ * required counters. The type, the decoder table and the forwarding table all
+ * derive from this one list, so a key added here without a decoder fails
+ * compilation, and a key dropped from the list stops crossing the boundary.
+ */
+export const ENGINE_METADATA_KEYS = [
+  "inputTokens", "outputTokens", "kernelIterations", "strategyFallback", "planOnly", "confidence",
+  "llmCalls", "terminatedBy", "rawTerminatedBy", "selectedStrategy", "harnessAuthoredOutput",
+  "awaitingApprovalFor", "awaitingInteractionFor", "abstention", "outstandingCriteria",
+  "budgetTerminalPartial", "verificationWarning", "verdict", "extensions", "runLedger", "scratchpad",
+  "lastDialectObserved",
+] as const satisfies readonly (keyof ReasoningMetadata)[];
+
+export type EngineMetadataKey = (typeof ENGINE_METADATA_KEYS)[number];
+
+/** Keys whose runtime type is wider or narrower than the schema's (see decoders). */
+type EngineMetadataOverrides = {
+  selectedStrategy: string;
+  lastDialectObserved: ObservedDialect;
+};
+
+export type ExecutionReasoningMetadata = Pick<ReasoningMetadata, "cost" | "tokensUsed" | "stepsCount"> &
+  Partial<Omit<Pick<ReasoningMetadata, EngineMetadataKey>, keyof EngineMetadataOverrides>> &
+  Partial<EngineMetadataOverrides>;
 
 /** The tool-call dialects a run observation records (`RunObservation.dialect`). */
 export type ObservedDialect = "native-fc" | "fenced-json" | "pseudo-code" | "nameless-shape" | "none";
@@ -417,7 +378,10 @@ const OBSERVED_DIALECTS: readonly ObservedDialect[] = ["native-fc", "fenced-json
  */
 export function readObservedDialect(metadata: unknown): ObservedDialect {
   if (typeof metadata !== "object" || metadata === null) return "none";
-  const raw: unknown = Reflect.get(metadata, "lastDialectObserved");
+  return decodeDialect(Reflect.get(metadata, "lastDialectObserved"));
+}
+
+function decodeDialect(raw: unknown): ObservedDialect {
   return OBSERVED_DIALECTS.find((d) => d === raw) ?? "none";
 }
 
@@ -451,114 +415,54 @@ export function normalizeReasoningResult(
     metadata: {
       cost: md.cost,
       tokensUsed: md.tokensUsed,
-      inputTokens: typeof md.inputTokens === "number" ? md.inputTokens : undefined,
-      outputTokens: typeof md.outputTokens === "number" ? md.outputTokens : undefined,
       stepsCount: md.stepsCount,
-      // The kernel's turn count for this pass (absent when no kernel ran it);
-      // engine/run-kernel-turns.ts reads it. Same whitelist-drop class as below.
-      kernelIterations: typeof md.kernelIterations === "number" ? md.kernelIterations : undefined,
-      strategyFallback: typeof md.strategyFallback === "boolean"
-        ? md.strategyFallback
-        : undefined,
-      // `agent.plan({ strategy })`: the strategy planned only (status partial, output empty by design; the plan is in `extensions.plan`).
-      planOnly: md.planOnly === true ? true : undefined,
-      confidence: typeof md.confidence === "number" ? md.confidence : undefined,
-      llmCalls: typeof md.llmCalls === "number" ? md.llmCalls : undefined,
-      terminatedBy: typeof md.terminatedBy === "string" ? md.terminatedBy : undefined,
-      rawTerminatedBy: typeof md.rawTerminatedBy === "string" ? md.rawTerminatedBy : undefined,
-      // The sub-strategy an adaptive/router run dispatched to (e.g.
-      // "plan-execute-reflect" while `strategy` stays "adaptive"). Declared on
-      // ExecutionReasoningResult["metadata"] above and read by
-      // `reasoning-think.ts` (`result.metadata?.selectedStrategy ??
-      // result.strategy`), but this rebuild never copied it: the same
-      // declare-but-drop drift class DEBT-REGISTER §3 tracks for runLedger/
-      // verdict/scratchpad. Without this, `AgentResult.metadata.strategyUsed`
-      // reports "adaptive" on every adaptive run instead of the sub-strategy.
-      selectedStrategy: typeof md.selectedStrategy === "string" ? md.selectedStrategy : undefined,
-      // #40 honesty channel (Task 3, 2026-08-13): preserve the kernel's own
-      // harness-authorship flag through normalization. Same failure mode
-      // DEBT-REGISTER §3 documents for `runLedger`/`verdict`/`abstention`
-      // below — a whitelist rebuild silently drops any field not explicitly
-      // listed. Without this, `runner.ts`'s `onlyHarnessAuthorshipFailed`
-      // degrade (state.meta.harnessAuthoredOutput = true, honestPartialMetadata
-      // forwards it into the strategy result's metadata) never survived this
-      // boundary, so `execution-engine.ts`'s `rr?.metadata?.harnessAuthoredOutput`
-      // read (added to fix the SAME symptom from the other producer) always
-      // saw `undefined` — found via engine-empty-output-invariant.test.ts.
-      harnessAuthoredOutput: typeof md.harnessAuthoredOutput === "boolean" ? md.harnessAuthoredOutput : undefined,
-      // Durable HITL (Phase D): preserve the paused-gate descriptor through
-      // normalization so the engine can surface pendingApproval + persist.
-      awaitingApprovalFor:
-        typeof md.awaitingApprovalFor === "object" && md.awaitingApprovalFor !== null
-          ? (md.awaitingApprovalFor as { gateId: string; toolName: string; args: unknown })
-          : undefined,
-      // Agentic-UI interaction rail (Task 10): preserve the paused-interaction
-      // descriptor through normalization so the engine can surface
-      // pendingInteraction + persist. Mirrors awaitingApprovalFor above.
-      awaitingInteractionFor:
-        typeof md.awaitingInteractionFor === "object" && md.awaitingInteractionFor !== null
-          ? (md.awaitingInteractionFor as { interactionId: string; kind: string; prompt: string; schemaJson: string })
-          : undefined,
-      // O3 C1: preserve the run-level abstention surface through normalization.
-      // Without this, the whitelist-style rebuild above strips abstention before
-      // the engine can forward it onto AgentResult.
-      abstention:
-        typeof md.abstention === "object" && md.abstention !== null
-          ? (md.abstention as { reason: string; missing: readonly string[] })
-          : undefined,
-      // W5 fold (kernel review Important 2): preserve the completion-envelope
-      // honesty markers (W5.1 `honestEnvelopeMetadata`) through the rebuild.
-      // Without this the contract-coverage cap's `outstandingCriteria` was
-      // dropped at the normalize boundary on every pass, so the engine could
-      // not veto success on the coarse bit and the evidence never reached
-      // `AgentResult.metadata`. Same whitelist-drop class as §3 above.
-      outstandingCriteria: Array.isArray(md.outstandingCriteria)
-        ? (md.outstandingCriteria as readonly string[])
-        : undefined,
-      budgetTerminalPartial:
-        typeof md.budgetTerminalPartial === "boolean" ? md.budgetTerminalPartial : undefined,
-      verificationWarning:
-        typeof md.verificationWarning === "string" ? md.verificationWarning : undefined,
-      // Cross-cutting cascade Task 9: preserve the terminal judgment record
-      // through normalization so it reaches `TaskResult.metadata.verdict`.
-      // Without this the whitelist rebuild silently drops it, same failure
-      // mode DEBT-REGISTER §3 tracks at the execution-engine.ts boundary.
-      verdict:
-        typeof md.verdict === "object" && md.verdict !== null
-          ? (md.verdict as {
-              enforced: boolean;
-              groundedOnRequired?: boolean;
-              contractSatisfied?: boolean;
-              failed: readonly string[];
-              auxiliaryPass?: boolean;
-              repairGaps?: readonly string[];
-            })
-          : undefined,
-      // Cross-cutting cascade Task 9: preserve the typed extension slot
-      // (DEBT-REGISTER §3) through normalization, verbatim, one level deep.
-      // Future strategy-contributed fields ride here with no normalize
-      // edit — only this ONE namespaced key crosses the whitelist rebuild.
-      extensions:
-        typeof md.extensions === "object" && md.extensions !== null
-          ? (md.extensions as Readonly<Record<string, unknown>>)
-          : undefined,
-      // DEBT-REGISTER §3 (2026-07-23): preserve the RunLedger through the
-      // whitelist rebuild. `types.ts` declared this field on
-      // `ctx.metadata.reasoningResult` and two engine sites read it, but this
-      // rebuild never copied it — so the Wave-C1 "receipts read the ledger"
-      // guarantee held only for tests calling the receipt helpers directly,
-      // never for a strategy run through `ExecutionEngine`.
-      runLedger: Array.isArray(md.runLedger)
-        ? (md.runLedger as ExecutionReasoningResult["metadata"]["runLedger"])
-        : undefined,
-      // See the field comment on ExecutionReasoningResult.metadata.scratchpad —
-      // same whitelist-drop failure mode as runLedger/verdict/abstention above.
-      scratchpad:
-        typeof md.scratchpad === "object" && md.scratchpad !== null
-          ? (md.scratchpad as Readonly<Record<string, string>>)
-          : undefined,
-      // Same whitelist-drop class: the observed dialect feeds the run observation.
-      lastDialectObserved: md.lastDialectObserved === undefined ? undefined : readObservedDialect(md),
+      ...decodeEngineMetadata(md),
     },
   };
+}
+
+const isNumber = (raw: unknown): number | undefined => (typeof raw === "number" ? raw : undefined);
+const isString = (raw: unknown): string | undefined => (typeof raw === "string" ? raw : undefined);
+const isBoolean = (raw: unknown): boolean | undefined => (typeof raw === "boolean" ? raw : undefined);
+/** Shallow object guard; the producer (kernel substrate) owns the inner shape. */
+const objectOf = <T extends object>(raw: unknown): T | undefined =>
+  typeof raw === "object" && raw !== null ? (raw as T) : undefined;
+
+/**
+ * One decoder per engine key, reproducing the guards the field-by-field chain
+ * used. Shallow on purpose for objects and arrays: the strategy substrate
+ * produced them, this boundary only refuses the wrong container.
+ */
+const ENGINE_METADATA_DECODERS: {
+  readonly [K in EngineMetadataKey]: (raw: unknown) => ExecutionReasoningMetadata[K] | undefined;
+} = {
+  inputTokens: isNumber,
+  outputTokens: isNumber,
+  kernelIterations: isNumber,
+  strategyFallback: isBoolean,
+  planOnly: (raw) => (raw === true ? true : undefined),
+  confidence: isNumber,
+  llmCalls: isNumber,
+  terminatedBy: isString,
+  rawTerminatedBy: isString,
+  selectedStrategy: isString,
+  harnessAuthoredOutput: isBoolean,
+  awaitingApprovalFor: objectOf,
+  awaitingInteractionFor: objectOf,
+  abstention: objectOf,
+  outstandingCriteria: (raw) => (Array.isArray(raw) ? raw : undefined),
+  budgetTerminalPartial: isBoolean,
+  verificationWarning: isString,
+  verdict: objectOf,
+  extensions: objectOf,
+  runLedger: (raw) => (Array.isArray(raw) ? raw : undefined),
+  scratchpad: objectOf,
+  lastDialectObserved: (raw) => (raw === undefined ? undefined : decodeDialect(raw)),
+};
+
+function decodeEngineMetadata(md: Readonly<Record<string, unknown>>): Partial<ExecutionReasoningMetadata> {
+  const decoded: Record<string, unknown> = {};
+  for (const key of ENGINE_METADATA_KEYS) decoded[key] = ENGINE_METADATA_DECODERS[key](md[key]);
+  // The decoder table's mapped type is the proof: each entry returns its key's type.
+  return decoded as Partial<ExecutionReasoningMetadata>;
 }

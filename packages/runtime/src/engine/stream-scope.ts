@@ -18,7 +18,6 @@ export interface StreamScope {
   readonly wrapDescendants: boolean;
 }
 
-/** A projection result: nothing, one chunk, or several chunks. */
 export type Projected = AgentStreamEvent | readonly AgentStreamEvent[] | undefined;
 
 const toRunInfo = (node: RunNode): SubAgentRunInfo => ({
@@ -29,7 +28,6 @@ const toRunInfo = (node: RunNode): SubAgentRunInfo => ({
   name: node.name,
 });
 
-/** Wrap a projected chunk as descendant activity. */
 export const wrapSubAgent = (node: RunNode, event: AgentStreamEvent): AgentStreamEvent => ({
   _tag: "SubAgentActivity",
   run: toRunInfo(node),
@@ -70,7 +68,6 @@ interface LifecycleEvent {
   readonly totalIterations?: unknown;
 }
 
-/** A child's `AgentStarted` becomes a `PhaseStarted(sub-agent)`; the root's yields nothing. */
 export const projectChildStarted = (e: LifecycleEvent): AgentStreamEvent => ({
   _tag: "PhaseStarted",
   phase: "sub-agent",

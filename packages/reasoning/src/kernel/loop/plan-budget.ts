@@ -62,16 +62,12 @@ declare module "../state/kernel-state.js" {
   }
 }
 
-/** Intervention actor of the raise step. */
 export const PLAN_BUDGET_ACTOR = "plan-budget";
-/** The guard name of the raise's trace event. */
 export const PLAN_BUDGET_GUARD = "plan_budget_raised";
-/** Never raise past this many iterations, whatever the plan size. */
 export const PLAN_BUDGET_ABSOLUTE_CEILING = 60;
 /** Never raise past this multiple of the configured budget. */
 export const PLAN_BUDGET_MULTIPLIER = 3;
 
-/** A computed raise. */
 export interface PlanBudget {
   readonly configured: number;
   readonly steps: number;
@@ -93,23 +89,16 @@ export function planBudget(configured: number, steps: number): PlanBudget | unde
   return { configured, steps, reserve, effective, hardCap, stage1 };
 }
 
-/** Checklist rows completed right now. */
 const completedPlanSteps = (state: KernelState): number =>
   viewItems(startRound(), state.ledger).filter((i) => i.status === "completed").length;
 
-/** Progress since `mark`: a row completed, or a tool step that succeeded. */
 export const planBudgetProgressed = (state: KernelState, mark: { readonly steps: number; readonly completed: number }): boolean =>
   completedPlanSteps(state) > mark.completed ||
   state.steps.slice(mark.steps).some((s) => s.type === "observation" && s.metadata?.observationResult?.success === true);
 
-/** Unchecked seeded steps right now (own-run checklist facts not completed). */
 export const uncheckedPlanSteps = (state: KernelState): number =>
   viewItems(startRound(), state.ledger).filter((i) => i.status !== "completed").length;
 
-/**
- * The raise for a run about to start, or undefined when it does not apply.
- * Returns the state carrying the record and the options with the bound raised.
- */
 export function proposePlanBudget(args: {
   readonly state: KernelState;
   readonly input: KernelInput;
@@ -173,7 +162,6 @@ export const emitPlanBudgetRaised = (
     },
   });
 
-/** Iterations left at which the second-stage check runs. */
 const STAGE_CHECK_REMAINING = 2;
 
 /**
@@ -217,7 +205,6 @@ export function proposePlanBudgetExtension(args: {
   };
 }
 
-/** Trace the second-stage grant. */
 export const emitPlanBudgetExtended = (
   state: KernelState,
   options: KernelRunOptions,

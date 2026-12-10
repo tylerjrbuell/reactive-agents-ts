@@ -48,7 +48,6 @@ export type HumanGateRequest =
        * `runId`, so `approveRun(runId)` and the run's stream reach it.
        */
       readonly subAgent?: string;
-      /** The run's task text, when the asking site knows it. */
       readonly task?: string;
       readonly requestedAt: number;
     }
@@ -151,7 +150,6 @@ interface StopHookable {
 const hasStopHook = (ctl: RunControllerLike | null): ctl is RunControllerLike & StopHookable =>
   ctl !== null && typeof (ctl as Partial<StopHookable>).onStopRequested === "function";
 
-/** Resolves when the run's controller signals terminate (abort) or stop. */
 const runEnded = (ctl: RunControllerLike | null): Effect.Effect<string> | undefined => {
   const signal = ctl?.signal;
   const stoppable = hasStopHook(ctl) ? ctl : undefined;
@@ -294,7 +292,6 @@ export const makeHumanGate = (defaults: HumanGateDefaults = {}): HumanGateServic
   };
 };
 
-/** One agent's live gate layer, with its wait defaults. */
 export const humanGateLayer = (defaults: HumanGateDefaults = {}): Layer.Layer<HumanGate> =>
   Layer.sync(HumanGate, () => makeHumanGate(defaults));
 
@@ -333,7 +330,6 @@ export const liveApprovalDecider =
           ...(options.task !== undefined ? { task: options.task } : {}),
           requestedAt: Date.now(),
         },
-        // The policy's `timeoutMs` reaches the decider on the pending call.
         timeoutOf(pending.timeoutMs ?? options.timeoutMs),
       );
       if (outcome.kind === "approval") {
@@ -372,7 +368,6 @@ export const liveAskUser =
         interactionKind: request.kind,
         prompt: request.prompt,
         schema: request.schema,
-        // Structured call: the typed questions ride the request; legacy stays unchanged.
         ...(request.structured ? { questions: request.questions } : {}),
         ...(options.task !== undefined ? { task: options.task } : {}),
         requestedAt: Date.now(),
@@ -485,13 +480,11 @@ export const withLiveApprover =
 
 type StreamCompleted = Extract<AgentStreamEvent, { _tag: "StreamCompleted" }>;
 
-/** What one `runStream()` run calls when its stream ends (see {@link watchLiveGate}). */
 export interface LiveGateStreamHooks {
   readonly completed: (event: StreamCompleted) => Effect.Effect<void>;
   readonly failed: (cause: string) => Effect.Effect<void>;
 }
 
-/** The `AgentResult` a streamed run's `StreamCompleted` stands for (same fields, same values). */
 const resultOfStream = (event: StreamCompleted, runId: string, agentId: string): AgentResult => ({
   output: event.output,
   success: event.success ?? true,

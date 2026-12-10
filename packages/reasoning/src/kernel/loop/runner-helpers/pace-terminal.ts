@@ -44,7 +44,6 @@ import { guardEvidence } from "../../utils/guard-evidence.js";
 export interface TerminalSynthesisArgs {
   readonly state: KernelState;
   readonly task: string;
-  /** The resolved LLM (from `Effect.serviceOption`), or `undefined` when absent. */
   readonly llm: LLMService["Type"] | undefined;
   readonly contract: RunContract;
   readonly assessment: RunAssessment;
@@ -70,8 +69,6 @@ export function forceTerminalSynthesis(
 
     const draft = (state.output ?? "").trim();
     const toolData = collectToolData(state.messages);
-    // Prefer the accumulated tool evidence as the synthesis material; fall back
-    // to whatever draft the model produced.
     const rawForSynthesis = toolData.length > 0 ? toolData : draft;
 
     const intent = extractOutputFormat(task);
@@ -91,7 +88,6 @@ export function forceTerminalSynthesis(
         synthesized = true;
       }
     }
-    // Never ship empty when there is material: fall back to the raw evidence.
     if (synthOutput.length === 0) synthOutput = rawForSynthesis;
 
     const outstanding = outstandingDescriptions(contract, assessment);

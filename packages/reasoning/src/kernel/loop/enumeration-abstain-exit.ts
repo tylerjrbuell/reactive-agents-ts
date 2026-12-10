@@ -1,4 +1,3 @@
-// File: src/kernel/loop/enumeration-abstain-exit.ts
 /**
  * The control plane's enumeration `abstain`, acted on.
  *

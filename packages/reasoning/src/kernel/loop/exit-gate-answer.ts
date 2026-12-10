@@ -59,10 +59,6 @@ export function answerGap(state: KernelState, d: Deliverable): string | undefine
     : undefined;
 }
 
-/**
- * A thought's text when it is a model draft: not a shaped reply, at least
- * {@link MIN_MODEL_SYNTHESIS_LENGTH} long, and not a promise to act.
- */
 function draftTextOf(step: ReasoningStep, shaped: ReadonlySet<ReasoningStep>): string | undefined {
   if (step.type !== "thought" || shaped.has(step)) return undefined;
   const text = deliverableTextOf(step).trim();

@@ -37,17 +37,14 @@ import type { ReactiveAgentsConfig } from "../types.js";
  */
 export type ToolDisclosure = "auto" | "all" | "discover" | "index";
 
-/** Every valid {@link ToolDisclosure} value, for runtime validation of untyped callers. */
 export const TOOL_DISCLOSURE_VALUES: readonly ToolDisclosure[] = ["auto", "all", "discover", "index"];
 
 /** The values to suggest in messages and UIs (the deprecated alias left out). */
 export const TOOL_DISCLOSURE_CHOICES: readonly ToolDisclosure[] = ["auto", "all", "discover"];
 
-/** Type guard: `value` is a valid {@link ToolDisclosure}. */
 export const isToolDisclosure = (value: unknown): value is ToolDisclosure =>
   typeof value === "string" && (TOOL_DISCLOSURE_VALUES as readonly string[]).includes(value);
 
-/** The internal mode each public value maps onto. */
 const INTERNAL_MODE: Readonly<Record<ToolDisclosure, ToolDisclosureMode>> = {
   auto: "auto",
   all: "full",
@@ -55,7 +52,6 @@ const INTERNAL_MODE: Readonly<Record<ToolDisclosure, ToolDisclosureMode>> = {
   index: "auto",
 };
 
-/** The one-line notice for the deprecated `"index"` value. */
 export const INDEX_ALIAS_NOTICE =
   `withTools({ disclosure: "index" }) is deprecated: it is an alias of "auto". ` +
   `Use "auto" (the default on local and mid tiers).`;
@@ -70,7 +66,6 @@ export interface OnceNotice {
   readonly fired: boolean;
 }
 
-/** Make a noticer that calls `emit` with {@link INDEX_ALIAS_NOTICE} the first time it sees `"index"`. */
 export function makeIndexAliasNotice(emit: (message: string) => void): OnceNotice {
   let fired = false;
   const notice = (value: ToolDisclosure): void => {

@@ -59,7 +59,6 @@ export class AgentDocumentStore extends Context.Tag("@reactive-agents/runtime/Ag
   RagMemoryStore
 >() {}
 
-/** Provide `store` as the agent's {@link AgentDocumentStore}. */
 export const agentDocumentStoreLayer = (store: RagMemoryStore): Layer.Layer<AgentDocumentStore> =>
   Layer.succeed(AgentDocumentStore, store);
 
@@ -89,7 +88,6 @@ export interface WorkspaceOption {
   readonly workspace?: string;
 }
 
-/** Spread-ready carrier: `{ workspace }` when set, `{}` otherwise. */
 export const workspaceCarry = (workspace?: string): { workspace?: string } =>
   workspace !== undefined ? { workspace } : {};
 
@@ -118,7 +116,6 @@ export const resolveWorkspaceDir = (raw: unknown, label: string): Either.Either<
  */
 export const captureCallerFileRoot = (): string | null => capturedFileRoot() ?? null;
 
-/** What one run binds at its root entry. */
 export interface StartRunSpec {
   /** The run's identity (`rootContext(taskId, agentId)`). */
   readonly context: RunContext;
@@ -136,7 +133,6 @@ export interface StartRunSpec {
    * and over `fileRoot`.
    */
   readonly workspace?: string;
-  /** Per-run values the public entry knows before the run starts. */
   readonly state?: RunStateSpec;
   /**
    * The run keeps going after the wrapped effect returns (a stream's producer

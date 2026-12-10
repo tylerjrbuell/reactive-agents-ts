@@ -2,6 +2,7 @@ import { validateCitations } from "@reactive-agents/reasoning";
 import type { ReasoningStep } from "@reactive-agents/reasoning";
 import type { AgentResult } from "../builder/types.js";
 import type { ChatOptions, ChatReply } from "../chat.js";
+import { costCompleteField, costCompleteOf } from "../engine/finalize/run-cost.js";
 
 /**
  * Assemble the {@link ChatReply} for a tool-path result, byte-parity with the
@@ -43,7 +44,7 @@ export function assembleToolReply(
     steps: result.metadata.stepsCount,
     cost: result.metadata.cost,
     // Partially priced run: `cost` is a lower bound (absent = complete).
-    ...(result.metadata.costComplete === false ? { costComplete: false } : {}),
+    ...costCompleteField(costCompleteOf(result.metadata)),
     reasoningSteps: result.metadata.reasoningSteps,
     scratchpad,
     ...(citationCheck ? { citationCheck } : {}),

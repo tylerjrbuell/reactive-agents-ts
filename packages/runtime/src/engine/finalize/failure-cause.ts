@@ -20,7 +20,6 @@ import { readTerminalOutcome } from "./terminal-outcome-read.js";
 export interface FailureCauseInput {
   /** `VerificationOutcome.error` (verifier block). */
   readonly verificationError?: string;
-  /** The strategy result: its status, error and metadata (outstanding criteria, abstention, terminal outcome). */
   readonly reasoning?: {
     readonly status: string;
     readonly error?: string;
@@ -28,7 +27,6 @@ export interface FailureCauseInput {
   };
   /** `ctx.metadata`: the honesty markers the engine stamped (see status-authority.ts). */
   readonly markers: Readonly<Record<string, unknown>>;
-  /** The raw termination reason, when known. */
   readonly terminatedBy?: string;
 }
 
@@ -40,7 +38,6 @@ const stringList = (v: unknown): readonly string[] =>
 const suffix = (terminatedBy: string | undefined): string =>
   nonEmpty(terminatedBy) ? ` (terminatedBy: ${terminatedBy})` : "";
 
-/** The cause sentence of an abstention, with the kernel's recorded reason when present. */
 function abstentionCause(meta: Readonly<Record<string, unknown>> | undefined): string {
   const abstention = meta?.["abstention"] as { readonly reason?: unknown } | undefined;
   if (!nonEmpty(abstention?.reason)) return "The agent abstained.";
@@ -49,7 +46,6 @@ function abstentionCause(meta: Readonly<Record<string, unknown>> | undefined): s
   return `The agent abstained: ${reason}${/[.!?]$/.test(reason) ? "" : "."}`;
 }
 
-/** One sentence per runtime veto, naming what the veto found. */
 function vetoCause(authority: string, input: FailureCauseInput): string {
   const meta = input.reasoning?.metadata;
   const outcome = readTerminalOutcome(meta);

@@ -1,4 +1,3 @@
-// packages/runtime/src/engine/finalize/trace-linkage.ts
 /**
  * W0.5 result→trace linkage (Local-Tier Reliability program).
  *

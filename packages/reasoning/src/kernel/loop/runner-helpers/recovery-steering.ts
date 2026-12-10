@@ -98,7 +98,6 @@ const POLICY_DENIAL_PATTERN =
 const TOOL_ERROR_PATTERN =
   /\b(?:no such file|enoent|filenotfounderror|not found|does not exist|traceback)\b/i;
 
-/** Max refusal-text chars re-surfaced into the steer (keep the nudge compact). */
 const POLICY_ERROR_EXCERPT_CHARS = 240;
 
 /**
@@ -264,7 +263,6 @@ export function getToolFailureRecoveryFromSteps(
   const successful = new Set<string>(Object.keys(opts.evidence.successfulCounts));
   /** Most-recent executed-failure text per tool — drives the policy-denial classification. */
   const lastErrorByTool = new Map<string, string>();
-  /** Whether each tool's most-recent failure never ran. */
   const lastNotExecutedByTool = new Map<string, boolean>();
 
   for (const step of steps) {

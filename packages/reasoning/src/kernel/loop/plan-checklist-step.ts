@@ -1,4 +1,3 @@
-// File: src/kernel/loop/plan-checklist-step.ts
 /**
  * Terminal step `plan-checklist` — the harness guarantees a plan-posture run
  * ends with a durable checklist (spec 2026-11-16-plan-execute-posture-robustness.md).

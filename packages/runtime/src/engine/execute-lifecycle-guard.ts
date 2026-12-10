@@ -53,7 +53,6 @@ export interface LifecycleGuard {
 export function makeLifecycleGuard(args: LifecycleGuardDeps): LifecycleGuard {
   const { ks, eb, config, deps } = args;
 
-  // ── Stop outcome: one shape for a boundary stop and a mid-phase stop ──
   const failStopping = (taskId: string): Effect.Effect<never, RuntimeErrors> =>
     Effect.gen(function* () {
       if (eb) yield* eb.publish({ _tag: "AgentStopping", agentId: config.agentId,
@@ -75,7 +74,6 @@ export function makeLifecycleGuard(args: LifecycleGuardDeps): LifecycleGuard {
       Effect.zipRight(failStopping(taskId)),
     );
 
-  // ── Lifecycle guard helper ──
   const checkLifecycle = (taskId: string): Effect.Effect<void, RuntimeErrors> =>
     Effect.gen(function* () {
       if (!ks) return;

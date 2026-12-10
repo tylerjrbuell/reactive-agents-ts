@@ -28,7 +28,6 @@ export function runBeforeThinkHooks(args: {
     const state = args.state;
     const { effectiveInput, eventBus, dispatchesThink } = args;
 
-      // 'before think' hooks — may abort iteration
       const beforeThinkAbort = dispatchesThink
         ? yield* Effect.promise(() =>
             runPhaseHooks(effectiveInput.harnessPipeline, 'before', 'think', state.iteration, state)

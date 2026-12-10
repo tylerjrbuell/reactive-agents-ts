@@ -33,7 +33,6 @@ import { resolveToolRecovery } from "../../state/tool-recovery.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { stepRecoveryFacts } from "./recovery-steering.js";
 
-/** Intervention actor stamped on every graduated loop-guidance step. */
 export const LOOP_GUIDANCE_ACTOR = "loop-guidance";
 
 const BASE_BUDGET = 2;

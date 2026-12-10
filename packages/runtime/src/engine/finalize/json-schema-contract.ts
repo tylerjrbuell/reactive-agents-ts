@@ -83,7 +83,6 @@ const matchesType = (v: unknown, t: string): boolean => {
   return actual === t || (t === "number" && actual === "integer");
 };
 
-/** Resolve a local `$ref` (`#/$defs/Name` or `#/definitions/Name`) against the root schema. */
 const resolveRef = (root: JsonSchemaObject, ref: string): Node | undefined => {
   const m = /^#\/(\$defs|definitions)\/(.+)$/.exec(ref);
   if (!m) return undefined;
@@ -156,7 +155,6 @@ function checkNode(node: unknown, root: JsonSchemaObject, path: ReadonlyArray<st
         try { new RegExp(String(value), "u"); } catch { out.push(`invalid "pattern" at ${pointer(path)}`); }
         break;
       default:
-        // const accepts any JSON value; the remaining keywords are numeric bounds.
         if (key !== "const" && (typeof value !== "number" || !Number.isFinite(value))) {
           out.push(`"${key}" must be a finite number at ${pointer(path)}`);
         }
@@ -164,7 +162,6 @@ function checkNode(node: unknown, root: JsonSchemaObject, path: ReadonlyArray<st
   }
 }
 
-/** Validate `value` against `node`, appending one issue per failed assertion. */
 function validateNode(value: unknown, node: Node, root: JsonSchemaObject, path: PropertyKey[], out: Issue[]): void {
   if (node === true) return;
   if (node === false) {

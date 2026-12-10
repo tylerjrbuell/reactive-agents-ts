@@ -37,23 +37,14 @@ import { pruneDiscoveredTools } from "../../../../chat/discovered-tools-carry.js
 export interface PreLoopDispatchDeps {
   /** Resolved execution context after BOOTSTRAP + skill post-processing. */
   readonly ctx: ExecutionContext;
-  /** The task being executed. */
   readonly task: Task;
-  /** Immutable run-scoped config. */
   readonly config: ReactiveAgentsConfig;
-  /** Full PhaseDeps bundle threaded through all phase runners. */
   readonly deps: PhaseDeps;
-  /** Resolved calibration for this model — caller resolves once and passes in. */
   readonly resolvedCalibration: ModelCalibration | undefined;
-  /** Observability service (null when absent). */
   readonly obs: ObsLike | null;
-  /** Whether observability is at normal verbosity. */
   readonly isNormal: boolean;
-  /** GUARDRAIL phase object (W23 decomposition). */
   readonly guardrail: Phase;
-  /** COST_ROUTE phase object (W23 decomposition). */
   readonly costRoute: Phase;
-  /** STRATEGY_SELECT phase object (W23 decomposition). */
   readonly strategySelect: Phase;
 }
 
@@ -66,11 +57,9 @@ export interface PreLoopDispatchResult {
   readonly effectiveFocusedTools: readonly string[];
   /** Required tools the agent MUST call (gate-enforced); undefined = none. */
   readonly effectiveRequiredTools: readonly string[] | undefined;
-  /** Per-tool minCalls quantities; undefined = none. */
   readonly effectiveRequiredToolQuantities: Readonly<Record<string, number>> | undefined;
   /** Tools visible/usable but not gate-enforced; undefined = none. */
   readonly classifiedRelevantTools: readonly string[] | undefined;
-  /** Tool definitions fetched once from ToolService for the whole run. */
   readonly cachedToolDefs: readonly ToolDefinition[];
 }
 
@@ -86,16 +75,11 @@ export const runPreLoopDispatch = (
     const { task, config, deps, resolvedCalibration, obs, isNormal, guardrail, costRoute, strategySelect } = params;
     let ctx = params.ctx;
 
-    // ── Phase 2: GUARDRAIL (optional) ── H2
-    // Extracted to engine/phases/guardrail.ts (W23).
     ctx = yield* runGuardedPhase(guardrail, ctx, deps);
 
-    // ── Phase 3: COST_ROUTE (optional) ── H2
-    // Extracted to engine/phases/cost-route.ts (W23).
     ctx = yield* runGuardedPhase(costRoute, ctx, deps);
 
     if (config.enableCostTracking) {
-      // ── Budget pre-flight check: verify budget has room before reasoning ──
       const budgetCostOpt = yield* Effect.serviceOption(CostService).pipe(
         Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })),
       );
@@ -122,12 +106,8 @@ export const runPreLoopDispatch = (
       }
     }
 
-    // ── Phase 4: STRATEGY_SELECT ──
-    // Extracted to engine/phases/strategy-select.ts (W23).
     ctx = yield* runGuardedPhase(strategySelect, ctx, deps);
 
-    // ── Tool registry fetch + allowedTools warn + strategy summary ──
-    // Extracted to engine/phases/agent-loop/setup/tools-registry.ts (W23 step 4).
     const cachedToolDefs = yield* fetchToolsRegistry(config, ctx, obs, isNormal);
     // Used downstream by built-ins opt-in logic. Aliases and removed CLI names
     // resolve to concrete tools (`gh-cli` -> shell-execute); a registered tool's
@@ -144,11 +124,6 @@ export const runPreLoopDispatch = (
     yield* pruneDiscoveredTools({ registered: registeredNames, allowed: effectiveAllowedTools, forbidden: config.forbiddenTools });
     const effectiveFocusedTools = config.focusedTools ?? [];
 
-    // ── LLM-based tool classification (required + relevant) ──
-    // Extracted to engine/phases/agent-loop/setup/classifier.ts (W23 step 4b).
-    // Decision tree: no classification / low-reliability literal-mention
-    // fallback / LLM classify with hallucination demotion + sequential
-    // clamp + relevant set merge.
     const classified = yield* classifyTools({
       config,
       task,

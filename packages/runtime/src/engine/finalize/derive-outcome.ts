@@ -19,22 +19,12 @@ import type { AgentOutcome } from '../../builder/agent-result.js'
  * the underlying algorithm was identical. See `deriveTaskOutcome`'s JSDoc.
  */
 export interface TaskOutcome {
-    // `toolCalls`/`deliverables` are returned (not just consumed internally
-    // for `goalAchieved`/`receipt`) because they're the receipt-flavored
-    // evidence a later task in this plan may want to read directly at the
-    // call sites — neither `reactive-agent.ts` nor `execute-stream.ts` reads
-    // them off `TaskOutcome` post-extraction today (both already had their
-    // own separate derivations for other purposes, e.g. `AgentResultMetadata.toolCalls`
-    // in reactive-agent.ts, which this does NOT replace).
     readonly toolCalls: ReturnType<typeof deriveReceiptToolCalls>
     readonly deliverables: ReturnType<typeof deriveReceiptDeliverables>
     readonly goalAchieved: boolean | null
     readonly receipt: TrustReceipt
 }
 
-/** Inputs `deriveTaskOutcome` needs beyond the `TaskResult` itself — the
- * pieces each call site already has on hand from its own config/task, not
- * derivable from the result alone. */
 export interface DeriveTaskOutcomeCtx {
     /** The original task/question text (RunContract compilation input). */
     readonly task: string
@@ -145,9 +135,6 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
               output: String(r.output ?? ''),
           })
 
-    // Deterministic upgrade over the terminatedBy heuristic: the
-    // declared-deliverable evidence resolves end_turn's "maybe" (see
-    // resolveGoalAchieved's JSDoc, builder/helpers.ts).
     const goalAchieved = resolveGoalAchieved(r.terminatedBy, deliverables)
 
     const toolCalls = deriveReceiptToolCalls(rawMetadata)
@@ -155,8 +142,6 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     const receipt = computeTrustReceipt({
         toolCalls,
         ...(deliverables !== undefined ? { deliverables } : {}),
-        // Spec §5b — harness interventions recorded on the reasoning steps
-        // become a receipt surface.
         ...((): { interventions?: readonly import('@reactive-agents/core').InterventionReceipt[] } => {
             const iv = deriveInterventionsFromSteps(rawMetadata.reasoningSteps)
             return iv.length > 0 ? { interventions: iv } : {}
@@ -188,7 +173,6 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     return { toolCalls, deliverables, goalAchieved, receipt }
 }
 
-/** Inputs of {@link deriveAgentOutcome}: the shipped success bit and what the run ended with. */
 export interface AgentOutcomeInput {
     /** The final success bit (after every runtime veto and the verifier gate). */
     readonly success: boolean

@@ -395,7 +395,7 @@ export async function POST(req: Request) {
 }
 ```
 
-The run stream gains a `SteeringApplied { id, iteration }` event when the kernel applies a message, and `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and `StreamError` lists messages the run ended without applying. Only `runStream()` and durable runs are steerable, and steering works on the reactive kernel only (not plan-execute, plan-execute-reflect, reflexion or tree-of-thought). Details: [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
+The run stream gains a `SteeringApplied { id, iteration }` event when the kernel applies a message, and `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and `StreamError` lists messages the run ended without applying. Only `runStream()` and durable runs are steerable, and steering reaches the reactive kernel, plan-execute, plan-execute-reflect, reflexion and tree-of-thought. A message queued after the last pass boundary, or during a plan-execute composite step without `toolHints`, comes back as `unconsumedSteering`. Details: [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
 
 ## Passing Extra Body Parameters
 

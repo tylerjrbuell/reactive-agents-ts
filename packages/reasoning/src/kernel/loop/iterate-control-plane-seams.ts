@@ -91,7 +91,6 @@ function actOnAbstain(args: {
   });
 }
 
-/** F3 seam — repeated-identical-failure proposals vs abstain (former lines 1242-1287). */
 export function resolveF3ControlPlane(args: {
   state: KernelState;
   readonly currentInput: KernelInput;
@@ -160,7 +159,6 @@ export function resolveF3ControlPlane(args: {
   });
 }
 
-/** Stall-guard seam — steer/deliver proposals vs abstain (former lines 1397-1438). */
 export function resolveStallControlPlane(args: {
   state: KernelState;
   readonly currentInput: KernelInput;
@@ -223,7 +221,6 @@ export function resolveStallControlPlane(args: {
   });
 }
 
-/** F1 strategy-switch seam — switch proposal vs abstain (the P5 fix) (former lines 1673-1716). */
 export function resolveSwitchControlPlane(args: {
   state: KernelState;
   readonly currentInput: KernelInput;

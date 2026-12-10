@@ -34,7 +34,6 @@ export function followPlanLine(state: KernelState, input: KernelInput): string |
   return unchecked ? FOLLOW_PLAN_GUIDANCE : undefined;
 }
 
-/** Tools whose calls SUCCEEDED in the steps at/after `fromStep`. */
 function succeededSince(state: KernelState, fromStep: number): ReadonlySet<string> {
   const succeeded = new Set<string>();
   for (const s of state.steps.slice(fromStep)) {
@@ -44,7 +43,6 @@ function succeededSince(state: KernelState, fromStep: number): ReadonlySet<strin
   return succeeded;
 }
 
-/** Unchecked seeded steps whose tool hint names a tool that succeeded this pass (an execute run with a seed only). */
 function hintedHits(state: KernelState, input: KernelInput, fromStep: number): readonly AdvisoryItem[] {
   if (isPlanPosture(input) || (input.initialAdvisory?.length ?? 0) === 0) return [];
   const succeeded = succeededSince(state, fromStep);

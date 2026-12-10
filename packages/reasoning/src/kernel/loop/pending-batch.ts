@@ -1,4 +1,3 @@
-// File: src/kernel/loop/pending-batch.ts
 /**
  * The pending-batch rule: what happens to tool calls the model emitted on its
  * last think when the run ends before the act phase runs them.
@@ -60,10 +59,8 @@ import { assessAfterAct } from "./iterate-assessment-seam.js";
 import { owedCallTools } from "./open-work.js";
 import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 
-/** How the rule settled a finished loop's pending batch. */
 export type PendingBatchSettlement = "none" | "paused" | "drained" | "dropped";
 
-/** The model's tool calls that no act phase has run yet. */
 export function pendingBatch(state: KernelState): readonly ToolCallSpec[] {
   return state.meta.pendingNativeToolCalls ?? [];
 }
@@ -132,7 +129,6 @@ export function pendingBatchSettlement(state: KernelState, input?: KernelInput):
   return "dropped";
 }
 
-/** `file-write(out.txt)` style labels for the record. */
 function callLabels(calls: readonly ToolCallSpec[]): readonly string[] {
   return calls.map((c) => {
     const path = ["path", "file_path", "filepath", "file", "filename"]

@@ -8,7 +8,6 @@
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import type { CalibrationProvenance, CalibrationSource } from "../calibration-resolver.js";
 
-/** How the run's calibration was requested/resolved. */
 export type CalibrationResolutionMode =
   /** `calibration: "skip"` or absent: nothing applied. */
   | "skip"
@@ -19,10 +18,8 @@ export type CalibrationResolutionMode =
   /** The caller passed a full calibration object. */
   | "custom";
 
-/** Source label of one recorded field. */
 export type CalibrationFieldSource = CalibrationSource | "custom";
 
-/** One calibration field: the value the run used and where it came from. */
 export interface CalibrationFieldRecord {
   readonly value: string | number | boolean;
   readonly source: CalibrationFieldSource;
@@ -38,7 +35,6 @@ export interface CalibrationResolution {
   readonly probeVersion?: number;
   readonly calibratedAt?: string;
   readonly runsAveraged?: number;
-  /** Scalar calibration fields with the value used and its source. */
   readonly fields: Readonly<Record<string, CalibrationFieldRecord>>;
 }
 

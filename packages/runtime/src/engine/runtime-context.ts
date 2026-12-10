@@ -106,37 +106,28 @@ export interface PhaseStateRefs {
  * The dependency bundle every phase receives. Grows as phases are extracted.
  */
 export interface PhaseDeps {
-  /** The task being executed — phase modules read `task.input`, `task.type`, etc. */
   readonly task: Task;
 
-  /** Immutable run-scoped config. */
   readonly config: ReactiveAgentsConfig;
 
-  /** Resolved lifecycle hook registry — runner uses for before/after/on-error firing. */
   readonly hooks: HookRegistryValue;
 
   /** Observability service (null when no observability backend wired). */
   readonly obs: ObsLike | null;
 
-  /** Event bus (null when no event bus wired). */
   readonly eb: EbLike | null;
 
-  /** Kill-switch service (null when not wired) — checked by lifecycle guard. */
   readonly ks: KillSwitchService | null;
 
-  /** Guardrail service (null when not wired). */
   readonly guardrail: GuardrailService | null;
 
-  /** Behavioral contract service (null when not wired). */
   readonly behavioral: BehavioralContractService | null;
 
   /** Tool service (null when not wired). */
   readonly tools: ToolService | null;
 
-  /** Cross-phase mutable state. */
   readonly state: PhaseStateRefs;
 
-  /** Whether observability output is at "normal" verbosity (used for log gating). */
   readonly isNormal: boolean;
 
   /** Wall-clock start of this execution (ms since epoch). */

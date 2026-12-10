@@ -1,4 +1,3 @@
-// File: src/kernel/loop/broken-tool-exit.ts
 /**
  * The "broken-tool-exit" turn operation: a REQUIRED tool that keeps failing ends
  * the run honestly instead of burning iterations to the cap.

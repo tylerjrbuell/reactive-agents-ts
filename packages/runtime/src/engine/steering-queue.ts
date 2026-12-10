@@ -30,13 +30,11 @@ export type SteeringReceipt =
   | { readonly accepted: true; readonly id: string }
   | { readonly accepted: false; readonly reason: SteeringRejection };
 
-/** One run's steering queue. */
 export class SteeringQueue {
   private _queue: SteeringMessage[] = [];
   private _closed = false;
   private readonly _listeners = new Set<(message: SteeringMessage) => void>();
 
-  /** Queue `text` behind earlier messages. */
   steer(text: string): SteeringReceipt {
     if (this._closed) return { accepted: false, reason: "no-live-run" };
     if (text.trim().length === 0) return { accepted: false, reason: "empty" };
@@ -54,14 +52,12 @@ export class SteeringQueue {
     return { accepted: true, id: message.id };
   }
 
-  /** Remove and return every queued message, oldest first. */
   drain(): readonly SteeringMessage[] {
     const out = this._queue;
     this._queue = [];
     return out;
   }
 
-  /** Messages queued and not yet drained, oldest first (a copy). */
   pending(): readonly SteeringMessage[] {
     return [...this._queue];
   }
@@ -76,7 +72,6 @@ export class SteeringQueue {
     return rest.length > 0 ? rest : undefined;
   }
 
-  /** Call `listener` with each message as it is accepted. Returns the unsubscribe. */
   onQueued(listener: (message: SteeringMessage) => void): () => void {
     this._listeners.add(listener);
     return () => {

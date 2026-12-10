@@ -39,6 +39,7 @@ import {
 } from "../../../kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. guardRequiredToolsBlock
@@ -113,7 +114,7 @@ export function guardRequiredToolsBlock(
   );
 
   const prevBlocked =
-    (state.meta.gateBlockedTools as readonly string[] | undefined) ?? [];
+    state.meta.gateBlockedTools ?? [];
   const newBlocked = [...new Set([...prevBlocked, ...attemptedTools])];
 
   return transitionState(state, {
@@ -161,7 +162,7 @@ export function guardPrematureFinalAnswer(
     input.requiredToolQuantities,
   );
   if (missingRequiredTools.length === 0) return undefined;
-  if (state.iteration >= ((state.meta.maxIterations as number) ?? 10) - 1) {
+  if (state.iteration >= maxIterationsOf(state.meta) - 1) {
     return undefined;
   }
   // F1 — grounded-terminal invariant (2026-07-02): when required tools are
@@ -192,7 +193,7 @@ export function guardPrematureFinalAnswer(
     requiredTools: requiredTools as string[],
     missingTools: missingRequiredTools,
     iteration: state.iteration,
-    maxIterations: (state.meta.maxIterations as number) ?? 10,
+    maxIterations: maxIterationsOf(state.meta),
     lastToolName: lastTool,
   });
   const redirectMsg =
@@ -235,7 +236,7 @@ export function guardCompletionGaps(
   newTokens: number,
   newCost: number,
 ): Effect.Effect<KernelState | undefined> {
-  if (state.iteration >= ((state.meta.maxIterations as number) ?? 10) - 1) {
+  if (state.iteration >= maxIterationsOf(state.meta) - 1) {
     return Effect.succeed(undefined);
   }
   // F1 — grounded-terminal invariant (2026-07-02): same defer as

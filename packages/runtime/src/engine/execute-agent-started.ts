@@ -40,7 +40,6 @@ export interface AgentStartedDeps {
   readonly task: Task;
   readonly config: ReactiveAgentsConfig;
   readonly executionStartMs: number;
-  /** This run's skills record (`skill-resolve.ts`); absent when skills are not configured. */
   readonly skills?: RunSkillsRecord;
   /** The run's resolved calibration (the kernel's), so the recorded `actOrAnswer` is the mode the run uses. */
   readonly calibration?: ModelCalibration;
@@ -85,7 +84,6 @@ export const publishAgentStarted = (
     const startedTaskText = extractTaskText(task.input);
     const startedTaskClipped = startedTaskText.length > STARTED_TASK_CAP;
     const workspaceContext = yield* workspaceContextEnabled;
-    // `.withTools({ additionalRoots })` as bound by the run entry (engine/start-run.ts).
     const additionalRoots = yield* getRunSlot(additionalRootsSlot);
     yield* eb.publish({
       _tag: "AgentStarted",
@@ -120,7 +118,6 @@ export const publishAgentStarted = (
           ...(calibration !== undefined ? { calibration } : {}),
           ...(calibrationResolution !== undefined ? { calibrationResolution } : {}),
         }),
-        // Continuation lineage (`resumeRun` with `newRun`): the run this one continues.
         ...(typeof task.metadata?.context?.["continuedFrom"] === "string"
           ? { continuedFrom: task.metadata.context["continuedFrom"] }
           : {}),

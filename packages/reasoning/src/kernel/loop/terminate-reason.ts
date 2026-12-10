@@ -167,7 +167,6 @@ const GUARD_STOP_REASONS: ReadonlySet<string> = new Set<TerminateReason>([
   "tool_call_unresolved",
 ]);
 
-/** Templated guard families (see `TemplatedTerminateReason`) — prefix-matched. */
 const GUARD_STOP_PREFIXES: readonly string[] = ["loop_detected:", "controller_early_stop:"];
 
 /** True for the templated families (`controller_early_stop:*`, `loop_detected:*`): a harness controller's stop. */

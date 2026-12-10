@@ -449,6 +449,7 @@ import type {
   KernelState as _KernelState,
 } from "../../state/kernel-state.js";
 import { transitionState } from "../../state/kernel-state.js";
+import type { TerminalExtraMeta } from "../../state/terminal-authority.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
 import { commitDeliverable } from "../../loop/runner-helpers/deliverable.js";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
@@ -465,7 +466,7 @@ import { recordEvidenceClaims, recordTerminalVerdict } from "../../ledger/emit.j
 export function applyTermination(
   state: _KernelState,
   verdict: Verdict,
-  extraMeta?: Record<string, unknown>,
+  extraMeta?: TerminalExtraMeta,
 ): _KernelState {
   switch (verdict.action) {
     case "continue":
@@ -484,10 +485,7 @@ export function applyTermination(
       // LEXICAL exit on a CONTRACTLESS run: it exited on "the model thinks it's
       // done" with no goal evidence. On a contract run a lexical proposal cannot
       // reach here without first clearing the terminal gate (piece 1).
-      const terminatingActor =
-        typeof extraMeta?.["evaluator"] === "string"
-          ? (extraMeta["evaluator"] as string)
-          : undefined;
+      const terminatingActor = extraMeta?.evaluator;
       const terminalAuthorityClass = terminatingActor
         ? authorityOf(terminatingActor)
         : undefined;
@@ -665,7 +663,7 @@ export function arbitrateAndApply(
   state: _KernelState,
   intent: TerminationIntent,
   ctx: ArbitrationContext,
-  extraMeta?: Record<string, unknown>,
+  extraMeta?: TerminalExtraMeta,
 ): _KernelState {
   const verdict = arbitrate(intent, ctx);
   return applyTermination(state, verdict, extraMeta);
@@ -699,7 +697,7 @@ export function arbitrateAndApplyWithBudgetEmit(args: {
   readonly intent: TerminationIntent;
   readonly ctx: ArbitrationContext;
   readonly taskId: string;
-  readonly extraMeta?: Record<string, unknown>;
+  readonly extraMeta?: TerminalExtraMeta;
 }): Effect.Effect<_KernelState, never> {
   const { state, intent, ctx, taskId, extraMeta } = args;
   return Effect.gen(function* () {
@@ -751,13 +749,13 @@ export function arbitrationContextFromState(
   // the veto stays run-cumulative and the terminal gate stays one-shot.
   const horizon = resolveHorizonProfile({
     horizonProfile: state.meta.horizonProfile,
-    maxIterations: (state.meta.maxIterations as number | undefined) ?? 0,
+    maxIterations: state.meta.maxIterations ?? 0,
   });
   const spineConditions = deliveryConditions(state.meta);
 
   return {
     iteration: state.iteration,
-    maxIterations: state.meta.maxIterations as number | undefined,
+    maxIterations: state.meta.maxIterations,
     task: input.task, ...(input.currentTurnText !== undefined ? { currentTurnText: input.currentTurnText } : {}),
     steps: state.steps,
     // Wave C.2 — the run-scoped ledger, populated HERE (the one builder every

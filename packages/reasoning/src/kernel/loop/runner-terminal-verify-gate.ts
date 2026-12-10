@@ -127,10 +127,6 @@ export function runTerminalVerifierGate(args: {
       const availableUserTools = (effectiveInput.availableToolSchemas ?? []).map(
         (t) => t.name,
       );
-      // WS-3 Phase 5a — verify+emit colocated at the verify capability
-      // boundary. `verdict` is still consumed below (severity branching,
-      // softFail surfacing, escalation tagging).
-      //
       // `buildTerminalVerifyContext(content)` keeps the verifier context
       // literal in one place so the Phase-D1 block-mode corrective re-verify
       // (below) inspects the same priorSteps/grounding/scratchpad as the first
@@ -172,15 +168,11 @@ export function runTerminalVerifierGate(args: {
         context: buildTerminalVerifyContext(state.output),
         taskId: currentOptions.taskId ?? state.taskId,
         iteration: state.iteration,
-        // W5.2 — stamp the completion-judgment entry ref when the shadow fires.
         onJudgmentRef: (ref) => {
           state = transitionState(state, { meta: { ...state.meta, completionJudgmentRef: ref } });
         },
       });
 
-      // H3 — the gate CONSUMES the verdict: candidates it refuses to deliver
-      // (replaced by a repair pass, or rejected outright) are recorded with the
-      // reason, and `accepted` drives the ledger verdict + deliverableDecision.
       const rejectedCandidates: RejectedCandidate[] = [];
       let accepted = verdict.verified;
 
@@ -209,12 +201,11 @@ export function runTerminalVerifierGate(args: {
           groundingDegradeWarning = outcome.warning;
           break;
         }
-        // outcome.kind === "retry": one corrective synthesis attempt.
         state = transitionState(state, {
           meta: {
             ...state.meta,
             groundingBlockRetry: (state.meta.groundingBlockRetry ?? 0) + 1,
-          } as KernelState["meta"],
+          },
         });
         const llmOpt = yield* Effect.serviceOption(LLMService);
         if (llmOpt._tag !== "Some") {
@@ -296,7 +287,6 @@ export function runTerminalVerifierGate(args: {
             "Your previous answer was rejected because it described the structure of the tool result instead of synthesizing the actual values. Use the concrete fields (titles, scores, names, numbers) from the tool observations above and produce the answer the user requested. Do not describe the data, present it.";
           const repairPrompt =
             `${buildSynthesisPrompt(rawForSynthesis, taskIntent.format, effectiveInput.task, taskIntent)}\n\n${repairGuidance}`;
-          // This pass renders the deliverable: the shared terminal synthesis call.
           const { content: repairedContent } = yield* runTerminalSynthesis(llmOpt.value, {
             prompt: repairPrompt,
             traceContext: { taskId: currentOptions.taskId ?? state.taskId, iteration: state.iteration },

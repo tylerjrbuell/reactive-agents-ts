@@ -94,7 +94,7 @@ function assembleConversationBase(args: {
   const newStepsThisTurn = allSteps.slice(stepsBefore);
 
   // Build the assistant message with tool call specs
-  const assistantThought = (state.meta.lastThought as string) ?? "";
+  const assistantThought = state.meta.lastThought ?? "";
   const toolCallsForHistory = normalizedPendingCalls
     .filter((tc) => {
       // Only include tool calls that were actually attempted (their action step exists)

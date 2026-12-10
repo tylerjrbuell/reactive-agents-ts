@@ -45,8 +45,8 @@ import { Effect } from "effect";
 import type { KernelInput, KernelState } from "../state/kernel-state.js";
 import type { ReasoningStep } from "../../types/index.js";
 import type { ExitGateDecision, ExitProposer } from "./exit-gate.js";
+import type { ClaimItem } from "./contract-outstanding.js";
 import {
-  UNVERIFIED_CLAIM_PREFIX,
   attemptedToolNames,
   isExecutorTool,
   succeededToolNames,
@@ -81,21 +81,11 @@ export function unverifiedExecutionClaims(
 const isCorrection = (s: ReasoningStep): boolean =>
   s.metadata?.exitGate?.reason.startsWith(`${CLAIM_CORRECTION_REASON}:`) === true;
 
-/** True once the run's one correction turn was given. */
 export const correctionGiven = (steps: readonly ReasoningStep[]): boolean => steps.some(isCorrection);
 
-/** An outstanding item that is an execution-outcome claim (claimed-actions.ts `describeUnbackedClaim`). */
-export const isClaimItem = (item: string): boolean => item.startsWith(UNVERIFIED_CLAIM_PREFIX);
-
-/** The `Unfinished:` line of a claim item: `unverified claim: "<claim>"`, without the guidance. */
-export const unfinishedClaimLine = (item: string): string =>
-  isClaimItem(item) ? item.slice(0, item.indexOf('". ') + 1 || item.length) : item;
-
-/** A model answer: a thought with text that called no tool (narration around a call is not one). */
 const isModelAnswer = (s: ReasoningStep): boolean =>
   s.type === "thought" && (s.metadata?.assistantTurn?.callIds.length ?? 0) === 0 && s.content.trim().length > 0;
 
-/** Index of the correction turn's gate record in `history`, or -1. */
 function correctionAt(history: readonly ReasoningStep[]): number {
   for (let i = history.length - 1; i >= 0; i--) if (isCorrection(history[i]!)) return i;
   return -1;
@@ -114,13 +104,13 @@ export function standingClaimItems(args: {
   readonly history: readonly ReasoningStep[];
   readonly input: KernelInput;
   readonly proposedBy: ExitProposer;
-  readonly judged: readonly string[];
-}): readonly string[] {
+  readonly judged: readonly ClaimItem[];
+}): readonly ClaimItem[] {
   const { history } = args;
-  if (args.proposedBy === "model" || args.judged.some(isClaimItem) || guardDisabled(args.input.harness, UNVERIFIED_EXECUTION_CLAIM_GUARD)) return [];
+  if (args.proposedBy === "model" || args.judged.length > 0 || guardDisabled(args.input.harness, UNVERIFIED_EXECUTION_CLAIM_GUARD)) return [];
   const at = correctionAt(history);
   if (at < 0 || history.slice(at + 1).some(isModelAnswer) || backedByExecutor(history)) return [];
-  return (history[at]!.metadata?.exitGate?.outstanding ?? []).filter(isClaimItem);
+  return history[at]!.metadata?.exitGate?.outstandingClaims ?? [];
 }
 
 /**
@@ -142,15 +132,17 @@ export type ClaimDisposition = "none" | "correct" | "ship-partial" | "defer" | "
  */
 export function disposeClaim(args: {
   readonly outstanding: readonly string[];
+  /** The execution-outcome claims among `outstanding`. */
+  readonly claims: readonly ClaimItem[];
   readonly history: readonly ReasoningStep[];
   readonly kind: "soft" | "cap";
   readonly roomForOneMore: boolean;
   readonly standing?: boolean;
 }): ClaimDisposition {
-  if (!args.outstanding.some(isClaimItem)) return "none";
+  if (args.claims.length === 0) return "none";
   if (args.standing === true) return "preempted";
   if (!correctionGiven(args.history) && args.kind === "soft" && args.roomForOneMore) return "correct";
-  return args.outstanding.every(isClaimItem) ? "ship-partial" : "defer";
+  return args.outstanding.every((o) => args.claims.some((c) => c.item === o)) ? "ship-partial" : "defer";
 }
 
 /**
@@ -168,9 +160,6 @@ function correctionPending(history: readonly ReasoningStep[]): boolean {
     })
   );
 }
-
-/** The claim of a claim item: `unverified claim: "<claim>". ...` → `<claim>`. */
-const claimOfItem = (item: string): string => unfinishedClaimLine(item).slice(UNVERIFIED_CLAIM_PREFIX.length + 1, -1);
 
 /**
  * The claim's `guard-fired` event for this exit, or nothing: `correct` →
@@ -190,8 +179,8 @@ export function emitClaimResolution(args: {
   readonly history: readonly ReasoningStep[];
   readonly proposedBy: ExitProposer;
   readonly decision: ExitGateDecision;
-  /** The exit's outstanding list (claim items included). */
-  readonly outstanding: readonly string[];
+  /** The claims on the exit's outstanding list. */
+  readonly claims: readonly ClaimItem[];
 }): Effect.Effect<void> {
   const { state, disposition, history } = args;
   const event = (outcome: "block" | "terminate" | "pass", resolution: string, extra: Record<string, unknown>) =>
@@ -213,8 +202,7 @@ export function emitClaimResolution(args: {
   if (disposition === "preempted" || disposition === "defer") {
     // The run ends with the claim on its list: never "corrected". Denied: the model still gets its turn.
     if (args.decision !== "accept" && args.decision !== "handoff") return Effect.void;
-    const claims = args.outstanding.filter(isClaimItem).map(claimOfItem);
-    return event("terminate", answered ? "shipped-partial" : "preempted", { claims, endedBy: args.proposedBy });
+    return event("terminate", answered ? "shipped-partial" : "preempted", { claims: args.claims.map((c) => c.phrase), endedBy: args.proposedBy });
   }
   if (disposition !== "none") return Effect.void;
   if (backedByExecutor(state.steps)) return event("pass", "corrected", { how: "backed" });

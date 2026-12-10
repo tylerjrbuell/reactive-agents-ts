@@ -57,7 +57,6 @@ export const runVerificationQualityGate = (
       ).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/phases/agent-loop/verification-quality-gate.ts:log-rejection", tag: errorTag(err) })));
     }
 
-    // Build verification feedback for the next think iteration
     const feedbackParts: string[] = [
       `[Verification Feedback] Your previous response was rejected (score: ${vResult.overallScore?.toFixed(2) ?? "unknown"}).`,
     ];
@@ -70,7 +69,6 @@ export const runVerificationQualityGate = (
     }
     feedbackParts.push("Please revise your answer to address these issues.");
 
-    // Inject feedback as a system message and reset completion state
     ctx = {
       ...ctx,
       messages: [
@@ -97,8 +95,6 @@ export const runVerificationQualityGate = (
     // (it pins llmCallCount === 2 and verifyCallCount === 2).
     ctx = yield* fireGuardedThinkRetry(ctx);
 
-    // Re-run verification on the revised response (uses the
-    // same extracted phase value; W23).
     ctx = yield* runVerifyAgain(ctx);
 
     // If still rejected after retry, apply the onReject policy (F10). Default

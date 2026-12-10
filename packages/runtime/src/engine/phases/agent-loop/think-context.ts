@@ -13,7 +13,6 @@
  */
 import type { ExecutionContext } from "../../../types.js";
 
-/** Known shape of `memoryContext` used by the think phase. */
 export interface MemoryContextShape {
   readonly semanticContext?: string;
   readonly recentEpisodes?: ReadonlyArray<{
@@ -33,7 +32,6 @@ export type SelectedModelShape =
   | { readonly model?: string }
   | undefined;
 
-/** Think-phase widening of ExecutionContext. */
 export type ThinkContext = ExecutionContext & {
   readonly memoryContext?: MemoryContextShape;
   readonly selectedModel?: SelectedModelShape;
@@ -55,7 +53,6 @@ export interface ResponseWithModel {
   readonly model?: string;
 }
 
-/** Extract the optional `.model` field from an LLM response object. */
 export const getResponseModel = (response: unknown): string | undefined => {
   if (response && typeof response === "object" && "model" in response) {
     const m = (response as ResponseWithModel).model;
@@ -64,7 +61,6 @@ export const getResponseModel = (response: unknown): string | undefined => {
   return undefined;
 };
 
-/** Extract a model-name string from a `selectedModel` field that may be string or object. */
 export const getSelectedModelName = (
   m: SelectedModelShape,
 ): string | undefined => {

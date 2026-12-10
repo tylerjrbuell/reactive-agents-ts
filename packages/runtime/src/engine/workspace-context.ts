@@ -27,15 +27,10 @@ import * as path from "node:path";
 import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
 import { capturedFileRoot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
 
-/** Max top-level entries listed; the rest collapse into `(+N more)`. */
 export const WORKSPACE_MAX_ENTRIES = 40;
-/** Max scripts listed per manifest. */
 export const WORKSPACE_MAX_SCRIPTS = 15;
-/** Max chars of one script command. */
 export const WORKSPACE_MAX_SCRIPT_CHARS = 120;
-/** Max chars of the project instructions file. */
 export const WORKSPACE_MAX_INSTRUCTION_CHARS = 4000;
-/** Bytes read from any one file (manifests and instructions). */
 const MAX_READ_BYTES = 64 * 1024;
 
 /** Instruction files, in precedence order: the first one present is used. */
@@ -49,10 +44,6 @@ export const WORKSPACE_CONTEXT_KEYS = {
   instructions: "Project instructions",
 } as const;
 
-/**
- * Root manifests whose declared scripts are listed. JSON manifests name the
- * field holding a `{ name: command }` map; `Makefile` lists its targets.
- */
 const JSON_MANIFESTS: ReadonlyArray<readonly [file: string, field: string]> = [
   ["package.json", "scripts"],
   ["deno.json", "tasks"],
@@ -94,7 +85,6 @@ function readRootFile(root: string, name: string): string | undefined {
   }
 }
 
-/** Sorted top-level listing: dirs end in `/`; dot-entries and `node_modules` skipped. */
 function listEntries(root: string): string | undefined {
   let names: string[];
   try {
@@ -111,7 +101,6 @@ function listEntries(root: string): string | undefined {
   return rest > 0 ? `${shown} (+${rest} more)` : shown;
 }
 
-/** `name = command` pairs from a `{ name: command }` map; arrays join with `; `. */
 function scriptPairs(map: unknown): string[] {
   if (typeof map !== "object" || map === null || Array.isArray(map)) return [];
   const out: string[] = [];
@@ -133,7 +122,6 @@ const capList = (items: readonly string[]): string => {
   return rest > 0 ? `${shown} (+${rest} more)` : shown;
 };
 
-/** One `file: name = command; ...` line per root manifest that declares scripts. */
 function manifestScripts(root: string): string | undefined {
   const lines: string[] = [];
   for (const [file, field] of JSON_MANIFESTS) {
@@ -158,7 +146,6 @@ function manifestScripts(root: string): string | undefined {
   return lines.length > 0 ? `declared in root manifests${lines.map((l) => `\n- ${l}`).join("")}` : undefined;
 }
 
-/** The first instruction file present, capped, with a truncation marker. */
 function projectInstructions(root: string): string | undefined {
   for (const file of WORKSPACE_INSTRUCTION_FILES) {
     const raw = readRootFile(root, file);
@@ -203,13 +190,11 @@ export class AgentWorkspaceContext extends Context.Tag("@reactive-agents/runtime
   true
 >() {}
 
-/** Layer providing {@link AgentWorkspaceContext}. */
 export const agentWorkspaceContextLayer: Layer.Layer<AgentWorkspaceContext> = Layer.succeed(
   AgentWorkspaceContext,
   true,
 );
 
-/** `true` when the agent opted in to workspace context. */
 export const workspaceContextEnabled: Effect.Effect<boolean> = Effect.map(
   Effect.serviceOption(AgentWorkspaceContext),
   Option.isSome,

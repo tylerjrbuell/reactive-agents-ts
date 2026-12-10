@@ -10,10 +10,7 @@
  * can be unit-tested with plain `bun:test` without a runtime.
  */
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 export interface RouteInput {
-  /** Explicit mode requested by the caller, or "auto" to let the function decide. */
   readonly mode: "auto" | "fast" | "grounded";
   /**
    * Whether the provider supports native JSON-mode output.
@@ -40,8 +37,6 @@ export interface RouteInput {
   readonly calibrated: boolean;
 }
 
-// ─── Implementation ───────────────────────────────────────────────────────────
-
 /**
  * Choose the structured output engine based on routing signals.
  *
@@ -59,7 +54,6 @@ export interface RouteInput {
 export function chooseStructuredEngine(i: RouteInput): "fast" | "grounded" {
   if (i.mode === "fast") return "fast";
   if (i.mode === "grounded") return "grounded";
-  // mode === "auto" — ground only when there is tool evidence or the model is unproven.
   if (i.toolsRegistered || !i.calibrated) return "grounded";
   return "fast";
 }

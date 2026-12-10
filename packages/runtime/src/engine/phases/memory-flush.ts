@@ -42,7 +42,6 @@ export const memoryFlush: Phase = {
       );
       const memoryExtractorOpt = yield* Effect.serviceOption(MemoryExtractorTag);
 
-      // Skip when no memory services are configured
       if (
         memoryServiceOpt._tag === "None" &&
         consolidatorServiceOpt._tag === "None" &&
@@ -74,7 +73,6 @@ export const memoryFlush: Phase = {
         return { ...ctx, agentState: "flushing" as const };
       }
 
-      // ── MemoryService: snapshot + flush ──
       yield* Effect.succeed(memoryServiceOpt).pipe(
         Effect.flatMap((opt) =>
           opt._tag === "Some"
@@ -134,7 +132,6 @@ export const memoryFlush: Phase = {
             if (extractorOpt._tag !== "Some") return Effect.void;
             const extractor = extractorOpt.value;
 
-            // Build messages from execution context
             const messages: { role: string; content: string }[] = [];
             // Use extractTaskText (not String(...)) — task.input is often an
             // object (e.g. { question }); String(obj) → "[object Object]", which
@@ -162,7 +159,6 @@ export const memoryFlush: Phase = {
                 if (memStoreOpt._tag === "Some" && memStoreOpt.value.storeSemantic) {
                   const storeFn = memStoreOpt.value.storeSemantic;
                   for (const entry of entries) {
-                    // Provenance: the run that extracted this entry.
                     const stamped = yield* withRunProvenance(entry, { taskId: ctx.taskId });
                     yield* storeFn(stamped).pipe(
                       Effect.catchAll((err) =>

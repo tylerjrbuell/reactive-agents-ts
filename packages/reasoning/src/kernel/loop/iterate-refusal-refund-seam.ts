@@ -42,9 +42,7 @@ import {
   bookkeepingRefundsIssued,
 } from "./iterate-bookkeeping-refund-seam.js";
 
-/** Refused turns in a row that may go unspent before the budget counts them again. */
 export const MAX_CONSECUTIVE_REFUSAL_REFUNDS = 3;
-/** The guard name of the refund's trace event. */
 export const REFUSAL_REFUND_GUARD = "refusal_refund";
 /** `whatChanged` of a refusal refund: tells it apart from a todo-round refund. */
 const REFUSAL_REFUND_CHANGE = "bookkeeping-refund: the refused-duplicate round did not count against maxIterations";

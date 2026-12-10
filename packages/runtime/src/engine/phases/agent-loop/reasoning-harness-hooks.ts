@@ -39,7 +39,6 @@ import { absorbedLedgerMetadata } from "../../run-ledger-scope.js";
 import { addedRunKernelTurns, passKernelTurns, readRunKernelTurns } from "../../run-kernel-turns.js";
 import { runEnvironmentContext } from "../../workspace-context.js";
 
-/** Parameter shape accepted by ReasoningService.execute(). */
 type ReasoningExecuteRequest = Parameters<ReasoningServiceLike["execute"]>[0];
 
 type ToolSchemaShape = NonNullable<ReasoningExecuteRequest["availableToolSchemas"]>[number];
@@ -136,20 +135,17 @@ export const runReasoningHarnessHooks = (
       runTask: extractTaskText(task.input),
       gatedTools: yield* registeredApprovalTools(config),
     });
-    // Same `Environment:` block as the main think pass (reasoning-think.ts):
-    // `.withEnvironment()` keys plus workspace context when opted in.
     const environmentContext = yield* runEnvironmentContext(
       config.environmentContext as Record<string, string> | undefined,
     );
 
-    // Common request builder for the three "continue working" style hooks.
     const buildExecuteRequest = (
       initialMessages: readonly { readonly role: "user" | "assistant"; readonly content: MessageContent }[],
     ): ReasoningExecuteRequest => {
       const request = {
       taskDescription: extractTaskText(task.input),
       taskType: task.type,
-      memoryContext: String((ctx.metadata as Record<string, unknown>)?.semanticContext ?? ""),
+      memoryContext: String(ctx.metadata?.semanticContext ?? ""),
       availableTools: availableToolNames,
       availableToolSchemas,
       allToolSchemas,
@@ -174,9 +170,7 @@ export const runReasoningHarnessHooks = (
       modelId: String(config.defaultModel ?? ""),
       taskCategory,
       metaTools: config.metaTools,
-      briefResolvedSkills: briefResolvedSkillsFromMetadata(
-        ctx.metadata as Record<string, unknown>,
-      ),
+      briefResolvedSkills: briefResolvedSkillsFromMetadata(ctx.metadata),
       initialMessages,
       synthesisConfig: resolveSynthesisConfigForStrategy(
         config.reasoningOptions,
@@ -192,7 +186,6 @@ export const runReasoningHarnessHooks = (
       return request as unknown as ReasoningExecuteRequest;
     };
 
-    // withCustomTermination: re-run reasoning if predicate not satisfied
     if (config.customTermination && !cacheHit && reasoningOpt._tag === "Some") {
       const MAX_CUSTOM_RETRIES = 3;
       let customRetries = 0;
@@ -240,7 +233,6 @@ export const runReasoningHarnessHooks = (
     // count strictly increases while it runs and the loop terminates.
     if (config.minIterations && !cacheHit && reasoningOpt._tag === "Some") {
       while ((readRunKernelTurns(ctx.metadata) ?? 0) < config.minIterations) {
-        // Review C1 mirror — see withCustomTermination above.
         if (isEnforcedAbstention(ctx.metadata.reasoningResult)) break;
         const continuationOutcome = yield* Effect.exit(
           reasoningOpt.value.execute(buildExecuteRequest([
@@ -274,7 +266,6 @@ export const runReasoningHarnessHooks = (
     // completeness; on a REVISE verdict, re-run once with the feedback injected.
     if (config.verificationStep?.mode === "reflect" && !cacheHit && reasoningOpt._tag === "Some") {
       const outputToVerify = String(ctx.metadata.lastResponse ?? "");
-      // Review C1 mirror — an honest abstention is not an output to "revise".
       if (outputToVerify && !isEnforcedAbstention(ctx.metadata.reasoningResult)) {
         const verifyPrompt = config.verificationStep.prompt ??
           `Review this output against the task: "${extractTaskText(task.input).slice(0, 300)}"\n\nOutput:\n${outputToVerify.slice(0, 1500)}\n\nRespond PASS if the output fully addresses the task, or REVISE: [specific gap] if not.`;
@@ -369,7 +360,6 @@ export const runReasoningHarnessHooks = (
       }
     }
 
-    // withOutputValidator: validate output, retry with injected feedback on failure
     if (config.outputValidator && !cacheHit && reasoningOpt._tag === "Some") {
       const maxRetries = (config.outputValidatorOptions?.maxRetries ?? 2);
       let validatorRetries = 0;

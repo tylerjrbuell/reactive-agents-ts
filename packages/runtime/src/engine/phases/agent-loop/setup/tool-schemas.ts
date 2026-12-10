@@ -166,7 +166,6 @@ export const prepareReasoningToolSchemas = (
     const builtinsOpt = config.builtins;
     const optedInBuiltins = new Set<string>();
     if (builtinsOpt === true) {
-      // Opt-in to all built-ins (legacy behavior).
       for (const name of BUILTIN_TOOL_NAMES) optedInBuiltins.add(name);
     } else if (Array.isArray(builtinsOpt)) {
       for (const name of resolveBuiltinNames(builtinsOpt)) optedInBuiltins.add(name);
@@ -271,7 +270,6 @@ export const prepareReasoningToolSchemas = (
     // `discover-tools` can surface it) but is not offered on native FC, where
     // only offered tools are callable.
     if (config.adaptiveToolFiltering && availableToolSchemas.length > 10) {
-      // Always include conductor tools and spawn-agent regardless of relevance filtering
       const ALWAYS_INCLUDE = new Set([
         "recall", "find", "brief", "pulse", "todo",
         "spawn-agent",
@@ -281,7 +279,6 @@ export const prepareReasoningToolSchemas = (
       let filteredSet: Set<string>;
 
       if (classifiedRelevantTools && classifiedRelevantTools.length > 0) {
-        // LLM-classified: use required + relevant from classification
         filteredSet = new Set([...classifiedRelevantTools, ...requiredSet]);
       } else {
         // Fallback: heuristic keyword matching
@@ -305,7 +302,6 @@ export const prepareReasoningToolSchemas = (
         for (const name of resolveBuiltinNames(builtinsOpt)) filteredSet.add(name);
       }
 
-      // Filter schemas to only those in the filtered set
       const filtered = availableToolSchemas.filter(t => filteredSet.has(t.name));
 
       // Only apply filtering if it actually reduces the set meaningfully

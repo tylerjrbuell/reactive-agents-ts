@@ -32,7 +32,6 @@ import {
 import type { EbLike, ObsLike } from "./runtime-context.js";
 import { asObsLike } from "./runtime-context.js";
 
-/** Verbosity union shared by the engine's log gates + ObservableLogger config. */
 export type ExecutionVerbosity = "minimal" | "normal" | "verbose" | "debug";
 
 export interface ObsWiring {
@@ -69,7 +68,6 @@ export const bindExecutionObservability = (
   environment: ObservabilityEnvironment = {},
 ): Effect.Effect<ObsWiring, never> =>
   Effect.gen(function* () {
-    // ── H1: Acquire ObservabilityService optionally ──
     const obsOpt = yield* Effect.serviceOption(
       ObservabilityService,
     ).pipe(
@@ -95,8 +93,6 @@ export const bindExecutionObservability = (
     const isNormal = verbosity !== "minimal";
     const isVerbose = verbosity === "verbose" || verbosity === "debug";
     const isDebug = verbosity === "debug";
-    // logModelIO: explicit opt-in/out for full prompt/response dumps.
-    // Default: true when debug, false otherwise.
     const logModelIO = config.logModelIO ?? isDebug;
 
     // Log prefix for visual nesting: a sub-agent's lines carry a
@@ -125,7 +121,6 @@ export const bindExecutionObservability = (
       mutableObs.error = (msg, err, meta) => origError(`${lp}${msg}`, err, meta);
     }
 
-    // ── Phase 0.2: Acquire EventBus optionally ──
     const ebOpt = yield* Effect.serviceOption(EventBus).pipe(
       Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })),
     );
@@ -134,7 +129,6 @@ export const bindExecutionObservability = (
     return { obs, verbosity, liveWarningsOnly, isNormal, isVerbose, isDebug, logModelIO, lp, eb };
   });
 
-/** Warning and error log events: the ones that still print in warnings-only mode. */
 const isWarningOrError = (event: LogEvent): boolean =>
   event._tag === "warning" ||
   event._tag === "error" ||

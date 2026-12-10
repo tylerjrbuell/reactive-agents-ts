@@ -20,14 +20,12 @@ import {
 } from "../capabilities/reflect/strategy-ladder.js";
 import { transitionState, type KernelState } from "../../kernel/state/kernel-state.js";
 
-/** The switch-evaluator verdict shape (matches the original inline annotation). */
 export type LoopSwitchEvaluation = {
   shouldSwitch: boolean;
   recommendedStrategy: string;
   reasoning: string;
 };
 
-/** Decide whether/where to switch after a confirmed loop (former lines 1610-1656). */
 export function resolveLoopSwitchEvaluation(args: {
   readonly state: KernelState;
   readonly switchCfg: NonNullable<KernelRunOptions["strategySwitching"]>;
@@ -40,7 +38,6 @@ export function resolveLoopSwitchEvaluation(args: {
             let evaluation: { shouldSwitch: boolean; recommendedStrategy: string; reasoning: string };
 
             if (switchCfg.fallbackStrategy) {
-              // Skip LLM evaluator — use fallback directly
               evaluation = {
                 shouldSwitch: true,
                 recommendedStrategy: switchCfg.fallbackStrategy,

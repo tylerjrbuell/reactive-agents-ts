@@ -1,4 +1,3 @@
-// File: src/kernel/loop/terminal-pipeline.ts
 /**
  * The kernel terminal pipeline — the ONE entry that turns a finished loop into
  * the run's final state (Plan 9 Phase 2, one completion authority; AGENTS.md
@@ -78,7 +77,6 @@ export interface TerminalFences {
   readonly isUserStop: boolean;
 }
 
-/** Read the {@link TerminalFences} off a finished loop's state. Pure. */
 export function terminalFences(state: KernelState): TerminalFences {
   const by = state.meta.terminatedBy;
   return {
@@ -90,7 +88,6 @@ export function terminalFences(state: KernelState): TerminalFences {
   };
 }
 
-/** Everything the terminal steps read besides the state itself. */
 export interface TerminalPipelineContext {
   readonly verifier: Verifier;
   /** The run's input as resolved at run start (verifier context, hooks). */
@@ -131,15 +128,12 @@ type TerminalStep = (
 const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
   // A compose killswitch stop hit a limit before the work was done: it ends failed (killswitch-stop.ts).
   "killswitch-stop": (state) => Effect.succeed(applyKillswitchStop(state)),
-  // `complete` phase hooks fire once after the loop exits normally.
   "complete-hooks": (state, ctx) =>
     Effect.promise(() =>
       runPhaseHooks(ctx.effectiveInput.harnessPipeline, "after", "complete", state.iteration, state),
     ).pipe(Effect.as(state)),
-  // §7.9 iteration cap → exit-gate proposal (Plan 8 item 3; see exit-gate.ts).
   "cap-exit-proposal": (state, ctx) =>
     proposeCapExit({ state, currentInput: ctx.currentInput, currentOptions: ctx.currentOptions }),
-  // §8 missing required-tool quotas fail deterministically.
   "required-tools": (state, ctx) =>
     Effect.succeed(
       applyRequiredToolsFinalCheck({
@@ -150,11 +144,9 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
         ...ctx.fences,
       }),
     ),
-  // §8.5 non-authoritative termination → harness deliverable.
   "non-final-answer-deliverable": (state) => Effect.succeed(applyNonFinalAnswerDeliverable({ state })),
   // §8.7 output ownership consolidation + §8.8 empty-output fallback (a user stop keeps only model text).
   "output-ownership": (state, ctx) => applyOutputOwnershipCluster({ state, isUserStop: ctx.fences.isUserStop }),
-  // §9.0 terminal verifier gate (D1 grounding / D2 scaffold-leak repairs, handoff).
   "verify-gate": (state, ctx) =>
     runTerminalVerifierGate({
       state,
@@ -165,7 +157,6 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
       emitLog: ctx.emitLog,
       ...ctx.fences,
     }),
-  // §9 output quality gate (format/harness-source synthesis, de-scaffold floor).
   "quality-gate": (state, ctx) =>
     runOutputQualityGate({
       state,
@@ -186,11 +177,9 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
   "loop-stop": (state) => runLoopStopStep(state),
 };
 
-/** What the pipeline entry needs to settle a pending tool batch (`pending-batch.ts`). */
 export interface PendingBatchRunner {
   /** The run's kernel: one act on the pending batch when the rule drains it. */
   readonly kernel: ThoughtKernel;
-  /** The context of the pass that ended the loop. */
   readonly context: KernelContext;
 }
 

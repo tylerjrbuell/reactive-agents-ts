@@ -33,7 +33,6 @@ import { SkillEvolutionService, SkillStoreService, makeSkillEvolutionService } f
 import type { RunOutcomeClass } from "../util.js";
 import { readRunLedger } from "../run-ledger-scope.js";
 
-/** One skill's stats after one more use. Pure. */
 export const nextSkillStats = (
   prior: { readonly useCount: number; readonly successRate: number },
   outcome: RunOutcomeClass,

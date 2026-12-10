@@ -55,8 +55,10 @@ function normalizeForContainment(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-/** Minimum thought length to be treated as a model-authored final synthesis. */
 export const MIN_MODEL_SYNTHESIS_LENGTH = 100;
+
+/** Containment verdict of the unconsumed-evidence grounding check; see {@link UnconsumedEvidenceGroundingCheck.grounded}. */
+export type GroundingState = "grounded" | "ungrounded" | "not-evaluated";
 
 /**
  * Result of {@link evaluateUnconsumedEvidenceGrounding} — the deterministic
@@ -78,12 +80,14 @@ export interface UnconsumedEvidenceGroundingCheck {
   readonly lastThoughtContent?: string;
   /**
    * The containment verdict: does `lastThoughtContent` (whitespace-normalized)
-   * already include the unconsumed evidence (whitespace-normalized)? `false`
-   * when the comparison did not run at all (no unconsumed evidence, no
-   * qualifying thought, or nothing resolvable in the scratchpad) — matching
-   * the original inline IIFE's vacuous-`false` short-circuits.
+   * already include the unconsumed evidence (whitespace-normalized)?
+   * `"grounded"` / `"ungrounded"` when the comparison ran;
+   * `"not-evaluated"` when it did not (no unconsumed evidence, no qualifying
+   * thought, or nothing resolvable in the scratchpad). Consumers that gate on
+   * grounding treat `"not-evaluated"` like `"ungrounded"`
+   * (`=== "grounded"`), matching the original vacuous-`false` short-circuits.
    */
-  readonly grounded: boolean;
+  readonly grounded: GroundingState;
   /** The resolved unconsumed-evidence text, present ONLY when the containment comparison actually ran. */
   readonly evidence?: string;
 }
@@ -103,15 +107,17 @@ export function evaluateUnconsumedEvidenceGrounding(state: KernelState): Unconsu
     );
   const lastThoughtContent = lastThought === undefined ? undefined : deliverableTextOf(lastThought);
   if (!hasUnconsumedEvidence || !lastThoughtContent) {
-    return { hasUnconsumedEvidence, lastThoughtContent, grounded: false };
+    return { hasUnconsumedEvidence, lastThoughtContent, grounded: "not-evaluated" };
   }
   const evidence = resolveUnconsumedEvidence(state.steps, state.scratchpad);
   if (!evidence) {
-    return { hasUnconsumedEvidence, lastThoughtContent, grounded: false };
+    return { hasUnconsumedEvidence, lastThoughtContent, grounded: "not-evaluated" };
   }
-  const grounded = normalizeForContainment(lastThoughtContent).includes(
+  const grounded: GroundingState = normalizeForContainment(lastThoughtContent).includes(
     normalizeForContainment(evidence),
-  );
+  )
+    ? "grounded"
+    : "ungrounded";
   return { hasUnconsumedEvidence, lastThoughtContent, grounded, evidence };
 }
 
@@ -175,8 +181,8 @@ export function assembleDeliverable(state: KernelState): Deliverable {
   // that demonstrably reproduces the evidence is grounded regardless of
   // whether `recall()` was called.
   const groundingCheck = evaluateUnconsumedEvidenceGrounding(state);
-  const { hasUnconsumedEvidence, lastThoughtContent, grounded: thoughtGroundsUnconsumedEvidence } =
-    groundingCheck;
+  const { hasUnconsumedEvidence, lastThoughtContent } = groundingCheck;
+  const thoughtGroundsUnconsumedEvidence = groundingCheck.grounded === "grounded";
 
   if (
     lastThoughtContent &&
@@ -242,24 +248,18 @@ export function passthroughOutputDeliverable(output: string | null): Deliverable
 }
 
 /**
- * The SINGLE writer of `state.output` for the harness-assembly paths. Sets
- * `output = deliverableToContent(d)` via `transitionState`.
+ * The sole writer of a non-empty `KernelState.output`: sets
+ * `output = deliverableToContent(d)` and stamps `meta.deliverableProvenance`.
+ * Its only siblings are {@link commitAbstention} and {@link commitNoAnswer},
+ * which write an EMPTY output. Every other `transitionState` patch may only
+ * clear it (`output: null`); `seam-output-writers.test.ts` pins this over
+ * `packages/reasoning/src`. `terminate()` reaches output only through these
+ * three.
  *
- * Provenance is carried by the `terminatedBy` reason (see
- * {@link deliverableTerminationReason}), which the post-loop promotion stamps.
- * A dedicated typed `meta.deliverableSource` field was intentionally NOT added
- * here: that requires editing `kernel-state.ts`, which is P1 mission 2B
- * territory (and outside this mission's authority paths).
- *
- * Callers that also need to set `terminatedBy`/`previousTerminatedBy` (the
- * post-loop promotion at runner.ts:501) pass them via `extraMeta`; callers
- * that already own `terminatedBy` (the runner.ts:524 fallback) pass nothing so
- * their reason is never clobbered.
- *
- * NOTE: this is NOT yet the kernel-wide single writer — the `terminate()`-based
- * paths (stall-deliverable.ts, loop-resolution.ts) still write output through
- * `terminate()`. Routing those is P1 mission 2B. This writer owns the two
- * direct-`transitionState({output})` paths in runner.ts.
+ * Callers that also need `terminatedBy`/`previousTerminatedBy` pass them via
+ * `extraMeta`; callers that already own `terminatedBy` pass nothing, so their
+ * reason is never clobbered. Provenance as a termination reason is derived by
+ * {@link deliverableTerminationReason}.
  */
 export function commitDeliverable(
   state: KernelState,
@@ -268,7 +268,6 @@ export function commitDeliverable(
 ): KernelState {
   return transitionState(state, {
     output: deliverableToContent(d),
-    // H3: every deliverable carries typed provenance, stamped at the single writer.
     meta: { ...state.meta, deliverableProvenance: provenanceOf(d), ...(extraMeta ?? {}) },
   });
 }

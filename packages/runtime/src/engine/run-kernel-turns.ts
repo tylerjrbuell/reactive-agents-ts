@@ -19,10 +19,8 @@
  * diagnosis: 9-13 reported "iterations" for 3-5 real ones).
  */
 
-/** The engine-context metadata key the run's iterations accumulate under. */
 export const RUN_KERNEL_TURNS_KEY = "runKernelTurns";
 
-/** The slice of a normalized reasoning result this seam reads. */
 export interface PassTurnsSource {
   readonly metadata?: { readonly kernelIterations?: number };
 }
@@ -33,7 +31,6 @@ export function passRanKernel(pass: PassTurnsSource | null | undefined): boolean
   return typeof k === "number" && Number.isFinite(k);
 }
 
-/** Options for counting a pass. */
 export type PassTurnsOptions = {
   /**
    * True when the pass continued a checkpoint (an approval or interaction
@@ -45,7 +42,6 @@ export type PassTurnsOptions = {
   readonly resumed?: boolean;
 };
 
-/** The slice of a pass's metadata the resumed count reads. */
 export interface PassTurnsSourceWithCalls extends PassTurnsSource {
   /** The pass's steps; a `pending-batch` intervention marks a dropped final tool batch. */
   readonly steps?: ReadonlyArray<{ readonly metadata?: object }>;
@@ -57,7 +53,6 @@ export interface PassTurnsSourceWithCalls extends PassTurnsSource {
   };
 }
 
-/** True when a step's metadata carries the kernel's `pending-batch` intervention. */
 function stepIsPendingBatch(metadata: object | undefined): boolean {
   if (metadata === undefined) return false;
   const intervention: unknown = Reflect.get(metadata, "intervention");

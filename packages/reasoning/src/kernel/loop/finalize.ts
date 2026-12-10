@@ -1,4 +1,3 @@
-// File: src/kernel/loop/finalize.ts
 /**
  * Shared synthesis quality gate and tool-data harvest.
  *

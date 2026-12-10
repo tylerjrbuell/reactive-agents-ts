@@ -264,32 +264,55 @@ describe("compaction keeps steering messages", () => {
   });
 });
 
-// 0.20.1: steering is reactive kernel only. Plan-execute starts each step pass
-// with fresh kernel state, so the shared drain declines: no UserSteeringApplied,
-// the queue stays intact (surfaces as unconsumed steering at run end).
-// RED-ON-CUT: delete the FRESH_STATE_PASS_STRATEGIES check in steering-drain.ts
-// and the event is emitted / the queue is drained.
-describe("steering declined at the iteration boundary (plan-execute)", () => {
-  it("does not emit UserSteeringApplied or consume the queue for a later step", async () => {
+// A strategy that starts each pass from fresh kernel state (plan-execute: one
+// kernel pass per step) still carries a message applied in an earlier pass: the
+// shared drain replays it from the run's carrier into the next pass, once.
+// RED-ON-CUT: delete the carrier replay in steering-drain.ts and step B's
+// model call no longer holds the message.
+describe("steering carried across passes (plan-execute)", () => {
+  it("a message applied in step A's pass is in step B's thread exactly once, and is not left unconsumed", async () => {
     const PLAN = {
       steps: [
-        { title: "Step A", instruction: "Summarize the ALPHA findings.", type: "composite" },
-        { title: "Step B", instruction: "Summarize the BETA findings.", type: "composite" },
+        { title: "Step A", instruction: "Summarize the ALPHA findings.", type: "composite", toolHints: ["file-read"] },
+        { title: "Step B", instruction: "Summarize the BETA findings.", type: "composite", toolHints: ["file-read"] },
       ],
     };
-    const scenario = TestLLMServiceLayer([
-      { json: PLAN },
-      { match: "STEER-ZED", text: "FINAL ANSWER: saw steering." },
-      { match: "ALPHA findings", text: "FINAL ANSWER: A saw nothing." },
-      { match: "BETA findings", text: "FINAL ANSWER: B done." },
-    ]);
+    const requests: CompletionRequest[] = [];
+    const record = (request: CompletionRequest): CompletionResponse => {
+      requests.push(request);
+      const planning = JSON.stringify(request.messages).includes("planning agent");
+      return {
+        content: planning ? JSON.stringify(PLAN) : "FINAL ANSWER: done.",
+        stopReason: "end_turn" as const,
+        usage,
+        model: "test",
+      };
+    };
+    const scenario = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        complete: (r: CompletionRequest) => Effect.succeed<CompletionResponse>(record(r)),
+        stream: (r: CompletionRequest) => {
+          record(r);
+          return Effect.succeed(Stream.fromIterable(answerTurn));
+        },
+        completeStructured: <A>(_r: StructuredCompletionRequest<A>) => Effect.die("unused"),
+        embed: (t: readonly string[]) => Effect.succeed(t.map(() => [0])),
+        countTokens: (m: readonly unknown[]) => Effect.succeed(m.length),
+        getModelConfig: () => Effect.succeed({ provider: "ollama", model: "test-model" }),
+        getStructuredOutputCapabilities: () =>
+          Effect.succeed({ nativeJsonMode: false, jsonSchemaEnforcement: false, prefillSupport: false, grammarConstraints: false }),
+        capabilities: () =>
+          Effect.succeed({ supportsToolCalling: true, supportsStreaming: true, supportsSystemPrompt: true, supportsLogprobs: false, supportsNativeStreaming: true, supportsPromptCaching: false }),
+      }),
+    );
     const queue: SteeringMessage[] = [msg("p1", "STEER-ZED")];
     const ctl: RunControllerLike = {
       checkpoint: () => Promise.resolve(undefined),
       drainSteering: () => queue.splice(0, queue.length),
     };
     const applied: AgentEvent[] = [];
-    const result = await Effect.runPromise(
+    await Effect.runPromise(
       provideTestEnvelope(
         Effect.gen(function* () {
           const bus = yield* EventBus;
@@ -298,18 +321,24 @@ describe("steering declined at the iteration boundary (plan-execute)", () => {
             taskDescription: "Write a two-part findings report.",
             taskType: "simple",
             memoryContext: "",
-            availableTools: [],
-            availableToolSchemas: [],
+            availableTools: ["file-read"],
+            availableToolSchemas: SCHEMAS,
             config: defaultReasoningConfig,
           } as never);
         }).pipe(
-          Effect.provide(Layer.mergeAll(scenario, EventBusLive)),
+          Effect.provide(Layer.mergeAll(scenario, toolLayer, EventBusLive)),
           withRunScope(rootContext("steer-plan", "agent"), bindRun(runControllerSlot, ctl)),
         ),
       ),
     );
-    expect(result.output).not.toContain("saw steering");
-    expect(applied).toEqual([]);
-    expect(queue.map((m) => m.id)).toEqual(["p1"]);
+    const mentions = (q: CompletionRequest, text: string): boolean => JSON.stringify(q.messages).includes(text);
+    const stepA = requests.filter((q) => mentions(q, "ALPHA findings"));
+    const stepB = requests.filter((q) => mentions(q, "BETA findings"));
+    expect(stepA.length).toBeGreaterThan(0);
+    expect(stepB.length).toBeGreaterThan(0);
+    expect(stepA.every((q) => has(q, "STEER-ZED"))).toBe(true);
+    for (const q of stepB) expect(userTexts(q).filter((t) => isTurn(t, "STEER-ZED")).length).toBe(1);
+    expect(applied.map((e) => (e as { id: string }).id)).toEqual(["p1"]);
+    expect(queue).toEqual([]);
   }, 20000);
 });

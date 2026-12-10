@@ -1,4 +1,3 @@
-// File: src/kernel/loop/iterate-bookkeeping-refund-seam.ts
 //
 // Bookkeeping refund (execute-phase iteration efficiency). Cortex trace
 // 01M7JHP80MHNZ35EVPS42JBD7T (gpt-4.1, "Execute the plan.", maxIterations 10):
@@ -48,7 +47,6 @@ import { emitGuardFired } from "../utils/diagnostics.js";
 export const BOOKKEEPING_REFUND_ACTOR = "bookkeeping-refund";
 /** The guard name of the refund's trace event. */
 export const BOOKKEEPING_REFUND_GUARD = "bookkeeping_refund";
-/** Tools whose rounds are bookkeeping, not task work. */
 const BOOKKEEPING_TOOLS: ReadonlySet<string> = new Set(["todo"]);
 
 /** Refunds issued so far in this run (derived from the step record: no state field). */
@@ -106,7 +104,6 @@ export function proposeBookkeepingRefund(args: {
   if (input.harness?.bookkeepingRefund === false) return undefined;
   const planRecon = planReconOn(input);
   if (isPlanPosture(input) && !planRecon) return undefined;
-  // No seed, execute posture: the model keeps its own todo list (tighter caps below).
   const modelList = !isPlanPosture(input) && (input.initialAdvisory?.length ?? 0) === 0;
   if (state.status === "done" || state.status === "failed") return undefined;
   const reconTools = new Set(reconEligibleSchemas(input).map((t) => t.name));

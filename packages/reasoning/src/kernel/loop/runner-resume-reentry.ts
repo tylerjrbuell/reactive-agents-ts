@@ -163,7 +163,6 @@ export function runApprovalResumeReentry(args: {
   });
 }
 
-/** Read a structured pause's stored questions back into a typed request; undefined if unreadable. */
 function storedRequest(schemaJson: string): StructuredRequest | undefined {
   try {
     const parsed = parseRequest(JSON.parse(schemaJson));

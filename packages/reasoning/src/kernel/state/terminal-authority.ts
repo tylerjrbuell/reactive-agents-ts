@@ -14,6 +14,13 @@
 // Leaf module: no kernel imports beyond types.
 
 import type { DeliverableDecision } from "../loop/runner-helpers/deliverable-decision.js";
+import type { KernelMeta } from "./kernel-state.js";
+
+/**
+ * Extra kernel meta a terminal site merges alongside the verdict's own
+ * `terminatedBy`. The type forbids `terminatedBy`: the reason alone sets it.
+ */
+export type TerminalExtraMeta = Omit<Partial<KernelMeta>, "terminatedBy">;
 
 declare module "./kernel-state.js" {
   interface KernelMeta {

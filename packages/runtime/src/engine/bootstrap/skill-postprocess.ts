@@ -46,7 +46,6 @@ export const runBootstrapSkillPostprocess = (
   return Effect.gen(function* () {
     let ctx = args.ctx;
 
-    // ── Apply learned skills from procedural memory ──
     {
       const mc = ctx.memoryContext as {
         activeWorkflows?: readonly {
@@ -77,7 +76,6 @@ export const runBootstrapSkillPostprocess = (
                 useCount: matchingSkill.useCount,
               }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/bootstrap/skill-postprocess.ts:apply-learned-skill", tag: errorTag(err) })));
             }
-            // Store skill reference on context metadata for downstream use
             ctx = { ...ctx, metadata: { ...ctx.metadata, appliedSkill: matchingSkill.name, appliedSkillId: matchingSkill.id, appliedSkillMeanEntropy: fragment.meanComposite } };
           } catch {
             // Invalid pattern — ignore
@@ -117,7 +115,6 @@ export const runBootstrapSkillPostprocess = (
               }),
             )
             .join("\n\n");
-          // Store resolved skills + catalog XML for strategy (memoryContext) and telemetry
           ctx = {
             ...ctx,
             metadata: {
@@ -159,11 +156,9 @@ export const runBootstrapSkillPostprocess = (
       }
     }
 
-    // ── Log bootstrap summary ──
     if (obs && isNormal) {
       const bootstrapMs = Date.now() - bootstrapStartedAt.getTime();
       const mc = ctx.memoryContext as { semanticContext?: string; recentEpisodes?: readonly unknown[] } | undefined;
-      // MemoryBootstrapResult fields: semanticContext (string) + recentEpisodes (array)
       const semanticLines = mc?.semanticContext
         ?.split("\n").filter((l: string) => l.trim()).length ?? 0;
       const episodicCount = (mc?.recentEpisodes as unknown[] | undefined)?.length ?? 0;
@@ -172,7 +167,6 @@ export const runBootstrapSkillPostprocess = (
         .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/bootstrap/skill-postprocess.ts:log-bootstrap-summary", tag: errorTag(err) })));
     }
 
-    // ── Experience tip injection (optional) ──
     if (config.enableExperienceLearning) {
       const expOpt = yield* Effect.serviceOption(
         ExperienceStore,
@@ -194,7 +188,6 @@ export const runBootstrapSkillPostprocess = (
       }
     }
 
-    // ── Publish MemorySnapshot so Cortex UI can display memory state ──
     if (eb) {
       const mc = ctx.memoryContext as {
         workingMemory?: Array<{ id?: string; content?: string }>;

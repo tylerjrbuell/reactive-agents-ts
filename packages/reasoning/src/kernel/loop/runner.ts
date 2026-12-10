@@ -1,17 +1,3 @@
-/**
- * shared/kernel-runner.ts — Universal execution loop for all reasoning strategies.
- *
- * Replaces the duplicated while-loops in reactive.ts and react-kernel.ts with a
- * single `runKernel()` function. Every strategy defines a `ThoughtKernel` (one step
- * of reasoning) and hands it to `runKernel()` which handles:
- *
- *   1. Service resolution (LLM, ToolService, EventBus via Effect.serviceOption)
- *   2. Profile merging (input.contextProfile over CONTEXT_PROFILES["mid"])
- *   3. KernelHooks construction from EventBus
- *   4. Immutable KernelContext assembly (frozen for entire execution)
- *   5. Main loop: call kernel repeatedly until done/failed/maxIterations
- *   6. Terminal hooks: onDone / onError
- */
 import { resolveAvailableWritingTools } from "../contract/strategy-contract.js";
 import { Effect, FiberRef, Option } from "effect";
 import { ObservableLogger } from "@reactive-agents/observability";
@@ -85,9 +71,6 @@ import { deriveForcedAbstentionInputs } from "./runner-forced-abstention-inputs.
 import { runKernelTerminalPipeline } from "./terminal-pipeline.js";
 import { withinLoopBound } from "./budget-answer-turn.js";
 
-// WS-6 Phase 4 (2026-05-29) — per-iteration body lifted to iterate-pass.ts.
-// The outer while loop stays here; the body invokes runIterationPass() once
-// per pass and honors the control signal it returns.
 import {
   runIterationPass,
   type IterationCarrier,
@@ -109,14 +92,8 @@ export {
 } from "./runner-helpers/tier-guards.js";
 export type { TierGuardConfig } from "./runner-helpers/tier-guards.js";
 
-// ── Durable HITL resume re-entry (Phase D) ────────────────────────────────────
-// ApprovalReentry + resolveApprovalReentry now LIVE in ./runner-resume-reentry.ts
-// (quality program Task 9); re-exported here so the stable
-// `kernel/loop/runner.js` import surface is unchanged (zero consumer edits).
 export { resolveApprovalReentry } from "./runner-resume-reentry.js";
 export type { ApprovalReentry } from "./runner-resume-reentry.js";
-
-// ── Main entry point ──────────────────────────────────────────────────────────
 
 /**
  * Execute a ThoughtKernel in a loop until it reaches "done", "failed", or
@@ -131,7 +108,6 @@ export function runKernel(
   options: KernelRunOptions,
 ): Effect.Effect<KernelState, never, LLMService> {
   return Effect.gen(function* () {
-    // ── 1. Resolve services ──────────────────────────────────────────────────
     const services = yield* resolveStrategyServices;
     const { toolService, eventBus, memoryService } = services;
 
@@ -189,9 +165,6 @@ export function runKernel(
       }
     }
 
-    // ── 2. Build profile ─────────────────────────────────────────────────────
-    // Ollama providers default to "local" tier (maxSameTool=2) unless an
-    // explicit contextProfile.tier has been set by the caller.
     const defaultTier =
       effectiveInput.providerName === "ollama" && !effectiveInput.contextProfile?.tier
         ? "local"
@@ -213,7 +186,6 @@ export function runKernel(
       effectiveInput.contextProfile?.maxTokens,
     );
 
-    // ── 3. Build hooks ───────────────────────────────────────────────────────
     const hooks = buildKernelHooks(eventBus, effectiveInput.agentId);
 
     // ── 4. Build KernelContext ────────────────────────────────────────────────
@@ -256,7 +228,6 @@ export function runKernel(
       memoryService,
     };
 
-    // ── 5. Extract task intent for output quality gate ─────────────────────
     const taskIntent = extractOutputFormat(effectiveInput.task, effectiveInput.currentTurnText);
 
     // ── 5b. Nominate plausibly-required tools (HS-115 / Audit G-E) ─────────
@@ -287,7 +258,6 @@ export function runKernel(
       eventBus,
     );
 
-    // ── 6. Create initial state ──────────────────────────────────────────────
     const baseState = initialKernelState(options);
     // Durable resume (Phase C): a fully-restored checkpoint state wins over the
     // fresh seed. It is already a complete KernelState (iteration/steps/scratchpad/
@@ -520,14 +490,9 @@ export function runKernel(
       effectiveInput.requiredToolQuantities,
     );
     const maxRepeatedThought = loopCfg?.maxRepeatedThoughts ?? 3;
-    // Explicit loopDetection config wins over the profile; profile wins over the
-    // absolute default 3.
     const maxConsecutiveThoughts =
       loopCfg?.maxConsecutiveThoughts ?? horizon?.maxConsecutiveThoughts ?? 3;
 
-    // Required tools floor + retry/nudge budgets. The carrier counters
-    // `requiredToolRedirects` and `requiredToolNudgeCount` mirror the
-    // pre-Phase-4 in-loop bookkeeping (1:1 with the original variables).
     const requiredTools = effectiveInput.requiredTools ?? [];
     const maxRequiredToolRetries = effectiveInput.maxRequiredToolRetries ?? 2;
 
@@ -626,7 +591,6 @@ export function runKernel(
         )
       );
 
-    // Fire 'bootstrap' phase hooks once before the loop starts.
     {
       const harnessPipeline = effectiveInput.harnessPipeline;
       const bootstrapAbort = yield* Effect.promise(() =>
@@ -737,11 +701,6 @@ export function runKernel(
       if (signal === "break") break;
     }
 
-    // Sync mutable iteration locals back from the carrier for the post-loop
-    // finalization blocks (§8 required-tools / §8.5 non-final-answer fallback /
-    // §9.0 verifier / §9 quality gate). These mirror the original `state`,
-    // `currentInput`, `currentOptions` identifiers the post-loop body already
-    // reads — keeping reassignment local here avoids touching post-loop code.
     state = iterationCarrier.state;
     currentInput = iterationCarrier.currentInput;
     currentOptions = iterationCarrier.currentOptions;
@@ -809,7 +768,6 @@ export function runKernel(
       verifier, effectiveInput, currentInput, currentOptions, taskIntent, requiredTools, emitLog, kernel, context: iterationCarrier.currentContext,
     });
 
-    // ── 10. Terminal hooks ────────────────────────────────────────────────────
     if (state.status === "done") {
       yield* hooks.onDone(state);
     } else if (state.status === "failed") {
@@ -833,7 +791,6 @@ export function runKernel(
       publishedLedgerLen = state.ledger.length;
     }
 
-    // ── 11. Return final state ────────────────────────────────────────────────
     return state;
   });
 }

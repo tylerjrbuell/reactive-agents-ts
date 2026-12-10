@@ -58,7 +58,7 @@ export function evaluateThinkTermination(turn: ThinkTurnParams) {
       // `undefined` off the profile → run-cumulative veto + one-shot redirect.
       const oracleHorizon = resolveHorizonProfile({
         horizonProfile: state.meta.horizonProfile,
-        maxIterations: (state.meta.maxIterations as number | undefined) ?? 0,
+        maxIterations: state.meta.maxIterations ?? 0,
       });
       const oracleCtx: TerminationContext = {
         thought: thought.trim(),
@@ -95,7 +95,7 @@ export function evaluateThinkTermination(turn: ThinkTurnParams) {
           : {}),
         toolsUsed: state.toolsUsed,
         evidence: state.evidence,
-        requiredTools: (state.meta.requiredTools as string[]) ?? (input.requiredTools as string[]) ?? [],
+        requiredTools: state.meta.requiredTools ??(input.requiredTools as string[]) ?? [],
         allToolSchemas: input.allToolSchemas ?? input.availableToolSchemas ?? [],
         redirectCount: priorRedirects,
         evidenceRedirectCount: priorEvidenceRedirects,

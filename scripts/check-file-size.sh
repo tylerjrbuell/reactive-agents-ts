@@ -173,6 +173,7 @@ GIANT_BAR=1000
 # 2026-11-06 structured-call report: plan-execute.ts 828->821 (planner + rationale-retry spend estimates replaced by structuredCallSpend in structured-output/pipeline.ts).
 # 2026-11-06 RI controller census cleanup: runner.ts 859->848 (profileMaxTokens seed deleted with the write-only verbosity detector), kernel-state.ts 1445->1378 (dead dispatchedTemperature / pendingCompressionRecommendation / profileMaxTokens / lastIterationTokens fields), tree-of-thought.ts 906->904 (dead contextPressure / currentTemperature controller inputs).
 # 2026-11-06 unavailable-tool hint (surface-hiding fix A): dispatch-think-response.ts 649->577 (standard thinking handler moved verbatim to reason/continue-thinking.ts).
+# 2026-12-09 maxIterationsOf accessor: dispatch-think-response.ts 577->575 (iterationsRemaining folded to one line).
 # 2026-11-06 discover-tools task appendix: reflexion.ts 988->987 (task threaded to the capability resolver; seedCritiques ternary fits one line).
 # 2026-11-19 kernel-state.ts 1292->1287: KernelInput.calibration JSDoc condensed to pay for calibrationMode ("auto"|"skip" -> selectAdapter 4th arg).
 # 2026-11-19 runner.ts 848->839: calibration profile-override merge moved to kernel/loop/runner-profile-overrides.ts (now traced as profile-overrides-applied).
@@ -200,6 +201,7 @@ GIANT_BAR=1000
 # 2026-11-11 sub-agent memoryAgentId: runtime-types.ts 1071->1065 (agentDisplayName JSDoc condensed; +memoryAgentId field; runtime.ts unchanged at 1105, in-place edits).
 # 2026-11-11 skill control API: reactive-agent.ts 2029->2025 (skills delegates condensed to one-line JSDoc, full JSDoc lives in agent/skills-facade.ts; +rollbackSkill/setSkillMode delegates).
 # 2026-11-11 budget event: arbitrator.ts 823->797 (run-meter-aware BudgetSignal derivation moved to decide/budget-signal.ts budgetSignalOfState, shared with the terminal BudgetExhausted publish).
+# 2026-12-09 TerminalExtraMeta: arbitrator.ts 796->794 (typed extraMeta replaces the evaluator typeof/cast).
 # 2026-11-15 typed current turn: arbitrator.ts 797->796 (+currentTurnText forwarding into the deriveConditions fallback, offset by folding the 2-line `conditions` binding to one line).
 # 2026-11-11 ollama cloud auth: llm-provider local.ts 1149->1139 (endpoint/key/header resolution delegated to ollama-endpoint.ts resolveOllamaTarget).
 # 2026-11-12 gateway inbound queue: builder/types.ts 1063->1062 (+GatewayOptions.queue field; persistMemoryAcrossRuns JSDoc condensed).
@@ -240,14 +242,15 @@ GIANT_BAR=1000
 # 2026-12-08 strict cost ceiling: kernel-state.ts 1257->1249 (three inline budget-limit shapes replaced by the shared RunBudgetLimits type, which gains `strict`; +1 strictBudgetRefusal meta field).
 # 2026-12-07 sub-agent model and tool policy: builder.ts 2194->2192 (withDynamicSubAgents options typed as the shared DynamicSubAgentOptions instead of an inline shape).
 # 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
+# 2026-12-09 comment-only deletion pass (kernel/loop): runner.ts 839->796, iterate-pass.ts 263->235.
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2192"
   "runtime/src/execution-engine.ts:944"
-  "reasoning/src/kernel/capabilities/decide/arbitrator.ts:796"
-  "reasoning/src/kernel/loop/runner.ts:839"
-  "reasoning/src/kernel/loop/iterate-pass.ts:263"
+  "reasoning/src/kernel/capabilities/decide/arbitrator.ts:794"
+  "reasoning/src/kernel/loop/runner.ts:796"
+  "reasoning/src/kernel/loop/iterate-pass.ts:235"
   "reasoning/src/strategies/plan-execute.ts:735"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
@@ -265,7 +268,7 @@ SIZE_BASELINE=(
   "tools/src/skills/shell-execution.ts:565"
   "runtime/src/types.ts:1015"
   "observability/src/exporters/console-exporter.ts:1042"
-  "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:577"
+  "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:575"
 )
 
 # SCAN-EMPTY guard: the tree must contain what we claim to scan.

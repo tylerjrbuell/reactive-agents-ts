@@ -54,7 +54,6 @@ export async function* streamObjectFrom<A>(
             }
         } else if (event._tag === "StreamCompleted") {
             sawCompleted = true;
-            // Attempt final validation on the full accumulated buffer.
             const stripped = stripThinking(buffer);
             const parsed = parsePartial(stripped);
             const result = contract.validate(parsed);
@@ -68,7 +67,6 @@ export async function* streamObjectFrom<A>(
     }
 
     if (!sawCompleted) {
-        // Generator exhausted without a StreamCompleted (shouldn't happen, but be safe).
         const stripped = stripThinking(buffer);
         const parsed = parsePartial(stripped);
         const result = contract.validate(parsed);
@@ -78,14 +76,11 @@ export async function* streamObjectFrom<A>(
     }
 
     if (finalValidated !== undefined) {
-        // Yield final validated object (may or may not differ from last partial).
         const finalJson = JSON.stringify(finalValidated);
         if (finalJson !== lastEmittedJson) {
             yield { object: finalValidated as DeepPartial<A> };
         }
-        // If we already emitted the same content as the validated result, no extra emit needed.
     } else {
-        // Validation failed.
         if (onParseFail === "throw") {
             const stripped = stripThinking(buffer);
             const parsed = parsePartial(stripped);

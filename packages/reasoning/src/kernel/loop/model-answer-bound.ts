@@ -32,7 +32,6 @@ import { emitGuardFired } from "../utils/diagnostics.js";
 /** Model-answer denials, with no tool call between them, after which the gate stops refusing. */
 export const MODEL_ANSWER_DENIALS_BEFORE_RELEASE = 2;
 
-/** Trace `guard` name of the event recording a release by the bound. */
 export const MODEL_ANSWER_BOUND_GUARD = "exit_gate_model_bound";
 
 /** The model's own answer tool: calling it is an answer, not a tool call. */
@@ -56,11 +55,9 @@ export function modelDenialsSinceLastToolCall(steps: readonly ReasoningStep[]): 
   return denials;
 }
 
-/** True when the gate has denied the model's answer enough times with no tool call in between. */
 export const modelDenialsSpent = (steps: readonly ReasoningStep[]): boolean =>
   modelDenialsSinceLastToolCall(steps) >= MODEL_ANSWER_DENIALS_BEFORE_RELEASE;
 
-/** Record that the bound released the gate on a model answer with work still outstanding. */
 export function emitModelAnswerBoundRelease(args: {
   readonly taskId: string;
   readonly iteration: number;

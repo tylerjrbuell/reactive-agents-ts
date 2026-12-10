@@ -1,5 +1,3 @@
-// File: src/engine/run-budget-arm.ts
-//
 // Issue #232 Gap 2 — arm ONE run-scoped spend meter around the WHOLE run.
 //
 // `ReasoningService.execute` used to create a meter per execution, so the meter
@@ -43,6 +41,7 @@ import {
 } from "@reactive-agents/reasoning";
 import type { ExecutionContext } from "../types.js";
 import { hasInFlightLlmCall } from "./llm-in-flight.js";
+import { costCompleteField } from "./finalize/run-cost.js";
 
 /** Spend of a call whose usage never arrived: nothing counted, cost unknown. */
 export const UNKNOWN_SPEND = { tokens: 0, cost: 0, costComplete: false, llmCalls: 0 } as const;
@@ -146,14 +145,13 @@ export interface SettledRunSplit {
   readonly costComplete?: false;
 }
 
-/** ctx.metadata key `settleRunSpend` writes and {@link readSettledRunSplit} reads. */
 const SETTLED_SPLIT_KEY = "settledRunSplit";
 
 const splitOf = (meter: RunBudgetMeter): SettledRunSplit => ({
   ...(meter.inputTokens !== undefined ? { inputTokens: meter.inputTokens } : {}),
   ...(meter.outputTokens !== undefined ? { outputTokens: meter.outputTokens } : {}),
   llmCalls: meter.llmCalls ?? 0,
-  ...(costSumOf(meter).complete ? {} : { costComplete: false as const }),
+  ...costCompleteField(costSumOf(meter).complete),
 });
 
 const isOptionalNumber = (v: unknown): boolean => v === undefined || typeof v === "number";

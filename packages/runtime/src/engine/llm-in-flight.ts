@@ -36,7 +36,6 @@ const inFlightLlmCallsSlot = runSlot<{ current: InFlightLlmCalls | null }>("runt
   fresh: () => ({ current: null }),
 });
 
-/** Count `LLMRequestStarted` minus `LLMRequestCompleted` for `taskId` on `eb`. */
 export const trackInFlightLlmCalls = (eb: EbLike, taskId: string): Effect.Effect<InFlightLlmCalls> =>
   Effect.gen(function* () {
     let started = 0;

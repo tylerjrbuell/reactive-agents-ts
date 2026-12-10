@@ -14,7 +14,7 @@ describe("evaluateUnconsumedEvidenceGrounding (Task 3 Step 1 extraction)", () =>
     const check = evaluateUnconsumedEvidenceGrounding(base());
     expect(check.hasUnconsumedEvidence).toBe(false);
     expect(check.lastThoughtContent).toBeUndefined();
-    expect(check.grounded).toBe(false);
+    expect(check.grounded).toBe("not-evaluated");
     expect(check.evidence).toBeUndefined();
   });
 
@@ -28,7 +28,7 @@ describe("evaluateUnconsumedEvidenceGrounding (Task 3 Step 1 extraction)", () =>
     const check = evaluateUnconsumedEvidenceGrounding(s);
     expect(check.hasUnconsumedEvidence).toBe(true);
     expect(check.lastThoughtContent).toBeUndefined();
-    expect(check.grounded).toBe(false);
+    expect(check.grounded).toBe("not-evaluated");
     expect(check.evidence).toBeUndefined();
   });
 
@@ -44,7 +44,7 @@ describe("evaluateUnconsumedEvidenceGrounding (Task 3 Step 1 extraction)", () =>
     expect(check.hasUnconsumedEvidence).toBe(true);
     expect(check.lastThoughtContent).toBe(thought.content);
     expect(check.evidence).toBe("the full stored evidence text 42");
-    expect(check.grounded).toBe(false);
+    expect(check.grounded).toBe("ungrounded");
   });
 
   it("thought DOES contain the unconsumed evidence verbatim (whitespace-normalized)", () => {
@@ -61,7 +61,7 @@ describe("evaluateUnconsumedEvidenceGrounding (Task 3 Step 1 extraction)", () =>
     s = { ...s, scratchpad: new Map([["k1", evidenceText]]) };
     const check = evaluateUnconsumedEvidenceGrounding(s);
     expect(check.hasUnconsumedEvidence).toBe(true);
-    expect(check.grounded).toBe(true);
+    expect(check.grounded).toBe("grounded");
     expect(check.evidence).toBe(evidenceText);
   });
 

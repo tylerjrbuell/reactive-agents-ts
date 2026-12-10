@@ -1,4 +1,3 @@
-// File: src/kernel/loop/run-pass.ts
 /**
  * Shared pass execution primitive — kernel-invoke + ergonomic harvest.
  *

@@ -247,12 +247,8 @@ export function terminalDecisionMetadata(state: KernelState): Record<string, unk
     verdictSummary: decision ? deciderVerdictSummary(decision) : null,
     alternatives: decision?.rejected ?? [],
     ...(decision ? { chosen: decision.chosen } : {}),
-    // Plan 8 item 3: which guard proposed the exit, what the gate decided, and
-    // whether a handoff synthesis produced the output.
     ...(decision?.exitGate ? { exitGate: decision.exitGate } : {}),
-    // Who set this status (derived from the same facts as the TerminalOutcome).
     authority: deriveTerminalAuthority(state.meta),
-    // Provider error class when the run ended in an LLM error (authority "error").
     ...(state.meta.errorClass !== undefined ? { errorClass: state.meta.errorClass } : {}),
     // Cap evidence: the iteration counter and LLM-call counter against the cap,
     // so `max_iterations` is attributable to a corridor, not just a label.

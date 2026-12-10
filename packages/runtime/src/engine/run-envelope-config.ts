@@ -193,7 +193,6 @@ export function buildRunEnvelopeFromConfig(
               : {}),
         }
       : undefined,
-    // A question to the user without a durable store is answered live.
     ...(askWaitsLive(config) ? { askUser: liveAskUser(runTask !== undefined ? { task: runTask } : {}) } : {}),
     ...buildExtras,
   });

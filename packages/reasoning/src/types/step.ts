@@ -161,6 +161,16 @@ export const StepMetadataSchema = Schema.Struct({
        */
       advisory: Schema.optional(Schema.Array(Schema.String)),
       /**
+       * The execution-outcome claims among `outstanding`, as data: `item` is the
+       * claim's full outstanding text (a handoff's `outstanding` shows only the
+       * claim line), `phrase` the claim as written, `tools` the executors that
+       * never ran successfully. The unverified-execution-claim rule reads this,
+       * never the item wording. Absent on records written before it existed.
+       */
+      outstandingClaims: Schema.optional(
+        Schema.Array(Schema.Struct({ item: Schema.String, phrase: Schema.String, tools: Schema.Array(Schema.String) })),
+      ),
+      /**
        * Write-coverage targets already satisfied when this record was written.
        * Present only when the `writeCoverage` contract is active; the next soft
        * proposal compares it to see whether the run progressed since this denial.

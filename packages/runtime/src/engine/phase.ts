@@ -30,7 +30,6 @@ import type { TaskError } from "@reactive-agents/core";
 import type { PhaseDeps } from "./runtime-context.js";
 
 export interface Phase {
-  /** Phase identifier — must match a `LifecyclePhase` literal in `types.ts`. */
   readonly name: ExecutionContext["phase"];
 
   /**

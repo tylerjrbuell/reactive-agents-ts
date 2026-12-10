@@ -37,7 +37,6 @@ import type { Task } from "@reactive-agents/core";
 export interface CacheCheckResult {
   /** Updated ctx (on hit, ctx.metadata is populated with the cached response). */
   readonly ctx: ExecutionContext;
-  /** True if cache returned a value — caller skips reasoning when true. */
   readonly cacheHit: boolean;
 }
 
@@ -90,7 +89,6 @@ export const checkSemanticCache = (
       return { ctx, cacheHit: false };
     }
 
-    // Cache hit — populate ctx.metadata + log + return cacheHit: true
     const updatedCtx: ExecutionContext = {
       ...ctx,
       metadata: {

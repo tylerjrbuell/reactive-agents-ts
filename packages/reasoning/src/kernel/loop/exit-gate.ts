@@ -72,6 +72,7 @@ import {
 } from "../state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { gateHistory } from "../state/resume-epoch.js";
+import type { TerminalExtraMeta } from "../state/terminal-authority.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
@@ -82,7 +83,7 @@ import { emitGuardFired } from "../utils/diagnostics.js";
 import { terminate, type TerminateOptions, type TerminateReason } from "./terminate.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import { inspectDecline, type DeclineCheck } from "./honest-decline-exit.js";
-import { basisOfOutstanding, classifyContractOutstanding } from "./contract-outstanding.js";
+import { basisOfOutstanding, classifyContractOutstanding, unbackedClaimItems } from "./contract-outstanding.js";
 import { advisoryWork, blockingWork, emitOpenWorkAdvisory, openWork } from "./open-work.js";
 import { unavailableRequiredTools, unavailableToolItem } from "./runner-helpers/tool-health.js";
 import {
@@ -97,9 +98,9 @@ export { hasHandoffMaterial, latestModelDraft };
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
 import { emitModelAnswerBoundRelease, modelDenialsSinceLastToolCall, modelDenialsSpent } from "./model-answer-bound.js";
-import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, standingClaimItems, unfinishedClaimLine } from "./unverified-execution-claim.js";
+import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, standingClaimItems } from "./unverified-execution-claim.js";
+import { unfinishedClaimLine } from "../capabilities/verify/claimed-actions.js";
 
-/** The guard that proposed an exit. */
 export type ExitProposer =
   | "stall_deliverable"
   | "required_tool_quota"
@@ -109,7 +110,6 @@ export type ExitProposer =
   | "dispatcher_early_stop"
   | "switching_exhausted"
   | "max_iterations"
-  /** The model wrote a final answer (Plan 9 item 2b). */
   | "model";
 
 /**
@@ -122,17 +122,14 @@ export type ExitGateDecision = "accept" | "deny-once" | "deny" | "handoff";
 export const isExitDenial = (decision: ExitGateDecision): boolean =>
   decision === "deny-once" || decision === "deny";
 
-/** A guard's request to end the run. The gate, not the guard, decides. */
 export interface ExitProposal {
   /** `model` = the model's own final answer: denied while anything is outstanding, never handed off. */
   readonly proposedBy: ExitProposer;
   /** `soft` = heuristic guard (may be denied once); `cap` = hard bound (never denied). */
   readonly kind: "soft" | "cap";
-  /** The terminatedBy reason the run ends with if the gate lets it end. */
   readonly reason: TerminateReason;
-  /** The deliverable the guard would ship. */
   readonly deliverable: Deliverable;
-  readonly extraMeta?: Partial<KernelState["meta"]>;
+  readonly extraMeta?: TerminalExtraMeta;
   /**
    * The guard's own honest failure, used when the gate lets the exit stand on
    * a run with NOTHING to hand off (no validated tool evidence, no model draft)
@@ -142,7 +139,6 @@ export interface ExitProposal {
    * as `terminatedBy` on the failed state.
    */
   readonly failure?: { readonly error: string; readonly stampReason?: boolean };
-  /** The guard's own diagnostic (e.g. the loop-detector message), kept on the gate step. */
   readonly detail?: string;
   /** Unfinished items only the guard knows (e.g. an enumeration requirement); merged into the gate's outstanding list. */
   readonly outstanding?: readonly string[];
@@ -164,10 +160,6 @@ export interface ProposerGuardEvent {
   readonly metadata?: Record<string, unknown>;
 }
 
-/**
- * The outcome a proposing guard's event carries: `terminate` only when the run
- * ended (accept / handoff), `block` when the gate denied the exit.
- */
 export const proposerOutcome = (decision: ExitGateDecision): "terminate" | "block" =>
   isExitDenial(decision) ? "block" : "terminate";
 
@@ -182,7 +174,6 @@ export const DISPATCHER_EARLY_STOP: Pick<ExitProposal, "proposedBy" | "kind" | "
   reason: "dispatcher-early-stop",
 };
 
-/** The typed record the gate writes onto its harness_signal step. */
 export type ExitGateRecord = NonNullable<NonNullable<ReasoningStep["metadata"]>["exitGate"]>;
 
 declare const gateDisposed: unique symbol;
@@ -236,7 +227,6 @@ export interface HarnessExitProposal {
   readonly end: HarnessExitEnd;
 }
 
-/** Dispose a harness-authority exit: always `accept`, applying its terminal transition. */
 export function proposeHarnessExit(state: KernelState, proposal: HarnessExitProposal): ExitDisposition {
   const { end } = proposal;
   if (end.via === "terminate") return disposed("accept", terminate(state, end.options));
@@ -304,7 +294,6 @@ export function exitDeniedBefore(steps: readonly ReasoningStep[]): boolean {
 /** Reason prefix on a re-denial the write-coverage progress rule granted (traces count these). */
 export const PROGRESS_DENIAL_REASON = "progress_since_last_denial";
 
-/** Satisfied write-coverage targets, or undefined when the `writeCoverage` contract is not active. */
 export function writeTargetsSatisfied(state: KernelState): { readonly met: number; readonly total: number } | undefined {
   const conditions = (state.meta.runContract?.requirements ?? []).flatMap((r) =>
     r.kind === "write-coverage" && r.spec.condition !== undefined ? [r.spec.condition] : [],
@@ -314,7 +303,6 @@ export function writeTargetsSatisfied(state: KernelState): { readonly met: numbe
   return { met: conditions.length - unmet.length, total: conditions.length };
 }
 
-/** Progress-policy inputs for {@link disposeExit}; undefined when write coverage is off. */
 function writeProgressArgs(state: KernelState) {
   const writes = writeTargetsSatisfied(state);
   if (writes === undefined) return undefined;
@@ -330,7 +318,6 @@ function writeProgressArgs(state: KernelState) {
   };
 }
 
-/** The most recent gate record in the step record, if any. */
 export function lastExitGateRecord(steps: readonly ReasoningStep[]): ExitGateRecord | undefined {
   for (let i = steps.length - 1; i >= 0; i--) {
     const record = steps[i]!.metadata?.exitGate;
@@ -380,7 +367,6 @@ export function unfinishedEvidence(state: KernelState): readonly UnfinishedEvide
   return evidence.length > 0 ? evidence : undefined;
 }
 
-/** Marker line opening the deterministic unfinished list. */
 export const UNFINISHED_HEADER = "Unfinished:";
 
 /**
@@ -509,7 +495,6 @@ export function gateContent(record: ExitGateRecord): string {
         : `exit gate: accepted ${record.proposedBy} exit`;
 }
 
-/** The harness_signal step a denial / handoff appends (typed `exitGate` + intervention). */
 export function gateStep(record: ExitGateRecord, iteration: number, detail?: string): ReasoningStep {
   const body = gateContent(record);
   const content = detail !== undefined ? `${body}\n(${record.proposedBy}: ${detail})` : body;
@@ -537,7 +522,6 @@ const OUTCOME: Record<ExitGateDecision, "pass" | "block" | "terminate"> = {
   handoff: "terminate",
 };
 
-/** The `exit_gate` guard-fired event for one gate record. */
 export function emitDisposition(taskId: string, state: KernelState, record: ExitGateRecord, declineCheck?: DeclineCheck) {
   return emitGuardFired({
     taskId,
@@ -549,8 +533,6 @@ export function emitDisposition(taskId: string, state: KernelState, record: Exit
       proposedBy: record.proposedBy,
       gateDecision: record.gateDecision,
       outstanding: record.outstanding,
-      // Basis of each outstanding item (declared | evidence | heuristic) and the
-      // heuristic items that only advised: a zero-token audit query.
       outstandingBasis: record.outstandingBasis ?? [],
       advisory: record.advisory ?? [],
       // What the honest-decline check saw (guard proposals only): explains a handoff.
@@ -560,7 +542,6 @@ export function emitDisposition(taskId: string, state: KernelState, record: Exit
   });
 }
 
-/** An accepted exit's terminal transition (the proposal's reason, deliverable and meta). */
 function endOnProposal(state: KernelState, p: Pick<ExitProposal, "reason" | "deliverable" | "extraMeta">): KernelState {
   return terminate(state, {
     reason: p.reason,
@@ -654,11 +635,13 @@ export function proposeExit(args: {
     ];
     const history = gateHistory(state.steps, args.maxIterations); // a spent cap's reservation does not count (resume)
     // A claim the correction turn named that the model has not answered yet still stands (unverified-execution-claim.ts).
-    const standing = standingClaimItems({ history, input: args.input, proposedBy: proposal.proposedBy, judged: own });
-    const outstanding = [...own, ...standing];
+    const ownClaims = unbackedClaimItems(state, args.input, deliverableToContent(judged)).filter((c) => own.includes(c.item));
+    const standing = standingClaimItems({ history, input: args.input, proposedBy: proposal.proposedBy, judged: ownClaims });
+    const claims = [...ownClaims, ...standing];
+    const outstanding = [...own, ...standing.map((c) => c.item)];
     const work = openWork(state, args.input, deliverableToContent(judged));
     yield* emitOpenWorkAdvisory(args.taskId, state.iteration, work); // would-block items made advisory (plan posture, unshipped owed tool)
-    const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, [...unavailableLines, ...standing]);
+    const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, [...unavailableLines, ...standing.map((c) => c.item)]);
     const unmeetableOnly = unavailableLines.length > 0 && outstanding.every((item) => unavailableLines.includes(item));
     // A guard stopping a run whose model honestly declined over an input that
     // always errored: an abstention with the model's text, not a failure.
@@ -683,9 +666,8 @@ export function proposeExit(args: {
     // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
     const gap = answerGap(state, judged);
     const modelBound = proposal.proposedBy === "model" && (gap === undefined || !outstanding.includes(gap)) && modelDenialsSpent(history);
-    // An unverified execution claim: one correction turn, then a partial (unverified-execution-claim.ts).
     const llmCalls = state.llmCalls ?? 0;
-    const claim = disposeClaim({ outstanding, history, kind: proposal.kind, roomForOneMore: state.iteration < args.maxIterations - 1 && llmCalls < args.maxIterations, standing: standing.length > 0 });
+    const claim = disposeClaim({ outstanding, claims, history, kind: proposal.kind, roomForOneMore: state.iteration < args.maxIterations - 1 && llmCalls < args.maxIterations, standing: standing.length > 0 });
     const claimRules = claim === "correct" || claim === "ship-partial";
     const decision: ExitGateDecision = claim === "correct" ? (proposal.proposedBy === "model" ? "deny" : "deny-once") : claim === "ship-partial" ? "handoff" : disposeExit({
       ...(progress === undefined
@@ -711,12 +693,17 @@ export function proposeExit(args: {
     }
     const progressDenial = decision === "deny-once" && exitDeniedBefore(history) && progress?.writeProgress === true;
     const answerTurn = decision === "deny-once" && answerOnly;
+    const handoffLine = (o: string): string => {
+      const c = claims.find((x) => x.item === o);
+      return c === undefined ? o : unfinishedClaimLine(c.phrase);
+    };
     const record: ExitGateRecord = {
       proposedBy: proposal.proposedBy,
       gateDecision: decision,
       reason: claim === "correct" ? `${CLAIM_CORRECTION_REASON}:${proposal.reason}` : progressDenial ? `${PROGRESS_DENIAL_REASON}:${proposal.reason}` : proposal.reason,
-      outstanding: decision === "handoff" ? outstanding.map(unfinishedClaimLine) : outstanding,
+      outstanding: decision === "handoff" ? outstanding.map(handoffLine) : outstanding,
       outstandingBasis,
+      ...(claims.length > 0 ? { outstandingClaims: claims } : {}),
       ...(advisoryWork(work).length > 0 ? { advisory: advisoryWork(work) } : {}),
       ...(progress === undefined ? {} : { writesSatisfied: progress.met }),
       ...(answerTurn ? { answerTurnAt: state.llmCalls ?? 0 } : {}),
@@ -732,7 +719,7 @@ export function proposeExit(args: {
     yield* emitDisposition(args.taskId, state, record, inspected?.check);
     const output = deliverableToContent(judged);
     yield* emitClaimResolution({
-      taskId: args.taskId, state, input: args.input, output, disposition: claim, history, proposedBy: proposal.proposedBy, decision, outstanding,
+      taskId: args.taskId, state, input: args.input, output, disposition: claim, history, proposedBy: proposal.proposedBy, decision, claims,
     });
     // Denials / handoff are interventions and land on the step record; an
     // accept changes nothing about the run, so it is recorded on the event only.
@@ -752,8 +739,6 @@ export function proposeExit(args: {
       return disposed(decision, state);
     }
     if (decision === "accept" && proposal.failure !== undefined && outstanding.length > 0) {
-      // Nothing to hand off: the guard's own honest failure stands, now naming
-      // what was outstanding (never a bare loop/quota message alone).
       state = transitionState(state, {
         status: "failed",
         error: `${proposal.failure.error}\nOutstanding: ${outstanding.join("; ")}`,

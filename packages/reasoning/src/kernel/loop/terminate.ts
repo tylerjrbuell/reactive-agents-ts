@@ -19,7 +19,8 @@
 
 import type { Deliverable, Rationale } from "@reactive-agents/core";
 import { deliverableToContent } from "@reactive-agents/core";
-import type { KernelMeta, KernelState } from "../state/kernel-state.js";
+import type { KernelState } from "../state/kernel-state.js";
+import type { TerminalExtraMeta } from "../state/terminal-authority.js";
 import { transitionState } from "../state/kernel-state.js";
 import { commitAbstention, commitDeliverable, commitNoAnswer } from "./runner-helpers/deliverable.js";
 import { describeUnmet } from "../capabilities/verify/post-conditions.js";
@@ -58,10 +59,9 @@ export type TerminateOptions = {
   readonly deliverable: Deliverable;
   /**
    * Additional KernelMeta fields to merge alongside `terminatedBy`. Common use:
-   * `previousTerminatedBy`, `escalateTo`, etc. Do NOT pass `terminatedBy` here
-   * — that's set from `reason`.
+   * `previousTerminatedBy`, `escalateTo`, etc. `terminatedBy` is set from `reason`.
    */
-  readonly extraMeta?: Partial<KernelMeta>;
+  readonly extraMeta?: TerminalExtraMeta;
   /**
    * Optional structured rationale for the termination (v0.11.x).
    * When provided, surfaces on `KernelStateSnapshotEvent.terminationRationale`.
@@ -70,11 +70,6 @@ export type TerminateOptions = {
    */
   readonly rationale?: Rationale;
 };
-
-// Sprint-1 A4 (2026-06-02): RA_POST_CONDITIONS flag deleted. Terminal
-// post-condition verification is unconditional — closes the false-success
-// hole at the imperative gateway. Aligns with canonical-harness-core
-// part 4 (state-grounded verification as success authority).
 
 /**
  * Terminal PostCondition hard-stop — the success authority at the single-owner
@@ -142,8 +137,6 @@ function applyTerminalPostConditionGate(
     opts.extraMeta?.deliverableDecision?.exitGate?.gateDecision === "handoff"
   )
     return null;
-  // Widened with the contract's per-item deliverables (declared-deliverables.ts)
-  // — the SAME set the Arbitrator's steer gate reads.
   const conditions = deliveryConditions(state.meta);
   if (!conditions || conditions.length === 0) return null;
 

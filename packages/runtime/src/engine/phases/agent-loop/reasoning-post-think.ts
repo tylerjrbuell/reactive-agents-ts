@@ -56,7 +56,6 @@ export const runReasoningPostThink = (
   return asExecutionContextEffect(Effect.gen(function* () {
     let ctx = initialCtx;
 
-    // ── Log think summary ──
     if (obs && isNormal) {
       const thinkResult = ctx.metadata.reasoningResult;
       const stepsCount = ctx.metadata.stepsCount ?? 0;
@@ -112,7 +111,6 @@ export const runReasoningPostThink = (
             },
           }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/phases/agent-loop/reasoning-post-think.ts:log-task-episode", tag: errorTag(err) })));
 
-          // ── Persist reflexion critiques for cross-run learning ──
           const reflexionCritiques = thinkRes.metadata?.reflexionCritiques;
           if (Array.isArray(reflexionCritiques) && reflexionCritiques.length > 0) {
             yield* memBridge.value.logEpisode({
@@ -137,7 +135,6 @@ export const runReasoningPostThink = (
       }
     }
 
-    // ── Record experience for cross-agent learning ──
     if (config.enableExperienceLearning) {
       const expRecOpt = yield* Effect.serviceOption(
         ExperienceStore,
@@ -171,7 +168,6 @@ export const runReasoningPostThink = (
     const actionSteps = reasoningSteps.filter((s) => s.type === "action");
 
     if (actionSteps.length > 0) {
-      // Log act phase summary at normal verbosity
       if (obs && isNormal) {
         const toolsUsed = actionSteps
           .map((s) => s.metadata?.toolUsed ?? s.content.split("(")[0]?.trim() ?? "?")

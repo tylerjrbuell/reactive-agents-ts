@@ -1,4 +1,3 @@
-// File: src/kernel/loop/budget-exhausted-terminal.ts
 /**
  * Terminal step: a run the Arbitrator's budget pre-guard ended
  * (`terminatedBy === "budget_exceeded"`, from `.withBudget({ tokenLimit |

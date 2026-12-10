@@ -37,6 +37,7 @@ import { makeStep } from "../sense/step-utils.js";
 import { makeObservationResult } from "../../utils/observation-helpers.js";
 import { transitionState, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { injectSignal } from "../reflect/signal-injection.js";
 import { checkAbstentionLegitimacy } from "../verify/abstention-legitimacy.js";
@@ -414,10 +415,7 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
           (state.meta.synthesisRetryCount ?? 0) + (state.meta.groundingBlockRetry ?? 0);
 
         // iterationsRemaining: budget left this run (clamped ≥ 0).
-        const iterationsRemaining = Math.max(
-          0,
-          ((state.meta.maxIterations as number) ?? 10) - state.iteration,
-        );
+        const iterationsRemaining = Math.max(0, maxIterationsOf(state.meta) - state.iteration);
 
         const legitimacyVerdict = checkAbstentionLegitimacy({
           taskRequiresTools,

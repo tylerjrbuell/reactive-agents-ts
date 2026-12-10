@@ -27,7 +27,6 @@ export function shouldAutoCheckpoint(opts: {
   return utilization >= softThreshold && utilization < hardThreshold;
 }
 
-/** Minimal step shape needed for checkpoint content assembly. */
 interface StepLike {
   readonly type: string;
   readonly content: string;

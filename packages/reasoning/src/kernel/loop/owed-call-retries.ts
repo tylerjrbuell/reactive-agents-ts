@@ -1,4 +1,3 @@
-// File: src/kernel/loop/owed-call-retries.ts
 //
 // When does the exit gate stop demanding an owed tool call? After the tool has
 // failed REPEATED_FAILED_ATTEMPTS times with different arguments and never

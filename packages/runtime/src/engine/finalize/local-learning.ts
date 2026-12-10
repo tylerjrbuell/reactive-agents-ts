@@ -23,8 +23,6 @@ import { skillFragmentToSkillRecord } from "@reactive-agents/reactive-intelligen
 import { withRunProvenance } from "../memory-provenance.js";
 import { recordSkillOutcomes, usedSkillNames } from "./skill-outcomes.js";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 /** Full shape of a single entropy log entry (matches execution-engine.ts). */
 type EntropyLogEntry = {
   readonly iteration: number;
@@ -44,8 +42,6 @@ type EntropyLogEntry = {
   readonly confidence: "high" | "medium" | "low";
 };
 
-// ─── Deps interface ───────────────────────────────────────────────────────────
-
 export interface LocalLearningDeps {
   readonly ctx: ExecutionContext;
   readonly task: Task;
@@ -60,8 +56,6 @@ export interface LocalLearningDeps {
   readonly executionDurationMs: number;
 }
 
-// ─── Main export ──────────────────────────────────────────────────────────────
-
 export const runLocalLearning = (
   deps: LocalLearningDeps,
 ): Effect.Effect<void, never> => {
@@ -75,7 +69,6 @@ export const runLocalLearning = (
     // ctx.metadata is observable agent context — never use it as a private scratchpad.
     let lastLearningResult: LearningResult | undefined;
 
-    // ── Local Learning: update calibration, bandit, and skill store ──
     // An abstained run is not fed to the learning engine: its bandit reward is
     // the run outcome, and the wire outcome folds `abstained` into `failure`,
     // so an honest abstention would count as a loss for the strategy. The
@@ -107,10 +100,8 @@ export const runLocalLearning = (
               toolCallSequence: (ctx.metadata as { toolCallSequence?: readonly string[] }).toolCallSequence ?? [],
             });
 
-            // Pass learning result to the outcome block via a scoped variable.
             lastLearningResult = learningResult;
 
-            // Persist synthesized skill fragment to procedural memory AND skill store
             if (learningResult?.skillSynthesized && learningResult?.skillFragment) {
               const entry = yield* withRunProvenance(skillFragmentToProceduralEntry({
                 fragment: learningResult.skillFragment,
@@ -152,7 +143,6 @@ export const runLocalLearning = (
       );
     }
 
-    // ── Record outcome for applied skill ──
     {
       const appliedSkillId = ctx.metadata.appliedSkillId;
       if (appliedSkillId) {
@@ -172,12 +162,10 @@ export const runLocalLearning = (
           Effect.flatMap((svcOpt) => {
             if (svcOpt._tag !== "Some") return Effect.void;
             return Effect.gen(function* () {
-              // Change 2: record outcome (success rate update)
               yield* svcOpt.value.recordOutcome(MemoryIdSchema.make(appliedSkillId), skillOutcome !== "failure").pipe(
                 Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/local-learning.ts:record-outcome", tag: errorTag(err) })),
               );
 
-              // Change 3: re-store improved fragment when entropy improved on a full success
               if (config.enableReactiveIntelligence) {
                 const learningResultRef = lastLearningResult;
                 const appliedSkillMeanEntropy = ctx.metadata.appliedSkillMeanEntropy;
@@ -207,7 +195,6 @@ export const runLocalLearning = (
       }
     }
 
-    // ── Living skills: usage stats for every SkillStore skill this run used ──
     yield* recordSkillOutcomes({
       agentId: config.agentId,
       taskId: String(task.id),

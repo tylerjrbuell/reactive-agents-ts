@@ -115,7 +115,6 @@ export const runReasoningThink = (
   } = deps;
 
   return asExecutionContextEffect(Effect.gen(function* () {
-    // ── Self-improvement read-back: surface prior strategy outcomes ──
     let memCtx = String(asThinkContext(c).memoryContext?.semanticContext ?? "");
     // Skills are extracted as a SEPARATE channel — they are procedural
     // instructions, not memory. Previously they were prepended to memCtx,
@@ -169,7 +168,6 @@ export const runReasoningThink = (
       config.contextProfile?.tier,
     );
 
-    // ── Task context injection ──
     if (config.taskContext && Object.keys(config.taskContext).length > 0) {
       const lines = Object.entries(config.taskContext)
         .map(([k, v]) => `${k}: ${v}`)
@@ -177,7 +175,6 @@ export const runReasoningThink = (
       memCtx = `--- Task Context ---\n${lines}\n\n${memCtx}`;
     }
 
-    // ── Session resumption: surface prior debrief + active plan ──
     {
       const debriefOpt = yield* Effect.serviceOption(DebriefStoreService)
         .pipe(Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })));
@@ -299,9 +296,6 @@ export const runReasoningThink = (
     const resolvedModelId = String(
       getSelectedModelName(asThinkContext(c).selectedModel) ?? config.defaultModel ?? "",
     );
-    // G2 purpose→tier pool. `undefined` unless the run is adaptive AND has a
-    // configured routable multi-model pool → then the reasoning-service arms the
-    // ambient CurrentModelRouting FiberRef. Reuses the cost capability rail.
     const modelRoutingPool = resolveAdaptiveModelPool({
       adaptiveHarness: config.adaptiveHarness,
       modelRouting: config.modelRouting,
@@ -318,7 +312,6 @@ export const runReasoningThink = (
       config.environmentContext as Record<string, string> | undefined,
     );
     const currentTurnText = typedCurrentTurnText(task.metadata);
-    // The caller's plan, when the selected strategy adopts it (blueprint / plan-execute-reflect; `plan-executor.ts`).
     const suppliedPlan = adoptedPlan(readPlanExec(task), effectiveStrategyName);
     const executeRequest: ReasoningExecuteRequest = {
       taskDescription: extractTaskText(task.input),
@@ -382,16 +375,10 @@ export const runReasoningThink = (
       environmentContext,
       allowedTools: effectiveAllowedTools.length > 0 ? effectiveAllowedTools : undefined,
       metaTools: config.metaTools,
-      briefResolvedSkills: briefResolvedSkillsFromMetadata(
-        c.metadata as Record<string, unknown>,
-      ),
+      briefResolvedSkills: briefResolvedSkillsFromMetadata(c.metadata),
       skillsContext,
       initialMessages,
       resumeState,
-      // Cascade Task 5: the HITL rails (approvalDecision / interactionResponse /
-      // approvalPolicy) are no longer forwarded as execute params — they ride
-      // the `envelope` built below, which is the single carrier the strategies
-      // read from.
       synthesisConfig: resolveSynthesisConfigForStrategy(
         config.reasoningOptions,
         effectiveStrategyName,
@@ -402,14 +389,6 @@ export const runReasoningThink = (
       ...calibrationRequestFields(config, resolvedCalibration),
       verifier: config.verifier,
       harnessPipeline: config.harnessPipeline,
-      // Issue #128 / North Star v5.0 Pillar 6 — declarative budget caps for
-      // the Arbitrator pre-intent guard. Threaded through
-      // `ReactiveAgentsConfig.budgetLimits` from the builder's
-      // `.withBudget()`. The reasoning-service execute params shape does NOT
-      // currently declare this field (kernel-warden follow-up required to add
-      // `budgetLimits` to ReactiveInput + populate `kernelInput.budgetLimits`
-      // in `strategies/reactive.ts`); the field is forwarded here so that
-      // plumb arrives intact as soon as the reasoning leg lands.
       budgetLimits: config.budgetLimits,
       // Cascade Task 5: `.withGrounding()` / `.withFabricationGuard()` /
       // `.withStallPolicy()` / `.withContract()` are no longer forwarded as
@@ -503,7 +482,6 @@ export const runReasoningThink = (
         ...c.metadata,
         // Per pass: a later pass that did not switch clears an earlier target.
         [STRATEGY_SWITCHED_TO_KEY]: switchedTo,
-        // The history accumulates across passes: every switch happened.
         [STRATEGY_SWITCHES_KEY]: appendStrategySwitches(c.metadata, switches),
         lastResponse: String(result.output ?? ""),
         isComplete: result.status === "completed",
@@ -520,7 +498,6 @@ export const runReasoningThink = (
         // run-scoped home each later pass would overwrite `reasoningResult` and
         // take this ledger with it.
         [RUN_LEDGER_METADATA_KEY]: seedRunLedger(result),
-        // The run's kernel turn count starts at this pass (run-kernel-turns.ts).
         ...addedRunKernelTurns(c.metadata, result, { resumed: resumeState !== undefined }),
       },
     };

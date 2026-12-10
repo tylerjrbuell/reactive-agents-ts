@@ -19,36 +19,49 @@
  * One shared site: the pass-boundary checkpoint every strategy running the
  * kernel goes through. Strategies carry no copy.
  *
- * Limit (0.20.1): reactive kernel only. plan-execute, reflexion and
- * tree-of-thought start each pass with fresh kernel state, so they decline;
- * the queue stays intact and the message is reported unconsumed at run end.
- * Run-level seeding across passes is planned for 0.20.2.
+ * Across passes: plan-execute, reflexion and tree-of-thought start each pass
+ * from fresh kernel state. The run's steering carrier (below) holds every
+ * message the drain applied; a later pass replays the ones its thread lacks, so
+ * a message applied in one pass is in every later pass's thread exactly once.
+ * The replay emits no event and changes no queue: the message was applied, and
+ * announced, when it was first drained.
  */
 import { Effect } from "effect";
-import { EventBus, emitErrorSwallowed, errorTag, type RunControllerLike } from "@reactive-agents/core";
-import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
+import {
+  EventBus,
+  emitErrorSwallowed,
+  errorTag,
+  type RunControllerLike,
+  type SteeringMessage,
+} from "@reactive-agents/core";
+import { currentRunContext, getRunSlot, runSlot, type RunSlot } from "@reactive-agents/core/internal/run-scope";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
 import { recordUserSteering } from "../ledger/emit.js";
 
 /**
- * Strategies that start each `run.pass` from fresh kernel state. A steering
- * message applied in one pass is absent from the next, so applying it there
- * would report it applied while later passes drop it. Steering is reactive
- * kernel only in 0.20.1 (run-level seeding across passes is planned for 0.20.2).
- * The one rule lives here, in the shared drain, not in each strategy.
+ * The run's steering carrier: the messages the drain has applied, in order. A
+ * run slot, so it lives and dies with the run scope; a sub-agent's run gets its
+ * own (`reset`), so a child never replays the parent's messages. One carrier
+ * for every strategy, none per strategy.
  */
-const FRESH_STATE_PASS_STRATEGIES: ReadonlySet<string> = new Set([
-  "plan-execute",
-  "plan-execute-reflect",
-  "reflexion",
-  "tree-of-thought",
-]);
+export const appliedSteeringSlot: RunSlot<SteeringMessage[]> = runSlot<SteeringMessage[]>("reasoning.appliedSteering", {
+  child: "reset",
+  fresh: () => [],
+});
 
 /**
- * Drain the run controller's steering queue into `state`. Same state reference
- * when nothing is queued. Reactive kernel only: a strategy that starts fresh
- * state per pass declines, leaving the queue intact so the message surfaces as
- * unconsumed steering at run end.
+ * The active run's carrier, or `null` outside a run scope. The slot's process
+ * fallback would be shared by every unscoped caller, so an unscoped pass
+ * carries nothing (a bare kernel pass is its own run).
+ */
+const runAppliedSteering: Effect.Effect<SteeringMessage[] | null> = Effect.flatMap(currentRunContext, (run) =>
+  run === null ? Effect.succeed(null) : getRunSlot(appliedSteeringSlot),
+);
+
+/**
+ * Drain the run controller's steering queue into `state`, after replaying any
+ * message applied in an earlier pass that this pass's thread lacks. Same state
+ * reference when there is nothing to replay and nothing queued.
  */
 export function drainSteeringAtBoundary(
   state: KernelState,
@@ -56,32 +69,35 @@ export function drainSteeringAtBoundary(
 ): Effect.Effect<KernelState, never, never> {
   return Effect.gen(function* () {
     if (runCtl.drainSteering === undefined) return state;
-    if (FRESH_STATE_PASS_STRATEGIES.has(state.strategy)) return state;
     // Only when the next kernel step is a model call. A pass is one kernel step:
     // the boundary after a think pass that issued tool calls sits BEFORE their
     // act step (status "acting"), so a user turn there would land between the
     // assistant's tool call and its result. Defer: the queue stays intact and
     // the next boundary that precedes a think drains it.
     if (state.status !== "thinking") return state;
-    let drained: ReturnType<NonNullable<RunControllerLike["drainSteering"]>>;
+    let drained: readonly SteeringMessage[] = [];
     try {
       drained = runCtl.drainSteering();
     } catch (err) {
       // The queue must never kill the loop (same contract as the checkpoint observers).
       yield* Effect.logWarning(`[steering] drainSteering threw at iteration ${state.iteration}: ${String(err)}`);
-      return state;
     }
-    if (drained.length === 0) return state;
+    const carrier = yield* runAppliedSteering;
+    const present = new Set(state.messages.flatMap((m) => ("steeringId" in m && m.steeringId ? [m.steeringId] : [])));
+    const replayed = (carrier ?? []).filter((c) => !present.has(c.id));
+    if (replayed.length === 0 && drained.length === 0) return state;
+    if (carrier !== null) carrier.push(...drained);
 
     // The model call that first sees the message is the next one: iteration + 1,
     // the number its step carries once the think step runs.
     const appliedAt = state.iteration + 1;
+    const turns = [...replayed, ...drained];
     const next = transitionState(state, {
       messages: [
         ...state.messages,
-        ...drained.map((m) => ({ role: "user" as const, content: m.text, steeringId: m.id })),
+        ...turns.map((m) => ({ role: "user" as const, content: m.text, steeringId: m.id })),
       ],
-      ledger: recordUserSteering(state.ledger, drained, appliedAt),
+      ledger: recordUserSteering(state.ledger, turns, appliedAt),
     });
 
     // The event's `runId` must be a run id (it pairs with `UserSteeringQueued`).

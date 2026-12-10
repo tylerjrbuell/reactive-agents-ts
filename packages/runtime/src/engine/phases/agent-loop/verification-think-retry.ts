@@ -117,7 +117,6 @@ export const runVerificationThinkRetry = (
         // Unset command keeps the profile value (no behavior change).
         temperature: (config.temperature ??
           config.contextProfile?.temperature) as number | undefined,
-        // Same `Environment:` block as the primary pass (workspace context when opted in).
         environmentContext: yield* runEnvironmentContext(
           config.environmentContext as Record<string, string> | undefined,
         ),
@@ -162,7 +161,6 @@ export const runVerificationThinkRetry = (
             tokensUsed:
               c.tokensUsed + (norm.metadata.tokensUsed ?? 0),
             cost: c.cost + (norm.metadata.cost ?? 0),
-            // The retry's kernel turns add to the run's (run-kernel-turns.ts).
             iteration: (readRunKernelTurns(c.metadata) ?? c.iteration) + passKernelTurns(norm),
             metadata: {
               ...c.metadata,
@@ -181,9 +179,6 @@ export const runVerificationThinkRetry = (
             },
           };
         }
-        // Reasoning returned an unrecognized shape — surface a
-        // soft error and let the loop terminate (mirrors the
-        // strategyFallback pattern at lines ~1707-1712).
         if (obs) {
           yield* obs.info(
             "[engine] WARN: verification retry — reasoning returned invalid shape; terminating with error",
@@ -191,7 +186,6 @@ export const runVerificationThinkRetry = (
         }
         return failedRetry(c, "Verification retry failed: reasoning returned an invalid result shape.");
       }
-      // Reasoning effect failed — log + terminate.
       if (obs) {
         yield* obs.info(
           `[engine] WARN: verification retry — reasoning failed: ${String(retryOutcome.cause)}`,
