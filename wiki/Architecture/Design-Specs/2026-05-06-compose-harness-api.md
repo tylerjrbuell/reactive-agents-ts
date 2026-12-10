@@ -287,7 +287,7 @@ For `nudge.*`: also `{ trigger: string, severity: 'info' | 'warn' | 'critical' }
 type PhaseHookFn<P extends Phase> = (ctx: PhaseContext<P>) => 
     | void
     | Promise<void>
-    | { skip: true }     // skip this phase
+    // (2026-12-10: a `{ skip: true }` member was designed here and never implemented; it was removed from the type, #320)
     | { abort: 'stop' | 'terminate', reason?: string }
 ```
 
@@ -349,7 +349,7 @@ Per phase:
 3. All `after` hooks fire in registration order
 4. On exception: all `onError` hooks fire (registered for that phase + `'*'` wildcard)
 
-A `before` hook returning `{ skip: true }` short-circuits the phase body. A hook returning `{ abort: 'stop' }` triggers the same path as `harness.stop()`.
+(Superseded 2026-12-10: the `{ skip: true }` return below was never implemented and was removed, #320; only `{ abort }` is honored.) A `before` hook returning `{ skip: true }` short-circuits the phase body. A hook returning `{ abort: 'stop' }` triggers the same path as `harness.stop()`.
 
 ### 6.5 Performance budget
 

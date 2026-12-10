@@ -42,7 +42,6 @@ const agent = await ReactiveAgents.create()
   .withGateway({
     heartbeat: {
       intervalMs: 1_800_000, // 30 minutes
-      policy: "adaptive",    // Skip ticks when idle
       instruction: "Check for pending tasks and take action if needed",
     },
     crons: [
@@ -93,13 +92,14 @@ Periodic ticks that give agents "thinking turns" — time to check memory, revie
 ```typescript
 heartbeat: {
   intervalMs: 1_800_000,       // Every 30 minutes
-  policy: "adaptive",          // Skip when nothing changed
   instruction: "Review and act on pending items",
   maxConsecutiveSkips: 6,      // Force execution after 6 skips
 }
 ```
 
-| Policy | Behavior |
+Choose the heartbeat strategy with `policies.heartbeatPolicy` (see [`PolicyConfig`](#policyconfig)). `heartbeat.policy` is deprecated and has no effect.
+
+| `heartbeatPolicy` | Behavior |
 |--------|----------|
 | `"always"` | Fire every tick (like OpenClaw) |
 | `"adaptive"` | Skip when agent state hasn't changed — no pending events, no memory updates. Saves ~50%+ of ticks when idle |
@@ -174,7 +174,7 @@ webhooks: [
     path: "/github",
     adapter: "github",
     secret: process.env.GITHUB_WEBHOOK_SECRET,
-    events: ["push", "pull_request"],   // Optional: filter by event type
+    events: ["push", "pull_request"],   // Deprecated: accepted but not yet applied
   },
   {
     path: "/stripe",
@@ -459,7 +459,7 @@ interface GatewayConfig {
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `intervalMs` | `number` | — | Milliseconds between heartbeat ticks |
-| `policy` | `"always" \| "adaptive" \| "conservative"` | `"adaptive"` | Heartbeat firing strategy |
+| `policy` | `"always" \| "adaptive" \| "conservative"` | — | Deprecated, no effect. Use `policies.heartbeatPolicy` |
 | `instruction` | `string` | — | What the agent should do on each tick |
 | `maxConsecutiveSkips` | `number` | `6` | Force execution after N consecutive skips |
 

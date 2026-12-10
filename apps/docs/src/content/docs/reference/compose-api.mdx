@@ -117,7 +117,7 @@ harness.tap('**', (payload, ctx) => {
 
 ## `harness.before(phase, fn)` — Phase Pre-Hook
 
-Run before a [lifecycle phase](/concepts/how-it-fits/#lifecycle-phase) (`phase` is one of the 12 lifecycle phase names; `think`, `act` and `observe` fire once per kernel iteration). Can abort or skip the iteration.
+Run before a [lifecycle phase](/concepts/how-it-fits/#lifecycle-phase) (`phase` is one of the 12 lifecycle phase names; `think`, `act` and `observe` fire once per kernel iteration). Can abort the run.
 
 **Signature:**
 {/* docs-skip-typecheck */}
@@ -128,7 +128,6 @@ harness.before(
     | void
     | Promise<void>
     | { readonly abort: 'stop' | 'terminate'; readonly reason?: string }
-    | { readonly skip: true }
 ): Harness
 ```
 
@@ -139,7 +138,8 @@ harness.before(
 | `void` / `undefined` | Continue normally |
 | `{ abort: 'stop' }` | End loop gracefully (status: done) |
 | `{ abort: 'terminate' }` | End loop as failure (status: failed) |
-| `{ skip: true }` | Skip this iteration, continue loop |
+
+A hook cannot skip an iteration: return nothing to continue, or `{ abort }` to end the run.
 
 **Example — custom iteration limit:**
 ```ts
