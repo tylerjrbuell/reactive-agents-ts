@@ -309,25 +309,32 @@ export const createDurableRun = (params: {
   }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
 
 /**
- * Durable HITL (Phase D): persist a paused run — status → awaiting-approval + a
- * pending approval row. Mirrors execute-stream's `persistApprovalPause` for the
- * `run()` path.
+ * The one writer of an approval pause: status → awaiting-approval + a pending
+ * approval row. Both the `run()` path (`persistApprovalPauseAt`) and the stream
+ * path (`execute-stream.ts`) call it; each supplies its own store layer.
  */
+export const writeApprovalPause = (
+  runId: string,
+  gate: { readonly gateId: string; readonly toolName: string; readonly args: unknown },
+): Effect.Effect<void, never, RunStoreService> =>
+  Effect.gen(function* () {
+    const store = yield* RunStoreService;
+    yield* store.setStatus(runId, "awaiting-approval");
+    yield* store.putApproval({
+      runId,
+      gateId: gate.gateId,
+      toolName: gate.toolName,
+      argsJson: JSON.stringify(gate.args ?? null),
+    });
+  });
+
+/** Durable HITL (Phase D): persist a paused run for the `run()` path. */
 export const persistApprovalPauseAt = (params: {
   readonly dbPath: string;
   readonly runId: string;
   readonly gate: { gateId: string; toolName: string; args: unknown };
 }): Effect.Effect<void, never> =>
-  Effect.gen(function* () {
-    const store = yield* RunStoreService;
-    yield* store.setStatus(params.runId, "awaiting-approval");
-    yield* store.putApproval({
-      runId: params.runId,
-      gateId: params.gate.gateId,
-      toolName: params.gate.toolName,
-      argsJson: JSON.stringify(params.gate.args ?? null),
-    });
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  writeApprovalPause(params.runId, params.gate).pipe(Effect.provide(RunStoreLive(params.dbPath)));
 
 // ── Agentic-UI durable interaction rail (Task 10) ────────────────────────────
 // Mirror of the approval helpers above (persistApprovalPauseAt /
@@ -336,9 +343,31 @@ export const persistApprovalPauseAt = (params: {
 // the pending call's result on resume; there is no approve/deny branch.
 
 /**
- * Persist a paused-for-interaction run — status → awaiting-interaction + a pending
- * interaction row. Mirrors {@link persistApprovalPauseAt} for the `run()` path.
+ * The one writer of an interaction pause: status → awaiting-interaction + a
+ * pending interaction row. Shared by `persistInteractionPauseAt` and the stream path.
  */
+export const writeInteractionPause = (
+  runId: string,
+  interaction: {
+    readonly interactionId: string;
+    readonly kind: string;
+    readonly prompt: string;
+    readonly schemaJson: string;
+  },
+): Effect.Effect<void, never, RunStoreService> =>
+  Effect.gen(function* () {
+    const store = yield* RunStoreService;
+    yield* store.setStatus(runId, "awaiting-interaction");
+    yield* store.putInteraction({
+      runId,
+      interactionId: interaction.interactionId,
+      kind: interaction.kind,
+      prompt: interaction.prompt,
+      schemaJson: interaction.schemaJson,
+    });
+  });
+
+/** Persist a paused-for-interaction run for the `run()` path. */
 export const persistInteractionPauseAt = (params: {
   readonly dbPath: string;
   readonly runId: string;
@@ -349,17 +378,9 @@ export const persistInteractionPauseAt = (params: {
     schemaJson: string;
   };
 }): Effect.Effect<void, never> =>
-  Effect.gen(function* () {
-    const store = yield* RunStoreService;
-    yield* store.setStatus(params.runId, "awaiting-interaction");
-    yield* store.putInteraction({
-      runId: params.runId,
-      interactionId: params.interaction.interactionId,
-      kind: params.interaction.kind,
-      prompt: params.interaction.prompt,
-      schemaJson: params.interaction.schemaJson,
-    });
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  writeInteractionPause(params.runId, params.interaction).pipe(
+    Effect.provide(RunStoreLive(params.dbPath)),
+  );
 
 /**
  * Record a human's response on a run's pending interaction. Fails

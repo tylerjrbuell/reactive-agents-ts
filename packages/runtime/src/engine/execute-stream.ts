@@ -53,6 +53,7 @@ import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
 import { resolveWorkspaceDir, startRun, type RunStateSpec } from "./start-run.js";
 import { reportCarriedTools, type DiscoveredToolsOption } from "../chat/discovered-tools-carry.js";
+import { writeApprovalPause, writeInteractionPause } from "./durable-resume.js";
 import { watchRunTerminal } from "./stream-abort-terminal.js";
 import { questionsOfSchema, watchLiveGate } from "./human-gate.js";
 import { holdTextUntilScreened, outputScreenActive } from "./answer-release-gate.js";
@@ -94,21 +95,12 @@ const questionsField = (schemaJson: string) => {
   return questions !== undefined ? { questions } : {};
 };
 
-const persistApprovalPause = (params: {
+export const persistApprovalPause = (params: {
   runStoreLayer: Layer.Layer<RunStoreService>;
   runId: string;
   gate: { gateId: string; toolName: string; args: unknown };
 }): Effect.Effect<void, never> =>
-  Effect.gen(function* () {
-    const store = yield* RunStoreService;
-    yield* store.setStatus(params.runId, "awaiting-approval");
-    yield* store.putApproval({
-      runId: params.runId,
-      gateId: params.gate.gateId,
-      toolName: params.gate.toolName,
-      argsJson: JSON.stringify(params.gate.args ?? null),
-    });
-  }).pipe(
+  writeApprovalPause(params.runId, params.gate).pipe(
     Effect.provide(params.runStoreLayer),
     Effect.catchAllCause((cause) =>
       emitErrorSwallowed({
@@ -119,22 +111,12 @@ const persistApprovalPause = (params: {
   );
 
 /** Persist a paused-for-interaction run: status → awaiting-interaction + a pending interaction row. Sibling of persistApprovalPause (Task 10). */
-const persistInteractionPause = (params: {
+export const persistInteractionPause = (params: {
   runStoreLayer: Layer.Layer<RunStoreService>;
   runId: string;
   interaction: { interactionId: string; kind: string; prompt: string; schemaJson: string };
 }): Effect.Effect<void, never> =>
-  Effect.gen(function* () {
-    const store = yield* RunStoreService;
-    yield* store.setStatus(params.runId, "awaiting-interaction");
-    yield* store.putInteraction({
-      runId: params.runId,
-      interactionId: params.interaction.interactionId,
-      kind: params.interaction.kind,
-      prompt: params.interaction.prompt,
-      schemaJson: params.interaction.schemaJson,
-    });
-  }).pipe(
+  writeInteractionPause(params.runId, params.interaction).pipe(
     Effect.provide(params.runStoreLayer),
     Effect.catchAllCause((cause) =>
       emitErrorSwallowed({
