@@ -57,6 +57,9 @@ function normalizeForContainment(s: string): string {
 
 export const MIN_MODEL_SYNTHESIS_LENGTH = 100;
 
+/** Containment verdict of the unconsumed-evidence grounding check; see {@link UnconsumedEvidenceGroundingCheck.grounded}. */
+export type GroundingState = "grounded" | "ungrounded" | "not-evaluated";
+
 /**
  * Result of {@link evaluateUnconsumedEvidenceGrounding} — the deterministic
  * content-containment heuristic `assembleDeliverable` gates on (2026-08-16
@@ -77,12 +80,14 @@ export interface UnconsumedEvidenceGroundingCheck {
   readonly lastThoughtContent?: string;
   /**
    * The containment verdict: does `lastThoughtContent` (whitespace-normalized)
-   * already include the unconsumed evidence (whitespace-normalized)? `false`
-   * when the comparison did not run at all (no unconsumed evidence, no
-   * qualifying thought, or nothing resolvable in the scratchpad) — matching
-   * the original inline IIFE's vacuous-`false` short-circuits.
+   * already include the unconsumed evidence (whitespace-normalized)?
+   * `"grounded"` / `"ungrounded"` when the comparison ran;
+   * `"not-evaluated"` when it did not (no unconsumed evidence, no qualifying
+   * thought, or nothing resolvable in the scratchpad). Consumers that gate on
+   * grounding treat `"not-evaluated"` like `"ungrounded"`
+   * (`=== "grounded"`), matching the original vacuous-`false` short-circuits.
    */
-  readonly grounded: boolean;
+  readonly grounded: GroundingState;
   /** The resolved unconsumed-evidence text, present ONLY when the containment comparison actually ran. */
   readonly evidence?: string;
 }
@@ -102,15 +107,17 @@ export function evaluateUnconsumedEvidenceGrounding(state: KernelState): Unconsu
     );
   const lastThoughtContent = lastThought === undefined ? undefined : deliverableTextOf(lastThought);
   if (!hasUnconsumedEvidence || !lastThoughtContent) {
-    return { hasUnconsumedEvidence, lastThoughtContent, grounded: false };
+    return { hasUnconsumedEvidence, lastThoughtContent, grounded: "not-evaluated" };
   }
   const evidence = resolveUnconsumedEvidence(state.steps, state.scratchpad);
   if (!evidence) {
-    return { hasUnconsumedEvidence, lastThoughtContent, grounded: false };
+    return { hasUnconsumedEvidence, lastThoughtContent, grounded: "not-evaluated" };
   }
-  const grounded = normalizeForContainment(lastThoughtContent).includes(
+  const grounded: GroundingState = normalizeForContainment(lastThoughtContent).includes(
     normalizeForContainment(evidence),
-  );
+  )
+    ? "grounded"
+    : "ungrounded";
   return { hasUnconsumedEvidence, lastThoughtContent, grounded, evidence };
 }
 
@@ -174,8 +181,8 @@ export function assembleDeliverable(state: KernelState): Deliverable {
   // that demonstrably reproduces the evidence is grounded regardless of
   // whether `recall()` was called.
   const groundingCheck = evaluateUnconsumedEvidenceGrounding(state);
-  const { hasUnconsumedEvidence, lastThoughtContent, grounded: thoughtGroundsUnconsumedEvidence } =
-    groundingCheck;
+  const { hasUnconsumedEvidence, lastThoughtContent } = groundingCheck;
+  const thoughtGroundsUnconsumedEvidence = groundingCheck.grounded === "grounded";
 
   if (
     lastThoughtContent &&

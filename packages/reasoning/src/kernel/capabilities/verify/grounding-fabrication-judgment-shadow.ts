@@ -166,6 +166,6 @@ export function judgmentGroundingFabricationShadowFromState(
   return judgmentGroundingFabricationShadow({
     claim: sanitizeForJudgment(check.lastThoughtContent, GROUNDING_FABRICATION_TEXT_BUDGET),
     evidence: sanitizeForJudgment(check.evidence, GROUNDING_FABRICATION_TEXT_BUDGET),
-    heuristicGrounded: check.grounded,
+    heuristicGrounded: check.grounded === "grounded",
   });
 }
