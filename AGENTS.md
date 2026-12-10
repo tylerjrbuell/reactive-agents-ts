@@ -243,11 +243,11 @@ Contributor skills in `.agents/skills/`:
 - `architecture-reference` — dependency graph, build order
 - `build-package` — new `@reactive-agents/*` package
 - `codebase-health-sweep` — failing tests, type errors, dead code
-- `delete-comments` — comment sweep, fix-hint mining, ratchet
+- `delete-comments` — comment sweep
 - `effect-abstraction-audit` — abstraction and composability gaps
 - `effect-ts-patterns` — mandatory Effect-TS patterns
 - `execute-backlog` — bundle and ship GitHub issues, retro
-- `harness-improvement-loop` — H3 + `rax-diagnose attribute`: top harness reason, pin, fix, `h3/verdict.ts`, ledger
+- `harness-improvement-loop` — H3 + `rax-diagnose attribute`: top harness reason, pin, fix, `h3/verdict.ts`
 - `implement-service` — service creation
 - `implement-test` — test creation
 - `kernel-debug` — symptom-to-phase map
