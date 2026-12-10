@@ -29,6 +29,7 @@ export const LLMProviderType = Schema.Literal(
   "xai",
   /** Any Vercel AI SDK `LanguageModelV2` (Bedrock, Mistral, Azure, Vertex, ...), passed as `.withProvider("ai-sdk", { model })`. */
   "ai-sdk",
+  /** Claude on Amazon Bedrock (SigV4, AWS credential chain or Bedrock API key). */ "bedrock",
   /** User-defined provider adapter — implement the LLMService interface. */
   "custom",
 );

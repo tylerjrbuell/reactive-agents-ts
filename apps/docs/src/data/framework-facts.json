@@ -281,6 +281,10 @@
       "defaultModel": "grok-4.7"
     },
     {
+      "key": "bedrock",
+      "defaultModel": "us.anthropic.claude-sonnet-4-6"
+    },
+    {
       "key": "test",
       "defaultModel": "test-model"
     }

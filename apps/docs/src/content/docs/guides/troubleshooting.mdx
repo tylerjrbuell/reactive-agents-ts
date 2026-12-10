@@ -59,7 +59,7 @@ Use an explicit model in builder config:
 
 **Symptom**
 - On 0.20.0 and earlier: you asked for a cloud provider, but the agent runs on a local Ollama model, or fails with an Ollama connection error when no Ollama server is running. Nothing names the cause.
-- From 0.20.1: `build()` rejects with `BuildValidationError`, whose message contains `Unknown provider "antropic". Did you mean "anthropic"? Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, test.` No agent is built and nothing runs on Ollama.
+- From 0.20.1: `build()` rejects with `BuildValidationError`, whose message contains `Unknown provider "antropic". Did you mean "anthropic"? Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, bedrock, test.` No agent is built and nothing runs on Ollama.
 
 **Root cause**
 - The string given to `.withProvider()` is not a provider name. `.withProvider()` is typed, so this comes from untyped JavaScript, a cast, or a name read from an environment variable or config file. An unknown name selects no provider. On 0.20.0 and earlier the agent then ran on the local (Ollama) provider. From 0.20.1 the agent cannot be built.

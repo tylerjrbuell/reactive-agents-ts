@@ -47,7 +47,7 @@ export type DeepPartial<T> = T extends object
  * - `"ollama"` — Local models via Ollama (no API key needed)
  * - `"gemini"` — Google Gemini models (requires `GOOGLE_API_KEY`)
  * - `"litellm"` — LiteLLM proxy for 40+ provider models; `"ai-sdk"` — any Vercel AI SDK model: `{ model: bedrock("...") }`
- * - `"groq"` / `"xai"` — Groq-hosted models (requires `GROQ_API_KEY`) / xAI Grok models (requires `XAI_API_KEY`)
+ * - `"groq"` / `"xai"` — Groq-hosted models (requires `GROQ_API_KEY`) / xAI Grok models (requires `XAI_API_KEY`); `"bedrock"` — Claude on Amazon Bedrock (AWS credentials + `AWS_REGION`, no API key)
  * - `"test"` — Mock LLM for testing (uses `withTestScenario()`)
  */
 export type ProviderName =
@@ -57,7 +57,7 @@ export type ProviderName =
     | 'gemini'
     | 'litellm'
     | 'groq'
-    | 'xai' | 'ai-sdk'
+    | 'xai' | 'ai-sdk' | 'bedrock'
     | 'test'
 
 // ─── Optional Parameter Types ─────────────────────────────────────────────────

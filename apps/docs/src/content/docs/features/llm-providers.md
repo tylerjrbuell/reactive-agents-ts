@@ -5,7 +5,7 @@ mixed: true
 stability: stable
 description: >-
   Multi-provider LLM support — Anthropic, OpenAI, Google Gemini, Groq, xAI,
-  Ollama, LiteLLM, and custom providers.
+  Bedrock, Ollama, LiteLLM, and custom providers.
 sidebar:
   order: 4
 topic: providers
@@ -30,6 +30,7 @@ Reactive Agents supports multiple LLM providers through a unified `LLMService` i
 | **Ollama**        | Any locally hosted model — see [Local Models Guide](/guides/local-models/) |     Yes      |    Yes    |       Yes       | No              |
 | **LiteLLM**       | 40+ models via LiteLLM proxy                            |     Yes      |    Yes    |       No        | Depends         |
 | **AI SDK**        | Any Vercel AI SDK model: Bedrock, Mistral, Azure ([bridge](/features/ai-sdk-bridge/)) |     Yes      |    Yes    |       No        | No              |
+| **Amazon Bedrock** | Claude ([setup](/features/amazon-bedrock/))               |     Yes      |    Yes    | No (use OpenAI) | Yes (automatic) |
 | **Test**          | Mock provider for testing (`withTestScenario`)          |     Yes\*    |    Yes\*  |       No        | No              |
 
 \*The test provider advertises native tool calling so kernels exercise the same FC path as real providers; responses are still fully deterministic from your scenario.
@@ -159,6 +160,7 @@ OPENAI_API_KEY=sk-...
 GOOGLE_API_KEY=...
 GROQ_API_KEY=gsk_...
 XAI_API_KEY=xai-...
+AWS_REGION=us-east-1                     # Bedrock
 OLLAMA_ENDPOINT=http://localhost:11434   # defaults to this
 LITELLM_BASE_URL=http://localhost:4000   # LiteLLM proxy endpoint
 
@@ -245,7 +247,7 @@ Static table rows always win over discovered and learned values. To set a window
 
 Calls are billed from the PriceBook, not from a preset: per-model rates for input, output, cache and long-context tiers, from a bundled price snapshot or your own pricing. A model with no known price reports its cost as unknown. Use `priceFor(provider, model)` to read a model's current rates. See [How calls are priced](/features/cost-tracking/#how-calls-are-priced).
 
-Each provider's default model (used when you omit `.withModel()`): `anthropic` `claude-sonnet-4-6`, `openai` `gpt-4o`, `gemini` `gemini-2.5-flash`, `groq` `openai/gpt-oss-120b`, `xai` `grok-4.7`, `litellm` `gpt-4o`, `ollama` `llama3.2`.
+Each provider's default model (used when you omit `.withModel()`): `anthropic` `claude-sonnet-4-6`, `openai` `gpt-4o`, `gemini` `gemini-2.5-flash`, `groq` `openai/gpt-oss-120b`, `xai` `grok-4.7`, `bedrock` `us.anthropic.claude-sonnet-4-6`, `litellm` `gpt-4o`, `ollama` `llama3.2`.
 
 ## Tool Calling
 

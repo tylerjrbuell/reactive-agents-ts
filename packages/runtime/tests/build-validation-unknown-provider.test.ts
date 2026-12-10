@@ -61,7 +61,7 @@ describe("an unknown provider name fails the build once, typed", () => {
     const message = unknownProviderMessage("antropic");
     expect(message).toBe(
       'Unknown provider "antropic". Did you mean "anthropic"? ' +
-        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, test. " +
+        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, bedrock, bedrock, test. " +
         "The name selects no provider, so the agent cannot be built.\n" +
         '    Fix: pass a valid name to .withProvider(...), e.g. .withProvider("anthropic").',
     );
@@ -97,7 +97,7 @@ describe("an unknown provider name fails the build once, typed", () => {
     expect(KNOWN_PROVIDER_NAMES).not.toContain("custom");
     expect(unknownProviderMessage("custom")).toBe(
       'Unknown provider "custom". ' +
-        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, test. " +
+        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, ai-sdk, bedrock, bedrock, test. " +
         "The name selects no provider, so the agent cannot be built.\n" +
         "    Fix: pass a valid name to .withProvider(...). " +
         "To run on your own LLMService, replace the service with .withReplayLLM(layer); the provider name is then not checked.",

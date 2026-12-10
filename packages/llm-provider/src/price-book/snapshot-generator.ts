@@ -23,7 +23,19 @@ const PROVIDERS: Readonly<Record<string, string>> = {
   groq: "groq",
   xai: "xai",
   mistral: "mistral",
+  // Bedrock lists the same Claude models under two LiteLLM providers (the
+  // InvokeModel and Converse routes); both bill at the Bedrock rate.
+  bedrock: "bedrock",
+  bedrock_converse: "bedrock",
 };
+
+/**
+ * Bedrock rows RA bills: Claude model and inference-profile ids only
+ * (`anthropic.claude-...`, `us.anthropic.claude-...`). Keys with a `/` are
+ * region-keyed variants (`bedrock/us-east-1/...`) and other model families use
+ * wire formats the bedrock provider does not speak.
+ */
+const isBedrockClaudeKey = (key: string): boolean => !key.includes("/") && /(^|\.)anthropic\.claude-/.test(key);
 
 /** Row modes RA can bill (chat-style text generation and embeddings). */
 const MODES = new Set(["chat", "responses", "completion", "embedding"]);
@@ -120,6 +132,7 @@ export const buildPriceSnapshot = (
     if (!isRec(row) || typeof row.litellm_provider !== "string") continue;
     const provider = PROVIDERS[row.litellm_provider];
     if (provider === undefined || !MODES.has(String(row.mode)) || key.startsWith("ft:")) continue;
+    if (provider === "bedrock" && !isBedrockClaudeKey(key)) continue;
     if (typeof row.deprecation_date === "string" && row.deprecation_date < asOf) continue;
     const prefixed = key.startsWith(`${provider}/`);
     const bare = prefixed ? key.slice(provider.length + 1) : key;
