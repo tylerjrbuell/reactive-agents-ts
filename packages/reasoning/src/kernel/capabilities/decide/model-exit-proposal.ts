@@ -35,6 +35,7 @@ import type { ArbitrationContext } from "./arbitration-types.js";
 import { arbitrateAndApply, arbitrationContextFromState } from "./arbitrator.js";
 import { terminatedByOfIntent, type ModelAnswerIntent } from "./intent-terminated-by.js";
 import { guardDisabled } from "../../../harness-config.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /** The gate's decision on a model proposal and the next state. `arbiter` = the Arbitrator owned it outright. */
 export interface ModelExitDisposition {
@@ -71,7 +72,7 @@ export function disposeModelExit(
     content: intent.output,
     iteration: state.iteration,
   });
-  const maxIterations = state.meta.maxIterations ?? 10;
+  const maxIterations = maxIterationsOf(state.meta);
   // Todo wrap-up: the gate would accept (nothing outstanding) but todo rows are
   // still open: one bounded turn to reconcile them (todo-wrap-up.ts).
   // Opt-in (`harness.todoWrapUp`, `RA_TODO_WRAPUP=1`): it costs a model call

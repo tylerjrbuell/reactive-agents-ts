@@ -173,6 +173,7 @@ GIANT_BAR=1000
 # 2026-11-06 structured-call report: plan-execute.ts 828->821 (planner + rationale-retry spend estimates replaced by structuredCallSpend in structured-output/pipeline.ts).
 # 2026-11-06 RI controller census cleanup: runner.ts 859->848 (profileMaxTokens seed deleted with the write-only verbosity detector), kernel-state.ts 1445->1378 (dead dispatchedTemperature / pendingCompressionRecommendation / profileMaxTokens / lastIterationTokens fields), tree-of-thought.ts 906->904 (dead contextPressure / currentTemperature controller inputs).
 # 2026-11-06 unavailable-tool hint (surface-hiding fix A): dispatch-think-response.ts 649->577 (standard thinking handler moved verbatim to reason/continue-thinking.ts).
+# 2026-12-09 maxIterationsOf accessor: dispatch-think-response.ts 577->575 (iterationsRemaining folded to one line).
 # 2026-11-06 discover-tools task appendix: reflexion.ts 988->987 (task threaded to the capability resolver; seedCritiques ternary fits one line).
 # 2026-11-19 kernel-state.ts 1292->1287: KernelInput.calibration JSDoc condensed to pay for calibrationMode ("auto"|"skip" -> selectAdapter 4th arg).
 # 2026-11-19 runner.ts 848->839: calibration profile-override merge moved to kernel/loop/runner-profile-overrides.ts (now traced as profile-overrides-applied).
@@ -266,7 +267,7 @@ SIZE_BASELINE=(
   "tools/src/skills/shell-execution.ts:565"
   "runtime/src/types.ts:1015"
   "observability/src/exporters/console-exporter.ts:1042"
-  "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:577"
+  "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:575"
 )
 
 # SCAN-EMPTY guard: the tree must contain what we claim to scan.

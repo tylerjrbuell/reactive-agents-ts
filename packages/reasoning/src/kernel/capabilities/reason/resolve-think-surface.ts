@@ -33,6 +33,7 @@ import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-s
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 import { owedToolNames, owedTools } from "../comprehend/owed-tools.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /** Trace `guard` name of the event recording owed tools the surface pinned (comprehend/owed-tools.ts). */
 export const OWED_TOOL_PINNED_GUARD = "owed-tool-pinned";
@@ -61,7 +62,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // was constructed without an envelope (see harness-control-surface plan).
     const h = input.harness ?? resolveHarnessConfig();
 
-    const maxIter = state.meta.maxIterations ?? 10;
+    const maxIter = maxIterationsOf(state.meta);
 
     // ── Dynamic meta-tool injection (final-answer) ───────────────────────────
     // When all required tools have been called and the agent is ready to complete,

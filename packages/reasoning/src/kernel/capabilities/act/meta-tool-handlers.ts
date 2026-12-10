@@ -39,6 +39,7 @@ import { handleActivateSkillTool } from "./skill-activation.js";
 import type { ScratchpadSpills } from "./tool-execution.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
 import { emitPlanTodoChurn, judgePlanTodoCall } from "../../policy/plan-todo-churn.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /** `healingApplied` rides on the action step's metadata (the healing-trace convention); never in result bytes. */
 export type MetaToolResult = {
@@ -119,7 +120,7 @@ function handlePulseTool(
       controllerDecisionLog: state.controllerDecisionLog,
       steps: allSteps as ReasoningStep[],
       iteration: state.iteration,
-      maxIterations: state.meta.maxIterations ?? 10,
+      maxIterations: maxIterationsOf(state.meta),
       tokens: state.tokens,
       tokenBudget: context.profile.maxTokens ?? 8000,
       task: input.task,

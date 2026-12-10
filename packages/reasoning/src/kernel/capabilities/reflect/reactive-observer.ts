@@ -22,6 +22,7 @@ import type { HarnessPipeline } from "@reactive-agents/core";
 import { toolFailureStreak, toolCallArgsKey, toolRecoveryPatchOf } from "./tool-failure-streak.js";
 import { namedUntriedRoute } from "./untried-route.js";
 import { evidenceProgress } from "../../assessment/guard-adapters.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /** RI `ControllerNotice` tag: the near-cap early-stop stood down for progress. */
 const EARLY_STOP_WITHHELD = "early-stop-withheld";
@@ -128,7 +129,7 @@ export function runReactiveObserver(
             taskDescription: s.meta.entropy?.taskDescription ?? "",
             strategy: s.strategy,
             iteration: completedIteration,
-            maxIterations: s.meta.maxIterations ?? 10,
+            maxIterations: maxIterationsOf(s.meta),
             modelId: s.meta.entropy?.modelId ?? "unknown",
             providerName: s.meta.entropy?.providerName,
             temperature: s.meta.entropy?.temperature ?? 0,

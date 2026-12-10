@@ -19,6 +19,7 @@ import { getLastErrors } from "./runner-helpers/state-queries.js";
 import { transitionState, type KernelState } from "../../kernel/state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { shouldWithholdTools } from "../capabilities/reason/unresolved-tool-call.js";
+import { maxIterationsOf } from "../state/max-iterations.js";
 
 /** Auto-save best observations when approaching the context-pressure gate. */
 export function runAutoCheckpointStep(args: {
@@ -97,7 +98,7 @@ export function runIcsNudgeStep(args: {
           availableTools: (currentInput.availableToolSchemas ?? []) as readonly { name: string; description: string; parameters: unknown[] }[],
           tier: profile.tier ?? "mid",
           iteration: state.iteration,
-          maxIterations: state.meta.maxIterations ?? 10,
+          maxIterations: maxIterationsOf(state.meta),
           lastErrors: getLastErrors(state),
         });
         if (icsResult.steeringNudge) {

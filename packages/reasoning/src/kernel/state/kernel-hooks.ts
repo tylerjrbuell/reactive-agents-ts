@@ -19,6 +19,7 @@ import { publishReasoningStep } from "../../kernel/utils/service-utils.js";
 import { isDurablePauseReason } from "../loop/terminate-reason.js";
 import { toolCallFailureFields, type ToolCallOutcome } from "../utils/observation-helpers.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import { maxIterationsOf } from "./max-iterations.js";
 
 /**
  * Wave C.1 slice 3 (fixed) — `KernelState` carries no `agentId` field (it
@@ -267,7 +268,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
         _tag: "ReasoningIterationProgress",
         taskId: state.taskId,
         iteration: state.iteration,
-        maxIterations: state.meta.maxIterations ?? 10,
+        maxIterations: maxIterationsOf(state.meta),
         strategy: state.strategy,
         toolsThisStep,
       }),

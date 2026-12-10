@@ -16,6 +16,7 @@ import { contributeGuidance, textSignal } from "../../state/guidance-channel.js"
 import { makeStep } from "../sense/step-utils.js";
 import { makeObservationResult } from "../../utils/observation-helpers.js";
 import { guardDiminishingReturns } from "./think-guards.js";
+import { maxIterationsOf } from "../../state/max-iterations.js";
 import { countEmptyNudges, UNRESOLVED_STEP_META, type UnresolvedTurn } from "./unresolved-tool-call.js";
 
 /** Everything the standard thinking handler reads from the dispatch stage. */
@@ -74,7 +75,7 @@ export function continueThinking(p: ContinueThinkingParams): KernelState {
       requiredTools: reqTools,
       missingTools: missingReq,
       iteration: state.iteration,
-      maxIterations: state.meta.maxIterations ?? 10,
+      maxIterations: maxIterationsOf(state.meta),
       lastToolName: lastToolNameForHint,
       lastToolResultPreview: lastObsForHint?.content?.slice(0, 200),
     });
