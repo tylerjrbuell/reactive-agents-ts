@@ -60,7 +60,7 @@ export const applyWithDynamicPricing = (state: BuilderState,     provider: impor
  * @param config - Optional circuit breaker thresholds
  * @param config.failureThreshold - Consecutive failures before opening the breaker. Default: 5
  * @param config.cooldownMs - Cooldown ms before half-open. Default: 30000
- * @param config.halfOpenRequests - Requests to allow in half-open state. Default: 1
+ * @param config.halfOpenRequests - Deprecated, no effect: the half-open state always allows exactly one test request.
  * @returns `this` for chaining
  * @see {@link HarnessProfile.balanced} — composable preset that ships
  *   the breaker enabled with sensible thresholds. Use this method (or

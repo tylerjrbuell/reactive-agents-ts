@@ -39,6 +39,7 @@ export const ReasoningOptionsJsonSchema = Schema.Struct({
   adaptive: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: strategy selection reads only `adaptive.enabled`. Remove it; there is no replacement. */
       learning: Schema.optional(Schema.Boolean),
     }),
   ),

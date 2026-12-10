@@ -169,11 +169,13 @@ export const MetaToolsConfigSchema = Schema.Struct({
       autoStoreThreshold: Schema.optional(Schema.Number),
       minRagScore: Schema.optional(Schema.Number),
       webFallback: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: `find` never reads it. Use `minRagScore` and `webFallback` to steer where `find` looks. */
       preferredScope: Schema.optional(Schema.Literal("documents", "web")),
     }),
   ),
   pulseConfig: Schema.optional(
     Schema.Struct({
+      /** @deprecated No effect: not forwarded to the kernel, and `pulse` never reads it. Remove it; there is no replacement. */
       useLLMRecommendation: Schema.optional(Schema.Boolean),
       includeControllerDecisions: Schema.optional(Schema.Boolean),
       includeBehavior: Schema.optional(Schema.Boolean),
@@ -183,7 +185,9 @@ export const MetaToolsConfigSchema = Schema.Struct({
     Schema.Struct({
       previewLength: Schema.optional(Schema.Number),
       autoFullThreshold: Schema.optional(Schema.Number),
+      /** @deprecated No effect: `recall` reads only `previewLength` and `autoFullThreshold`. Use those to bound what `recall` returns. */
       maxEntries: Schema.optional(Schema.Number),
+      /** @deprecated No effect: `recall` never reads it. Use `previewLength` and `autoFullThreshold` to bound what `recall` returns. */
       maxTotalBytes: Schema.optional(Schema.Number),
     }),
   ),
@@ -433,24 +437,31 @@ export const ReactiveIntelligenceConfigSchema = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
   entropy: Schema.optional(
     Schema.Struct({
+      /** @deprecated No effect: the entropy sensor runs whenever reactive intelligence is on. Still required inside `entropy`; use `reactiveIntelligence.enabled` to turn the sensor off. */
       enabled: Schema.Boolean,
       tokenEntropy: Schema.optional(Schema.Boolean),
       semanticEntropy: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: nothing reads it. Remove it; there is no replacement. */
       trajectoryTracking: Schema.optional(Schema.Boolean),
     }),
   ),
   controller: Schema.optional(
     Schema.Struct({
       earlyStop: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: the controller has no branching evaluator. Remove it; there is no replacement. */
       branching: Schema.optional(Schema.Boolean),
+      /** @deprecated Compresses nothing: its evaluator was deleted. Setting it alone still turns the controller on (which runs the tool-failure redirect); set `earlyStop` or `strategySwitch` to turn it on instead. */
       contextCompression: Schema.optional(Schema.Boolean),
       strategySwitch: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: nothing reads it. Remove it; there is no replacement. */
       causalAttribution: Schema.optional(Schema.Boolean),
     }),
   ),
   learning: Schema.optional(
     Schema.Struct({
+      /** @deprecated No effect: nothing reads it. Remove it; there is no replacement. */
       skillSynthesis: Schema.optional(Schema.Boolean),
+      /** @deprecated No effect: nothing reads it, and no skills are synthesized into it. Remove it; there is no replacement. */
       skillDir: Schema.optional(Schema.String),
       banditStrategySelection: Schema.optional(
         Schema.Struct({
@@ -633,6 +644,7 @@ export const CircuitBreakerConfigSchema = Schema.Union(
   Schema.Struct({
     failureThreshold: Schema.optional(Schema.Number),
     cooldownMs: Schema.optional(Schema.Number),
+    /** @deprecated No effect: the half-open state always lets exactly one test request through. Remove it; tune `failureThreshold` and `cooldownMs` instead. */
     halfOpenRequests: Schema.optional(Schema.Number),
   }),
 );

@@ -875,9 +875,9 @@ export interface GatewayOptions {
     readonly timezone?: string
     readonly heartbeat?: {
         readonly intervalMs?: number
-        readonly policy?: 'always' | 'adaptive' | 'conservative'
+        /** @deprecated No effect: use `policies.heartbeatPolicy`. */ readonly policy?: 'always' | 'adaptive' | 'conservative'
         readonly instruction?: string
-        readonly maxConsecutiveSkips?: number
+        /** @deprecated No effect: the gateway always forces a heartbeat after 6 skips. */ readonly maxConsecutiveSkips?: number
     }
     readonly crons?: readonly {
         readonly schedule: string
@@ -891,7 +891,7 @@ export interface GatewayOptions {
         readonly path: string
         readonly adapter: string
         readonly secret?: string
-        readonly events?: readonly string[]
+        /** @deprecated No effect: webhooks are not filtered by event. */ readonly events?: readonly string[]
     }[]
     readonly policies?: {
         readonly dailyTokenBudget?: number

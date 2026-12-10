@@ -193,7 +193,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   tools: proven(BSB, "withTools"),
   "tools.allowedTools": wired(`${K}/capabilities/reason/resolve-think-surface.ts`),
   "tools.focusedTools": wired(`${R}/engine/run-envelope-config.ts`),
-  "tools.adaptive": wired(`${R}/builder/build-effect/runtime-construction.ts`),
+  "tools.adaptive": wired(`${R}/engine/phases/agent-loop/setup/tool-schemas.ts`, "adaptiveToolFiltering"),
   "tools.terminal": wired(MCP_INIT),
   "tools.terminal.cwd": wired(SHELL),
   "tools.terminal.allowUnsafeCwd": wired(SHELL),
@@ -210,7 +210,8 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "tools.schemaBudget": wired("packages/tools/src/skills/discover-tools.ts"),
   "tools.riskLevels": wired(`${R}/tool-risk-levels.ts`),
   "tools.maxCallsPerTool": wired(`${K}/capabilities/decide/tool-call-budget.ts`),
-  "tools.workspace": wired(`${R}/builder/build-effect/runtime-construction.ts`),
+  // build-effect.ts binds it as the agent's AgentWorkspace layer (each run's file root).
+  "tools.workspace": wired(`${R}/builder/build/build-effect.ts`),
   "tools.workspaceContext": wired(`${R}/engine/execute-run-config.ts`),
   "tools.additionalRoots": wired(`${R}/engine/execute-run-config.ts`),
   "tools.additionalRoots[].path": wired("packages/tools/src/skills/path-policy.ts"),
@@ -349,7 +350,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
     ["semanticEntropy", "factDecomposition", "multiSource", "selfConsistency", "nli", "hallucinationDetection", "hallucinationThreshold", "passThreshold", "riskThreshold", "useLLMTier"],
     wired(VERIFY_LAYER),
   ),
-  "verification.onReject": wired(`${R}/builder/build-effect/runtime-construction.ts`),
+  "verification.onReject": wired(`${R}/engine/phases/agent-loop/verification-quality-gate.ts`),
   grounding: wired(`${K}/capabilities/verify/verifier.ts`),
   "grounding.mode": wired(`${K}/loop/runner-helpers/grounding-block.ts`),
   "grounding.tolerance": wired(`${K}/capabilities/verify/verifier.ts`),
@@ -368,8 +369,8 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "outputSchemaOptions.abstainBelow": wired(`${R}/agent/run-task-effect.ts`),
   requiredTools: proven(BSB, "withRequiredTools"),
   "requiredTools.tools": wired(`${K}/capabilities/act/guard.ts`),
-  "requiredTools.adaptive": wired(`${R}/builder/build-effect/runtime-construction.ts`),
-  "requiredTools.maxRetries": wired(`${R}/builder/build-effect/runtime-construction.ts`),
+  "requiredTools.adaptive": wired(`${R}/engine/phases/agent-loop/setup/classifier.ts`),
+  "requiredTools.maxRetries": wired(`${K}/loop/turn-guard-operations.ts`, "maxRequiredToolRetries"),
   budget: proven(BSB, "withBudget"),
   "budget.tokenLimit": wired(`${K}/capabilities/decide/budget-signal.ts`),
   "budget.costLimit": wired(`${K}/capabilities/decide/budget-signal.ts`),
@@ -401,10 +402,10 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
 
   // ─── Skills and meta-tools ──────────────────────────────────────────────────
   skills: proven("skills-system-prompt-separation.test.ts", "withSkills"),
-  ...under("skills", ["paths", "activate", "global", "workspace"], wired(`${R}/builder/build-effect/runtime-construction.ts`)),
+  ...under("skills", ["paths", "activate", "global", "workspace"], wired(`${R}/runtime-skills-layer.ts`)),
   metaTools: proven("meta-tools-default-surface.test.ts", "withMetaTools"),
   ...under("metaTools", ["brief", "find", "pulse", "recall", "relate", "todo", "checkpoint"], wired(`${K}/capabilities/act/tool-capabilities.ts`)),
-  "metaTools.todoGuidance": wired(`${R}/builder/build-effect/runtime-construction.ts`),
+  "metaTools.todoGuidance": wired(THINK, "checklistGuidance"),
   "metaTools.todoGuidance.reminder": wired(THINK),
   "metaTools.todoGuidance.systemLine": wired(THINK),
   "metaTools.harnessSkill": wired(`${R}/builder/meta-tools-resolution.ts`),
@@ -465,7 +466,10 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
  * Keys with NO reader (traced 2026-12-09): setting them changes nothing. Each
  * row names the file that declares the key and why no reader was found.
  * Shrink-only: wire or delete a key, move it to CONFIG_KEY_PROOF, lower
- * SILENT_CEILING. Never add a row to make a new key pass.
+ * SILENT_CEILING. Never add a row to make a new key pass. A row declared in
+ * packages/runtime must carry `@deprecated` JSDoc at its declaration (checked
+ * below) so a builder sees it does nothing; rows declared elsewhere are wire
+ * candidates for that package's owner (2026-12-10).
  */
 export const SILENT_KEYS: Readonly<Record<string, Silent>> = {
   "reasoning.adaptive.learning": {
@@ -779,6 +783,18 @@ describe("config key census", () => {
       expect(mentions(file, leafOf(key)), `${key} not declared in ${row.declaredIn}`).toBe(true);
       expect(row.note.length, key).toBeGreaterThan(20);
     }
+  });
+
+  it("every silent key declared in runtime is marked @deprecated where it is declared", () => {
+    const unmarked: string[] = [];
+    for (const [key, row] of Object.entries(SILENT_KEYS)) {
+      if (!row.declaredIn.startsWith(`${R}/`)) continue;
+      const lines = readFileSync(join(REPO_ROOT, row.declaredIn), "utf8").split("\n");
+      const decl = new RegExp(`^\\s*${leafOf(key)}:`);
+      const marked = lines.some((l, i) => decl.test(l) && /@deprecated/.test(`${lines[i - 1] ?? ""}${l}`));
+      if (!marked) unmarked.push(key);
+    }
+    expect(unmarked).toEqual([]);
   });
 
   it("every WIRED row names an existing non-schema reader that mentions the key", () => {

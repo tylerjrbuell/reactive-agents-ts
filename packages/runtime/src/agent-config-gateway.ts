@@ -20,6 +20,7 @@ export const GatewayWebhookSchema = Schema.Struct({
   path: Schema.String,
   adapter: Schema.String,
   secret: Schema.optional(Schema.String),
+  /** @deprecated No effect: webhooks are not filtered by event. Remove it; there is no replacement. */
   events: Schema.optional(Schema.Array(Schema.String)),
 });
 
@@ -28,10 +29,12 @@ export const GatewayConfigSchema = Schema.Struct({
   heartbeat: Schema.optional(
     Schema.Struct({
       intervalMs: Schema.optional(Schema.Number),
+      /** @deprecated No effect: the heartbeat policy is read from `policies.heartbeatPolicy`. Use that instead. */
       policy: Schema.optional(
         Schema.Literal("always", "adaptive", "conservative"),
       ),
       instruction: Schema.optional(Schema.String),
+      /** @deprecated No effect: the gateway always forces a heartbeat after 6 skipped ones. Remove it; there is no replacement yet. */
       maxConsecutiveSkips: Schema.optional(Schema.Number),
     }),
   ),
