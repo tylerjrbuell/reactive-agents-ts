@@ -52,6 +52,7 @@ import {
 import { wrapUpReserve, WRAP_UP_RESERVE_GUARD } from "./wrap-up-reserve.js";
 import { assembleDeliverable, collectValidatedObservations } from "./runner-helpers/deliverable.js";
 import { openWork } from "./open-work.js";
+import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 
 /** The guard name the reservation's trace event carries. */
 export const BUDGET_ANSWER_TURN_GUARD = "budget_answer_turn";
@@ -62,6 +63,28 @@ export const BUDGET_ANSWER_TURN_GUARD = "budget_answer_turn";
  */
 export function isLastThinkCall(state: Pick<KernelState, "iteration" | "llmCalls">, maxIterations: number): boolean {
   return state.iteration >= maxIterations - 1 || (state.llmCalls ?? 0) >= maxIterations - 1;
+}
+
+/**
+ * The runner's loop bound: one more pass may start. Normally
+ * `iteration < max && llmCalls < max`. One exception: the budget's answer turn
+ * slipped into a tool call that was refused (Cortex trace 01M9DWREG652KW2P1MECQPFWBX,
+ * answer turn at iteration 7 of 8, run ended with output ""), which spent the
+ * last think call without the model ever answering. Exactly one extra think
+ * call is granted then, as the re-ask (tools withheld, plain-text instruction):
+ * only while this is the run's first slip ({@link answerTurnReaskDue}), the
+ * counters are no further than the cap, and the budget would reserve the call
+ * as an answer turn again (evidence held, no work owed). A second slip, or a
+ * re-ask that is not reserved, ends at the cap as before.
+ */
+export function withinLoopBound(state: KernelState, input: KernelInput, maxIterations: number): boolean {
+  if (state.iteration < maxIterations && (state.llmCalls ?? 0) < maxIterations) return true;
+  return (
+    state.iteration <= maxIterations &&
+    (state.llmCalls ?? 0) <= maxIterations &&
+    answerTurnReaskDue(state.steps) &&
+    budgetAnswerTurnRecord(state, input, maxIterations) !== undefined
+  );
 }
 
 /**

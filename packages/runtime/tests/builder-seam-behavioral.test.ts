@@ -182,8 +182,9 @@ describe("builder→runtime seam — behavioral (RED-ON-CUT)", () => {
       expect(r.terminatedBy).toBe("max_iterations");
       // 2 iterations → a small, bounded step count. The default cap (≥10) would
       // blow past this bound if the wiring were cut.
-      // 2026-11-10: the reserved budget answer turn adds one gate step (reservation + answer-turn thought + refusal + handoff); a run without the cap still goes far past 7.
-      expect(r.metadata.stepsCount).toBeLessThanOrEqual(7);
+      // 2026-11-10: the reserved budget answer turn adds one gate step (reservation + answer-turn thought + refusal + handoff); a run without the cap still goes far past 10.
+      // 2026-12-09: a scripted model that always calls a tool slips the answer turn, so the kernel grants one more think call (answer-turn re-ask past the cap): +1 gate record, +1 thought, +1 refusal = 10 steps (was <=7).
+      expect(r.metadata.stepsCount).toBeLessThanOrEqual(10);
     } finally {
       await agent.dispose();
     }

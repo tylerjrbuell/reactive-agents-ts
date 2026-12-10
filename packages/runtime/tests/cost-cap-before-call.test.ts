@@ -185,8 +185,10 @@ describe("per-run budgets are checked before each model call", () => {
   // $0.045 call through. If per-call enforcement lands, update this pin.
   it("perRequest is not enforced per call: a call costing more than it still runs", async () => {
     const r = await cappedRun({ perRequest: 0.01, stream: false });
-    expect(r.started).toBe(10);
-    expect(r.cost).toBeCloseTo(10 * PRICE, 10);
+    // 2026-12-09: 10 loop calls + 1 answer-turn re-ask (the always-tool-calling
+    // model slips the exit gate's answer turn; the kernel grants one more think call).
+    expect(r.started).toBe(11);
+    expect(r.cost).toBeCloseTo(11 * PRICE, 10);
     expect(r.exhausted).toEqual([]);
     expect(r.terminatedBy).toBe("max_iterations");
   }, 20000);

@@ -50,6 +50,9 @@ const DRIVEN = [
   "code-action",
 ] as const;
 
+/** Strategies whose kernel pass may spend one re-ask call past the cap after an answer-turn slip. */
+const KERNEL_REASK: ReadonlySet<string> = new Set(["reactive", "react", "tree-of-thought", "adaptive"]);
+
 /** Registered strategies with NO iteration loop, so no cap to honor. */
 const EXEMPT: Record<string, string> = {
   blueprint: "fixed plan -> verify -> 0-LLM execute -> solve; no kernel pass loop",
@@ -121,7 +124,10 @@ describe("every registered strategy honors the user's maxIterations", () => {
     it(`${name}: a user cap of 3 bounds the run (tier default is larger)`, async () => {
       const used = await turnsUsed(name, 3);
       expect(used).toBeGreaterThan(0);
-      expect(used).toBeLessThanOrEqual(3);
+      // A kernel run whose budget answer turn slipped into a tool call gets
+      // exactly one extra re-ask think call (`withinLoopBound`, 2026-12-09); the
+      // never-answering model here slips, so those strategies end at cap + 1.
+      expect(used).toBeLessThanOrEqual(3 + (KERNEL_REASK.has(name) ? 1 : 0));
     }, 30000);
   }
 
