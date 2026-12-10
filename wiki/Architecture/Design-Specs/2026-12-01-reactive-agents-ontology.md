@@ -95,6 +95,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 ### Guards and gates
 
 - **Guard** (`Guard`) — a check inside the kernel that can block or redirect an action on an iteration (duplicate call, loop, tool policy).
+- **Replaced call** (`ToolCallCompleted.replaced`, `ToolCallReplacedReason`; added 2026-12-10) — a tool call the model asked for that the harness answered itself instead of running the tool (duplicate replay or refusal, repetition guard, write-before-read, tool policy). Trace readers must not count it as a tool failure. *Not:* a call the tool itself refused (`notExecuted` without `replaced`).
 - **Gate** — a decision point that can stop a run from progressing until a condition holds. Two public gates:
   - **Approval gate** — waits for a human to approve a risky action.
   - **Exit gate** — the single place that decides a pass is done and with what outcome (it reads open work, evidence and verification). *Retire:* "terminal gate", "terminal verify gate", "terminal decision" in public text.
