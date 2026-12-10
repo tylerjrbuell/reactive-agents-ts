@@ -42,7 +42,7 @@ const SUPPORTED_SPEC = "v2";
  * status `statusCode` (read already) and the response headers `responseHeaders`,
  * where the mapper looks for `headers` (a 429's `retry-after`).
  */
-const normalizeAiSdkError = (error: unknown): unknown => {
+export const normalizeAiSdkError = (error: unknown): unknown => {
   if (typeof error !== "object" || error === null) return error;
   const e = error as { readonly responseHeaders?: Record<string, string>; readonly headers?: Record<string, string> };
   return e.responseHeaders !== undefined && e.headers === undefined

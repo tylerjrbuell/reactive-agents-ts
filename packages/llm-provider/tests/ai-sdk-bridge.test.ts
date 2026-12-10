@@ -11,6 +11,8 @@ import { LLMService } from "../src/llm-service.js";
 import type { CompletionRequest, StreamEvent } from "../src/types.js";
 import type { AiSdkLanguageModel, AiSdkStreamPart } from "../src/providers/ai-sdk-messages.js";
 import { makeFakeAiSdkModel } from "./helpers/fake-ai-sdk-model.js";
+import { mapProviderError } from "../src/provider-error.js";
+import { normalizeAiSdkError } from "../src/providers/ai-sdk-bridge.js";
 
 const layerFor = (model: AiSdkLanguageModel | undefined) =>
   createLLMProviderLayer("ai-sdk", undefined, undefined, { languageModel: model }, false);
@@ -246,12 +248,10 @@ describe("ai-sdk bridge: stream()", () => {
 });
 
 describe("ai-sdk bridge: errors", () => {
-  it("maps a 429 with response headers to LLMRateLimitError honoring retry-after", async () => {
-    const fake = makeFakeAiSdkModel({
-      generate: () => Promise.reject(Object.assign(new Error("Rate limit exceeded"), { statusCode: 429, responseHeaders: { "retry-after": "7" } })),
-    });
-    const exit = await runExit(fake.model, (llm) => llm.complete({ messages: [{ role: "user", content: "x" }] }));
-    const err = failureOf(exit) as { _tag: string; retryAfterMs: number };
+  // Mapper-level (a rate limit is retried with backoff, which would make an end-to-end case slow).
+  it("maps a 429 with response headers to LLMRateLimitError honoring retry-after", () => {
+    const raw = Object.assign(new Error("Rate limit exceeded"), { statusCode: 429, responseHeaders: { "retry-after": "7" } });
+    const err = mapProviderError(normalizeAiSdkError(raw), "ai-sdk", "m") as { _tag: string; retryAfterMs: number };
     expect(err._tag).toBe("LLMRateLimitError");
     expect(err.retryAfterMs).toBe(7000);
   });
