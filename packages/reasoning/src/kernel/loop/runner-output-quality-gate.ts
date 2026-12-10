@@ -25,6 +25,7 @@ import {
   finalizeOutput,
   buildSynthesisPrompt,
   deScaffoldRawDeliverable,
+  type FinalAnswerCandidate,
 } from "./output-synthesis.js";
 import { detectContinuationIntent } from "../../kernel/capabilities/verify/quality-utils.js";
 import { commitDeliverable } from "./runner-helpers/deliverable.js";
@@ -77,9 +78,11 @@ export function runOutputQualityGate(args: {
       // Routing it as "harness" would force a second LLM re-synthesis that
       // can degrade clean prose into hallucinated structured output (e.g.,
       // local small models compressing/reformatting valid answers).
-      const terminationSource = (state.meta.terminatedBy === "oracle_forced" ? "oracle"
+      const terminationSource: FinalAnswerCandidate["source"] =
+        state.meta.terminatedBy === "oracle_forced" ? "oracle"
         : state.meta.terminatedBy === "harness_deliverable" || state.meta.terminatedBy === "low_delta_guard" ? "harness"
-        : "model") as "model" | "harness" | "oracle" | "fallback";
+        : "model";
+      const harnessAuthored = terminationSource === "harness" || terminationSource === "oracle";
       const candidate = buildFinalAnswerCandidate(
         state.output,
         terminationSource,
@@ -118,7 +121,7 @@ export function runOutputQualityGate(args: {
       // 1. Explicit format requested (for the REPLY, not a file deliverable) but validation failed
       // 2. Harness/oracle source — raw tool artifacts need professional formatting
       const needsSynthesis = !finalized.formatValidated &&
-        (formatAppliesToReply || terminationSource === "harness" || terminationSource === "oracle");
+        (formatAppliesToReply || harnessAuthored);
 
       if (needsSynthesis) {
         const llmOpt = yield* Effect.serviceOption(LLMService);
@@ -164,8 +167,8 @@ export function runOutputQualityGate(args: {
                 context: `[output-gate] synthesized output to match requested format: ${synthesisFormat ?? "task"}`,
                 timestamp: new Date(),
               });
-            } else if (terminationSource === "harness" || terminationSource === "oracle") {
-              // Drift S11 (imperfect-but-better-than-raw branch): same provenance
+            } else if (harnessAuthored) {
+              //Drift S11 (imperfect-but-better-than-raw branch): same provenance
               // truth as the formatOk&&contentOk branch — harness-orchestrated
               // synthesis → harness_synthesis WITH synthesized. Output string and
               // terminatedBy unchanged from the prior model_synthesis write.
@@ -181,7 +184,7 @@ export function runOutputQualityGate(args: {
               });
               yield* emitLog({ _tag: "warning", message: `[output-gate] Synthesis attempted but validation still failed (format=${formatOk}, content=${contentOk})`, timestamp: new Date() });
             }
-          } else if (terminationSource === "harness" || terminationSource === "oracle") {
+          } else if (harnessAuthored) {
             // LLM synthesis was attempted but returned empty content (weak
             // local models fail this call in practice — see
             // deScaffoldRawDeliverable's docstring). Shipping the raw
