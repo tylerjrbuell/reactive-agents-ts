@@ -31,20 +31,26 @@ export interface Io {
 /** Default max lines of capped `out` per command run. */
 export const OUTPUT_CAP = 40
 
-/** Settles once stdout drains after a write that hit backpressure; undefined when nothing is queued. */
-let stdoutPending: Promise<void> | undefined
+/** Stdout chunks written but not yet flushed (their write callback has not fired). */
+let stdoutPending = 0
+/** Resolvers of `drainStdout` calls waiting for {@link stdoutPending} to reach 0. */
+let stdoutWaiters: Array<() => void> = []
+
+const stdoutFlushed = (): void => {
+  stdoutPending -= 1
+  if (stdoutPending > 0) return
+  const waiters = stdoutWaiters
+  stdoutWaiters = []
+  for (const done of waiters) done()
+}
 
 /** Streams backed by the real process. */
 export const processStreams: Streams = {
   stdout: (t) => {
-    if (!process.stdout.write(t) && stdoutPending === undefined) {
-      stdoutPending = new Promise((done) =>
-        process.stdout.once("drain", () => {
-          stdoutPending = undefined
-          done()
-        }),
-      )
-    }
+    if (t.length === 0) return
+    stdoutPending += 1
+    // Fires on error too (e.g. EPIPE when the reader closed early), so a dead pipe never hangs exit.
+    process.stdout.write(t, (_err?: Error | null) => stdoutFlushed())
   },
   stderr: (t) => void process.stderr.write(t),
 }
@@ -52,9 +58,16 @@ export const processStreams: Streams = {
 /**
  * Wait until queued stdout is flushed. Call before `process.exit`: exiting earlier cuts piped output
  * at the 64 KB pipe buffer (a large `--json` report reached `| jq` truncated).
+ *
+ * Counts each chunk's write callback, the only signal that follows the real flush in Bun 1.3. Under
+ * load a single `"drain"` event and an empty write's callback both fire while chunks are still
+ * queued (CI: 1,027,136 of 1,048,576 bytes reached the reader), and `writableLength` stays 0.
  */
 export async function drainStdout(): Promise<void> {
-  while (stdoutPending !== undefined) await stdoutPending
+  if (stdoutPending === 0) return
+  await new Promise<void>((done) => {
+    stdoutWaiters.push(done)
+  })
 }
 
 /** Build an Io. In json mode `out` is silent and `data` prints one JSON document. */

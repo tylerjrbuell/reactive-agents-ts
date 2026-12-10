@@ -67,9 +67,15 @@ describe("process stdout", () => {
           `for (let i = 0; i < 8; i++) processStreams.stdout("x".repeat(131_071) + "\\n")\n` +
           `await drainStdout()\nprocess.exit(0)\n`,
       )
-      const r = spawnSync(process.execPath, [script], { encoding: "utf8", maxBuffer: 8 * 1024 ** 2 })
+      // The race only shows when the writer outruns its reader: 24 writers at once, each piped to a
+      // reader that starts 50 ms late. A single eager reader let the early-"drain" bug pass locally
+      // (CI caught it); this shape truncated the old drain-once code in 20 of 20 runs.
+      const children = 24
+      const sh = `for i in $(seq 1 ${children}); do ("$0" "$1" | (sleep 0.05; wc -c)) & done; wait`
+      const r = spawnSync("sh", ["-c", sh, process.execPath, script], { encoding: "utf8" })
       expect(r.status).toBe(0)
-      expect(r.stdout.length).toBe(8 * 131_072)
+      const counts = r.stdout.trim().split(/\s+/).map(Number)
+      expect(counts).toEqual(Array.from({ length: children }, () => 8 * 131_072))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
