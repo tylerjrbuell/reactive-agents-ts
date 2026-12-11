@@ -102,29 +102,48 @@ describe("createRemoteAgentToolRegistration — send→poll→result flow", () =
   test("a task already completed on first poll does not loop unnecessarily", async () => {
     // Synchronous executor — by the time the client's first `tasks/get`
     // fires, the task is already terminal, so the poll loop should return
-    // after exactly one `fetchTask` call.
+    // after exactly one `fetchTask` call with zero extra poll iterations.
     const executor: TaskExecutor = (input) => Effect.succeed(`Sync: ${input}`);
 
     const { port, stop } = await startRealServer(executor);
     activeStop = stop;
 
+    const remoteUrl = `http://localhost:${port}`;
     const registration = createRemoteAgentToolRegistration(
-      { name: "remote-sync", remoteUrl: `http://localhost:${port}` },
+      { name: "remote-sync", remoteUrl },
       realDeps,
     );
 
-    const start = Date.now();
-    const result = (await Effect.runPromise(
-      registration.handler({ message: "world" }),
-    )) as { status: string; result: unknown };
-    const elapsedMs = Date.now() - start;
+    const observedMethods: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (...args: Parameters<typeof fetch>): Promise<Response> => {
+        const [input, init] = args;
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === remoteUrl && typeof init?.body === "string") {
+          const body = JSON.parse(init.body) as { method?: unknown };
+          if (typeof body.method === "string") {
+            observedMethods.push(body.method);
+          }
+        }
+        return originalFetch(...args);
+      },
+      { preconnect: originalFetch.preconnect },
+    );
 
-    expect(result.status).toBe("completed");
-    expect(result.result).toBe("Sync: world");
-    // No poll interval (200ms) should have been consumed if the first read
-    // was already terminal — generous bound to avoid flaking on CI jitter.
-    expect(elapsedMs).toBeLessThan(200);
-  });
+    try {
+      const result = (await Effect.runPromise(
+        registration.handler({ message: "world" }),
+      )) as { status: string; result: unknown };
+
+      expect(result.status).toBe("completed");
+      expect(result.result).toBe("Sync: world");
+      // Exactly one send + one poll: proves the poll loop did not iterate.
+      expect(observedMethods).toEqual(["message/send", "tasks/get"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }, 15000);
 
   test("a failed task surfaces its terminal status", async () => {
     const executor: TaskExecutor = () =>
