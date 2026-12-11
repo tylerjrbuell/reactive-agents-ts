@@ -320,6 +320,10 @@ export default defineConfig({
                                     link: 'features/llm-providers/',
                                 },
                                 { label: 'Vercel AI SDK Bridge', link: 'features/ai-sdk-bridge/' },
+                                {
+                                    label: 'Amazon Bedrock',
+                                    link: 'features/amazon-bedrock/',
+                                },
                                 { label: 'Local Models', link: 'guides/local-models/' },
                                 {
                                     label: 'Ollama Tool Calling Fixes',

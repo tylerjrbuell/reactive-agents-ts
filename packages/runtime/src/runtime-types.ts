@@ -150,7 +150,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    *
    * Default: `"test"` (mock provider)
    */
-  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "test";
+  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "bedrock" | "test";
 
   /**
    * OpenAI-compatible endpoint override — applies to `"openai"`, `"groq"`,
@@ -968,7 +968,7 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   memoryAgentId?: string;
   /** `persona.name`. With `agentDisplayName` it names the agent itself to memory (`MemoryConfig.selfNames`). */
   personaName?: string;
-  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "test";
+  provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "ai-sdk" | "bedrock" | "test";
   /** OpenAI-compatible endpoint override (openai/groq/xai/litellm) plus Ollama `keepAlive`. See `RuntimeOptions.providerConfig`. */
   providerConfig?: ProviderConfig;
   model?: string;

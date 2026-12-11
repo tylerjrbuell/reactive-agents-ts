@@ -194,7 +194,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `persona.traits` | `array` | no |  |
 | `pricingRegistry` | `object` | no |  |
 | `profile` | `lean` \| `balanced` \| `intelligent` | no |  |
-| `provider` | `anthropic` \| `openai` \| `ollama` \| `gemini` \| `litellm` \| `groq` \| `xai` \| `ai-sdk` \| `test` | **yes** |  |
+| `provider` | `anthropic` \| `openai` \| `ollama` \| `gemini` \| `litellm` \| `groq` \| `xai` \| `ai-sdk` \| `bedrock` \| `test` | **yes** |  |
 | `rateLimiting.maxConcurrent` | `number` | no |  |
 | `rateLimiting.requestsPerMinute` | `number` | no |  |
 | `rateLimiting.tokensPerMinute` | `number` | no |  |

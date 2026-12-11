@@ -200,6 +200,7 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   litellm: "LiteLLM",
   groq: "Groq",
   xai: "xAI",
+  bedrock: "Amazon Bedrock",
   test: "Test (deterministic)",
 };
 /** Providers with no per-token bill (also read by `services/budget-evaluator.ts`: never counted, never blocked). */

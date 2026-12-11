@@ -67,6 +67,7 @@
     "guides/serve-over-mcp": "mcp-server"
   },
   "pageTiers": {
+    "features/amazon-bedrock": "unstable",
     "features/code-action": "experimental",
     "guides/durable-execution": "unstable",
     "guides/durable-hitl": "unstable",

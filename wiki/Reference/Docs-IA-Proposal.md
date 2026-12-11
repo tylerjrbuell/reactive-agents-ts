@@ -292,6 +292,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/features/interaction/` | keep | self | Run in production > Durable runs and approval |  |
 | `/features/judgment-layer/` | keep | self | Run in production > Quality | 3417 words, just under the limit; split if it grows |
 | `/features/llm-providers/` | keep | self | Build > Foundations |  |
+| `/features/amazon-bedrock/` | keep | self | Build > Foundations | child of llm-providers: Bedrock setup (split to keep the hub under the page-size limit) |
 | `/features/local-model-performance/` | merge-into | `/guides/local-models/` | Build > Foundations | 574 words; redirect /features/local-model-performance/ -> /guides/local-models/ |
 | `/features/observability/` | keep | self | Run in production > Observe and debug | canonical observability page |
 | `/features/observe/` | keep | self | Run in production > Observe and debug | OTel export; sub-page of observability |

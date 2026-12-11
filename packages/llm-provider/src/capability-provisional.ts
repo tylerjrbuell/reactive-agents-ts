@@ -36,6 +36,7 @@ export const HOSTED_PROVIDERS: ReadonlySet<string> = new Set([
   "groq",
   "xai",
   "litellm",
+  "bedrock",
 ]);
 
 /**

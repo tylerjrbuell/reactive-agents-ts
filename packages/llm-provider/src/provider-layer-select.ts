@@ -5,6 +5,7 @@ import { LocalProviderLive } from "./providers/local.js";
 import { GeminiProviderLive } from "./providers/gemini.js";
 import { LiteLLMProviderLive } from "./providers/litellm.js";
 import { AiSdkProviderLive } from "./providers/ai-sdk-bridge.js";
+import { BedrockProviderLive } from "./providers/bedrock.js";
 import { UnknownProviderError } from "./errors.js";
 
 /**
@@ -21,6 +22,7 @@ const PROVIDER_LAYERS = {
   groq: GroqProviderLive,
   xai: XAIProviderLive,
   "ai-sdk": AiSdkProviderLive,
+  bedrock: BedrockProviderLive,
 } as const;
 
 /** A provider name with a built-in provider layer. */
@@ -36,6 +38,7 @@ export const LLM_PROVIDER_LAYER_NAMES: ReadonlyArray<ProviderLayerName> = [
   "groq",
   "xai",
   "ai-sdk",
+  "bedrock",
 ];
 
 /**

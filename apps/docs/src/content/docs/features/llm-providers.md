@@ -11,6 +11,7 @@ sidebar:
 topic: providers
 updated: "0.18"
 related:
+  - features/amazon-bedrock
   - guides/local-models
   - reference/configuration
   - features/resilience
@@ -245,7 +246,7 @@ Static table rows always win over discovered and learned values. To set a window
 
 Calls are billed from the PriceBook, not from a preset: per-model rates for input, output, cache and long-context tiers, from a bundled price snapshot or your own pricing. A model with no known price reports its cost as unknown. Use `priceFor(provider, model)` to read a model's current rates. See [How calls are priced](/features/cost-tracking/#how-calls-are-priced).
 
-Each provider's default model (used when you omit `.withModel()`): `anthropic` `claude-sonnet-4-6`, `openai` `gpt-4o`, `gemini` `gemini-2.5-flash`, `groq` `openai/gpt-oss-120b`, `xai` `grok-4.7`, `litellm` `gpt-4o`, `ollama` `llama3.2`.
+Each provider's default model (used when you omit `.withModel()`): `anthropic` `claude-sonnet-4-6`, `openai` `gpt-4o`, `gemini` `gemini-2.5-flash`, `groq` `openai/gpt-oss-120b`, `xai` `grok-4.7`, `bedrock` `us.anthropic.claude-sonnet-4-6`, `litellm` `gpt-4o`, `ollama` `llama3.2`.
 
 ## Tool Calling
 

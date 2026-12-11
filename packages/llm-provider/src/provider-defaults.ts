@@ -13,6 +13,8 @@ export const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
     groq: 'openai/gpt-oss-120b',
     // grok-4 is off xAI's price list (2026-11-19 audit); grok-4.7 is priced in the PriceBook snapshot.
     xai: 'grok-4.7',
+    // Regional inference profile (newer Claude models reject bare on-demand ids); use eu./apac. for other regions.
+    bedrock: 'us.anthropic.claude-sonnet-4-6',
     test: 'test-model',
 }
 
