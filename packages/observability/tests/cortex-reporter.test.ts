@@ -178,8 +178,10 @@ describe("CortexReporter", () => {
   it("forwards RunReceiptRecorded unchanged when the receipt holds no secret", async () => {
     const sent: string[] = [];
     await runWithSocket((p) => sent.push(p), [receiptEvent({ verdict: "grounded", tool: "web-search" })]);
-    expect(sent.length).toBe(1);
-    const msg = JSON.parse(sent[0]!);
+    // Shared global WebSocket: a leaked reporter from another test can write here, so filter to this run.
+    const mine = sent.filter((p) => p.includes('"runId":"task-receipt-1"'));
+    expect(mine.length).toBe(1);
+    const msg = JSON.parse(mine[0]!);
     expect(msg.runId).toBe("task-receipt-1");
     expect(msg.agentId).toBe("agent-receipt-1");
     expect(msg.event._tag).toBe("RunReceiptRecorded");
