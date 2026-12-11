@@ -206,8 +206,9 @@ describe("CortexReporter", () => {
   it("a send that throws does not fail the run", async () => {
     let calls = 0;
     await runWithSocket(
-      () => {
-        calls += 1;
+      (p) => {
+        // Shared global WebSocket: a reporter leaked by another test can also call this send, so count this run's frames only.
+        if (p.includes('"runId":"task-receipt-1"')) calls += 1;
         throw new Error("socket closed");
       },
       [receiptEvent({ verdict: "grounded" })],
