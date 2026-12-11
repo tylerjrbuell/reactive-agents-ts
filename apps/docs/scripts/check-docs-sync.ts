@@ -31,7 +31,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { CURRENT_VERSION } from "../src/content/indicators";
-import { goldenRunProblems } from "./golden-run-freshness";
+import { goldenRunProblems, MAX_MINORS_BEHIND } from "./golden-run-freshness";
 import { scanRepo } from "./stale-claims";
 import { pagesMissingTopic, runInventory } from "./ia-inventory";
 
@@ -172,7 +172,7 @@ if (staleClaims.length > 0) {
 }
 
 // Golden-run freshness: the home page replays a live capture; it must carry capture provenance
-// and be at most two minors behind the derived current version.
+// and be at most MAX_MINORS_BEHIND minors behind the derived current version.
 {
   const dataDir = resolve(import.meta.dir, "../src/data");
   const problems: string[] = [];
@@ -189,7 +189,7 @@ if (staleClaims.length > 0) {
     console.error("✗ golden-run-freshness: home page capture is stale or incomplete");
     for (const p of problems) console.error(`    ${p}`);
   } else {
-    console.log("✓ golden-run-freshness: capture within 2 minors of the current version");
+    console.log(`✓ golden-run-freshness: capture within ${MAX_MINORS_BEHIND} minors of the current version`);
   }
 }
 

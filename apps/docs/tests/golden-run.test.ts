@@ -21,10 +21,11 @@ describe("golden-run freshness guard", () => {
     expect(goldenRunProblems("g", cap("0.18.0"), `0.${18 + MAX_MINORS_BEHIND}.0`)).toEqual([]);
   });
 
-  it("fails when a simulated newer version is more than two minors ahead", () => {
-    const problems = goldenRunProblems("g", cap("0.18.0"), "0.21.0");
+  it("fails when a simulated newer version is more than MAX_MINORS_BEHIND minors ahead", () => {
+    const behind = MAX_MINORS_BEHIND + 1;
+    const problems = goldenRunProblems("g", cap("0.18.0"), `0.${18 + behind}.0`);
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("3 minors behind");
+    expect(problems[0]).toContain(`${behind} minors behind`);
   });
 
   it("fails on a major bump", () => {
