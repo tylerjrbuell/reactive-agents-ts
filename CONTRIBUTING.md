@@ -24,7 +24,7 @@ bun install
 packages/                  # 37 packages (35 published, 2 private: benchmarks, judge-server)
   core/                    # EventBus, AgentService, TaskService, shared types
   runtime/                 # ExecutionEngine, ReactiveAgentBuilder, createRuntime()
-  llm-provider/            # 8 providers: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, Test
+  llm-provider/            # 9 providers: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, Amazon Bedrock, Test (+ AI SDK bridge)
   memory/                  # 4-layer memory (Working/Semantic/Episodic/Procedural) via bun:sqlite + FTS5 + sqlite-vec
   reasoning/               # 8 strategies + composable ThoughtKernel + KernelRunner
   judgment/                # Typed judgment (choice, score, rank) over Jev, LLM emulation and local Ollama

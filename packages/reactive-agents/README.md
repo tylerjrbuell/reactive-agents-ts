@@ -83,7 +83,7 @@ const local = await ReactiveAgents.create()
   .build();
 ```
 
-Providers: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, and a deterministic Test provider for unit tests. Strategies: ReAct, Reflexion, Plan-Execute, Tree-of-Thought, Blueprint, Direct, Code-Action (experimental) and Adaptive; see [Choosing a strategy](https://docs.reactiveagents.dev/guides/choosing-strategies/).
+Providers: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, Amazon Bedrock (Claude), a bridge for any Vercel AI SDK model, and a deterministic Test provider for unit tests. Strategies: ReAct, Reflexion, Plan-Execute, Tree-of-Thought, Blueprint, Direct, Code-Action (experimental) and Adaptive; see [Choosing a strategy](https://docs.reactiveagents.dev/guides/choosing-strategies/).
 
 ## Highlights
 

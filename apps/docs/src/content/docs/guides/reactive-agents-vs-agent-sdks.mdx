@@ -10,6 +10,7 @@ topic: compare
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import metrics from '../../../data/metrics.json';
 
 <Aside type="note" title="Same API, two syntaxes">
 `createAgent(config)` (declarative) and the fluent `ReactiveAgents.create().withX()`
@@ -156,7 +157,7 @@ const result = await run(weatherAgent, "What is the weather in San Francisco?");
 console.log(result.finalOutput);
 ```
 
-Both are one model, one tool, one loop. The vendor SDK example is complete for that shape and tied to that provider. The Reactive Agents example runs unmodified against 8 providers (change `provider` in the declarative config, or `.withProvider(...)` on the builder), and adding memory, a different reasoning strategy, budgets, or durability is another config key or builder method rather than new plumbing or a provider migration.
+Both are one model, one tool, one loop. The vendor SDK example is complete for that shape and tied to that provider. The Reactive Agents example runs unmodified against {metrics.providers} providers, or any Vercel AI SDK model through the bridge (change `provider` in the declarative config, or `.withProvider(...)` on the builder), and adding memory, a different reasoning strategy, budgets, or durability is another config key or builder method rather than new plumbing or a provider migration.
 
 ## You can use both
 

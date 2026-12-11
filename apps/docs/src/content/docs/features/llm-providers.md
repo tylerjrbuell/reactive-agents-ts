@@ -5,7 +5,7 @@ mixed: true
 stability: stable
 description: >-
   Multi-provider LLM support — Anthropic, OpenAI, Google Gemini, Groq, xAI,
-  Ollama, LiteLLM, and custom providers.
+  Ollama, LiteLLM, Bedrock, an AI SDK bridge, and custom providers.
 sidebar:
   order: 4
 topic: providers
@@ -30,6 +30,7 @@ Reactive Agents supports multiple LLM providers through a unified `LLMService` i
 | **xAI**           | Grok 4, Grok 3                                           |     Yes      |    Yes    |       No        | Yes             |
 | **Ollama**        | Any locally hosted model — see [Local Models Guide](/guides/local-models/) |     Yes      |    Yes    |       Yes       | No              |
 | **LiteLLM**       | 40+ models via LiteLLM proxy                            |     Yes      |    Yes    |       No        | Depends         |
+| **Amazon Bedrock** | Claude ([Bedrock guide](/features/amazon-bedrock/)) |     Yes      |    Yes    |       No        | Yes (explicit)  |
 | **AI SDK**        | Any Vercel AI SDK model: Bedrock, Mistral, Azure ([bridge](/features/ai-sdk-bridge/)) |     Yes      |    Yes    |       No        | No              |
 | **Test**          | Mock provider for testing (`withTestScenario`)          |     Yes\*    |    Yes\*  |       No        | No              |
 
@@ -212,7 +213,7 @@ const agent = await ReactiveAgents.create()
 
 ## Live Model Discovery
 
-`listProviderModels` asks a provider which models it serves right now, and `resolveProviderModels` does the same but falls back to every model the framework knows when discovery fails or no key is set: the presets first, then each chat model the bundled price list prices for that provider. Each row says where it came from (`listedBy: "live" | "static" | "price-book"`), and an out-of-credits or spending-limit refusal fails with `ModelDiscoveryError` reason `"quota"`. UIs need no code change per model release. Anthropic, OpenAI, Gemini, Groq, xAI, LiteLLM and Ollama are supported. Listings are cached for 10 minutes per provider, endpoint and hashed credential; failures are never cached. A key is sent only to its own provider's host, and redirects are not followed. Inactive Groq models are skipped. For free-text model ids the fallback never blocks you from typing one.
+`listProviderModels` asks a provider which models it serves right now, and `resolveProviderModels` does the same but falls back to every model the framework knows when discovery fails or no key is set: the presets first, then each chat model the bundled price list prices for that provider. Each row says where it came from (`listedBy: "live" | "static" | "price-book"`), and an out-of-credits or spending-limit refusal fails with `ModelDiscoveryError` reason `"quota"`. Anthropic, OpenAI, Gemini, Groq, xAI, LiteLLM and Ollama are supported. Listings are cached for 10 minutes per provider, endpoint and hashed credential; failures are never cached. A key is sent only to its own provider's host, and redirects are not followed. Inactive Groq models are skipped.
 
 OpenAI `gpt-5*` and o-series ids send `max_completion_tokens` and omit `temperature`, which those models reject.
 
