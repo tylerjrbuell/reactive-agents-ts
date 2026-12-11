@@ -86,8 +86,9 @@ describe("CortexReporter", () => {
 
     await Effect.runPromise(program.pipe(Effect.provide(layer)));
     expect(openedUrls[0]).toBe("ws://localhost:4321/ws/ingest");
-    expect(sentPayloads.length).toBe(1);
-    expect(sentPayloads[0]).toContain('"taskId":"task-forward-1"');
+    // Shared global WebSocket: a reporter leaked by another test file can also write here, so assert on this run's frames only.
+    const mine = sentPayloads.filter((p) => p.includes('"taskId":"task-forward-1"'));
+    expect(mine.length).toBe(1);
   });
 
   it("stops reconnecting once its scope closes, so it cannot hijack a later global WebSocket", async () => {
