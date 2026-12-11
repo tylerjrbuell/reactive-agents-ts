@@ -11,7 +11,7 @@ related:
   - guides/whats-new/v0-20-by-area
 ---
 
-The headline, breaking changes and upgrade checklist for v0.20.0 are on [What's New](/guides/whats-new/). These are more changes you may notice with no code change.
+The headline, breaking changes and upgrade checklist for v0.20.0 are on [v0.20 release notes](/guides/whats-new/v0-20/). These are more changes you may notice with no code change.
 
 - **Stored MCP logins are reused.** An HTTP MCP server configured with only its URL now sends a login stored for that exact URL by `rax mcp login` or `mcpLogin()`. Set `auth: false` to connect without it. See [Stored logins are reused automatically](/guides/tools/mcp-oauth/#stored-logins-are-reused-automatically).
 - **MCP logins from before this release sign out locally without revoking.** Logout now revokes a token only at the authorization server the login was made with, and older logins did not record it. `rax mcp logout` deletes them and says so; revoke at the provider if needed. See [`rax mcp login` / `logout` / `status`](/guides/tools/mcp-oauth/#rax-mcp-login--logout--status).

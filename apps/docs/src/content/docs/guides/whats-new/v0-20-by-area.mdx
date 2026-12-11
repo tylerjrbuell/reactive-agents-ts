@@ -13,7 +13,7 @@ related:
   - features/cortex
 ---
 
-The headline, breaking changes and upgrade checklist for v0.20.0 are on [What's New](/guides/whats-new/). Smaller API additions, the security review, CLI changes and fixes are on [v0.20 release details](/guides/whats-new/v0-20-details/). This page groups the rest of the release by area. None of these changes needs a code change unless it says so.
+The headline, breaking changes and upgrade checklist for v0.20.0 are on [v0.20 release notes](/guides/whats-new/v0-20/). Smaller API additions, the security review, CLI changes and fixes are on [v0.20 release details](/guides/whats-new/v0-20-details/). This page groups the rest of the release by area. None of these changes needs a code change unless it says so.
 
 {/* Add new entries under the matching area heading. Describe behavior only; no performance or lift claims without a committed measurement. */}
 
@@ -102,4 +102,4 @@ Restart Cortex after upgrading to pick these up.
 - **Spend budgets.** USD limits per run, day or month for all runs, one agent or one model, with alerts. A per-run cap is `.withBudget({ costLimit })`; a used-up day or month budget blocks new runs until you confirm "Override once". Local models never count. See [Budgets](/features/cortex/budgets/).
 - **Chat at phone width.** The chat header keeps its Trace button at 390 px, composer notices sit inside the composer card, chat toasts sit below the header and clear the To-do dock, every screen fits at 390 px, repeated "Copied" toasts replace one another, and a failed approve with an empty server error shows "Could not resume this run". The Extra directories editor says when a path is already listed, the top-bar logo link meets the 24 px target size, and a `{{name}}` in a URL path stays literal in prompt snapshots and exports.
 - **Installs and source runs.** Cortex declares `@reactive-agents/reasoning` as a dependency, so pnpm starts it. From source, `dev-stack` with no subcommand prints usage, and starting on :4321 or live data needs `--live`.
-- **Polish.** Labels follow the framework's terms ("Iteration N", "Pass N", "Built-in tools"), long runs scroll smoother, and drawer, focus and alignment fixes. API hardening is under [Security](/guides/whats-new/#security).
+- **Polish.** Labels follow the framework's terms ("Iteration N", "Pass N", "Built-in tools"), long runs scroll smoother, and drawer, focus and alignment fixes. API hardening is under [Security](/guides/whats-new/v0-20/#security).

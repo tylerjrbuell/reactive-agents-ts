@@ -12,7 +12,7 @@ related:
   - guides/serve-over-mcp
 ---
 
-The headline, breaking changes, upgrade checklist and security fixes for v0.20.0 are on [What's New](/guides/whats-new/). This page carries the smaller API additions, the security review of new features, CLI changes and fixes. Deprecations, harness and kernel, tool, provider, runtime, UI and Cortex changes are on [v0.20 changes by area](/guides/whats-new/v0-20-by-area/).
+The headline, breaking changes, upgrade checklist and security fixes for v0.20.0 are on [v0.20 release notes](/guides/whats-new/v0-20/). This page carries the smaller API additions, the security review of new features, CLI changes and fixes. Deprecations, harness and kernel, tool, provider, runtime, UI and Cortex changes are on [v0.20 changes by area](/guides/whats-new/v0-20-by-area/).
 
 ## Smaller API additions
 
@@ -42,11 +42,11 @@ The headline, breaking changes, upgrade checklist and security fixes for v0.20.0
 - **Trace activity keys.** `eventActivityKeys(event)` from `@reactive-agents/trace` returns the keys one event contributes. Keys add `guard:<guard>:pass@<why>`, `decision:<type>:<patchKind>` and `decision:<type>@untried-route`, and every act-or-answer activation leaves one.
 - **Missing-key error.** `ProviderKeyMissingError` (`provider`, `envVar`) is exported from `@reactive-agents/runtime`. The key is read at run start; Ollama, a custom `baseUrl`, an inline key and a fallback chain are unaffected.
 - **Config fields.** `createAgent({ reasoning: { maxIterations } })` works (`execution.maxIterations` wins when both are set), and `stallPolicy.stallThreshold` round-trips through `toConfig()`. `resolveControllerConfig()`, `stallThresholdInForce()` and `THINK_GUARD_IDS` are exported.
-- **Previous-iteration evidence.** `RunAssessment` in `@reactive-agents/reasoning` gains `previousEvidenceDelta`. The `ControllerEvalParams` field rename is under [Breaking changes](/guides/whats-new/#breaking-changes) on What's New.
+- **Previous-iteration evidence.** `RunAssessment` in `@reactive-agents/reasoning` gains `previousEvidenceDelta`. The `ControllerEvalParams` field rename is under [Breaking changes](/guides/whats-new/v0-20/#breaking-changes) in the v0.20 release notes.
 
 ## Security review of new features
 
-The new network and key features went through a security review before this release. The fixes to features that shipped before 0.20 are under [Security](/guides/whats-new/#security) on What's New. For agents served over MCP:
+The new network and key features went through a security review before this release. The fixes to features that shipped before 0.20 are under [Security](/guides/whats-new/v0-20/#security) in the v0.20 release notes. For agents served over MCP:
 
 - One request starts at most one run: a JSON-RPC batch with more than one `tools/call` gets `400`, and `maxConcurrentRuns` (default 4) caps runs in flight. Calls past the cap get a `Server busy` tool error.
 - A run that throws or fails with an `error` reaches the caller as `Agent run failed`; the detail goes to the `onError` hook (default: one line on stderr). An abstention still says `Agent declined to complete the task: <reason>`. Rejections do not echo the `Host`, `Origin` or tool name. `agent.serveMCP()` takes `maxConcurrentRuns` and `onError` on both transports.
