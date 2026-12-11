@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/a2a",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "type": "module",
   "description": "Agent2Agent (A2A) protocol for Reactive Agents: Agent Cards plus a JSON-RPC 2.0 server and client",
   "main": "./dist/index.js",
@@ -12,13 +12,13 @@
     "test:watch": "bun test --watch"
   },
   "dependencies": {
-    "@reactive-agents/core": "0.20.1",
-    "@reactive-agents/runtime-shim": "0.20.1"
+    "@reactive-agents/core": "0.21.0",
+    "@reactive-agents/runtime-shim": "0.21.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
     "bun-types": "^1.3.13",
-    "@reactive-agents/identity": "0.20.1",
+    "@reactive-agents/identity": "0.21.0",
     "effect": "^3.10.0"
   },
   "peerDependencies": {
