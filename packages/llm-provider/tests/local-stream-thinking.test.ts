@@ -14,7 +14,7 @@
 //       whose capability says supportsThinkingMode=false produces ZERO
 //       thinking_delta events even if rogue chunks carry `thinking`.
 
-import { describe, it, expect, mock, afterAll } from "bun:test";
+import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
 import { Effect, Layer, Stream } from "effect";
 
 // ─── Mock the `ollama` package BEFORE the provider module is imported ───
@@ -52,6 +52,9 @@ mock.module("ollama", () => ({
 }));
 
 const { LocalProviderLive } = await import("../src/providers/local.js");
+const { _resetLocalProviderCachesForTesting } = await import("../src/providers/ollama-thinking.js");
+// Process-global capability caches leak across files in one `bun test` run.
+beforeEach(() => _resetLocalProviderCachesForTesting());
 import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 import type { StreamEvent } from "../src/types.js";

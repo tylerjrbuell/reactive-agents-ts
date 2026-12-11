@@ -240,6 +240,7 @@ GIANT_BAR=1000
 # 2026-12-01 run control on the stream: reactive-agent.ts 1844->1834 (both StreamCancelled yields moved to agent/stream-pump.ts streamCancelledTail, which also yields the terminate's RunControlRequested/Applied first).
 # 2026-12-02 explicit stall threshold: kernel-state.ts 1282->1257 (StallPolicy + DEFAULT_STALL_POLICY moved to kernel/state/stall-policy.ts, which adds stallThreshold and stallThresholdInForce).
 # 2026-12-07 llm-provider local.ts 1078->1072: SHRINK by proxy support (Ollama signal-fetch wrapper moved to providers/proxy-fetch.ts ollamaSdkFetch).
+# 2026-12-10 llm-provider local.ts 1072->1069: SHRINK by local-provider cache reset seam (inlineProbeCache moved to providers/ollama-thinking.ts beside _resetLocalProviderCachesForTesting).
 # 2026-12-08 strict cost ceiling: kernel-state.ts 1257->1249 (three inline budget-limit shapes replaced by the shared RunBudgetLimits type, which gains `strict`; +1 strictBudgetRefusal meta field).
 # 2026-12-07 sub-agent model and tool policy: builder.ts 2194->2192 (withDynamicSubAgents options typed as the shared DynamicSubAgentOptions instead of an inline shape).
 # 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
@@ -258,7 +259,7 @@ SIZE_BASELINE=(
   "runtime/src/runtime.ts:1100"
   "benchmarks/src/tasks/real-world.ts:1481"
   "reasoning/src/kernel/state/kernel-state.ts:1249"
-  "llm-provider/src/providers/local.ts:1072"
+  "llm-provider/src/providers/local.ts:1069"
   "runtime/src/builder/types.ts:1061"
   "llm-provider/src/types.ts:961"
   "reasoning/src/kernel/capabilities/act/act.ts:1005"

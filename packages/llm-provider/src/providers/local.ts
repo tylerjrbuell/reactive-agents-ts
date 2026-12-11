@@ -30,6 +30,7 @@ import { emitToolCallComplete } from '../streaming-helpers.js'
 import { selectAdapter } from '../adapter.js'
 import { deepClone } from '../schema-utils.js'
 import {
+    inlineProbeCache,
     logStructuredThinkingSuppressed,
     resolveStructuredThinking,
     resolveThinking,
@@ -41,10 +42,6 @@ import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from '
 import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
 import { isToolCallRequired } from '../tool-protocol.js'
 import { ollamaSdkFetch } from './proxy-fetch.js'
-
-// Module-scope cache so the inline probe runs at most once per (baseUrl, model)
-// per process. CalibrationStore write-through (cross-process) lands in S2.4.
-const inlineProbeCache = new Map<string, Capability>()
 
 /**
  * Resolve Capability for an Ollama model with probe-on-first-use.

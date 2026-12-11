@@ -8,6 +8,8 @@
 import { Effect } from 'effect'
 import type { Capability } from '../capability.js'
 import { resolveThinkingEnabled } from '../thinking/index.js'
+import { _resetProbedRegistryForTesting } from '../capability-resolver.js'
+import { _resetProbeCacheForTesting } from './local-probe.js'
 
 // ─── Thinking Auto-Detect ───
 
@@ -21,6 +23,31 @@ import { resolveThinkingEnabled } from '../thinking/index.js'
  * Map remains only for legacy call sites without a capability in scope.
  */
 const thinkingCapabilityCache = new Map<string, boolean>()
+
+/**
+ * Module-scope cache so the inline probe runs at most once per (baseUrl, model)
+ * per process (moved here from `providers/local.ts` so one seam can reset every
+ * local-provider cache). CalibrationStore write-through (cross-process) lands
+ * in S2.4.
+ *
+ * @internal read/written by `resolveOllamaCapability` in `providers/local.ts`.
+ */
+export const inlineProbeCache = new Map<string, Capability>()
+
+/**
+ * Test seam: clear every process-global local-provider capability cache
+ * (thinking-capability, inline probe, probe, probed registry). One `bun test`
+ * process shares these across files, so a model cached non-thinking by an
+ * earlier file would make a later file see `think:true` dropped.
+ *
+ * @internal not exported from the package index.
+ */
+export function _resetLocalProviderCachesForTesting(): void {
+    thinkingCapabilityCache.clear()
+    inlineProbeCache.clear()
+    _resetProbeCacheForTesting()
+    _resetProbedRegistryForTesting()
+}
 
 /**
  * Check if an Ollama model supports thinking mode.

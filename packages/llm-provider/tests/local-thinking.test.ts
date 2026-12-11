@@ -1,4 +1,5 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeEach } from "bun:test";
+import { _resetLocalProviderCachesForTesting } from "../src/providers/ollama-thinking.js";
 import {
     resolveThinking,
     widenNumPredictForThinking,
@@ -8,6 +9,9 @@ import { resolveCapability } from "../src/capability-resolver.js";
 
 const showCapable = { show: async (_opts: { model: string }) => ({ capabilities: ["thinking"] }) };
 const showIncapable = { show: async (_opts: { model: string }) => ({ capabilities: ["tools"] }) };
+
+// Process-global capability caches leak across files in one `bun test` run.
+beforeEach(() => _resetLocalProviderCachesForTesting());
 
 describe("local resolveThinking delegates tri-state, keeps async capability probe", () => {
     it("undefined → undefined (off)", async () => {

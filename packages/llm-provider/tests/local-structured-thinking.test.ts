@@ -10,7 +10,7 @@
 // allowance, exactly like complete(). Activation key: Effect debug log
 // `structured-thinking-suppressed`.
 
-import { describe, it, expect, mock, afterAll } from "bun:test";
+import { describe, it, expect, mock, afterAll, beforeEach } from "bun:test";
 import { Effect, HashMap, Layer, Logger, LogLevel, Option, Schema } from "effect";
 
 const realOllamaModule = { ...(await import("ollama")) };
@@ -39,7 +39,9 @@ mock.module("ollama", () => ({
 }));
 
 const { LocalProviderLive, THINKING_NUM_PREDICT_ALLOWANCE } = await import("../src/providers/local.js");
-const { resolveStructuredThinking } = await import("../src/providers/ollama-thinking.js");
+const { resolveStructuredThinking, _resetLocalProviderCachesForTesting } = await import("../src/providers/ollama-thinking.js");
+// Process-global capability caches leak across files in one `bun test` run.
+beforeEach(() => _resetLocalProviderCachesForTesting());
 import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 import { makeLLMConfig } from "./helpers/llm-config.js";
