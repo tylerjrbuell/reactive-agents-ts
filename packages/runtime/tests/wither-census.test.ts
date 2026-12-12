@@ -113,15 +113,15 @@ export const WITHER_PROOF: Readonly<Record<string, Proof>> = {
   //     level as of this task; grouped into follow-on batches of ~6, priority
   //     order = safety/cost-adjacent, then observability/session, then
   //     cosmetic/rarely-used surface) ───────────────────────────────────────
-  withA2A: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 2 (plan 2026-09-14 Task 8); now only a config carrier (default port) consumed by `agent.serveA2A()` (A2A repair Task 2, 2026-09-16) which itself starts a real JSON-RPC HTTP server — proven by a2a-wiring.test.ts, but that test drives `.serveA2A()` directly, not `.withA2A()`'s own port-default plumbing" },
+  withA2A: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withAgentTool: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withAudit: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); every call site is a kitchen-sink build/e2e test asserting overall success, none isolates an audit-log-specific observable effect" },
   withCalibration: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); resolveCalibrationSetting is unit-tested directly (calibration-skip-honored.test.ts) but no test calls the builder's .withCalibration( wither itself and observes a behavioral difference" },
-  withCircuitBreaker: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 2 (plan 2026-09-14 Task 8); zero test call sites; circuit-breaker trips are only observable under live provider network failures" },
+  withCircuitBreaker: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withDynamicPricing: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); zero test call sites for the dynamic PricingProvider wither" },
   withEnvironment: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); zero test call sites; _environmentContext is forwarded to createRuntime but no test observes it reaching a request or tool" },
   withExperienceLearning: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); only wave1-folds.test.ts's toConfig()-equivalence check calls it, no run()-level behavioral test" },
-  withGrounding: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 2 (plan 2026-09-14 Task 8); builder-grounding.test.ts is explicitly config-only by its own header ('End-to-end grounding behavior ... covered in packages/reasoning tests'), and those reasoning tests drive a RunEnvelope directly, never `.withGrounding(` on the builder" },
+  withGrounding: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withHarness: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withHealthCheck: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); health-check.test.ts never registers an actual health check, so 'with' vs 'without' produce the same empty checks[] — no demonstrated observable difference" },
   withLogging: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); effect-log-capture.test.ts always calls .withLogging() in both its 'with' and implicit baseline paths (there is no without-arm), so it pins the engine's Logger bridge, not this wither's own level/format/output-stream effect specifically" },
@@ -134,7 +134,7 @@ export const WITHER_PROOF: Readonly<Record<string, Proof>> = {
   withRemoteAgent: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); zero test call sites" },
   withRetryPolicy: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); builder-convenience.test.ts only asserts the agent builds, never that a failing call is actually retried" },
   withSelfImprovement: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); self-improvement.test.ts only checks chainability + config-schema decoding, no run()-level behavioral test" },
-  withStallPolicy: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 2 (plan 2026-09-14 Task 8); wave1-folds.test.ts's call is a toConfig()-equivalence check; cross-cutting-cascade.test.ts's stall-bound behavioral proof drives a RunEnvelope directly, not `.withStallPolicy(`" },
+  withStallPolicy: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withStreaming: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 4 (plan 2026-09-14 Task 8); streaming-integration.test.ts's only wither-specific test asserts StreamCompleted still fires, not that density actually changes chunk granularity" },
   withThinking: { status: "UNOBSERVABLE-DETERMINISTIC", reason: "SILENT — batch 3 (plan 2026-09-14 Task 8); with-thinking.test.ts only reads back agent.config.thinkingOptions post-build, never a captured LLM request proving the option reaches the provider" },
   withVerification: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },

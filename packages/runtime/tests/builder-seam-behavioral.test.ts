@@ -30,14 +30,14 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer, Schema } from "effect";
 import { ReactiveAgents } from "../src/builder.js";
-import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMService, type AiSdkLanguageModel, type TestTurn } from "@reactive-agents/llm-provider";
 
 type Req = import("@reactive-agents/llm-provider").CompletionRequest;
 
 // ─── Harness A: inline path, capturing LLMService ────────────────────────────
 
-function capturingLayer(captured: Req[]): Layer.Layer<LLMService> {
-  const base = TestLLMService([{ text: "FINAL ANSWER: done" }]);
+function capturingLayer(captured: Req[], scenario: TestTurn[] = [{ text: "FINAL ANSWER: done" }]): Layer.Layer<LLMService> {
+  const base = TestLLMService(scenario);
   return Layer.succeed(
     LLMService,
     LLMService.of({
@@ -586,4 +586,262 @@ describe("builder→runtime seam — wither batch 2 (#213, RED-ON-CUT)", () => {
     const verified = await llmCallCount((b) => b.withVerification());
     expect(verified).toBeGreaterThan(base);
   });
+
+  // Wiring: `a2aDefaultPort: state._a2aOptions?.port` and
+  // `a2aDefaultBasePath: state._a2aOptions?.basePath` in
+  // builder/build/build-effect.ts. Cut either → serveA2A() falls back to port
+  // 3000 / root path instead of binding the configured defaults → RED.
+  it("withA2A({ port, basePath }) configures serveA2A() default port and route prefix", async () => {
+    const withA2A = await ReactiveAgents.create()
+      .withName("seam-a2a")
+      .withProvider("test")
+      .withTestScenario([{ text: "a2a ok" }])
+      .withA2A({ port: 0, basePath: "/seam-a2a" })
+      .build();
+    const withoutA2A = await ReactiveAgents.create()
+      .withName("seam-no-a2a")
+      .withProvider("test")
+      .withTestScenario([{ text: "a2a ok" }])
+      .build();
+
+    let withHandle: Awaited<ReturnType<typeof withA2A.serveA2A>> | undefined;
+    let withoutHandle: Awaited<ReturnType<typeof withoutA2A.serveA2A>> | undefined;
+    try {
+      // No options passed — relies strictly on `.withA2A({ port: 0, basePath })`.
+      withHandle = await withA2A.serveA2A();
+      // Pass port: 0 on control arm only so it does not collide with port 3000.
+      withoutHandle = await withoutA2A.serveA2A({ port: 0 });
+
+      expect(withHandle.port).toBeGreaterThan(0);
+      expect(withHandle.port).not.toBe(3000);
+
+      const prefixedCardRes = await fetch(
+        `http://127.0.0.1:${withHandle.port}/seam-a2a/.well-known/agent.json`,
+      );
+      expect(prefixedCardRes.status).toBe(200);
+      const prefixedCard = (await prefixedCardRes.json()) as { name: string };
+      expect(prefixedCard.name).toBe("seam-a2a");
+
+      const rootCardOnPrefixed = await fetch(
+        `http://127.0.0.1:${withHandle.port}/.well-known/agent.json`,
+      );
+      expect(rootCardOnPrefixed.status).toBe(404);
+
+      const controlRootRes = await fetch(
+        `http://127.0.0.1:${withoutHandle.port}/.well-known/agent.json`,
+      );
+      expect(controlRootRes.status).toBe(200);
+      const controlPrefixedRes = await fetch(
+        `http://127.0.0.1:${withoutHandle.port}/seam-a2a/.well-known/agent.json`,
+      );
+      expect(controlPrefixedRes.status).toBe(404);
+    } finally {
+      await withHandle?.stop();
+      await withoutHandle?.stop();
+      await withA2A.dispose();
+      await withoutA2A.dispose();
+    }
+  }, 15_000);
+
+  // Wiring: `circuitBreakerConfig: state._circuitBreakerConfig` in
+  // runtime-construction.ts, forwarded to `createLLMProviderLayer` →
+  // `makeCircuitBreakerLayer`. With `failureThreshold: 1`, a single permanent
+  // 4xx failure opens the breaker so the 2nd run fast-fails WITHOUT hitting the
+  // underlying model; without the wither, the default threshold (5) stays
+  // closed and the 2nd run hits the model again. Cut the wiring → both arms use
+  // threshold 5 and hit the model on run 2 → RED.
+  it("withCircuitBreaker({ failureThreshold: 1 }) opens after 1 failure and fast-fails run 2", async () => {
+    const makeFailingModel = (onCall: () => void): AiSdkLanguageModel => ({
+      specificationVersion: "v2",
+      provider: "fake.breaker",
+      modelId: "fake-breaker-model",
+      doGenerate: () => {
+        onCall();
+        return Promise.reject(
+          Object.assign(new Error("upstream bad request"), { statusCode: 400 }),
+        );
+      },
+      doStream: () => {
+        onCall();
+        return Promise.reject(
+          Object.assign(new Error("upstream bad request"), { statusCode: 400 }),
+        );
+      },
+    });
+
+    const runExpectError = async (
+      agent: Awaited<ReturnType<ReturnType<typeof ReactiveAgents.create>["build"]>>,
+      prompt: string,
+    ): Promise<string> => {
+      try {
+        const res = await agent.run(prompt);
+        return res.error ?? res.output;
+      } catch (e) {
+        return String((e as { message?: string })?.message ?? e);
+      }
+    };
+
+    let tightCalls = 0;
+    let defaultCalls = 0;
+    const tight = await ReactiveAgents.create()
+      .withName("seam-cb-tight")
+      .withProvider("ai-sdk", { model: makeFailingModel(() => { tightCalls += 1; }) })
+      .withReasoning({ defaultStrategy: "plan-execute-reflect" })
+      .withCircuitBreaker({ failureThreshold: 1, cooldownMs: 60_000 })
+      .build();
+    const defaultBreaker = await ReactiveAgents.create()
+      .withName("seam-cb-default")
+      .withProvider("ai-sdk", { model: makeFailingModel(() => { defaultCalls += 1; }) })
+      .withReasoning({ defaultStrategy: "plan-execute-reflect" })
+      .build();
+
+    try {
+      await runExpectError(tight, "first");
+      const tightAfterFirst = tightCalls;
+      const tightSecondErr = await runExpectError(tight, "second");
+
+      await runExpectError(defaultBreaker, "first");
+      const defaultAfterFirst = defaultCalls;
+      const defaultSecondErr = await runExpectError(defaultBreaker, "second");
+
+      expect(tightAfterFirst).toBe(1);
+      expect(tightCalls).toBe(1);
+      expect(tightSecondErr).toContain("Circuit breaker OPEN");
+
+      expect(defaultAfterFirst).toBe(1);
+      expect(defaultCalls).toBe(2);
+      expect(defaultSecondErr).not.toContain("Circuit breaker OPEN");
+    } finally {
+      await tight.dispose();
+      await defaultBreaker.dispose();
+    }
+  }, 15_000);
+
+  // Wiring: `grounding: state._groundingConfig` in runtime-construction.ts.
+  // In block mode, an answer citing an unverified dollar figure ($999.00 when
+  // tool output reported $100.00) is rejected and retried until the grounded
+  // figure ($100.00) is produced; without the wither, the ungrounded figure is
+  // accepted on the first try. Cut the wiring → both accept $999.00 → RED.
+  it("withGrounding({ mode: 'block' }) rejects an ungrounded dollar figure and accepts the grounded retry", async () => {
+    const ledgerTool = {
+      tools: [
+        {
+          definition: {
+            name: "seam_ledger_tool",
+            description: "returns audited Q4 revenue figures",
+            parameters: [],
+            riskLevel: "low" as const,
+            timeoutMs: 5_000,
+            requiresApproval: false,
+            source: "function" as const,
+          },
+          handler: () =>
+            Effect.succeed(
+              "Q4 audited financial ledger report: total revenue was $100.00 across all regions.",
+            ),
+        },
+      ],
+    };
+    const scenario: TestTurn[] = [
+      { toolCall: { name: "seam_ledger_tool", args: {} } },
+      { text: "FINAL ANSWER: Total Q4 revenue was $999.00." },
+      { text: "FINAL ANSWER: Total Q4 revenue was $100.00." },
+    ];
+
+    const groundedReqs: Req[] = [];
+    const ungroundedReqs: Req[] = [];
+
+    const build = (captured: Req[]) =>
+      ReactiveAgents.create()
+        .withName("seam-grounding")
+        .withProvider("test")
+        .withModel("test-model")
+        .withTools(ledgerTool)
+        .withReasoning({ defaultStrategy: "reactive", maxIterations: 5 })
+        .withReplayLLM(capturingLayer(captured, scenario));
+
+    const grounded = await build(groundedReqs)
+      .withGrounding({ mode: "block", maxRetries: 1 })
+      .build();
+    const ungrounded = await build(ungroundedReqs).build();
+
+    try {
+      const rg = await grounded.run("Use seam_ledger_tool and report total Q4 revenue.");
+      const ru = await ungrounded.run("Use seam_ledger_tool and report total Q4 revenue.");
+
+      expect(rg.output).toContain("$100.00");
+      expect(rg.output).not.toContain("$999.00");
+      expect(groundedReqs.length).toBeGreaterThan(ungroundedReqs.length);
+
+      expect(ru.output).toContain("$999.00");
+    } finally {
+      await grounded.dispose();
+      await ungrounded.dispose();
+    }
+  }, 15_000);
+
+  // Wiring: `stallPolicy: state._stallPolicy` in runtime-construction.ts.
+  // After grounding once with a non-required tool, the model stalls emitting
+  // thought-only turns while the required tool stays uncalled. With
+  // `ignoredNudgeTolerance: 1`, stall handling fast-escalates earlier than the
+  // default tolerance (2), finishing in strictly fewer LLM calls and steps.
+  // Cut the wiring → both arms use the default tolerance and tie → RED.
+  it("withStallPolicy({ ignoredNudgeTolerance: 1 }) fast-escalates earlier than the default policy", async () => {
+    const stallTools = {
+      tools: [
+        ...loopTool.tools,
+        {
+          definition: {
+            name: "seam_helper_tool",
+            description: "non-required helper tool",
+            parameters: [],
+            riskLevel: "low" as const,
+            timeoutMs: 5_000,
+            requiresApproval: false,
+            source: "function" as const,
+          },
+          handler: () => Effect.succeed("helper noted"),
+        },
+      ],
+    };
+    const stallScenario: TestTurn[] = [
+      { toolCall: { name: "seam_helper_tool", args: {} } },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+      { text: "I am still thinking about the problem some more." },
+    ];
+    const tightReqs: Req[] = [];
+    const looseReqs: Req[] = [];
+
+    const build = (captured: Req[]) =>
+      ReactiveAgents.create()
+        .withName("seam-stall")
+        .withProvider("test")
+        .withModel("test-model")
+        .withTools(stallTools)
+        .withRequiredTools({ tools: ["seam_marker_tool"], maxRetries: 8 })
+        .withReasoning({ defaultStrategy: "reactive", maxIterations: 12 })
+        .withReplayLLM(capturingLayer(captured, stallScenario));
+
+    const tight = await build(tightReqs)
+      .withStallPolicy({ ignoredNudgeTolerance: 1 })
+      .build();
+    const loose = await build(looseReqs).build();
+
+    try {
+      const rt = await tight.run("Call seam_marker_tool to complete the task.");
+      const rl = await loose.run("Call seam_marker_tool to complete the task.");
+
+      expect(tightReqs.length).toBeGreaterThan(0);
+      expect(tightReqs.length).toBeLessThan(looseReqs.length);
+      expect(rt.metadata.stepsCount).toBeLessThan(rl.metadata.stepsCount);
+    } finally {
+      await tight.dispose();
+      await loose.dispose();
+    }
+  }, 15_000);
 });
