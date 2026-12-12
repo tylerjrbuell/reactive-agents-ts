@@ -1,0 +1,185 @@
+/**
+ * batch-approval.ts — Atomic multi-tool batch approval resolution (Arc 2, GH #327).
+ *
+ * When a single assistant turn (or parallel batch) requests multiple tool calls
+ * and one or more require block-mode approval (including live `detach` waits,
+ * which compile to `mode: "block"` + `liveApprovalDecider`), ALL gated calls in
+ * the batch MUST be resolved BEFORE any sibling tool invokes `ToolService.execute`:
+ *
+ *   1. No out-of-order execution: an ungated sibling never runs while a gated
+ *      sibling is still awaiting human approval.
+ *   2. No partial execution on denial: if ANY gated call in the batch is denied
+ *      (explicitly, by missing decider, by handler throw/defect, or by timeout),
+ *      the entire batch is aborted atomically — zero siblings execute, and every
+ *      member receives an honest `notExecuted` refusal observation so native-FC
+ *      tool_use/tool_result pairing stays valid.
+ *   3. Single prompt per call: pre-resolved outcomes are threaded via
+ *      `ToolObserveConfig.preResolvedApprovals` so `executeToolAndObserve` §1c
+ *      reuses the decision without prompting twice.
+ */
+import { Effect, Option } from "effect";
+import {
+  canonicalToolArgsJson,
+  toolEffectIdentityKey,
+} from "@reactive-agents/core";
+import { getRunSlot, recoveredToolEffectsSlot } from "@reactive-agents/core/internal/run-scope";
+import type { ToolCallSpec } from "@reactive-agents/tools";
+import { RunEnvelope } from "../../envelope/run-envelope.js";
+import { shouldGate } from "../decide/tool-gating.js";
+import {
+  preflightGatedCall,
+  resolveBlockApproval,
+  type BlockApprovalOutcome,
+  type ResolvedApprovalPolicy,
+} from "./approval-gate.js";
+import type { KernelInput, KernelState, ToolServiceInstance } from "../../state/kernel-state.js";
+
+/** One call participating in an atomic batch-approval pre-check. */
+export interface BatchApprovalCall {
+  readonly callId: string;
+  readonly toolName: string;
+  readonly args: Record<string, unknown>;
+}
+
+/** Optional filters for calls that do not enter the approval gate (policy-blocked, meta, etc.). */
+export interface BatchApprovalOptions {
+  readonly skipCallIds?: ReadonlySet<string>;
+}
+
+/**
+ * Resolve all block-mode approval gates for a multi-tool batch UP FRONT before
+ * any member executes. Returns `undefined` when no batch gating applies (single
+ * call, non-block policy, or zero gated members), or a `callId → outcome` map
+ * covering every gated call (and every non-skipped sibling if the batch aborted).
+ */
+export function resolveBatchBlockApprovals(
+  calls: readonly BatchApprovalCall[],
+  policy: ResolvedApprovalPolicy | undefined,
+  ctx: { readonly iteration: number },
+  toolService: Option.Option<ToolServiceInstance>,
+  options?: BatchApprovalOptions,
+): Effect.Effect<ReadonlyMap<string, BlockApprovalOutcome> | undefined, never> {
+  if (policy?.mode !== "block" || calls.length <= 1) {
+    return Effect.succeed(undefined);
+  }
+
+  return Effect.gen(function* () {
+    const recoveredEffects = yield* getRunSlot(recoveredToolEffectsSlot);
+    const skip = options?.skipCallIds;
+
+    // Step 1: Identify calls that actually enter the approval gate (skipping
+    // already-blocked calls, already-recovered durable effects, and preflight
+    // refusals — matching executeToolAndObserve §1b–§1c's exact order).
+    const gatedCalls: BatchApprovalCall[] = [];
+    const eligibleCalls: BatchApprovalCall[] = [];
+
+    for (const call of calls) {
+      if (skip?.has(call.callId)) continue;
+      eligibleCalls.push(call);
+
+      const recoveredKey = toolEffectIdentityKey(call.toolName, canonicalToolArgsJson(call.args));
+      if (recoveredEffects?.get(recoveredKey)?.status === "succeeded") continue;
+
+      if (!shouldGate(call.toolName, policy, { iteration: ctx.iteration, args: call.args })) {
+        continue;
+      }
+
+      const preflightRefusal = yield* preflightGatedCall(
+        toolService,
+        call.toolName,
+        call.args,
+        policy,
+        ctx.iteration,
+      );
+      if (preflightRefusal !== undefined) continue;
+
+      gatedCalls.push(call);
+    }
+
+    if (gatedCalls.length === 0) return undefined;
+
+    // Step 2: Decide every gated call sequentially BEFORE any tool executes.
+    // Short-circuit on the first denial so remaining gated calls are not prompted.
+    const outcomes = new Map<string, BlockApprovalOutcome>();
+    let deniedCallId: string | undefined;
+    let deniedToolName: string | undefined;
+
+    for (const gated of gatedCalls) {
+      const outcome = yield* resolveBlockApproval(gated.toolName, gated.args, policy, {
+        iteration: ctx.iteration,
+      });
+      outcomes.set(gated.callId, outcome);
+      if (outcome.gated && !outcome.approved) {
+        deniedCallId = gated.callId;
+        deniedToolName = gated.toolName;
+        break;
+      }
+    }
+
+    // Step 3: Atomic batch abort on denial — no sibling in the same batch may
+    // execute (including earlier gated calls that were approved before a later
+    // sibling was denied).
+    if (deniedToolName !== undefined) {
+      for (const call of eligibleCalls) {
+        if (call.callId === deniedCallId) continue;
+        outcomes.set(call.callId, {
+          gated: true,
+          approved: false,
+          message:
+            `[Batch aborted — sibling tool "${deniedToolName}" was denied by the approval gate. ` +
+            `Blocked — "${call.toolName}" did not run.]`,
+        });
+      }
+    }
+
+    return outcomes;
+  });
+}
+
+/**
+ * Turn-level wrapper for `act.ts`: resolves block-mode approvals across ALL
+ * pending tool calls in a single assistant turn before any serial or parallel
+ * sub-batch runs. Reads `RunEnvelope.rails.approvalPolicy` (falling back to
+ * `input.approvalPolicy`).
+ */
+export function resolveTurnBlockApprovals(args: {
+  readonly calls: readonly ToolCallSpec[];
+  readonly healCall: (raw: ToolCallSpec) => { readonly succeeded: boolean; readonly call: ToolCallSpec };
+  readonly input: KernelInput;
+  readonly state: KernelState;
+  readonly toolService: Option.Option<ToolServiceInstance>;
+  readonly isBlockedByPolicy: (toolName: string) => boolean;
+  readonly isHandledInline: (toolName: string) => boolean;
+}): Effect.Effect<ReadonlyMap<string, BlockApprovalOutcome> | undefined, never> {
+  if (args.calls.length <= 1) return Effect.succeed(undefined);
+
+  return Effect.gen(function* () {
+    const envelopeOpt = yield* Effect.serviceOption(RunEnvelope);
+    const policy = Option.getOrUndefined(envelopeOpt)?.rails.approvalPolicy ?? args.input.approvalPolicy;
+    if (policy?.mode !== "block") return undefined;
+
+    const batchCalls: BatchApprovalCall[] = [];
+    const skipCallIds = new Set<string>();
+
+    for (const raw of args.calls) {
+      const healed = args.healCall(raw);
+      const tc = healed.succeeded ? healed.call : raw;
+      batchCalls.push({
+        callId: tc.id,
+        toolName: tc.name,
+        args: (tc.arguments ?? {}) as Record<string, unknown>,
+      });
+      if (args.isBlockedByPolicy(tc.name) || args.isHandledInline(tc.name)) {
+        skipCallIds.add(tc.id);
+      }
+    }
+
+    return yield* resolveBatchBlockApprovals(
+      batchCalls,
+      policy,
+      { iteration: args.state.iteration },
+      args.toolService,
+      { skipCallIds },
+    );
+  });
+}

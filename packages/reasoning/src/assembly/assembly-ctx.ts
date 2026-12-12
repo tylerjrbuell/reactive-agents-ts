@@ -59,6 +59,12 @@ export interface AssemblyInput {
    */
   readonly toolsWithheld?: boolean;
   /**
+   * True when the run is suspended awaiting human tool approval (GH #327).
+   * `compactHistoryStage` defers compaction until the approval resolves so
+   * pending tool-call IDs and rationale are never summarized away mid-gate.
+   */
+  readonly pendingApproval?: boolean;
+  /**
    * Pre-rendered skill XML. Skills are procedural instructions (SKILL.md
    * files), distinct from tools (callable functions). Rendered by
    * systemPromptStage in a labeled section separate from the tool reference.

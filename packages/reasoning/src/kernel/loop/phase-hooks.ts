@@ -12,7 +12,8 @@
  * is ignored (the next hook still runs); the `skip` member of `PhaseHookFn`'s
  * return type lives in `@reactive-agents/core` and is a dead contract (#320).
  */
-import type { HarnessPipeline, Phase, PhaseHookFn } from "@reactive-agents/core";
+import { Data } from "effect";
+import { errorMessage, type HarnessPipeline, type Phase, type PhaseHookFn } from "@reactive-agents/core";
 import { type KernelState, asKernelStateLike } from "../state/kernel-state.js";
 
 /**
@@ -24,19 +25,97 @@ import { type KernelState, asKernelStateLike } from "../state/kernel-state.js";
  */
 export type HookAbort = Extract<ReturnType<PhaseHookFn<Phase>>, { readonly abort: unknown }>;
 
+/**
+ * Execution policy for {@link runPhaseHooks} (GH #327).
+ *
+ * - `onFailure: "block"` — fail-closed (equivalent to Claude Agent SDK
+ *   `on_failure="block"`): a throwing, rejecting, or timing-out hook returns
+ *   `{ abort: "stop", reason }` rather than crashing or silently allowing execution.
+ * - `onFailure: "throw"` (default) — propagate hook errors to the caller.
+ * - `timeoutMs` — optional maximum duration (ms) per hook invocation.
+ */
+export interface PhaseHookRunOptions {
+  readonly onFailure?: "block" | "throw";
+  readonly timeoutMs?: number;
+}
+
+class PhaseHookTimeoutError extends Data.TaggedError("PhaseHookTimeoutError")<{
+  readonly message: string;
+}> {}
+
+interface HookFailureBlockShape {
+  readonly _tag: "HookFailureBlock";
+  readonly reason: string;
+}
+
+const isHookFailureBlock = (err: unknown): err is HookFailureBlockShape =>
+  typeof err === "object" &&
+  err !== null &&
+  "_tag" in err &&
+  (err as { readonly _tag?: unknown })._tag === "HookFailureBlock" &&
+  "reason" in err &&
+  typeof (err as { readonly reason?: unknown }).reason === "string";
+
+async function invokeHookBounded(
+  hook: PhaseHookFn<Phase>,
+  ctx: Parameters<PhaseHookFn<Phase>>[0],
+  timeoutMs: number | undefined,
+): Promise<ReturnType<PhaseHookFn<Phase>>> {
+  const resultPromise = Promise.resolve().then(() => hook(ctx));
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return resultPromise;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new PhaseHookTimeoutError({ message: `phase hook timed out after ${timeoutMs}ms` }));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([resultPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function runPhaseHooks(
   pipeline: HarnessPipeline | undefined,
   kind: 'before' | 'after',
   phase: Phase,
   iteration: number,
   state: Readonly<KernelState>,
+  options?: PhaseHookRunOptions,
 ): Promise<HookAbort | undefined> {
   if (!pipeline) return undefined;
   const hooks = pipeline.collectPhaseHooks(kind, phase);
+  const failClosed = options?.onFailure === "block";
+  const timeoutMs = options?.timeoutMs;
   for (const hook of hooks) {
-    const result = await hook({ phase, iteration, state: asKernelStateLike(state) });
-    if (result && typeof result === 'object' && 'abort' in result) {
-      return result;
+    try {
+      const result = await invokeHookBounded(
+        hook,
+        { phase, iteration, state: asKernelStateLike(state) },
+        timeoutMs,
+      );
+      if (result && typeof result === 'object' && 'abort' in result) {
+        return result;
+      }
+    } catch (err) {
+      if (isHookFailureBlock(err)) {
+        return {
+          abort: "stop",
+          reason: err.reason.startsWith("hook-failure:")
+            ? err.reason
+            : `hook-failure:${kind}-${phase}:${err.reason}`,
+        };
+      }
+      if (failClosed) {
+        return {
+          abort: "stop",
+          reason: `hook-failure:${kind}-${phase}:${errorMessage(err)}`,
+        };
+      }
+      throw err;
     }
   }
   return undefined;

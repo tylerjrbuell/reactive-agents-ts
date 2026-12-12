@@ -64,6 +64,12 @@ export interface CompactionInput {
    * instruction. Absent ⇒ legacy behavior (recall pointers).
    */
   readonly recallCallable?: boolean;
+  /**
+   * When true, the run is suspended awaiting human tool approval; compaction is
+   * deferred until the approval resolves so pending tool-call IDs and rationale
+   * are never summarized away mid-gate (GH #327).
+   */
+  readonly pendingApproval?: boolean;
 }
 
 /** The protected entry classes compaction must never drop (declared ONCE). */
@@ -72,7 +78,8 @@ export type ProtectedClass =
   | "preserved"
   | "recent-evidence"
   | "handoff"
-  | "contract-outstanding";
+  | "contract-outstanding"
+  | "pending-approval";
 
 export interface CompactionResult {
   readonly messages: CompactMessage[];
@@ -86,6 +93,10 @@ export interface CompactionResult {
   readonly noShrinkEvent: boolean;
   /** How many exchanges were dropped. */
   readonly droppedBlocks: number;
+  /** True iff compaction was deferred (e.g. pending human approval, GH #327). */
+  readonly deferred?: boolean;
+  /** Reason compaction was deferred when `deferred` is true. */
+  readonly deferredReason?: "pending-approval";
 }
 
 /** Max refs enumerated inside a single stub (keeps the stub itself bounded). */
@@ -130,6 +141,8 @@ interface Block {
   isSteering?: boolean;
   hasPreserve: boolean;
   hasEvidence: boolean;
+  /** True when an assistant turn has toolCalls without matching tool_results yet (GH #327). */
+  hasPendingToolCalls?: boolean;
 }
 
 /** One tool result a dropped block carried. */
@@ -206,11 +219,13 @@ function groupBlocks(
       const results: DroppedResult[] = [];
       let hasPreserve = false;
       let hasEvidence = false;
+      const answeredIds = new Set<string>();
       i++;
       while (i < messages.length && messages[i]!.role === "tool_result") {
         const tr = messages[i]!;
         msgs.push(tr);
         hasEvidence = true;
+        if (typeof tr.toolCallId === "string") answeredIds.add(tr.toolCallId);
         const info = tr.toolCallId ? resultInfo.get(tr.toolCallId) : undefined;
         if (info) {
           refs.push(info.ref);
@@ -220,7 +235,17 @@ function groupBlocks(
         results.push({ tool: tr.toolName ?? "tool", text: oneLine(tr.content ?? ""), ...(info ? { ref: info.ref } : {}) });
         i++;
       }
-      blocks.push({ msgs, refs, recallableRefs, results, isGoal: false, hasPreserve, hasEvidence });
+      const hasPendingToolCalls =
+        Array.isArray(m.toolCalls) &&
+        m.toolCalls.length > 0 &&
+        m.toolCalls.some((tc: unknown) => {
+          const id =
+            typeof tc === "object" && tc !== null && "id" in tc && typeof (tc as { id?: unknown }).id === "string"
+              ? (tc as { id: string }).id
+              : undefined;
+          return id === undefined || !answeredIds.has(id);
+        });
+      blocks.push({ msgs, refs, recallableRefs, results, isGoal: false, hasPreserve, hasEvidence, hasPendingToolCalls });
     } else {
       blocks.push({
         msgs: [m],
@@ -284,6 +309,23 @@ function buildStub(
  */
 export function compact(input: CompactionInput): CompactionResult {
   const { messages, limitChars, resultInfo } = input;
+
+  // Defer compaction while the run is suspended awaiting human tool approval
+  // (GH #327) so pending tool-call IDs and rationale are never summarized away
+  // mid-gate. Compaction resumes automatically once the approval resolves.
+  if (input.pendingApproval === true) {
+    return {
+      messages: [...messages],
+      droppedRefs: [],
+      attempted: false,
+      shrank: false,
+      noShrinkEvent: false,
+      droppedBlocks: 0,
+      deferred: true,
+      deferredReason: "pending-approval",
+    };
+  }
+
   const before = totalChars(messages);
 
   if (before <= limitChars) {
@@ -312,6 +354,7 @@ export function compact(input: CompactionInput): CompactionResult {
     if (blk.isGoal) return true; // goal
     if (blk.isSteering === true) return true; // steering: genuine user input, never dropped
     if (blk.hasPreserve) return true; // preserveOnCompaction (LIVE — audit 03-F4)
+    if (blk.hasPendingToolCalls === true) return true; // unanswered tool_use (pending approval, GH #327)
     if (lastEvidenceIdx >= 0 && b >= lastEvidenceIdx) return true; // recent-evidence
     return false;
   };

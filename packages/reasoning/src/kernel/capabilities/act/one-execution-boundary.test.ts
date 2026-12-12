@@ -90,10 +90,10 @@ describe("one execution boundary — kernel parallel-batch consolidation", () =>
       ),
     );
 
-    // The gated tool never actually executed.
-    expect(executed).not.toContain("find");
-    // The sibling batch member DID execute normally.
-    expect(executed).toContain("recall");
+    // The gated tool never actually executed, and under Arc 2 batch approval
+    // atomicity (GH #327) no sibling in the same batch executes when a gated
+    // member is denied.
+    expect(executed).toEqual([]);
 
     const findObs = pass.steps.find(
       (s) => s.type === "observation" && s.metadata?.observationResult?.toolName === "find",

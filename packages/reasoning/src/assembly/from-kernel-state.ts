@@ -306,6 +306,7 @@ export function fromKernelState(
     ...(priorContext?.trim() ? { priorContext } : {}),
     ...(systemGoal !== undefined ? { systemGoal } : {}),
     ...(harness ? { harness } : {}),
+    ...(state.meta.awaitingApprovalFor !== undefined ? { pendingApproval: true } : {}),
     ...dagInputs,
   };
 }
