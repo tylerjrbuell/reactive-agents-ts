@@ -436,6 +436,13 @@
       "invoke": "bun run repo"
     },
     {
+      "id": "npm:warden",
+      "script": "warden",
+      "kind": "ops",
+      "summary": "Run the pinned wardens CLI for provider-agnostic enforcement",
+      "invoke": "bun run warden"
+    },
+    {
       "id": "npm:smoke",
       "script": "smoke",
       "kind": "test-support",
@@ -959,6 +966,13 @@
       "kind": "check",
       "summary": "Validate CLI bundling externals and runtime hygiene",
       "invoke": "bun scripts/validate-cli-externals.ts"
+    },
+    {
+      "id": "scripts/warden.sh",
+      "path": "scripts/warden.sh",
+      "kind": "ops",
+      "summary": "Run pinned wardens CLI (check-brief, check-diff, check-report, doctor, hook)",
+      "invoke": "bash scripts/warden.sh <command> [args...]"
     }
   ]
 }

@@ -1,0 +1,23 @@
+{
+  "wardens": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|run_command|invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ../scripts/warden.sh hook pre-tool --harness antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash ../scripts/warden.sh hook subagent-stop --harness antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

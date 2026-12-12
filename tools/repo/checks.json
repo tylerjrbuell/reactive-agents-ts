@@ -238,8 +238,10 @@
       "scope": [
         ".claude/wardens.yaml",
         ".claude/agents/**",
+        ".agents/hooks.json",
         "tools/repo/ownership.json",
-        "scripts/check-wardens.sh"
+        "scripts/check-wardens.sh",
+        "scripts/warden.sh"
       ],
       "stages": [
         "ci"
