@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "bun:test";
 import { Effect } from "effect";
-import { cryptoPriceHandler, clearPriceCache, setRetryBaseMs } from "../../src/skills/crypto-price.js";
+import { cryptoPriceHandler, cryptoPriceTool, clearPriceCache, setRetryBaseMs } from "../../src/skills/crypto-price.js";
 import { ToolExecutionError } from "../../src/errors.js";
 
 const originalFetch = globalThis.fetch;
@@ -101,6 +101,30 @@ describe("cryptoPriceHandler", () => {
     expect(bonk?.name).toBe("Bonk");
     expect(result.prices.find((p) => p.symbol === "WIF")?.price).toBe(1.8);
     expect(result.prices.find((p) => p.symbol === "BNB")?.price).toBe(600);
+  });
+
+  it("resolves XNO (Nano) through the CoinGecko id nano", async () => {
+    let requestedIds = "";
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      requestedIds = new URL(href).searchParams.get("ids") ?? "";
+      return new Response(JSON.stringify({ nano: { usd: 0.92 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const result = await Effect.runPromise(cryptoPriceHandler({ coins: ["xno"] }));
+
+    expect(requestedIds.split(",")).toContain("nano");
+    const xno = result.prices.find((p) => p.symbol === "XNO");
+    expect(xno?.name).toBe("Nano");
+    expect(xno?.price).toBe(0.92);
+    expect(xno?.notFound).toBeUndefined();
+  });
+
+  it("lists XNO among the supported symbols in the tool description", () => {
+    expect(cryptoPriceTool.description).toMatch(/\bXNO\b/);
   });
 
   it("normalizes lowercase/whitespace symbols (bonk, ' BTC ')", async () => {
