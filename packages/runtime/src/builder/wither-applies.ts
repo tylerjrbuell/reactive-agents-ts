@@ -173,6 +173,7 @@ export const applyHookRegistration = (
       hook.phase as import("@reactive-agents/core").Phase,
       async (ctx) => {
         // ctx carries { phase, iteration, state }; the handler gets all three.
+        // Rejects with HookFailureBlockError when hook.onFailure === "block" (GH #327).
         await invokeUserHookSafely(builder, hook, ctx);
       },
     );

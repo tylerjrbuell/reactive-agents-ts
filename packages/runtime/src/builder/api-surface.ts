@@ -10,6 +10,8 @@
  * directly — keeping it inline avoids the dynamic-import dance and matches the
  * `new ReactiveAgentBuilder()` line's location next to the class definition.
  */
+import { Data } from "effect";
+import { errorMessage } from "@reactive-agents/core";
 import type { ReactiveAgentBuilder } from "../builder.js";
 import type { LifecycleHook, RawHookResult } from "../types.js";
 import type {
@@ -49,9 +51,50 @@ export const reactiveAgentsFromJSON = async (
 };
 
 /**
+ * Tagged error raised internally when a fail-closed (`onFailure: "block"`)
+ * kernel lifecycle hook throws, rejects, fails, or times out (GH #327).
+ * `runPhaseHooks` recognizes `_tag === "HookFailureBlock"` and converts it into
+ * `{ abort: "stop", reason }` across every kernel phase while keeping
+ * `PhaseHookFn`'s `Promise<void>` return type intact.
+ */
+export class HookFailureBlock extends Data.TaggedError("HookFailureBlock")<{
+  readonly reason: string;
+  readonly message: string;
+}> {}
+
+class LifecycleHookTimeoutError extends Data.TaggedError("LifecycleHookTimeoutError")<{
+  readonly message: string;
+}> {}
+
+async function runWithOptionalTimeout(
+  promise: Promise<void>,
+  timeoutMs: number | undefined,
+): Promise<void> {
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return promise;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new LifecycleHookTimeoutError({ message: `lifecycle hook timed out after ${timeoutMs}ms` }));
+    }, timeoutMs);
+  });
+  try {
+    await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/**
  * Run a user lifecycle hook and route any escaping error to the builder's
  * `_errorHandler` (when set) or `console.warn` (fallback). Resolves HS-14 (#74):
  * hook errors are no longer silently discarded.
+ *
+ * When `hook.onFailure === "block"` (GH #327), a synchronous throw, rejected
+ * Promise, failed Effect, or `hook.timeoutMs` expiry rejects with a
+ * {@link HookFailureBlock} so `runPhaseHooks` stops execution before tools
+ * run (fail-closed).
  */
 export async function invokeUserHookSafely(
   self: ReactiveAgentBuilder,
@@ -98,6 +141,11 @@ export async function invokeUserHookSafely(
       normalized,
     );
   };
+  const maybeFailClosed = (err: unknown): Promise<void> => {
+    if (hook.onFailure !== "block") return Promise.resolve();
+    const reason = `hook-failure:${ctx.phase}:${hook.timing}:${errorMessage(err)}`;
+    return Promise.reject(new HookFailureBlock({ reason, message: reason }));
+  };
   // The kernel fires only think/act/observe (applyHookRegistration), so this
   // hook's handler accepts the per-turn context. before/after carry the
   // kernel state; on-error does not.
@@ -110,11 +158,12 @@ export async function invokeUserHookSafely(
     result = (hook.handler as (c: KernelTurnHookContext | KernelTurnErrorHookContext) => RawHookResult<unknown>)(turnCtx);
   } catch (err) {
     surface(err);
-    return;
+    return maybeFailClosed(err);
   }
   try {
-    await runHookResultForSideEffect(result);
+    await runWithOptionalTimeout(runHookResultForSideEffect(result), hook.timeoutMs);
   } catch (err) {
     surface(err);
+    return maybeFailClosed(err);
   }
 }

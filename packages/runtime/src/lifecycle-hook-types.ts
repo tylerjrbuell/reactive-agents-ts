@@ -25,6 +25,17 @@ export type KernelTurnPhase = "think" | "act" | "observe";
 export type EngineLifecyclePhase = Exclude<LifecyclePhase, KernelTurnPhase>;
 
 /**
+ * Failure policy for a lifecycle hook (GH #327, equivalent to Claude Agent SDK
+ * `on_failure="block"`).
+ *
+ * - `"block"` — fail-closed: a throwing, rejecting, failed, or timing-out hook
+ *   aborts/blocks execution rather than silently allowing it to proceed.
+ * - `"ignore"` — fail-open: errors are surfaced to `.withErrorHandler()` /
+ *   warning logs and execution continues.
+ */
+export type HookFailurePolicy = "block" | "ignore";
+
+/**
  * Context of a kernel-fired `before` / `after` hook on `think`, `act` or
  * `observe`. It has no `metadata`, `toolResults` or other engine fields.
  */
@@ -59,6 +70,10 @@ export interface EngineLifecycleHook {
    * or nothing to observe. Plain values, Promises and Effects are accepted.
    */
   readonly handler: (ctx: ExecutionContext) => RawHookResult;
+  /** Failure policy when the hook throws, rejects, fails, or times out. Engine hooks default to `"block"`. */
+  readonly onFailure?: HookFailurePolicy;
+  /** Optional maximum execution duration in milliseconds before timing out as a hook failure. */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -77,6 +92,14 @@ export interface KernelTurnLifecycleHook {
   readonly handler: (
     ctx: KernelTurnHookContext | ExecutionContext,
   ) => RawHookResult<KernelTurnHookContext | ExecutionContext>;
+  /**
+   * Failure policy on kernel-fired turns (`think`, `act`, `observe`).
+   * Set `"block"` for policy/approval hooks so a crash, rejection, or timeout
+   * aborts execution before tools run (GH #327). Default: `"ignore"` (observe-only).
+   */
+  readonly onFailure?: HookFailurePolicy;
+  /** Optional maximum execution duration in milliseconds before timing out as a hook failure. */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -93,6 +116,10 @@ export interface KernelTurnErrorLifecycleHook {
   readonly handler: (
     ctx: KernelTurnErrorHookContext | ExecutionContext,
   ) => RawHookResult<KernelTurnErrorHookContext | ExecutionContext>;
+  /** Failure policy when the hook throws, rejects, fails, or times out. */
+  readonly onFailure?: HookFailurePolicy;
+  /** Optional maximum execution duration in milliseconds before timing out as a hook failure. */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -142,4 +169,8 @@ export interface EngineRegisteredHook {
   readonly handler: (
     ctx: ExecutionContext,
   ) => RawHookResult<ExecutionContext | KernelTurnHookContext | KernelTurnErrorHookContext>;
+  /** Failure policy when the hook throws, rejects, fails, or times out. */
+  readonly onFailure?: HookFailurePolicy;
+  /** Optional maximum execution duration in milliseconds before timing out as a hook failure. */
+  readonly timeoutMs?: number;
 }
