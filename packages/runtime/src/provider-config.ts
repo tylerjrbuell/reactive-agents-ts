@@ -12,7 +12,7 @@ export interface ProviderConfig {
   apiKey?: string;
   /** Additional HTTP headers to send with requests. */
   headers?: Record<string, string>;
-  /** `"ai-sdk"` only: the Vercel AI SDK language model (`LanguageModelV2`) to drive, e.g. `bedrock("anthropic.claude-...")`. */
+  /** `"ai-sdk"` only: the Vercel AI SDK language model (`LanguageModelV2` or `LanguageModelV3`) to drive, e.g. `bedrock("anthropic.claude-...")`. */
   model?: AiSdkLanguageModel;
   /** Ollama only: how long the model stays loaded after each call (`keep_alive`). */
   keepAlive?: string | number;

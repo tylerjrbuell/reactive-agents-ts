@@ -11,16 +11,17 @@ import { normalizeToolSchemaFor } from "../schema-utils.js";
 import { relocateToolImages } from "../tool-result-images.js";
 import type { ContentBlock, LLMMessage, ToolDefinition } from "../types.js";
 
-// Vercel AI SDK `LanguageModelV2` bridge: structural types and the message
-// mapping. The types are declared here, not imported from `@ai-sdk/provider`
-// optional peer, so the bridge compiles and runs without the AI SDK
-// installed; a real `LanguageModelV2` is assignable to `AiSdkLanguageModel`
-// (pinned by tests/ai-sdk-bridge-types.test.ts against `@ai-sdk/provider`).
+// Vercel AI SDK `LanguageModelV2` / `LanguageModelV3` bridge: structural types
+// and the message mapping. The types are declared here, not imported from
+// `@ai-sdk/provider` optional peer, so the bridge compiles and runs without
+// the AI SDK installed; real `LanguageModelV2` and `LanguageModelV3` instances
+// are assignable to `AiSdkLanguageModel` (pinned by
+// tests/ai-sdk-bridge-types.test.ts against `@ai-sdk/provider`).
 
-// ─── Structural AI SDK (spec v2) types ───
+// ─── Structural AI SDK (spec v2 & v3) types ───
 
-/** Token usage an AI SDK model reports; any count may be absent. */
-export interface AiSdkUsage {
+/** Token usage an AI SDK v2 model reports; any count may be absent. */
+export interface AiSdkUsageV2 {
   readonly inputTokens?: number | undefined;
   readonly outputTokens?: number | undefined;
   readonly totalTokens?: number | undefined;
@@ -28,8 +29,26 @@ export interface AiSdkUsage {
   readonly cachedInputTokens?: number | undefined;
 }
 
-/** Why an AI SDK model stopped. */
-export type AiSdkFinishReason =
+/** Token usage an AI SDK v3 model reports; any count may be absent. */
+export interface AiSdkUsageV3 {
+  readonly inputTokens: {
+    readonly total?: number | undefined;
+    readonly noCache?: number | undefined;
+    readonly cacheRead?: number | undefined;
+    readonly cacheWrite?: number | undefined;
+  };
+  readonly outputTokens: {
+    readonly total?: number | undefined;
+    readonly text?: number | undefined;
+    readonly reasoning?: number | undefined;
+  };
+}
+
+/** Token usage reported by either an AI SDK v2 or v3 language model. */
+export type AiSdkUsage = AiSdkUsageV2 | AiSdkUsageV3;
+
+/** Unified finish reason kind shared by AI SDK v2 and v3. */
+export type AiSdkFinishReasonKind =
   | "stop"
   | "length"
   | "content-filter"
@@ -38,9 +57,21 @@ export type AiSdkFinishReason =
   | "other"
   | "unknown";
 
-// Each prompt type below is a strict subset of the spec's, so a value the
-// bridge builds is a valid `LanguageModelV2CallOptions` (arrays are mutable
-// because the spec's are).
+/** Why an AI SDK v2 model stopped. */
+export type AiSdkFinishReasonV2 = AiSdkFinishReasonKind;
+
+/** Why an AI SDK v3 model stopped (unified category + optional raw provider reason). */
+export interface AiSdkFinishReasonV3 {
+  readonly unified: "stop" | "length" | "content-filter" | "tool-calls" | "error" | "other";
+  readonly raw?: string | undefined;
+}
+
+/** Finish reason reported by either an AI SDK v2 or v3 language model. */
+export type AiSdkFinishReason = AiSdkFinishReasonV2 | AiSdkFinishReasonV3;
+
+// Each prompt type below is a strict subset of both v2 and v3 specs, so a
+// value the bridge builds is valid for `LanguageModelV2CallOptions` and
+// `LanguageModelV3CallOptions` (arrays are mutable because the specs' are).
 
 /** A text part of a prompt message. */
 export type AiSdkTextPart = { type: "text"; text: string };
@@ -71,7 +102,7 @@ export interface AiSdkFunctionTool {
   readonly inputSchema: object;
 }
 
-/** The subset of AI SDK call options the bridge sends. */
+/** The subset of AI SDK call options the bridge sends (valid for v2 and v3). */
 export interface AiSdkCallOptions {
   readonly prompt: AiSdkPromptMessage[];
   readonly maxOutputTokens?: number;
@@ -96,8 +127,8 @@ export type AiSdkContent =
     }
   | { readonly type: string };
 
-/** A part of an AI SDK `doStream` stream. */
-export type AiSdkStreamPart =
+/** Common non-finish parts of an AI SDK `doStream` stream (shared by v2 and v3). */
+type AiSdkCommonStreamPart =
   | { readonly type: "text-delta"; readonly id: string; readonly delta: string }
   | { readonly type: "reasoning-delta"; readonly id: string; readonly delta: string }
   | {
@@ -107,20 +138,34 @@ export type AiSdkStreamPart =
       readonly input: string;
       readonly providerExecuted?: boolean;
     }
-  | {
-      readonly type: "finish";
-      readonly usage: AiSdkUsage;
-      readonly finishReason: AiSdkFinishReason;
-    }
   | { readonly type: "error"; readonly error: unknown }
   | { readonly type: string };
 
+/** A part of an AI SDK v2 `doStream` stream. */
+export type AiSdkStreamPartV2 =
+  | AiSdkCommonStreamPart
+  | {
+      readonly type: "finish";
+      readonly usage: AiSdkUsageV2;
+      readonly finishReason: AiSdkFinishReasonV2;
+    };
+
+/** A part of an AI SDK v3 `doStream` stream. */
+export type AiSdkStreamPartV3 =
+  | AiSdkCommonStreamPart
+  | {
+      readonly type: "finish";
+      readonly usage: AiSdkUsageV3;
+      readonly finishReason: AiSdkFinishReasonV3;
+    };
+
+/** A part of an AI SDK v2 or v3 `doStream` stream. */
+export type AiSdkStreamPart = AiSdkStreamPartV2 | AiSdkStreamPartV3;
+
 /**
- * A Vercel AI SDK language model (spec v2): what `bedrock("...")`,
- * `mistral("...")`, `azure("...")` and every other AI SDK provider factory
- * return. Pass it as `.withProvider("ai-sdk", { model })`.
+ * A Vercel AI SDK v2 language model (`@ai-sdk/provider` v2 / AI SDK 5).
  */
-export interface AiSdkLanguageModel {
+export interface AiSdkLanguageModelV2 {
   readonly specificationVersion: "v2";
   /** Provider id, e.g. `"anthropic.messages"` or `"amazon-bedrock"`. */
   readonly provider: string;
@@ -128,12 +173,37 @@ export interface AiSdkLanguageModel {
   readonly modelId: string;
   doGenerate(options: AiSdkCallOptions): PromiseLike<{
     readonly content: readonly AiSdkContent[];
-    readonly finishReason: AiSdkFinishReason;
-    readonly usage: AiSdkUsage;
+    readonly finishReason: AiSdkFinishReasonV2;
+    readonly usage: AiSdkUsageV2;
     readonly response?: { readonly modelId?: string };
   }>;
-  doStream(options: AiSdkCallOptions): PromiseLike<{ readonly stream: ReadableStream<AiSdkStreamPart> }>;
+  doStream(options: AiSdkCallOptions): PromiseLike<{ readonly stream: ReadableStream<AiSdkStreamPartV2> }>;
 }
+
+/**
+ * A Vercel AI SDK v3 language model (`@ai-sdk/provider` v3 / AI SDK 6).
+ */
+export interface AiSdkLanguageModelV3 {
+  readonly specificationVersion: "v3";
+  /** Provider id, e.g. `"anthropic.messages"` or `"amazon-bedrock"`. */
+  readonly provider: string;
+  /** Provider-specific model id. */
+  readonly modelId: string;
+  doGenerate(options: AiSdkCallOptions): PromiseLike<{
+    readonly content: readonly AiSdkContent[];
+    readonly finishReason: AiSdkFinishReasonV3;
+    readonly usage: AiSdkUsageV3;
+    readonly response?: { readonly modelId?: string };
+  }>;
+  doStream(options: AiSdkCallOptions): PromiseLike<{ readonly stream: ReadableStream<AiSdkStreamPartV3> }>;
+}
+
+/**
+ * A Vercel AI SDK language model (spec v2 or v3): what `bedrock("...")`,
+ * `mistral("...")`, `azure("...")` and every other AI SDK provider factory
+ * return. Pass it as `.withProvider("ai-sdk", { model })`.
+ */
+export type AiSdkLanguageModel = AiSdkLanguageModelV2 | AiSdkLanguageModelV3;
 
 // ─── Message mapping ───
 
