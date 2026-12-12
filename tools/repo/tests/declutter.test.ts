@@ -48,8 +48,8 @@ describe("declutter", () => {
     }
   })
 
-  test(".agents/ holds only MEMORY.md and skills/", () => {
-    expect(readdirSync(at(".agents")).sort()).toEqual(["MEMORY.md", "skills"])
+  test(".agents/ holds only MEMORY.md, hooks.json and skills/", () => {
+    expect(readdirSync(at(".agents")).sort()).toEqual(["MEMORY.md", "hooks.json", "skills"])
   })
 
   test("moved judge scripts resolve the repo root from their new depth", () => {
