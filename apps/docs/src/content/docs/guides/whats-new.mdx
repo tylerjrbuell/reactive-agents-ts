@@ -27,7 +27,7 @@ A quick-scan guide to what has landed in each release. Start here when returning
 Full list: `CHANGELOG.md`.
 
 - **Amazon Bedrock.** `.withProvider("bedrock")` runs Claude models with built-in SigV4 signing; the region comes from `AWS_REGION`. No embeddings or non-Claude models. See [Amazon Bedrock](/features/amazon-bedrock/).
-- **AI SDK bridge.** `.withProvider("ai-sdk", { model })` drives a Vercel AI SDK `LanguageModelV2` (Mistral, Cohere, Azure OpenAI and more). Spec v2 only, no embeddings. See [AI SDK bridge](/features/ai-sdk-bridge/).
+- **AI SDK bridge.** `.withProvider("ai-sdk", { model })` drives a Vercel AI SDK `LanguageModelV2` (AI SDK 5) or `LanguageModelV3` (AI SDK 6) — Mistral, Cohere, Azure OpenAI and more. Spec v2 and v3, no embeddings. See [AI SDK bridge](/features/ai-sdk-bridge/).
 - **Strict cost ceiling (opt-in).** `.withBudget({ costLimit, strict: true })` prices each model call first and ends the run `budget_exceeded` instead of going one call over. See [Cost tracking](/features/cost-tracking/).
 - **Manage sub-agents.** A model can start a `background: true` sub-agent and list, steer, stop or await children with `manage-agents`; code uses `RunHandle.children()`. See [Sub-agents](/guides/sub-agents/) and [background and steering](/guides/sub-agent-background-and-steering/).
 - **Smaller changes.** Steering reaches plan-execute, reflexion and tree-of-thought; provider and tool calls honour `HTTPS_PROXY` and `NO_PROXY`; a reply cut off at the output budget reports `stopReason: "max_tokens"`; `file-read` returns numbered lines.

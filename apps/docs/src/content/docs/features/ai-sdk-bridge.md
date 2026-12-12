@@ -31,13 +31,18 @@ The model instance carries its own credentials and endpoint, so Reactive Agents 
 
 ## Usage and cost
 
-`inputTokens`, `outputTokens`, `cachedInputTokens` (reported as `cacheReadInputTokens`) and `reasoningTokens` map to `TokenUsage`. A count the model does not report stays absent, never `0`.
+Both AI SDK v5 (`LanguageModelV2`) and AI SDK v6 (`LanguageModelV3`) usage shapes map to `TokenUsage`:
 
-Cost comes from the PriceBook when it knows the model id and no cache reads were reported. The lookup uses the part of `model.provider` before the first dot, so `openai.chat` with `gpt-4o` prices as OpenAI `gpt-4o`. Otherwise `priceSource` is `"unknown"` and the run's cost is reported incomplete (`costComplete: false`), not free. Cache reads stay unpriced because AI SDK providers disagree on whether `inputTokens` includes them. User pricing (`.withModelPricing`) still wins.
+- **Spec `v2`**: `inputTokens`, `outputTokens`, `cachedInputTokens` (reported as `cacheReadInputTokens`) and `reasoningTokens`.
+- **Spec `v3`**: nested `inputTokens` (`total`, `noCache`, `cacheRead` → `cacheReadInputTokens`, `cacheWrite` → `cacheCreationInputTokens`) and `outputTokens` (`total`, `text`, `reasoning` → `reasoningTokens`).
+
+A count the model does not report stays absent, never `0`.
+
+Cost comes from the PriceBook when it knows the model id. The lookup uses the part of `model.provider` before the first dot, so `openai.chat` with `gpt-4o` prices as OpenAI `gpt-4o`. Otherwise `priceSource` is `"unknown"` and the run's cost is reported incomplete (`costComplete: false`), not free. On spec `v2`, calls with cache reads stay unpriced because `v2` providers disagree on whether `inputTokens` includes them; on spec `v3`, cached calls price cleanly whenever `inputTokens.noCache` is reported alongside `cacheRead`/`cacheWrite` (and stay unpriced when `noCache` is absent). User pricing (`.withModelPricing`) still wins.
 
 ## Limits
 
-- Spec `v2` only (`@ai-sdk/*` packages built for `ai@5`). A model of another spec version fails its first call with the fix named.
+- Spec `v2` (`@ai-sdk/*` packages built for `ai@5`) and spec `v3` (`@ai-sdk/*` packages built for `ai@6`). A model of another spec version fails its first call with the fix named.
 - The bridge cannot embed; configure embeddings with a native provider.
 - Reactive Agents does not know the context window of an arbitrary AI SDK model. Pass `.withModel({ numCtx })`, or the build warns that the window falls back to 2048 tokens.
 - Native adapters stay the better choice where Reactive Agents does more: Anthropic cache breakpoints, Ollama call facts.

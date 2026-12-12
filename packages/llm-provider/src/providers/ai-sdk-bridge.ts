@@ -21,11 +21,12 @@ import {
   type AiSdkCallOptions,
   type AiSdkLanguageModel,
 } from "./ai-sdk-messages.js";
-import { makeStreamMapper, toCompletionResponse, toTokenUsage } from "./ai-sdk-stream.js";
+import { finishReasonKind, makeStreamMapper, toCompletionResponse } from "./ai-sdk-stream.js";
 
 /**
- * Vercel AI SDK bridge provider: drives any AI SDK `LanguageModelV2` (Bedrock,
- * Mistral, Cohere, Azure OpenAI, Vertex, ...) as an RA `LLMService`.
+ * Vercel AI SDK bridge provider: drives any AI SDK `LanguageModelV2` (AI SDK 5)
+ * or `LanguageModelV3` (AI SDK 6) — Bedrock, Mistral, Cohere, Azure OpenAI,
+ * Vertex, ... — as an RA `LLMService`.
  *
  * Configuration: `.withProvider("ai-sdk", { model: bedrock("anthropic.claude-...") })`.
  * The model instance carries its own credentials and endpoint, so the bridge
@@ -35,7 +36,7 @@ import { makeStreamMapper, toCompletionResponse, toTokenUsage } from "./ai-sdk-s
  */
 
 /** Spec versions the bridge can drive. Others fail at layer build with the fix named. */
-const SUPPORTED_SPEC = "v2";
+const SUPPORTED_SPECS = new Set(["v2", "v3"]);
 
 /**
  * The raw error as the shared mapper reads it. AI SDK errors name the HTTP
@@ -106,10 +107,10 @@ export const AiSdkProviderLive = Layer.effect(
         'Provider "ai-sdk" needs a model instance. Fix: .withProvider("ai-sdk", { model: bedrock("anthropic.claude-...") }) (any @ai-sdk/* provider factory).',
       );
     }
-    if ((model.specificationVersion as string) !== SUPPORTED_SPEC) {
+    if (!SUPPORTED_SPECS.has(model.specificationVersion as string)) {
       return unusableService(
         model.modelId,
-        `Provider "ai-sdk" drives AI SDK language models of spec "${SUPPORTED_SPEC}"; "${model.modelId}" implements "${String(model.specificationVersion)}". Fix: use an @ai-sdk/* provider package built for ai@5 (LanguageModelV2).`,
+        `Provider "ai-sdk" drives AI SDK language models of spec "v2" or "v3"; "${model.modelId}" implements "${String(model.specificationVersion)}". Fix: use an @ai-sdk/* provider package built for ai@5 (LanguageModelV2) or ai@6 (LanguageModelV3).`,
       );
     }
     const modelId = model.modelId;
@@ -220,8 +221,8 @@ export const AiSdkProviderLive = Layer.effect(
                 const response = toCompletionResponse(result, model, config.pricingRegistry);
                 return {
                   content: response.content,
-                  usage: toTokenUsage(result.usage, model, config.pricingRegistry),
-                  ...(result.finishReason === "length" ? { stopReason: "max_tokens" } : {}),
+                  usage: response.usage,
+                  ...(finishReasonKind(result.finishReason) === "length" ? { stopReason: "max_tokens" } : {}),
                   ...(response.thinking !== undefined ? { thinkingChars: response.thinking.length } : {}),
                 };
               }),

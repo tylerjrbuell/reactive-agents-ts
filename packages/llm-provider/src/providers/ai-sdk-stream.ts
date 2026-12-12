@@ -7,21 +7,33 @@ import type { CompletionResponse, StopReason, StreamEvent, TokenUsage, ToolCall 
 import type {
   AiSdkContent,
   AiSdkFinishReason,
+  AiSdkFinishReasonKind,
   AiSdkLanguageModel,
   AiSdkStreamPart,
   AiSdkUsage,
+  AiSdkUsageV3,
 } from "./ai-sdk-messages.js";
 
-// Vercel AI SDK `LanguageModelV2` bridge: result, usage and stream mapping.
+// Vercel AI SDK `LanguageModelV2` / `LanguageModelV3` bridge: result, usage and stream mapping.
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
+/** Type guard distinguishing nested V3 usage from flat V2 usage. */
+const isAiSdkUsageV3 = (usage: AiSdkUsage): usage is AiSdkUsageV3 =>
+  (typeof usage.inputTokens === "object" && usage.inputTokens !== null) ||
+  (typeof usage.outputTokens === "object" && usage.outputTokens !== null);
+
+/** Extract the unified finish reason string from either a V2 string or V3 `{ unified, raw }` object. */
+export const finishReasonKind = (finish: AiSdkFinishReason | undefined): AiSdkFinishReasonKind | undefined =>
+  typeof finish === "string" ? finish : finish?.unified;
+
 /**
- * Map an AI SDK finish reason to an RA stop reason. A reply that carries tool
- * calls is `tool_use` whatever the model reported; `length` is `max_tokens`.
+ * Map an AI SDK finish reason (v2 string or v3 `{ unified, raw }`) to an RA
+ * stop reason. A reply that carries tool calls is `tool_use` whatever the
+ * model reported; `length` is `max_tokens`.
  */
 export const toStopReason = (finish: AiSdkFinishReason | undefined, hasToolCalls: boolean): StopReason =>
-  hasToolCalls ? "tool_use" : finish === "length" ? "max_tokens" : "end_turn";
+  hasToolCalls ? "tool_use" : finishReasonKind(finish) === "length" ? "max_tokens" : "end_turn";
 
 /**
  * The price-book provider id for an AI SDK model: the part of
@@ -31,13 +43,72 @@ export const toStopReason = (finish: AiSdkFinishReason | undefined, hasToolCalls
  */
 const priceBookProvider = (model: AiSdkLanguageModel): string => model.provider.split(".")[0] ?? model.provider;
 
+interface NormalizedAiSdkUsage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens: number;
+  readonly noCache?: number;
+  readonly cacheRead?: number;
+  readonly cacheWrite?: number;
+  readonly reasoning?: number;
+}
+
+const normalizeUsage = (usage: AiSdkUsage): NormalizedAiSdkUsage => {
+  if (isAiSdkUsageV3(usage)) {
+    const inp = usage.inputTokens;
+    const out = usage.outputTokens;
+    const noCache = isCount(inp?.noCache) ? inp.noCache : undefined;
+    const cacheRead = isCount(inp?.cacheRead) ? inp.cacheRead : undefined;
+    const cacheWrite = isCount(inp?.cacheWrite) ? inp.cacheWrite : undefined;
+    const textOut = isCount(out?.text) ? out.text : undefined;
+    const reasoning = isCount(out?.reasoning) ? out.reasoning : undefined;
+    const inputTokens = isCount(inp?.total)
+      ? inp.total
+      : noCache !== undefined || cacheRead !== undefined || cacheWrite !== undefined
+        ? (noCache ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
+        : undefined;
+    const outputTokens = isCount(out?.total)
+      ? out.total
+      : textOut !== undefined || reasoning !== undefined
+        ? (textOut ?? 0) + (reasoning ?? 0)
+        : undefined;
+    return {
+      inputTokens,
+      outputTokens,
+      totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
+      noCache,
+      cacheRead,
+      cacheWrite,
+      reasoning,
+    };
+  }
+  const inputTokens = isCount(usage.inputTokens) ? usage.inputTokens : undefined;
+  const outputTokens = isCount(usage.outputTokens) ? usage.outputTokens : undefined;
+  const totalTokens =
+    isCount(usage.totalTokens) && usage.totalTokens > 0
+      ? usage.totalTokens
+      : (inputTokens ?? 0) + (outputTokens ?? 0);
+  const cacheRead = isCount(usage.cachedInputTokens) ? usage.cachedInputTokens : undefined;
+  const reasoning = isCount(usage.reasoningTokens) ? usage.reasoningTokens : undefined;
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    cacheRead,
+    reasoning,
+  };
+};
+
 /**
- * Map AI SDK usage to RA token usage. Absent counts stay absent, never 0.
- * The cost is priced from the PriceBook (or user pricing) when it knows the
- * model; otherwise `priceSource: "unknown"` and no `estimatedCost`, so a run's
- * cost is reported incomplete rather than free. Calls that report cached input
- * tokens stay unpriced: AI SDK providers disagree on whether `inputTokens`
- * includes cache reads, so any split would be a guess.
+ * Map AI SDK usage (v2 flat or v3 nested) to RA token usage. Absent counts
+ * stay absent, never 0. The cost is priced from the PriceBook (or user
+ * pricing) when it knows the model; otherwise `priceSource: "unknown"` and no
+ * `estimatedCost`, so a run's cost is reported incomplete rather than free.
+ *
+ * V2 calls that report cached input tokens stay unpriced because V2 providers
+ * disagree on whether `inputTokens` includes cache reads. V3 reports disjoint
+ * `noCache` / `cacheRead` / `cacheWrite` pools, so V3 calls with cache tokens
+ * price cleanly whenever `noCache` is reported (and stay unpriced if absent).
  *
  * @param usage - usage from `doGenerate` or the stream's `finish` part
  * @param model - the AI SDK model that produced it
@@ -48,44 +119,60 @@ export const toTokenUsage = (
   model: AiSdkLanguageModel,
   registry?: PricingRegistry,
 ): TokenUsage => {
-  const inputTokens = isCount(usage.inputTokens) ? usage.inputTokens : undefined;
-  const outputTokens = isCount(usage.outputTokens) ? usage.outputTokens : undefined;
-  const totalTokens = isCount(usage.totalTokens) && usage.totalTokens > 0
-    ? usage.totalTokens
-    : (inputTokens ?? 0) + (outputTokens ?? 0);
-  const cached = isCount(usage.cachedInputTokens) ? usage.cachedInputTokens : undefined;
-  const entry =
-    inputTokens !== undefined && outputTokens !== undefined && !(cached !== undefined && cached > 0)
-      ? Option.getOrUndefined(priceFor(priceBookProvider(model), model.modelId, registry))
-      : undefined;
+  const n = normalizeUsage(usage);
+  const hasCache =
+    (n.cacheRead !== undefined && n.cacheRead > 0) ||
+    (n.cacheWrite !== undefined && n.cacheWrite > 0);
+  const canPrice =
+    n.inputTokens !== undefined &&
+    n.outputTokens !== undefined &&
+    (!hasCache || n.noCache !== undefined);
+  const entry = canPrice
+    ? Option.getOrUndefined(priceFor(priceBookProvider(model), model.modelId, registry))
+    : undefined;
   const priced = priceUsage(
     {
-      inputUncached: inputTokens ?? 0,
-      cacheRead: 0,
-      cacheWrite5m: 0,
+      inputUncached: hasCache ? (n.noCache ?? 0) : (n.inputTokens ?? 0),
+      cacheRead: hasCache ? (n.cacheRead ?? 0) : 0,
+      cacheWrite5m: hasCache ? (n.cacheWrite ?? 0) : 0,
       cacheWrite1h: 0,
       inputAudio: 0,
-      output: outputTokens ?? 0,
+      output: n.outputTokens ?? 0,
       outputAudio: 0,
-      promptTokensForTier: inputTokens ?? 0,
+      promptTokensForTier: n.inputTokens ?? 0,
       webSearchRequests: 0,
     },
     entry,
   );
   return {
-    inputTokens,
-    outputTokens,
-    totalTokens,
+    inputTokens: n.inputTokens,
+    outputTokens: n.outputTokens,
+    totalTokens: n.totalTokens,
     ...(priced.usd !== undefined ? { estimatedCost: priced.usd } : {}),
     priceSource: priced.priceSource,
-    ...(cached !== undefined ? { cacheReadInputTokens: cached } : {}),
-    ...(isCount(usage.reasoningTokens) ? { reasoningTokens: usage.reasoningTokens } : {}),
+    ...(n.cacheRead !== undefined ? { cacheReadInputTokens: n.cacheRead } : {}),
+    ...(n.cacheWrite !== undefined ? { cacheCreationInputTokens: n.cacheWrite } : {}),
+    ...(n.reasoning !== undefined ? { reasoningTokens: n.reasoning } : {}),
   };
 };
 
 /** True when the usage carries at least one real count (so a `usage` event is honest). */
-export const hasUsage = (usage: AiSdkUsage): boolean =>
-  isCount(usage.inputTokens) || isCount(usage.outputTokens) || isCount(usage.totalTokens);
+export const hasUsage = (usage: AiSdkUsage): boolean => {
+  if (isAiSdkUsageV3(usage)) {
+    const inp = usage.inputTokens;
+    const out = usage.outputTokens;
+    return (
+      isCount(inp?.total) ||
+      isCount(inp?.noCache) ||
+      isCount(inp?.cacheRead) ||
+      isCount(inp?.cacheWrite) ||
+      isCount(out?.total) ||
+      isCount(out?.text) ||
+      isCount(out?.reasoning)
+    );
+  }
+  return isCount(usage.inputTokens) || isCount(usage.outputTokens) || isCount(usage.totalTokens);
+};
 
 /**
  * Parse an AI SDK tool-call `input` (a JSON string) into an RA tool call.
