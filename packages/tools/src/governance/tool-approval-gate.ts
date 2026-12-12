@@ -20,7 +20,7 @@
  * is Phase 3/6 work (the ideal-architecture single-authority pillar); this
  * hotfix only makes the mechanism real and reachable.
  */
-import { Context, Effect } from "effect";
+import { Cause, Context, Effect } from "effect";
 import type { ToolDefinition } from "../types.js";
 
 export interface ToolApprovalRequest {
@@ -41,7 +41,7 @@ export interface ToolApprovalDecision {
 /**
  * Optional authorization decision service. When provided to the ToolService
  * layer, `execute` consults it for every `requiresApproval` tool and fails
- * closed (ToolAuthorizationError) on a non-approval.
+ * closed (ToolAuthorizationError) on a non-approval, crash, defect, or timeout.
  */
 export class ToolApprovalGate extends Context.Tag("ToolApprovalGate")<
   ToolApprovalGate,
@@ -49,8 +49,54 @@ export class ToolApprovalGate extends Context.Tag("ToolApprovalGate")<
     readonly authorize: (
       req: ToolApprovalRequest,
     ) => Effect.Effect<ToolApprovalDecision, never>;
+    /**
+     * Optional timeout in milliseconds for `authorize`. When exceeded,
+     * `evaluateToolApprovalGate` denies execution (fail-closed).
+     */
+    readonly timeoutMs?: number;
   }
 >() {}
+
+/**
+ * Evaluate a {@link ToolApprovalGate} with fail-closed semantics (GH #327):
+ * a synchronous throw, defect, failure, or `timeoutMs` expiry always resolves
+ * to `{ approved: false, reason }` rather than crashing or allowing execution.
+ * Fiber interruption is preserved.
+ *
+ * @param gate - The resolved ToolApprovalGate service implementation
+ * @param req - The tool approval request to evaluate
+ * @returns Effect yielding a ToolApprovalDecision (never fails)
+ */
+export function evaluateToolApprovalGate(
+  gate: Context.Tag.Service<typeof ToolApprovalGate>,
+  req: ToolApprovalRequest,
+): Effect.Effect<ToolApprovalDecision, never> {
+  const base = Effect.suspend(() => gate.authorize(req));
+  const bounded =
+    gate.timeoutMs !== undefined && Number.isFinite(gate.timeoutMs) && gate.timeoutMs > 0
+      ? base.pipe(
+          Effect.timeoutTo({
+            duration: gate.timeoutMs,
+            onSuccess: (decision) => decision,
+            onTimeout: (): ToolApprovalDecision => ({
+              approved: false,
+              reason: `Tool approval gate timed out after ${gate.timeoutMs}ms — denied (fail-closed)`,
+            }),
+          }),
+        )
+      : base;
+
+  return bounded.pipe(
+    Effect.catchAllCause((cause) =>
+      Cause.isInterruptedOnly(cause)
+        ? Effect.failCause(cause)
+        : Effect.succeed<ToolApprovalDecision>({
+            approved: false,
+            reason: `Tool approval gate failed (${Cause.pretty(cause)}) — denied (fail-closed)`,
+          }),
+    ),
+  );
+}
 
 /** True when the tool definition demands approval before execution. */
 export const definitionRequiresApproval = (def: ToolDefinition): boolean =>

@@ -22,7 +22,11 @@ import { normalizeToolArguments, validateToolInput } from "./validation/input-va
 import { EventBus, errorMessage } from "@reactive-agents/core";
 import { builtinTools } from "./skills/builtin.js";
 import { ToolResultCache, invalidatesCachedResults, isResultCacheable } from "./caching/tool-result-cache.js";
-import { ToolApprovalGate, definitionRequiresApproval } from "./governance/tool-approval-gate.js";
+import {
+  ToolApprovalGate,
+  definitionRequiresApproval,
+  evaluateToolApprovalGate,
+} from "./governance/tool-approval-gate.js";
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
@@ -406,7 +410,7 @@ export const ToolServiceLive = Layer.effect(
         if (definitionRequiresApproval(tool.definition)) {
           const gateOpt = yield* Effect.serviceOption(ToolApprovalGate);
           if (Option.isSome(gateOpt)) {
-            const decision = yield* gateOpt.value.authorize({
+            const decision = yield* evaluateToolApprovalGate(gateOpt.value, {
               toolName,
               riskLevel: tool.definition.riskLevel,
               requiresApproval: true,

@@ -182,7 +182,12 @@ export const isTemplatedTerminateReason = (raw: string): raw is TemplatedTermina
  * cap / budget exits and stay off this list; so does the reason-less
  * `killswitch:<verb>` sentinel (unknown cause, whitelist under-claims).
  */
-const KILLSWITCH_GUARD_PREFIXES: readonly string[] = ["timeout-after:", "watchdog:", "require-approval-for:"];
+const KILLSWITCH_GUARD_PREFIXES: readonly string[] = [
+  "timeout-after:",
+  "watchdog:",
+  "require-approval-for:",
+  "hook-failure:",
+];
 
 /** True for a compose killswitch stop that is neither a cap nor a budget exit (list above). */
 export function isKillswitchGuardReason(raw: string | undefined): boolean {

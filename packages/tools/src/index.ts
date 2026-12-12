@@ -363,6 +363,7 @@ export {
 export {
   ToolApprovalGate,
   definitionRequiresApproval,
+  evaluateToolApprovalGate,
   type ToolApprovalRequest,
   type ToolApprovalDecision,
 } from "./governance/tool-approval-gate.js";

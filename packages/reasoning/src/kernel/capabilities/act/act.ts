@@ -60,6 +60,7 @@ import { closeRound } from "./round-hooks.js";
 import { emitToCompose, sentinelDeliverable } from "@reactive-agents/core";
 import { planNextMoveBatches } from "../decide/tool-gating.js";
 import { firstDetachGatedCall } from "./approval-gate.js";
+import { resolveTurnBlockApprovals } from "./batch-approval.js";
 import { terminate } from "../../../kernel/loop/terminate.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
 import { blockingCompletionGaps } from "../verify/completion-gap.js";
@@ -308,6 +309,18 @@ export function handleActing(
         return healed.succeeded ? healed.call : c;
       }));
       if (beforeActAbort) return yield* finalizeKillswitchExit(roundSnap(), beforeActAbort, []);
+      // Atomic multi-tool batch approval (GH #327): resolve all block-mode approvals before any sibling executes.
+      const turnApprovals = yield* resolveTurnBlockApprovals({
+        calls: normalizedPendingCalls,
+        healCall, input, state, toolService,
+        isBlockedByPolicy: (name) =>
+          evaluateToolPolicy(name, {
+            ...toolPolicyFromInput(input, state, allSteps),
+            forbiddenTools: forbiddenTools(state.meta.runContract),
+          }).blocked,
+        isHandledInline: (name) =>
+          name === "final-answer" || (metaToolRegistry.has(name) && ((name === "brief" && !!input.metaTools?.brief) || (name === "pulse" && !!input.metaTools?.pulse) || (name === "todo" && !!input.metaTools?.todo) || (name === "activate-skill" && hasActivatableSkills(input.skillsContext)))),
+      });
 
       // `recall` reads the run-scoped scratchpad (currentScratchpadStore). Large tool
       // results are auto-stored under `_tool_result_*` during compression — they must land in
@@ -574,18 +587,8 @@ export function handleActing(
               continue;
             }
 
-            // Block-mode approval (Durable HITL, Phase D) is no longer checked
-            // HERE — one execution boundary (2026-08-18): every executable
-            // batch member now flows through `executeToolAndObserveBatch`
-            // below, which delegates each call to the SAME canonical
-            // `executeToolAndObserve` primitive the single-call path uses.
-            // The primitive's own §1c block-mode approval gate (reading the
-            // ambient `RunEnvelope.rails.approvalPolicy`, into which
-            // `input.approvalPolicy` is merged upstream by
-            // `mergeRunEnvelopeIntoKernelInput`) is the ONE place a gated call
-            // is denied — deny-by-default, mirrors the single-call path
-            // exactly instead of re-deciding it here a second time.
-
+            // Block-mode approval is pre-resolved atomically above via `turnApprovals`
+            // (and enforced by `executeToolAndObserveBatch` for direct callers).
             executableCalls.push(batchCall);
           }
 
@@ -691,10 +694,8 @@ export function handleActing(
               agentId: input.agentId,
               sessionId: input.sessionId,
               emitLog,
-              // Sprint 3.2 — Verifier promotion. The batch path always
-              // attached a structured VerificationResult (unlike the
-              // single-call path, which gates it behind
-              // RA_TOOL_OBSERVE_SYMMETRY=1) — preserved unconditionally here.
+              ...(turnApprovals ? { preResolvedApprovals: turnApprovals } : {}),
+              // Sprint 3.2 — Verifier promotion (always attached on the batch path).
               verifier: defaultVerifier,
               verifierContext: {
                 task: input.task,
@@ -842,8 +843,7 @@ export function handleActing(
             agentId: input.agentId,
             sessionId: input.sessionId,
             emitLog,
-            // emitToolCallEvents stays FALSE — hooks.onAction/onObservation emit
-            // ToolCall* events for the kernel path.
+            ...(turnApprovals ? { preResolvedApprovals: turnApprovals } : {}),
           },
         );
 

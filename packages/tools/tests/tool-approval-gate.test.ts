@@ -106,5 +106,86 @@ describe("ToolApprovalGate enforcement", () => {
       denyGate,
     );
     expect(out.success).toBe(true);
-  });
+  }, 15_000);
+
+  test("FAIL-CLOSED: synchronous throw inside gate.authorize yields ToolAuthorizationError and never runs handler", async () => {
+    let handlerCalls = 0;
+    const throwingGate = Layer.succeed(ToolApprovalGate, {
+      authorize: () => {
+        throw new Error("policy engine crashed");
+      },
+    });
+    const err = await run(
+      Effect.gen(function* () {
+        const svc = yield* ToolService;
+        yield* svc.register(approvalDef, () => {
+          handlerCalls += 1;
+          return Effect.succeed("should-never-run");
+        });
+        return yield* svc.execute({ toolName: "danger-op", arguments: {}, agentId: "a", sessionId: "s" });
+      }).pipe(Effect.flip),
+      throwingGate,
+    );
+    expect(err._tag).toBe("ToolAuthorizationError");
+    expect(err.message).toContain("fail-closed");
+    expect(handlerCalls).toBe(0);
+  }, 15_000);
+
+  test("FAIL-CLOSED: Effect.die defect inside gate.authorize yields ToolAuthorizationError and never runs handler", async () => {
+    let handlerCalls = 0;
+    const defectGate = Layer.succeed(ToolApprovalGate, {
+      authorize: () => Effect.die(new Error("unhandled defect")),
+    });
+    const err = await run(
+      Effect.gen(function* () {
+        const svc = yield* ToolService;
+        yield* svc.register(approvalDef, () => {
+          handlerCalls += 1;
+          return Effect.succeed("should-never-run");
+        });
+        return yield* svc.execute({ toolName: "danger-op", arguments: {}, agentId: "a", sessionId: "s" });
+      }).pipe(Effect.flip),
+      defectGate,
+    );
+    expect(err._tag).toBe("ToolAuthorizationError");
+    expect(err.message).toContain("fail-closed");
+    expect(handlerCalls).toBe(0);
+  }, 15_000);
+
+  test("FAIL-CLOSED: gate.authorize exceeding timeoutMs yields ToolAuthorizationError and never runs handler", async () => {
+    let handlerCalls = 0;
+    const slowGate = Layer.succeed(ToolApprovalGate, {
+      timeoutMs: 30,
+      authorize: () => Effect.sleep("500 millis").pipe(Effect.as({ approved: true })),
+    });
+    const err = await run(
+      Effect.gen(function* () {
+        const svc = yield* ToolService;
+        yield* svc.register(approvalDef, () => {
+          handlerCalls += 1;
+          return Effect.succeed("should-never-run");
+        });
+        return yield* svc.execute({ toolName: "danger-op", arguments: {}, agentId: "a", sessionId: "s" });
+      }).pipe(Effect.flip),
+      slowGate,
+    );
+    expect(err._tag).toBe("ToolAuthorizationError");
+    expect(err.message).toContain("timed out");
+    expect(handlerCalls).toBe(0);
+  }, 15_000);
+
+  test("gate.authorize completing within timeoutMs executes the tool", async () => {
+    const fastGate = Layer.succeed(ToolApprovalGate, {
+      timeoutMs: 500,
+      authorize: () => Effect.succeed({ approved: true }),
+    });
+    const out = await run(
+      Effect.gen(function* () {
+        const svc = yield* register;
+        return yield* svc.execute({ toolName: "danger-op", arguments: {}, agentId: "a", sessionId: "s" });
+      }),
+      fastGate,
+    );
+    expect(out.success).toBe(true);
+  }, 15_000);
 });

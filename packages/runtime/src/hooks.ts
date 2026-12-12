@@ -61,7 +61,7 @@ export const LifecycleHookRegistryLive = Layer.effect(
             // The engine passes an ExecutionContext, and a per-turn handler
             // hands back the context it received, so an engine firing yields one.
             const handler = hook.handler as (c: ExecutionContext) => RawHookResult;
-            current = yield* normalizeHookResult(handler, current).pipe(
+            const invoked = normalizeHookResult(handler, current).pipe(
               Effect.mapError(
                 (cause) =>
                   new HookError({
@@ -72,6 +72,24 @@ export const LifecycleHookRegistryLive = Layer.effect(
                   }),
               ),
             );
+            const bounded =
+              hook.timeoutMs !== undefined && Number.isFinite(hook.timeoutMs) && hook.timeoutMs > 0
+                ? invoked.pipe(
+                    Effect.timeoutFail({
+                      duration: hook.timeoutMs,
+                      onTimeout: () =>
+                        new HookError({
+                          message: `Hook timed out after ${hook.timeoutMs}ms for ${phase}/${timing}`,
+                          phase,
+                          timing,
+                        }),
+                    }),
+                  )
+                : invoked;
+            current =
+              hook.onFailure === "ignore"
+                ? yield* bounded.pipe(Effect.catchAll(() => Effect.succeed(current)))
+                : yield* bounded;
           }
           return current;
         }),

@@ -35,7 +35,8 @@ import {
 import { getRunSlot, recoveredToolEffectsSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
 import { LLMService } from "@reactive-agents/llm-provider";
 import { executeNativeToolCall, extractObservationFacts, truncateForStatusLine } from "./tool-execution.js";
-import { preflightGatedCall, resolveBlockApproval } from "./approval-gate.js";
+import { preflightGatedCall, resolveBlockApproval, type BlockApprovalOutcome } from "./approval-gate.js";
+import { resolveBatchBlockApprovals } from "./batch-approval.js";
 import { makeStep } from "../sense/step-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
 import { type RunLedger } from "../../ledger/run-ledger.js";
@@ -191,6 +192,8 @@ export interface ToolObserveConfig {
    * The kernel act path passes none (its think-phase gate enforces the caps).
    */
   readonly callBudget?: ToolCallBudget;
+  /** Pre-resolved block-mode approval outcomes keyed by callId (atomic batch approval, GH #327). */
+  readonly preResolvedApprovals?: ReadonlyMap<string, BlockApprovalOutcome>;
 }
 
 export interface ToolObserveResult {
@@ -395,25 +398,43 @@ export function executeToolAndObserveBatch(
   config: ToolObserveConfig,
   concurrency: number,
 ): Effect.Effect<readonly ToolObserveBatchResult[], never, LLMService> {
-  return Effect.all(
-    calls.map((call) =>
-      executeToolAndObserve(
-        toolService,
-        { toolName: call.toolName, args: call.args, rationale: call.rationale },
-        { ...ctx, callId: call.callId, healed: call.healed, effectId: call.effectId },
-        config,
-      ).pipe(
-        Effect.map(
-          (result): ToolObserveBatchResult => ({
-            ...result,
-            callId: call.callId,
-            toolName: call.toolName,
-          }),
+  return Effect.gen(function* () {
+    let effectiveConfig = config;
+    if (calls.length > 1 && config.preResolvedApprovals === undefined) {
+      const envelopeOpt = yield* Effect.serviceOption(RunEnvelope);
+      const policy = Option.getOrUndefined(envelopeOpt)?.rails.approvalPolicy;
+      if (policy?.mode === "block") {
+        const preResolved = yield* resolveBatchBlockApprovals(
+          calls.map((c) => ({ callId: c.callId, toolName: c.toolName, args: c.args })),
+          policy,
+          { iteration: ctx.iteration },
+          toolService,
+        );
+        if (preResolved !== undefined) {
+          effectiveConfig = { ...config, preResolvedApprovals: preResolved };
+        }
+      }
+    }
+    return yield* Effect.all(
+      calls.map((call) =>
+        executeToolAndObserve(
+          toolService,
+          { toolName: call.toolName, args: call.args, rationale: call.rationale },
+          { ...ctx, callId: call.callId, healed: call.healed, effectId: call.effectId },
+          effectiveConfig,
+        ).pipe(
+          Effect.map(
+            (result): ToolObserveBatchResult => ({
+              ...result,
+              callId: call.callId,
+              toolName: call.toolName,
+            }),
+          ),
         ),
       ),
-    ),
-    { concurrency: Math.max(1, concurrency) },
-  );
+      { concurrency: Math.max(1, concurrency) },
+    );
+  });
 }
 
 export function executeToolAndObserve(
@@ -622,9 +643,10 @@ export function executeToolAndObserve(
     // 1c'. Preflight: a gated call its tool is certain to refuse (shell command
     // outside the allowlist) is never put to approval — the tool's own refusal
     // returns as a failed observation, so the model adapts at once.
-    const preflightRefusal = yield* preflightGatedCall(
-      toolService, toolName, args, envelope?.rails.approvalPolicy, ctx.iteration,
-    );
+    const preResolvedApproval = config.preResolvedApprovals?.get(ctx.callId);
+    const preflightRefusal = preResolvedApproval !== undefined
+      ? undefined
+      : yield* preflightGatedCall(toolService, toolName, args, envelope?.rails.approvalPolicy, ctx.iteration);
     if (preflightRefusal !== undefined) {
       yield* emitEarlyToolOutcome(preflightRefusal, { success: false, policyRefusal: true });
       return {
@@ -640,12 +662,12 @@ export function executeToolAndObserve(
       } satisfies ToolObserveResult;
     }
 
-    const approval = yield* resolveBlockApproval(
+    const approval = preResolvedApproval ?? (yield* resolveBlockApproval(
       toolName,
       args,
       envelope?.rails.approvalPolicy,
       { iteration: ctx.iteration },
-    );
+    ));
     if (approval.gated && !approval.approved) {
       const obsStep = makeStep("observation", approval.message, {
         toolCallId: ctx.callId,

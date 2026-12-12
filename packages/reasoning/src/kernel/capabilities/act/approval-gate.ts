@@ -25,7 +25,7 @@
  * bypasses the primitive. Sandbox strategies that run tools past the gate
  * (code-action) cannot honour per-call approval and refuse the run outright.
  */
-import { Effect, Option } from "effect";
+import { Cause, Effect, Option } from "effect";
 import { preflightToolCall, type ToolDefinition } from "@reactive-agents/tools";
 import { shouldGate, type ApprovalGateConfig } from "../decide/tool-gating.js";
 import type { ToolServiceInstance } from "../../state/kernel-state.js";
@@ -166,12 +166,36 @@ export function resolveBlockApproval(
       return { gated: true, approved: false, message: NO_DECIDER_MESSAGE(toolName) };
     }
 
-    const decision = yield* policy.decide({
+    const pendingReq: PendingApproval = {
       toolName,
       args,
       iteration: ctx.iteration,
       ...(policy.timeoutMs !== undefined ? { timeoutMs: policy.timeoutMs } : {}),
-    });
+    };
+    const decideEff = Effect.suspend(() => policy.decide!(pendingReq));
+    const bounded =
+      policy.timeoutMs !== undefined && Number.isFinite(policy.timeoutMs) && policy.timeoutMs > 0
+        ? decideEff.pipe(
+            Effect.timeoutTo({
+              duration: policy.timeoutMs,
+              onSuccess: (d) => d,
+              onTimeout: (): ApprovalDecision => ({
+                approve: false,
+                reason: `no approval decision within ${policy.timeoutMs}ms — denied (fail-closed)`,
+              }),
+            }),
+          )
+        : decideEff;
+    const decision = yield* bounded.pipe(
+      Effect.catchAllCause((cause) =>
+        Cause.isInterruptedOnly(cause)
+          ? Effect.failCause(cause)
+          : Effect.succeed<ApprovalDecision>({
+              approve: false,
+              reason: "approval handler failed — denied (fail-closed)",
+            }),
+      ),
+    );
     if (decision.approve) return { gated: true, approved: true };
     const reasonSuffix = decision.reason ? ` Reason: ${decision.reason}` : "";
     return {

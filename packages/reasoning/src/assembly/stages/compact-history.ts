@@ -61,7 +61,12 @@ export const compactHistoryStage = (c: AssemblyCtx): AssemblyCtx => {
     limitChars,
     resultInfo,
     recallCallable: offersRecall(c.tools.schemas), // truth item 3: no recall pointer unless recall is offered
+    ...(c.pendingApproval === true ? { pendingApproval: true } : {}),
   });
+
+  if (result.deferred === true) {
+    return { ...c, trace: pushStage(c.trace, "compactHistory", "deferred: pending approval") };
+  }
 
   if (!result.attempted) {
     return { ...c, trace: pushStage(c.trace, "compactHistory", "under limit, no-op") };

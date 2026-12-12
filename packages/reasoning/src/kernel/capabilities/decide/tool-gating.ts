@@ -67,7 +67,15 @@ export function shouldGate(
   ctx: { readonly iteration: number; readonly args: unknown },
 ): boolean {
   if (policy.tools.has(toolName)) return true;
-  if (policy.requireFor?.({ toolName, iteration: ctx.iteration, args: ctx.args })) return true;
+  if (policy.requireFor) {
+    try {
+      if (policy.requireFor({ toolName, iteration: ctx.iteration, args: ctx.args })) return true;
+    } catch {
+      // Fail-closed (GH #327): a crashing policy predicate gates the call rather
+      // than throwing past the gate or silently allowing unapproved execution.
+      return true;
+    }
+  }
   if (
     policy.commands !== undefined &&
     policy.commands.length > 0 &&
