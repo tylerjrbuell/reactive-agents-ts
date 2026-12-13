@@ -16,7 +16,7 @@
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WARDENS_SHA="e8e3b7bab562ceb9a2bec59c9ea9b2b74f49447b"
+WARDENS_SHA="9610e338ca110fd91efcb2130f05852a133a3d56"
 
 if ! CLI="$(WARDENS_SHA="$WARDENS_SHA" bash "$ROOT/scripts/warden.sh" --resolve 2>/dev/null)"; then
   echo "⚠ check-wardens: SKIPPED — could not fetch the wardens CLI @ ${WARDENS_SHA:0:7} (repo private or offline)."

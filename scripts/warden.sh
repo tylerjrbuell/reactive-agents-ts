@@ -20,7 +20,7 @@
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WARDENS_SHA="${WARDENS_SHA:-e8e3b7bab562ceb9a2bec59c9ea9b2b74f49447b}"
+WARDENS_SHA="${WARDENS_SHA:-9610e338ca110fd91efcb2130f05852a133a3d56}"
 SUBCMD="${1:-}"
 
 fail_or_open() {
