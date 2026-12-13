@@ -174,8 +174,8 @@ function smokeDocsMcp(projectDir: string, expected: string | undefined): void {
   // the watchdog fails a hung handshake instead of stalling the release gate.
   writeFileSync(
     join(projectDir, "smoke-docs-mcp.mjs"),
-    `import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+    `import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 setTimeout(() => { console.error("docs-mcp: no answer within 30s"); process.exit(1); }, 30_000).unref();
 const client = new Client({ name: "clean-install-smoke", version: "0.0.0" });
 await client.connect(new StdioClientTransport({ command: ${JSON.stringify(bin)}, args: [], stderr: "inherit" }));
