@@ -1,4 +1,4 @@
-// Run: bun run repo test apps/cli/tests/eval-gate.test.ts
+// Run: bun test apps/cli/tests/eval-gate.test.ts --timeout 15000
 import { afterAll, afterEach, describe, expect, it, spyOn, type Mock } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
