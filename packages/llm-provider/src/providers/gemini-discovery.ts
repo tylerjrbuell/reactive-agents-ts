@@ -15,6 +15,7 @@ import { Effect, Option } from "effect";
 import type { ReportedModelMetadata } from "../capability-reported.js";
 import type { CapabilityDiscoverer } from "../capability-discovery.js";
 import { discoverReported, positiveInt } from "./discovery-common.js";
+import { importProviderSdk } from "./load-sdk.js";
 
 /** The models.get fields discovery reads. */
 export interface GeminiModelInfo {
@@ -40,7 +41,11 @@ type GoogleGenAIModule = {
 
 /** models.get through `@google/genai`, loaded lazily like the provider does. */
 const sdkModelGet: GeminiModelGet = async ({ apiKey, model, signal }) => {
-  const { GoogleGenAI } = (await import("@google/genai")) as GoogleGenAIModule;
+  const { GoogleGenAI } = await importProviderSdk(
+    "@google/genai",
+    "gemini",
+    () => import("@google/genai") as Promise<GoogleGenAIModule>,
+  );
   return new GoogleGenAI({ apiKey }).models.get({ model, config: { abortSignal: signal } });
 };
 

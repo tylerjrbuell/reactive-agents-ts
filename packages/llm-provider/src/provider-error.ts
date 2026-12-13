@@ -1,4 +1,5 @@
 import { LLMContextOverflowError, LLMError, LLMMalformedOutputError, LLMRateLimitError } from "./errors.js";
+import { isTaggedLLMError } from "./providers/load-sdk.js";
 import { NETWORK_FAULT, OUTPUT_TOKEN_RATE, classifyProviderError, parseOverflowTokens } from "./error-class.js";
 import type { LLMErrors } from "./errors.js";
 import { learnLimitFromProviderError } from "./capability-learned.js";
@@ -147,6 +148,7 @@ export function mapProviderError(
   model?: string,
   keySource: ApiKeySource = "env",
 ): LLMErrors {
+  if (isTaggedLLMError(error)) return error;
   const err = (error ?? {}) as RawProviderError;
   const status = statusOf(err);
   const reason = oneLineReason(error);

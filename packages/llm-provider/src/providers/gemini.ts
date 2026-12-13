@@ -33,6 +33,7 @@ import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations } from "../content-parts.js";
+import { importProviderSdk, isTaggedLLMError } from "./load-sdk.js";
 import {
   GEMINI_INPUT_MODALITIES,
   geminiContentPolicy,
@@ -362,9 +363,16 @@ export const GeminiProviderLive = Layer.effect(
     let _clientPromise: Promise<GoogleGenAIClient> | null = null;
     const getClient = (): Promise<GoogleGenAIClient> => {
       if (!_clientPromise) {
-        _clientPromise = (
-          import("@google/genai") as Promise<GoogleGenAIModule>
-        ).then(({ GoogleGenAI }) => new GoogleGenAI({ apiKey: key.apiKey }));
+        _clientPromise = importProviderSdk(
+          "@google/genai",
+          "gemini",
+          () => import("@google/genai") as Promise<GoogleGenAIModule>,
+        )
+          .then(({ GoogleGenAI }) => new GoogleGenAI({ apiKey: key.apiKey }))
+          .catch((error) => {
+            _clientPromise = null;
+            throw error;
+          });
       }
       return _clientPromise;
     };
@@ -388,7 +396,10 @@ export const GeminiProviderLive = Layer.effect(
         // timeoutMs restated in the error — the two can never drift.
         const timeoutMs = resolveCloudTimeoutMs(request, config);
         return Effect.gen(function* () {
-          const client = yield* Effect.promise(() => getClient());
+          const client = yield* Effect.tryPromise({
+            try: () => getClient(),
+            catch: toEffectError,
+          });
           let model = typeof request.model === 'string' 
             ? request.model 
             : request.model?.model ?? config.defaultModel;
@@ -790,7 +801,10 @@ export const GeminiProviderLive = Layer.effect(
           const schemaObj = deepClone<Record<string, unknown>>(jsonSchema);
           const schemaStr = JSON.stringify(schemaObj, null, 2);
 
-          const client = yield* Effect.promise(() => getClient());
+          const client = yield* Effect.tryPromise({
+            try: () => getClient(),
+            catch: toEffectError,
+          });
           let model = typeof request.model === 'string'
             ? request.model
             : request.model?.model ?? config.defaultModel;
@@ -879,11 +893,13 @@ export const GeminiProviderLive = Layer.effect(
             return result.embeddings.map((e) => e.values);
           },
           catch: (error) =>
-            new LLMError({
-              message: `Embedding failed: ${error}`,
-              provider: "gemini",
-              cause: error,
-            }),
+            isTaggedLLMError(error)
+              ? error
+              : new LLMError({
+                  message: `Embedding failed: ${error}`,
+                  provider: "gemini",
+                  cause: error,
+                }),
         }),
 
       countTokens: (messages) =>

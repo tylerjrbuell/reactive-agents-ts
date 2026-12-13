@@ -1,6 +1,26 @@
 import { Effect, Ref } from "effect";
 import type { Span, SpanStatus } from "../types.js";
-import * as otelApi from "@opentelemetry/api";
+import type * as OtelApi from "@opentelemetry/api";
+
+type OtelApiModule = typeof OtelApi;
+type OtelApiLoader = () => Promise<OtelApiModule>;
+
+let otelApiLoaderOverride: OtelApiLoader | null = null;
+
+/**
+ * Override the lazy `@opentelemetry/api` dynamic import in unit tests.
+ * Always reset with `null` in `afterEach`.
+ *
+ * @internal exported for unit testing only
+ */
+export function _setOtelApiLoaderForTesting(loader: OtelApiLoader | null): void {
+  otelApiLoaderOverride = loader;
+}
+
+const loadOtelApi = (): Promise<OtelApiModule> =>
+  otelApiLoaderOverride !== null
+    ? otelApiLoaderOverride()
+    : import("@opentelemetry/api");
 
 export interface Tracer {
   readonly withSpan: <A, E>(name: string, effect: Effect.Effect<A, E>, attributes?: Record<string, unknown>) => Effect.Effect<A, E>;
@@ -31,14 +51,14 @@ const generateSpanId = (): string => {
 // ─── OTel Span Context Helpers ───
 
 /** Extract hex trace ID from OTel span context, null if invalid/noop. */
-function otelTraceId(span: otelApi.Span): string | null {
+function otelTraceId(span: OtelApi.Span): string | null {
   const id = span.spanContext().traceId;
   // NoopSpan returns all-zero IDs — treat as invalid
   return id && !/^0+$/.test(id) ? id : null;
 }
 
 /** Extract hex span ID from OTel span context, null if invalid/noop. */
-function otelSpanId(span: otelApi.Span): string | null {
+function otelSpanId(span: OtelApi.Span): string | null {
   const id = span.spanContext().spanId;
   return id && !/^0+$/.test(id) ? id : null;
 }
@@ -66,8 +86,14 @@ export const makeTracer = Effect.gen(function* () {
   const spansRef = yield* Ref.make<Span[]>([]);
   const activeContextRef = yield* Ref.make<TraceContext>(null);
 
-  // Obtain the OTel tracer from the global provider
-  const otelTracer = otelApi.trace.getTracer("reactive-agents", "0.6.3");
+  // Lazily load `@opentelemetry/api` (optional peer). Absent = pure local
+  // Ref<Span[]> tracing with W3C IDs; present = mirrors spans to the global OTel provider.
+  const otelApiOpt = yield* Effect.tryPromise({
+    try: () => loadOtelApi(),
+    catch: () => undefined,
+  }).pipe(Effect.option);
+  const otelApi = otelApiOpt._tag === "Some" ? otelApiOpt.value : null;
+  const otelTracer = otelApi ? otelApi.trace.getTracer("reactive-agents", "0.6.3") : null;
 
   const withSpan = <A, E>(
     name: string,
@@ -77,22 +103,24 @@ export const makeTracer = Effect.gen(function* () {
     Effect.gen(function* () {
       const parentContext = yield* Ref.get(activeContextRef);
 
-      // Start an OTel span — inherits from active OTel context automatically
-      const otelSpan = otelTracer.startSpan(name, {
-        attributes: {
-          "service.name": "reactive-agents",
-          ...(attributes
-            ? Object.fromEntries(
-                Object.entries(attributes).filter(
-                  ([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean",
-                ),
-              )
-            : {}),
-        },
-      });
+      // Start an OTel span when `@opentelemetry/api` is installed
+      const otelSpan = otelTracer
+        ? otelTracer.startSpan(name, {
+            attributes: {
+              "service.name": "reactive-agents",
+              ...(attributes
+                ? Object.fromEntries(
+                    Object.entries(attributes).filter(
+                      ([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean",
+                    ),
+                  )
+                : {}),
+            },
+          })
+        : null;
 
-      const traceId = otelTraceId(otelSpan) ?? parentContext?.traceId ?? generateTraceId();
-      const spanId = otelSpanId(otelSpan) ?? generateSpanId();
+      const traceId = (otelSpan ? otelTraceId(otelSpan) : null) ?? parentContext?.traceId ?? generateTraceId();
+      const spanId = (otelSpan ? otelSpanId(otelSpan) : null) ?? generateSpanId();
       const parentSpanId = parentContext?.spanId;
       const startTime = performance.now();
 
@@ -112,8 +140,10 @@ export const makeTracer = Effect.gen(function* () {
 
       const result = yield* effect.pipe(
         Effect.tap(() => {
-          otelSpan.setStatus({ code: otelApi.SpanStatusCode.OK });
-          otelSpan.end();
+          if (otelSpan && otelApi) {
+            otelSpan.setStatus({ code: otelApi.SpanStatusCode.OK });
+            otelSpan.end();
+          }
           return Ref.update(spansRef, (spans) => [
             ...spans,
             {
@@ -125,11 +155,13 @@ export const makeTracer = Effect.gen(function* () {
           ]);
         }),
         Effect.tapError((error) => {
-          otelSpan.setStatus({ code: otelApi.SpanStatusCode.ERROR, message: String(error) });
-          // cast: Effect error channel (generic E) narrowed to a non-null object;
-          // OTel recordException wants an Error/Exception — no structural overlap to assert directly.
-          otelSpan.recordException(typeof error === "object" && error !== null ? error as unknown as Error : new Error(String(error)));
-          otelSpan.end();
+          if (otelSpan && otelApi) {
+            otelSpan.setStatus({ code: otelApi.SpanStatusCode.ERROR, message: String(error) });
+            // cast: Effect error channel (generic E) narrowed to a non-null object;
+            // OTel recordException wants an Error/Exception — no structural overlap to assert directly.
+            otelSpan.recordException(typeof error === "object" && error !== null ? error as unknown as Error : new Error(String(error)));
+            otelSpan.end();
+          }
           return Ref.update(spansRef, (spans) => [
             ...spans,
             {

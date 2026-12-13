@@ -63,7 +63,7 @@ export {
 export type { ThoughtTracer, ThoughtNode } from "./debugging/thought-tracer.js";
 
 // ─── Exporters ───
-export { makeConsoleExporter, makeFileExporter, formatLogEntryLive, makeLiveLogWriter, setupOTLPExporter, buildDashboardData, formatMetricsDashboard } from "./exporters/index.js";
+export { makeConsoleExporter, makeFileExporter, formatLogEntryLive, makeLiveLogWriter, setupOTLPExporter, setupOTLPExporterEffect, buildDashboardData, formatMetricsDashboard } from "./exporters/index.js";
 export type {
   ConsoleExporter,
   ConsoleExporterOptions,

@@ -5,7 +5,7 @@ import { makeTracer } from "./tracing/tracer.js";
 import { makeStructuredLogger } from "./logging/structured-logger.js";
 import { makeMetricsCollector, MetricsCollectorTag } from "./metrics/metrics-collector.js";
 import { makeStateInspector } from "./debugging/state-inspector.js";
-import { makeConsoleExporter, makeFileExporter, makeLiveLogWriter, setupOTLPExporter } from "./exporters/index.js";
+import { makeConsoleExporter, makeFileExporter, makeLiveLogWriter, setupOTLPExporterEffect } from "./exporters/index.js";
 import type { ConsoleExporterOptions, FileExporterOptions, OTLPExporterConfig } from "./exporters/index.js";
 import { buildDashboardData, type DashboardData } from "./exporters/console-exporter.js";
 import { defaultRedactors } from "./redaction/index.js";
@@ -552,9 +552,11 @@ export const ObservabilityServiceLive = (
       const consoleOptions =
         typeof exporterConfig.console === "object" ? exporterConfig.console : undefined;
 
-      // Setup OTLP exporter before tracer so global OTel provider is registered
+      // Setup OTLP exporter before tracer so global OTel provider is registered.
+      // Preserves ObservabilityServiceLive's infallible Layer error channel while
+      // failing immediately with the actionable ExporterError when OTel peers are absent.
       const otlpShutdown = exporterConfig.otlp
-        ? setupOTLPExporter(exporterConfig.otlp)
+        ? yield* setupOTLPExporterEffect(exporterConfig.otlp).pipe(Effect.orDie)
         : undefined;
 
       // Build live writer when live mode is enabled — but never at "minimal",

@@ -6,9 +6,34 @@
  * helpers and return `this` for chaining; public-contract JSDoc moved verbatim.
  */
 import { Effect, Layer } from 'effect'
+import { errorMessage } from '@reactive-agents/core'
 import { resolveTraceDir } from '@reactive-agents/trace'
 import type { LLMService } from '@reactive-agents/llm-provider'
+import type * as ObserveModule from '@reactive-agents/observe'
+import { ExecutionError } from '../../errors.js'
 import type { BuilderState } from './_state.js'
+
+type ObserveLoader = () => Promise<typeof ObserveModule>
+
+let observeLoaderOverride: ObserveLoader | null = null
+
+/**
+ * Override the lazy `@reactive-agents/observe` dynamic import in unit tests.
+ * Always reset with `null` in `afterEach`.
+ *
+ * @internal exported for unit testing only
+ */
+export function _setObserveLoaderForTesting(loader: ObserveLoader | null): void {
+    observeLoaderOverride = loader
+}
+
+const isMissingObserveError = (error: unknown): boolean => {
+    if (typeof error === 'object' && error !== null) {
+        const code = (error as { readonly code?: unknown }).code
+        if (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') return true
+    }
+    return /cannot find (package|module)|could not resolve|module not found/i.test(errorMessage(error))
+}
 
 /**
  * Sets programmatic pricing for specific models.
@@ -192,7 +217,22 @@ export const applyWithOpenInference = (state: BuilderState, ) => {
     // runtime builds this layer, so agents without `.withOpenInference()`
     // never import it (startup budget, tests/startup-budget.test.ts).
     const OpenInferenceTracerLayer = Layer.unwrapEffect(
-        Effect.promise(() => import('@reactive-agents/observe')).pipe(
+        Effect.tryPromise({
+            try: () =>
+                observeLoaderOverride !== null
+                    ? observeLoaderOverride()
+                    : import('@reactive-agents/observe'),
+            catch: (cause) =>
+                new ExecutionError({
+                    taskId: 'builder',
+                    phase: 'bootstrap',
+                    message: isMissingObserveError(cause)
+                        ? 'Install @reactive-agents/observe to use .withOpenInference() ' +
+                          '(e.g. `bun add @reactive-agents/observe` or `npm install @reactive-agents/observe`).'
+                        : `Failed to load @reactive-agents/observe for .withOpenInference(): ${errorMessage(cause)}`,
+                    cause,
+                }),
+        }).pipe(
             Effect.map((m) => m.OpenInferenceTracerLayer),
         ),
     )

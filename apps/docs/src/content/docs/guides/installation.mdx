@@ -24,14 +24,16 @@ Bun ≥1.1.0 gives optimal performance (native SQLite, subprocess, HTTP). **Node
 
 <li>
 
-**Install the meta-package.**
+**Install the meta-package and your provider SDK.**
+
+Provider SDKs and OpenTelemetry are optional peer dependencies — install only the SDK for the provider you use (`@anthropic-ai/sdk`, `openai`, `@google/genai`, or `ollama`; `bedrock`, `litellm`, and `test` need no extra SDK).
 
 ```bash
-# Bun (recommended)
-bun add reactive-agents
+# Bun (recommended) — example with Anthropic
+bun add reactive-agents @anthropic-ai/sdk
 
 # Node.js 22.5+
-npm install reactive-agents
+npm install reactive-agents @anthropic-ai/sdk
 npm pkg set type=module   # examples use top-level await
 ```
 
@@ -100,30 +102,44 @@ npx tsx --env-file=.env src/agent.ts
 
 ## Simple Install
 
-The easiest way to get started is with the `reactive-agents` meta-package, which bundles everything:
+The easiest way to get started is with the `reactive-agents` umbrella package plus the SDK for your chosen provider:
 
 <Tabs syncKey="pkg">
   <TabItem label="bun">
   ```bash
-  bun add reactive-agents
+  bun add reactive-agents @anthropic-ai/sdk
   ```
   </TabItem>
   <TabItem label="npm">
   ```bash
-  npm install reactive-agents
+  npm install reactive-agents @anthropic-ai/sdk
   ```
   </TabItem>
   <TabItem label="pnpm">
   ```bash
-  pnpm add reactive-agents
+  pnpm add reactive-agents @anthropic-ai/sdk
   ```
   </TabItem>
   <TabItem label="yarn">
   ```bash
-  yarn add reactive-agents
+  yarn add reactive-agents @anthropic-ai/sdk
   ```
   </TabItem>
 </Tabs>
+
+### Optional Provider SDKs & OpenTelemetry
+
+Provider SDKs and OpenTelemetry are declared as **optional peer dependencies** so apps do not download unused SDKs or the OTel stack by default. If you call `.withProvider(...)` without its SDK installed, the provider fails immediately with the exact package to install.
+
+| Feature / Provider | Optional Peer Package |
+| ------------------ | --------------------- |
+| `anthropic` | `@anthropic-ai/sdk` |
+| `openai`, `groq`, `xai` | `openai` |
+| `gemini` | `@google/genai` |
+| `ollama` | `ollama` |
+| `bedrock`, `litellm`, `test` | None (built-in `fetch`) |
+| `ai-sdk` | `@ai-sdk/provider` (brought in by your Vercel AI SDK provider) |
+| `.withOpenInference()` / OTLP export | `@reactive-agents/observe` |
 
 :::note[Effect dependency]
 `reactive-agents` declares `effect` as a **peer dependency** (`"effect": "^3.10.0"`) and `@reactive-agents/core` additionally carries it as a regular dependency — so `effect` lands in your install tree via the framework; declare it yourself (`bun add effect`) if you import from it directly. When you write hooks, tools, or tests, import helpers explicitly — e.g. `import { Effect } from "effect"` — then use **`Effect.succeed`**, **`Effect.fail`**, **`Effect.gen`**, **`Effect.runPromise`**, etc. See the [Effect-TS primer](/concepts/effect-ts/) for a cheat sheet.
@@ -134,6 +150,43 @@ Then import from a single entry point (`ReactiveAgents` for the builder, `create
 ```typescript
 import { ReactiveAgents } from "reactive-agents";
 ```
+
+## Slim Modular Install & Footprint
+
+For container images, serverless functions, and minimal cold-start deploys, install `@reactive-agents/runtime` plus the single provider SDK you need (and add `@reactive-agents/observe` only when you want OpenTelemetry / OpenInference export):
+
+<Tabs syncKey="pkg">
+  <TabItem label="bun">
+  ```bash
+  bun add @reactive-agents/runtime @anthropic-ai/sdk
+  ```
+  </TabItem>
+  <TabItem label="npm">
+  ```bash
+  npm install @reactive-agents/runtime @anthropic-ai/sdk
+  ```
+  </TabItem>
+  <TabItem label="pnpm">
+  ```bash
+  pnpm add @reactive-agents/runtime @anthropic-ai/sdk
+  ```
+  </TabItem>
+  <TabItem label="yarn">
+  ```bash
+  yarn add @reactive-agents/runtime @anthropic-ai/sdk
+  ```
+  </TabItem>
+</Tabs>
+
+Measured in a clean `npm install --no-audit --no-fund` from packed workspace tarballs (reproduce locally with `bun scripts/check-slim-install.ts --measure`):
+
+| Install profile | Before (`du -sm` / logical) | After (`du -sm` / logical) | Installed packages |
+| --- | --- | --- | --- |
+| `reactive-agents` (default umbrella, no optional peers) | 212 MB / 154.0 MB | **94 MB / 72.5 MB** (−55.7% disk) | 229 → **154** |
+| `@reactive-agents/runtime` (slim modular, built-in `bedrock`/`litellm`/`test`) | 210 MB / 152.3 MB | **92 MB / 70.8 MB** (−56.2% disk) | 211 → **136** |
+| `@reactive-agents/runtime` + `@anthropic-ai/sdk` | — | **99 MB / 75.7 MB** | **158** |
+
+Neither default install pulls `@opentelemetry/*`, `@google/genai`, `openai`, `ollama`, or `fetch-blob`.
 
 ## Modular Install
 

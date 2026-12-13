@@ -4,5 +4,5 @@ export type { ConsoleExporter, ConsoleExporterOptions, DashboardData, DashboardP
 export { makeFileExporter } from "./file-exporter.js";
 export type { FileExporter, FileExporterOptions } from "./file-exporter.js";
 
-export { setupOTLPExporter } from "./otlp-exporter.js";
+export { setupOTLPExporter, setupOTLPExporterEffect } from "./otlp-exporter.js";
 export type { OTLPExporterConfig } from "./otlp-exporter.js";
