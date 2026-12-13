@@ -224,8 +224,14 @@ export {
   LLMParseError,
   LLMContextOverflowError,
   LLMMalformedOutputError,
+  LLMProviderFallbackExhaustedError,
 } from "./errors.js";
-export type { LLMErrors, ParseAttemptError, LLMErrorClassification } from "./errors.js";
+export type {
+  LLMErrors,
+  ParseAttemptError,
+  LLMErrorClassification,
+  ProviderFallbackAttempt,
+} from "./errors.js";
 export { classifyProviderError, isLLMErrorClass, recoveryFor } from "./error-class.js";
 export type { LLMErrorClass, LLMRecovery, ProviderErrorClassification, ProviderErrorFacts } from "./error-class.js";
 
@@ -390,6 +396,28 @@ export { makeCircuitBreaker } from "./circuit-breaker.js";
 export type { CircuitBreaker } from "./circuit-breaker.js";
 export { defaultCircuitBreakerConfig } from "./retry.js";
 export type { CircuitBreakerConfig } from "./retry.js";
+
+// ─── Provider Fallback Chain ───
+export {
+  ProviderFallbackEntrySchema,
+  ProviderFallbackTransitionSchema,
+  isQuotaExhaustedError,
+  isCircuitBreakerOpenError,
+  isFallbackEligibleError,
+  fallbackReasonFor,
+  findProviderFallbackExhaustedError,
+  lastFallbackExhaustedSlot,
+  makeProviderFallbackService,
+  withProviderFallback,
+} from "./fallback-chain.js";
+export type {
+  ProviderFallbackEntry,
+  ProviderFallbackTarget,
+  ProviderFallbackTransition,
+  FallbackEligibilityOptions,
+  ProviderFallbackOptions,
+  ResolvedFallbackTarget,
+} from "./fallback-chain.js";
 
 // ─── Rate Limiter ───
 export { makeRateLimiter } from "./rate-limiter.js";

@@ -81,6 +81,7 @@ export const makeCircuitBreaker = (
                 message: `Circuit breaker OPEN — ${consecutiveFailures} consecutive failures. Retry after ${Math.ceil((cooldownMs - (Date.now() - openedAt)) / 1000)}s cooldown.`,
                 provider: "custom",
                 cause: undefined,
+                circuitBreakerOpen: true,
               }),
             );
           }
