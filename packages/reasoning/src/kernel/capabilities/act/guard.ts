@@ -13,6 +13,12 @@ import { isParallelBatchSafeTool, isConversationalReplyTool } from "../decide/to
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
 import { META_TOOLS as META_TOOL_NAMES, isDelegationTool } from "../../../kernel/state/kernel-constants.js";
+import {
+  evaluateManageAgentsRepetition,
+  isManageAgentsTool,
+  manageAgentsTargetSignature,
+  shouldBypassDuplicateReplayForManageAgents,
+} from "../../utils/manage-agents-guard.js";
 import { observationForAction } from "../sense/step-utils.js";
 import { notRunCallIds } from "../../utils/observation-helpers.js";
 import { contractOutstanding } from "../../loop/exit-gate.js";
@@ -197,6 +203,9 @@ function stripLeadingCd(command: string): string {
  * repeat) still collapses to one signature and is still blocked.
  */
 function targetSignature(toolName: string, args: Record<string, unknown> | undefined): string | undefined {
+  if (isManageAgentsTool(toolName)) {
+    return manageAgentsTargetSignature(args);
+  }
   if (toolName === "file-edit") {
     const path = args?.path;
     const oldText = args?.oldText;
@@ -519,6 +528,12 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   // Workspace epoch: a successful mutating call after the prior result makes it
   // stale (re-running tests after writing the test file), so the call executes.
   if (mutatedSince(state, input, prior.index)) return { pass: true };
+  // Live child-agent state: polling list/await while children are still running
+  // (or after a spawn/stop/steer changed child lifecycle state) must run fresh
+  // instead of replaying a stale "running" snapshot.
+  if (isManageAgentsTool(tc.name) && shouldBypassDuplicateReplayForManageAgents(tc, state.steps, prior.index, prior.obs.content)) {
+    return { pass: true };
+  }
   return replayOutcome(tc, state, input, prior, "duplicate_guard");
 };
 
@@ -663,6 +678,13 @@ export const repetitionGuard: Guard = (tc, state, input) => {
       priorCalls: priorCallsOfSameTool,
       identicalFailed: failures.identicalFailed,
     });
+  }
+
+  // `manage-agents` supervises live asynchronous child runs: distinct
+  // `(action, id)` targets, multi-child orchestration, and active polling follow
+  // lifecycle-aware limits instead of the static-read information-yield ceiling.
+  if (isManageAgentsTool(tc.name)) {
+    return evaluateManageAgentsRepetition(tc, state.steps, priorCallsOfSameTool);
   }
 
   // requiredToolQuantities[tool] is a FLOOR (min calls required by the task).

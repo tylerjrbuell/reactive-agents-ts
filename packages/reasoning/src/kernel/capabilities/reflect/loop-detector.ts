@@ -20,6 +20,11 @@
  * Extracted from kernel-runner.ts to keep the main loop focused on control flow.
  */
 import { guardEvidence, type GuardEvidence } from "../../utils/guard-evidence.js";
+import {
+  isActiveManageAgentsObservation,
+  isManageAgentsTool,
+  MANAGE_AGENTS_ACTIVE_POLL_LIMIT,
+} from "../../utils/manage-agents-guard.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 // Design law #5 (W4.7): ONE progress arbiter. Patterns (a)/(c)/(d) and the new
 // (e) classify every step through this predicate — a META/no-op call is NOT
@@ -230,15 +235,36 @@ export function detectLoopPattern(
     const resultsVary =
       observed.every((o) => o !== undefined && o.success === true && o.harnessAuthored !== true) &&
       new Set(observed.map((o) => (o!.content ?? "").trim())).size > 1;
-    if (allSame && !resultsVary && !planRecordedRepeat(opts, actionToolName(recentActions[0]!))) {
+    const repeatedTool = actionToolName(recentActions[0]!);
+    const activeManagePoll =
+      repeatedTool !== undefined &&
+      isManageAgentsTool(repeatedTool) &&
+      observed.every((o) => {
+        if (o === undefined || o.success !== true || o.harnessAuthored === true) return false;
+        const rawArgs = (recentActions[0]!.metadata?.toolCall as { readonly arguments?: Record<string, unknown> } | undefined)?.arguments;
+        const action = typeof rawArgs?.action === "string" ? rawArgs.action.trim().toLowerCase() : undefined;
+        return isActiveManageAgentsObservation(action, o.content);
+      });
+    // Legitimate active `manage-agents` polling (`list` / `await` while a child is
+    // still running) uses the wider active-poll threshold before Pattern (a) fires.
+    let activePollExceeded = true;
+    if (activeManagePoll) {
+      const pollWindow = Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT);
+      if (allActions.length < pollWindow) {
+        activePollExceeded = false;
+      } else {
+        const recentPolls = allActions.slice(-pollWindow);
+        activePollExceeded = recentPolls.every((s) => normalizeActionContent(s.content) === firstNorm);
+      }
+    }
+    if (allSame && !resultsVary && activePollExceeded && !planRecordedRepeat(opts, repeatedTool)) {
       const metaRepeat = verdictOf(recentActions[0]!).reason === "meta-tool";
-      const repeatedTool = actionToolName(recentActions[0]!);
       loop = {
         ...(repeatedTool !== undefined ? { tool: repeatedTool } : {}),
         pattern: PATTERN_A,
-        evidence: guardEvidence("sameToolCallRun", maxSameTool, maxSameTool),
+        evidence: guardEvidence("sameToolCallRun", activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool, activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool),
         message:
-          `Loop detected: same tool call repeated ${maxSameTool} times` +
+          `Loop detected: same tool call repeated ${activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool} times` +
           (metaRepeat ? ` (a meta-tool call is not progress)` : ""),
       };
     }
