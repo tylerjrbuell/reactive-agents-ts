@@ -23,8 +23,9 @@
 import {
   auth,
   discoverOAuthServerInfo,
+  IssuerMismatchError,
   type OAuthClientProvider,
-} from "@modelcontextprotocol/sdk/client/auth.js";
+} from "@modelcontextprotocol/client";
 import { Data, Effect } from "effect";
 import type { MCPServer } from "../../types.js";
 import { validateAuthEndpointIsHttps } from "../mcp-client.js";
@@ -307,7 +308,22 @@ export const mcpLogin = (
         let result = await auth(provider, { serverUrl: endpoint, scope, fetchFn });
         if (result === "REDIRECT") {
           const authorizationCode = await provider.waitForAuthorizationCode();
-          result = await auth(provider, { serverUrl: endpoint, authorizationCode, scope, fetchFn });
+          // Re-verify the resource server's advertised authorization server before exchanging the
+          // code: fails closed via hardened-provider's issuer binding if the MCP server switched
+          // authorization servers mid-redirect, while keeping discoveryState cached for SEP-2352.
+          const current = await discoverOAuthServerInfo(endpoint, { fetchFn });
+          await provider.saveDiscoveryState?.({
+            authorizationServerUrl: String(current.authorizationServerUrl),
+            resourceMetadata: current.resourceMetadata,
+            authorizationServerMetadata: current.authorizationServerMetadata,
+          });
+          result = await auth(provider, {
+            serverUrl: endpoint,
+            authorizationCode,
+            iss: provider.authorizationResponseIss?.(),
+            scope,
+            fetchFn,
+          });
         }
         return result;
       },
@@ -448,6 +464,7 @@ async function revokeRefreshToken(endpoint: string, stored: StoredMcpCredentials
   try {
     serverInfo = await discoverOAuthServerInfo(endpoint, { fetchFn });
   } catch (cause) {
+    if (IssuerMismatchError.isInstance(cause)) return { revocation: "issuer-mismatch" };
     return { revocation: "failed", detail: redact(`discovery failed: ${messageOf(cause)}`) };
   }
   const authorizationServerUrl = String(serverInfo.authorizationServerUrl);

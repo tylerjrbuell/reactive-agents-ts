@@ -1,5 +1,5 @@
 /**
- * MCP Client — powered by the official @modelcontextprotocol/sdk.
+ * MCP Client — powered by the official @modelcontextprotocol/client (MCP v2).
  *
  * Supports all standard MCP transports:
  *   • stdio           — subprocess (node, python, npx, uvx, bun, uv, …)
@@ -27,12 +27,11 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { createServer } from "node:net";
 import { Effect, Ref } from "effect";
 import { errorMessage } from "@reactive-agents/core";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { SSEClientTransport, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
+import type { Client, OAuthClientProvider, Transport } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { createMcpSdkClient } from "./client-factory.js";
+import type { AuthorizationCodeProviderExtra } from "./auth/authorization-code-provider.js";
 import type { MCPServer } from "../types.js";
 import { MCPConnectionError, ToolExecutionError } from "../errors.js";
 import { redactErrorChain, toMCPConnectionError } from "./connection-failure.js";
@@ -569,24 +568,10 @@ function createTransport(
   }
 }
 
-/** The extra members `createAuthorizationCodeProvider` adds beyond the plain SDK `OAuthClientProvider`. */
-interface AuthorizationCodeProviderHandle {
-  waitForAuthorizationCode(): Promise<string>;
-  disposeAuthorizationListener(): Promise<void>;
-}
-
-/**
- * Type guard: does `provider` additionally expose the authorization-code
- * handle above? Only `createAuthorizationCodeProvider`'s return value does
- * (see `./auth/authorization-code-provider.ts`) — `createAuthProvider`'s
- * declared return type is the plain SDK `OAuthClientProvider`, so callers
- * that need the extra members narrow to it explicitly here rather than
- * widening that public return type.
- */
 function hasAuthorizationCodeHandle(
   provider: OAuthClientProvider,
-): provider is OAuthClientProvider & AuthorizationCodeProviderHandle {
-  const candidate = provider as Partial<AuthorizationCodeProviderHandle>;
+): provider is OAuthClientProvider & AuthorizationCodeProviderExtra {
+  const candidate = provider as Partial<AuthorizationCodeProviderExtra>;
   // Both members are required — a provider exposing only one (e.g. a
   // caller-supplied `type: "provider"` that happens to name a method
   // `waitForAuthorizationCode` but not `disposeAuthorizationListener`)
@@ -727,7 +712,7 @@ async function reconnectViaHttp(
         ? new StreamableHTTPClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) })
         : new SSEClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) });
 
-    const sdkClient = new Client({ name: "reactive-agents", version: "1.0.0" }, { capabilities: {} });
+    const sdkClient = createMcpSdkClient(candidate.type);
     try {
       mcpDebug(`[MCP http-mode] "${config.name}" — trying ${candidate.type} at ${candidate.url}`);
       await sdkClient.connect(httpTransport);
@@ -815,7 +800,7 @@ async function connectInternal(config: ConnectConfig): Promise<ActiveConnection>
     }
 
     const transport = createTransport(config, probeArgs) as StdioClientTransport;
-    const sdkClient = new Client({ name: "reactive-agents", version: "1.0.0" }, { capabilities: {} });
+    const sdkClient = createMcpSdkClient("stdio");
 
     const stderrLines: string[] = [];
     let httpDetectedResolve: ((url: string) => void) | undefined;
@@ -930,7 +915,7 @@ async function connectHttpLike(
     toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
 
   let transport = createTransport(config, undefined, authProvider);
-  let sdkClient = new Client({ name: "reactive-agents", version: "1.0.0" }, { capabilities: {} });
+  let sdkClient = createMcpSdkClient(effectiveTransport);
 
   const attempt = async (): Promise<MCPServer> => {
     await sdkClient.connect(transport);
@@ -955,7 +940,7 @@ async function connectHttpLike(
       const code = await authProvider.waitForAuthorizationCode();
 
       const authTransport = transport as StreamableHTTPClientTransport | SSEClientTransport;
-      await authTransport.finishAuth(code);
+      await authTransport.finishAuth(code, authProvider.authorizationResponseIss?.());
       try {
         await transport.close();
       } catch {
@@ -963,7 +948,7 @@ async function connectHttpLike(
       }
 
       transport = createTransport(config, undefined, authProvider);
-      sdkClient = new Client({ name: "reactive-agents", version: "1.0.0" }, { capabilities: {} });
+      sdkClient = createMcpSdkClient(effectiveTransport);
       server = await attempt();
       mcpDebug(`[MCP oauth] "${config.name}" — interactive login complete`);
     }
@@ -1045,7 +1030,7 @@ export const makeMCPClient = Effect.gen(function* () {
     }
     return Effect.tryPromise({
       try: async (signal) => { // interrupt aborts the request; the SDK sends notifications/cancelled
-        const mapped = mapMcpToolResult(await conn.client.callTool({ name: toolName, arguments: args }, undefined, { signal }));
+        const mapped = mapMcpToolResult(await conn.client.callTool({ name: toolName, arguments: args }, { signal }));
         if (mapped.kind === "error") throw new Error(mapped.text || `MCP tool "${toolName}" returned an error`);
         return mapped.value;
       },

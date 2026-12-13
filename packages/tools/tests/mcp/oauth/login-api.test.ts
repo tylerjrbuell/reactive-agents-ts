@@ -29,7 +29,7 @@ const { createMemoryTokenStore, createFileTokenStore, canonicalResourceKey } = a
   "../../../src/mcp/auth/token-store.js"
 );
 const { createAuthProvider } = await import("../../../src/mcp/auth/create-provider.js");
-const { auth } = await import("@modelcontextprotocol/sdk/client/auth.js");
+const { auth } = await import("@modelcontextprotocol/client");
 const { startOAuthMcpFixture } = await import("../../fixtures/oauth-mcp/fixture.js");
 type OAuthMcpFixture = Awaited<ReturnType<typeof startOAuthMcpFixture>>;
 

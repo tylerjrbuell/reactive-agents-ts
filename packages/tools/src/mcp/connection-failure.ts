@@ -35,12 +35,13 @@ export interface MCPConnectionFailureSignal {
 const isRecord = (v: unknown): v is Record<PropertyKey, unknown> =>
   typeof v === "object" && v !== null;
 
-const httpStatusOf = (v: Record<PropertyKey, unknown>): number | undefined => {
-  const code = v.code ?? v.status;
-  return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599
-    ? code
+const validHttpStatus = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599
+    ? value
     : undefined;
-};
+
+const httpStatusOf = (v: Record<PropertyKey, unknown>): number | undefined =>
+  validHttpStatus(v.status) ?? validHttpStatus(v.code);
 
 /** Read `status` / `reason` from `e` and its `cause` chain. Never throws. */
 export function connectionFailureSignal(e: unknown): MCPConnectionFailureSignal {

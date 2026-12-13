@@ -3,7 +3,7 @@
  *
  * Part of Task 4 of `wiki/Planning/Implementation-Plans/2026-09-17-mcp-client-oauth.md`.
  *
- * Builds a real `@modelcontextprotocol/sdk` `OAuthClientProvider` for the
+ * Builds a real `@modelcontextprotocol/client` `OAuthClientProvider` for the
  * user-delegated authorization-code (+ PKCE) grant. Unlike Task 3's
  * machine-to-machine providers, this one can't just wrap an SDK-provided
  * class — the SDK ships no authorization-code `OAuthClientProvider`
@@ -40,12 +40,13 @@
  * satisfy that requirement.
  */
 import { randomUUID } from "node:crypto";
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
   OAuthClientInformationMixed,
   OAuthClientMetadata,
+  OAuthClientProvider,
+  OAuthDiscoveryState,
   OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/client";
 import type { MCPServer } from "../../types.js";
 import { canonicalResourceKey } from "./token-store.js";
 import { storedIssuerStamp } from "./issuer-binding.js";
@@ -64,6 +65,11 @@ export interface AuthorizationCodeProviderExtra {
    * listener was ever started to wait on).
    */
   waitForAuthorizationCode(): Promise<string>;
+  /**
+   * The validated RFC 9207 `iss` parameter received on the authorization callback,
+   * when present. Forwarded to MCP v2's `auth()` / `finishAuth()`.
+   */
+  authorizationResponseIss?(): string | undefined;
   /**
    * Closes the loopback listener if one is active; a no-op otherwise. The
    * happy path (a valid callback, or a timeout) already self-closes the
@@ -126,6 +132,7 @@ export function createAuthorizationCodeProvider(
   let listener: LoopbackListener | undefined;
   let redirectUrlValue = NON_INTERACTIVE_PLACEHOLDER_REDIRECT_URL;
   let codeVerifierValue: string | undefined;
+  let cachedDiscoveryState: OAuthDiscoveryState | undefined;
 
   async function ensureListenerStarted(): Promise<void> {
     if (config.interactive !== true || listener) return;
@@ -238,7 +245,12 @@ export function createAuthorizationCodeProvider(
 
     invalidateCredentials: async (scope): Promise<void> => {
       if (scope === "all") {
+        cachedDiscoveryState = undefined;
         await store.delete(key);
+        return;
+      }
+      if (scope === "discovery") {
+        cachedDiscoveryState = undefined;
         return;
       }
       if (scope === "tokens") {
@@ -247,11 +259,12 @@ export function createAuthorizationCodeProvider(
           await store.set(key, { ...existing, tokens: undefined });
         }
       }
-      // 'client' / 'verifier' / 'discovery': not exercised by this grant's
-      // tests; 'all' above already covers full-record invalidation.
     },
 
+    discoveryState: (): OAuthDiscoveryState | undefined => cachedDiscoveryState,
+
     saveDiscoveryState: async (discoveryState): Promise<void> => {
+      cachedDiscoveryState = discoveryState;
       // First discovery only: a later one never re-stamps the static client.
       firstDiscoveredIssuer ??= discoveryState.authorizationServerUrl;
       const metadata = discoveryState.authorizationServerMetadata;
@@ -274,6 +287,8 @@ export function createAuthorizationCodeProvider(
       }
       return listener.code;
     },
+
+    authorizationResponseIss: (): string | undefined => listener?.callbackIss(),
 
     disposeAuthorizationListener: async (): Promise<void> => {
       await listener?.close();

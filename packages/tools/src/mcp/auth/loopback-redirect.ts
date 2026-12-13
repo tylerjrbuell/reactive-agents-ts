@@ -58,6 +58,8 @@ export interface LoopbackListener {
   readonly redirectUrl: URL;
   /** Resolves with the `code` query parameter on the first VALID callback; rejects on timeout or `close()`. */
   readonly code: Promise<string>;
+  /** The validated RFC 9207 `iss` query parameter from the accepted callback, if present. */
+  callbackIss(): string | undefined;
   /**
    * Idempotent. Stops the server. If no valid callback has arrived yet,
    * also rejects {@link code} so a caller `await`ing it doesn't hang forever.
@@ -99,6 +101,7 @@ export function startLoopbackRedirectListener(
   return new Promise<LoopbackListener>((resolveListener, rejectListener) => {
     let settled = false;
     let closed = false;
+    let receivedIss: string | undefined;
     let resolveCode!: (code: string) => void;
     let rejectCode!: (err: Error) => void;
     const codePromise = new Promise<string>((res, rej) => {
@@ -186,6 +189,7 @@ export function startLoopbackRedirectListener(
 
       res.writeHead(200, { "Content-Type": "text/html" }).end(SUCCESS_PAGE);
       settled = true;
+      receivedIss = iss ?? undefined;
       resolveCode(code);
       if (timeoutHandle) clearTimeout(timeoutHandle);
       closed = true;
@@ -227,6 +231,7 @@ export function startLoopbackRedirectListener(
       resolveListener({
         redirectUrl: new URL(`http://127.0.0.1:${addr.port}${opts.path}`),
         code: codePromise,
+        callbackIss: () => receivedIss,
         boundAddress: addr.address,
         close: (): Promise<void> =>
           new Promise<void>((resolveClose) => {

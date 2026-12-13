@@ -16,7 +16,7 @@ import { inspect } from "node:util";
 import { makeMCPClient } from "../../../src/mcp/mcp-client.js";
 import { createMemoryTokenStore } from "../../../src/mcp/auth/token-store.js";
 import { createAuthProvider } from "../../../src/mcp/auth/create-provider.js";
-import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth } from "@modelcontextprotocol/client";
 import { startOAuthMcpFixture, type OAuthMcpFixture } from "../../fixtures/oauth-mcp/fixture.js";
 
 let fixtures: OAuthMcpFixture[] = [];

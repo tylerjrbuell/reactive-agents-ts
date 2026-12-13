@@ -6,7 +6,7 @@
 // fixture live in oauth/stored-login-connect.test.ts (server 401) and
 // oauth/authorization-code.test.ts (non-interactive login required).
 import { describe, it, expect } from "bun:test";
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { SdkErrorCode, SdkHttpError } from "@modelcontextprotocol/client";
 import { inspect } from "node:util";
 import {
   connectionFailureSignal,
@@ -17,19 +17,27 @@ import {
 
 describe("connectionFailureSignal", () => {
   it("an SDK 401 is auth-required with status 401", () => {
-    expect(connectionFailureSignal(new StreamableHTTPError(401, "Unauthorized"))).toEqual({
+    expect(
+      connectionFailureSignal(
+        new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, "Unauthorized", { status: 401 }),
+      ),
+    ).toEqual({
       status: 401,
       reason: "auth-required",
     });
   });
 
   it("a non-auth HTTP status gives status only", () => {
-    expect(connectionFailureSignal(new StreamableHTTPError(503, "down"))).toEqual({ status: 503 });
+    expect(
+      connectionFailureSignal(
+        new SdkHttpError(SdkErrorCode.ClientHttpFailedToConnect, "down", { status: 503 }),
+      ),
+    ).toEqual({ status: 503 });
   });
 
   it("finds the signal through a wrapping cause", () => {
     const wrapped = new Error("all HTTP transports failed", {
-      cause: new StreamableHTTPError(401, "Unauthorized"),
+      cause: new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, "Unauthorized", { status: 401 }),
     });
     expect(connectionFailureSignal(wrapped)).toEqual({ status: 401, reason: "auth-required" });
   });
@@ -60,7 +68,9 @@ describe("connectionFailureSignal", () => {
 
 describe("toMCPConnectionError", () => {
   it("keeps message, server, transport and cause, and adds the signal", () => {
-    const cause = new StreamableHTTPError(401, "Unauthorized");
+    const cause = new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, "Streamable HTTP error: Unauthorized", {
+      status: 401,
+    });
     const err = toMCPConnectionError(cause, "docs", "streamable-http");
     expect(err._tag).toBe("MCPConnectionError");
     expect(err.message).toBe("Streamable HTTP error: Unauthorized");
@@ -87,7 +97,9 @@ describe("redactErrorChain (F9, 2026-11-30)", () => {
     // sits one or more links below the error the connect path catches.
     const inner = new Error(`HTTP 400: Invalid OAuth error response. Raw body: refresh_token=${SECRET}`);
     const middle = new Error("token refresh failed", { cause: inner });
-    const outer = new StreamableHTTPError(401, `Unauthorized (${SECRET})`);
+    const outer = new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, `Unauthorized (${SECRET})`, {
+      status: 401,
+    });
     Object.defineProperty(outer, "cause", { value: middle, writable: true, configurable: true });
 
     redactErrorChain(outer, redact);

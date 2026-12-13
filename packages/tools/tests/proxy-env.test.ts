@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as net from "node:net";
 import type { AddressInfo } from "node:net";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Effect } from "effect";
 import { guardedAuthFetchFor } from "../src/mcp/auth/guarded-fetch.js";
 import { DockerHubHttp, DockerHubHttpLive } from "../src/mcp/registry/docker-hub.js";

@@ -138,6 +138,9 @@ const serveToolResult = (content: unknown[]) =>
         if (body.method === "tools/call") {
           return Response.json({ jsonrpc: "2.0", id: body.id, result: { content } });
         }
+        if (body.id !== undefined) {
+          return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "Method not found" } });
+        }
         return new Response(null, { status: 202 });
       });
     },
