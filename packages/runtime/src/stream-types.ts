@@ -86,6 +86,12 @@ export type AgentStreamEvent =
       readonly objectError?: string;
       /** Same as `AgentResult.objectReport`: how the extraction pipeline got (or failed to get) `object`. */
       readonly objectReport?: StructuredOutputReport;
+      /** Same as `AgentResult.provenance`: per-field grounding evidence when `outputSchemaOptions.mode === "grounded"`. */
+      readonly provenance?: Record<string, { source: string; evidence: string }>;
+      /** Same as `AgentResult.confidence`: per-field grounding confidence when `outputSchemaOptions.mode === "grounded"`. */
+      readonly confidence?: Record<string, number>;
+      /** Same as `AgentResult.abstained`: optional fields omitted due to `outputSchemaOptions.abstainBelow`. */
+      readonly abstained?: Record<string, string>;
       /** Steering messages queued with `RunHandle.steer` / `agent.steer` that the kernel never applied (the run ended first). Absent when none. */
       readonly unconsumedSteering?: UnconsumedSteering;
     }

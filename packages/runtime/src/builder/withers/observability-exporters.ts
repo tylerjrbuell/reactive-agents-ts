@@ -35,7 +35,7 @@ import type { BuilderState } from './_state.js'
 export const applyWithObservability = (state: BuilderState, options?: ObservabilityOptions) => {
     state._enableObservability = true
     if (options) {
-        state._observabilityOptions = options
+        state._observabilityOptions = { ...state._observabilityOptions, ...options }
         // DX wave (v0.12) — fan sub-options out to the same state the
         // dedicated convenience methods set, so this one method configures
         // the whole observability stack. Last call wins (a later

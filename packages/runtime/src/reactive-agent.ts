@@ -1132,7 +1132,7 @@ export class ReactiveAgent<TOut = unknown> {
             }
         }
         const controller = new RunController(internalAbort);
-        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history) }, controller));
+        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history) }, controller), options?.outputSchemaOptions);
         return makeRunHandle(gen, controller);
     }
 

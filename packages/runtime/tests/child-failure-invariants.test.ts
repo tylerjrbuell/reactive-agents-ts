@@ -40,12 +40,15 @@ import {
   NOT_DONE_ANSWERS,
   PARENT_ALLOWED,
   runCell,
+  runStreamCell,
   type Answer,
   type Cell,
   type CellRun,
+  type StreamCellRun,
 } from "./fixtures/child-fault-matrix.js";
 
 const runs = new Map<string, CellRun>();
+const streamRuns = new Map<string, StreamCellRun>();
 const key = (c: Cell, a: Answer) => `${c}:${a}`;
 
 beforeAll(async () => {
@@ -53,9 +56,17 @@ beforeAll(async () => {
     for (const answer of ["done", ...NOT_DONE_ANSWERS] as Answer[]) {
       runs.set(key(cell, answer), await runCell(cell, answer));
     }
+    // Stream path parity (runStream / `rax run --events jsonl`): cover both a
+    // done answer and a not-done answer on every fault cell.
+    for (const answer of ["done", "not-done-could-not"] as Answer[]) {
+      streamRuns.set(key(cell, answer), await runStreamCell(cell, answer));
+    }
   }
-}, 180_000);
-afterAll(() => runs.clear());
+}, 240_000);
+afterAll(() => {
+  runs.clear();
+  streamRuns.clear();
+});
 
 const llmCalls = (events: readonly AgentEvent[]) =>
   events.flatMap((e) => (e._tag === "LLMRequestCompleted" ? [e] : []));
@@ -186,4 +197,65 @@ describe("parent-cancel: nothing is reported as a success", () => {
       expect(run.lateEvents.filter((e) => e._tag === "AgentCompleted")).toEqual([]);
     });
   }
+});
+
+// ─── Stream path (`runStream()` / `rax run --events jsonl`) ──────────────────
+
+const getStream = (c: Cell, a: Answer): StreamCellRun => {
+  const run = streamRuns.get(key(c, a));
+  if (run === undefined) throw new Error(`stream matrix cell not run: ${key(c, a)}`);
+  return run;
+};
+
+const streamCompletedOf = (run: StreamCellRun) =>
+  run.terminal?._tag === "StreamCompleted" ? run.terminal : undefined;
+
+const streamAsCellRun = (run: StreamCellRun): CellRun => {
+  const completed = streamCompletedOf(run);
+  return {
+    cell: run.cell,
+    answer: run.answer,
+    ...(completed !== undefined
+      ? {
+          result: {
+            output: completed.output,
+            success: completed.success === true,
+            taskId: completed.taskId ?? run.parentTaskId,
+            agentId: completed.agentId ?? "",
+            metadata: completed.metadata,
+            ...(completed.receipt !== undefined ? { receipt: completed.receipt } : {}),
+          } as CellRun["result"],
+        }
+      : {}),
+    events: run.events,
+    lateEvents: run.lateEvents,
+    parentTaskId: run.parentTaskId,
+  };
+};
+
+describe("runStream() fault matrix (I1-I4 parity with run())", () => {
+  for (const cell of CELLS) {
+    for (const answer of ["done", "not-done-could-not"] as Answer[]) {
+      it(`runStream ${cell} [${answer}]: I1 spend holds`, () => {
+        const asRun = streamAsCellRun(getStream(cell, answer));
+        expect(spendViolations(asRun).tokens).toEqual([]);
+        expect(spendViolations(asRun).cost).toEqual([]);
+      });
+      it(`runStream ${cell} [${answer}]: I2 receipt toolCallStats matches parent's own calls`, () => {
+        expect(receiptViolations(streamAsCellRun(getStream(cell, answer)))).toEqual([]);
+      });
+      it(`runStream ${cell} [${answer}]: I4 capabilities stay within parent's permitted tools`, () => {
+        expect(capabilityViolations(streamAsCellRun(getStream(cell, answer)))).toEqual([]);
+      });
+    }
+    it(`runStream ${cell} [not-done-could-not]: I3 outcome is never success:true + verifier pass`, () => {
+      expect(outcomeViolations(streamAsCellRun(getStream(cell, "not-done-could-not")))).toEqual([]);
+    });
+  }
+
+  it("runStream parent-cancel: ends StreamCancelled (never StreamCompleted), no late AgentCompleted from cut child", () => {
+    const run = getStream("parent-cancel", "done");
+    expect(run.terminal?._tag).toBe("StreamCancelled");
+    expect(run.lateEvents.filter((e) => e._tag === "AgentCompleted")).toEqual([]);
+  });
 });
