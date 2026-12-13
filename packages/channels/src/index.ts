@@ -12,6 +12,20 @@ export * from "./services/trigger-registry.js";
 export * from "./services/session-bridge.js";
 export * from "./services/channel-service.js";
 export * from "./services/gateway-bridge.js";
+export {
+  NO_REPLY_TOKEN,
+  NO_REPLY_REASON,
+  NO_REPLY_POLICY,
+  SilenceConfigSchema,
+  resolveSilenceConfig,
+  isSilentOutput,
+  classifyOutput,
+  makeSilentCompletionEvent,
+  type SilenceConfig,
+  type SilenceConfigInput,
+  type OutputDispatchResult,
+  type SilentCompletionEvent,
+} from "@reactive-agents/gateway";
 export * from "./routing/types.js";
 export { validateRoutes, validateRoute, wideningChanges } from "./routing/validate.js";
 export {

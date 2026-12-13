@@ -163,6 +163,10 @@ Slow-turn acknowledgements (per route `ack`, off by default): `ack: {}` uses `so
 
 Sends and wake-ups (`createChannelRouter` options): `outbox: { maxAttempts, baseBackoffMs, maxBackoffMs, minGapMs }` retries transient send failures in order per conversation (default 1 attempt, no pacing; per-route `minGapMs` paces a chat) and a permanent failure becomes a `ChannelSendFailed` event, never silence. `followUp: true | { maxPending, maxHorizonMs, pollMs }` gives each session a `req.followUp` port; `makeFollowUpTool(req.followUp)` is the agent's `follow-up` tool (`{ in | at, note }`, `{ cancel }`, or no arguments to list), bounded per conversation, durable with the SQLite store, and a due timer wakes the conversation as a normal inbound turn. Both are set on `createChannelRouter` or on `.withChannels({ outbox, followUp })`; `.withChannels({ inbox: { path } })` opens the durable SQLite store for you. With `followUp`, each conversation runs on its own agent that owns the `follow-up` tool.
 
+### Silent completion (`NO_REPLY`)
+
+When a heartbeat, cron schedule, webhook handler, or channel turn returns exact trimmed `NO_REPLY`, `GatewayService.handleOutput`, `ChannelRouter`, `ChannelService`, and `deliverScheduleResult` suppress outbound delivery, mark the dispatch as `suppressed: "no_reply"`, and publish `ProactiveActionSuppressed` (`policy: "no-reply-silence"`, `reason: "no_reply"`) on `EventBus`. Prose merely mentioning `NO_REPLY` still delivers normally. Opt out with `silence: false` or customize the sentinel with `silence: { token: "..." }`.
+
 ### Policy engine
 
 ```ts

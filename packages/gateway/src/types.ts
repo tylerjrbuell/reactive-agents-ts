@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect";
+import { SilenceConfigSchema } from "./silence.js";
 
 // ─── EventBus structural type ──────────────────────────────────────────────
 
@@ -145,6 +146,12 @@ export const GatewayConfigSchema = Schema.Struct({
   webhooks: Schema.optional(Schema.Array(WebhookConfigSchema)),
   policies: Schema.optional(PolicyConfigSchema),
   port: Schema.optionalWith(Schema.Number, { default: () => 3000 }),
+  /**
+   * Silent-completion (`NO_REPLY`) output suppression policy. Enabled by default with
+   * token `"NO_REPLY"`. Pass `false` or `{ enabled: false }` to opt out, or `{ token }`
+   * to customize the exact trimmed sentinel.
+   */
+  silence: Schema.optional(Schema.Union(SilenceConfigSchema, Schema.Literal(false))),
   accessControl: Schema.optional(Schema.Struct({
     accessPolicy: Schema.optionalWith(
       Schema.Literal("allowlist", "blocklist", "open"),
@@ -205,4 +212,5 @@ export interface GatewayStats {
   readonly totalTokensUsed: number;
   readonly actionsSuppressed: number;
   readonly actionsEscalated: number;
+  readonly silentCompletions: number;
 }

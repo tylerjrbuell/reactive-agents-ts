@@ -1,7 +1,14 @@
 import { Deferred, Effect, Either, Exit, Scope } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import { channelSenderKey } from "@reactive-agents/gateway";
+import {
+  channelSenderKey,
+  isSilentOutput,
+  makeSilentCompletionEvent,
+  NO_REPLY_REASON,
+  resolveSilenceConfig,
+  type SilenceConfigInput,
+} from "@reactive-agents/gateway";
 import {
   envelopeToInboundMessage,
   type DeliveryReceipt,
@@ -112,6 +119,10 @@ export interface EngineDeps {
   readonly outbox?: { readonly store?: RouterOutbox; readonly options?: OutboxOptions };
   /** Follow-up timers; present enables the `follow-up` capability and the timer wake-ups. Strict engines only. */
   readonly timers?: FollowUpTimers;
+  /** Default `NO_REPLY` silent-completion policy (enabled by default; `routeSilence[routeId]` overrides). */
+  readonly silence?: SilenceConfigInput | false;
+  /** Optional per-route `NO_REPLY` silence overrides keyed by route id. */
+  readonly routeSilence?: Readonly<Record<string, SilenceConfigInput | false>>;
 }
 
 /** The route without its `when` filter: a timer re-enters the route that created it, whatever the wake-up text says. */
@@ -799,18 +810,37 @@ export class RouterEngine {
         return { _tag: "Failed", routeId: route.id, role, error: attempt.left } as const;
       }
       const reply: RoutedReply = attempt.right;
+      const routeOverride = self.deps.routeSilence?.[route.id];
+      const silenceConfig = resolveSilenceConfig(
+        routeOverride !== undefined ? routeOverride : self.deps.silence,
+      );
+      const answer = stripSentNarration(reply.text, sentAck.narration);
+      const silent =
+        isSilentOutput(answer, silenceConfig) || isSilentOutput(reply.text, silenceConfig);
       yield* self.emit({
         _tag: "ChannelTurnCompleted",
         routeId: route.id,
         role,
         ok: true,
+        ...(silent ? { reason: NO_REPLY_REASON } : {}),
         simulated,
         ...(reply.tokens !== undefined ? { tokens: reply.tokens } : {}),
         ...(reply.costUsd !== undefined ? { costUsd: reply.costUsd } : {}),
         ...(reply.runId !== undefined ? { runId: reply.runId } : {}),
         ...(reply.agentId !== undefined ? { agentId: reply.agentId } : {}),
       });
-      const answer = stripSentNarration(reply.text, sentAck.narration);
+      if (silent) {
+        if (!simulated && self.deps.eventBus) {
+          yield* self.deps.eventBus.publish(
+            makeSilentCompletionEvent({
+              agentId: reply.agentId ?? route.target.agentId,
+              source: "channel",
+              eventId: msg.id,
+            }),
+          );
+        }
+        return { _tag: "Answered", routeId: route.id, role, reply, suppressed: NO_REPLY_REASON } as const;
+      }
       if (!answer || simulated || !self.hub.has(adapterId)) {
         return { _tag: "Answered", routeId: route.id, role, reply } as const;
       }
@@ -844,11 +874,16 @@ export class RouterEngine {
     // Per-turn closure state: whether the ack already went out.
     let sealed = false;
     const firstNarration = Effect.runSync(Deferred.make<string>()); // `narration` source: first usable text
+    const routeOverride = this.deps.routeSilence?.[route.id];
+    const silenceConfig = resolveSilenceConfig(
+      routeOverride !== undefined ? routeOverride : this.deps.silence,
+    );
     const turn: RoutedTurn =
       ack.source === "canned"
         ? baseTurn
         : { ...baseTurn, onProgress: (text) => {
             if (sealed || typeof text !== "string") return;
+            if (isSilentOutput(text, silenceConfig)) return;
             if (sanitizeAckText(text) !== undefined) Effect.runSync(Deferred.succeed(firstNarration, text));
           } };
     const conversation = {

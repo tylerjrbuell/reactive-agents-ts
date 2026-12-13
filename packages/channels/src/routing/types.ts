@@ -309,6 +309,8 @@ export type RouteOutcome =
       readonly routeId: string;
       readonly role: RouteRole;
       readonly reply: RoutedReply;
+      /** Present when outbound delivery was intentionally suppressed by the `NO_REPLY` silence protocol. */
+      readonly suppressed?: "no_reply";
       readonly receipt?: DeliveryReceipt;
       readonly deliveryError?: ChannelError;
     }

@@ -39,3 +39,26 @@ export { createGenericAdapter } from "./adapters/generic-adapter.js";
 export { routeEvent, routeEventWithBus } from "./services/input-router.js";
 export { GatewayService, GatewayServiceLive, withInboundQueue } from "./services/gateway-service.js";
 export type { GatewayStatus, InboundQueueStatus } from "./services/gateway-service.js";
+export {
+  NO_REPLY_TOKEN,
+  NO_REPLY_REASON,
+  NO_REPLY_POLICY,
+  SilenceConfigSchema,
+  SilentOutputSchema,
+  DeliverableOutputSchema,
+  OutputDispatchResultSchema,
+  SilentCompletionEventSchema,
+  resolveSilenceConfig,
+  isSilentOutput,
+  classifyOutput,
+  makeSilentCompletionEvent,
+  dispatchGatewayOutput,
+} from "./silence.js";
+export type {
+  SilenceConfig,
+  SilenceConfigInput,
+  SilentOutput,
+  DeliverableOutput,
+  OutputDispatchResult,
+  SilentCompletionEvent,
+} from "./silence.js";

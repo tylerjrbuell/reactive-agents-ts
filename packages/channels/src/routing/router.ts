@@ -1,6 +1,7 @@
 import { Effect, Schedule } from "effect";
 import type { Scope } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
+import type { SilenceConfigInput } from "@reactive-agents/gateway";
 import type { ChannelAdapter, DeliveryReceipt, InboundEnvelope, OutboundMessage } from "../adapter.js";
 import { isChannelError, type ChannelError } from "../errors.js";
 import { RouterEngine } from "./engine.js";
@@ -52,6 +53,14 @@ export interface ChannelRouterOptions {
   readonly followUp?: true | (FollowUpLimits & { readonly pollMs?: number });
   readonly eventBus?: { publish: (e: AgentEvent) => Effect.Effect<void, never> };
   readonly taskId?: () => string;
+  /**
+   * Default `NO_REPLY` silent-completion suppression policy across routes.
+   * Enabled by default with exact trimmed `"NO_REPLY"`. Pass `false` or `{ enabled: false }`
+   * to opt out, or `{ token }` to customize. `routeSilence[routeId]` overrides this default.
+   */
+  readonly silence?: SilenceConfigInput | false;
+  /** Optional per-route `NO_REPLY` silence overrides keyed by route id. */
+  readonly routeSilence?: Readonly<Record<string, SilenceConfigInput | false>>;
 }
 
 /** A running router. */
@@ -93,6 +102,20 @@ export const createChannelRouter = (
     const platforms = new Map(options.channels.map((c) => [c.id, c.platform] as const));
     const platformOf = (channelId: string): string | undefined => platforms.get(channelId);
     const routes = yield* validateRoutes(options.routes, platformOf);
+    if (options.silence !== undefined && options.silence !== false && options.silence.token !== undefined && options.silence.token.trim() === "") {
+      return yield* Effect.fail(
+        new RoutingError({ reason: "invalid_route", message: "router silence.token must not be empty" }),
+      );
+    }
+    if (options.routeSilence) {
+      for (const [routeId, cfg] of Object.entries(options.routeSilence)) {
+        if (cfg !== false && cfg.token !== undefined && cfg.token.trim() === "") {
+          return yield* Effect.fail(
+            new RoutingError({ reason: "invalid_route", message: `route ${routeId}: silence.token must not be empty`, routeId }),
+          );
+        }
+      }
+    }
     for (const route of routes) {
       const id = route.match.channelId;
       if (id !== "*" && !platforms.has(id)) {
@@ -116,6 +139,8 @@ export const createChannelRouter = (
       ...(options.meter ? { meter: options.meter } : {}),
       ...(options.outbox ? { outbox: { options: options.outbox } } : {}),
       ...(timers ? { timers } : {}),
+      ...(options.silence !== undefined ? { silence: options.silence } : {}),
+      ...(options.routeSilence !== undefined ? { routeSilence: options.routeSilence } : {}),
     });
     yield* Effect.addFinalizer(() => engine.shutdown());
 

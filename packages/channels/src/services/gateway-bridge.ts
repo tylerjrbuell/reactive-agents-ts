@@ -1,10 +1,15 @@
 import { Effect } from "effect";
-import type {
-  IngressChannelRoute,
-  ScheduleRegistryService,
-  ScheduleDeliveryErrorKind,
-  ScheduleDeliveryRecord,
-  ScheduleDeliveryTarget,
+import type { AgentEvent } from "@reactive-agents/core";
+import {
+  isSilentOutput,
+  makeSilentCompletionEvent,
+  NO_REPLY_REASON,
+  type IngressChannelRoute,
+  type ScheduleRegistryService,
+  type ScheduleDeliveryErrorKind,
+  type ScheduleDeliveryRecord,
+  type ScheduleDeliveryTarget,
+  type SilenceConfigInput,
 } from "@reactive-agents/gateway";
 
 /**
@@ -36,11 +41,23 @@ export const channelWebhookRoute = (path: string, adapter: WebhookIngestAdapter)
   handle: (req) => adapter.handleWebhook(req),
 });
 
+/** Optional silence & observability controls for {@link deliverScheduleResult}. */
+export interface DeliverScheduleResultOptions {
+  /** Override `NO_REPLY` silence handling (enabled by default). Pass `false` to opt out. */
+  readonly silence?: SilenceConfigInput | false;
+  /** Optional EventBus to publish `ProactiveActionSuppressed` on silent completions. */
+  readonly eventBus?: { readonly publish: (event: AgentEvent) => Effect.Effect<void, never> };
+  /** Agent identifier attached to published silent-completion events. */
+  readonly agentId?: string;
+}
+
 /**
  * Deliver a schedule run's result through `ChannelService.deliver` and record the typed outcome on
  * the run (`lastRun.delivery`): the platform's real message id on success, the error kind on
- * failure. Returns undefined when the schedule has no delivery target. A failed send is recorded
- * and reported by `ChannelService` (`ChannelDeliveryFailed` event), never thrown away.
+ * failure, or `{ status: "suppressed", suppressed: "no_reply" }` when the output matches the
+ * silence protocol (`NO_REPLY`). Returns undefined when the schedule has no delivery target. A
+ * failed send is recorded and reported by `ChannelService` (`ChannelDeliveryFailed` event), never
+ * thrown away.
  */
 export const deliverScheduleResult = (
   channels: Pick<ChannelService, "deliver">,
@@ -51,9 +68,30 @@ export const deliverScheduleResult = (
     readonly delivery?: ScheduleDeliveryTarget | undefined;
   },
   text: string,
+  options?: DeliverScheduleResultOptions,
 ) => {
   const target = run.delivery;
   if (!target) return Effect.succeed<ScheduleDeliveryRecord | undefined>(undefined);
+  if (isSilentOutput(text, options?.silence)) {
+    const record: ScheduleDeliveryRecord = {
+      status: "suppressed",
+      suppressed: NO_REPLY_REASON,
+      adapterId: target.adapterId,
+    };
+    return Effect.gen(function* () {
+      yield* registry.recordDelivery(run.scheduleId, run.fireId, record);
+      if (options?.eventBus) {
+        yield* options.eventBus.publish(
+          makeSilentCompletionEvent({
+            agentId: options.agentId,
+            source: "cron",
+            eventId: run.fireId,
+          }),
+        );
+      }
+      return record;
+    });
+  }
   return channels.deliver(target.adapterId, { conversation: { channelId: target.conversationId }, text }).pipe(
     Effect.map(
       (r): ScheduleDeliveryRecord => ({

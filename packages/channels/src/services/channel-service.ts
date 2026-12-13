@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import type { GatewayEvent, PolicyDecision } from "@reactive-agents/gateway";
+import type { GatewayEvent, PolicyDecision, SilenceConfigInput } from "@reactive-agents/gateway";
 import type {
   ChannelAdapter,
   DeliveryReceipt,
@@ -47,6 +47,11 @@ export interface ChannelServiceDeps {
   readonly eventBus?: { publish: (e: AgentEvent) => Effect.Effect<void, never> };
   /** Inbound envelopes processed in parallel per adapter (turns for one sender stay FIFO). Default 4. */
   readonly inboundConcurrency?: number;
+  /**
+   * Silent-completion (`NO_REPLY`) output suppression policy. Enabled by default with exact
+   * trimmed `"NO_REPLY"`. Set `false` or `{ enabled: false }` to opt out.
+   */
+  readonly silence?: SilenceConfigInput | false;
 }
 
 /**
@@ -128,6 +133,7 @@ export class ChannelService {
       strict: false,
       access: (_route, _platform, msg, adapterId) => this.access(adapterId, msg),
       senderGate: (adapterId, sender) => this.allowSender(adapterId, sender),
+      ...(deps.silence !== undefined ? { silence: deps.silence } : {}),
     });
   }
 
