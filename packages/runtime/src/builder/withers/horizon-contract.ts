@@ -85,7 +85,7 @@ export const applyWithModelRouting = (state: BuilderState, options: import('../t
  * @returns `this` for chaining
  */
 export const applyWithDurableRuns = (state: BuilderState, options?: import('../types.js').DurableRunsOptions) => {
-    state._durableRuns = options ?? {}
+    state._durableRuns = options !== undefined ? { ...state._durableRuns, ...options } : (state._durableRuns ?? {})
 }
 
 

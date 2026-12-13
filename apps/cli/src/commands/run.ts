@@ -11,6 +11,7 @@ import { resolve } from "path";
 import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
 import { admitCliAgentFile, admitTrust, mcpConfigTrust, terminalPrompt } from "../agent-file.js";
+import { formatRunConfigParityError, validateRunAgentConfig } from "../run-config-parity.js";
 import {
   APPROVE_MODES,
   NO_RUN_POLICY_FLAGS,
@@ -336,6 +337,12 @@ export async function runAgent(args: string[]): Promise<void> {
       trustFile: opts.trustFile,
       allowFileEndpoint: opts.allowFileEndpoint,
     });
+    // Parity gate (#314 I5): every AgentConfig field must take effect or exit 2 — never drop silently.
+    const parityProblems = validateRunAgentConfig(fileConfig);
+    if (parityProblems.length > 0) {
+      const parityErr = formatRunConfigParityError(parityProblems);
+      exitUsageError(parityErr.message, parityErr.detail);
+    }
   }
 
   const providerName = fileConfig?.provider ?? opts.provider ?? "anthropic";
@@ -414,14 +421,20 @@ export async function runAgent(args: string[]): Promise<void> {
   // it sets "minimal" there; `--verbose` brings the live lines back.
   if (opts.verbose) {
     builder = builder.withObservability({ verbosity: "verbose" });
-  } else if (quiet || !process.stdout.isTTY) {
+  } else if (quiet || (!process.stdout.isTTY && fileConfig?.observability?.verbosity === undefined)) {
     builder = builder.withObservability({ verbosity: "minimal" });
   }
+
+  // Honour `features.streaming: true` from an agent file when neither `--events`
+  // nor `outputSchema` owns stdout.
+  const streamTokens =
+    opts.stream ||
+    (fileConfig?.features?.streaming === true && !opts.events && fileConfig.outputSchema === undefined);
 
   // On a TTY the framework draws its own live status line. `--quiet` promises
   // output only, and `--stream` / `--events` write to the same terminal, so they
   // turn the status renderer off through its documented host switch.
-  if (quiet || opts.stream || asksOnTerminal) {
+  if (quiet || streamTokens || asksOnTerminal) {
     process.env.REACTIVE_AGENTS_DISABLE_STATUS_MODE = "true";
   }
   const frameworkStatusLine =
@@ -474,22 +487,24 @@ export async function runAgent(args: string[]): Promise<void> {
       log(info(`Cortex → ${process.env.CORTEX_URL} (ingest WS). Start studio: rax cortex`));
       log("");
     }
-    if (opts.stream) log(section("Streaming Output"));
+    if (streamTokens) log(section("Streaming Output"));
 
     // The framework's status line already shows progress on a TTY; a second
     // spinner on the same terminal interleaves with it.
     const execSpin =
-      quiet || opts.stream || frameworkStatusLine || asksOnTerminal ? null : createSpinner("Executing...");
+      quiet || streamTokens || frameworkStatusLine || asksOnTerminal ? null : createSpinner("Executing...");
     // Until the run ends, an emptied event loop must not read as success.
     process.exitCode = EXIT_CODES.failed;
     // `runStream` ignores the agent's own `.withOutputSchema()`: a streamed turn
-    // takes its schema per call. Pass the agent file's schema here, or the
-    // run drops it silently.
+    // takes its schema (and options) per call. Pass both here, or the run drops them.
     const handle = agent.runStream(prompt, {
       ...(fileConfig?.outputSchema !== undefined ? { outputSchema: fileConfig.outputSchema } : {}),
+      ...(fileConfig?.outputSchemaOptions !== undefined ? { outputSchemaOptions: fileConfig.outputSchemaOptions } : {}),
       density: opts.events ? "full" : "tokens",
       onRunId: (runId) => {
-        if (opts.durable) console.error(info(`Durable run ${runId} (rax attach ${runId})`));
+        if ((opts.durable || fileConfig?.durableRuns !== undefined) && !quiet) {
+          console.error(info(`Durable run ${runId} (rax attach ${runId})`));
+        }
       },
     });
     const contract = attachProcessContract(handle, process);
@@ -499,7 +514,7 @@ export async function runAgent(args: string[]): Promise<void> {
       for await (const event of handle) {
         if (opts.events) {
           process.stdout.write(`${JSON.stringify(event)}\n`);
-        } else if (opts.stream && event._tag === "TextDelta") {
+        } else if (streamTokens && event._tag === "TextDelta") {
           process.stdout.write(event.text);
         }
         if (isTerminalEvent(event)) end = event;
@@ -521,8 +536,8 @@ export async function runAgent(args: string[]): Promise<void> {
     if (exitCode === EXIT_CODES.completed) execSpin?.stop("Execution complete");
     else execSpin?.fail("Execution did not complete");
 
-    if (opts.stream && !quiet) process.stdout.write("\n");
-    reportEnd(end, exitCode, opts, quiet);
+    if (streamTokens && !quiet) process.stdout.write("\n");
+    reportEnd(end, exitCode, { ...opts, stream: streamTokens }, quiet);
   } catch (err) {
     spin?.fail(buildPhase ? "Build failed" : "Execution failed");
     const msg = err instanceof Error ? err.message : String(err);

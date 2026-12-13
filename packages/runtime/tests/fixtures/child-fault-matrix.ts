@@ -18,7 +18,7 @@
 //                  rejects, so there is no result object to read.
 import { fileURLToPath } from "node:url";
 import type { AgentEvent } from "@reactive-agents/core";
-import { ReactiveAgents } from "../../src/index.js";
+import { ReactiveAgents, type AgentStreamEvent } from "../../src/index.js";
 
 export type Cell = "child-ok" | "child-error" | "child-timeout" | "parent-cancel";
 export const CELLS: readonly Cell[] = ["child-ok", "child-error", "child-timeout", "parent-cancel"];
@@ -86,6 +86,73 @@ export interface CellRun {
   /** Events that arrived after run() settled (a child outliving its parent). */
   readonly lateEvents: readonly AgentEvent[];
   readonly parentTaskId: string;
+}
+
+export interface StreamCellRun {
+  readonly cell: Cell;
+  readonly answer: Answer;
+  /** Terminal event emitted by runStream(), or undefined if stream ended without one. */
+  readonly terminal?: Extract<AgentStreamEvent, { _tag: "StreamCompleted" | "StreamError" | "StreamCancelled" }>;
+  /** Every stream event yielded by runStream(). */
+  readonly streamEvents: readonly AgentStreamEvent[];
+  /** Every event on the run's bus up to the moment the stream settled. */
+  readonly events: readonly AgentEvent[];
+  /** Events that arrived after the stream settled. */
+  readonly lateEvents: readonly AgentEvent[];
+  readonly parentTaskId: string;
+}
+
+const isTerminalStreamEvent = (
+  e: AgentStreamEvent,
+): e is Extract<AgentStreamEvent, { _tag: "StreamCompleted" | "StreamError" | "StreamCancelled" }> =>
+  e._tag === "StreamCompleted" || e._tag === "StreamError" || e._tag === "StreamCancelled";
+
+export async function runStreamCell(cell: Cell, answer: Answer): Promise<StreamCellRun> {
+  const parentTaskId = `matrix-stream-${cell}-${answer}`;
+  const agent = await ReactiveAgents.create()
+    .withName(`matrix-stream-${cell}`)
+    .withProvider("test")
+    .withModel("test-model")
+    .withKillSwitch()
+    .withTools({ allowedTools: [...PARENT_ALLOWED] })
+    .withDynamicSubAgents({ maxIterations: 2 })
+    .withTestScenario(scenarioFor(cell, answer) as never)
+    .build();
+  const events: AgentEvent[] = [];
+  const late: AgentEvent[] = [];
+  const streamEvents: AgentStreamEvent[] = [];
+  let settled = false;
+  let terminal: StreamCellRun["terminal"];
+  await agent.subscribe((e) => void (settled ? late : events).push(e));
+  try {
+    const handle = agent.runStream("Delegate PARENTMARK work to a sub-agent.", {
+      taskId: parentTaskId,
+      density: "full",
+    });
+    const cancelTask =
+      cell === "parent-cancel"
+        ? (async () => {
+            const t0 = Date.now();
+            while (
+              !events.some((e) => e._tag === "AgentStarted" && "parentAgentId" in e && e.parentAgentId) &&
+              Date.now() - t0 < 5000
+            ) {
+              await sleep(10);
+            }
+            handle.terminate({ reason: "fault-matrix cancel" });
+          })()
+        : Promise.resolve();
+    for await (const ev of handle) {
+      streamEvents.push(ev);
+      if (isTerminalStreamEvent(ev)) terminal = ev;
+    }
+    await cancelTask;
+    settled = true;
+    if (cell === "child-timeout") await sleep(1800);
+    return { cell, answer, terminal, streamEvents, events, lateEvents: late, parentTaskId };
+  } finally {
+    await agent.dispose();
+  }
 }
 
 export async function runCell(cell: Cell, answer: Answer): Promise<CellRun> {
