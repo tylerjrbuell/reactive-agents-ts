@@ -3,8 +3,9 @@ title: OpenTelemetry Tracing
 type: how-to
 stability: unstable
 description: >-
-  Export OpenInference-compliant OTel spans from every agent run — compatible
-  with Jaeger, Grafana Tempo, Langfuse, and any OTLP backend.
+  Export OpenInference and OpenTelemetry GenAI (gen_ai.*) spans from every
+  agent run — compatible with Datadog, Grafana, Honeycomb, Elastic, New Relic,
+  Jaeger, Langfuse, Phoenix, and any OTLP backend.
 sidebar:
   order: 21
 topic: observability
@@ -15,7 +16,7 @@ related:
 
 import { Aside, Tabs, TabItem, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-`@reactive-agents/observe` bridges the agent event bus to [OpenInference](https://github.com/Arize-ai/openinference)-compliant [OpenTelemetry](https://opentelemetry.io/) spans. Every agent run automatically emits a span hierarchy — workflow → LLM calls → tool calls — that any OTLP-compatible backend can ingest.
+`@reactive-agents/observe` bridges the agent event bus to [OpenTelemetry](https://opentelemetry.io/) spans carrying **both** [OpenInference](https://github.com/Arize-ai/openinference) and **OpenTelemetry GenAI (`gen_ai.*`)** semantic convention attributes. Every agent run automatically emits a span hierarchy — workflow → LLM calls → tool calls — that both AI-native tools (Phoenix, Langfuse) and general-purpose observability backends (Datadog, Grafana, Honeycomb, Elastic, New Relic, OTel Collector GenAI processors) ingest out of the box.
 
 ## Install
 
@@ -51,9 +52,9 @@ await handle.shutdown() // flush before process exit
 Each agent run produces a nested span tree:
 
 ```
-agent:my-agent-id            ← openinference.span.kind = AGENT
-  llm:anthropic/claude-...   ← openinference.span.kind = LLM
-  tool:web-search            ← openinference.span.kind = TOOL
+agent:my-agent-id            ← openinference.span.kind = AGENT, gen_ai.operation.name = invoke_agent
+  llm:anthropic/claude-...   ← openinference.span.kind = LLM,   gen_ai.operation.name = chat
+  tool:web-search            ← openinference.span.kind = TOOL,  gen_ai.operation.name = execute_tool
   llm:anthropic/claude-...
 ```
 
@@ -61,44 +62,56 @@ All child spans share the workflow trace ID, so backends show the full call grap
 
 ## Span attributes
 
-### Workflow span
+`@reactive-agents/observe` emits OpenInference attributes alongside a thin, explicitly version-pinned OpenTelemetry GenAI (`gen_ai.*`) projection.
 
-| Attribute | Description |
-|-----------|-------------|
-| `openinference.span.kind` | `AGENT` |
-| `llm.model_name` | Model at start |
-| `llm.provider` | Provider name |
-| `agent.id` | Agent identifier |
-| `task.id` | Task correlation ID |
-| `agent.iterations` | Total reasoning loop iterations |
-| `llm.token_count.total` | Aggregate tokens across run |
-| `agent.success` | Boolean — false on error |
+<Aside type="note">
+OpenTelemetry GenAI semantic conventions are at **Development** stability. `@reactive-agents/observe` pins its projection to **`GEN_AI_SEMCONV_VERSION = "1.40.0"`** and stamps `https://opentelemetry.io/schemas/1.40.0` (`GEN_AI_SEMCONV_SCHEMA_URL`) on the tracer's instrumentation scope to prevent silent dashboard or CI attribute drift.
+</Aside>
 
-### LLM span
+### Field mapping (Reactive Agents → OpenInference & `gen_ai.*`)
 
-| Attribute | Description |
-|-----------|-------------|
-| `openinference.span.kind` | `LLM` |
-| `llm.model_name` | Model name |
-| `llm.provider` | Provider |
-| `llm.token_count.prompt` | Input tokens |
-| `llm.token_count.completion` | Output tokens |
-| `llm.token_count.total` | Total tokens |
-| `llm.estimated_cost_usd` | Estimated cost |
-| `llm.cached` | `true` when served from prompt cache |
-| `llm.duration_ms` | Round-trip latency |
+| Span | Reactive Agents field | OpenInference attribute | OpenTelemetry GenAI (`v1.40.0`) | Notes |
+|------|-----------------------|-------------------------|---------------------------------|-------|
+| **Agent** (`AgentStarted` / `AgentCompleted`) | Span role | `openinference.span.kind` (`AGENT`) | `gen_ai.operation.name` (`invoke_agent`) | Root workflow span |
+| | `event.agentId` | — (`agent.id`) | `gen_ai.agent.id` | Agent identifier |
+| | `event.agentDisplayName ?? event.agentId` | — | `gen_ai.agent.name` | Falls back to `agentId` when unset |
+| | `event.provider` | `llm.provider` | `gen_ai.provider.name` | Normalizes `bedrock` → `aws.bedrock`, `gemini` → `gcp.gemini` |
+| | `event.model` | `llm.model_name` | `gen_ai.request.model` | Model at run start |
+| | `event.totalTokens` | `llm.token_count.total` | — | Aggregate tokens across run (`agent.iterations`, `agent.success` also set) |
+| **LLM** (`LLMRequestStarted` / `LLMExchangeEmitted` / `LLMRequestCompleted`) | Span role | `openinference.span.kind` (`LLM`) | `gen_ai.operation.name` (`chat`) | Child of workflow span |
+| | `event.provider` | `llm.provider` | `gen_ai.provider.name` | Normalizes `bedrock` → `aws.bedrock`, `gemini` → `gcp.gemini` |
+| | Request `event.model` | `llm.model_name` | `gen_ai.request.model` | Requested model |
+| | Completed `event.model` | — | `gen_ai.response.model` | Model reported on completion |
+| | `event.maxTokens` | — | `gen_ai.request.max_tokens` | Emitted when present on `LLMExchangeEmitted` |
+| | `event.response.stopReason` | — | `gen_ai.response.finish_reasons` | String array (`[stopReason]`); omitted when absent |
+| | `event.tokensIn` | `llm.token_count.prompt` | `gen_ai.usage.input_tokens` | Input tokens (70% split fallback if only `tokensUsed` is reported) |
+| | `event.tokensOut` | `llm.token_count.completion` | `gen_ai.usage.output_tokens` | Output tokens (30% split fallback if only `tokensUsed` is reported) |
+| | `event.tokensUsed` | `llm.token_count.total` | — | Total tokens (`llm.duration_ms`, `llm.estimated_cost_usd`, `llm.price_source`, `llm.cached` also set) |
+| | `event.cacheReadTokensIn` | — | `gen_ai.usage.cache_read.input_tokens` | Emitted only when reported by provider (absent = unreported, not `0`) |
+| | `event.cacheCreationTokensIn` | — | `gen_ai.usage.cache_creation.input_tokens` | Emitted only when reported by provider (absent = unreported, not `0`) |
+| **Tool** (`ToolCallStarted` / `ToolCallCompleted`) | Span role | `openinference.span.kind` (`TOOL`) | `gen_ai.operation.name` (`execute_tool`) | Child of workflow span |
+| | `event.toolName` | `tool.name` | `gen_ai.tool.name` | Tool identifier |
+| | `event.callId` | — (`tool.call_id`) | `gen_ai.tool.call.id` | Tool call correlation ID |
+| | `event.args` / `event.result` | `tool.parameters` / `tool.output` | — | Secret-redacted JSON (`agent.iteration`, `tool.duration_ms`, `tool.success` also set) |
 
-### Tool span
+### Toggling semantic conventions
 
-| Attribute | Description |
-|-----------|-------------|
-| `openinference.span.kind` | `TOOL` |
-| `tool.name` | Tool identifier |
-| `tool.parameters` | JSON-serialized arguments |
-| `tool.output` | JSON-serialized result |
-| `agent.iteration` | Reasoning loop iteration |
-| `tool.duration_ms` | Execution latency |
-| `tool.success` | Boolean — false on error |
+Both OpenInference and `gen_ai.*` are enabled by default in `OpenInferenceTracerLayer`. If you want to avoid duplicate attributes and emit only one convention, use `createOpenInferenceTracerLayer`:
+
+```typescript
+import {
+  createOpenInferenceTracerLayer,
+  GEN_AI_SEMCONV_VERSION,
+} from "@reactive-agents/observe"
+
+// Emit only OpenTelemetry GenAI (gen_ai.*) attributes (pinned to v1.40.0)
+const GenAiOnlyLayer = createOpenInferenceTracerLayer({ openInference: false })
+
+// Emit only OpenInference attributes (legacy behavior)
+const OpenInferenceOnlyLayer = createOpenInferenceTracerLayer({ genAi: false })
+
+console.log(`Pinned OTel GenAI semconv: ${GEN_AI_SEMCONV_VERSION}`)
+```
 
 ## Effect integration
 
@@ -185,13 +198,14 @@ A runnable end-to-end check — ships a span to Langfuse and confirms it landed 
 
 ## Backends
 
-`@reactive-agents/observe` emits standard OTLP HTTP spans with OpenInference semantic attributes. Works out of the box with:
+`@reactive-agents/observe` emits standard OTLP HTTP spans with both OpenInference and OpenTelemetry GenAI (`gen_ai.*`, v1.40.0) semantic attributes. Works out of the box with:
 
-- **Jaeger** — `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`
+- **Datadog LLM Observability / Honeycomb / Elastic / New Relic** — keyed on `gen_ai.*` via OTLP HTTP
 - **Grafana Tempo** — `OTEL_EXPORTER_OTLP_ENDPOINT=https://tempo.example.com`
+- **Jaeger** — `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318`
 - **Langfuse** — use the `setupLangfuseExporter` preset above
 - **Arize Phoenix** — `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006`
-- Any OTLP HTTP-compatible collector
+- Any OTLP HTTP-compatible collector (including OTel Collector GenAI processors)
 
 <Aside type="note">
 `@reactive-agents/observe` is separate from the built-in `.withObservability()` console layer described in [Observability](/features/observability/). Both can run simultaneously — they tap different output channels.
