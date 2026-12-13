@@ -22,13 +22,8 @@ import {
   type CrossCuttingInput,
 } from "../kernel/state/build-kernel-input.js";
 import type { PassResult } from "../kernel/loop/run-pass.js";
-import { passDelivered, runStrategy, type StrategyPaused } from "./substrate/strategy-run.js";
+import { passDelivered, runStrategy } from "./substrate/strategy-run.js";
 import { META_TOOLS } from "../kernel/state/kernel-constants.js";
-import {
-  iterateUntil,
-  continueWith,
-  terminateWith,
-} from "../kernel/loop/iterate-until.js";
 import type { KernelMessage, SkillsContext } from "../kernel/state/kernel-state.js";
 import {
   emitPhaseEnd,
@@ -303,302 +298,279 @@ export const executeReflexion = (
       kernelPass: "reflexion:generate",
     });
 
-    // ── LOOP: Reflect → Improve (via iterateUntil combinator) ──
-    //
-    // State carried across iterations. Outer-scope `steps` (mutable
-    // accumulator), `emitLog`, `start`, `paramHints`, `capabilitySnapshot`,
-    // etc. are captured by closure — only iteration-mutating state lives in S.
-    interface ReflexionIterState {
-      readonly response: string;
-      readonly lastKernelSteps: readonly ReasoningStep[];
-      readonly allSideEffectSteps: readonly ReasoningStep[];
-      readonly runningMessages: readonly KernelMessage[];
-      readonly previousCritiques: readonly string[];
-      /**
-       * The last kernel pass that shipped this response (generate seed, or the
-       * most recent improve pass). The substrate relays its terminatedBy raw
-       * channel and abstention; the worst-of envelope over EVERY pass is the
-       * substrate's, so the critique can never bless a harness-authored or
-       * budget-terminal partial.
-       */
-      readonly lastPass: PassResult;
-      /** The response the last critique judged (an improve pass may re-ship it unchanged). */
-      readonly critiqued?: string;
-    }
+    // ── LOOP: Reflect → Improve ──
+    let response = initialResponse;
+    let lastKernelSteps: readonly ReasoningStep[] = genPass.steps;
+    let allSideEffectSteps: readonly ReasoningStep[] = genPass.steps;
+    let runningMessages: readonly KernelMessage[] = genPass.messages;
+    let previousCritiques: readonly string[] = seedCritiques;
+    // The last kernel pass that shipped `response` (generate seed, or the most
+    // recent improve pass). The substrate relays its terminatedBy raw channel
+    // and abstention; its worst-of envelope cap prevents a critique from
+    // blessing a harness-authored or budget-terminal partial.
+    let lastPass: PassResult = genPass;
+    // The response the last critique judged (an improve pass may re-ship it unchanged).
+    let critiqued: string | undefined;
+    let stopReason: "satisfied" | "stagnant" | "max-iters" = "max-iters";
+    let iters = 0;
 
-    const loopResult = yield* iterateUntil<ReflexionIterState, ExecutionError | StrategyPaused, LLMService>({
-      initial: {
-        response: initialResponse,
-        lastKernelSteps: genPass.steps,
-        allSideEffectSteps: genPass.steps,
-        runningMessages: genPass.messages,
-        previousCritiques: seedCritiques,
-        lastPass: genPass,
-      },
-      maxIters: maxRetries,
-      step: (s, attempt) =>
-        Effect.gen(function* () {
+    while (iters < maxRetries) {
+      iters++;
+      const attempt = iters;
+      yield* emitLog({
+        _tag: "iteration",
+        iteration: attempt,
+        phase: "thought",
+        summary: `Reflexion attempt ${attempt}`,
+        timestamp: new Date(),
+      });
+
+      // HS-113 / E2: outer-loop snapshot at each reflexion-improve boundary.
+      yield* emitKernelStateSnapshot({
+        state: {
+          status: "evaluating" as const,
+          steps: run.steps().map((st) => ({ type: st.type })),
+          toolsUsed: new Set<string>(),
+          tokens: run.spend().tokens,
+          cost: run.spend().cost,
+        },
+        taskId: input.taskId ?? "reflexion",
+        iteration: attempt,
+        outerLoopName: "reflexion:improve",
+        outerIter: attempt,
+      });
+
+      yield* emitLog({ _tag: "phase_started", phase: "reflexion:critique", timestamp: new Date() });
+
+      // ── Reflect: self-critique the current response (pure LLM — no tools) ──
+      const critiqueDefaultFallback = input.systemPrompt
+        ? `${input.systemPrompt}\n\nYou are a critical evaluator. Analyze responses for accuracy, completeness, and quality.`
+        : "You are a critical evaluator. Analyze responses for accuracy, completeness, and quality.";
+
+      const critiqueSystemPrompt = yield* compilePromptOrFallback(
+        promptServiceOpt,
+        "reasoning.reflexion-critique",
+        {},
+        critiqueDefaultFallback,
+      );
+
+      const critiqueResult = yield* runCritiquePass({
+        llm,
+        systemPrompt: critiqueSystemPrompt,
+        promptBody: buildCritiquePrompt(
+          input.taskDescription,
+          response,
+          selfCritiqueDepth,
+          previousCritiques,
+          lastKernelSteps,
+        ),
+        depth: selfCritiqueDepth,
+        strategyName: "reflexion",
+        step: attempt,
+        ...(input.taskId ? { traceContext: { taskId: input.taskId } } : {}),
+      });
+
+      const critique = critiqueResult.content || critiqueResult.thinking || "";
+      // The critique is one direct model call through its own primitive.
+      run.account({ ...critiqueResult, llmCalls: 1 });
+      // Honest trace when the critique LLM call failed and degraded to a
+      // no-op (the run continues with the current answer rather than dying).
+      if (critiqueResult.degraded) {
+        run.record(
+          makeStep(
+            "observation",
+            `[CRITIQUE ${attempt}] skipped — ${critiqueResult.degraded.reason}`,
+            { frameworkInstrumentation: "critique-marker" },
+          ),
+        );
+      }
+      yield* emitPhaseEnd({ emitLog, phase: "reflexion:critique", startedAt: start, totalTokens: run.spend().tokens });
+
+      // HS-cleanup-1: framework instrumentation — tag so output-assembly +
+      // arbitrator skip this step when assembling user-facing answer.
+      run.record(
+        makeStep("observation", `[CRITIQUE ${attempt}] ${critique}`, {
+          frameworkInstrumentation: "critique-marker",
+        }),
+      );
+
+      yield* publishReasoningStep(ebOpt, {
+        _tag: "ReasoningStepCompleted",
+        taskId: input.taskId ?? "reflexion",
+        strategy: "reflexion",
+        step: run.steps().length,
+        totalSteps: maxRetries + 1,
+        observation: `[CRITIQUE ${attempt}] ${critique}`,
+        kernelPass: `reflexion:critique-${attempt}`, structured: reflexionData(critique, isSatisfied(critique)),
+      });
+
+      // ── Stagnation check: exit early if critique isn't changing ──
+      if (isCritiqueStagnant(previousCritiques, critique)) {
+        yield* emitLog({
+          _tag: "warning",
+          message: `Critique stagnant after ${attempt} attempts, exiting early`,
+          context: "reflexion",
+          timestamp: new Date(),
+        });
+        stopReason = "stagnant";
+        break;
+      }
+
+      // ── Completion gate ─────────────────────────────────────────────────
+      //
+      // Gate A (always): the critique judges OUTPUT TEXT quality only — it
+      // cannot see whether a required side-effect tool (e.g. file-write)
+      // actually fired. A task that says "create a markdown file" produces a
+      // good-looking summary the critique rubber-stamps as SATISFIED while the
+      // file was never written. Never accept "satisfied" while a required tool
+      // is still uncalled — force another improve pass to complete the action.
+      // Scoped to non-empty requiredTools so no-required tasks are unchanged.
+      const runEvidence = toolEvidence(yield* run.ledger()); // every pass's calls: a run-wide answer
+      const missingRequiredTools = missingRequired(
+        runEvidence,
+        input.requiredTools ?? [],
+      );
+
+      // Delivery spine — the run contract's deliverables, judged by the ONE
+      // shared strategy judge (D9; was a local deriveConditions + verifyDelivery)
+      // IN ADDITION to the required-tools check above. Unconditional.
+      let spineUnmet: readonly PostCondition[] = [];
+      if (isSatisfied(critique)) {
+        spineUnmet = judgeStrategyDelivery(runContract, { steps: allSideEffectSteps, output: response }).unmet;
+        if (spineUnmet.length > 0) {
           yield* emitLog({
-            _tag: "iteration",
-            iteration: attempt,
-            phase: "thought",
-            summary: `Reflexion attempt ${attempt}`,
+            _tag: "warning",
+            message: `Critique reported SATISFIED but PostCondition spine has unmet conditions: ${describeUnmet(spineUnmet)} — forcing improve pass`,
+            context: "reflexion",
             timestamp: new Date(),
           });
+        }
+      }
 
-          // HS-113 / E2: outer-loop snapshot at each reflexion-improve boundary.
-          yield* emitKernelStateSnapshot({
-            state: {
-              status: "evaluating" as const,
-              steps: run.steps().map((st) => ({ type: st.type })),
-              toolsUsed: new Set<string>(),
-              tokens: run.spend().tokens,
-              cost: run.spend().cost,
-            },
-            taskId: input.taskId ?? "reflexion",
-            iteration: attempt,
-            outerLoopName: "reflexion:improve",
-            outerIter: attempt,
-          });
+      // Phase 3: the coverage DECISION lives in the kernel terminal gate.
+      // Reflexion semantics: uncapped redirect (every SATISFIED-with-missing
+      // forces another improve pass; the outer maxRetries loop is the
+      // bound), so redirectsSpent.coverage stays 0 — the exhaustion policy
+      // is unreachable here by construction.
+      const gateDecision = evaluateTerminalGate({
+        terminatedBy: REFLEXION_SATISFIED,
+        requiredTools: input.requiredTools ?? [],
+        // Step 3c (09 §6.5) — the same run evidence `missingRequiredTools`
+        // above reads, so the two answers cannot disagree.
+        coveredTools: deriveRequirementEvidence(runEvidence, input.requiredTools ?? [])
+          .coveredTools,
+        hasSubstantiveGrounding: true,
+        redirectsSpent: { grounding: 0, coverage: 0, checker: 0 },
+        coverageExhaustionPolicy: "abstain",
+        buildGroundingGuidance: () => "",
+        buildCoverageGuidance: (missing) => missing.join(", "),
+      });
+      if (isSatisfied(critique) && gateDecision.decision === "accept" && spineUnmet.length === 0) {
+        stopReason = "satisfied";
+        break;
+      }
+      if (isSatisfied(critique) && gateDecision.decision === "redirect") {
+        yield* emitLog({
+          _tag: "warning",
+          message: `Critique reported SATISFIED but required tools not yet called: ${missingRequiredTools.join(", ")} — forcing improve pass`,
+          context: "reflexion",
+          timestamp: new Date(),
+        });
+      }
 
-          yield* emitLog({ _tag: "phase_started", phase: "reflexion:critique", timestamp: new Date() });
+      const updatedCritiques = [...previousCritiques, critique];
+      yield* emitLog({ _tag: "phase_started", phase: "reflexion:improve", timestamp: new Date() });
 
-          // ── Reflect: self-critique the current response (pure LLM — no tools) ──
-          const critiqueDefaultFallback = input.systemPrompt
-            ? `${input.systemPrompt}\n\nYou are a critical evaluator. Analyze responses for accuracy, completeness, and quality.`
-            : "You are a critical evaluator. Analyze responses for accuracy, completeness, and quality.";
+      // ── Improve: generate a refined response (tool-aware via ReAct kernel) ──
+      const improveDefaultFallback = input.systemPrompt
+        ? `${input.systemPrompt}\n\nYour previous attempt had issues. Fix them by using the EXACT tool parameters from the task. Complete ALL required actions.`
+        : buildSystemPrompt(input.taskDescription);
 
-          const critiqueSystemPrompt = yield* compilePromptOrFallback(
-            promptServiceOpt,
-            "reasoning.reflexion-critique",
-            {},
-            critiqueDefaultFallback,
-          );
+      const improveSystemPrompt = yield* compilePromptOrFallback(
+        promptServiceOpt,
+        "reasoning.reflexion-generate",
+        { task: input.taskDescription },
+        improveDefaultFallback,
+      );
 
-          const critiqueResult = yield* runCritiquePass({
-            llm,
-            systemPrompt: critiqueSystemPrompt,
-            promptBody: buildCritiquePrompt(
-              input.taskDescription,
-              s.response,
-              selfCritiqueDepth,
-              s.previousCritiques,
-              s.lastKernelSteps,
-            ),
-            depth: selfCritiqueDepth,
-            strategyName: "reflexion",
-            step: attempt,
-            ...(input.taskId ? { traceContext: { taskId: input.taskId } } : {}),
-          });
+      const completedActions = buildCompletedActionsContext(allSideEffectSteps); // every pass so far (N4)
+      const improvementTask = buildImprovementTask(input, updatedCritiques, completedActions);
+      const improvePriorContext = paramHints
+        ? `⚠️ CRITICAL — use these EXACT values (do NOT substitute or guess):\n${paramHints}`
+        : undefined;
 
-          const critique = critiqueResult.content || critiqueResult.thinking || "";
-          // The critique is one direct model call through its own primitive.
-          run.account({ ...critiqueResult, llmCalls: 1 });
-          // Honest trace when the critique LLM call failed and degraded to a
-          // no-op (the run continues with the current answer rather than dying).
-          if (critiqueResult.degraded) {
-            run.record(
-              makeStep(
-                "observation",
-                `[CRITIQUE ${attempt}] skipped — ${critiqueResult.degraded.reason}`,
-                { frameworkInstrumentation: "critique-marker" },
-              ),
-            );
-          }
-          yield* emitPhaseEnd({ emitLog, phase: "reflexion:critique", startedAt: start, totalTokens: run.spend().tokens });
+      const blockedTools = extractSuccessfulSideEffectTools(allSideEffectSteps);
 
-          // HS-cleanup-1: framework instrumentation — tag so output-assembly +
-          // arbitrator skip this step when assembling user-facing answer.
-          run.record(
-            makeStep("observation", `[CRITIQUE ${attempt}] ${critique}`, {
-              frameworkInstrumentation: "critique-marker",
-            }),
-          );
-
-          yield* publishReasoningStep(ebOpt, {
-            _tag: "ReasoningStepCompleted",
-            taskId: input.taskId ?? "reflexion",
-            strategy: "reflexion",
-            step: run.steps().length,
-            totalSteps: maxRetries + 1,
-            observation: `[CRITIQUE ${attempt}] ${critique}`,
-            kernelPass: `reflexion:critique-${attempt}`, structured: reflexionData(critique, isSatisfied(critique)),
-          });
-
-          // ── Stagnation check: exit early if critique isn't changing ──
-          if (isCritiqueStagnant(s.previousCritiques, critique)) {
-            yield* emitLog({
-              _tag: "warning",
-              message: `Critique stagnant after ${attempt} attempts, exiting early`,
-              context: "reflexion",
-              timestamp: new Date(),
-            });
-            return terminateWith(s, { kind: "stagnant", detail: `after ${attempt} attempts` });
-          }
-
-          // ── Completion gate ─────────────────────────────────────────────────
-          //
-          // Gate A (always): the critique judges OUTPUT TEXT quality only — it
-          // cannot see whether a required side-effect tool (e.g. file-write)
-          // actually fired. A task that says "create a markdown file" produces a
-          // good-looking summary the critique rubber-stamps as SATISFIED while the
-          // file was never written. Never accept "satisfied" while a required tool
-          // is still uncalled — force another improve pass to complete the action.
-          // Scoped to non-empty requiredTools so no-required tasks are unchanged.
-          const runEvidence = toolEvidence(yield* run.ledger()); // every pass's calls: a run-wide answer
-          const missingRequiredTools = missingRequired(
-            runEvidence,
-            input.requiredTools ?? [],
-          );
-
-          // Delivery spine — the run contract's deliverables, judged by the ONE
-          // shared strategy judge (D9; was a local deriveConditions + verifyDelivery)
-          // IN ADDITION to the required-tools check above. Unconditional.
-          let spineUnmet: readonly PostCondition[] = [];
-          if (isSatisfied(critique)) {
-            spineUnmet = judgeStrategyDelivery(runContract, { steps: s.allSideEffectSteps, output: s.response }).unmet;
-            if (spineUnmet.length > 0) {
-              yield* emitLog({
-                _tag: "warning",
-                message: `Critique reported SATISFIED but PostCondition spine has unmet conditions: ${describeUnmet(spineUnmet)} — forcing improve pass`,
-                context: "reflexion",
-                timestamp: new Date(),
-              });
-            }
-          }
-
-          // Phase 3: the coverage DECISION lives in the kernel terminal gate.
-          // Reflexion semantics: uncapped redirect (every SATISFIED-with-missing
-          // forces another improve pass; the outer maxRetries loop is the
-          // bound), so redirectsSpent.coverage stays 0 — the exhaustion policy
-          // is unreachable here by construction.
-          const gateDecision = evaluateTerminalGate({
-            terminatedBy: REFLEXION_SATISFIED,
-            requiredTools: input.requiredTools ?? [],
-            // Step 3c (09 §6.5) — the same run evidence `missingRequiredTools`
-            // above reads, so the two answers cannot disagree.
-            coveredTools: deriveRequirementEvidence(runEvidence, input.requiredTools ?? [])
-              .coveredTools,
-            hasSubstantiveGrounding: true,
-            redirectsSpent: { grounding: 0, coverage: 0, checker: 0 },
-            coverageExhaustionPolicy: "abstain",
-            buildGroundingGuidance: () => "",
-            buildCoverageGuidance: (missing) => missing.join(", "),
-          });
-          if (isSatisfied(critique) && gateDecision.decision === "accept" && spineUnmet.length === 0) {
-            return terminateWith(s, { kind: "satisfied", detail: `after ${attempt} attempts` });
-          }
-          if (isSatisfied(critique) && gateDecision.decision === "redirect") {
-            yield* emitLog({
-              _tag: "warning",
-              message: `Critique reported SATISFIED but required tools not yet called: ${missingRequiredTools.join(", ")} — forcing improve pass`,
-              context: "reflexion",
-              timestamp: new Date(),
-            });
-          }
-
-          const updatedCritiques = [...s.previousCritiques, critique];
-          yield* emitLog({ _tag: "phase_started", phase: "reflexion:improve", timestamp: new Date() });
-
-          // ── Improve: generate a refined response (tool-aware via ReAct kernel) ──
-          const improveDefaultFallback = input.systemPrompt
-            ? `${input.systemPrompt}\n\nYour previous attempt had issues. Fix them by using the EXACT tool parameters from the task. Complete ALL required actions.`
-            : buildSystemPrompt(input.taskDescription);
-
-          const improveSystemPrompt = yield* compilePromptOrFallback(
-            promptServiceOpt,
-            "reasoning.reflexion-generate",
-            { task: input.taskDescription },
-            improveDefaultFallback,
-          );
-
-          const completedActions = buildCompletedActionsContext(s.allSideEffectSteps); // every pass so far (N4)
-          const improvementTask = buildImprovementTask(input, updatedCritiques, completedActions);
-          const improvePriorContext = paramHints
-            ? `⚠️ CRITICAL — use these EXACT values (do NOT substitute or guess):\n${paramHints}`
-            : undefined;
-
-          const blockedTools = extractSuccessfulSideEffectTools(s.allSideEffectSteps);
-
-          // A paused improve pass ends the run inside `run.pass`.
-          const improvePass = yield* run.pass(reactKernel, {
-            ...buildKernelInput(crossCutting, {
-              task: improvementTask,
-              systemPrompt: improveSystemPrompt,
-              priorContext: improvePriorContext,
-              initialMessages: s.runningMessages,
-              availableToolSchemas: capabilitySnapshot.availableToolSchemas,
-              allToolSchemas: capabilitySnapshot.allToolSchemas,
-              // GH #246: commanded temperature wins; unset keeps the 0.6 default.
-              temperature: input.temperature ?? 0.6,
-            }),
-            ...(input.checklistGuidance ? { checklistGuidance: input.checklistGuidance } : {}),
-            // Per-pass extra outside the cross-cutting/per-pass Picks; spread
-            // AFTER the builder (not cross-cutting, so no drop risk).
-            blockedTools,
-          }, {
-            maxIterations: run.iterationShare(maxRetries - attempt + 1),
-            strategy: "reflexion",
-            kernelType: "react",
-            taskId: input.taskId,
-            kernelPass: `reflexion:improve-${attempt}`,
-            modelId: input.modelId,
-            providerName: input.providerName,
-            taskDescription: input.taskDescription,
-            // GH #246: commanded temperature wins; unset keeps the 0.6 default.
-            temperature: input.temperature ?? 0.6,
-            // #40: arm the A2 long-horizon pace bands in improve sub-kernels.
-            ...(input.horizonProfile ? { horizonProfile: input.horizonProfile } : {}),
-          }, { record: "evidence", continues: true }); // same task: adopt the run contract and ledger
-
-          const newResponse = improvePass.output || s.response;
-          // Only replace critique evidence if improvement actually called tools.
-          const newLastKernelSteps = improvePass.hadToolCalls ? improvePass.steps : s.lastKernelSteps;
-          const newAllSideEffectSteps = [...s.allSideEffectSteps, ...improvePass.steps];
-
-          yield* emitPhaseEnd({ emitLog, phase: "reflexion:improve", startedAt: start, totalTokens: run.spend().tokens });
-
-          run.record(makeStep("thought", `[ATTEMPT ${attempt + 1}] ${newResponse}`));
-
-          yield* publishReasoningStep(ebOpt, {
-            _tag: "ReasoningStepCompleted",
-            taskId: input.taskId ?? "reflexion",
-            strategy: "reflexion",
-            step: run.steps().length,
-            totalSteps: maxRetries + 1,
-            thought: `[ATTEMPT ${attempt + 1}] ${newResponse}`,
-            kernelPass: `reflexion:improve-${attempt}`,
-          });
-
-          return continueWith<ReflexionIterState>({
-            response: newResponse,
-            lastKernelSteps: newLastKernelSteps,
-            allSideEffectSteps: newAllSideEffectSteps,
-            runningMessages: improvePass.messages,
-            previousCritiques: updatedCritiques,
-            // The improve pass is the newest answering pass (the substrate
-            // already joined its envelope into the run's worst-of cap).
-            lastPass: improvePass,
-            critiqued: s.response,
-          });
+      // A paused improve pass ends the run inside `run.pass`.
+      const improvePass = yield* run.pass(reactKernel, {
+        ...buildKernelInput(crossCutting, {
+          task: improvementTask,
+          systemPrompt: improveSystemPrompt,
+          priorContext: improvePriorContext,
+          initialMessages: runningMessages,
+          availableToolSchemas: capabilitySnapshot.availableToolSchemas,
+          allToolSchemas: capabilitySnapshot.allToolSchemas,
+          // GH #246: commanded temperature wins; unset keeps the 0.6 default.
+          temperature: input.temperature ?? 0.6,
         }),
-    });
+        ...(input.checklistGuidance ? { checklistGuidance: input.checklistGuidance } : {}),
+        // Per-pass extra outside the cross-cutting/per-pass Picks; spread
+        // AFTER the builder (not cross-cutting, so no drop risk).
+        blockedTools,
+      }, {
+        maxIterations: run.iterationShare(maxRetries - attempt + 1),
+        strategy: "reflexion",
+        kernelType: "react",
+        taskId: input.taskId,
+        kernelPass: `reflexion:improve-${attempt}`,
+        modelId: input.modelId,
+        providerName: input.providerName,
+        taskDescription: input.taskDescription,
+        // GH #246: commanded temperature wins; unset keeps the 0.6 default.
+        temperature: input.temperature ?? 0.6,
+        // #40: arm the A2 long-horizon pace bands in improve sub-kernels.
+        ...(input.horizonProfile ? { horizonProfile: input.horizonProfile } : {}),
+      }, { record: "evidence", continues: true }); // same task: adopt the run contract and ledger
 
-    // ── Single finalize path — replaces 3 duplicated build-result branches ──
+      const prevResponse = response;
+      const newResponse = improvePass.output || prevResponse;
+      // Only replace critique evidence if improvement actually called tools.
+      lastKernelSteps = improvePass.hadToolCalls ? improvePass.steps : lastKernelSteps;
+      allSideEffectSteps = [...allSideEffectSteps, ...improvePass.steps];
+      runningMessages = improvePass.messages;
+      previousCritiques = updatedCritiques;
+      lastPass = improvePass;
+      critiqued = prevResponse;
+      response = newResponse;
+
+      yield* emitPhaseEnd({ emitLog, phase: "reflexion:improve", startedAt: start, totalTokens: run.spend().tokens });
+
+      run.record(makeStep("thought", `[ATTEMPT ${attempt + 1}] ${newResponse}`));
+
+      yield* publishReasoningStep(ebOpt, {
+        _tag: "ReasoningStepCompleted",
+        taskId: input.taskId ?? "reflexion",
+        strategy: "reflexion",
+        step: run.steps().length,
+        totalSteps: maxRetries + 1,
+        thought: `[ATTEMPT ${attempt + 1}] ${newResponse}`,
+        kernelPass: `reflexion:improve-${attempt}`,
+      });
+    }
+
+    // ── Single finalize path ──
     // A durable pause never reaches here: it ended the run inside `run.pass`,
     // so the quality gate never burns a call on a pause sentinel.
-    const { final, reason, iters } = loopResult;
-
     const gated = yield* enforceQualityGate({
       llm,
       taskDescription: input.taskDescription,
-      output: final.response,
-      toolData: collectToolData(final.runningMessages),
+      output: response,
+      toolData: collectToolData(runningMessages),
       ...(input.taskId ? { traceContext: { taskId: input.taskId } } : {}),
     });
     run.account(gated);
 
-    if (reason.kind === "satisfied") {
+    if (stopReason === "satisfied") {
       yield* emitLog({
         _tag: "log",
         level: "debug",
@@ -615,7 +587,7 @@ export const executeReflexion = (
         totalTokens: run.spend().tokens,
         kernelPass: `reflexion:improve-${iters}`,
       });
-    } else if (reason.kind === "max-iters") {
+    } else if (stopReason === "max-iters") {
       yield* emitLog({
         _tag: "log",
         level: "debug",
@@ -634,19 +606,19 @@ export const executeReflexion = (
     // supersedes the passes before it), relays the answering pass's raw
     // terminatedBy and abstention, ties `final_answer` to a completed status,
     // and forwards the one run ledger. SATISFIED meets the `answer` floor.
-    const uncritiqued = reason.kind === "max-iters" && final.response !== final.critiqued;
-    const satisfied = reason.kind === "satisfied" || (uncritiqued && passDelivered(final.lastPass));
+    const uncritiqued = stopReason === "max-iters" && response !== critiqued;
+    const satisfied = stopReason === "satisfied" || (uncritiqued && passDelivered(lastPass));
     return {
       _tag: "Result" as const,
       output: gated.output,
       status: satisfied ? ("completed" as const) : ("partial" as const),
-      basedOn: final.lastPass,
-      answerAccepted: reason.kind === "satisfied",
+      basedOn: lastPass,
+      answerAccepted: stopReason === "satisfied",
       // The answering sub-kernel's meta carries the durable rails and kernel verdict.
-      kernelMeta: final.lastPass.state.meta,
+      kernelMeta: lastPass.state.meta,
       extraMetadata: {
         confidence: satisfied ? Math.max(0.6, 1 - (iters / 3) * 0.3) : 0.4,
-        reflexionCritiques: final.previousCritiques,
+        reflexionCritiques: previousCritiques,
       },
     };
       }),

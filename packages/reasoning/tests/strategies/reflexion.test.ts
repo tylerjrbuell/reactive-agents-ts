@@ -1,6 +1,7 @@
 // File: tests/strategies/reflexion.test.ts
 import { describe, it, expect } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { executeReflexion } from "../../src/strategies/reflexion.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
@@ -356,6 +357,105 @@ describe("ReflexionStrategy", () => {
       expect(content.length).toBeGreaterThan(0);
     }
   });
+
+  it("handles maxRetries=0 without running critique or improve iterations", async () => {
+    const layer = TestLLMServiceLayer([
+      { match: "quantum", text: "FINAL ANSWER: Quantum entanglement links particle states across distance." },
+    ]);
+
+    const result = await Effect.runPromise(provideTestEnvelope(
+      executeReflexion({
+        taskDescription: "Explain quantum entanglement briefly.",
+        taskType: "explanation",
+        memoryContext: "",
+        availableTools: [],
+        config: {
+          ...defaultReasoningConfig,
+          strategies: {
+            ...defaultReasoningConfig.strategies,
+            reflexion: { maxRetries: 0, selfCritiqueDepth: "shallow" },
+          },
+        },
+      }).pipe(Effect.provide(layer)),
+    ));
+
+    expect(result.status).toBe("completed");
+    expect(result.steps.length).toBe(1);
+    expect(result.steps[0]?.content).toMatch(/\[ATTEMPT 1\]/);
+    expect(result.metadata.confidence).toBe(1);
+    expect(result.metadata.reflexionCritiques).toEqual([]);
+  }, 15000);
+
+  it("emits FinalAnswerProduced with exact iteration count when satisfied on attempt 2", async () => {
+    let critiqueCount = 0;
+    const baseLayer = TestLLMServiceLayer([
+      { match: "uniqueFixToken42", text: "FINAL ANSWER: Refined answer with concrete examples." },
+      { match: "Explain recursion", text: "FINAL ANSWER: Initial short recursion answer." },
+    ]);
+
+    const { LLMService } = await import("@reactive-agents/llm-provider");
+    const countingLlm = Layer.effect(
+      LLMService,
+      Effect.gen(function* () {
+        const inner = yield* LLMService;
+        return {
+          ...inner,
+          complete: (req) => {
+            const sys = typeof req.systemPrompt === "string" ? req.systemPrompt : "";
+            if (sys.includes("critical evaluator")) {
+              critiqueCount++;
+              const text =
+                critiqueCount === 1
+                  ? "UNSATISFIED: Needs concrete examples uniqueFixToken42."
+                  : "SATISFIED: Complete and clear.";
+              return Effect.succeed({
+                content: text,
+                stopReason: "end_turn" as const,
+                usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 },
+                model: "test-model",
+              });
+            }
+            return inner.complete(req);
+          },
+        };
+      }),
+    ).pipe(Layer.provide(baseLayer));
+
+    const events: AgentEvent[] = [];
+    const result = await Effect.runPromise(provideTestEnvelope(
+      Effect.gen(function* () {
+        const eb = yield* EventBus;
+        yield* eb.subscribe((ev) => Effect.sync(() => { events.push(ev); }));
+        return yield* executeReflexion({
+          taskDescription: "Explain recursion clearly.",
+          taskType: "explanation",
+          memoryContext: "",
+          availableTools: [],
+          config: {
+            ...defaultReasoningConfig,
+            strategies: {
+              ...defaultReasoningConfig.strategies,
+              reflexion: { maxRetries: 3, selfCritiqueDepth: "shallow" },
+            },
+          },
+        });
+      }).pipe(Effect.provide(Layer.mergeAll(countingLlm, EventBusLive))),
+    ));
+
+    expect(result.status).toBe("completed");
+    expect(critiqueCount).toBe(2);
+    expect(result.metadata.confidence).toBeCloseTo(Math.max(0.6, 1 - (2 / 3) * 0.3), 5);
+    expect(result.metadata.reflexionCritiques).toEqual([
+      "UNSATISFIED: Needs concrete examples uniqueFixToken42.",
+    ]);
+    const finalEvents = events.filter((e) => e._tag === "FinalAnswerProduced");
+    const finalEvent = finalEvents[finalEvents.length - 1];
+    expect(finalEvent).toBeDefined();
+    if (finalEvent && finalEvent._tag === "FinalAnswerProduced") {
+      expect(finalEvent.iteration).toBe(2);
+      expect(finalEvent.kernelPass).toBe("reflexion:improve-2");
+    }
+  }, 15000);
 });
 
 // decideSynthesisInput unit tests moved to tests/kernel/loop/finalize.test.ts

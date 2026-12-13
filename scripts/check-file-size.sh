@@ -245,6 +245,7 @@ GIANT_BAR=1000
 # 2026-12-07 sub-agent model and tool policy: builder.ts 2194->2192 (withDynamicSubAgents options typed as the shared DynamicSubAgentOptions instead of an inline shape).
 # 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
 # 2026-12-09 comment-only deletion pass (kernel/loop): runner.ts 839->796, iterate-pass.ts 263->235.
+# 2026-12-12 resolve #321 (revert iterateUntil prototype): reflexion.ts 849->821.
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
@@ -263,7 +264,7 @@ SIZE_BASELINE=(
   "runtime/src/builder/types.ts:1061"
   "llm-provider/src/types.ts:961"
   "reasoning/src/kernel/capabilities/act/act.ts:1005"
-  "reasoning/src/strategies/reflexion.ts:849"
+  "reasoning/src/strategies/reflexion.ts:821"
   "tools/src/mcp/mcp-client.ts:1111"
   "reasoning/src/strategies/tree-of-thought.ts:904"
   "runtime/src/runtime-types.ts:1063"
