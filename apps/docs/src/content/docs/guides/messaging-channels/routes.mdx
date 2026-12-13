@@ -105,7 +105,7 @@ When a routed agent or scheduled check returns exact `NO_REPLY` (trimmed, case-s
 
 - **Typed outcome & inbox settlement.** `RouteOutcome` returns `_tag: "Answered"` with `suppressed: "no_reply"` and no `receipt`; durable inbox rows settle as `done` with detail `"no_reply"`.
 - **Observable telemetry.** `ChannelRouter` emits `ChannelTurnCompleted` (`ok: true, reason: "no_reply"`) and both `ChannelRouter` and `ChannelService` publish `ProactiveActionSuppressed` (`policy: "no-reply-silence"`, `reason: "no_reply"`, `source: "channel"`). Pre-tool narration equal to `NO_REPLY` is never forwarded as an ack.
-- **Opt-out & custom token.** Set `silence: false` (or `silence: { enabled: false }`) on `createChannelRouter`, `ChannelService`, or an individual route to disable suppression, or `silence: { token: "[SILENT]" }` to use a custom sentinel (per-route `silence` overrides the router default).
+- **Opt-out & custom token.** Set `silence: false` (or `silence: { enabled: false }`) on `createChannelRouter` or `ChannelService` to disable suppression, `silence: { token: "[SILENT]" }` to use a custom sentinel, or `routeSilence: { [routeId]: ... }` on `createChannelRouter` to override per route.
 
 **For resolver authors.** One optional port backs the `narration` source: `turn.onProgress`. A resolver that does not call it still gets the canned text. `RoutedSession.acknowledge` was removed in 0.20; the router no longer calls it.
 
