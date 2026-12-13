@@ -919,6 +919,20 @@
       "invoke": "bun run release:dry <version>"
     },
     {
+      "id": "scripts/check-slim-install.sh",
+      "path": "scripts/check-slim-install.sh",
+      "kind": "check",
+      "summary": "Enforce optional-peer and lazy-import boundaries for provider SDKs and OTel",
+      "invoke": "bash scripts/check-slim-install.sh"
+    },
+    {
+      "id": "scripts/check-slim-install.ts",
+      "path": "scripts/check-slim-install.ts",
+      "kind": "check",
+      "summary": "Static optional-peer gate and --measure clean-install size profiler",
+      "invoke": "bun scripts/check-slim-install.ts [--measure]"
+    },
+    {
       "id": "scripts/setup-git-hooks.sh",
       "path": "scripts/setup-git-hooks.sh",
       "kind": "ops",

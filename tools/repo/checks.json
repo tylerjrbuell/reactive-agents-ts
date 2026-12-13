@@ -534,6 +534,24 @@
       "reviewBy": "2027-03-03"
     },
     {
+      "id": "check-slim-install",
+      "script": "scripts/check-slim-install.sh",
+      "scope": [
+        "packages/*/package.json",
+        "packages/llm-provider/src/**",
+        "packages/observability/src/**",
+        "scripts/check-slim-install.sh",
+        "scripts/check-slim-install.ts",
+        "tools/repo/checks.json"
+      ],
+      "stages": [
+        "pre-commit",
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-15"
+    },
+    {
       "id": "check-volatile-placement",
       "script": "scripts/check-volatile-placement.sh",
       "scope": [
