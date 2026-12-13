@@ -92,6 +92,9 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `execution.strictValidation` | `boolean` | no |  |
 | `execution.timeoutMs` | `number` | no |  |
 | `fabricationGuard` | `off` \| `warn` \| `block` | no |  |
+| `fallbacks.chain` | `array` | no |  |
+| `fallbacks.failoverOnAllErrors` | `boolean` | no |  |
+| `fallbacks.failoverOnAuth` | `boolean` | no |  |
 | `fallbacks.providers` | `array` | no |  |
 | `features.audit` | `boolean` | no |  |
 | `features.costTracking` | `boolean` | no |  |
