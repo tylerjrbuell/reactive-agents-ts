@@ -102,7 +102,34 @@ export function delegationResultForDisplay(raw: unknown, cap: number): string | 
     ),
   );
   if (!batch) return rendered[0];
-  return [typeof shownRecord.summary === "string" ? shownRecord.summary : undefined, ...rendered].filter((s) => s !== undefined).join("\n\n");
+  const runningEntries = Array.isArray(shownRecord.running)
+    ? shownRecord.running.filter(
+        (entry): entry is { readonly id?: unknown; readonly name?: unknown; readonly status?: unknown } => isRecord(entry),
+      )
+    : [];
+  const runningLine =
+    runningEntries.length > 0
+      ? `⏳ Still running (${runningEntries.length}): ${runningEntries
+          .map((c) => {
+            const name = typeof c.name === "string" ? c.name : "sub-agent";
+            const id = typeof c.id === "string" ? `id: ${c.id}, ` : "";
+            const status = typeof c.status === "string" ? c.status : "running";
+            return `${name} (${id}status: ${status})`;
+          })
+          .join(", ")}`
+      : undefined;
+  const nextLine =
+    runningEntries.length > 0 && typeof shownRecord.next === "string" && shownRecord.next.trim().length > 0
+      ? shownRecord.next.trim()
+      : undefined;
+  return [
+    typeof shownRecord.summary === "string" ? shownRecord.summary : undefined,
+    ...rendered,
+    runningLine,
+    nextLine,
+  ]
+    .filter((s): s is string => s !== undefined)
+    .join("\n\n");
 }
 
 /**

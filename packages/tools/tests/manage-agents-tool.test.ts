@@ -80,6 +80,27 @@ describe("manage-agents schema", () => {
     expect(Exit.isFailure(await parse({ action: "await", timeoutMs: 300_001 }))).toBe(true);
     expect(Exit.isFailure(await parse({ action: "await", timeoutMs: 0 }))).toBe(true);
     expect(Exit.isFailure(await parse({ action: "await", timeoutMs: -5 }))).toBe(true);
+    expect(Exit.isFailure(await parse({ action: "await", timeoutMs: Number.NaN }))).toBe(true);
+    expect(Exit.isFailure(await parse({ action: "await", timeoutMs: Number.POSITIVE_INFINITY }))).toBe(true);
+  });
+
+  it("defensively normalizes whitespace/casing in action/id/message and rejects blank steer messages", async () => {
+    const awaitedAll = await Effect.runPromise(parseManageAgentsArgs({ action: " AWAIT ", id: "   " }));
+    expect(awaitedAll).toEqual({ action: "await", timeoutMs: 60_000 });
+
+    const trimmedId = await Effect.runPromise(parseManageAgentsArgs({ action: "Await", id: "  child-1  ", timeoutMs: 5_000 }));
+    expect(trimmedId).toEqual({ action: "await", id: "child-1", timeoutMs: 5_000 });
+
+    const trimmedSteer = await Effect.runPromise(parseManageAgentsArgs({ action: " STEER ", id: " child-1 ", message: "  focus on ETF  " }));
+    expect(trimmedSteer).toEqual({ action: "steer", id: "child-1", message: "focus on ETF" });
+
+    const blankReasonStop = await Effect.runPromise(parseManageAgentsArgs({ action: "stop", id: " child-1 ", reason: "   " }));
+    expect(blankReasonStop).toEqual({ action: "stop", id: "child-1" });
+
+    // Whitespace-only steer message must be rejected, and non-object inputs fail cleanly.
+    expect(Exit.isFailure(await parse({ action: "steer", id: "child-1", message: "   " }))).toBe(true);
+    expect(Exit.isFailure(await parse(null))).toBe(true);
+    expect(Exit.isFailure(await parse("list"))).toBe(true);
   });
 });
 

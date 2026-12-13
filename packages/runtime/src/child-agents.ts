@@ -196,16 +196,25 @@ export const makeChildAgents = (): ChildAgents => {
     finished: () => [...store.values()],
     awaitBackground: (id, timeoutMs) =>
       Effect.gen(function* () {
-        const ids = id !== undefined ? [id] : [...waiting.keys()];
+        const ids =
+          id !== undefined
+            ? [id]
+            : [...new Set([...store.keys(), ...waiting.keys()])];
         if (id !== undefined && !store.has(id) && !waiting.has(id)) return undefined;
         const pending = ids.flatMap((i) => {
           const d = waiting.get(i);
           return d === undefined ? [] : [d];
         });
-        yield* Effect.timeoutOption(
-          Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
-          timeoutMs,
-        );
+        if (pending.length > 0) {
+          const safeTimeoutMs =
+            Number.isFinite(timeoutMs) && timeoutMs > 0
+              ? Math.min(timeoutMs, 300_000)
+              : 1;
+          yield* Effect.timeoutOption(
+            Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
+            safeTimeoutMs,
+          );
+        }
         const finished = ids.flatMap((i) => {
           const f = store.get(i);
           return f === undefined ? [] : [f];

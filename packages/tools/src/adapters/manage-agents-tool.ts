@@ -72,10 +72,39 @@ const ManageAgentsInput = Schema.Union(
     action: Schema.Literal("await"),
     id: Schema.optional(NonEmpty),
     timeoutMs: Schema.optional(
-      Schema.Number.pipe(Schema.between(1, MANAGE_AGENTS_MAX_TIMEOUT_MS)),
+      Schema.Finite.pipe(Schema.between(1, MANAGE_AGENTS_MAX_TIMEOUT_MS)),
     ),
   }),
 );
+
+/**
+ * Normalize raw model arguments before schema decoding: trims whitespace on
+ * string fields, lowercases `action`, and treats blank optional `id`/`reason`
+ * as omitted so blank `id` on `await` awaits all children and blank `id` on
+ * `steer`/`stop` reaches the handler's live-id guidance.
+ */
+function normalizeRawManageAgentsInput(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  const raw = input as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...raw };
+  if (typeof raw.action === "string") {
+    out.action = raw.action.trim().toLowerCase();
+  }
+  if (typeof raw.id === "string") {
+    const trimmed = raw.id.trim();
+    if (trimmed.length > 0) out.id = trimmed;
+    else delete out.id;
+  }
+  if (typeof raw.message === "string") {
+    out.message = raw.message.trim();
+  }
+  if (typeof raw.reason === "string") {
+    const trimmed = raw.reason.trim();
+    if (trimmed.length > 0) out.reason = trimmed;
+    else delete out.reason;
+  }
+  return out;
+}
 
 /**
  * Validate raw model arguments into {@link ManageAgentsArgs}. Unknown fields are
@@ -85,7 +114,7 @@ const ManageAgentsInput = Schema.Union(
 export const parseManageAgentsArgs = (
   input: unknown,
 ): Effect.Effect<ManageAgentsArgs, ToolExecutionError> =>
-  Schema.decodeUnknown(ManageAgentsInput, { onExcessProperty: "ignore" })(input).pipe(
+  Schema.decodeUnknown(ManageAgentsInput, { onExcessProperty: "ignore" })(normalizeRawManageAgentsInput(input)).pipe(
     Effect.map((v): ManageAgentsArgs =>
       v.action === "await"
         ? { ...v, timeoutMs: v.timeoutMs ?? MANAGE_AGENTS_DEFAULT_TIMEOUT_MS }
@@ -119,12 +148,13 @@ export const createManageAgentsTool = (): ToolDefinition => ({
   name: MANAGE_AGENTS_TOOL_NAME,
   description:
     "Manage the sub-agents you started in this run. " +
-    "list: show them (id, name, status, task, elapsed). " +
+    "list: show all sub-agents (id, name, status, task, elapsedMs, done, next action). " +
     "steer: send a message (id, message) a running child reads at its next iteration. " +
-    "stop: end one child (id, optional reason). " +
-    "await: wait for one child (id) or all background children (no id); returns their results " +
-    "in the same shape spawn-agent returns. A background child returns only its id: call await " +
-    "before you answer and use its result. Only your own children are reachable.",
+    "stop: end one running child (id, optional reason). " +
+    "await: block until one child (id) or all background children (no id) finish, returning their results " +
+    "in the same shape spawn-agent returns (or immediately if already finished). Prefer await over repeatedly polling list; " +
+    "if await times out, still-running children keep running so you can await again, steer, or stop. " +
+    "A background child returns only its id: call await before you answer and use its result. Only your own children are reachable.",
   parameters: [
     {
       name: "action",
