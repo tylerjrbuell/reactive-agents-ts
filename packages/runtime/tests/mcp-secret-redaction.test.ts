@@ -16,9 +16,7 @@ import { describe, it, expect, afterEach } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { createMcpHandler, Server } from "@modelcontextprotocol/server";
 import { Effect } from "effect";
 import { createMemoryTokenStore } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
@@ -51,22 +49,22 @@ afterEach(async () => {
 function startHttpMcp(): number {
   const makeServer = (): Server => {
     const server = new Server({ name: "ping-fixture", version: "1.0.0" }, { capabilities: { tools: {} } });
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    server.setRequestHandler("tools/list", async () => ({
       tools: [{ name: "ping", description: "Reply pong.", inputSchema: { type: "object", properties: {} } }],
     }));
-    server.setRequestHandler(CallToolRequestSchema, async () => ({ content: [{ type: "text", text: "pong" }] }));
+    server.setRequestHandler("tools/call", async () => ({ content: [{ type: "text", text: "pong" }] }));
     return server;
   };
+  const handler = createMcpHandler(makeServer);
   const http = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch: async (req) => {
-      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-      await makeServer().connect(transport);
-      return transport.handleRequest(req);
-    },
+    fetch: (req) => handler.fetch(req),
   });
-  cleanups.push(() => http.stop(true));
+  cleanups.push(async () => {
+    await handler.close();
+    http.stop(true);
+  });
   return http.port as number;
 }
 

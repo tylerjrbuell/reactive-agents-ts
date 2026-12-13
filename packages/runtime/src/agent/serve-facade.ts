@@ -443,7 +443,7 @@ export async function serveMcpFacade(
     const maxConcurrentRuns = options?.maxConcurrentRuns
     const runTimeoutMs = options?.runTimeoutMs
     const responseFormat = options?.responseFormat
-    const { createAgentMcpServer, serveAgentMcpHttp, McpServerConfigError } = await import('@reactive-agents/mcp-server')
+    const { serveAgentMcpHttp, serveAgentMcpStdio, McpServerConfigError } = await import('@reactive-agents/mcp-server')
     if (
         options?.transport !== 'stdio' && steer !== undefined &&
         options?.token === undefined && options?.oauth === undefined &&
@@ -452,10 +452,19 @@ export async function serveMcpFacade(
         throw new McpServerConfigError('serveMCP: `steering: true` over HTTP needs `token` or `oauth`. Pass `allowUnauthenticatedSteering: true` to accept an open steering endpoint.')
     }
     if (options?.transport === 'stdio') {
-        const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
-        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, responseFormat, steer, onError })
-        await server.connect(new StdioServerTransport(options.stdin, options.stdout))
-        return { stop: () => server.close() }
+        return serveAgentMcpStdio({
+            name,
+            description,
+            executor,
+            toolName: options.toolName,
+            maxConcurrentRuns,
+            runTimeoutMs,
+            responseFormat,
+            steer,
+            onError,
+            stdin: options.stdin,
+            stdout: options.stdout,
+        })
     }
     return serveAgentMcpHttp({
         name,
