@@ -30,6 +30,8 @@ export default defineConfig({
     "@anthropic-ai/sdk",
     "openai",
     "@google/genai",
+    "ollama",
+    /^@opentelemetry\//,
     /^@reactive-agents\//,
   ],
 });

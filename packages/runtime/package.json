@@ -26,7 +26,6 @@
     "@reactive-agents/mcp-server": "0.20.1",
     "@reactive-agents/memory": "0.20.1",
     "@reactive-agents/observability": "0.20.1",
-    "@reactive-agents/observe": "0.20.1",
     "@reactive-agents/prompts": "0.20.1",
     "@reactive-agents/reactive-intelligence": "0.20.1",
     "@reactive-agents/reasoning": "0.20.1",
@@ -39,6 +38,7 @@
   "devDependencies": {
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/sdk-trace-base": "^1.30.1",
+    "@reactive-agents/observe": "0.20.1",
     "@reactive-agents/ui-core": "0.20.1",
     "bun-types": "^1.3.13",
     "effect": "^3.10.0",
@@ -90,6 +90,12 @@
     "url": "https://github.com/tylerjrbuell/reactive-agents-ts/issues"
   },
   "peerDependencies": {
+    "@reactive-agents/observe": "0.20.1",
     "effect": "^3.10.0"
+  },
+  "peerDependenciesMeta": {
+    "@reactive-agents/observe": {
+      "optional": true
+    }
   }
 }
