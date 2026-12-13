@@ -2,9 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, type CallToolResult } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { loadBundledContent } from "../src/content.js";
 import { TOOL_NAMES } from "../src/server.js";
 
@@ -17,7 +16,7 @@ let client: Client;
 beforeAll(async () => {
   const build = spawnSync("bun", ["run", "build"], { cwd: PKG_DIR, encoding: "utf8" });
   if (build.status !== 0) throw new Error(`build failed:\n${build.stdout}\n${build.stderr}`);
-  client = new Client({ name: "docs-mcp-stdio-test", version: "0.0.0" });
+  client = new Client({ name: "docs-mcp-stdio-test", version: "0.0.0" }, { versionNegotiation: { mode: "auto" } });
   await client.connect(new StdioClientTransport({ command: "node", args: [resolve(PKG_DIR, "dist/cli.js")], cwd: PKG_DIR, stderr: "pipe" }));
 }, 60_000);
 
@@ -40,6 +39,10 @@ describe("built bin over stdio (Node)", () => {
 
   test("serves the bundled content, pinned to the package version", async () => {
     expect(client.getServerVersion()?.version).toBe(version);
+    const discovered = client.getDiscoverResult();
+    expect(discovered?.supportedVersions).toContain("2026-07-28");
+    expect(discovered?.cacheScope).toBe("public");
+    expect(discovered?.ttlMs).toBe(3_600_000);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES]);
     const hit = (await client.callTool({ name: "search_docs", arguments: { query: "withMCP", limit: 3 } })) as CallToolResult;
