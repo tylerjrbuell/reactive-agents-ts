@@ -34,6 +34,7 @@
   "devDependencies": {
     "@ai-sdk/anthropic": "^1.0",
     "@ai-sdk/openai": "^1.0",
+    "@modelcontextprotocol/server": "~2.4.0",
     "@langchain/anthropic": "^0.3",
     "@langchain/core": "^0.3",
     "@langchain/langgraph": "^0.2",
