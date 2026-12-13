@@ -1,6 +1,6 @@
 # @reactive-agents/observe
 
-> OpenInference OpenTelemetry tracing for Reactive Agents: turns the EventBus stream into AGENT, LLM and TOOL spans for any OTLP backend.
+> OpenInference and OpenTelemetry GenAI (`gen_ai.*`) tracing for Reactive Agents: turns the EventBus stream into AGENT, LLM and TOOL spans for any OTLP backend.
 
 > **Stability:** unstable. Exporter config and span attributes may change between minor versions.
 
@@ -31,6 +31,20 @@ await handle.shutdown(); // flush before exit
 
 `autoConfigureExporter()` is a no-op unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
+### Semantic Conventions (`OpenInference` + `gen_ai.*`)
+
+By default, `OpenInferenceTracerLayer` emits both OpenInference attributes and OpenTelemetry GenAI semantic convention attributes (`gen_ai.*`), pinned to `GEN_AI_SEMCONV_VERSION` (`1.40.0`, Development stability) with `schemaUrl` set on the instrumentation scope. Use `createOpenInferenceTracerLayer` to opt out of either convention:
+
+```ts
+import { createOpenInferenceTracerLayer } from "@reactive-agents/observe";
+
+// Emit only gen_ai.* attributes (e.g., Datadog, Grafana, Honeycomb, Elastic, New Relic)
+const GenAiOnlyLayer = createOpenInferenceTracerLayer({ openInference: false });
+
+// Emit only OpenInference attributes (e.g., Arize Phoenix)
+const OpenInferenceOnlyLayer = createOpenInferenceTracerLayer({ genAi: false });
+```
+
 ### Langfuse
 
 `setupLangfuseExporter` computes the Langfuse OTLP endpoint and auth header from your project keys.
@@ -54,7 +68,11 @@ A host that does not match the project region returns `401 Invalid credentials`.
 
 | Export | Use it when |
 |---|---|
-| `OpenInferenceTracerLayer` | You turn EventBus events into OpenInference spans. Requires `EventBus`. |
+| `OpenInferenceTracerLayer` | You turn EventBus events into OpenInference + `gen_ai.*` spans. Requires `EventBus`. |
+| `createOpenInferenceTracerLayer(options?)` | You toggle OpenInference or `gen_ai.*` attribute emission independently. |
+| `GEN_AI_SEMCONV_VERSION` | Pinned OpenTelemetry GenAI semantic conventions version (`"1.40.0"`). |
+| `GEN_AI_SEMCONV_SCHEMA_URL` | Matching OpenTelemetry schema URL stamped on the instrumentation scope. |
+| `GEN_AI_ATTRS` / `GEN_AI_OPERATIONS` | Pinned `gen_ai.*` attribute key and operation name constants. |
 | `setupOpenInferenceExporter(config?)` | You register an OTLP/HTTP exporter. Returns an `ExporterHandle`. |
 | `setupLangfuseExporter(config?)` | You send to Langfuse. |
 | `buildLangfuseConfig(config?)` | You want the Langfuse endpoint and headers without starting an exporter. |
