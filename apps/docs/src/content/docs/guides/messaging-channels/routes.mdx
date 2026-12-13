@@ -99,6 +99,14 @@ const route: RouteSpecInput = {
 
 **When a turn fails.** A turn that the route accepted but could not finish (it ran past `turnTimeoutMs`, default 120 000, or the agent errored) no longer ends in silence. The router sends the sender one fixed plain-text notice through the adapter. After a timeout it reads `That took longer than the 120-second turn limit, so I stopped. Send it again, or ask me to continue.` (the limit is the route's `turnTimeoutMs` in seconds); any other failure gets `Something went wrong and I could not finish that. Send it again, or ask me to continue.` The notice never contains the error text. `ChannelTurnCompleted` with `ok: false` is published as before. No notice goes out for simulations, unregistered adapters, or denied and dropped messages, and a failed notice send is swallowed and never throws. Set `failureNotice: false` on a route to opt out (default `true`).
 
+### Silent completion (`NO_REPLY`)
+
+When a routed agent or scheduled check returns exact `NO_REPLY` (trimmed, case-sensitive), `ChannelRouter`, `ChannelService`, and `deliverScheduleResult` suppress outbound message delivery instead of posting a literal `"NO_REPLY"` reply. Prose that merely mentions `NO_REPLY` (for example `"I will not reply with NO_REPLY"`) still delivers normally.
+
+- **Typed outcome & inbox settlement.** `RouteOutcome` returns `_tag: "Answered"` with `suppressed: "no_reply"` and no `receipt`; durable inbox rows settle as `done` with detail `"no_reply"`.
+- **Observable telemetry.** `ChannelRouter` emits `ChannelTurnCompleted` (`ok: true, reason: "no_reply"`) and both `ChannelRouter` and `ChannelService` publish `ProactiveActionSuppressed` (`policy: "no-reply-silence"`, `reason: "no_reply"`, `source: "channel"`). Pre-tool narration equal to `NO_REPLY` is never forwarded as an ack.
+- **Opt-out & custom token.** Set `silence: false` (or `silence: { enabled: false }`) on `createChannelRouter`, `ChannelService`, or an individual route to disable suppression, or `silence: { token: "[SILENT]" }` to use a custom sentinel (per-route `silence` overrides the router default).
+
 **For resolver authors.** One optional port backs the `narration` source: `turn.onProgress`. A resolver that does not call it still gets the canned text. `RoutedSession.acknowledge` was removed in 0.20; the router no longer calls it.
 
 ```typescript

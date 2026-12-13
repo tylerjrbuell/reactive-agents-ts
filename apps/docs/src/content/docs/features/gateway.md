@@ -162,7 +162,7 @@ const program = Effect.gen(function* () {
 
 **Config re-sync.** On every start, config-declared schedules take `priority` from the config again. A runtime pause survives a restart unless the config's own `enabled` value changed since the last start, in which case the config wins.
 
-**Reporting results.** A fired schedule starts with `lastRun.status: "running"`. The executor reports the outcome with `completeRun(id, fireId, { runId, status, outputRef?, error? })`. The `scheduleId` and `fireId` travel in the `GatewayEvent.metadata` of the cron event. `recordDelivery` stores the typed delivery outcome; `deliverScheduleResult` in `@reactive-agents/channels` sends the result through `ChannelService.deliver` and records the real message id or the error kind.
+**Reporting results.** A fired schedule starts with `lastRun.status: "running"`. The executor reports the outcome with `completeRun(id, fireId, { runId, status, suppressed?, outputRef?, error? })`. The `scheduleId` and `fireId` travel in the `GatewayEvent.metadata` of the cron event. `recordDelivery` stores the typed delivery outcome; `deliverScheduleResult` in `@reactive-agents/channels` sends the result through `ChannelService.deliver` and records the real message id, the error kind, or `{ status: "suppressed", suppressed: "no_reply" }` when the output is exact `NO_REPLY`.
 
 ### Webhooks
 
@@ -344,7 +344,7 @@ Every autonomous action is logged to the EventBus. Nothing happens in the dark.
 | `GatewayEventReceived` | An event enters the router |
 | `ProactiveActionInitiated` | The LLM is invoked for an autonomous task |
 | `ProactiveActionCompleted` | An autonomous task finishes |
-| `ProactiveActionSuppressed` | A policy blocked an event from reaching the LLM |
+| `ProactiveActionSuppressed` | A policy blocked an event from reaching the LLM, or an agent completed silently with `NO_REPLY` (`policy: "no-reply-silence"`, `reason: "no_reply"`) |
 | `HeartbeatSkipped` | A heartbeat tick was skipped (with reason and skip count) |
 | `BudgetExhausted` | A single run crossed its own `.withBudget()` or `budgetLimit()` cap (not the gateway daily budget) |
 
@@ -419,6 +419,35 @@ const program = Effect.gen(function* () {
 | `chatTurnsHandled` | Incoming channel messages handled in chat mode |
 | `totalTokensUsed` | Cumulative LLM token consumption |
 | `actionsSuppressed` / `actionsEscalated` | Policy enforcement activity |
+| `silentCompletions` | Runs suppressed cleanly via the `NO_REPLY` silence protocol |
+
+### Silent Completion (`NO_REPLY`)
+
+Scheduled checks, heartbeats, webhooks, and channel turns often inspect state and decide that nothing needs to be reported. Returning exact `NO_REPLY` (ignoring surrounding whitespace) suppresses outbound delivery without posting an empty or literal `"NO_REPLY"` message:
+
+```typescript
+import { Effect } from "effect";
+import {
+  GatewayService,
+  GatewayServiceLive,
+  NO_REPLY_TOKEN,
+  isSilentOutput,
+} from "@reactive-agents/gateway";
+
+isSilentOutput(NO_REPLY_TOKEN); // true
+isSilentOutput("  NO_REPLY\n"); // true
+isSilentOutput("I will not reply with NO_REPLY"); // false — prose is never suppressed
+
+const program = Effect.gen(function* () {
+  const gw = yield* GatewayService;
+  return yield* gw.handleOutput(
+    { id: "cron-1", source: "cron", agentId: "ops-agent" },
+    "NO_REPLY",
+  ); // { suppressed: "no_reply", token: "NO_REPLY" }
+}).pipe(Effect.provide(GatewayServiceLive({})));
+```
+
+When suppressed, `GatewayService.handleOutput` increments `stats.silentCompletions` (and `stats.actionsSuppressed`) and publishes `ProactiveActionSuppressed` with `policy: "no-reply-silence"` and `reason: "no_reply"` so traces and metrics still record the silent completion. Pass `silence: false` (or `silence: { enabled: false }`) to opt out, or `silence: { token: "[SILENT]" }` to use a custom sentinel.
 
 ## Integration with Existing Layers
 
@@ -448,6 +477,7 @@ interface GatewayConfig {
   accessControl?: GatewayAccessControlConfig;
   policies?: PolicyConfig;
   port?: number;                    // Default: 3000
+  silence?: { enabled?: boolean; token?: string } | false; // NO_REPLY silence suppression (default: enabled)
   queue?: { capacity?: number; overflow?: "drop-oldest" | "drop-newest" };
   persistMemoryAcrossRuns?: boolean; // Share agent ID across ticks for memory continuity
   timezone?: string;                // IANA timezone for cron evaluation (default: "UTC")
