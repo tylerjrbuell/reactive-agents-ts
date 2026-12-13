@@ -175,7 +175,7 @@ The run failed, was cancelled, or ended without a result. Also: the agent file s
 
 #### Code `2`
 
-Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, an unknown `--approve` mode, `--allow-command` without `--terminal`, a `--workspace` that does not exist or is not a directory, or any `--agent` file problem (including a file that needs `--trust-file` off a terminal, and a file endpoint that would receive your key without `--allow-file-endpoint`).
+Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, an unknown `--approve` mode, `--allow-command` without `--terminal`, a `--workspace` that does not exist or is not a directory, or any `--agent` file problem (including a file that needs `--trust-file` off a terminal, a file endpoint that would receive your key without `--allow-file-endpoint`, or daemon/server-only and deprecated no-op fields such as `gateway` schedules, `channelRoutes`, `healthCheck`, or `outputSchemaOptions` without `outputSchema`).
 
 #### Code `3`
 
