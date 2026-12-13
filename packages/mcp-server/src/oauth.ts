@@ -1,5 +1,4 @@
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
-import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
+import type { AuthInfo, OAuthTokenVerifier } from "@modelcontextprotocol/server";
 import type { AuthenticateResult } from "@reactive-agents/runtime-shim";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { McpServerConfigError } from "./errors.js";

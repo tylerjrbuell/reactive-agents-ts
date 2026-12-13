@@ -227,7 +227,7 @@ const server = await agent.serveMCP({
 | `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. A positive integer; anything else is refused at start with `McpServerConfigError` |
 | `onError` | one line on stderr | Receives the detail of a failed run: the error a `run()` rejection carries, or the `error` string of a `success: false` result. The caller sees only `Agent run failed` (or the abstention reason) |
 
-`serveAgentMcpHttp()` and `createAgentMcpServer()` from `@reactive-agents/mcp-server` take the same two options when you write your own executor. `createAgentMcpServer()` is the transport-neutral builder for stdio or your own HTTP layer. The concurrency cap applies to every transport; the one-call-per-request rule is enforced by the HTTP server.
+`serveAgentMcpHttp()`, `serveAgentMcpStdio()`, and `createAgentMcpServer()` from `@reactive-agents/mcp-server` take the same options. Over HTTP, the server speaks stateless MCP v2 (`2026-07-28`, `server/discover` + `cacheHints`, `Mcp-Method`/`Mcp-Name` headers) and stateless `2025-*` by default (`legacy: "reject"` for v2 only).
 
 For a remote deployment, bind a specific address or use `allowedHosts`, set a long random token (or use [OAuth](#oauth-21-resource-server)), and put the server behind a TLS proxy:
 

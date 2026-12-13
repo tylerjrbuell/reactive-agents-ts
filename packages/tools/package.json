@@ -11,13 +11,14 @@
     "test:watch": "bun test --watch"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/client": "~2.4.0",
     "@reactive-agents/core": "0.20.1",
     "@reactive-agents/judgment": "0.20.1",
     "@reactive-agents/llm-provider": "0.20.1",
     "@reactive-agents/runtime-shim": "0.20.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "~2.4.0",
     "typescript": "^6.0.3",
     "bun-types": "^1.3.13",
     "effect": "^3.10.0",

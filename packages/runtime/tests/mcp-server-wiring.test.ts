@@ -4,13 +4,11 @@
 // (`@reactive-agents/mcp-server`). A real SDK client talks to a real server on
 // 127.0.0.1 port 0, and the tool call runs the real agent (test provider).
 import { afterEach, describe, expect, it } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { Client, StreamableHTTPClientTransport, type CallToolResult } from "@modelcontextprotocol/client";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PassThrough } from "node:stream";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ReactiveAgents, type McpOAuthOptions, type ReactiveAgent } from "../src/index.js";
 import { declineMessage } from "../src/agent/decline-message.js";
 import { defaultMcpDescription } from "../src/agent/serve-facade.js";

@@ -1,10 +1,16 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { OAuthProtectedResourceMetadataSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { LATEST_PROTOCOL_VERSION, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  Client,
+  CLIENT_CAPABILITIES_META_KEY,
+  CLIENT_INFO_META_KEY,
+  LATEST_PROTOCOL_VERSION,
+  PROTOCOL_VERSION_META_KEY,
+  StreamableHTTPClientTransport,
+  type CallToolResult,
+} from "@modelcontextprotocol/client";
+import { OAuthProtectedResourceMetadataSchema } from "@modelcontextprotocol/core";
 import {
   exportJWK,
   exportSPKI,
@@ -133,21 +139,33 @@ function mint(options: MintOptions = {}): Promise<string> {
   return jwt.sign(options.key ?? signingKey);
 }
 
-/** A raw tools/call POST with the headers the test controls. */
+const MCP_V2_PROTOCOL_VERSION = "2026-07-28";
+
+/** A raw MCP v2 tools/call POST with the headers the test controls. */
 function rawCall(url: string, headers: Record<string, string>): Promise<Response> {
   return fetch(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      "mcp-protocol-version": LATEST_PROTOCOL_VERSION,
+      "mcp-protocol-version": MCP_V2_PROTOCOL_VERSION,
+      "mcp-method": "tools/call",
+      "mcp-name": "run_agent",
       ...headers,
     },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "run_agent", arguments: { input: "hello" } },
+      params: {
+        name: "run_agent",
+        arguments: { input: "hello" },
+        _meta: {
+          [PROTOCOL_VERSION_META_KEY]: MCP_V2_PROTOCOL_VERSION,
+          [CLIENT_INFO_META_KEY]: { name: "oauth-test", version: "0.0.0" },
+          [CLIENT_CAPABILITIES_META_KEY]: {},
+        },
+      },
     }),
   });
 }

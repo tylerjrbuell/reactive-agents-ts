@@ -11,8 +11,7 @@
 // target). The browser is simulated by following the 302 chain.
 import { describe, it, expect, afterEach } from "bun:test";
 import { Effect } from "effect";
-import type { OAuthClientProvider, OAuthDiscoveryState } from "@modelcontextprotocol/sdk/client/auth.js";
-import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth, type OAuthClientProvider, type OAuthDiscoveryState } from "@modelcontextprotocol/client";
 import { mcpLogin } from "../../../src/mcp/auth/login.js";
 import { createAuthProvider } from "../../../src/mcp/auth/create-provider.js";
 import { createAuthorizationCodeProvider } from "../../../src/mcp/auth/authorization-code-provider.js";

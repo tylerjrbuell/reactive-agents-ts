@@ -25,8 +25,7 @@
  * the loopback names and the cloud-metadata hostnames are.
  */
 import { Data } from "effect";
-import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import type { FetchLike, OAuthClientProvider } from "@modelcontextprotocol/client";
 import { isMetadataOrLinkLocalIp, isPrivateOrReservedIp } from "@reactive-agents/runtime-shim";
 import { providerFetch, proxyFetch } from "@reactive-agents/llm-provider";
 import { hasRedactor, LOOPBACK_HOSTS } from "./hardened-provider.js";

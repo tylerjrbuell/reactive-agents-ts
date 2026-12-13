@@ -20,16 +20,16 @@ import {
   exchangeAuthorization,
   refreshAuthorization,
   discoverAuthorizationServerMetadata,
+  IssuerMismatchError,
+  OAuthError,
+  OAuthErrorCode,
   parseErrorResponse,
   UnauthorizedError,
-  type OAuthClientProvider
-} from "@modelcontextprotocol/sdk/client/auth.js";
-import { InvalidGrantError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
-import type {
-  AuthorizationServerMetadata,
-  OAuthClientInformationMixed,
-  OAuthTokens
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+  type AuthorizationServerMetadata,
+  type OAuthClientInformationMixed,
+  type OAuthClientProvider,
+  type OAuthTokens,
+} from "@modelcontextprotocol/client";
 
 /** Minimal client info sufficient for the functions under test. */
 const clientInformation: OAuthClientInformationMixed = {
@@ -90,7 +90,7 @@ describe("SDK behavior pin: sub-question 1 — S256-only PKCE enforcement", () =
 });
 
 describe("SDK behavior pin: sub-question 2 — authorization-server `issuer` validation", () => {
-  it("does NOT validate metadata.issuer against the authorization-server URL used to fetch it", async () => {
+  it("validates metadata.issuer against the authorization-server URL used to fetch it in MCP v2", async () => {
     const { url } = serve((req) => {
       const u = new URL(req.url);
       if (u.pathname === "/.well-known/oauth-authorization-server") {
@@ -106,12 +106,7 @@ describe("SDK behavior pin: sub-question 2 — authorization-server `issuer` val
       return new Response("not found", { status: 404 });
     });
 
-    const metadata = await discoverAuthorizationServerMetadata(url, {});
-    // The SDK happily returns metadata whose `issuer` field does not match the
-    // authorization-server URL (`url`) it was fetched from. No comparison exists
-    // anywhere in client/auth.js — confirmed by absence of any `.issuer` read
-    // against a locally-known authorization-server URL in that file.
-    expect(metadata?.issuer).toBe("https://attacker-controlled-issuer.example.test");
+    await expect(discoverAuthorizationServerMetadata(url, {})).rejects.toBeInstanceOf(IssuerMismatchError);
   });
 });
 
@@ -173,6 +168,7 @@ describe("SDK behavior pin: sub-question 4 — HTTPS enforcement on discovered e
       if (u.pathname === "/.well-known/oauth-authorization-server") {
         return Response.json(
           makeMetadata({
+            issuer: url,
             // http:// endpoints on a non-loopback host — SafeUrlSchema only bans
             // javascript:/data:/vbscript: schemes (shared/auth.js), not plain http.
             authorization_endpoint: "http://as.example.test/authorize",
@@ -300,7 +296,8 @@ describe("SDK behavior pin: sub-question 8 — do SDK errors leak tokens/codes?"
   it("a well-formed OAuth error JSON body does not leak beyond error/error_description (control case)", async () => {
     const response = Response.json({ error: "invalid_grant", error_description: "token expired" }, { status: 400 });
     const err = await parseErrorResponse(response);
-    expect(err).toBeInstanceOf(InvalidGrantError);
+    expect(err).toBeInstanceOf(OAuthError);
+    expect((err as OAuthError).code).toBe(OAuthErrorCode.InvalidGrant);
     expect(err.message).toBe("token expired");
   });
 });

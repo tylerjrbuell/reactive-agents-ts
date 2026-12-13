@@ -78,13 +78,12 @@
  *    didn't see.
  */
 import type {
+  OAuthClientInformationContext,
   OAuthClientProvider,
   OAuthDiscoveryState,
-} from "@modelcontextprotocol/sdk/client/auth.js";
-import type {
-  OAuthClientInformationMixed,
-  OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+  StoredOAuthClientInformation,
+  StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
 import type { AuthorizationCodeProviderExtra } from "./authorization-code-provider.js";
 import { createIssuerBinding } from "./issuer-binding.js";
 
@@ -275,28 +274,38 @@ export function hardenProvider<P extends OAuthClientProvider>(
     clientMetadataUrl: inner.clientMetadataUrl,
     state: inner.state ? () => inner.state!() : undefined,
 
-    clientInformation: async (): Promise<OAuthClientInformationMixed | undefined> => {
-      const info = await inner.clientInformation();
+    clientInformation: async (
+      infoCtx?: OAuthClientInformationContext,
+    ): Promise<StoredOAuthClientInformation | undefined> => {
+      const info = await inner.clientInformation(infoCtx);
       remember(info?.client_secret);
       return info;
     },
     saveClientInformation: inner.saveClientInformation
-      ? async (info: OAuthClientInformationMixed): Promise<void> => {
+      ? async (
+          info: StoredOAuthClientInformation,
+          infoCtx?: OAuthClientInformationContext,
+        ): Promise<void> => {
           remember(info.client_secret);
-          await inner.saveClientInformation!(info);
+          await inner.saveClientInformation!(info, infoCtx);
         }
       : undefined,
 
-    tokens: async (): Promise<OAuthTokens | undefined> => {
-      const t = await inner.tokens();
+    tokens: async (
+      infoCtx?: OAuthClientInformationContext,
+    ): Promise<StoredOAuthTokens | undefined> => {
+      const t = await inner.tokens(infoCtx);
       remember(t?.access_token);
       remember(t?.refresh_token);
       return t;
     },
-    saveTokens: async (tokens: OAuthTokens): Promise<void> => {
+    saveTokens: async (
+      tokens: StoredOAuthTokens,
+      infoCtx?: OAuthClientInformationContext,
+    ): Promise<void> => {
       remember(tokens.access_token);
       remember(tokens.refresh_token);
-      await inner.saveTokens(tokens);
+      await inner.saveTokens(tokens, infoCtx);
     },
 
     redirectToAuthorization: (url) => inner.redirectToAuthorization(url),
@@ -351,6 +360,7 @@ export function hardenProvider<P extends OAuthClientProvider>(
           remember(code);
           return code;
         },
+        authorizationResponseIss: (): string | undefined => inner.authorizationResponseIss?.(),
         disposeAuthorizationListener: (): Promise<void> => inner.disposeAuthorizationListener(),
       }
     : {};

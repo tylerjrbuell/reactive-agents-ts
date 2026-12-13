@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport, INVALID_PARAMS, ProtocolError, type CallToolResult } from "@modelcontextprotocol/client";
 import {
   AGENT_CARD_URI,
   createAgentMcpServer,
@@ -545,9 +543,9 @@ describe("createAgentMcpServer", () => {
           () => undefined,
           (e: unknown) => e,
         );
-        expect(error).toBeInstanceOf(Error);
+        expect(error).toBeInstanceOf(ProtocolError);
+        expect((error as ProtocolError).code).toBe(INVALID_PARAMS);
         const message = (error as Error).message;
-        expect(message).toContain("-32602");
         expect(message).toContain("`runId`");
         expect(message).not.toContain("SECRET");
         expect(message).not.toContain("xxxxxxxx");

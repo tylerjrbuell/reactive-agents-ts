@@ -16,7 +16,7 @@
  *   resource.
  * - Otherwise: no provider (unchanged).
  */
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import type { MCPServer } from "../../types.js";
 import type { AuthorizationCodeConfig } from "./authorization-code-provider.js";
 import { createAuthProvider } from "./create-provider.js";

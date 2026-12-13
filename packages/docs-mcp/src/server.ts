@@ -1,18 +1,13 @@
-// The low-level `Server` (JSDoc-deprecated in favour of `McpServer`, still supported in SDK 1.x)
-// keeps tool inputs as plain JSON Schema. `McpServer` needs zod schemas: a second dependency
-// that must be the SDK's own zod copy to typecheck.
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+// The low-level `Server` keeps tool inputs as plain JSON Schema without coupling
+// consumers to a specific Zod version.
 import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListResourcesRequestSchema,
-  ListResourceTemplatesRequestSchema,
-  ListToolsRequestSchema,
-  McpError,
-  ReadResourceRequestSchema,
+  INVALID_PARAMS,
+  ProtocolError,
+  Server,
+  type CacheHint,
   type CallToolResult,
   type Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { headingText } from "./build/markdown.js";
 import { DOC_TYPES, isDocType, type ContentBundle, type DocPage, type DocType, type ExampleEntry, type Heading, type SkillEntry } from "./content.js";
 import { buildSearchIndex, intentOf, search, type ContentKind, type SearchHit, type SearchIndex } from "./search.js";
@@ -365,7 +360,7 @@ const isToolName = (name: string): name is ToolName => (TOOL_NAMES as readonly s
  *
  * @example
  * ```ts
- * import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+ * import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
  * import { createDocsServer, loadBundledContent } from "@reactive-agents/docs-mcp";
  *
  * const loaded = await loadBundledContent();
@@ -592,10 +587,19 @@ export function createDocsServer(bundle: ContentBundle): Server {
     },
   };
 
+  // Bundled docs are immutable for a pinned package version, so public cache hints are accurate.
+  const cacheHint: CacheHint = { ttlMs: 3_600_000, cacheScope: "public" };
   const server = new Server(
     { name: SERVER_NAME, version },
     {
       capabilities: { tools: {}, resources: {} },
+      cacheHints: {
+        "server/discover": cacheHint,
+        "tools/list": cacheHint,
+        "resources/list": cacheHint,
+        "resources/templates/list": cacheHint,
+        "resources/read": cacheHint,
+      },
       instructions:
         `Documentation for the Reactive Agents TypeScript framework, pinned to v${version}. ` +
         "Use it before writing or changing code that imports reactive-agents or @reactive-agents/*: search_docs to find a page, " +
@@ -606,30 +610,30 @@ export function createDocsServer(bundle: ContentBundle): Server {
     },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...TOOLS] }));
-  server.setRequestHandler(CallToolRequestSchema, (request) => {
+  server.setRequestHandler("tools/list", () => ({ tools: [...TOOLS] }));
+  server.setRequestHandler("tools/call", (request) => {
     const { name, arguments: args } = request.params;
     // Unknown tool is a protocol error (the client asked for something the server never listed).
-    if (!isToolName(name)) throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`);
+    if (!isToolName(name)) throw new ProtocolError(INVALID_PARAMS, `Unknown tool: ${name}`);
     return handlers[name](args ?? {});
   });
 
   const docUri = (path: string): string => `${RESOURCE_SCHEME}://docs/${path}`;
   const skillUri = (name: string): string => `${RESOURCE_SCHEME}://skills/${name}`;
 
-  server.setRequestHandler(ListResourcesRequestSchema, () => ({
+  server.setRequestHandler("resources/list", () => ({
     resources: [
       ...bundle.docs.map((d) => ({ uri: docUri(d.path), name: d.path, title: d.title, description: d.description, mimeType: "text/markdown" })),
       ...bundle.skills.map((s) => ({ uri: skillUri(s.name), name: s.name, description: s.description, mimeType: "text/markdown" })),
     ],
   }));
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
+  server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: [
       { uriTemplate: `${RESOURCE_SCHEME}://docs/{+path}`, name: "docs", title: `Reactive Agents v${version} docs page`, mimeType: "text/markdown" },
       { uriTemplate: `${RESOURCE_SCHEME}://skills/{name}`, name: "skills", title: `Reactive Agents v${version} skill`, mimeType: "text/markdown" },
     ],
   }));
-  server.setRequestHandler(ReadResourceRequestSchema, (request) => {
+  server.setRequestHandler("resources/read", (request) => {
     const { uri } = request.params;
     const docPrefix = `${RESOURCE_SCHEME}://docs/`;
     const skillPrefix = `${RESOURCE_SCHEME}://skills/`;
@@ -649,7 +653,7 @@ export function createDocsServer(bundle: ContentBundle): Server {
       if (skill !== undefined) return { contents: [{ uri, mimeType: "text/markdown", text: skillMarkdown(skill, version) }] };
     }
     // Unknown URI: the MCP spec's resource-not-found is a protocol error, not a result.
-    throw new McpError(ErrorCode.InvalidParams, `Resource not found: ${uri}`);
+    throw new ProtocolError(INVALID_PARAMS, `Resource not found: ${uri}`);
   });
 
   return server;

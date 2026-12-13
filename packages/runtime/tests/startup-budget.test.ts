@@ -83,8 +83,8 @@ function medianProbe(rt: "bun" | "node", n = 3): ProbeResult {
 // Under verbatimModuleSyntax any non-`import type` statement, even an unused
 // one or `import { type X }`, survives the build and loads the module.
 const LAZY_ONLY = [
-  "@reactive-agents/mcp-server", // agent.serveMCP() (MCP SDK, zod, jose)
-  "@modelcontextprotocol/sdk", // agent.serveMCP({ transport: 'stdio' })
+  "@reactive-agents/mcp-server", // agent.serveMCP() (MCP v2 server, zod, jose)
+  "@modelcontextprotocol/server", // agent.serveMCP({ transport: 'stdio' })
   "@reactive-agents/observe", // .withOpenInference() (OpenTelemetry trace SDK)
 ] as const;
 

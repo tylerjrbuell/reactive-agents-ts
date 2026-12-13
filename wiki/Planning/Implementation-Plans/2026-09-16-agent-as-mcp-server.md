@@ -16,7 +16,7 @@
 
 All HTTP goes through `secureServe` (fail-closed: non-loopback bind without auth throws). The runtime exposes `await agent.serveMCP()` returning a stop handle, mirroring `agent.serveA2A()`.
 
-**Tech Stack:** TypeScript (strict), `@modelcontextprotocol/sdk@^1.32.2` (amended 2026-11-30, Task 0: 1.32.2 is npm latest and installed, still `LATEST_PROTOCOL_VERSION = "2025-11-25"`), `jose@^6` for JWT/JWKS (added in Task 5, not before), `bun:test`, `secureServe` from `@reactive-agents/runtime-shim`.
+**Tech Stack:** TypeScript (strict), `@modelcontextprotocol/server@~2.4.0` + `@modelcontextprotocol/client@~2.4.0` (amended 2026-12-13, GH #328: migrated from `@modelcontextprotocol/sdk@^1.32.2` to MCP v2 `2026-07-28` stateless `createMcpHandler`, `server/discover` with `cacheHints`, `Mcp-Method`/`Mcp-Name` routing header validation, and `serveAgentMcpStdio`; pinned to `~2.4.0` to preserve slim-install zero-`@opentelemetry/*` guarantees), `jose@^6` for JWT/JWKS, `bun:test`, `secureServe` from `@reactive-agents/runtime-shim`.
 
 **Progress (2026-11-30):** Tasks 1-3 built by gateway-warden in `packages/mcp-server` (owner approved as sweep item G). Task 0 is partial: steps 1-3 (live spec read) still open and still block Task 5. Rulings that changed this plan are marked "amended 2026-11-30" below.
 

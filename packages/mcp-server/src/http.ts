@@ -1,4 +1,8 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { secureServe } from "@reactive-agents/runtime-shim";
 import {
   buildAgentMcpServer,
@@ -40,6 +44,12 @@ export interface ServeAgentMcpHttpOptions extends AgentMcpServerOptions {
    * without `Origin` (desktop hosts, CLIs, server-side clients) are allowed.
    */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * How legacy (2025-era, non-envelope) HTTP requests are handled:
+   * - `"stateless"` (default) — served per-request via stateless streamable HTTP (JSON responses) alongside MCP v2 (`2026-07-28`).
+   * - `"reject"` — strict MCP v2 mode; legacy requests receive an unsupported-protocol-version error.
+   */
+  readonly legacy?: "stateless" | "reject";
 }
 
 /** A running MCP HTTP server. */
@@ -193,6 +203,41 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
   checkRunTimeoutMs(options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS);
   checkResponseFormat(options.responseFormat ?? "text");
 
+  // MCP v2 (2026-07-28) stateless handler: answers `server/discover` (with cacheHints), validates
+  // `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers, and serves one JSON body per exchange.
+  const modernHandler = createMcpHandler(() => buildAgentMcpServer(options, slots).server, {
+    legacy: "reject",
+    maxRequestBodySize: MAX_BODY_BYTES,
+  });
+
+  const handleLegacy = async (req: Request, parsedBody: unknown): Promise<Response> => {
+    const agentServer = buildAgentMcpServer(options, slots);
+    // Stateless 2025-era fallback: no `sessionIdGenerator`, JSON responses so single-body callers stay compatible.
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      enableJsonResponse: true,
+      maxRequestBodySize: MAX_BODY_BYTES,
+    });
+    await agentServer.connect(transport);
+    // A dropped connection closes the server, which aborts in-flight handlers (the executor's
+    // `signal`). The transport never answers a closed request, so settle the handler here too;
+    // otherwise `stop()` waits on it forever. Nobody reads the 499 (client closed request).
+    let onAbort = (): void => undefined;
+    const dropped = new Promise<Response>((resolve) => {
+      onAbort = () => {
+        void agentServer.close();
+        resolve(new Response(null, { status: 499 }));
+      };
+    });
+    req.signal.addEventListener("abort", onAbort, { once: true });
+    if (req.signal.aborted) onAbort();
+    try {
+      return await Promise.race([transport.handleRequest(req, { parsedBody }), dropped]);
+    } finally {
+      req.signal.removeEventListener("abort", onAbort);
+      await agentServer.close();
+    }
+  };
+
   const handle = async (req: Request): Promise<Response> => {
     if (new URL(req.url).pathname !== path) return new Response("Not Found", { status: 404 });
 
@@ -223,31 +268,11 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
       return jsonRpcError(400, "Invalid Request: at most one tools/call per request", undefined, -32600);
     }
 
-    const agentServer = buildAgentMcpServer(options, slots);
-    // Stateless: no `sessionIdGenerator`. JSON responses: the reply is one body, no SSE stream to keep open.
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      enableJsonResponse: true,
-      maxRequestBodySize: MAX_BODY_BYTES,
-    });
-    await agentServer.connect(transport);
-    // A dropped connection closes the server, which aborts in-flight handlers (the executor's
-    // `signal`). The transport never answers a closed request, so settle the handler here too;
-    // otherwise `stop()` waits on it forever. Nobody reads the 499 (client closed request).
-    let onAbort = (): void => undefined;
-    const dropped = new Promise<Response>((resolve) => {
-      onAbort = () => {
-        void agentServer.close();
-        resolve(new Response(null, { status: 499 }));
-      };
-    });
-    req.signal.addEventListener("abort", onAbort, { once: true });
-    if (req.signal.aborted) onAbort();
-    try {
-      return await Promise.race([transport.handleRequest(req, { parsedBody }), dropped]);
-    } finally {
-      req.signal.removeEventListener("abort", onAbort);
-      await agentServer.close();
+    const legacy = await isLegacyRequest(req, parsedBody, { maxRequestBodySize: MAX_BODY_BYTES });
+    if (legacy && options.legacy !== "reject") {
+      return handleLegacy(req, parsedBody);
     }
+    return modernHandler.fetch(req, { parsedBody });
   };
 
   const bind = { port: options.port ?? DEFAULT_PORT, hostname };
@@ -264,6 +289,9 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
   return {
     port: server.port,
     url: `http://${urlHost(hostname)}:${server.port}${path}`,
-    stop: async () => server.stop(true),
+    stop: async () => {
+      await modernHandler.close();
+      await server.stop(true);
+    },
   };
 }

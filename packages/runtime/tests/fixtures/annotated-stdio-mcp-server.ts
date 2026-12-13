@@ -13,14 +13,13 @@
  * the test sees which tools ACTUALLY ran in this child process.
  */
 import { appendFileSync } from "node:fs";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Server } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 const server = new Server({ name: "annotated-fixture", version: "1.0.0" }, { capabilities: { tools: {} } });
-const noArgs = { type: "object", properties: {} };
+const noArgs = { type: "object" as const, properties: {} };
 const sitesOutputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     websites: {
       type: "array",
@@ -35,7 +34,7 @@ const sitesOutputSchema = {
   required: ["websites", "total"],
 };
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
+server.setRequestHandler("tools/list", async () => ({
   tools: [
     { name: "wipe", description: "Delete every record.", inputSchema: noArgs, annotations: { destructiveHint: true } },
     { name: "peek", description: "Read the record count.", inputSchema: noArgs },
@@ -44,7 +43,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   ],
 }));
 
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
+server.setRequestHandler("tools/call", async (req) => {
   const log = process.env.MCP_FIXTURE_CALL_LOG;
   if (log) appendFileSync(log, `${req.params.name}\n`);
   if (req.params.name === "sites") {

@@ -14,13 +14,13 @@
  * should read secrets from their own env/secret-manager and pass the
  * resolved string.
  */
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
-  OAuthClientInformationMixed,
-  OAuthTokens,
-  OAuthProtectedResourceMetadata,
   AuthorizationServerMetadata,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+  OAuthClientInformationMixed,
+  OAuthClientProvider,
+  OAuthProtectedResourceMetadata,
+  OAuthTokens,
+} from "@modelcontextprotocol/client";
 
 /**
  * Cached OAuth discovery results (RFC 9728 protected-resource metadata +

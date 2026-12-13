@@ -5,10 +5,8 @@
 // result's `structured` fields. The server sends runId by default and the heavy
 // fields only when the call names them in `include`.
 import { afterEach, describe, expect, it } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport, type CallToolResult } from "@modelcontextprotocol/client";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { PassThrough } from "node:stream";
 import { mcpStructuredOf, serveMcpFacade, type ServeDeps, type ServeMcpHandle } from "../src/agent/serve-facade.js";
 import type { AgentResult } from "../src/builder/types.js";

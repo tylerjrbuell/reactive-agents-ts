@@ -6,10 +6,8 @@
 // `maxConcurrentRuns` / `onError` are forwarded to @reactive-agents/mcp-server
 // on both transports.
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport, type CallToolResult } from "@modelcontextprotocol/client";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { PassThrough } from "node:stream";
 import { mcpExecutor, serveMcpFacade, type ServeDeps, type ServeMcpHandle } from "../src/agent/serve-facade.js";
 import { RUN_FAILED_MESSAGE as MCP_RUN_FAILED_MESSAGE, declineMessage, serveRunErrorLogger } from "../src/agent/decline-message.js";
@@ -58,7 +56,7 @@ async function connectStdio(
 }
 
 const call = async (client: Client, input: string, signal?: AbortSignal): Promise<CallToolResult> =>
-  (await client.callTool({ name: "run_agent", arguments: { input } }, undefined, signal ? { signal } : undefined)) as CallToolResult;
+  (await client.callTool({ name: "run_agent", arguments: { input } }, signal ? { signal } : undefined)) as CallToolResult;
 
 /** A run() that stays in flight until `release()` (or its signal aborts). */
 function gatedRun(): { deps: ServeDeps; started: Promise<AbortSignal | undefined>; release: () => void } {

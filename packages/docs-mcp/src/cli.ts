@@ -3,7 +3,7 @@
  * `reactive-agents-docs-mcp`: stdio MCP server with the Reactive Agents docs, skills and examples
  * bundled for this package version. stdout carries the MCP protocol, so diagnostics go to stderr.
  */
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadBundledContent } from "./content.js";
 import { createDocsServer } from "./server.js";
 
@@ -35,9 +35,8 @@ if (args.includes("--version") || args.includes("-v")) {
   process.exit(0);
 }
 
-createDocsServer(loaded.bundle)
-  .connect(new StdioServerTransport())
-  .catch((cause: unknown) => {
-    process.stderr.write(`reactive-agents-docs-mcp: failed to start: ${String(cause)}\n`);
-    process.exit(1);
-  });
+serveStdio(() => createDocsServer(loaded.bundle), {
+  onerror: (cause: unknown) => {
+    process.stderr.write(`reactive-agents-docs-mcp: transport error: ${String(cause)}\n`);
+  },
+});

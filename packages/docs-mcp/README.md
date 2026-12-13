@@ -69,7 +69,7 @@ The server never started, and the client hides the reason. One common cause: you
 Your agent calls the tools itself. To embed the server in another process:
 
 ```ts
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createDocsServer, loadBundledContent } from "@reactive-agents/docs-mcp";
 
 const loaded = await loadBundledContent();

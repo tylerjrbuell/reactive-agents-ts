@@ -24,9 +24,13 @@
  * package's build (`"exclude": ["tests/**\/*", "dist"]`).
  */
 import { SignJWT, jwtVerify, generateSecret, type JWTPayload } from "jose";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+  type AuthInfo,
+} from "@modelcontextprotocol/server";
 
 // ─── Public types ───────────────────────────────────────────────────────────
 
@@ -273,8 +277,8 @@ export async function startOAuthMcpFixture(
     mcp.registerTool(
       "whoami",
       { title: "Who Am I", description: "Returns the calling access token's subject." },
-      (extra) => {
-        const authInfo = extra.authInfo;
+      (ctx) => {
+        const authInfo = ctx.http?.authInfo;
         const sub = authInfo?.extra?.["sub"];
         return {
           content: [{ type: "text", text: typeof sub === "string" ? sub : "" }],
@@ -282,6 +286,18 @@ export async function startOAuthMcpFixture(
       },
     );
     return mcp;
+  }
+
+  const modernHandler = createMcpHandler(() => makeWhoamiServer(), { legacy: "reject" });
+
+  async function serveMcp(req: Request, authInfo?: AuthInfo): Promise<Response> {
+    if (await isLegacyRequest(req)) {
+      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+      const server = makeWhoamiServer();
+      await server.connect(transport);
+      return transport.handleRequest(req, authInfo ? { authInfo } : undefined);
+    }
+    return modernHandler.fetch(req, authInfo ? { authInfo } : undefined);
   }
 
   async function handleResourceRequest(req: Request): Promise<Response> {
@@ -322,11 +338,8 @@ export async function startOAuthMcpFixture(
           } catch {
             /* not JSON-RPC-shaped — fall through to unauthorized */
           }
-          if (method === "initialize") {
-            const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-            const server = makeWhoamiServer();
-            await server.connect(transport);
-            return transport.handleRequest(req);
+          if (method === "initialize" || method === "server/discover") {
+            return serveMcp(req);
           }
         }
         return unauthorized();
@@ -368,13 +381,7 @@ export async function startOAuthMcpFixture(
         extra: { sub: payload.sub ?? "" },
       };
 
-      // JSON responses (not SSE) — every consumer of this fixture, including
-      // its own fixture.test.ts, talks plain request/response JSON-RPC; the
-      // real MCP client SDK (Tasks 3-6) handles either mode transparently.
-      const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-      const server = makeWhoamiServer();
-      await server.connect(transport);
-      return transport.handleRequest(req, { authInfo });
+      return serveMcp(req, authInfo);
     }
 
     return new Response("Not Found", { status: 404 });
@@ -724,6 +731,7 @@ export async function startOAuthMcpFixture(
       overrides = { ...overrides, ...next };
     },
     close: async () => {
+      await modernHandler.close();
       resourceServer.stop(true);
       authServer.stop(true);
     },

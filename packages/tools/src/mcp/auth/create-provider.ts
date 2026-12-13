@@ -4,11 +4,11 @@
  * Part of Task 3 of `wiki/Planning/Implementation-Plans/2026-09-17-mcp-client-oauth.md`.
  *
  * Turns a `server.auth` config (Task 2's {@link MCPAuthConfig}) into a real
- * `@modelcontextprotocol/sdk` `OAuthClientProvider`, wired into an
+ * `@modelcontextprotocol/client` `OAuthClientProvider`, wired into an
  * {@link MCPTokenStore} so tokens survive across `connect()` calls (the SDK's
  * own `ClientCredentialsProvider`/`PrivateKeyJwtProvider` keep tokens in
  * memory only — see their `tokens()`/`saveTokens()` in
- * `@modelcontextprotocol/sdk/client/auth-extensions.js`, both synchronous,
+ * `@modelcontextprotocol/client`, both synchronous,
  * both backed by a private instance field that dies with the provider
  * instance).
  *
@@ -25,9 +25,10 @@
 import {
   ClientCredentialsProvider,
   PrivateKeyJwtProvider,
-} from "@modelcontextprotocol/sdk/client/auth-extensions.js";
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
+  type OAuthClientInformationContext,
+  type OAuthClientProvider,
+  type StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
 import type { MCPServer } from "../../types.js";
 import { createAuthorizationCodeProvider } from "./authorization-code-provider.js";
 import { hardenProvider } from "./hardened-provider.js";
@@ -69,18 +70,18 @@ function withPersistence(
     clientMetadataUrl: inner.clientMetadataUrl,
     state: inner.state ? () => inner.state!() : undefined,
 
-    clientInformation: () => inner.clientInformation(),
+    clientInformation: (ctx?: OAuthClientInformationContext) => inner.clientInformation(ctx),
     saveClientInformation: inner.saveClientInformation
-      ? (info) => inner.saveClientInformation!(info)
+      ? (info, ctx?: OAuthClientInformationContext) => inner.saveClientInformation!(info, ctx)
       : undefined,
 
-    tokens: async (): Promise<OAuthTokens | undefined> => {
+    tokens: async (ctx?: OAuthClientInformationContext): Promise<StoredOAuthTokens | undefined> => {
       const stored = await store.get(key);
       if (stored?.tokens) return stored.tokens;
-      return await inner.tokens();
+      return await inner.tokens(ctx);
     },
-    saveTokens: async (tokens: OAuthTokens): Promise<void> => {
-      await inner.saveTokens(tokens);
+    saveTokens: async (tokens: StoredOAuthTokens, ctx?: OAuthClientInformationContext): Promise<void> => {
+      await inner.saveTokens(tokens, ctx);
       const existing = await store.get(key);
       await store.set(key, {
         tokens,

@@ -1,22 +1,15 @@
-// The low-level `Server` (JSDoc-deprecated in favour of `McpServer`, still supported in SDK 1.x)
-// keeps the tool input as plain JSON Schema. `McpServer.registerTool` needs a zod schema from the
-// SDK's own zod copy: the workspace's hoisted zod 3.25 gives TS2589 (excessively deep) and a
-// separate zod 4 copy is not assignable to the SDK's `AnySchema`. Same ruling as
-// `@reactive-agents/docs-mcp` (`packages/docs-mcp/src/server.ts`). One string field is easy to
-// validate by hand.
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+// The low-level `Server` keeps the tool input as plain JSON Schema without coupling
+// consumers to a specific Zod version. One string field is easy to validate by hand.
 import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListResourcesRequestSchema,
-  ListToolsRequestSchema,
-  McpError,
-  ReadResourceRequestSchema,
+  INVALID_PARAMS,
+  ProtocolError,
+  Server,
+  type CacheHint,
   type CallToolResult,
   type Resource,
   type Tool,
-} from "@modelcontextprotocol/sdk/types.js";
+  type Transport,
+} from "@modelcontextprotocol/server";
 import { McpRunTimeoutError, McpServerConfigError, messageOf } from "./errors.js";
 import { PACKAGE_VERSION } from "./version.js";
 
@@ -71,6 +64,21 @@ export type AgentExecutor = (
 
 /** The agent's self-description, served at the `agent://card` resource. Must be JSON-serializable. */
 export type AgentCardData = Readonly<Record<string, unknown>>;
+
+/** Cache hints (`ttlMs` / `cacheScope`) for MCP v2 cacheable server operations. */
+export type AgentMcpCacheHints = Partial<
+  Record<"server/discover" | "tools/list" | "resources/list" | "resources/read", CacheHint>
+>;
+
+/** Default MCP v2 cache hints for agent discovery, tool/resource listings, and the agent card. */
+export const DEFAULT_CACHE_HINTS: Readonly<
+  Record<"server/discover" | "tools/list" | "resources/list" | "resources/read", CacheHint>
+> = {
+  "server/discover": { ttlMs: 60_000, cacheScope: "private" },
+  "tools/list": { ttlMs: 60_000, cacheScope: "private" },
+  "resources/list": { ttlMs: 60_000, cacheScope: "private" },
+  "resources/read": { ttlMs: 60_000, cacheScope: "private" },
+};
 
 /** Options for {@link createAgentMcpServer}. */
 export interface AgentMcpServerOptions {
@@ -133,6 +141,11 @@ export interface AgentMcpServerOptions {
    * run slot.
    */
   readonly steer?: AgentSteerFn;
+  /**
+   * Optional MCP v2 cache hints (`ttlMs` / `cacheScope`) for `server/discover`, `tools/list`,
+   * `resources/list`, and `resources/read`. Merged over {@link DEFAULT_CACHE_HINTS}.
+   */
+  readonly cacheHints?: AgentMcpCacheHints;
 }
 
 /**
@@ -334,7 +347,7 @@ function structuredOf(
   };
 }
 
-const invalidArguments = (what: string): McpError => new McpError(ErrorCode.InvalidParams, `Invalid arguments: ${what}`);
+const invalidArguments = (what: string): ProtocolError => new ProtocolError(INVALID_PARAMS, `Invalid arguments: ${what}`);
 
 /**
  * The optional `include` and `format` arguments. A bad value is an `InvalidParams` protocol
@@ -377,7 +390,7 @@ function defaultCard(options: AgentMcpServerOptions, toolName: string, version: 
 function inputOf(args: Record<string, unknown> | undefined): string {
   const input = args?.["input"];
   if (typeof input !== "string" || input.trim() === "") {
-    throw new McpError(ErrorCode.InvalidParams, "Invalid arguments: `input` must be a non-empty string");
+    throw new ProtocolError(INVALID_PARAMS, "Invalid arguments: `input` must be a non-empty string");
   }
   return input;
 }
@@ -590,19 +603,20 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     mimeType: "application/json",
   };
 
+  const cacheHints = { ...DEFAULT_CACHE_HINTS, ...options.cacheHints };
   const server = new Server(
     { name: options.name, version },
-    { capabilities: { tools: {}, resources: {} } },
+    { capabilities: { tools: {}, resources: {} }, cacheHints },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
-  server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: [cardResource] }));
-  server.setRequestHandler(ReadResourceRequestSchema, (request) => {
+  server.setRequestHandler("tools/list", () => ({ tools }));
+  server.setRequestHandler("resources/list", () => ({ resources: [cardResource] }));
+  server.setRequestHandler("resources/read", (request) => {
     // The requested URI is caller input: never echo it back.
-    if (request.params.uri !== AGENT_CARD_URI) throw new McpError(ErrorCode.InvalidParams, "Unknown resource");
+    if (request.params.uri !== AGENT_CARD_URI) throw new ProtocolError(INVALID_PARAMS, "Unknown resource");
     return { contents: [{ uri: AGENT_CARD_URI, mimeType: "application/json", text: JSON.stringify(card) }] };
   });
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
+  server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
     if (steer !== undefined && request.params.name === STEER_TOOL_NAME) {
       const { runId, text } = steerArgsOf(request.params.arguments);
       try {
@@ -618,12 +632,12 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
       }
     }
     // The requested name is caller input: never echo it back.
-    if (request.params.name !== toolName) throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
+    if (request.params.name !== toolName) throw new ProtocolError(INVALID_PARAMS, "Unknown tool");
     const input = inputOf(request.params.arguments);
     const callOptions = callOptionsOf(request.params.arguments, responseFormat);
     const release = slots.tryAcquire();
     if (release === undefined) return textResult(BUSY_MESSAGE, true);
-    return runWithBudget({ executor, input, caller: extra.signal, runTimeoutMs, options: callOptions, onError, release });
+    return runWithBudget({ executor, input, caller: ctx.mcpReq.signal, runTimeoutMs, options: callOptions, onError, release });
   });
 
   return {
