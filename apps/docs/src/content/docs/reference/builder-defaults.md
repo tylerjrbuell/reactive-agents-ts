@@ -88,7 +88,7 @@ Conductor suite; pass `false` to disable defaults
 | `.withRateLimiting(config?)` | off until set | RPM / TPM / concurrency limits |
 | `.withModelPricing(registry)` | none (bundled PriceBook snapshot) | Your $/1M rates per model: `{ input, output, cacheRead?, cacheWrite5m?, cacheWrite1h? }`; always wins. Declarative key `pricingRegistry` |
 | `.withDynamicPricing(provider)` | none | Fetch price rows at build; never overrides `withModelPricing`; a failed fetch warns and falls back to the bundled snapshot unless `withStrictValidation()` |
-| `.withFallbacks(chainOrConfig, options?)` | none | Ordered provider/model fallback chain (`[{ provider, model?, ... }]` or `{ providers?, chain?, failoverOnAuth?, failoverOnAllErrors? }`); fails over on rate-limit, quota, 5xx/network, timeout, and open circuit-breaker errors across `complete()`, pre-first-token `stream()`, `completeStructured()`, and `embed()` |
+| `.withFallbacks(chainOrConfig, options?)` | none | Ordered provider/model fallback chain (`[{ provider, model?, ... }]` or `{ providers?, chain? }`); fails over on 429, quota, 5xx, timeout, and open circuit breaker |
 
 ### Memory
 
