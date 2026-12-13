@@ -1,6 +1,7 @@
 import { Effect, Schedule } from "effect";
 import type { Scope } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
+import type { SilenceConfigInput } from "@reactive-agents/gateway";
 import type { ChannelAdapter, DeliveryReceipt, InboundEnvelope, OutboundMessage } from "../adapter.js";
 import { isChannelError, type ChannelError } from "../errors.js";
 import { RouterEngine } from "./engine.js";
@@ -52,6 +53,12 @@ export interface ChannelRouterOptions {
   readonly followUp?: true | (FollowUpLimits & { readonly pollMs?: number });
   readonly eventBus?: { publish: (e: AgentEvent) => Effect.Effect<void, never> };
   readonly taskId?: () => string;
+  /**
+   * Default `NO_REPLY` silent-completion suppression policy across routes.
+   * Enabled by default with exact trimmed `"NO_REPLY"`. Pass `false` or `{ enabled: false }`
+   * to opt out, or `{ token }` to customize. Per-route `silence` overrides this default.
+   */
+  readonly silence?: SilenceConfigInput | false;
 }
 
 /** A running router. */
@@ -116,6 +123,7 @@ export const createChannelRouter = (
       ...(options.meter ? { meter: options.meter } : {}),
       ...(options.outbox ? { outbox: { options: options.outbox } } : {}),
       ...(timers ? { timers } : {}),
+      ...(options.silence !== undefined ? { silence: options.silence } : {}),
     });
     yield* Effect.addFinalizer(() => engine.shutdown());
 

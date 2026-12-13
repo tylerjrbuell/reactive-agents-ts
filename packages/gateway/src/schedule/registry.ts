@@ -470,6 +470,7 @@ export const makeScheduleRegistry = (options: ScheduleRegistryOptions = {}) =>
           ...run,
           runId: result.runId ?? run.runId,
           status: result.status,
+          ...(result.suppressed !== undefined ? { suppressed: result.suppressed } : {}),
           ...(result.outputRef !== undefined ? { outputRef: result.outputRef } : {}),
           ...(result.error !== undefined ? { error: result.error } : {}),
         })),

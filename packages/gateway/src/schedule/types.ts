@@ -46,7 +46,9 @@ export type ScheduleDeliveryErrorKind =
  * before they existed stay readable.
  */
 export interface ScheduleDeliveryRecord {
-  readonly status: "delivered" | "failed";
+  readonly status: "delivered" | "failed" | "suppressed";
+  /** Present when outbound delivery was intentionally suppressed (e.g. exact `NO_REPLY`). */
+  readonly suppressed?: "no_reply";
   readonly messageId?: string;
   /** Error kind as text (kept for compatibility; equals `errorKind` when set). */
   readonly error?: string;
@@ -71,6 +73,8 @@ export interface ScheduleRun {
   readonly scheduledFor?: number;
   readonly trigger: ScheduleTrigger;
   readonly status: ScheduleRunStatus;
+  /** Present when the run completed silently via the `NO_REPLY` protocol. */
+  readonly suppressed?: "no_reply";
   /** Opaque pointer to the output (trace id, file path, message id). */
   readonly outputRef?: string;
   readonly error?: string;
@@ -153,6 +157,8 @@ export interface ScheduleRunResult {
   /** Agent run id, replaces the fire id in `lastRun.runId`. */
   readonly runId?: string;
   readonly status: Exclude<ScheduleRunStatus, "running">;
+  /** Present when the run completed silently via the `NO_REPLY` protocol. */
+  readonly suppressed?: "no_reply";
   readonly outputRef?: string;
   readonly error?: string;
 }

@@ -1,5 +1,6 @@
 import { Data, Schema } from "effect";
 import type { Effect, Scope } from "effect";
+import { SilenceConfigSchema } from "@reactive-agents/gateway";
 import type { ChannelIdentity, DeliveryReceipt } from "../adapter.js";
 import type { ChannelError } from "../errors.js";
 import type { Attachment, InboundMessage } from "../types.js";
@@ -139,6 +140,12 @@ export const RouteSpec = Schema.Struct({
    * off (today's behavior); overrides the outbox's `minGapMs` when set.
    */
   minGapMs: Schema.optional(Schema.Number),
+  /**
+   * Silent-completion (`NO_REPLY`) suppression policy for this route. Overrides the router default.
+   * Enabled by default with exact trimmed token `"NO_REPLY"`; set `false` or `{ enabled: false }`
+   * to opt out, or `{ token }` to customize the sentinel.
+   */
+  silence: Schema.optional(Schema.Union(SilenceConfigSchema, Schema.Literal(false))),
 });
 /** A validated route (defaults applied). */
 export type RouteSpec = Schema.Schema.Type<typeof RouteSpec>;
@@ -309,6 +316,8 @@ export type RouteOutcome =
       readonly routeId: string;
       readonly role: RouteRole;
       readonly reply: RoutedReply;
+      /** Present when outbound delivery was intentionally suppressed by the `NO_REPLY` silence protocol. */
+      readonly suppressed?: "no_reply";
       readonly receipt?: DeliveryReceipt;
       readonly deliveryError?: ChannelError;
     }

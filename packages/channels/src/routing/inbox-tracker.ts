@@ -18,7 +18,9 @@ export type InboxEventType = InboxEvent["_tag"];
 export const settledFor = (outcome: RouteOutcome): { readonly status: InboxSettled; readonly detail?: string } => {
   switch (outcome._tag) {
     case "Answered":
-      return { status: "done" };
+      return outcome.suppressed !== undefined
+        ? { status: "done", detail: outcome.suppressed }
+        : { status: "done" };
     case "Failed":
       return { status: "failed", detail: outcome.error.reason };
     case "Dropped":

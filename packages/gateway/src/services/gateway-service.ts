@@ -8,6 +8,12 @@ import type {
   PolicyDecision,
 } from "../types.js";
 import { initialGatewayState } from "../types.js";
+import {
+  dispatchGatewayOutput,
+  NO_REPLY_REASON,
+  resolveSilenceConfig,
+  type OutputDispatchResult,
+} from "../silence.js";
 import { evaluatePolicies } from "./policy-engine.js";
 import { anchorWindows, rollStateWindows } from "./state-windows.js";
 import type { SchedulingPolicy } from "./policy-engine.js";
@@ -67,6 +73,7 @@ const initialStats = (): GatewayStats => ({
   totalTokensUsed: 0,
   actionsSuppressed: 0,
   actionsEscalated: 0,
+  silentCompletions: 0,
 });
 
 // ─── Service Tag ────────────────────────────────────────────────────────────
@@ -81,6 +88,15 @@ export class GatewayService extends Context.Tag("GatewayService")<
     readonly updateTokensUsed: (
       tokens: number,
     ) => Effect.Effect<void, never>;
+    /**
+     * Evaluate a completed run's output against the `NO_REPLY` silence protocol.
+     * Suppresses exact sentinel matches, increments suppression counters, and publishes
+     * `ProactiveActionSuppressed` (`reason: "no_reply"`) when an EventBus is attached.
+     */
+    readonly handleOutput: (
+      event: Pick<GatewayEvent, "id" | "source" | "agentId">,
+      output: string,
+    ) => Effect.Effect<OutputDispatchResult, never>;
   }
 >() {}
 
@@ -94,6 +110,7 @@ export const GatewayServiceLive = (config: Partial<GatewayConfig>, bus?: EventBu
       yield* anchorWindows(stateRef);
       const statsRef = yield* Ref.make<GatewayStats>(initialStats());
       const startedAt = Date.now();
+      const silenceConfig = resolveSilenceConfig(config.silence);
 
       // Build policies from config
       const policies: SchedulingPolicy[] = [];
@@ -295,6 +312,25 @@ export const GatewayServiceLive = (config: Partial<GatewayConfig>, bus?: EventBu
               ...s,
               totalTokensUsed: s.totalTokensUsed + tokens,
             }));
+          }),
+
+        handleOutput: (
+          event: Pick<GatewayEvent, "id" | "source" | "agentId">,
+          output: string,
+        ) =>
+          Effect.gen(function* () {
+            const result = yield* dispatchGatewayOutput(event, output, {
+              bus,
+              silence: silenceConfig,
+            });
+            if (result.suppressed === NO_REPLY_REASON) {
+              yield* Ref.update(statsRef, (s) => ({
+                ...s,
+                silentCompletions: s.silentCompletions + 1,
+                actionsSuppressed: s.actionsSuppressed + 1,
+              }));
+            }
+            return result;
           }),
       };
     }),
