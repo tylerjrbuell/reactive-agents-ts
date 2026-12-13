@@ -22,6 +22,11 @@ const cut = (task: string): string => (task.length > TASK_CHARS ? `${task.slice(
 const liveIds = (reg: ChildAgents): string =>
   reg.list().length === 0 ? "none" : reg.list().map((c) => c.id).join(", ");
 
+const finishedIdsSuffix = (reg: ChildAgents): string => {
+  const ended = reg.finished();
+  return ended.length === 0 ? "" : ` Finished sub-agents: ${ended.map((f) => `${f.id} (${f.status})`).join(", ")}.`;
+};
+
 /** What a blocking spawn returns for the child: the result without the `childId` carrier. */
 const asBlockingResult = (f: FinishedChild): SubAgentResult => {
   const { childId: _carrier, ...rest } = f.result;
@@ -34,7 +39,7 @@ const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): strin
     empty: "the message is empty",
     "too-long": "the message is too long",
     "queue-full": "its steering queue is full; wait for it to read what is queued",
-    "no-live-run": "it has already ended",
+    "no-live-run": "it has already ended; use await with this id to read its result",
   }[receipt.reason];
   return `Not delivered to ${name} (${id}): ${why}.`;
 };
@@ -43,11 +48,17 @@ const noSuchChild = (reg: ChildAgents, id: string): string => {
   const ended = reg.finished().find((f) => f.id === id);
   return ended !== undefined
     ? `Sub-agent ${id} (${ended.name}) already ended (${ended.status}); use await with this id to read its result.`
-    : `No such sub-agent of this run: ${id}. Live sub-agents: ${liveIds(reg)}.`;
+    : `No such sub-agent of this run: ${id}. Live sub-agents: ${liveIds(reg)}.${finishedIdsSuffix(reg)}`;
 };
 
-const needsId = (action: "steer" | "stop", reg: ChildAgents): string =>
-  `manage-agents ${action} needs an id. Live sub-agents: ${liveIds(reg)}.`;
+const needsId = (action: "steer" | "stop", reg: ChildAgents): string => {
+  const finishedSuffix = finishedIdsSuffix(reg);
+  const finishedHint =
+    finishedSuffix.length > 0 && reg.list().length === 0
+      ? " Do not steer or stop finished sub-agents; use await to collect their results."
+      : "";
+  return `manage-agents ${action} needs an id. Live sub-agents: ${liveIds(reg)}.${finishedSuffix}${finishedHint}`;
+};
 
 const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgents) =>
   Effect.map(reg.awaitBackground(id, timeoutMs), (awaited): unknown => {
@@ -55,12 +66,24 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
       const live = id !== undefined ? reg.get(id) : undefined;
       return live !== undefined
         ? `Sub-agent ${id} (${live.name}) was not started in the background, so there is no result to await. Steer or stop it instead.`
-        : `No such background sub-agent of this run: ${id ?? ""}. Live sub-agents: ${liveIds(reg)}.`;
+        : `No such background sub-agent of this run: ${id ?? ""}. Live sub-agents: ${liveIds(reg)}.${finishedIdsSuffix(reg)}`;
     }
+    const now = Date.now();
     const running = awaited.running.map((c) => ({ id: c.id, name: c.name, status: "running" as const }));
     const results = awaited.finished.map(asBlockingResult);
     if (id !== undefined) {
-      return results[0] !== undefined ? results[0] : { status: "running", running };
+      if (results[0] !== undefined) return results[0];
+      const active = awaited.running[0];
+      const elapsedMs = active !== undefined ? Math.max(0, now - active.startedAt) : 0;
+      return {
+        status: "running",
+        running,
+        timedOutAfterMs: timeoutMs,
+        elapsedMs,
+        next:
+          `Still running after ${timeoutMs}ms wait (total elapsed ${elapsedMs}ms). ` +
+          `Call manage-agents with action "await" (id: ${id}) to keep waiting, "steer" to redirect it, or "stop" to cancel it.`,
+      };
     }
     if (results.length === 0 && running.length === 0) return "There are no background sub-agents to await.";
     return {
@@ -70,7 +93,15 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
         succeeded: results.filter((r) => r.success).length,
         failed: results.filter((r) => !r.success).length,
       },
-      ...(running.length > 0 ? { running } : {}),
+      ...(running.length > 0
+        ? {
+            running,
+            timedOutAfterMs: timeoutMs,
+            next:
+              `${running.length} sub-agent(s) still running (${running.map((c) => `${c.name} [${c.id}]`).join(", ")}). ` +
+              `Call manage-agents with action "await" to keep waiting, "steer" to redirect, or "stop" to cancel.`,
+          }
+        : {}),
     };
   });
 
@@ -81,21 +112,28 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
     switch (args.action) {
       case "list": {
         const now = Date.now();
-        const running = reg.list().map((c) => ({
-          id: c.id,
-          name: c.name,
-          status: c.status,
-          task: cut(c.task),
-          elapsedMs: now - c.startedAt,
-          done: false,
-        }));
-        const ended = reg.finished().map((f) => ({
+        const endedList = reg.finished();
+        const endedIds = new Set(endedList.map((f) => f.id));
+        const running = reg
+          .list()
+          .filter((c) => !endedIds.has(c.id))
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            status: c.status,
+            task: cut(c.task),
+            elapsedMs: Math.max(0, now - c.startedAt),
+            done: false,
+            next: `Still running. Call manage-agents with action "await" (id: ${c.id}) to wait for its result, "steer" to redirect it, or "stop" to cancel it.`,
+          }));
+        const ended = endedList.map((f) => ({
           id: f.id,
           name: f.name,
           status: f.status,
           task: cut(f.task),
-          elapsedMs: f.finishedAt - f.startedAt,
+          elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
           done: true,
+          next: `Finished (${f.status}). Call manage-agents with action "await" (id: ${f.id}) to collect its result; do not steer or stop it.`,
         }));
         return [...running, ...ended];
       }
