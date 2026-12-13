@@ -119,8 +119,10 @@ export interface EngineDeps {
   readonly outbox?: { readonly store?: RouterOutbox; readonly options?: OutboxOptions };
   /** Follow-up timers; present enables the `follow-up` capability and the timer wake-ups. Strict engines only. */
   readonly timers?: FollowUpTimers;
-  /** Default `NO_REPLY` silent-completion policy (enabled by default; per-route `silence` overrides). */
+  /** Default `NO_REPLY` silent-completion policy (enabled by default; `routeSilence[routeId]` overrides). */
   readonly silence?: SilenceConfigInput | false;
+  /** Optional per-route `NO_REPLY` silence overrides keyed by route id. */
+  readonly routeSilence?: Readonly<Record<string, SilenceConfigInput | false>>;
 }
 
 /** The route without its `when` filter: a timer re-enters the route that created it, whatever the wake-up text says. */
@@ -808,8 +810,9 @@ export class RouterEngine {
         return { _tag: "Failed", routeId: route.id, role, error: attempt.left } as const;
       }
       const reply: RoutedReply = attempt.right;
+      const routeOverride = self.deps.routeSilence?.[route.id];
       const silenceConfig = resolveSilenceConfig(
-        route.silence !== undefined ? route.silence : self.deps.silence,
+        routeOverride !== undefined ? routeOverride : self.deps.silence,
       );
       const answer = stripSentNarration(reply.text, sentAck.narration);
       const silent =
@@ -871,8 +874,9 @@ export class RouterEngine {
     // Per-turn closure state: whether the ack already went out.
     let sealed = false;
     const firstNarration = Effect.runSync(Deferred.make<string>()); // `narration` source: first usable text
+    const routeOverride = this.deps.routeSilence?.[route.id];
     const silenceConfig = resolveSilenceConfig(
-      route.silence !== undefined ? route.silence : this.deps.silence,
+      routeOverride !== undefined ? routeOverride : this.deps.silence,
     );
     const turn: RoutedTurn =
       ack.source === "canned"

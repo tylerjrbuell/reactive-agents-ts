@@ -189,7 +189,8 @@ describe("Channels NO_REPLY silence protocol", () => {
     await withRouter(
       {
         channels: [chan2],
-        routes: [route("r-custom", { silence: { token: "[QUIET]" } })],
+        routes: [route("r-custom")],
+        routeSilence: { "r-custom": { token: "[QUIET]" } },
         agents: agents2.resolver,
         eventBus: { publish: (e) => Effect.sync(() => void events2.push(e)) },
       },
@@ -217,7 +218,8 @@ describe("Channels NO_REPLY silence protocol", () => {
       Effect.scoped(
         createChannelRouter({
           channels: [chan],
-          routes: [route("r-bad", { silence: { token: "   " } })],
+          routes: [route("r-bad")],
+          routeSilence: { "r-bad": { token: "   " } },
           agents: agents.resolver,
           leases: makeMemoryLeases(),
         }),

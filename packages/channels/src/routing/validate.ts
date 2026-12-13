@@ -95,9 +95,6 @@ export const validateRoute = (
   for (const cap of [route.maxTurnsPerHour, route.maxTurnsPerSenderPerHour, route.maxCostPerDayUsd, route.maxIterations]) {
     if (cap !== undefined && !isPositive(cap)) return invalid(route.id, "limits must be positive numbers");
   }
-  if (route.silence !== undefined && route.silence !== false && route.silence.token.trim() === "") {
-    return invalid(route.id, "silence.token must not be empty");
-  }
   return undefined;
 };
 
