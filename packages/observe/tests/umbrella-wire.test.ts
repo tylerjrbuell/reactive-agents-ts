@@ -43,24 +43,34 @@ describe("WS-4 Phase 3 — @reactive-agents/observe wire-up", () => {
       expect(typeof mod["autoConfigureExporter"]).toBe("function");
     });
 
-    it("lists @reactive-agents/observe as a dependency of the umbrella", () => {
+    it("declares @reactive-agents/observe on the umbrella package", () => {
       // `release.ts` pins every `workspace:*` dep to the literal release
       // version before publishing (npm can't resolve the workspace
       // protocol), so this field legitimately reads "workspace:*" in
       // between releases and a real semver right after one is stamped.
-      // Assert presence + a resolvable range, not a specific literal.
+      // As of #310, @reactive-agents/observe is an optional peer dependency
+      // on the umbrella so default installs do not pull 53 MB of OTel SDKs.
       const pkgPath = resolve(
         REPO_ROOT,
         "packages/reactive-agents/package.json",
       );
       const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
         dependencies?: Record<string, string>;
+        peerDependencies?: Record<string, string>;
+        peerDependenciesMeta?: Record<string, { optional?: boolean }>;
       };
-      const range = pkg.dependencies?.["@reactive-agents/observe"];
+      const range =
+        pkg.peerDependencies?.["@reactive-agents/observe"] ??
+        pkg.dependencies?.["@reactive-agents/observe"];
       expect(range).toBeDefined();
       expect(range === "workspace:*" || /^\d+\.\d+\.\d+/.test(range!)).toBe(
         true,
       );
+      if (pkg.peerDependencies?.["@reactive-agents/observe"]) {
+        expect(
+          pkg.peerDependenciesMeta?.["@reactive-agents/observe"]?.optional,
+        ).toBe(true);
+      }
     });
   });
 
