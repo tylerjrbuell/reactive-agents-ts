@@ -26,7 +26,7 @@ Four transports are supported, covering every MCP server deployment pattern:
 | Transport | When to use |
 |-----------|-------------|
 | `"stdio"` | Local subprocess — npm packages, Docker, Python scripts, any executable |
-| `"streamable-http"` | Modern remote servers (MCP spec 2025-03-26) — Claude.ai, Cursor, Stripe, cloud providers |
+| `"streamable-http"` | Modern remote servers (MCP v2 `2026-07-28` + `2025-*` fallback) — Claude.ai, Cursor, Stripe, cloud providers |
 | `"sse"` | Legacy remote servers (MCP spec 2024-11-05) — older self-hosted setups |
 | `"websocket"` | Real-time bidirectional servers |
 
@@ -165,7 +165,7 @@ The current MVP limitation: Docker Hub's repository API doesn't expose a real im
 
 ## Streamable HTTP Transport
 
-The standard transport for modern remote and cloud-hosted MCP servers (MCP spec 2025-03-26). Uses a single POST endpoint — the server responds with either a plain JSON object or an SSE stream depending on the operation.
+The standard transport for modern remote and cloud-hosted MCP servers (MCP v2 `2026-07-28` with automatic fallback to `2025-*`). Uses a single POST endpoint — the client probes `server/discover`, sends `Mcp-Method` / `Mcp-Name` routing headers, and falls back to `initialize` automatically when talking to legacy servers.
 
 {/* docs-skip-typecheck */}
 ```typescript
@@ -369,11 +369,11 @@ const result = await ReactiveAgents.create()
 
 ## Protocol Details
 
-The MCP client is spec-compliant with MCP 2025-03-26:
+The MCP client is spec-compliant with MCP v2 (`2026-07-28`) and backwards-compatible with `2025-*` servers:
 
-- Sends `notifications/initialized` after the handshake (required by spec before any tool calls)
-- Negotiates protocol version `2025-03-26` (servers may respond with an older supported version)
-- Tool results are extracted from the MCP `content` array format — the model receives clean text, not raw JSON
+- On `streamable-http`, negotiates `2026-07-28` via stateless `server/discover` (honoring `ttlMs`/`cacheScope` response cache hints and sending `Mcp-Method`/`Mcp-Name` HTTP routing headers) and automatically falls back to the `2025-*` `initialize` handshake for legacy servers
+- On `stdio` and `sse`, sends `notifications/initialized` after the handshake (required by spec before any tool calls)
+- Tool results are extracted from the MCP `content` array format — the model receives clean text (or typed media parts), not raw JSON
 - `isError: true` results from servers surface as tool execution errors in the agent loop
 
 :::tip[Messaging via MCP]
