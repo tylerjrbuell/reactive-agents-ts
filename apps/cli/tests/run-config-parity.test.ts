@@ -1,5 +1,3 @@
-// Run: bun run repo test apps/cli/tests/run-config-parity.test.ts
-//
 // GitHub #314 Invariant 5 — CLI parity:
 //   Every `AgentConfig` field either changes `rax run` behaviour or makes it
 //   exit `2`; none is dropped silently.
