@@ -4,13 +4,12 @@
  *  - `run_funnel`: carries the Task 1 malformed schema (an `anyOf` array branch
  *    with no `items`), as the Umami MCP server does in the wild.
  */
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Server } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 const server = new Server({ name: "matrix-fixture", version: "1.0.0" }, { capabilities: { tools: {} } });
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
+server.setRequestHandler("tools/list", async () => ({
   tools: [
     {
       name: "echo",
@@ -25,7 +24,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   ],
 }));
 
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
+server.setRequestHandler("tools/call", async (req) => {
   const args = (req.params.arguments ?? {}) as { text?: string };
   return { content: [{ type: "text", text: `echo:${args.text ?? ""}` }] };
 });
