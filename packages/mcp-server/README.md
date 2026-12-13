@@ -49,14 +49,16 @@ console.log(server.url); // http://127.0.0.1:3001/mcp
 // MCP host config: { "mcpServers": { "researcher": { "url": "http://127.0.0.1:3001/mcp" } } }
 ```
 
-For stdio, connect the transport yourself:
+For stdio, use `serveAgentMcpStdio` (handles both MCP v2 `server/discover` and legacy `initialize`) or connect a transport yourself:
 
 ```ts
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAgentMcpServer } from "@reactive-agents/mcp-server";
+import { serveAgentMcpStdio } from "@reactive-agents/mcp-server";
 
-const handle = createAgentMcpServer({ name: "researcher", description: "Researches a topic", executor });
-await handle.connect(new StdioServerTransport());
+const handle = serveAgentMcpStdio({ name: "researcher", description: "Researches a topic", executor });
+// or connect manually:
+// import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+// const server = createAgentMcpServer({ name: "researcher", description: "Researches a topic", executor });
+// await server.connect(new StdioServerTransport());
 ```
 
 ## API
@@ -64,7 +66,8 @@ await handle.connect(new StdioServerTransport());
 | Export | Use it when |
 |---|---|
 | `createAgentMcpServer(options)` | You want the MCP server on any transport (stdio, in-memory, your own HTTP). Returns `{ server, connect, close }`. |
-| `serveAgentMcpHttp(options)` | You want streamable HTTP on a port. Returns `{ port, url, stop }`. |
+| `serveAgentMcpHttp(options)` | You want stateless MCP v2 (`2026-07-28`) + legacy (`2025-*`) streamable HTTP on a port. Returns `{ port, url, stop }`. |
+| `serveAgentMcpStdio(options)` | You want MCP v2 + legacy stdio serving from one factory. Returns `{ stop }`. |
 | `AgentExecutor` | The function you supply: `(input, { signal }) => Promise<{ output, success }>`. `success: false` reaches the host as `isError: true` with your output. A thrown error reaches the host only as `isError: true` with "Agent run failed"; the error itself goes to the `onError` option (default: one line on stderr). The server keeps running. |
 | `McpServerConfigError` | Tagged error (`_tag`) for a configuration the server refuses to start with. |
 
@@ -73,7 +76,7 @@ HTTP security defaults:
 - Binds `127.0.0.1`. A non-loopback bind without `token` or `oauth` is refused. With `token`, every request needs `Authorization: Bearer <token>`.
 - DNS-rebinding protection: the `Host` header must name an allowed hostname (`allowedHosts`, default the loopback names or the bound hostname), and any request carrying an `Origin` header gets 403 unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin` and are allowed.
   `allowedHosts` entries are lowercased and bare IPv6 gets brackets; an entry with a port is refused at startup. The 403 response does not repeat the rejected header.
-- Stateless: no session IDs. POST only; GET and DELETE get 405. Request bodies are capped at 1 MiB.
+- Stateless MCP v2 (`2026-07-28`): answers `server/discover` with `cacheHints` (`ttlMs` / `cacheScope`, customizable via `cacheHints`), validates `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` HTTP routing headers, and falls back to stateless `2025-*` serving unless `legacy: "reject"` is set. No session IDs. POST only; GET and DELETE get 405. Request bodies are capped at 1 MiB.
 - Bounded work: a JSON-RPC batch with more than one `tools/call` gets 400 and starts no run. `maxConcurrentRuns` (default 4) caps agent runs in flight across all requests; a call past it gets the tool error "Server busy". A run holds its slot until the executor settles, even if the caller disconnects.
 - The executor receives only the input and an abort signal, never the bearer token. Dropping the HTTP request aborts the signal.
 

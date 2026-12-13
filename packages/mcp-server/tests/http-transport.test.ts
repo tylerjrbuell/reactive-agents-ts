@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { LATEST_PROTOCOL_VERSION, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  Client,
+  CLIENT_CAPABILITIES_META_KEY,
+  CLIENT_INFO_META_KEY,
+  LATEST_PROTOCOL_VERSION,
+  PROTOCOL_VERSION_META_KEY,
+  StreamableHTTPClientTransport,
+  type CallToolResult,
+} from "@modelcontextprotocol/client";
 import { serveAgentMcpHttp, type AgentExecutor, type AgentMcpHttpServer, type ServeAgentMcpHttpOptions } from "../src/index.js";
 
 // Real HTTP: the server binds 127.0.0.1 on port 0 and an SDK client (or raw fetch) talks to it.
@@ -29,17 +35,31 @@ async function connectClient(url: string, headers?: Record<string, string>): Pro
   return client;
 }
 
-/** A raw tools/list POST, with headers the test controls. */
+const MCP_V2_PROTOCOL_VERSION = "2026-07-28";
+
+const V2_META = {
+  [PROTOCOL_VERSION_META_KEY]: MCP_V2_PROTOCOL_VERSION,
+  [CLIENT_INFO_META_KEY]: { name: "http-transport-test", version: "0.0.0" },
+  [CLIENT_CAPABILITIES_META_KEY]: {},
+};
+
+/** A raw MCP v2 tools/list POST, with headers the test controls. */
 function rawPost(url: string, headers: Record<string, string>): Promise<Response> {
   return fetch(url, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      "mcp-protocol-version": LATEST_PROTOCOL_VERSION,
+      "mcp-protocol-version": MCP_V2_PROTOCOL_VERSION,
+      "mcp-method": "tools/list",
       ...headers,
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: { _meta: V2_META },
+    }),
   });
 }
 
@@ -327,9 +347,20 @@ describe("serveAgentMcpHttp", () => {
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
-        "mcp-protocol-version": LATEST_PROTOCOL_VERSION,
+        "mcp-protocol-version": MCP_V2_PROTOCOL_VERSION,
+        "mcp-method": "tools/call",
+        "mcp-name": "run_agent",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "run_agent", arguments: { input: "slow" } } }),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "run_agent",
+          arguments: { input: "slow" },
+          _meta: V2_META,
+        },
+      }),
     }).catch(() => undefined);
     await startedP;
     controller.abort();
