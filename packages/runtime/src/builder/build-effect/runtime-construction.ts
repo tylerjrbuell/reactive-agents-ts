@@ -126,6 +126,7 @@ export function resolveReactiveIntelligenceOptions(
 export interface BuilderRuntimeStateView {
   readonly _provider: ProviderName;
   readonly _providerConfig?: import("../../provider-config.js").ProviderConfig;
+  readonly _providerExplicit?: boolean;
   /** `.withDocuments()` accumulator — presence turns `find` on by default (its retrieval surface). */
   readonly _documents: ReadonlyArray<unknown>;
   readonly _model?: string;
@@ -232,9 +233,7 @@ export interface BuilderRuntimeStateView {
     import("@reactive-agents/reactive-intelligence").ReactiveIntelligenceConfig
   >;
   readonly _skillsConfig?: import("../../runtime-skills-layer.js").SkillsOptions;
-  readonly _fallbackConfig?: {
-    providers?: string[];
-  };
+  readonly _fallbackConfig?: import("../withers/model-reliability.js").FallbackBuilderConfig;
   readonly _pricingRegistry: Record<
     string,
     import("@reactive-agents/llm-provider").PricingRow
@@ -643,6 +642,7 @@ export const buildBaseRuntimeAndEngine = (
           }
         : {}),
       fallbackConfig: state._fallbackConfig,
+      providerExplicit: state._providerExplicit,
       pricingRegistry:
         Object.keys(state._pricingRegistry).length > 0
           ? state._pricingRegistry

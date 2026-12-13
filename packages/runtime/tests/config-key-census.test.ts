@@ -347,6 +347,14 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   // ─── Quality, guards, output ────────────────────────────────────────────────
   fallbacks: proven("fallback.test.ts", "withFallbacks"),
   "fallbacks.providers": wired(`${R}/runtime-llm-fallback.ts`),
+  "fallbacks.chain": wired(`${R}/runtime-llm-fallback.ts`),
+  ...under(
+    "fallbacks.chain[]",
+    ["provider", "model", "baseUrl", "temperature", "maxTokens", "numCtx", "thinking", "cacheTtl"],
+    wired("packages/llm-provider/src/fallback-chain.ts"),
+  ),
+  "fallbacks.failoverOnAuth": wired(`${R}/runtime-llm-fallback.ts`),
+  "fallbacks.failoverOnAllErrors": wired(`${R}/runtime-llm-fallback.ts`),
   verification: proven(BSB, "withVerification"),
   ...under(
     "verification",

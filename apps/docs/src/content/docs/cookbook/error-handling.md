@@ -64,19 +64,36 @@ try {
 
 ## Provider Fallbacks
 
-When your primary provider is down or rate-limited, automatically cascade to alternatives:
+When your primary provider hits rate limits, exhausts quota, trips its circuit breaker, times out, or returns 5xx errors, automatically fail over across an ordered provider/model priority chain:
 
 ```typescript
+import { ReactiveAgents, findProviderFallbackExhaustedError } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("resilient-agent")
-  .withProvider("anthropic")          // primary provider
-  .withFallbacks({
-    providers: ["anthropic", "openai", "gemini"],  // tried in order
-  })
+  .withFallbacks([
+    { provider: "anthropic", model: "claude-sonnet-4-6" },
+    { provider: "openai", model: "gpt-4o" },
+    { provider: "ollama", model: "llama3.2" },
+  ])
   .build();
+
+try {
+  const result = await agent.run("Summarize the release notes");
+} catch (err) {
+  const exhausted = findProviderFallbackExhaustedError(err);
+  if (exhausted?.quotaExhausted) {
+    // Every configured provider depleted its quota/credits — pause cleanly
+    console.log("All providers out of quota:", exhausted.quotaExhaustedProviders);
+  }
+}
 ```
 
-`.withFallbacks({ providers })` takes only a `providers` array. It is an immediate, ordered provider cascade: the primary provider is tried first, and on **any** error the runtime falls back to the next provider in the array, in order. There is no error-count threshold and no 429/cost-specific logic — any error triggers the next provider immediately. The switch is transparent to the caller.
+`.withFallbacks(...)` accepts either a priority-chain array (`[{ provider, model?, ... }]`, optional policy options as second argument) or the config object `{ chain?, providers?, failoverOnAuth?, failoverOnAllErrors?, shouldFailover?, onFallback? }`.
+
+- **Smart eligibility by default:** Fails over on `429` rate limits, quota/credit exhaustion, `5xx`/network outages, timeouts, and open circuit breakers — without silently masking caller bugs (`400` invalid params, `404` model not found, `401/403` auth errors unless `failoverOnAuth: true`).
+- **Stream-safe:** Works across `complete()`, `completeStructured()`, `embed()`, and `stream()` — for streams, failover occurs only before the first content token is emitted so a partial response is never corrupted mid-stream.
+- **Observable:** Every failover emits a `ProviderFallbackActivated` event on `EventBus` (`fromProvider`, `toProvider`, `reason`, `attemptNumber`). When every entry in the chain fails, `LLMProviderFallbackExhaustedError` is raised with `attempts`, `quotaExhausted`, and `quotaExhaustedProviders`.
 
 ## Retry Policy
 

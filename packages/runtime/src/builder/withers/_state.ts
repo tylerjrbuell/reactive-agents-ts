@@ -178,9 +178,7 @@ export interface BuilderState {
     | Partial<import("@reactive-agents/llm-provider").CircuitBreakerConfig>
     | false;
   _rateLimiterConfig?: import("@reactive-agents/llm-provider").RateLimiterConfig;
-  _fallbackConfig?: {
-    providers?: string[];
-  };
+  _fallbackConfig?: import("./model-reliability.js").FallbackBuilderConfig;
 
   // error / health / progress
   _errorHandler?: (

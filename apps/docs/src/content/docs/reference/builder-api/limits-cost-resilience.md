@@ -97,9 +97,9 @@ LLM call circuit breaker (`@reactive-agents/llm-provider` `CircuitBreakerConfig`
 
 Throttle LLM requests (`requestsPerMinute`, `tokensPerMinute`, concurrency, …)
 
-#### `withFallbacks(config)`
+#### `withFallbacks(chainOrConfig, options?)`
 
-`{ providers }` — an ordered provider cascade. The primary provider runs first; on **any** error the next provider in the list is tried, in order (no error threshold, no 429/cost-specific logic).
+Unified provider/model fallback priority chain backed by `@reactive-agents/llm-provider`'s `withProviderFallback`. Accepts either an ordered array of `{ provider, model?, apiKey?, baseUrl?, temperature?, maxTokens?, numCtx?, thinking?, cacheTtl? }` entries (with optional `{ failoverOnAuth?, failoverOnAllErrors?, shouldFailover?, onFallback? }` policy options) or a config object `{ providers?, chain?, failoverOnAuth?, failoverOnAllErrors?, shouldFailover?, onFallback? }`. Automatically fails over on retryable/quota/availability errors (429 rate limits, quota exhaustion, 5xx/network outages, timeouts, open circuit breakers) across `complete()`, `stream()` (strictly before the first emitted content token), `completeStructured()`, and `embed()`, without masking caller/auth/validation errors unless configured. Emits `ProviderFallbackActivated` on `EventBus` and fails with `LLMProviderFallbackExhaustedError` (surfacing `quotaExhausted` and per-attempt diagnostics) when every entry is exhausted.
 
 #### `withStallPolicy(policy)`
 

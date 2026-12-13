@@ -405,12 +405,12 @@ export const createRuntime = (options: RuntimeOptions) => {
     options.pricingRegistry,
   );
 
-  // Build effectiveLlmLayer: if fallbackConfig has additional providers, wrap
-  // the primary layer with Effect.catchAll chains so failures cascade through
-  // fallback providers automatically.
+  // Build effectiveLlmLayer via unified `withProviderFallback` and wire the
+  // shared EventBus for ProviderFallbackActivated observability.
   const effectiveLlmLayer: Layer.Layer<LLMService> = buildEffectiveLlmLayer(
     options,
     llmLayer as Layer.Layer<LLMService>,
+    eventBusLayer,
   );
 
   // Apply retry policy: wrap complete() / stream() / completeStructured() with

@@ -143,6 +143,10 @@ const toJudgmentError = (cause: LLMErrors): JudgmentError => {
       return new JudgmentBadResponse({ message: cause.message });
     case "LLMError":
       return new JudgmentConnectionError({ message: cause.message });
+    case "LLMProviderFallbackExhaustedError":
+      return cause.retryAfterMs !== undefined && !cause.quotaExhausted
+        ? new JudgmentRateLimited({ message: cause.message, retryAfterMs: cause.retryAfterMs })
+        : new JudgmentConnectionError({ message: cause.message });
   }
 };
 

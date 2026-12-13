@@ -428,6 +428,19 @@ export function errorContext(error: unknown): ErrorContext {
         // The message already carries the fix; nothing is appended to it.
         return { suggestion: "", details: { provider: e.provider, envVar: e.envVar } };
       }
+      case "LLMProviderFallbackExhaustedError": {
+        const quotaExhausted = e.quotaExhausted === true;
+        return {
+          suggestion: quotaExhausted
+            ? "All configured providers in the fallback chain have exhausted their quota/credits. Replenish billing or add a local/fallback provider before resuming."
+            : "All configured providers in the fallback chain failed. Check provider status or add another fallback entry via .withFallbacks([...]).",
+          details: {
+            quotaExhausted,
+            quotaExhaustedProviders: e.quotaExhaustedProviders,
+            attempts: Array.isArray(e.attempts) ? e.attempts.length : 0,
+          },
+        };
+      }
       case "ExecutionError": {
         const rootCause = e.cause instanceof Error ? e.cause.message : String(e.cause ?? "");
         return {
@@ -460,6 +473,7 @@ const KNOWN_TAGS = new Set([
   "PersonaOptionError",
   "UnsupportedModalityError",
   "ProviderKeyMissingError",
+  "LLMProviderFallbackExhaustedError",
   "StructuredOutputError",
 ]);
 

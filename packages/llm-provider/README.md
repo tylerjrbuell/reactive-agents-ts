@@ -63,10 +63,11 @@ const layer = TestLLMServiceLayer([{ text: "Paris is the capital of France." }])
 | `getProviderDefaultModel(provider)` | You need the default model for a provider. |
 | `TestLLMServiceLayer` | You test without network calls; script turns with `TestTurn` and `ToolCallSpec`. |
 | `retryPolicy`, `makeCircuitBreaker`, `makeRateLimiter` | You add retry, circuit-breaking or rate limiting around a provider. |
+| `withProviderFallback(entries, options?)` | You compose an ordered provider/model priority chain with automatic failover on rate-limit, quota, 5xx/network, timeout, and open circuit-breaker errors. |
 | `selectAdapter`, `buildCalibratedAdapter`, `loadCalibration` | You tune prompting and recovery per provider and model (`@unstable`). |
 | `resolveCapability(provider, model)` | You need the context window, tool support and dialect of a model. |
 
-Provider fallback chains are configured on the builder (`.withFallbacks({ providers: [...] })` in `@reactive-agents/runtime`), not in this package.
+The builder's `.withFallbacks([...])` in `@reactive-agents/runtime` is backed directly by `withProviderFallback`.
 
 ## Documentation
 

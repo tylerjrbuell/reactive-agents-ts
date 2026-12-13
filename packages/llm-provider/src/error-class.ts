@@ -98,7 +98,7 @@ const CONTENT_FILTER = /content_filter|content_policy_violation|content manageme
 const TOOL_SCHEMA =
   /does not support tools|invalid schema for function|invalid[_ ]function[_ ]parameters|input_schema|tools?(\.\d+)?\.[\w.]+:|tool_use ids? (were|was) found without|function (declarations?|parameters?).*(invalid|must)|invalid[ _]tool/i;
 const TIMEOUT = /timed? ?out|ETIMEDOUT|deadline exceeded/i;
-const QUOTA_EXHAUSTED =
+export const QUOTA_EXHAUSTED =
   /insufficient_quota|exceeded your current quota|credit balance is too low|prepayment credits (are )?depleted|billing[ _]hard[ _]limit/i;
 /**
  * "Request too large" against a per-minute token budget. "Rate limit reached

@@ -29,6 +29,11 @@ export class LLMError extends Data.TaggedError("LLMError")<{
    * (capability-learned.ts). Absent when none was stated.
    */
   readonly learnedLimit?: StatedLimit;
+  /**
+   * True when this error was fast-failed by an open circuit breaker rather
+   * than returned by the upstream provider.
+   */
+  readonly circuitBreakerOpen?: boolean;
 } & LLMErrorClassification> {}
 
 /**
@@ -182,6 +187,43 @@ export class UnknownProviderError extends Data.TaggedError("UnknownProviderError
 }> {}
 
 /**
+ * Record of one provider/model attempt that failed while walking a provider
+ * fallback chain. Carried by {@link LLMProviderFallbackExhaustedError.attempts}.
+ */
+export interface ProviderFallbackAttempt {
+  readonly provider: string;
+  readonly model?: string;
+  readonly attempt: number;
+  readonly error: LLMErrors;
+  readonly reason: string;
+  readonly quotaExhausted: boolean;
+}
+
+/**
+ * Every provider/model entry in a fallback chain failed with a failover-eligible
+ * error. Surfaces per-attempt history plus explicit `quotaExhausted` state so
+ * long-lived callers (e.g. persistent bots) can pause cleanly when all accounts
+ * have depleted their quota/credits.
+ */
+export class LLMProviderFallbackExhaustedError extends Data.TaggedError(
+  "LLMProviderFallbackExhaustedError",
+)<{
+  readonly message: string;
+  /** Final provider attempted in the chain. */
+  readonly provider: LLMProvider;
+  /** Ordered record of every failed provider/model attempt. */
+  readonly attempts: ReadonlyArray<ProviderFallbackAttempt>;
+  /** True when every attempted provider failed due to quota/credit exhaustion. */
+  readonly quotaExhausted: boolean;
+  /** Providers in the chain that reported quota/credit exhaustion. */
+  readonly quotaExhaustedProviders: ReadonlyArray<string>;
+  /** Underlying error from the final provider in the chain. */
+  readonly lastError: LLMErrors;
+  /** Shortest retry-after hint (ms) reported by rate-limited attempts, if any. */
+  readonly retryAfterMs?: number;
+} & LLMErrorClassification> {}
+
+/**
  * Union of all LLM error types.
  */
 export type LLMErrors =
@@ -190,4 +232,5 @@ export type LLMErrors =
   | LLMTimeoutError
   | LLMParseError
   | LLMContextOverflowError
-  | LLMMalformedOutputError;
+  | LLMMalformedOutputError
+  | LLMProviderFallbackExhaustedError;
