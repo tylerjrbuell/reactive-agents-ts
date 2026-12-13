@@ -41,6 +41,7 @@ import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../p
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
 import { mapOpenAIMessages, OPENAI_INPUT_MODALITIES } from "./openai-messages.js";
 import { proxyFetch } from "./proxy-fetch.js";
+import { importProviderSdk, isTaggedLLMError } from "./load-sdk.js";
 
 // ─── Token-limit field selection ───
 // gpt-5.x / o-series reject `max_tokens` (400) and require `max_completion_tokens`
@@ -297,18 +298,25 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
             ),
           );
         }
-        _clientPromise = (
-          import("openai") as unknown as Promise<OpenAIModule>
-        ).then(({ default: OpenAI }) => {
-          // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
-          const sdkFetch = proxyFetch();
-          return new OpenAI({
-            apiKey,
-            ...(baseURL ? { baseURL } : {}),
-            ...(headers ? { defaultHeaders: headers } : {}),
-            ...(sdkFetch ? { fetch: sdkFetch } : {}),
+        _clientPromise = importProviderSdk(
+          "openai",
+          providerName,
+          () => import("openai") as unknown as Promise<OpenAIModule>,
+        )
+          .then(({ default: OpenAI }) => {
+            // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
+            const sdkFetch = proxyFetch();
+            return new OpenAI({
+              apiKey,
+              ...(baseURL ? { baseURL } : {}),
+              ...(headers ? { defaultHeaders: headers } : {}),
+              ...(sdkFetch ? { fetch: sdkFetch } : {}),
+            });
+          })
+          .catch((error) => {
+            _clientPromise = null;
+            throw error;
           });
-        });
       }
       return _clientPromise;
     };
@@ -756,11 +764,13 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                 return results;
               },
               catch: (error) =>
-                new LLMError({
-                  message: `Embedding failed: ${error}`,
-                  provider: providerName,
-                  cause: error,
-                }),
+                isTaggedLLMError(error)
+                  ? error
+                  : new LLMError({
+                      message: `Embedding failed: ${error}`,
+                      provider: providerName,
+                      cause: error,
+                    }),
             })
           : Effect.fail(
               new LLMError({

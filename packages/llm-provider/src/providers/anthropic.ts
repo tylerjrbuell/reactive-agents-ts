@@ -46,6 +46,7 @@ import {
   toAnthropicStructuredTool,
 } from "./anthropic-structured.js";
 import { proxyFetch, providerFetch } from "./proxy-fetch.js";
+import { importProviderSdk, isTaggedLLMError } from "./load-sdk.js";
 
 // `totalInputTokens` lives in ./anthropic-response.ts (shared with the Bedrock adapter).
 export { totalInputTokens };
@@ -151,13 +152,20 @@ export const AnthropicProviderLive = Layer.effect(
     let _clientPromise: Promise<AnthropicClient> | null = null;
     const getClient = (): Promise<AnthropicClient> => {
       if (!_clientPromise) {
-        _clientPromise = (
-          import("@anthropic-ai/sdk") as unknown as Promise<AnthropicModule>
-        ).then(({ default: Anthropic }) => {
-          // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
-          const sdkFetch = proxyFetch();
-          return new Anthropic({ apiKey: key.apiKey, ...(sdkFetch ? { fetch: sdkFetch } : {}) });
-        });
+        _clientPromise = importProviderSdk(
+          "@anthropic-ai/sdk",
+          "anthropic",
+          () => import("@anthropic-ai/sdk") as unknown as Promise<AnthropicModule>,
+        )
+          .then(({ default: Anthropic }) => {
+            // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
+            const sdkFetch = proxyFetch();
+            return new Anthropic({ apiKey: key.apiKey, ...(sdkFetch ? { fetch: sdkFetch } : {}) });
+          })
+          .catch((error) => {
+            _clientPromise = null;
+            throw error;
+          });
       }
       return _clientPromise;
     };
@@ -168,7 +176,10 @@ export const AnthropicProviderLive = Layer.effect(
         // timeoutMs restated in the error — the two can never drift.
         const timeoutMs = resolveCloudTimeoutMs(request, config);
         return Effect.gen(function* () {
-          const client = yield* Effect.promise(() => getClient());
+          const client = yield* Effect.tryPromise({
+            try: () => getClient(),
+            catch: (error) => toEffectError(error, "anthropic"),
+          });
           const model = typeof request.model === 'string'
             ? request.model
             : request.model?.model ?? config.defaultModel;
@@ -274,7 +285,10 @@ export const AnthropicProviderLive = Layer.effect(
 
       stream: (request) =>
         Effect.gen(function* () {
-          const client = yield* Effect.promise(() => getClient());
+          const client = yield* Effect.tryPromise({
+            try: () => getClient(),
+            catch: (error) => toEffectError(error, "anthropic"),
+          });
           const model = typeof request.model === 'string'
             ? request.model
             : request.model?.model ?? config.defaultModel;
@@ -636,7 +650,11 @@ export const AnthropicProviderLive = Layer.effect(
             const embProvider = config.embeddingConfig.provider;
 
             if (embProvider === "openai") {
-              const { default: OpenAI } = await import("openai");
+              const { default: OpenAI } = await importProviderSdk(
+                "openai",
+                "openai",
+                () => import("openai"),
+              );
               const sdkFetch = proxyFetch();
               const openaiClient = new OpenAI({
                 apiKey: config.openaiApiKey,
@@ -683,11 +701,13 @@ export const AnthropicProviderLive = Layer.effect(
             );
           },
           catch: (error) =>
-            new LLMError({
-              message: `Embedding failed: ${error}`,
-              provider: "anthropic",
-              cause: error,
-            }),
+            isTaggedLLMError(error)
+              ? error
+              : new LLMError({
+                  message: `Embedding failed: ${error}`,
+                  provider: "anthropic",
+                  cause: error,
+                }),
         }),
 
       countTokens: (messages) =>

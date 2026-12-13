@@ -14,6 +14,7 @@ import type { ModelCalibration } from "./calibration.js";
 import { isMain } from "@reactive-agents/runtime-shim";
 import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
 import { ollamaSdkFetch } from "./providers/proxy-fetch.js";
+import { importProviderSdk } from "./providers/load-sdk.js";
 import type { Tool as OllamaTool } from "ollama";
 import {
   ATTENTION_TOKEN,
@@ -79,7 +80,7 @@ export function median(values: readonly number[]): number {
  * instead of leaving it queued on the Ollama server behind the next probe.
  */
 async function getOllamaClient(signal?: AbortSignal) {
-  const { Ollama } = await import("ollama");
+  const { Ollama } = await importProviderSdk("ollama", "ollama", () => import("ollama"));
   const sdkFetch = ollamaSdkFetch(signal);
   return new Ollama({ host: OLLAMA_BASE, ...(sdkFetch ? { fetch: sdkFetch } : {}) });
 }

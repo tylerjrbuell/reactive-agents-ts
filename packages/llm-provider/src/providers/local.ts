@@ -42,6 +42,7 @@ import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from '
 import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
 import { isToolCallRequired } from '../tool-protocol.js'
 import { ollamaSdkFetch } from './proxy-fetch.js'
+import { importProviderSdk } from './load-sdk.js'
 
 /**
  * Resolve Capability for an Ollama model with probe-on-first-use.
@@ -317,15 +318,14 @@ export const LocalProviderLive = Layer.effect(
                 ? getProviderDefaultModel('ollama') ?? 'cogito:14b'
                 : config.defaultModel
 
-        // Lazy-import the ollama SDK (same pattern as Gemini provider).
-        //
+        // Lazy-import the ollama SDK (optional peer; same pattern as Gemini).
         // When an AbortSignal is supplied, inject a fetch that forwards it into
         // every underlying request. On client-side timeout (Effect interruption
         // fires the signal) the in-flight HTTP request is aborted so the Ollama
         // server stops generating instead of burning GPU on a response the
         // client already abandoned (root cause of the 2026-07-01 audit finding).
         const getClient = async (signal?: AbortSignal) => {
-            const { Ollama } = await import('ollama')
+            const { Ollama } = await importProviderSdk('ollama', 'ollama', () => import('ollama'))
             // fetch carries the signal and routes through HTTPS_PROXY/HTTP_PROXY
             // when set (ollamaSdkFetch); undefined keeps the SDK's own fetch.
             const sdkFetch = ollamaSdkFetch(signal)
