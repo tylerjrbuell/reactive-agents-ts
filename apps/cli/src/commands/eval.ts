@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { Effect, Layer } from "effect";
 import {
   EvalService,
@@ -6,6 +8,7 @@ import {
   DatasetServiceLive,
   JudgeLLMService,
   BenchmarkError,
+  type EvalRun,
   type SuiteAgentRunner,
 } from "@reactive-agents/eval";
 import {
@@ -20,8 +23,10 @@ import { runEvalLedger } from "./eval-ledger.js";
 
 const USAGE =
   "Usage:\n" +
-  `  rax eval run --suite <path> [--provider ${providerList("|")}] [--agent <name>]\n` +
-  "  rax eval gate --report <SessionReport.json> --baseline <variantId> --candidate <variantId> [--metric|--min-lift|--max-tok|--min-tiers|--token-leg]\n" +
+  `  rax eval run --suite <path> [--provider ${providerList("|")}] [--agent <name>] [--output <EvalRun.json>]\n` +
+  "  rax eval gate --baseline <EvalRun.json> --candidate <EvalRun.json> [--metric <dim>] [--min-lift <pp>] [--max-tok <pct>] [--max-regression <pp>] [--strict] [--json]\n" +
+  `  rax eval gate --suite <path> --baseline <EvalRun.json> [--provider ${providerList("|")}] [--agent <name>] [--strict] [--json]\n` +
+  "  rax eval gate --report <Report.json> --baseline <variantId> --candidate <variantId> [--metric|--min-lift|--max-tok|--min-tiers|--min-runs|--token-leg|--strict|--json]\n" +
   "  rax eval ledger [--path <improvement-ledger.json>]";
 
 /** What `rax eval run` was asked to do. */
@@ -29,6 +34,7 @@ export interface EvalRunRequest {
   readonly suitePath: string;
   readonly provider: Provider;
   readonly agentConfig: string;
+  readonly outputPath?: string;
 }
 
 /**
@@ -41,6 +47,7 @@ export function parseEvalRunArgs(args: readonly string[]): EvalRunRequest {
   let suitePath: string | undefined;
   let provider: Provider = "test";
   let agentConfig = "default";
+  let outputPath: string | undefined;
 
   for (let i = 1; i < args.length; i++) {
     const value = args[i + 1];
@@ -56,11 +63,19 @@ export function parseEvalRunArgs(args: readonly string[]): EvalRunRequest {
     } else if (args[i] === "--agent" && value) {
       agentConfig = value;
       i++;
+    } else if (args[i] === "--output" && value) {
+      outputPath = value;
+      i++;
     }
   }
 
   if (!suitePath) throw new Error(USAGE);
-  return { suitePath, provider, agentConfig };
+  return {
+    suitePath,
+    provider,
+    agentConfig,
+    ...(outputPath !== undefined ? { outputPath } : {}),
+  };
 }
 
 export async function runEval(args: string[]): Promise<void> {
@@ -90,7 +105,7 @@ export async function runEval(args: string[]): Promise<void> {
     console.error(fail(error instanceof Error ? error.message : String(error)));
     process.exit(1);
   }
-  const { suitePath, provider, agentConfig } = request;
+  const { suitePath, provider, agentConfig, outputPath } = request;
 
   // SUT layer — runs the agent under test.
   const llmLayer = buildLLMLayer(provider);
@@ -156,6 +171,21 @@ export async function runEval(args: string[]): Promise<void> {
     const run = yield* evalService.runSuite(evalSuite, agentConfig, agentRunner);
     runSpin.succeed("Eval complete");
 
+    if (outputPath !== undefined) {
+      yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(outputPath), { recursive: true });
+          await writeFile(outputPath, JSON.stringify(run, null, 2), "utf8");
+        },
+        catch: (err) =>
+          new BenchmarkError({
+            message: `Failed to write eval run output to ${outputPath}: ${String(err)}`,
+            suiteId: evalSuite.id,
+          }),
+      });
+      console.log(kv("Saved", outputPath));
+    }
+
     const s = run.summary;
 
     console.log(section("Summary"));
@@ -193,6 +223,63 @@ export async function runEval(args: string[]): Promise<void> {
     console.error(fail(`Eval error: ${err instanceof Error ? err.message : String(err)}`));
     process.exit(1);
   }
+}
+
+/**
+ * Execute an eval suite headlessly (no terminal spinners/logs) for BYO live
+ * gating (`rax eval gate --suite <path> --baseline <file>`). Keeps SUT and
+ * judge layers isolated via separate `LLMService` / `JudgeLLMService` Tags.
+ */
+export async function executeEvalSuiteHeadless(params: {
+  readonly suitePath: string;
+  readonly provider: Provider;
+  readonly agentConfig: string;
+}): Promise<EvalRun> {
+  const llmLayer = buildLLMLayer(params.provider);
+  const judgeLayer = buildJudgeLayer(params.provider);
+  const evalLayer = EvalServiceLive.pipe(Layer.provide(judgeLayer));
+  const fullLayer = Layer.mergeAll(evalLayer, DatasetServiceLive, llmLayer);
+
+  const program = Effect.gen(function* () {
+    const ds = yield* DatasetService;
+    const evalService = yield* EvalService;
+    const sutLLM = yield* LLMService;
+
+    const agentRunner: SuiteAgentRunner = (input) =>
+      Effect.gen(function* () {
+        const start = Date.now();
+        const response = yield* sutLLM
+          .complete({
+            messages: [{ role: "user", content: input }],
+            temperature: 0.0,
+          })
+          .pipe(
+            Effect.mapError(
+              (err) =>
+                new BenchmarkError({
+                  message: `SUT failed for input "${input.slice(0, 60)}...": ${String(err)}`,
+                  suiteId: "cli",
+                }),
+            ),
+          );
+        return {
+          actualOutput: response.content,
+          metrics: {
+            latencyMs: Date.now() - start,
+            costUsd: response.usage.estimatedCost ?? 0,
+            tokensUsed: response.usage.totalTokens ?? 0,
+            stepsExecuted: 1,
+          },
+        };
+      });
+
+    const evalSuite = yield* ds.loadSuite(params.suitePath);
+    return yield* evalService.runSuite(evalSuite, params.agentConfig, agentRunner);
+  });
+
+  return Effect.runPromise(
+    program.pipe(Effect.provide(fullLayer)) as Effect.Effect<EvalRun, unknown, never>,
+  );
 }
 
 /**
