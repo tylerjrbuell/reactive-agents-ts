@@ -270,37 +270,34 @@ Default entrypoint is `src/index.ts`. Use `--entry` if your project uses a diffe
 
 ### `rax eval`
 
-Run an evaluation suite from a YAML/JSON dataset file. Uses `@reactive-agents/eval` with frozen-judge isolation (Rule 4) — the judge LLM is wired through a separate `JudgeLLMService` Tag so its code path is isolated from the SUT.
+Run an evaluation suite from a JSON dataset file using `@reactive-agents/eval` with frozen-judge isolation (Rule 4 — `JudgeLLMService` stays isolated from the SUT and rejects identical `judge.model === sutModel` pairings).
 
 ```bash
-rax eval run --suite <path-to-suite> [--provider anthropic|openai|ollama|gemini|litellm|groq|xai|test] [--agent <name>]
+rax eval run --suite <path> [--provider anthropic|openai|ollama|gemini|litellm|groq|xai|test] [--agent <name>] [--output <EvalRun.json>]
 ```
 
-Options:
+- `--suite <path>` — required suite JSON path.
+- `--provider <name>` — defaults to `test` (mock, no model calls); unknown providers exit `1`.
+- `--agent <name>` — agent config label recorded on the run (default: `default`).
+- `--output <path>` — write the serialized `EvalRun` JSON for use with `rax eval gate`.
 
-- `--suite <path>` — required. Path to the suite definition file.
-- `--provider <name>` — `anthropic`, `openai`, `ollama`, `gemini`, `litellm`, `groq`, `xai` or `test` (default: `test`). The suite runs on the provider you name; `test` is the mock provider and makes no model calls. An unknown provider exits with code 1 and lists the valid names.
-- `--agent <name>` — agent config name to load from your project (default: `default`)
-
-The runtime guard rejects identical `judge.model === sutModel` pairings to prevent self-judging bias.
-
-`rax eval --help` (or `-h`) prints the usage for every `eval` subcommand and exits with code 0.
+Suites also support four deterministic `RunLedger` projection dimensions (`context-efficiency-ratio`, `verification-cost-overhead`, `trajectory-recovery-rate`, `memory-hygiene-index`) with zero LLM calls. `rax eval --help` prints usage and exits `0`.
 
 ### `rax eval gate`
 
-Decide whether a candidate variant beats a baseline on a session report, with the same lift rule the project uses for default-on changes.
+Run the unified C4 lift/regression gate on BYO `EvalRun` files, a live BYO suite against a baseline, or a multi-variant report (`EvalGateReport` / `SessionReport`). Works from an npm install with no repository-only dependencies.
 
-Exit codes: `0` when the decision is not a reject, `1` when the decision is `reject`, `2` when no tiers were covered or `--activations 0` (an A/A comparison measures nothing).
+Exit codes: `0` on pass (`default-on`, or `opt-in` without `--strict`), `1` on `reject` (or non-`default-on` with `--strict`), `2` when no tiers/cases are comparable or `--activations 0`.
 
 ```bash
-rax eval gate --report <SessionReport.json> --baseline <variantId> --candidate <variantId> \
-              [--metric <dimension>] [--min-lift <pp>] [--max-tok <pct>] [--min-tiers <n>] \
-              [--token-leg <raw|billed>] \
-              [--ledger <path> --weakness <t> --hypothesis <t> --weakness-ref <id> --activations <n>]
+rax eval gate --baseline <EvalRun.json> --candidate <EvalRun.json> [--metric <dim>] [--min-lift <pp>] [--max-tok <pct>] [--max-regression <pp>] [--strict] [--json]
+rax eval gate --suite <suite.json> --baseline <EvalRun.json> [--provider <name>] [--agent <name>] [--strict] [--json]
+rax eval gate --report <Report.json> --baseline <variantId> --candidate <variantId> [--metric <dim>] [--min-lift <pp>] [--max-tok <pct>] [--min-tiers <n>] [--min-runs <n>] [--token-leg <raw|billed>] [--strict] [--json] [--ledger <path> --weakness <t> --hypothesis <t> --weakness-ref <id> --activations <n>]
 ```
 
-- `--activations <n>` — how many candidate runs the mechanism under test actually acted in.
-- `--ledger <path>` with `--weakness`, `--hypothesis`, `--weakness-ref`, and `--activations` appends the gate outcome to the improvement ledger at that path.
+- `--json` emits `{ schemaVersion, passed, exitCode, verdict, policy }` instead of the human-readable receipt table.
+- `--strict` exits `1` unless the decision is `default-on`.
+- `--ledger <path>` appends outcomes to an improvement ledger (`rax eval ledger --path <path>` prints it).
 
 ### `rax playground`
 

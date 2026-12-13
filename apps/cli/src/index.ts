@@ -51,6 +51,7 @@ export const HELP = `
     discover <url>                                    Fetch and display remote agent card
     dev [--entry <path>] [--no-watch]                 Run agent entrypoint in dev mode
     eval run --suite <path> [--provider <name>]       Run evaluation suite
+    eval gate --baseline <a> --candidate <b>          Run lift/regression gate (BYO runs, suite, or report)
     playground [--provider ...] [--stream] [--memory] [--memory-tier 1|2]
                                                       Launch interactive agent REPL
     inspect <agent-id> [--logs-tail <n>]              Inspect local deployment signals/logs
