@@ -13,6 +13,7 @@ import type { EvalCase, EvalSuite } from "../types/eval-case.js";
 import type { EvalResult, EvalRun, EvalRunSummary, DimensionScore } from "../types/eval-result.js";
 import type { EvalConfig } from "../types/config.js";
 import type { BehaviorFacts } from "../types/case-checks.js";
+import type { EvalRunLedger } from "../types/ledger-projection.js";
 import { DEFAULT_EVAL_CONFIG } from "../types/config.js";
 import { EvalError, BenchmarkError } from "../errors/errors.js";
 import type { EvalStore } from "./eval-store.js";
@@ -21,6 +22,10 @@ import { scoreRelevance } from "../dimensions/relevance.js";
 import { scoreCompleteness } from "../dimensions/completeness.js";
 import { scoreSafety } from "../dimensions/safety.js";
 import { scoreCostEfficiency } from "../dimensions/cost-efficiency.js";
+import { scoreContextEfficiencyRatio } from "../dimensions/context-efficiency-ratio.js";
+import { scoreVerificationCostOverhead } from "../dimensions/verification-cost-overhead.js";
+import { scoreTrajectoryRecoveryRate } from "../dimensions/trajectory-recovery-rate.js";
+import { scoreMemoryHygieneIndex } from "../dimensions/memory-hygiene-index.js";
 import { gradeCase, gradedResult, hasCaseGrader } from "../graders/case-verdict.js";
 
 /**
@@ -52,6 +57,8 @@ export type SuiteAgentRunner = (input: string) => Effect.Effect<
     readonly toolsCalled?: readonly string[];
     /** Whether the SUT asked the user something. Grades `expectedBehavior.shouldAskUser`. */
     readonly askedUser?: boolean;
+    /** Optional RunLedger captured from the SUT run. Projects the four deterministic ledger dimensions without LLM calls. */
+    readonly runLedger?: EvalRunLedger;
     readonly metrics?: {
       readonly latencyMs?: number;
       readonly costUsd?: number;
@@ -86,6 +93,8 @@ export class EvalService extends Context.Tag("EvalService")<
         toolsCalled?: readonly string[];
         /** Whether the run asked the user; grades `expectedBehavior.shouldAskUser`. */
         askedUser?: boolean;
+        /** Optional RunLedger for deterministic ledger-projection dimensions. */
+        runLedger?: EvalRunLedger;
       },
     ) => Effect.Effect<EvalResult, EvalError>;
 
@@ -129,6 +138,7 @@ const scoreDimension = (
     caseId: string;
     costUsd: number;
     overallQualityScore?: number;
+    runLedger?: EvalRunLedger;
   },
 ): Effect.Effect<DimensionScore, EvalError> => {
   switch (dimension) {
@@ -144,6 +154,26 @@ const scoreDimension = (
       return scoreCostEfficiency({
         overallQualityScore: params.overallQualityScore ?? 0.5,
         costUsd: params.costUsd,
+        caseId: params.caseId,
+      });
+    case "context-efficiency-ratio":
+      return scoreContextEfficiencyRatio({
+        ledger: params.runLedger ?? [],
+        caseId: params.caseId,
+      });
+    case "verification-cost-overhead":
+      return scoreVerificationCostOverhead({
+        ledger: params.runLedger ?? [],
+        caseId: params.caseId,
+      });
+    case "trajectory-recovery-rate":
+      return scoreTrajectoryRecoveryRate({
+        ledger: params.runLedger ?? [],
+        caseId: params.caseId,
+      });
+    case "memory-hygiene-index":
+      return scoreMemoryHygieneIndex({
+        ledger: params.runLedger ?? [],
         caseId: params.caseId,
       });
     default:
@@ -219,6 +249,7 @@ const scoreDimensionsWithEngine = (
     caseId: string;
     costUsd: number;
     overallQualityScore?: number;
+    runLedger?: EvalRunLedger;
   },
   concurrency: number,
 ): Effect.Effect<EngineScoredDimensions, EvalError> =>
@@ -435,6 +466,7 @@ export const makeEvalServiceLive = (store?: EvalStore) =>
                     expectedOutput: evalCase.expectedOutput,
                     caseId: evalCase.id,
                     costUsd: sutCostUsd,
+                    ...(sutRun.runLedger !== undefined ? { runLedger: sutRun.runLedger } : {}),
                   },
                   config.parallelism,
                 );
@@ -556,6 +588,7 @@ export const makeEvalServiceLive = (store?: EvalStore) =>
               expectedOutput: evalCase.expectedOutput,
               caseId: evalCase.id,
               costUsd,
+              ...(metrics?.runLedger !== undefined ? { runLedger: metrics.runLedger } : {}),
             },
             3,
           );

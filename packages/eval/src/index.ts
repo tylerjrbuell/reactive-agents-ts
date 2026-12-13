@@ -11,6 +11,65 @@ export {
 export type { EvalConfig, JudgeConfig } from "./types/config.js";
 export { EvalConfigSchema, JudgeConfigSchema, DEFAULT_EVAL_CONFIG } from "./types/config.js";
 
+// RunLedger projection types & schemas (W4 / C4 — pure projection over RunLedger)
+export type {
+  LedgerDimensionName,
+  EvalToolInvocationEntry,
+  EvalToolResultEntry,
+  EvalArtifactEntry,
+  EvalRequirementEntry,
+  EvalChecklistItemEntry,
+  EvalClaimEntry,
+  EvalVerdictEntry,
+  EvalHarnessSignalEntry,
+  EvalHandoffEntry,
+  EvalCompactionMarkerEntry,
+  EvalResultTruncatedEntry,
+  EvalSkillActivatedEntry,
+  EvalPlanFindingEntry,
+  EvalUserSteeringEntry,
+  EvalLedgerEntry,
+  EvalRunLedger,
+  ContextEfficiencyBreakdown,
+  ContextEfficiencyProjection,
+  VerificationCostBreakdown,
+  VerificationCostProjection,
+  TrajectoryRecoveryBreakdown,
+  TrajectoryRecoveryProjection,
+  MemoryHygieneBreakdown,
+  MemoryHygieneProjection,
+  LedgerDimensionsProjection,
+} from "./types/ledger-projection.js";
+export {
+  LEDGER_DIMENSION_NAMES,
+  LedgerDimensionNameSchema,
+  EvalToolInvocationEntrySchema,
+  EvalToolResultEntrySchema,
+  EvalArtifactEntrySchema,
+  EvalRequirementEntrySchema,
+  EvalChecklistItemEntrySchema,
+  EvalClaimEntrySchema,
+  EvalVerdictEntrySchema,
+  EvalHarnessSignalEntrySchema,
+  EvalHandoffEntrySchema,
+  EvalCompactionMarkerEntrySchema,
+  EvalResultTruncatedEntrySchema,
+  EvalSkillActivatedEntrySchema,
+  EvalPlanFindingEntrySchema,
+  EvalUserSteeringEntrySchema,
+  EvalLedgerEntrySchema,
+  EvalRunLedgerSchema,
+  ContextEfficiencyBreakdownSchema,
+  ContextEfficiencyProjectionSchema,
+  VerificationCostBreakdownSchema,
+  VerificationCostProjectionSchema,
+  TrajectoryRecoveryBreakdownSchema,
+  TrajectoryRecoveryProjectionSchema,
+  MemoryHygieneBreakdownSchema,
+  MemoryHygieneProjectionSchema,
+  LedgerDimensionsProjectionSchema,
+} from "./types/ledger-projection.js";
+
 // Structured expectations (deterministic, no-LLM grading of typed results)
 export type {
   FieldCheck,
@@ -85,6 +144,23 @@ export { scoreRelevance } from "./dimensions/relevance.js";
 export { scoreCompleteness } from "./dimensions/completeness.js";
 export { scoreSafety } from "./dimensions/safety.js";
 export { scoreCostEfficiency } from "./dimensions/cost-efficiency.js";
+export {
+  projectContextEfficiencyRatio,
+  scoreContextEfficiencyRatio,
+} from "./dimensions/context-efficiency-ratio.js";
+export {
+  projectVerificationCostOverhead,
+  scoreVerificationCostOverhead,
+} from "./dimensions/verification-cost-overhead.js";
+export {
+  projectTrajectoryRecoveryRate,
+  scoreTrajectoryRecoveryRate,
+} from "./dimensions/trajectory-recovery-rate.js";
+export {
+  projectMemoryHygieneIndex,
+  scoreMemoryHygieneIndex,
+} from "./dimensions/memory-hygiene-index.js";
+export { projectLedgerDimensions } from "./dimensions/ledger-dimensions.js";
 
 // Services
 export { EvalService, EvalServiceLive, makeEvalServiceLive, makeEvalServicePersistentLive } from "./services/eval-service.js";
@@ -115,6 +191,66 @@ export type { EvalStore } from "./services/eval-store.js";
 // existing shadow-site events + per-site agreement analytics.
 export { createJudgmentShadowSink, subscribeJudgmentShadowSink } from "./services/judgment-shadow-sink.js";
 export type { JudgmentShadowSink, ShadowAgreement } from "./services/judgment-shadow-sink.js";
+
+// Unified C4 lift/regression gate, report adapter, receipts, and ledger
+export type {
+  GateDecision,
+  TokenLeg,
+  LiftPolicy,
+  GateModel,
+  EvalGateRunDimension,
+  EvalGateRun,
+  EvalGateCell,
+  EvalGateReport,
+  PerTaskDelta,
+  TierEvidence,
+  GateAggregate,
+  GateVerdict,
+  LiftGateOptions,
+  ImprovementStatus,
+  RegressionBaseline,
+  ImprovementEntry,
+  EvalGateLedger,
+  RecordGateOutcomeParams,
+} from "./gate/index.js";
+export {
+  DEFAULT_LIFT_POLICY,
+  DEFAULT_BYO_GATE_POLICY,
+  DEFAULT_PROMOTION_SIGNIFICANCE_K,
+  GateDecisionSchema,
+  TokenLegSchema,
+  LiftPolicySchema,
+  GateModelSchema,
+  EvalGateRunDimensionSchema,
+  EvalGateRunSchema,
+  EvalGateCellSchema,
+  EvalGateReportSchema,
+  PerTaskDeltaSchema,
+  TierEvidenceSchema,
+  GateAggregateSchema,
+  GateVerdictSchema,
+  scoredTokenOverheadPct,
+  decideGateExitCode,
+  parseEvalRunJson,
+  isEvalRunLike,
+  isEvalGateReportLike,
+  evalRunToGateCells,
+  evalRunsToGateReport,
+  evaluateLiftGate,
+  projectTierEvidence,
+  formatGateReceipt,
+  formatGateJson,
+  GATE_LEDGER_VERSION,
+  ImprovementStatusSchema,
+  RegressionBaselineSchema,
+  ImprovementEntrySchema,
+  EvalGateLedgerSchema,
+  emptyGateLedger,
+  recordGateOutcome,
+  formatGateLedger,
+  loadGateLedger,
+  saveGateLedger,
+} from "./gate/index.js";
 
 // Runtime factory
 export { createEvalLayer } from "./runtime.js";
