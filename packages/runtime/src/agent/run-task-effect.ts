@@ -69,7 +69,9 @@ import type {
     TaskCurrentTurn,
     PlanFinding,
 } from '@reactive-agents/core'
-import { LLMService, resolveCapability } from '@reactive-agents/llm-provider'
+import { LLMService, lastFallbackExhaustedSlot, resolveCapability } from '@reactive-agents/llm-provider'
+import { getRunSlot } from '@reactive-agents/core/internal/run-scope'
+import { attachResultCause } from './run-contract.js'
 import type { SchemaContract, ReasoningStep } from '@reactive-agents/reasoning'
 import {
     groundedExtract,
@@ -627,6 +629,19 @@ export const buildRunTaskEffect = (
                 ...(deps.durableResume !== undefined ? { dbPath: join(deps.durableResume.dir, 'runs.db') } : {}),
                 record: readLoopStop(),
             })),
+        // Carry any provider-fallback exhaustion cause into failed results so
+        // `run()` preserves `LLMProviderFallbackExhaustedError` across string-formatted kernel stops.
+        Effect.tap((result: AgentResult) =>
+            result.success
+                ? Effect.void
+                : getRunSlot(lastFallbackExhaustedSlot).pipe(
+                      Effect.tap((box) =>
+                          Effect.sync(() => {
+                              if (box.current !== null) attachResultCause(result, box.current)
+                          }),
+                      ),
+                      Effect.asVoid,
+                  )),
         Effect.mapError(
             (e: RuntimeErrors | TaskError | Error) =>
                 e instanceof Error ? e : new Error('message' in e ? (e as { message: string }).message : String(e))

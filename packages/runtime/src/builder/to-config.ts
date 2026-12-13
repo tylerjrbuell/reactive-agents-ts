@@ -75,7 +75,7 @@ export interface BuilderStateForSerialization {
   _enableReactiveIntelligence: boolean;
   _reactiveIntelligenceOptions?: unknown;
   _loggingConfig?: unknown;
-  _fallbackConfig?: unknown;
+  _fallbackConfig?: import("./withers/model-reliability.js").FallbackBuilderConfig;
   _enablePrompts: boolean;
   _enableKillSwitch: boolean;
   _enableAudit: boolean;
@@ -358,8 +358,32 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
   // Logging
   if (state._loggingConfig) config["logging"] = state._loggingConfig;
 
-  // Fallbacks
-  if (state._fallbackConfig) config["fallbacks"] = state._fallbackConfig;
+  // Fallbacks (strip secrets like apiKey/headers and code-only fields)
+  if (state._fallbackConfig) {
+    const fc = state._fallbackConfig;
+    const serialized = defined({
+      providers: fc.providers ? [...fc.providers] : undefined,
+      chain: fc.chain
+        ? fc.chain.map((entry) =>
+            defined({
+              provider: entry.provider,
+              model: entry.model,
+              baseUrl: entry.baseUrl,
+              temperature: entry.temperature,
+              maxTokens: entry.maxTokens,
+              numCtx: entry.numCtx,
+              thinking: entry.thinking,
+              cacheTtl: entry.cacheTtl,
+            }),
+          )
+        : undefined,
+      failoverOnAuth: fc.failoverOnAuth,
+      failoverOnAllErrors: fc.failoverOnAllErrors,
+    });
+    if (Object.keys(serialized).length > 0) {
+      config["fallbacks"] = serialized;
+    }
+  }
 
   // Feature flags
   const features: Record<string, boolean> = {};

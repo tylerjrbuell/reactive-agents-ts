@@ -8,7 +8,12 @@
 import { Effect, Layer } from 'effect'
 import { errorMessage } from '@reactive-agents/core'
 import { resolveTraceDir } from '@reactive-agents/trace'
-import type { LLMService } from '@reactive-agents/llm-provider'
+import type {
+  LLMErrors,
+  LLMService,
+  ProviderFallbackTarget,
+  ProviderFallbackTransition,
+} from '@reactive-agents/llm-provider'
 import type * as ObserveModule from '@reactive-agents/observe'
 import { ExecutionError } from '../../errors.js'
 import type { BuilderState } from './_state.js'
@@ -137,28 +142,79 @@ export const applyWithRateLimiting = (state: BuilderState,     config?: import('
 
 
 /**
- * Configure provider fallbacks for graceful degradation.
- *
- * The providers are tried in order: the primary first, then each fallback
- * on ANY error, until one succeeds or all are exhausted. Each real switch
- * emits a `ProviderFallbackActivated` event.
- *
- * NOTE: this is an IMMEDIATE cascade — the first error on a provider moves to
- * the next. There is no consecutive-error threshold and no per-model
- * (cheaper-model-on-429) chain; those options were removed in v0.14 (P0-3)
- * because they were never wired. Model fallback within a provider is not
- * supported here — configure distinct providers instead.
- *
- * @param config - `{ providers }`: ordered provider names (primary first).
- * @param config.providers - Ordered provider names to try on failure (primary first).
- * @returns `this` for chaining
- * Fallback order also resolves from `CapabilityRegistry` provider tiers;
- * use this explicit override to pin a multi-provider deployment chain.
+ * Policy options accepted by `.withFallbacks(chain, options)` or inside
+ * `.withFallbacks({ chain, ... })`.
  */
-export const applyWithFallbacks = (state: BuilderState, config: {
-    providers?: string[]
-}) => {
-    state._fallbackConfig = config
+export interface FallbackBuilderPolicyOptions {
+    /** When true, also fail over on HTTP 401/403 authentication errors (default: false). */
+    readonly failoverOnAuth?: boolean
+    /** When true, fail over on any LLM error including 4xx caller errors (default: false). */
+    readonly failoverOnAllErrors?: boolean
+    /** Custom predicate overriding default failover eligibility. */
+    readonly shouldFailover?: (error: LLMErrors) => boolean
+    /** Optional observer invoked on every failover transition. */
+    readonly onFallback?: (
+        transition: ProviderFallbackTransition,
+    ) => Effect.Effect<void, never> | void
+}
+
+/**
+ * Config object accepted by `.withFallbacks(config)`.
+ *
+ * Supports both the legacy `{ providers }` provider-name list and the full
+ * typed `{ chain }` provider/model priority list backed by
+ * `@reactive-agents/llm-provider`'s `withProviderFallback`.
+ */
+export interface FallbackBuilderConfig extends FallbackBuilderPolicyOptions {
+    /** Ordered provider names (primary first). */
+    readonly providers?: readonly string[]
+    /** Ordered provider/model priority chain. */
+    readonly chain?: readonly ProviderFallbackTarget[]
+}
+
+/**
+ * Configure a provider/model fallback priority chain for graceful degradation.
+ *
+ * Backed by `@reactive-agents/llm-provider`'s `withProviderFallback`. Entries
+ * are tried in order on `complete()`, `stream()` (strictly before the first
+ * content token is emitted), `completeStructured()`, and `embed()`. By default,
+ * failover triggers on retryable/quota/availability errors (429 rate limits,
+ * quota exhaustion, 5xx/network outages, timeouts, and open circuit breakers)
+ * while NOT masking caller/auth/validation bugs unless explicitly opted in.
+ * Each switch publishes a `ProviderFallbackActivated` event on `EventBus`, and
+ * exhausting every provider fails with `LLMProviderFallbackExhaustedError`
+ * (including `quotaExhausted` state so persistent bots can pause cleanly).
+ *
+ * Accepts either:
+ * - An ordered array of `{ provider, model?, apiKey?, baseUrl?, ... }` entries
+ *   (plus optional policy options as second argument), OR
+ * - A config object `{ providers?, chain?, failoverOnAuth?, failoverOnAllErrors?, shouldFailover?, onFallback? }`.
+ *
+ * @param configOrChain - Priority chain array or fallback config object
+ * @param options - Optional failover policy when passing a chain array
+ * @returns `this` for chaining
+ */
+export const applyWithFallbacks = (
+    state: BuilderState,
+    configOrChain: FallbackBuilderConfig | readonly ProviderFallbackTarget[],
+    options?: FallbackBuilderPolicyOptions,
+) => {
+    if (Array.isArray(configOrChain)) {
+        state._fallbackConfig = {
+            chain: [...configOrChain],
+            ...(options ?? {}),
+        }
+        return
+    }
+    const cfg = configOrChain as FallbackBuilderConfig
+    state._fallbackConfig = {
+        ...(cfg.providers !== undefined ? { providers: [...cfg.providers] } : {}),
+        ...(cfg.chain !== undefined ? { chain: [...cfg.chain] } : {}),
+        ...(cfg.failoverOnAuth !== undefined ? { failoverOnAuth: cfg.failoverOnAuth } : {}),
+        ...(cfg.failoverOnAllErrors !== undefined ? { failoverOnAllErrors: cfg.failoverOnAllErrors } : {}),
+        ...(cfg.shouldFailover !== undefined ? { shouldFailover: cfg.shouldFailover } : {}),
+        ...(cfg.onFallback !== undefined ? { onFallback: cfg.onFallback } : {}),
+    }
 }
 
 

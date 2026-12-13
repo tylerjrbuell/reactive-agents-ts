@@ -1,84 +1,126 @@
-import { Layer, Effect, Context } from "effect";
-import { createLLMProviderLayer, LLMService } from "@reactive-agents/llm-provider";
-import { cascadeWithTransitions } from "./llm-fallback-cascade.js";
+import { Layer } from "effect";
+import type { EventBus } from "@reactive-agents/core";
+import {
+  LLMService,
+  withProviderFallback,
+  type ProviderFallbackOptions,
+  type ProviderFallbackTarget,
+  type ProviderModelParams,
+} from "@reactive-agents/llm-provider";
 import type { RuntimeOptions } from "./runtime-types.js";
 
+const isSamePrimaryEntry = (
+  entry: ProviderFallbackTarget,
+  primaryProvider: string,
+  primaryModel: string | undefined,
+): boolean =>
+  entry.provider === primaryProvider &&
+  (entry.model === undefined || entry.model === primaryModel) &&
+  entry.service === undefined &&
+  entry.layer === undefined &&
+  entry.languageModel === undefined &&
+  entry.testScenario === undefined &&
+  entry.apiKey === undefined &&
+  entry.baseUrl === undefined &&
+  entry.headers === undefined;
+
 /**
- * Build effectiveLlmLayer: if fallbackConfig has additional providers, wrap
- * the primary layer with Effect.catchAll chains so failures cascade through
- * fallback providers automatically. Extracted verbatim from `createRuntime`
- * (GH #267).
+ * Build `effectiveLlmLayer`: when `options.fallbackConfig` declares either a
+ * typed provider/model `chain` or a legacy `providers` cascade, wrap the
+ * primary LLM layer using `@reactive-agents/llm-provider`'s unified
+ * {@link withProviderFallback} combinator.
+ *
+ * When `eventBusLayer` is provided, every failover transition publishes
+ * `ProviderFallbackActivated` onto the runtime's `EventBus` across `complete()`,
+ * `stream()` (before first content token), `completeStructured()`, and `embed()`.
  */
 export function buildEffectiveLlmLayer(
   options: RuntimeOptions,
   llmLayer: Layer.Layer<LLMService>,
+  eventBusLayer?: Layer.Layer<EventBus>,
 ): Layer.Layer<LLMService> {
-  const fallbackProviders = (options.fallbackConfig?.providers ?? []).slice(1);
-  const effectiveLlmLayer: Layer.Layer<LLMService> =
-    fallbackProviders.length > 0
-      ? Layer.effect(
-          LLMService,
-          Effect.gen(function* () {
-            const primary = yield* LLMService.pipe(
-              Effect.provide(llmLayer as Layer.Layer<LLMService, never, never>),
-            );
-            const fallbacks = yield* Effect.all(
-              // Deliberately NOT threading options.providerConfig here — a
-              // fallback is a different provider/endpoint by definition, so
-              // inheriting the primary's baseUrl/apiKey override would be
-              // wrong (see RuntimeOptions.providerConfig JSDoc).
-              fallbackProviders.map((fp) =>
-                LLMService.pipe(
-                  Effect.provide(
-                    createLLMProviderLayer(fp as Parameters<typeof createLLMProviderLayer>[0], undefined, undefined, {
-                        temperature: options.temperature,
-                        maxTokens: options.maxTokens,
-                        numCtx: options.numCtx,
-                      }) as Layer.Layer<LLMService, never, never>,
-                  ),
-                ),
-              ),
-              { concurrency: "unbounded" },
-            );
-            const all = [primary, ...fallbacks];
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            return {
-              complete: (req: Parameters<typeof primary.complete>[0]) =>
-                // Honest provider cascade: try the primary, and on ANY error fall
-                // through to the next configured provider in order. Each real
-                // switch attaches a transition (consumed by inline-think.ts /
-                // verification-think-retry.ts to emit ProviderFallbackActivated).
-                // No consecutive-error threshold and no per-model chain — those
-                // knobs were removed (P0-3) because they were never wired.
-                cascadeWithTransitions(
-                  [options.provider ?? "test", ...fallbackProviders],
-                  primary.complete(req),
-                  fallbacks.map((fb) => fb.complete(req)),
-                ),
-              stream: (req: Parameters<typeof primary.stream>[0]) => primary.stream(req),
-              completeStructured: (req: Parameters<typeof primary.completeStructured>[0]) => {
-                let effect: ReturnType<typeof primary.completeStructured> =
-                  primary.completeStructured(req);
-                for (const fb of fallbacks) {
-                  const captured = fb;
-                  effect = effect.pipe(Effect.catchAll(() => captured.completeStructured(req)));
-                }
-                return effect;
-              },
-              embed: (texts: Parameters<typeof primary.embed>[0], model: Parameters<typeof primary.embed>[1]) => {
-                let effect = primary.embed(texts, model);
-                for (const fb of all.slice(1)) {
-                  const captured = fb;
-                  effect = effect.pipe(Effect.catchAll(() => captured.embed(texts, model)));
-                }
-                return effect;
-              },
-              countTokens: (msgs: Parameters<typeof primary.countTokens>[0]) => primary.countTokens(msgs),
-              getModelConfig: () => primary.getModelConfig(),
-              getStructuredOutputCapabilities: () => primary.getStructuredOutputCapabilities(),
-            } as Context.Tag.Service<LLMService>;
-          }),
-        )
-      : (llmLayer as Layer.Layer<LLMService>);
-  return effectiveLlmLayer;
+  const cfg = options.fallbackConfig;
+  if (!cfg) {
+    return llmLayer;
+  }
+
+  const primaryProvider = options.provider ?? "test";
+  const primaryModel = options.model;
+  const primaryExplicit =
+    options.providerExplicit === true ||
+    options.testScenario !== undefined ||
+    options.providerConfig?.model !== undefined;
+
+  const sharedDefaults: ProviderModelParams = {
+    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    ...(options.maxTokens !== undefined ? { maxTokens: options.maxTokens } : {}),
+    ...(options.numCtx !== undefined ? { numCtx: options.numCtx } : {}),
+    ...(options.ollamaTimeoutMs !== undefined
+      ? { ollamaTimeoutMs: options.ollamaTimeoutMs }
+      : {}),
+  };
+
+  let targets: ProviderFallbackTarget[] = [];
+
+  if (cfg.chain && cfg.chain.length > 0) {
+    if (primaryExplicit) {
+      const first = cfg.chain[0]!;
+      if (isSamePrimaryEntry(first, primaryProvider, primaryModel)) {
+        if (cfg.chain.length <= 1) {
+          return llmLayer;
+        }
+        targets = [
+          {
+            provider: primaryProvider,
+            ...(primaryModel !== undefined ? { model: primaryModel } : {}),
+            layer: llmLayer as Layer.Layer<LLMService, never, never>,
+          },
+          ...cfg.chain.slice(1),
+        ];
+      } else {
+        targets = [
+          {
+            provider: primaryProvider,
+            ...(primaryModel !== undefined ? { model: primaryModel } : {}),
+            layer: llmLayer as Layer.Layer<LLMService, never, never>,
+          },
+          ...cfg.chain,
+        ];
+      }
+    } else {
+      targets = [...cfg.chain];
+    }
+  } else if ((cfg.providers?.length ?? 0) > 1) {
+    const fallbackProviders = cfg.providers!.slice(1);
+    targets = [
+      {
+        provider: primaryProvider,
+        ...(primaryModel !== undefined ? { model: primaryModel } : {}),
+        layer: llmLayer as Layer.Layer<LLMService, never, never>,
+      },
+      ...fallbackProviders.map((provider): ProviderFallbackTarget => ({ provider })),
+    ];
+  } else {
+    return llmLayer;
+  }
+
+  const fallbackOptions: ProviderFallbackOptions = {
+    ...(cfg.failoverOnAuth !== undefined ? { failoverOnAuth: cfg.failoverOnAuth } : {}),
+    ...(cfg.failoverOnAllErrors !== undefined
+      ? { failoverOnAllErrors: cfg.failoverOnAllErrors }
+      : {}),
+    ...(cfg.shouldFailover !== undefined ? { shouldFailover: cfg.shouldFailover } : {}),
+    ...(cfg.onFallback !== undefined ? { onFallback: cfg.onFallback } : {}),
+    circuitBreaker: options.circuitBreakerConfig,
+    pricingRegistry: options.pricingRegistry,
+    defaults: sharedDefaults,
+  };
+
+  const fallbackLayer = withProviderFallback(targets, fallbackOptions);
+  const wiredLayer =
+    eventBusLayer !== undefined
+      ? fallbackLayer.pipe(Layer.provide(eventBusLayer))
+      : fallbackLayer;
+
+  return wiredLayer as Layer.Layer<LLMService>;
 }

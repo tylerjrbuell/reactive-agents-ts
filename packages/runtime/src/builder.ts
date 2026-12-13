@@ -110,7 +110,7 @@ import {
     applyWithCircuitBreaker,
     applyWithoutCircuitBreaker,
     applyWithRateLimiting,
-    applyWithFallbacks,
+    applyWithFallbacks, type FallbackBuilderConfig, type FallbackBuilderPolicyOptions,
     applyWithLayers,
     applyWithOpenInference,
     applyWithReplayLLM,
@@ -548,9 +548,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
         | Partial<import('@reactive-agents/llm-provider').CircuitBreakerConfig>
         | false
     private _rateLimiterConfig?: import('@reactive-agents/llm-provider').RateLimiterConfig
-    private _fallbackConfig?: {
-        providers?: string[]
-    }
+    private _fallbackConfig?: FallbackBuilderConfig
     private _enableExperienceLearning: boolean = false
     private _enableMemoryConsolidation: boolean = false
     private _consolidationConfig?: {
@@ -1960,14 +1958,15 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     }
 
     /**
-     * Configure provider fallbacks for graceful degradation.
-     * Delegates to `applyWithFallbacks` in `builder/withers/model-reliability.ts` (#218 decomp) —
-     * full public-contract JSDoc moved verbatim there.
+     * Configure a provider/model fallback priority chain for graceful degradation.
+     * Delegates to `applyWithFallbacks` in `builder/withers/model-reliability.ts`.
      */
-    withFallbacks(config: {
-        providers?: string[]
-    }): this {
-        applyWithFallbacks(asBuilderState(this), config)
+    withFallbacks(
+        chain: readonly import('@reactive-agents/llm-provider').ProviderFallbackTarget[], options?: FallbackBuilderPolicyOptions,
+    ): this
+    withFallbacks(config: FallbackBuilderConfig): this
+    withFallbacks(configOrChain: FallbackBuilderConfig | readonly import('@reactive-agents/llm-provider').ProviderFallbackTarget[], options?: FallbackBuilderPolicyOptions): this {
+        applyWithFallbacks(asBuilderState(this), configOrChain, options)
         return this
     }
 
@@ -2163,6 +2162,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
         _pricingRegistry: self._pricingRegistry,
         _provider: self._provider,
         _providerConfig: self._providerConfig,
+        _providerExplicit: self._providerExplicit,
         _rateLimiterConfig: self._rateLimiterConfig,
         _reactiveIntelligenceOptions: self._reactiveIntelligenceOptions,
         _reasoningOptions: self._reasoningOptions,

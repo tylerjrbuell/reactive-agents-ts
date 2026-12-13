@@ -132,6 +132,17 @@ export const armAbortTerminal = (args: {
 
 export { BARE_BUILDER_THROWS_ON }
 
+const resultRootCauses = new WeakMap<AgentResult, unknown>()
+
+/**
+ * Associate a typed underlying failure cause (such as
+ * `LLMProviderFallbackExhaustedError`) with a failed `AgentResult` without
+ * mutating its serialized shape.
+ */
+export const attachResultCause = (result: AgentResult, cause: unknown): void => {
+    resultRootCauses.set(result, cause)
+}
+
 /**
  * The error `run()` must throw for `result`, or `undefined` when the result
  * resolves normally (explicit-reasoning builders and all non-listed reasons).
@@ -142,7 +153,17 @@ export const bareBuilderFailure = (
     enableReasoning: boolean,
 ): ExecutionError | undefined => {
     const disposition = runDisposition(result, { enableReasoning })
-    return disposition._tag === 'rejected' ? disposition.error : undefined
+    if (disposition._tag !== 'rejected') return undefined
+    const rootCause = resultRootCauses.get(result)
+    if (rootCause !== undefined && disposition.error.cause === undefined) {
+        return new ExecutionError({
+            message: disposition.error.message,
+            taskId: disposition.error.taskId,
+            phase: disposition.error.phase,
+            cause: rootCause,
+        })
+    }
+    return disposition.error
 }
 
 type ApprovalDecision = boolean | { approve: boolean; reason?: string }

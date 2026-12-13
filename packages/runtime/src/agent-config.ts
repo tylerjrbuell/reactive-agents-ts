@@ -9,7 +9,11 @@ import { Schema } from "effect";
 import { DurableRetentionSchema } from "./services/run-store-retention.js";
 import type { WebSearchConfig } from "@reactive-agents/tools";
 import { ReasoningStrategy } from "@reactive-agents/core";
-import { LLMProviderType, ModelPricingSchema } from "@reactive-agents/llm-provider";
+import {
+  LLMProviderType,
+  ModelPricingSchema,
+  ProviderFallbackEntrySchema,
+} from "@reactive-agents/llm-provider";
 import { RouteSpec } from "@reactive-agents/channels";
 import type { ReactiveAgentBuilder } from "./builder.js";
 import type { AuthoredApprovalPolicy } from "@reactive-agents/reasoning";
@@ -557,11 +561,15 @@ export const ObservabilityConfigSchema = Schema.Struct({
   costs: Schema.optional(Schema.Union(Schema.Boolean, CostTrackingConfigSchema)),
 });
 
-// P0-3: `models` and `errorThreshold` removed in v0.14 — they were never wired
-// (no cheaper-model chain, no consecutive-error threshold). Only the ordered
-// provider cascade is real.
+// P0-3: `models` and `errorThreshold` remain excluded (removed in v0.14).
+// Supports both the legacy `{ providers }` shorthand and the unified typed
+// provider/model priority `chain` backed by `@reactive-agents/llm-provider`'s
+// `withProviderFallback`.
 export const FallbackConfigSchema = Schema.Struct({
   providers: Schema.optional(Schema.Array(Schema.String)),
+  chain: Schema.optional(Schema.Array(ProviderFallbackEntrySchema)),
+  failoverOnAuth: Schema.optional(Schema.Boolean),
+  failoverOnAllErrors: Schema.optional(Schema.Boolean),
 });
 
 export const VerificationConfigSchema = Schema.Struct({

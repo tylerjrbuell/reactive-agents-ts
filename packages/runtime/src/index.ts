@@ -375,3 +375,22 @@ export {
   type GoalCheckOutcome,
   type EvaluateGoalOptions,
 } from "./goal/index.js";
+
+// ─── Provider Fallback Chain ───
+export {
+  withProviderFallback,
+  LLMProviderFallbackExhaustedError,
+  isFallbackEligibleError,
+  isQuotaExhaustedError,
+  findProviderFallbackExhaustedError,
+  ProviderFallbackEntrySchema,
+  type ProviderFallbackEntry,
+  type ProviderFallbackTarget,
+  type ProviderFallbackOptions,
+  type ProviderFallbackTransition,
+  type ProviderFallbackAttempt,
+} from "@reactive-agents/llm-provider";
+export type {
+  FallbackBuilderConfig,
+  FallbackBuilderPolicyOptions,
+} from "./builder/withers/model-reliability.js";

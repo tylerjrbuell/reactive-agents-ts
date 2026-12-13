@@ -405,6 +405,26 @@ export type { CostSum, PriceSource } from "@reactive-agents/core";
 export { priceFor, priceUsage } from "@reactive-agents/llm-provider";
 export type { PriceEntry, BillableUsage, PricedUsage } from "@reactive-agents/llm-provider";
 
+// ─── Provider Fallback Chain ───
+export {
+  withProviderFallback,
+  LLMProviderFallbackExhaustedError,
+  isFallbackEligibleError,
+  isQuotaExhaustedError,
+  findProviderFallbackExhaustedError,
+} from "@reactive-agents/llm-provider";
+export type {
+  ProviderFallbackEntry,
+  ProviderFallbackTarget,
+  ProviderFallbackOptions,
+  ProviderFallbackTransition,
+  ProviderFallbackAttempt,
+} from "@reactive-agents/llm-provider";
+export type {
+  FallbackBuilderConfig,
+  FallbackBuilderPolicyOptions,
+} from "@reactive-agents/runtime";
+
 // ─── Tool Factories ───
 
 export { defineTool, tool } from "@reactive-agents/tools";

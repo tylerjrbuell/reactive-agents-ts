@@ -45,7 +45,15 @@ export const providerKeyCheckLayer = (check: ProviderKeyCheck): Layer.Layer<Agen
 export interface ProviderKeyCheckInput {
   readonly _provider: string;
   readonly _providerConfig?: { readonly apiKey?: string; readonly baseUrl?: string };
-  readonly _fallbackConfig?: { readonly providers?: readonly string[] };
+  readonly _fallbackConfig?: {
+    readonly providers?: readonly string[];
+    readonly chain?: readonly {
+      readonly provider: string;
+      readonly model?: string;
+      readonly apiKey?: string;
+      readonly baseUrl?: string;
+    }[];
+  };
   readonly _llmOverrideLayer?: unknown;
 }
 
@@ -61,6 +69,19 @@ export const providerKeyCheckFor = (state: ProviderKeyCheckInput): ProviderKeyCh
   if (state._providerConfig?.apiKey || state._providerConfig?.baseUrl) return undefined;
   if (state._llmOverrideLayer !== undefined) return undefined;
   if ((state._fallbackConfig?.providers?.length ?? 0) > 1) return undefined;
+  const chain = state._fallbackConfig?.chain;
+  if (
+    chain !== undefined &&
+    (chain.length > 1 ||
+      chain.some(
+        (entry) =>
+          entry.provider !== state._provider ||
+          Boolean(entry.apiKey) ||
+          Boolean(entry.baseUrl),
+      ))
+  ) {
+    return undefined;
+  }
   const envVar = providerApiKeyName(state._provider);
   return envVar === undefined ? undefined : { provider: state._provider, envVar };
 };

@@ -888,15 +888,15 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
   skillDiscoveryRoot?: string;
 
   /**
-   * Graceful degradation configuration. When provided, the runtime creates a
-   * composite LLM service that automatically falls back to the next provider
-   * if the current one fails. Providers are tried in order; the primary
-   * `provider` is always first.
-   *
+   * Graceful degradation configuration backed by `@reactive-agents/llm-provider`'s
+   * `withProviderFallback` across `complete()`, `stream()`, `completeStructured()`,
+   * and `embed()`.
    *
    * Default: undefined (no fallback, single provider)
    */
-  fallbackConfig?: { providers?: string[] };
+  fallbackConfig?: import("./builder/withers/model-reliability.js").FallbackBuilderConfig;
+  /** True when the caller explicitly chose a primary provider (`.withProvider` / `.withTestScenario`). */
+  providerExplicit?: boolean;
 
   /**
    * Rate limiter configuration. When provided, wraps LLM complete/stream/completeStructured

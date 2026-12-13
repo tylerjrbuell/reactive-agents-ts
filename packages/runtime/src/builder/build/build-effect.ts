@@ -59,7 +59,12 @@ import type { BuilderState } from '../withers/_state.js'
  * construction.
  */
 const warnIfImplicitTestProvider = (state: BuilderState): void => {
-    if (state._provider === 'test' && !state._providerExplicit && state._llmOverrideLayer === undefined) {
+    if (
+        state._provider === 'test' &&
+        !state._providerExplicit &&
+        state._llmOverrideLayer === undefined &&
+        (state._fallbackConfig?.chain?.length ?? 0) === 0
+    ) {
         console.warn(
             "[reactive-agents] ⚠ No provider was chosen: this agent silently defaults to the \"test\" provider, " +
             "which returns canned output and reports success without ever calling a model. " +
