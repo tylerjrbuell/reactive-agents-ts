@@ -142,6 +142,14 @@ export const httpGetHandler = (
         current = next.toString();
         response = await fetchPinned(current, { method: "GET", headers: hopHeaders }, guard);
       }
+      // Hops ran out while the server still redirects: a loop or an overlong
+      // chain, not content. Returning this 3xx would count as a success.
+      if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
+        await response.body?.cancel();
+        throw new Error(
+          `Too many redirects (more than ${MAX_REDIRECTS}) for ${current}. The source keeps redirecting; try a different URL or source.`,
+        );
+      }
       const contentType = response.headers.get("content-type") ?? "";
 
       // Read as text first (regardless of content-type) so the size cap

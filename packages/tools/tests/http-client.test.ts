@@ -169,4 +169,19 @@ describe("httpGetHandler failure statuses and soft 404s", () => {
     );
     expect(r._tag).toBe("Right");
   });
+
+  it("fails when redirects never end instead of returning the last 3xx as a success", async () => {
+    let n = 0;
+    const r = await run(() => {
+      n++;
+      return new Response(null, { status: 302, headers: { location: "https://example.com/loop" } });
+    });
+    expect(r._tag).toBe("Left");
+    if (r._tag === "Left") {
+      expect(r.left.message).toContain("redirect");
+      expect(r.left.message).toContain("https://example.com/loop");
+    }
+    // The first request plus five followed hops; no further request is made.
+    expect(n).toBe(6);
+  });
 });
