@@ -11,9 +11,12 @@ let retryBaseMs = COINGECKO_RETRY_BASE_MS;
 
 // Module-level price cache — keyed by currency. One bulk fetch populates all coins.
 const priceCache = new Map<string, { data: Record<string, number>; fetchedAt: number }>();
+// The bulk fetch in flight per currency, so concurrent calls (a parallel tool
+// batch) share one CoinGecko request instead of each missing the cache.
+const inFlight = new Map<string, Promise<Record<string, number>>>();
 
 /** Exported for tests only — clears the price cache between test cases. */
-export function clearPriceCache(): void { priceCache.clear(); }
+export function clearPriceCache(): void { priceCache.clear(); inFlight.clear(); }
 /** Exported for tests only — override the retry base delay (use 0 to skip waits). */
 export function setRetryBaseMs(ms: number): void { retryBaseMs = ms; }
 
@@ -32,7 +35,8 @@ async function geckoFetchWithRetry(url: string): Promise<Response> {
 
 /**
  * Fetch prices for ALL known coins in one CoinGecko call and cache them.
- * Subsequent calls within CACHE_TTL_MS return immediately from cache.
+ * Subsequent calls within CACHE_TTL_MS return immediately from cache, and
+ * calls made while the fetch is still in flight wait for that same fetch.
  */
 async function getPricesFromCache(currency: string): Promise<Record<string, number>> {
   const cached = priceCache.get(currency);
@@ -40,6 +44,17 @@ async function getPricesFromCache(currency: string): Promise<Record<string, numb
     return cached.data;
   }
 
+  const pending = inFlight.get(currency);
+  if (pending) return pending;
+
+  const request: Promise<Record<string, number>> = fetchPrices(currency).finally(() => {
+    if (inFlight.get(currency) === request) inFlight.delete(currency);
+  });
+  inFlight.set(currency, request);
+  return request;
+}
+
+async function fetchPrices(currency: string): Promise<Record<string, number>> {
   const allIds = [...new Set(Object.values(COIN_MAP).map((c) => c.id))].join(",");
   const url = new URL("https://api.coingecko.com/api/v3/simple/price");
   url.searchParams.set("ids", allIds);

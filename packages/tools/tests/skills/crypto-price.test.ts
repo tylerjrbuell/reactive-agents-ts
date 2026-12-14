@@ -168,6 +168,45 @@ describe("cryptoPriceHandler", () => {
     expect(fetchCount).toBe(1);
   });
 
+  it("makes only one CoinGecko request when called concurrently (parallel tool batch)", async () => {
+    let fetchCount = 0;
+    globalThis.fetch = (async () => {
+      fetchCount++;
+      await new Promise<void>((r) => setTimeout(r, 5));
+      return new Response(
+        JSON.stringify({ bitcoin: { usd: 77000 }, ripple: { usd: 1.5 }, ethereum: { usd: 2300 }, nano: { usd: 1.1 } }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const results = await Promise.all(
+      ["BTC", "XRP", "ETH", "XNO"].map((coin) =>
+        Effect.runPromise(cryptoPriceHandler({ coins: [coin] })),
+      ),
+    );
+
+    expect(fetchCount).toBe(1);
+    expect(results.map((r) => r.prices[0]?.price)).toEqual([77000, 1.5, 2300, 1.1]);
+  });
+
+  it("does not keep a failed request: the next call fetches again", async () => {
+    let fetchCount = 0;
+    globalThis.fetch = (async () => {
+      fetchCount++;
+      if (fetchCount === 1) return new Response("oops", { status: 500 });
+      return new Response(JSON.stringify({ bitcoin: { usd: 77000 } }), { status: 200 });
+    }) as typeof fetch;
+
+    const err = await Effect.runPromise(
+      cryptoPriceHandler({ coins: ["BTC"] }).pipe(Effect.flip),
+    );
+    expect(err).toBeInstanceOf(ToolExecutionError);
+
+    const result = await Effect.runPromise(cryptoPriceHandler({ coins: ["BTC"] }));
+    expect(result.prices[0]?.price).toBe(77000);
+    expect(fetchCount).toBe(2);
+  });
+
   it("retries on 429 and succeeds on second attempt", async () => {
     setRetryBaseMs(0);
     let attempts = 0;
