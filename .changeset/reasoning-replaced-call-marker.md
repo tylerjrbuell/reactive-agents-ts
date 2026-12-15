@@ -1,7 +1,0 @@
----
-"@reactive-agents/reasoning": patch
----
-
-Tool-call events now say when the harness answered a call itself. `ToolCallCompleted.replaced` is set on a replaced call: a duplicate replay (`"duplicate-replay"`, emitted with `success: true`), a refused identical repeat of a write (`"duplicate-refusal"`), a repetition-guard refusal (`"repetition-guard"`), a write refused until its input is read (`"write-before-read"`), and a call the run's tool policy or blocked-tools list refused (`"tool-policy"`). A call the tool ran, or that a custom guard or the unknown-tool guard refused, carries no `replaced` field. Trace readers can now tell a replaced call apart from a real tool failure without matching on notice text.
-
-Code-action runs now report their tool calls. Every call the generated code makes in the sandbox publishes `ToolCallStarted` and `ToolCallCompleted`, including failed calls and calls refused before they ran (`notExecuted: true`). Before this, code-action runs published no tool-call events. Their tool calls now count everywhere the runtime reads those events, so the numbers for a code-action run change: the debrief's tool-call history, the receipt's tool calls, the trace's tool-call records and the result's complexity class. The runtime's required-tools success check also sees them now. Before, a code-action run that declared required tools failed that check even when it called a tool successfully. Plan-execute calls refused by the tool policy now publish their tool-call events too.

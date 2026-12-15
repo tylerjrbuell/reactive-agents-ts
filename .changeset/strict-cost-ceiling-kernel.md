@@ -1,5 +1,0 @@
----
-"@reactive-agents/reasoning": minor
----
-
-The kernel now enforces a strict cost ceiling when a run budget sets `strict: true` with a `costLimit`. Before each think call it prices the request as the estimated prompt tokens plus `maxTokens` at the output rate, taking the dearest of the model's input, cache-write and long-context rates. If the run's spend plus that worst case would pass `costLimit`, the call's `maxTokens` is lowered to what fits. If fewer than 64 output tokens fit, or the model has no known price, or an earlier call had an unknown price, the call is not sent and the run ends with the existing `budget_exceeded` outcome and `BudgetExhausted` event. Each lowering or refusal is traced as a harness signal (`origin: "strict-cost-ceiling"`). The prompt estimate carries a 10% safety margin, so the ceiling holds to the estimator's accuracy. Prices come from the `PriceBook` service when present, else the bundled snapshot. Without `strict`, behavior is unchanged. This covers kernel think calls; direct strategy calls (plan, reflect, critique) are gated by the same rule at the gateway.

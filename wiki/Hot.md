@@ -1,7 +1,7 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-12-01
+updated: 2026-12-15
 ---
 
 # Hot (Recent Context Cache)
@@ -12,29 +12,28 @@ updated: 2026-12-01
 
 ---
 
-## 2026-12-01 — on `dev` (unpushed; v0.20 release held)
+## 2026-12-15 — v0.21.0 shipped; `dev` is ahead
 
-- **Next:** release v0.20.0 (gates, release docs, ask owner before tag), then the public framing audit for the adoption campaign.
-- **Allocator A/B rerun:** gate OPT-IN (+8.9pp, billed -42%, no task veto; [[2026-12-01-tool-schema-allocator-ablation-rerun]]). Owner decision: tool disclosure default is per tier, `auto` on local/mid and `discover` on large/frontier (`defaultToolDisclosureMode`). Index stubs count toward the budget; a compact success stays compact.
-- **Landed:** real-time run control (pause/stop cut the model call, only terminate cuts a running tool; events on bus and `runStream`); providers abort HTTP on interrupt; `withTools({ additionalRoots })`; discover-tools stays within the schema budget; open-work finishing check; per-call context attribution; MCP secret redaction; channel narration acks; Gemini schema sanitizer; memory capability-claim filter; public ontology rollout.
-- **Open after release:** unify tier-less default (kernel-direct gets `discover`, runtime gets `auto`); export tools `expandHome` (runtime copies it); gate rationale wording; stub path untested by any A/B task.
+- **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11, tag on `main`, npm latest). Release notes: `CHANGELOG.md`, `apps/docs/src/content/docs/guides/whats-new.mdx`.
+- **v0.21.0 carried:** Bedrock provider, AI SDK bridge (`LanguageModelV2`), opt-in strict cost ceiling, background sub-agents with `manage-agents`, steering on plan-execute, reflexion and tree-of-thought, proxy variables honoured, `file-read` numbered lines.
+- **On `dev` since the tag (unreleased, pending changesets in `.changeset/`):**
+  - `LanguageModelV3` (AI SDK 6) in the AI SDK bridge.
+  - MCP server, docs MCP server and client moved to MCP v2.
+  - `withProviderFallback` priority chain; `.withFallbacks(...)` unified on it.
+  - `NO_REPLY` silent-completion protocol in gateway and channels.
+  - Four `RunLedger` eval dimensions and BYO `rax eval gate`.
+  - OpenTelemetry GenAI (`gen_ai.*`) attributes in `@reactive-agents/observe`.
+  - Provider SDKs and OpenTelemetry as optional peers (slim install).
+  - Arc 2 boundary hardening: batch approval is atomic, policy and approval hooks fail closed, compaction defers while an approval is pending.
+  - `manage-agents` guard no longer over-throttles; per-model reliability matrix in `packages/benchmarks`.
+- **Debt ratchet:** wither census at 88 (61 proven, 22 unobservable-deterministic, 5 infra); no wither added since the 2026-12-12 batch-2 close. Next: batches 3 and 4 of the silent withers.
+- **Release hygiene:** after a tag, sync `VERSION`, `CHANGELOG.md` and the consumed changesets from `main` back to `dev`, or the next release re-lists them. Workspace `package.json` versions stay at the last release by design.
 
-## 2026-11-12 — on `dev` (77 commits today)
+## Open (carried from 2026-12-01; re-check before acting)
 
-- **Security pass:** shell sed/awk/find escapes closed, SSRF guard covers IPv6 mapped/NAT64/6to4 forms, one shared redaction list (exporter, logger, trace), owner-only file modes, CI actions pinned by SHA, Cortex asks before risky tools by default (opt-out), channels fail closed without `accessControl`, root test preload strips provider keys (`REACTIVE_AGENTS_TEST_LIVE=1` opts out).
-- **Cortex UI:** config popover and slash menu, live goal/loop output, channels + Gateway overview, voice fixes, structured `request_user_input`, web-search keys. Detail in `wiki/Log.md`.
-- **Channel routing:** `ChannelRouter` slice one, SessionBridge lifecycle, RouteMeter, `withChannels` routes, single consumer, history hygiene, Cortex channel hub H1 (server slice). Owner reports real Telegram verified. Spec: [[2026-11-12-channel-routing]]; decisions [[2026-11-12-channel-routing-decisions]]; trace diagnosis [[2026-11-12-telegram-gateway-trace-diagnosis]].
-- **Kernel:** retrieval tools no longer count as landed side effects; iteration-0 satisfiability abstains when only read-only tools are visible.
-- **Chat tool intent** is capability-based (`b64f9855b`); `.withToolIntent` takes capability (default), message or a classifier; wording regex deprecated.
-
-## Open
-
-- **Hub H2 (UI) and chat-session targets:** [[2026-11-12-chat-session-channels]]. Owner chose owners-only, queue mid-turn, hold approvals for Cortex, full hub first.
-- **Ablations pending** for three default changes (`bun run gate:check` before pushing defaults).
-- **Framework gaps:** `defineTool` `mutatesExternalState` option, durable router store, self-target shorthand, sub-agent web-search key inheritance, `RouterStatus` per-channel error.
-- **Security leftovers:** DNS-rebinding pinning, MCP read-only marking, signal-mcp SDK bump, ra-test-traces leak.
-- **Unconfirmed:** live browser checks (Playwright was down). 229 changesets pending.
-- **Owner decisions:** [[2026-11-12-open-owner-decisions]]; design specs [[2026-11-12-cortex-workflows]], [[2026-11-12-plugin-system]].
+- Unify the tier-less tool-disclosure default (kernel-direct gets `discover`, runtime gets `auto`); export tools `expandHome` (runtime copies it); gate rationale wording.
+- Pending ablations for default changes: run `bun run gate:check` before pushing a default.
+- Owner-gated: a third-party benchmark score; pre-registered follow-up to the v0.20 local-model proof.
 
 ## Standing traps
 
@@ -45,4 +44,5 @@ updated: 2026-12-01
 
 ## Earlier
 
-- 2026-11-05: Plan 9 Phase 1 closed; wardens became a plugin. See `wiki/Log.md`.
+- 2026-12-01: tool-schema allocator A/B (opt-in), real-time run control, v0.20 held for release gates.
+- 2026-11-12: security pass, Cortex UI, channel routing. 2026-11-05: Plan 9 Phase 1 closed. See `wiki/Log.md`.
