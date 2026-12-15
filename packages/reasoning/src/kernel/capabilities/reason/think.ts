@@ -85,6 +85,7 @@ import { normalizeThinkResponse } from "./normalize-think-response.js";
 import { dispatchThinkResponse, type ThinkTurnParams } from "./dispatch-think-response.js";
 import { evaluateThinkTermination } from "./evaluate-think-termination.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
+import { resourceMeterText } from "./resource-meter-turn.js";
 
 /**
  * Heuristic: does this thought look like a model's actual answer (vs. an
@@ -275,10 +276,13 @@ export function handleThinking(
     // re-projection (2d). Dialect-blindness fix (2026-08-05): pass the REAL
     // driver mode so the in-prompt tool reference is skipped on native-FC
     // (tools ride the FC `tools` array); text-parse/weak-FC still get it.
-    const requestAt = (s: KernelState, p: ContextProfile) =>
+    const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText);
-    const { request, trace } = requestAt(state, profile);
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter);
+    // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
+    const unmetered = requestAt(state, profile);
+    const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
+    const { request, trace } = meterText === undefined ? unmetered : requestAt(state, profile, meterText);
     const systemPromptText: string = request.systemPrompt;
     const conversationMessages: LLMMessage[] = toLLMMessages(request.messages);
     // Stage F: each part toLLMMessages stubbed becomes a content-part-degraded trace fact.
@@ -721,7 +725,7 @@ export function handleThinking(
     const actOrAnswer = { h, toolsWithheld: withholdTools, pressureCritical, universe: toolSurface.universe, wireToolSchemas, gatedToolSchemas, toWireTool };
     const firstCall = yield* callThinkActOrAnswer({
       prepare,
-      reproject: (window) => toLLMMessages(requestAt(projectedState, { ...profile, explicitNumCtx: window }).request.messages),
+      reproject: (window) => toLLMMessages(requestAt(projectedState, { ...profile, explicitNumCtx: window }, meterText).request.messages),
       requestTail: guidanceTail,
     }, planProactiveActOrAnswer(prepare, actOrAnswer));
     const firstStream = firstCall.stream;

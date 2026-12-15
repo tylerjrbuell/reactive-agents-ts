@@ -47,6 +47,7 @@ import {
   leanThinkingEnabled,
   parallelToolHintMode,
   leanFinalTurnEnabled,
+  resourceMeterEnabled,
   finalTurnThinkingMode,
   fullToolSchemaFillMode,
   inputPrefetchEnabled,
@@ -281,6 +282,19 @@ export interface HarnessConfig {
    * Default OFF pending an ablation. (`RA_LEAN_FINAL_TURN=1`)
    */
   readonly leanFinalTurn?: boolean;
+  /**
+   * Resource meter. Each iteration's request ends with one line of at most 25
+   * tokens naming what the run has left: the share of the context window the
+   * request uses, iterations left, tokens left (with a token budget), time left
+   * (with a time limit) and whether the previous model call hit the prompt
+   * cache, e.g. `Meter: ctx 42%, 3/10 iters left, 12k tok left`. The line
+   * rides in the message tail, inside the harness-status block, never in the
+   * system prompt (the cached prefix). A field whose source is unknown is left
+   * out. The `prompt.meter` harness hook can replace the line (string) or drop
+   * it (`null`); the result is capped at 25 tokens. Default OFF pending a
+   * cross-tier ablation. (`RA_RESOURCE_METER=1`)
+   */
+  readonly resourceMeter?: boolean;
   /**
    * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model
    * (`profile.thinkingModel`, a capability signal, never a model id), the
@@ -710,6 +724,8 @@ export interface ResolvedHarness {
   readonly parallelToolHint?: true | "always";
   /** Lean final turn (see `HarnessConfig.leanFinalTurn`). Present only when on. */
   readonly leanFinalTurn?: true;
+  /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
+  readonly resourceMeter?: true;
   /** Final-turn thinking (see `HarnessConfig.finalTurnThinking`). Present only when `"adaptive"`. */
   readonly finalTurnThinking?: "adaptive";
   /** Full tool schema fill (see `HarnessConfig.fullToolSchemaFill`). Present only when `"adaptive"`. */
@@ -870,6 +886,7 @@ export function resolveHarnessConfig(
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),
+    ...(pick(config.resourceMeter, resourceMeterEnabled()) ? { resourceMeter: true as const } : {}),
     ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
     ...((config.fullToolSchemaFill ?? fullToolSchemaFillMode()) === "adaptive" ? { fullToolSchemaFill: "adaptive" as const } : {}),
     ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
@@ -889,6 +906,30 @@ export function resolveHarnessConfig(
 
 /** The no-config resolution — byte-identical to today's env-only behaviour. */
 export const defaultResolvedHarness = (): ResolvedHarness => resolveHarnessConfig();
+
+/**
+ * Thin harness profile for frontier-class models: turns off the harness's
+ * default-on scaffolding switches (`budgetAnswerTurn`, `parallelToolHint`,
+ * `inputPrefetch`, `autoTick`, `bookkeepingRefund`, `planToolCatalog`, and
+ * `finalTurnThinking: "off"`), so a capable model runs with the least harness
+ * text and intervention. It does NOT turn on the resource meter, a disclosure
+ * mode or any capability layer: add those yourself.
+ *
+ * Spread it into `.withHarness()` and override any field after it, e.g.
+ * `.withHarness({ ...thinHarness(), resourceMeter: true })`. Pairs with
+ * `HarnessProfile.lean()` for the capability layer. Returns a fresh object.
+ */
+export function thinHarness(): HarnessConfig {
+  return {
+    budgetAnswerTurn: false,
+    parallelToolHint: false,
+    inputPrefetch: false,
+    autoTick: false,
+    bookkeepingRefund: false,
+    planToolCatalog: false,
+    finalTurnThinking: "off",
+  };
+}
 
 /**
  * The disclosure postures a `ContextProfile` or `.withTools({ disclosure })`
