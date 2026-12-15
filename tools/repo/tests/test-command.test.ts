@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { describeRun, suiteChunks, sumRuns, type TestRun } from "../src/commands/test.ts"
+import { describeRun, newLogPath, suiteChunks, sumRuns, type TestRun } from "../src/commands/test.ts"
 import { summarizeBunTest } from "../src/lib/bun-test-summary.ts"
 
 const REPO = resolve(import.meta.dir, "..", "..", "..")
@@ -282,4 +282,17 @@ describe("repo test", () => {
     expect(log).toBeDefined()
     expect(existsSync(join(REPO, log as string))).toBe(true)
   }, 60_000)
+})
+
+describe("newLogPath", () => {
+  test("logs created at the identical instant never share a path", () => {
+    const root = mkdtempSync(join(tmpdir(), "newlogpath-"))
+    try {
+      const instant = new Date("2026-01-01T00:00:00.000Z")
+      const paths = Array.from({ length: 5 }, () => newLogPath(root, "test", instant))
+      expect(new Set(paths).size).toBe(paths.length)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
