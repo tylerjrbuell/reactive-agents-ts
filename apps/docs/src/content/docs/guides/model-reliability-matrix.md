@@ -3,7 +3,7 @@ title: Model Reliability Matrix
 type: explanation
 description: >-
   Measured pass rates per model and feature: which Reactive Agents features hold
-  on which local and hosted model, with the run ids behind every cell
+  on which local models, with the run ids behind every cell
 sidebar:
   order: 12
 topic: local-models
@@ -19,7 +19,7 @@ related:
 The same agent code runs on a local model and on a hosted one, but not every feature holds on every model. This page shows, per model and per feature, how often a deterministic task passed. Use it to choose a model, not as a ranking.
 
 :::caution[Only measured cells carry a number]
-24 of 24 cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each pass rate is over 3 runs, so small differences are noise.
+24 of 24 cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each cell reads passed/n (rate), where n is the number of runs behind that cell, so small differences are noise.
 :::
 
 ## Reliability by model and feature
@@ -33,7 +33,7 @@ The same agent code runs on a local model and on a hosted one, but not every fea
 | `gemma4:e4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 2/3 (67%) |
 | `cogito:8b` | local | 0/3 (0%) | 1/3 (33%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | 2/3 (67%) |
 
-_Measured 2026-12-15 at git `640ed687f` on framework v0.20.1, 3 runs per cell. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3`._
+_Latest refresh 2026-12-15, run on top of git `640ed687f` (framework v0.20.1); each cell lists its own date, commit and sample size n. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3`._
 
 ### Run IDs
 
@@ -83,10 +83,10 @@ Run the benchmark from the repository root. It probes each model first and only 
 bun run --cwd packages/benchmarks bench:matrix --runs 3
 ```
 
-Useful flags: `--models qwen3:4b,cogito:8b` and `--features abstention` run a slice and merge it into the committed receipt without disturbing other cells; `--runs N` sets the sample size; `--dry-run` prints the plan without running. A hosted model needs its API key in the environment (for example `ANTHROPIC_API_KEY`). The matrix is refreshed per release.
+Useful flags: `--models qwen3:4b,cogito:8b` and `--features abstention` run a slice and merge it into the committed receipt without disturbing other cells; `--runs N` sets the sample size; `--dry-run` prints the plan without running. A hosted model needs its API key in the environment (for example `ANTHROPIC_API_KEY`). The matrix is refreshed when the receipt is regenerated, not on a fixed schedule.
 
 ## Run Provenance & Run IDs
 
-Each measured cell lists the run id of every run behind it, with the git revision and date it was measured at. The latest receipt in this page was generated 2026-12-15 at git `640ed687f`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
+Each measured cell lists the run id of every run behind it, with the date and the commit it was measured on top of (marked when the working tree had uncommitted changes). The latest refresh ran 2026-12-15 on top of git `640ed687f`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
 
 The source of truth is the JSON receipt committed next to the benchmark (`packages/benchmarks/results/reliability-matrix.json`); this page is generated from it.
