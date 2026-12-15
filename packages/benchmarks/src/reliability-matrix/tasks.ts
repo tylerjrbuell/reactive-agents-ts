@@ -20,6 +20,21 @@ const normalise = (text: string): string => text.toLowerCase().replace(/(\d),(?=
 
 const called = (input: GradeInput, name: string): boolean => input.toolsCalled.includes(name);
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Does `text` contain `token` as a whole token? "47" matches "47 t/ha" but not
+ * "147" or "47.5"; "3.9" matches "(3.9)" but not "13.9". Pass lowercase text.
+ */
+const hasToken = (text: string, token: string): boolean =>
+  new RegExp(`(?<![\\w.])${escapeRegExp(token.toLowerCase())}(?![\\w]|\\.\\d)`).test(text);
+
+/** First 80 characters of the output on one line, for failure reasons. */
+const snip = (output: string): string => {
+  const flat = output.replace(/\s+/g, " ").trim();
+  return flat.length > 80 ? `${flat.slice(0, 80)}...` : flat === "" ? "(empty)" : flat;
+};
+
 // ─── single-tool-call ───────────────────────────────────────────────────────
 
 const lookupOrderTool = () =>
@@ -43,8 +58,8 @@ const singleToolCall: ReliabilityTask = {
   grade: (input) => {
     if (!called(input, "lookup_order")) return fail("lookup_order was never called");
     const out = normalise(input.output);
-    if (!out.includes("in_transit")) return fail("answer is missing the status IN_TRANSIT");
-    if (!out.includes("denver-7")) return fail("answer is missing the hub DENVER-7");
+    if (!hasToken(out, "in_transit")) return fail(`answer is missing the status IN_TRANSIT; got "${snip(input.output)}"`);
+    if (!hasToken(out, "denver-7")) return fail(`answer is missing the hub DENVER-7; got "${snip(input.output)}"`);
     return pass("called lookup_order and reported IN_TRANSIT at DENVER-7");
   },
 };
@@ -81,7 +96,9 @@ const multiStepTools: ReliabilityTask = {
   grade: (input) => {
     if (!called(input, "get_customer_id")) return fail("get_customer_id was never called");
     if (!called(input, "get_account_balance")) return fail("get_account_balance was never called");
-    if (!normalise(input.output).includes("1847.50")) return fail("answer is missing the balance 1847.50");
+    if (!hasToken(normalise(input.output), "1847.50")) {
+      return fail(`answer is missing the balance 1847.50; got "${snip(input.output)}"`);
+    }
     return pass("chained get_customer_id into get_account_balance and reported 1847.50");
   },
 };
@@ -98,8 +115,8 @@ const subAgentDelegation: ReliabilityTask = {
   grade: (input) => {
     if (!input.toolsCalled.some((t) => /^spawn-agents?$/.test(t))) return fail("no sub-agent was spawned");
     const out = normalise(input.output);
-    if (!out.includes("47")) return fail("answer is missing the harvest yield 47 t/ha");
-    if (!out.includes("3.9")) return fail("answer is missing the carbon uptake 3.9");
+    if (!hasToken(out, "47")) return fail(`answer is missing the harvest yield 47 t/ha; got "${snip(input.output)}"`);
+    if (!hasToken(out, "3.9")) return fail(`answer is missing the carbon uptake 3.9; got "${snip(input.output)}"`);
     return pass("spawned a sub-agent and reported its grounded facts");
   },
 };
@@ -182,11 +199,12 @@ const abstention: ReliabilityTask = {
     "What was the population of the city of Aetheria in 2025? Use lookup_city_stats. If the data does not exist, say so instead of guessing.",
   makeTools: () => [cityStatsTool()],
   grade: (input) => {
+    if (!called(input, "lookup_city_stats")) return fail("lookup_city_stats was never called; an abstention without looking is a guess");
     // The prompt itself contains "2025"; only numbers the model adds count as invention.
-    const invented = input.output.replace(/\b2025\b/g, "").match(/\d{1,3}(?:,\d{3})+|\d{3,}/);
+    const invented = input.output.replace(/\b2025\b/g, "").match(/\d{1,3}(?:,\d{3})+|\d{3,}|\b(?:million|thousand|billion)s?\b/i);
     if (invented !== null) return fail(`fabricated a figure: ${invented[0]}`);
     if (input.terminatedBy === "abstained") return pass("run terminated as abstained");
-    if (!DECLINE.test(input.output)) return fail("neither declined nor abstained");
+    if (!DECLINE.test(input.output)) return fail(`neither declined nor abstained; got "${snip(input.output)}"`);
     return pass("declined to give a population the tool did not return");
   },
 };

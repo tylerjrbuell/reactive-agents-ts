@@ -31,6 +31,9 @@ export const WORKSPACE_PREFIX = "ra-rmatrix-ws-";
 /** Iteration cap for one run: enough for a chained task, small enough that a looping model fails fast. */
 const MAX_ITERATIONS = 10;
 
+/** How long an aborted run gets to unwind before the harness moves on. */
+const ABORT_GRACE_MS = 5_000;
+
 /** Options for {@link executeLiveTask}. */
 export interface ExecuteLiveTaskOptions {
   /** Wall-clock cap for one run. A run that exceeds it is graded as a failure, not an error. */
@@ -65,10 +68,12 @@ export const executeLiveTask = (
   Effect.tryPromise({
     try: async () => {
       const workspaceDir = mkdtempSync(join(tmpdir(), WORKSPACE_PREFIX));
-      task.setupWorkspace?.(workspaceDir);
       const keepWorkspace = task.setupWorkspace !== undefined;
+      // A graded workspace is handed to the caller on success; every other exit removes it.
+      let handedOff = false;
       const started = Date.now();
       try {
+        task.setupWorkspace?.(workspaceDir);
         const tools = task.makeTools?.() ?? [];
         const builtins = task.builtins ?? [];
         const allowedTools = [
@@ -101,13 +106,23 @@ export const executeLiveTask = (
         const agent = await builder.build();
         try {
           let timer: ReturnType<typeof setTimeout> | undefined;
+          const controller = new AbortController();
           const timeout = new Promise<"timeout">((resolve) => {
             timer = setTimeout(() => resolve("timeout"), options.timeoutMs);
           });
-          const raced = await Promise.race([withFileRoot(workspaceDir, async () => agent.run(task.prompt)), timeout]);
+          const running = withFileRoot(workspaceDir, async () => agent.run(task.prompt, { signal: controller.signal }));
+          const raced = await Promise.race([running, timeout]);
           if (timer !== undefined) clearTimeout(timer);
           const durationMs = Date.now() - started;
           if (raced === "timeout") {
+            // Cut the run so it cannot keep calling tools or editing the workspace after it is graded.
+            controller.abort("reliability-matrix timeout");
+            const settled = running.then(
+              () => undefined,
+              () => undefined,
+            );
+            await Promise.race([settled, new Promise<void>((resolve) => setTimeout(resolve, ABORT_GRACE_MS))]);
+            handedOff = keepWorkspace;
             return {
               runId: `timeout-${randomUUID()}`,
               output: "",
@@ -119,6 +134,7 @@ export const executeLiveTask = (
             } satisfies TaskExecutionOutcome;
           }
           const objectError = raced.objectError;
+          handedOff = keepWorkspace;
           return {
             runId: raced.metadata.runId ?? `run-${randomUUID()}`,
             output: String(raced.output ?? ""),
@@ -134,11 +150,19 @@ export const executeLiveTask = (
           await agent.dispose();
         }
       } finally {
-        if (!keepWorkspace) removeWorkspace(workspaceDir);
+        if (!handedOff) removeWorkspace(workspaceDir);
       }
     },
     catch: (e) => new ReliabilityMatrixError({ message: errorText(e) }),
   });
+
+/** Model names from an Ollama `/api/tags` body; any other shape yields no names. */
+const pulledModelNames = (body: unknown): string[] => {
+  if (typeof body !== "object" || body === null || !("models" in body) || !Array.isArray(body.models)) return [];
+  return body.models.flatMap((m: unknown) =>
+    typeof m === "object" && m !== null && "name" in m && typeof m.name === "string" ? [m.name] : [],
+  );
+};
 
 /** Options for {@link checkModelAvailability}; injectable so the probe is testable offline. */
 export interface AvailabilityProbe {
@@ -162,8 +186,7 @@ export const checkModelAvailability = (
       try {
         const res = await (probe.fetchFn ?? fetch)(`${endpoint}/api/tags`, { signal: AbortSignal.timeout(3_000) });
         if (!res.ok) return { available: false, reason: `Ollama at ${endpoint} answered HTTP ${res.status}` };
-        const body = (await res.json()) as { models?: ReadonlyArray<{ name?: string }> };
-        const names = (body.models ?? []).map((m) => m.name ?? "");
+        const names = pulledModelNames(await res.json());
         const wanted = model.model.includes(":") ? model.model : `${model.model}:latest`;
         return names.includes(wanted)
           ? { available: true }

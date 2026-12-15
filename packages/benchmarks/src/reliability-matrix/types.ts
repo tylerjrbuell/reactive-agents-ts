@@ -133,8 +133,28 @@ export const ReliabilityCellSchema = Schema.Struct({
   meanDurationMs: Schema.optional(Schema.Number),
   measuredAt: Schema.optional(Schema.String),
   gitSha: Schema.optional(Schema.String),
+  /** The working tree had uncommitted changes when the cell was measured. */
+  gitDirty: Schema.optional(Schema.Boolean),
   pendingReason: Schema.optional(Schema.String),
-});
+}).pipe(
+  Schema.filter((cell) => {
+    if (cell.status !== "measured") {
+      return cell.passRate === null && cell.total === 0 && cell.passed === 0 && cell.runs.length === 0 && cell.runIds.length === 0
+        ? true
+        : `a ${cell.status} cell must carry no pass rate, no runs and a total of 0`;
+    }
+    const passedRuns = cell.runs.filter((r) => r.passed).length;
+    if (cell.total !== cell.runs.length) return `measured cell total ${cell.total} does not match ${cell.runs.length} runs`;
+    if (cell.passed !== passedRuns) return `measured cell passed ${cell.passed} does not match ${passedRuns} passing runs`;
+    if (cell.total === 0 || cell.passRate !== cell.passed / cell.total) {
+      return `measured cell passRate ${String(cell.passRate)} is not passed/total`;
+    }
+    if (cell.runIds.length !== cell.runs.length || cell.runIds.some((id, i) => id !== cell.runs[i]?.runId)) {
+      return "measured cell runIds do not match its runs";
+    }
+    return true;
+  }),
+);
 export type ReliabilityCell = typeof ReliabilityCellSchema.Type;
 
 /** Current receipt schema version. Bump on any breaking change to the shape. */
@@ -147,7 +167,8 @@ export const ReliabilityMatrixReceiptSchema = Schema.Struct({
   date: Schema.String,
   gitSha: Schema.String,
   frameworkVersion: Schema.String,
-  runsPerCell: Schema.Number,
+  /** Sample size of the latest refresh; absent once merged cells have different sizes (each cell records its own `total`). */
+  runsPerCell: Schema.optional(Schema.Number),
   refreshCommand: Schema.String,
   features: Schema.Array(MatrixFeatureSchema),
   models: Schema.Array(ReliabilityModelSpecSchema),

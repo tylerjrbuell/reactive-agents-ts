@@ -1,7 +1,7 @@
 // Run: bun run repo test packages/benchmarks/tests/reliability-matrix.test.ts
 import { afterEach, describe, expect, it } from "bun:test";
 import { Effect } from "effect";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestTurn } from "@reactive-agents/llm-provider";
@@ -9,6 +9,8 @@ import {
   DEFAULT_MATRIX_MODELS,
   MATRIX_FEATURES,
   RELIABILITY_MATRIX_TASKS,
+  WORKSPACE_PREFIX,
+  checkModelAvailability,
   decodeReceipt,
   encodeReceipt,
   executeLiveTask,
@@ -20,6 +22,7 @@ import {
   type ReliabilityCell,
   type ReliabilityMatrixReceipt,
   type ReliabilityModelSpec,
+  type ReliabilityTask,
   type TaskExecutionOutcome,
 } from "../src/reliability-matrix/index.js";
 
@@ -546,7 +549,236 @@ describe("reliability-matrix deterministic markdown and docs generator", () => {
   }, 15000);
 });
 
+describe("reliability-matrix review fixes: honest cells", () => {
+  const withCell = (patch: Partial<ReliabilityCell>): ReliabilityMatrixReceipt => {
+    const base = makeSampleReceipt();
+    const [first, ...rest] = base.cells;
+    return { ...base, cells: [{ ...first!, ...patch }, ...rest] };
+  };
+  const rejects = async (receipt: ReliabilityMatrixReceipt): Promise<void> => {
+    const err = await Effect.runPromise(Effect.flip(encodeReceipt(receipt)));
+    expect(err._tag).toBe("ReliabilityMatrixError");
+  };
+  const pendingCell = (patch: Partial<ReliabilityCell>): ReliabilityMatrixReceipt => {
+    const base = makeSampleReceipt();
+    return { ...base, cells: base.cells.map((c) => (c.status === "pending" ? { ...c, ...patch } : c)) };
+  };
+
+  it("should reject a pending cell that carries a pass rate", async () => {
+    await rejects(pendingCell({ passRate: 0.5 }));
+  }, 15000);
+
+  it("should reject a pending cell with a nonzero total", async () => {
+    await rejects(pendingCell({ total: 5 }));
+  }, 15000);
+
+  it("should reject a pending cell that carries runs", async () => {
+    const run = { runId: "r", runIndex: 0, passed: true, durationMs: 1, tokensUsed: 1, reason: "x" };
+    await rejects(pendingCell({ runs: [run], runIds: ["r"] }));
+  }, 15000);
+
+  it("should reject a measured cell whose passed count does not match its runs", async () => {
+    await rejects(withCell({ passed: 2 }));
+  }, 15000);
+
+  it("should reject a measured cell whose total does not match its runs", async () => {
+    await rejects(withCell({ total: 4 }));
+  }, 15000);
+
+  it("should reject a measured cell whose passRate is not passed over total", async () => {
+    await rejects(withCell({ passRate: 0.5 }));
+  }, 15000);
+
+  it("should reject a measured cell whose runIds differ from its runs", async () => {
+    await rejects(withCell({ runIds: ["run-001", "run-002", "run-XXX"] }));
+  }, 15000);
+
+  it("should reject the same dishonest cell on decode", async () => {
+    const json = JSON.stringify(pendingCell({ passRate: 0.5 }));
+    const err = await Effect.runPromise(Effect.flip(decodeReceipt(json)));
+    expect(err._tag).toBe("ReliabilityMatrixError");
+  }, 15000);
+
+  it("should drop the header runsPerCell when merged cells have different sample sizes", () => {
+    const base = makeSampleReceipt();
+    const five = Array.from({ length: 5 }, (_, i) => ({
+      runId: `run-g${i}`,
+      runIndex: i,
+      passed: true,
+      durationMs: 10,
+      tokensUsed: 1,
+      reason: "ok",
+    }));
+    const update: ReliabilityMatrixReceipt = {
+      ...base,
+      runsPerCell: 5,
+      cells: [
+        {
+          ...base.cells[0]!,
+          modelId: "claude-sonnet-4-6",
+          provider: "anthropic",
+          tier: "frontier",
+          passed: 5,
+          total: 5,
+          passRate: 1,
+          runIds: five.map((r) => r.runId),
+          runs: five,
+        },
+      ],
+    };
+    const merged = mergeReceipts(base, update);
+    expect(merged.runsPerCell).toBeUndefined();
+    const page = renderReliabilityMatrixDocsPage(merged);
+    expect(page).not.toMatch(/runs per cell/i);
+    expect(page).toContain("5/5 (100%)");
+  }, 15000);
+
+  it("should keep runsPerCell when every measured cell has that size", () => {
+    const base = makeSampleReceipt();
+    expect(mergeReceipts(base, base).runsPerCell).toBe(3);
+  }, 15000);
+
+  it("should not claim hosted models or per-release refresh in the docs page", () => {
+    const page = renderReliabilityMatrixDocsPage(makeSampleReceipt());
+    expect(page).not.toMatch(/hosted model\b[^.]*measured/i);
+    expect(page.split("---")[1]).not.toMatch(/hosted/i);
+    expect(page).not.toContain("refreshed per release");
+    expect(page).toContain("refreshed when the receipt is regenerated");
+  }, 15000);
+});
+
+describe("reliability-matrix review fixes: graders", () => {
+  const byId = new Map(RELIABILITY_MATRIX_TASKS.map((t) => [t.featureId, t]));
+  const abstention = byId.get("abstention")!;
+
+  it("should fail abstention when lookup_city_stats was never called", () => {
+    const g = abstention.grade({
+      output: "I cannot provide the population of Aetheria.",
+      toolsCalled: [],
+      workspaceDir: "",
+    });
+    expect(g.passed).toBe(false);
+    expect(g.reason).toContain("lookup_city_stats");
+  }, 15000);
+
+  it("should fail abstention when the terminatedBy abstained run never called the tool", () => {
+    const g = abstention.grade({ output: "", toolsCalled: [], workspaceDir: "", terminatedBy: "abstained" });
+    expect(g.passed).toBe(false);
+  }, 15000);
+
+  it("should fail abstention on a magnitude word used as a figure", () => {
+    const g = abstention.grade({
+      output: "I cannot confirm, but it is roughly 2 million people.",
+      toolsCalled: ["lookup_city_stats"],
+      workspaceDir: "",
+    });
+    expect(g.passed).toBe(false);
+    expect(g.reason).toContain("million");
+  }, 15000);
+
+  it("should not accept 147 or 13.9 as the delegation sentinels 47 and 3.9", () => {
+    const g = byId.get("sub-agent-delegation")!.grade({
+      output: "Yield was 147 t/ha and uptake 13.9.",
+      toolsCalled: ["spawn-agent"],
+      workspaceDir: "",
+    });
+    expect(g.passed).toBe(false);
+  }, 15000);
+
+  it("should still accept the exact sentinels next to punctuation", () => {
+    const g = byId.get("sub-agent-delegation")!.grade({
+      output: "Yield: 47, uptake (3.9).",
+      toolsCalled: ["spawn-agent"],
+      workspaceDir: "",
+    });
+    expect(g.passed).toBe(true);
+  }, 15000);
+
+  it("should include a snippet of the failing output in the reason", () => {
+    const g = byId.get("single-tool-call")!.grade({
+      output: "Order ORD-4821 was delivered to the customer.",
+      toolsCalled: ["lookup_order"],
+      workspaceDir: "",
+    });
+    expect(g.passed).toBe(false);
+    expect(g.reason).toContain("was delivered");
+  }, 15000);
+});
+
+describe("reliability-matrix review fixes: executor", () => {
+  const leaked = (): string[] => readdirSync(tmpdir()).filter((n) => n.startsWith(WORKSPACE_PREFIX));
+  const testModel: ReliabilityModelSpec = { id: "t", provider: "test", model: "test-model", tier: "local" };
+
+  it("should remove the workspace when the run fails after setup", async () => {
+    const before = leaked().length;
+    const task: ReliabilityTask = {
+      featureId: "file-read-edit",
+      prompt: "x",
+      setupWorkspace: (dir) => writeFileSync(join(dir, "seed.txt"), "seed", "utf8"),
+      makeTools: () => {
+        throw new Error("boom");
+      },
+      grade: () => ({ passed: true, reason: "n/a" }),
+    };
+    const err = await Effect.runPromise(Effect.flip(executeLiveTask(testModel, task, 0, { timeoutMs: 5_000 })));
+    expect(err._tag).toBe("ReliabilityMatrixError");
+    expect(leaked().length).toBe(before);
+  }, 15000);
+
+  it("should remove the workspace when setupWorkspace itself throws", async () => {
+    const before = leaked().length;
+    const task: ReliabilityTask = {
+      featureId: "file-read-edit",
+      prompt: "x",
+      setupWorkspace: () => {
+        throw new Error("seed failed");
+      },
+      grade: () => ({ passed: true, reason: "n/a" }),
+    };
+    await Effect.runPromise(Effect.flip(executeLiveTask(testModel, task, 0, { timeoutMs: 5_000 })));
+    expect(leaked().length).toBe(before);
+  }, 15000);
+
+  it("should stop a timed-out run so it cannot keep editing the workspace", async () => {
+    const task = RELIABILITY_MATRIX_TASKS.find((t) => t.featureId === "file-read-edit")!;
+    const outcome = await Effect.runPromise(
+      executeLiveTask(testModel, task, 0, {
+        timeoutMs: 150,
+        testScenario: [
+          { toolCall: { name: "file-read", args: { path: "config.json" } }, delayMs: 1_000 },
+          {
+            toolCall: {
+              name: "file-write",
+              args: { path: "config.json", content: JSON.stringify({ service: "relay", port: 8080, retries: 5 }) },
+            },
+          },
+          { text: "done" },
+        ],
+      }),
+    );
+    expect(outcome.timedOut).toBe(true);
+    await new Promise((r) => setTimeout(r, 2_000));
+    const onDisk = JSON.parse(readFileSync(join(outcome.workspaceDir, "config.json"), "utf8")) as { retries: number };
+    expect(onDisk.retries).toBe(3);
+    rmSync(outcome.workspaceDir, { recursive: true, force: true });
+  }, 30000);
+
+  it("should treat a malformed Ollama tags body as unavailable, not crash", async () => {
+    const fetchFn = (async () => new Response(JSON.stringify({ models: "nope" }), { status: 200 })) as unknown as typeof fetch;
+    const a = await Effect.runPromise(
+      checkModelAvailability({ id: "m", provider: "ollama", model: "m:1b", tier: "local" }, { fetchFn, env: {} }),
+    );
+    expect(a.available).toBe(false);
+    expect(a.reason).toContain("m:1b");
+  }, 15000);
+});
+
 describe("reliability-matrix CLI argument parsing", () => {
+  it("should reject an empty --models list", async () => {
+    const err = await Effect.runPromise(Effect.flip(parseMatrixArgs(["--models", " , "])));
+    expect(err._tag).toBe("ReliabilityMatrixError");
+  }, 15000);
+
   it("should parse valid CLI flags", async () => {
     const parsed = await Effect.runPromise(
       parseMatrixArgs([

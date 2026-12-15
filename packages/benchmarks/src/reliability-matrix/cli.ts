@@ -92,6 +92,7 @@ export const parseMatrixArgs = (argv: readonly string[]): Effect.Effect<MatrixAr
         case "--models":
           if (value === undefined) return yield* Effect.fail(bad("--models needs a comma-separated list"));
           models = splitList(value);
+          if (models.length === 0) return yield* Effect.fail(bad("--models needs at least one model id"));
           i++;
           break;
         case "--features": {
@@ -160,7 +161,13 @@ const gitShortSha = (): string => {
   return r.status === 0 ? r.stdout.trim() : "unknown";
 };
 
-const frameworkVersion = (): string => {
+/** True when the working tree has uncommitted changes; `undefined` when git cannot say. */
+const gitIsDirty = (): boolean | undefined => {
+  const r = spawnSync("git", ["status", "--porcelain"], { cwd: PACKAGE_ROOT, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() !== "" : undefined;
+};
+
+const frameworkVersion =(): string => {
   const pkg: unknown = JSON.parse(readFileSync(resolve(PACKAGE_ROOT, "package.json"), "utf8"));
   const v = typeof pkg === "object" && pkg !== null ? (pkg as Record<string, unknown>)["version"] : undefined;
   return typeof v === "string" ? v : "unknown";
@@ -181,7 +188,9 @@ export const main = (argv: readonly string[]): Effect.Effect<void, ReliabilityMa
     const args = yield* parseMatrixArgs(argv);
     const models = resolveModelSpecs(args.models);
     const now = new Date();
+    const dirty = gitIsDirty();
     const options = {
+      ...(dirty !== undefined ? { gitDirty: dirty } : {}),
       models,
       ...(args.features !== undefined ? { features: args.features } : {}),
       runsPerCell: args.runs,

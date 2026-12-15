@@ -34,6 +34,8 @@ export interface RunMatrixOptions {
   readonly features?: readonly FeatureId[];
   readonly runsPerCell: number;
   readonly gitSha: string;
+  /** The working tree had uncommitted changes; stamped on every measured cell. */
+  readonly gitDirty?: boolean;
   readonly frameworkVersion: string;
   /** `YYYY-MM-DD`. */
   readonly date: string;
@@ -110,6 +112,7 @@ const runCell = (
       meanDurationMs: total === 0 ? 0 : Math.round(runs.reduce((sum, r) => sum + r.durationMs, 0) / total),
       measuredAt: options.generatedAt,
       gitSha: options.gitSha,
+      ...(options.gitDirty !== undefined ? { gitDirty: options.gitDirty } : {}),
     };
   });
 
@@ -188,8 +191,15 @@ export const mergeReceipts = (
       (featureOrder.get(a.featureId) ?? 0) - (featureOrder.get(b.featureId) ?? 0),
   );
 
+  // A header sample size is only honest while every measured cell shares it.
+  const sizes = new Set(cells.filter((c) => c.status === "measured").map((c) => c.total));
+  const { runsPerCell: _updateRuns, ...updateRest } = update;
+  const [onlySize] = [...sizes];
+  const runsPerCell = sizes.size === 1 ? onlySize : sizes.size === 0 ? _updateRuns : undefined;
+
   return {
-    ...update,
+    ...updateRest,
+    ...(runsPerCell !== undefined ? { runsPerCell } : {}),
     features: MATRIX_FEATURES,
     models,
     cells,
