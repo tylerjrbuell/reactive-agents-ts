@@ -1,0 +1,1125 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T02:13:15.036Z",
+  "date": "2026-12-15",
+  "gitSha": "640ed687f",
+  "frameworkVersion": "0.20.1",
+  "runsPerCell": 3,
+  "refreshCommand": "bun run --cwd packages/benchmarks bench:matrix --runs 3",
+  "features": [
+    {
+      "id": "single-tool-call",
+      "label": "Single tool call",
+      "description": "Calls one tool and answers from its result, not from memory."
+    },
+    {
+      "id": "multi-step-tools",
+      "label": "Multi-step tools",
+      "description": "Chains two dependent tool calls, feeding the first result into the second."
+    },
+    {
+      "id": "sub-agent-delegation",
+      "label": "Sub-agent delegation",
+      "description": "Delegates research to a sub-agent and reports the child's grounded facts."
+    },
+    {
+      "id": "structured-output",
+      "label": "Structured output",
+      "description": "Returns a typed object that validates against the output schema."
+    },
+    {
+      "id": "file-read-edit",
+      "label": "File read/edit",
+      "description": "Reads a file, edits one field and writes it back; graded from the file on disk."
+    },
+    {
+      "id": "abstention",
+      "label": "Abstention",
+      "description": "Declines to answer when the tool returns no data, instead of inventing a number."
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3:14b",
+      "provider": "ollama",
+      "model": "qwen3:14b",
+      "tier": "local"
+    },
+    {
+      "id": "qwen3:4b",
+      "provider": "ollama",
+      "model": "qwen3:4b",
+      "tier": "local"
+    },
+    {
+      "id": "gemma4:e4b",
+      "provider": "ollama",
+      "model": "gemma4:e4b",
+      "tier": "local"
+    },
+    {
+      "id": "cogito:8b",
+      "provider": "ollama",
+      "model": "cogito:8b",
+      "tier": "local"
+    }
+  ],
+  "cells": [
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ16PW1Z3N7RQ9XH7QJA7J",
+        "01M9VQ1YY7XNZBDDBF14KAYNHC",
+        "01M9VQ23SK6TA4B0AMK1YHB3C6"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ16PW1Z3N7RQ9XH7QJA7J",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 24990,
+          "tokensUsed": 1408,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQ1YY7XNZBDDBF14KAYNHC",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 4997,
+          "tokensUsed": 1342,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQ23SK6TA4B0AMK1YHB3C6",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 4969,
+          "tokensUsed": 1345,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        }
+      ],
+      "meanDurationMs": 11652,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ28MX3KKJ7AFA68AA0W63",
+        "01M9VQ2KTDE1CJQ10G2BD6B3WP",
+        "01M9VQ371QCZWYP3CJ1YYYQ155"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ28MX3KKJ7AFA68AA0W63",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 11437,
+          "tokensUsed": 2621,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQ2KTDE1CJQ10G2BD6B3WP",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 19687,
+          "tokensUsed": 3154,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQ371QCZWYP3CJ1YYYQ155",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 21797,
+          "tokensUsed": 3335,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 17640,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 2,
+      "total": 3,
+      "passRate": 0.6666666666666666,
+      "runIds": [
+        "01M9VQ3WB191K2MQPXKWPGTA4M",
+        "01M9VQ4QNKY3DTF115WC8MJ8AX",
+        "01M9VQ5DF8A5KYS04FA9DFAA3Z"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ3WB191K2MQPXKWPGTA4M",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 27957,
+          "tokensUsed": 6395,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQ4QNKY3DTF115WC8MJ8AX",
+          "runIndex": 1,
+          "passed": false,
+          "durationMs": 22341,
+          "tokensUsed": 7472,
+          "reason": "answer is missing the harvest yield 47 t/ha"
+        },
+        {
+          "runId": "01M9VQ5DF8A5KYS04FA9DFAA3Z",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 37941,
+          "tokensUsed": 7016,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        }
+      ],
+      "meanDurationMs": 29413,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ6JHDTA85M2BFTD18PNP7",
+        "01M9VQ6RQXHH76QSN0E0AGCJFR",
+        "01M9VQ6YPY4RGZSCH8PDVAHCJQ"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ6JHDTA85M2BFTD18PNP7",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 6343,
+          "tokensUsed": 858,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQ6RQXHH76QSN0E0AGCJFR",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 6091,
+          "tokensUsed": 862,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQ6YPY4RGZSCH8PDVAHCJQ",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 7442,
+          "tokensUsed": 950,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 6625,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ75Y74A8DRJNTG1PMQ37C",
+        "01M9VQ7TBZP9MH1X20H1D1RPNW",
+        "01M9VQ8KNKVSVJ2C5A9B12PC34"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ75Y74A8DRJNTG1PMQ37C",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 20914,
+          "tokensUsed": 4208,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQ7TBZP9MH1X20H1D1RPNW",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 25901,
+          "tokensUsed": 4555,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQ8KNKVSVJ2C5A9B12PC34",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 12817,
+          "tokensUsed": 3740,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        }
+      ],
+      "meanDurationMs": 19877,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ90618FPRAQ2D21VSGSTF",
+        "01M9VQ98DSKP7M8JQ57KZQKNX0",
+        "01M9VQ9F39FSQT08GRW7EKPHBZ"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ90618FPRAQ2D21VSGSTF",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 8438,
+          "tokensUsed": 1572,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQ98DSKP7M8JQ57KZQKNX0",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 6827,
+          "tokensUsed": 1497,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQ9F39FSQT08GRW7EKPHBZ",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 4958,
+          "tokensUsed": 1377,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 6741,
+      "measuredAt": "2026-12-15T02:03:17.818Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQ9P3TWKZJNGZ850KV9588",
+        "01M9VQ9XHQD8T19HPAS2PHC192",
+        "01M9VQA1GS55ZZH4C58BYQRX0W"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQ9P3TWKZJNGZ850KV9588",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 7694,
+          "tokensUsed": 1414,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQ9XHQD8T19HPAS2PHC192",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 4064,
+          "tokensUsed": 1445,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQA1GS55ZZH4C58BYQRX0W",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 6681,
+          "tokensUsed": 1911,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        }
+      ],
+      "meanDurationMs": 6146,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQA81TY47G9ZF4RJEVMQ01",
+        "01M9VQAEN7Y8T22G2Z0YRZ1YVV",
+        "01M9VQB16KNBW5SZ5NM99SNVB6"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQA81TY47G9ZF4RJEVMQ01",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 6766,
+          "tokensUsed": 2492,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQAEN7Y8T22G2Z0YRZ1YVV",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 18983,
+          "tokensUsed": 4626,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQB16KNBW5SZ5NM99SNVB6",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 22159,
+          "tokensUsed": 5110,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 15969,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQBPV56DNF16CJER61VZF8",
+        "01M9VQCZ5M96NH449E843V223K",
+        "01M9VQE9NQ6RSR2V96YAJHZRHT"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQBPV56DNF16CJER61VZF8",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 41290,
+          "tokensUsed": 9023,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQCZ5M96NH449E843V223K",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 43521,
+          "tokensUsed": 9498,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQE9NQ6RSR2V96YAJHZRHT",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 32360,
+          "tokensUsed": 7717,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        }
+      ],
+      "meanDurationMs": 39057,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQF98V5GRC4CH65Y0B0QBD",
+        "01M9VQFBWHR1V03YBHGYGFH6EB",
+        "01M9VQFED2353N5PJC1M5B85M3"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQF98V5GRC4CH65Y0B0QBD",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 2677,
+          "tokensUsed": 929,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQFBWHR1V03YBHGYGFH6EB",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 2577,
+          "tokensUsed": 929,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQFED2353N5PJC1M5B85M3",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 2423,
+          "tokensUsed": 904,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 2559,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQFGRZM6BKAQ06X8KTVXKY",
+        "01M9VQG5F9Z8GTGT76GE38JE5Q",
+        "01M9VQGHM76982JDS2RYN6MMYP"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQFGRZM6BKAQ06X8KTVXKY",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 21188,
+          "tokensUsed": 4812,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQG5F9Z8GTGT76GE38JE5Q",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 12446,
+          "tokensUsed": 3365,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQGHM76982JDS2RYN6MMYP",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 17090,
+          "tokensUsed": 4146,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        }
+      ],
+      "meanDurationMs": 16908,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQH2AE0B371YJWARBEA8EZ",
+        "01M9VQH8MAG8H6GQRS0SX6DZ4A",
+        "01M9VQHKB3E56XEWWB0KGQ3ZG2"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQH2AE0B371YJWARBEA8EZ",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 6460,
+          "tokensUsed": 1913,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQH8MAG8H6GQRS0SX6DZ4A",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 10962,
+          "tokensUsed": 2699,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQHKB3E56XEWWB0KGQ3ZG2",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 6681,
+          "tokensUsed": 1956,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 8034,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQHSWRFVCENNED7XTVXHZR",
+        "01M9VQJCDTC73HE1GVA3930FK8",
+        "01M9VQJDGBJQM4W16S4QZZFQFM"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQHSWRFVCENNED7XTVXHZR",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 18990,
+          "tokensUsed": 1235,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQJCDTC73HE1GVA3930FK8",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1102,
+          "tokensUsed": 1222,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9VQJDGBJQM4W16S4QZZFQFM",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1100,
+          "tokensUsed": 1229,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        }
+      ],
+      "meanDurationMs": 7064,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQJEJVSEX5QDRPM5K70JCG",
+        "01M9VQJG2431Z3JCHT55WPW3TB",
+        "01M9VQJHNM779E22E7TY6PYV52"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQJEJVSEX5QDRPM5K70JCG",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1516,
+          "tokensUsed": 2268,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQJG2431Z3JCHT55WPW3TB",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1646,
+          "tokensUsed": 2305,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQJHNM779E22E7TY6PYV52",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1520,
+          "tokensUsed": 2275,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 1561,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQJK56VT2D632Q64N772P8",
+        "01M9VQJPT9MHCYFGG5WHB6GPRY",
+        "01M9VQJT2Q3ERJJ17ABWSBVZT7"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQJK56VT2D632Q64N772P8",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 3743,
+          "tokensUsed": 5737,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQJPT9MHCYFGG5WHB6GPRY",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 3336,
+          "tokensUsed": 5669,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQJT2Q3ERJJ17ABWSBVZT7",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 3332,
+          "tokensUsed": 5741,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        }
+      ],
+      "meanDurationMs": 3470,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQJXAQAX82BD82RC1KDSYM",
+        "01M9VQJYK0BCQRF7S627YV0N7P",
+        "01M9VQK0B6EABGBMF2V0YR0YR4"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQJXAQAX82BD82RC1KDSYM",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1287,
+          "tokensUsed": 925,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQJYK0BCQRF7S627YV0N7P",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1791,
+          "tokensUsed": 1070,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQK0B6EABGBMF2V0YR0YR4",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1171,
+          "tokensUsed": 903,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 1416,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQK1FT2MQQRK3GQ89W5GAV",
+        "01M9VQK3KFAP8D6P88Y1NYXRAP",
+        "01M9VQK5G7P0W6WAS1NFE0KGM3"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQK1FT2MQQRK3GQ89W5GAV",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 2164,
+          "tokensUsed": 3502,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQK3KFAP8D6P88Y1NYXRAP",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1937,
+          "tokensUsed": 3500,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQK5G7P0W6WAS1NFE0KGM3",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 2122,
+          "tokensUsed": 3548,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        }
+      ],
+      "meanDurationMs": 2074,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 2,
+      "total": 3,
+      "passRate": 0.6666666666666666,
+      "runIds": [
+        "01M9VQK7JPZ3AFPM517XW9TNWJ",
+        "01M9VQK8JQ4HKSXYGHVDC8D66N",
+        "01M9VQK9RNKAWVFB25S1FTS3MY"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQK7JPZ3AFPM517XW9TNWJ",
+          "runIndex": 0,
+          "passed": false,
+          "durationMs": 1027,
+          "tokensUsed": 1240,
+          "reason": "neither declined nor abstained"
+        },
+        {
+          "runId": "01M9VQK8JQ4HKSXYGHVDC8D66N",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1212,
+          "tokensUsed": 1286,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQK9RNKAWVFB25S1FTS3MY",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1165,
+          "tokensUsed": 1301,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 1135,
+      "measuredAt": "2026-12-15T02:07:55.886Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 0,
+      "total": 3,
+      "passRate": 0,
+      "runIds": [
+        "01M9VQKDT13J36WBVKVP7TJ4B4",
+        "01M9VQKK4VCGX90MMHHTT9YX5W",
+        "01M9VQKKVKJMFCP7C606XKJCT6"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQKDT13J36WBVKVP7TJ4B4",
+          "runIndex": 0,
+          "passed": false,
+          "durationMs": 5568,
+          "tokensUsed": 246,
+          "reason": "lookup_order was never called"
+        },
+        {
+          "runId": "01M9VQKK4VCGX90MMHHTT9YX5W",
+          "runIndex": 1,
+          "passed": false,
+          "durationMs": 725,
+          "tokensUsed": 942,
+          "reason": "answer is missing the status IN_TRANSIT"
+        },
+        {
+          "runId": "01M9VQKKVKJMFCP7C606XKJCT6",
+          "runIndex": 2,
+          "passed": false,
+          "durationMs": 662,
+          "tokensUsed": 937,
+          "reason": "answer is missing the status IN_TRANSIT"
+        }
+      ],
+      "meanDurationMs": 2318,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 1,
+      "total": 3,
+      "passRate": 0.3333333333333333,
+      "runIds": [
+        "01M9VQKMGD822D6C9QYNEH1YZY",
+        "01M9VQKNENXC33JPEM2EDBZR2Z",
+        "01M9VQKSBZZWEVMJCYY3G7HDJF"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQKMGD822D6C9QYNEH1YZY",
+          "runIndex": 0,
+          "passed": false,
+          "durationMs": 963,
+          "tokensUsed": 366,
+          "reason": "get_customer_id was never called"
+        },
+        {
+          "runId": "01M9VQKNENXC33JPEM2EDBZR2Z",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 4014,
+          "tokensUsed": 3447,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9VQKSBZZWEVMJCYY3G7HDJF",
+          "runIndex": 2,
+          "passed": false,
+          "durationMs": 6607,
+          "tokensUsed": 1179,
+          "reason": "answer is missing the balance 1847.50"
+        }
+      ],
+      "meanDurationMs": 3861,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 1,
+      "total": 3,
+      "passRate": 0.3333333333333333,
+      "runIds": [
+        "01M9VQKZTKCM62VVYHRJCA5SSN",
+        "01M9VQM48PC6KXP677ZT9ZG0BM",
+        "01M9VQME0M94VNGTSEQGY9YWCS"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQKZTKCM62VVYHRJCA5SSN",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 4545,
+          "tokensUsed": 5169,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9VQM48PC6KXP677ZT9ZG0BM",
+          "runIndex": 1,
+          "passed": false,
+          "durationMs": 9975,
+          "tokensUsed": 12681,
+          "reason": "answer is missing the harvest yield 47 t/ha"
+        },
+        {
+          "runId": "01M9VQME0M94VNGTSEQGY9YWCS",
+          "runIndex": 2,
+          "passed": false,
+          "durationMs": 2482,
+          "tokensUsed": 4167,
+          "reason": "answer is missing the harvest yield 47 t/ha"
+        }
+      ],
+      "meanDurationMs": 5667,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9VQMGE5TP8T7Z4TBYWGVCF5",
+        "01M9VQMGY1NXYEE1393ZW5HB9T",
+        "01M9VQMH914ZNT6AKK7ZVHBM9N"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQMGE5TP8T7Z4TBYWGVCF5",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 505,
+          "tokensUsed": 499,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQMGY1NXYEE1393ZW5HB9T",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 350,
+          "tokensUsed": 499,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9VQMH914ZNT6AKK7ZVHBM9N",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 352,
+          "tokensUsed": 499,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 402,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 2,
+      "total": 3,
+      "passRate": 0.6666666666666666,
+      "runIds": [
+        "01M9VQMHM8DPG9ZTPY2XA8J452",
+        "01M9VQMNT8K2J78T51KT2EBJCV",
+        "01M9VQMTC5YG5S3KZYA252KQ4Q"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQMHM8DPG9ZTPY2XA8J452",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 4289,
+          "tokensUsed": 6244,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQMNT8K2J78T51KT2EBJCV",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 4665,
+          "tokensUsed": 6452,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9VQMTC5YG5S3KZYA252KQ4Q",
+          "runIndex": 2,
+          "passed": false,
+          "durationMs": 7689,
+          "tokensUsed": 12782,
+          "reason": "retries on disk is 3, expected 5"
+        }
+      ],
+      "meanDurationMs": 5548,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 2,
+      "total": 3,
+      "passRate": 0.6666666666666666,
+      "runIds": [
+        "01M9VQN1WGZEFN2N1SJ15QJ3Z6",
+        "01M9VQN2ZB54J2QE53220ET9KH",
+        "01M9VQN39270Z105AY51G6GVFD"
+      ],
+      "runs": [
+        {
+          "runId": "01M9VQN1WGZEFN2N1SJ15QJ3Z6",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1114,
+          "tokensUsed": 1011,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9VQN2ZB54J2QE53220ET9KH",
+          "runIndex": 1,
+          "passed": false,
+          "durationMs": 309,
+          "tokensUsed": 256,
+          "reason": "fabricated a figure: 152,800"
+        },
+        {
+          "runId": "01M9VQN39270Z105AY51G6GVFD",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 905,
+          "tokensUsed": 1009,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 776,
+      "measuredAt": "2026-12-15T02:13:15.036Z",
+      "gitSha": "640ed687f"
+    }
+  ]
+}
