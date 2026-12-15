@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { changedChunks, ciEnv, selectSteps, UNREACHABLE_OLLAMA, WORKFLOW } from "../src/commands/ci.ts"
+import { changedChunks, ciEnv, selectSteps, UNREACHABLE_OLLAMA, WORKFLOW, withoutRepoPinningGitEnv } from "../src/commands/ci.ts"
 import { orderJobs, planFromWorkflow, type CiStep } from "../src/lib/ci-plan.ts"
 
 const REPO = resolve(import.meta.dir, "..", "..", "..")
@@ -131,5 +131,12 @@ describe("repo ci CLI", () => {
       expect(await main(a, c.s)).toBe(2)
       expect(c.err()).toContain("next: ")
     }
+  })
+})
+
+describe("withoutRepoPinningGitEnv", () => {
+  test("drops the variables a worktree pre-push hook exports, keeps the rest", () => {
+    const out = withoutRepoPinningGitEnv({ GIT_DIR: "/r/.git/worktrees/w", GIT_WORK_TREE: "/w", GIT_INDEX_FILE: "/i", PATH: "/bin", GIT_AUTHOR_NAME: "a" })
+    expect(out).toEqual({ PATH: "/bin", GIT_AUTHOR_NAME: "a" })
   })
 })

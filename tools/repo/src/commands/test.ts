@@ -35,12 +35,16 @@ export function pruneRunLogs(dir: string, keep: number): void {
   }
 }
 
-/** Path for a new log under `<root>/.repo-logs/`, creating the dir and pruning old run logs. */
-export function newLogPath(root: string, prefix: string): string {
+/** Per-process counter: two logs created in the same millisecond by one process (same pid) still differ. */
+let logSeq = 0
+
+/** Path for a new log under `<root>/.repo-logs/`, creating the dir and pruning old run logs. Unique per call. */
+export function newLogPath(root: string, prefix: string, now: Date = new Date()): string {
   const dir = join(root, ".repo-logs")
   mkdirSync(dir, { recursive: true })
   pruneRunLogs(dir, LOG_KEEP - 1)
-  return join(dir, `${prefix}-${new Date().toISOString().replace(/[:.]/g, "-")}-${process.pid}.log`)
+  const seq = logSeq++
+  return join(dir, `${prefix}-${now.toISOString().replace(/[:.]/g, "-")}-${process.pid}-${seq}.log`)
 }
 
 /** Default wall-clock limit for a child, in seconds. */
