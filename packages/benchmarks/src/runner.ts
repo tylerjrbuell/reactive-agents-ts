@@ -31,7 +31,7 @@ import { COMPETITOR_RUNNERS } from "./competitors/index.js"
 import { resolveTasks, mergeConfigs, assertNonEmptySelection } from "./session.js"
 import { completionRateOf, passKOf, PASS_K_VALUES, solveRateOf, runInconclusiveReasonOf } from "./report-format.js"
 import { checkCapabilitySourcePreflight } from "./preflight.js"
-import { ALL_TASKS } from "./all-tasks.js"
+import { ALL_TASKS, sessionTaskPool } from "./all-tasks.js"
 import {
   aggregateAbstention, aggregateRuns, aggregatePassKByVariant, computeAllAblation, summarizeDimensions,
 } from "./aggregate.js"
@@ -673,7 +673,7 @@ export async function runSession(
   };
   // ──────────────────────────────────────────────────────────────────────────
 
-  const tasks = resolveTasks(session, session.tasks ?? ALL_TASKS)
+  const tasks = resolveTasks(session, sessionTaskPool(session))
 
   // Judge REACHABILITY warning. The Rule-4 guard above fires only when a judge
   // URL is EXPLICITLY configured — but the judge CLIENT (`judge.ts`

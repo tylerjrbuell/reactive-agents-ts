@@ -26,10 +26,11 @@ import { featureCoverageSession } from "./sessions/feature-coverage.js"
 import { longHorizonArmSession } from "./sessions/long-horizon-arm.js"
 import { t0DeterministicSession } from "./sessions/t0-deterministic.js"
 import { reliabilitySession } from "./sessions/reliability.js"
+import { resourceMeterAblationSession } from "./sessions/resource-meter-ablation.js"
 import { saveBaseline, loadBaseline, computeDrift, exceedsThreshold, baselineCells, assertBaselineCells } from "./ci.js"
 import { resolveTasks, assertNonEmptySelection } from "./session.js"
 import { parseSeedArg } from "./seed.js"
-import { ALL_TASKS } from "./runner.js"
+import { sessionTaskPool } from "./all-tasks.js"
 import type { BenchmarkSession, SessionReport } from "./types.js"
 
 // Load workspace-root .env. Bun loads .env relative to cwd, but `bun run bench`
@@ -150,7 +151,8 @@ function printSessionSummary(report: SessionReport): void {
   console.log("\n  └─────────────────────────────────────────────────────────────┘\n")
 }
 
-const SESSIONS: Record<string, BenchmarkSession> = {
+/** Sessions `--session <id>` can run. Exported so tests can pin a registration. */
+export const SESSIONS: Record<string, BenchmarkSession> = {
   "t0-deterministic":      t0DeterministicSession,
   "reliability":           reliabilitySession,
   "feature-coverage":      featureCoverageSession,
@@ -163,6 +165,7 @@ const SESSIONS: Record<string, BenchmarkSession> = {
   "m3-ablation":           m3AblationSession,
   "context-stress":        contextStressSession,
   "adaptive-ablation":     adaptiveAblationSession,
+  "resource-meter-ablation": resourceMeterAblationSession,
   "low-delta-ablation":    lowDeltaAblationSession,
   "cluster-a-gate":        clusterAGateSession,
   "cross-tier-stress":     crossTierStressSession,
@@ -295,12 +298,16 @@ async function main() {
         session = { ...session, models: [{ id: model, provider, model, contextTier: session.models[0]?.contextTier ?? "standard" }] } as typeof session
       }
     }
+    // Resolve against the same pool runSession uses (the session's own tasks
+    // when it carries them), or a session with capped/frozen task copies fails
+    // here although runSession would have found every task.
+    const taskPool = sessionTaskPool(session)
     assertNonEmptySelection({
-      tasks: resolveTasks(session, ALL_TASKS),
+      tasks: resolveTasks(session, taskPool),
       variants: session.harnessVariants,
       ...(session.taskIds ? { requestedTaskIds: session.taskIds } : {}),
       ...(args.variantIds ? { requestedVariantIds: args.variantIds } : {}),
-      available: ALL_TASKS.map((t) => t.id),
+      available: taskPool.map((t) => t.id),
     })
     const outputPath = args.output ?? "apps/docs/src/data/benchmark-report.json"
     const baselinePath = args.baselinePath ?? `benchmark-baselines/${args.session}.json`
