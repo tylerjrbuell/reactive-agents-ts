@@ -3,7 +3,17 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { evaluate, listSessions, loadBaseline, measureBefore, measureSessions, transcriptDir } from "../src/commands/session-stats.ts"
+import {
+  evaluate,
+  listSessions,
+  loadBaseline,
+  mainCheckoutName,
+  measureBefore,
+  measureSessions,
+  measureTokens,
+  transcriptDir,
+  transcriptDirs,
+} from "../src/commands/session-stats.ts"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -162,6 +172,90 @@ describe("listSessions / transcriptDir", () => {
   })
   test("slug matches Claude Code's", () => {
     expect(transcriptDir("/home/u/a_b/c", "/h")).toBe("/h/.claude/projects/-home-u-a-b-c")
+  })
+})
+
+/** Synthetic assistant record carrying usage; one message id may span several lines (one per content block). */
+const usageTurn = (id: string, u: { in: number; read: number; create: number; out: number }): string =>
+  JSON.stringify({
+    type: "assistant",
+    message: {
+      id,
+      role: "assistant",
+      usage: { input_tokens: u.in, cache_read_input_tokens: u.read, cache_creation_input_tokens: u.create, output_tokens: u.out },
+      content: [{ type: "text", text: "x" }],
+    },
+  })
+
+describe("measureTokens", () => {
+  function fixtureHome(): { projects: string; a: string; b: string } {
+    const home = mkdtempSync(join(tmpdir(), "repo-tokens-"))
+    dirs.push(home)
+    const projects = join(home, ".claude", "projects")
+    const a = join(projects, "-home-u-repos-demo-repo")
+    const b = join(projects, "-home-u-wt-demo-repo-feature")
+    mkdirSync(join(a, "s1", "subagents"), { recursive: true })
+    mkdirSync(b, { recursive: true })
+    mkdirSync(join(projects, "-home-u-other-project"), { recursive: true })
+    mkdirSync(join(projects, "-home-u-wt-demo-repo-empty"), { recursive: true })
+    writeFileSync(
+      join(a, "s1.jsonl"),
+      [
+        usageTurn("m1", { in: 10, read: 100, create: 5, out: 1 }),
+        usageTurn("m1", { in: 10, read: 100, create: 5, out: 7 }),
+        '{"type":"assistant", broken',
+        usageTurn("m2", { in: 2, read: 20, create: 0, out: 3 }),
+      ].join("\n"),
+    )
+    writeFileSync(join(a, "s1", "subagents", "agent-1.jsonl"), usageTurn("m3", { in: 1, read: 50, create: 2, out: 4 }))
+    writeFileSync(join(b, "s2.jsonl"), [usageTurn("m4", { in: 3, read: 30, create: 1, out: 2 }), turn({ type: "text", text: "no usage" })].join("\n"))
+    writeFileSync(join(projects, "-home-u-other-project", "s9.jsonl"), usageTurn("m9", { in: 999, read: 999, create: 999, out: 999 }))
+    return { projects, a, b }
+  }
+  test("transcriptDirs picks every dir naming the main checkout, sorted, others excluded", () => {
+    const { projects, a, b } = fixtureHome()
+    expect(transcriptDirs("demo-repo", projects)).toEqual([a, join(projects, "-home-u-wt-demo-repo-empty"), b])
+    expect(transcriptDirs("demo_repo", projects)).toEqual(transcriptDirs("demo-repo", projects))
+    expect(transcriptDirs("demo-repo", join(projects, "missing"))).toEqual([])
+  })
+  test("two dirs: main/subagent split, duplicate ids counted once (max), malformed and usage-less lines skipped", () => {
+    const { projects } = fixtureHome()
+    const paths = transcriptDirs("demo-repo", projects).flatMap((d) => listSessions(d, undefined))
+    expect(paths.length).toBe(2)
+    expect(measureTokens(paths)).toEqual({
+      main: { input: 15, cacheRead: 150, cacheCreate: 6, output: 12, modelCalls: 3 },
+      subagent: { input: 1, cacheRead: 50, cacheCreate: 2, output: 4, modelCalls: 1 },
+    })
+  })
+  test("a dir with no transcripts yields zero tokens", () => {
+    const { projects } = fixtureHome()
+    const empty = listSessions(join(projects, "-home-u-wt-demo-repo-empty"), undefined)
+    const z = { input: 0, cacheRead: 0, cacheCreate: 0, output: 0, modelCalls: 0 }
+    expect(measureTokens(empty)).toEqual({ main: z, subagent: z })
+  })
+  test("mainCheckoutName: git common dir's parent; non-repo falls back to the root's basename", () => {
+    const REPO = join(import.meta.dir, "..", "..", "..")
+    expect(mainCheckoutName(REPO).length).toBeGreaterThan(0)
+    const plain = mkdtempSync(join(tmpdir(), "repo-nogit-"))
+    dirs.push(plain)
+    expect(mainCheckoutName(plain)).toBe(plain.slice(plain.lastIndexOf("/") + 1))
+  })
+  test("--all-dirs via --projects aggregates dirs; --json carries the tokens block", async () => {
+    const { projects } = fixtureHome()
+    const root = join(projects, "..", "..", "demo-repo")
+    mkdirSync(root, { recursive: true })
+    let o = ""
+    const code = await main(["session-stats", "--all-dirs", "--projects", projects, "--root", root, "--json"], { stdout: (t) => void (o += t), stderr: () => {} })
+    expect(code).toBe(0)
+    const doc = JSON.parse(o) as { metrics: { sessions: number }; dirs: string[]; tokens: { main: { modelCalls: number }; subagent: { modelCalls: number } } }
+    expect(doc.metrics.sessions).toBe(2)
+    expect(doc.dirs.length).toBe(3)
+    expect(doc.tokens.main.modelCalls).toBe(3)
+    expect(doc.tokens.subagent.modelCalls).toBe(1)
+  })
+  test("--dir with --all-dirs is a usage error", async () => {
+    const r = await main(["session-stats", "--all-dirs", "--dir", "/x"], { stdout: () => {}, stderr: () => {} })
+    expect(r).toBe(2)
   })
 })
 

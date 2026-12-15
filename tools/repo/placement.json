@@ -122,6 +122,21 @@
       }
     },
     {
+      "id": "audit-reports-dated",
+      "kind": "audit",
+      "nextHint": "create it at wiki/Research/Audit-Reports-YYYY-MM-DD/{base}",
+      "scope": ["wiki/Research/Audit-Reports*/**"],
+      "allow": ["wiki/Research/Audit-Reports-????-??-??/**"],
+      "canonical": "wiki/Research/Audit-Reports-YYYY-MM-DD/<name>.md (one dir per audit date; sub-dirs allowed)",
+      "reason": "Audit reports live in a dated wiki/Research/Audit-Reports-YYYY-MM-DD/ dir.",
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-15",
+      "examples": {
+        "ok": ["wiki/Research/Audit-Reports-2026-12-15/token-efficiency.md", "wiki/Research/Audit-Reports-2026-07-29/systems-audit/00-overview.md"],
+        "bad": ["wiki/Research/Audit-Reports/x.md", "wiki/Research/Audit-Reports-latest/x.md", "wiki/Research/Audit-Reports-2026-12/x.md"]
+      }
+    },
+    {
       "id": "experiment-naming",
       "kind": "experiment",
       "nextHint": "create it at wiki/Experiments/YYYY-MM-DD-<name>.md",
