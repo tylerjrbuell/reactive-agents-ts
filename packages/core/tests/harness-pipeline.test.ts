@@ -9,7 +9,7 @@
 // override point at all, contradicting the framework's own design goal.
 import { describe, expect, it } from "bun:test";
 import { HarnessPipeline, RegistrationHarness, ALL_TAGS } from "../src/services/harness-pipeline.js";
-import type { BaseCtx } from "../src/services/harness-types.js";
+import type { BaseCtx, MeterCtx, ResourceMeterReading } from "../src/services/harness-types.js";
 
 const baseCtx: BaseCtx = {
   iteration: 0,
@@ -109,5 +109,86 @@ describe("HarnessPipeline — transform()", () => {
     await pipeline.transform("prompt.guidance", "x", { ...baseCtx, iteration: 3, strategy: "plan-execute" });
     expect(seenCtx?.iteration).toBe(3);
     expect(seenCtx?.strategy).toBe("plan-execute");
+  });
+});
+
+// `prompt.meter` tag (GH #329): the opt-in resource meter line in the message
+// tail. Same override contract as `prompt.guidance`, plus `ctx.reading`.
+describe("HarnessPipeline — prompt.meter", () => {
+  const reading: ResourceMeterReading = {
+    contextPct: 42,
+    iterationsLeft: 7,
+    maxIterations: 10,
+    tokensLeft: 12_000,
+    msLeft: 30_000,
+    cache: "hit",
+  };
+  const meterCtx: MeterCtx = { ...baseCtx, reading };
+  const defaultMeter = "ctx 42% | iter 7/10 | tok 12k | 30s | cache hit";
+
+  it("is in the tag catalog", () => {
+    expect(ALL_TAGS).toContain("prompt.meter");
+  });
+
+  it("pass-through: returns the default text when no transform is registered", async () => {
+    const pipeline = new HarnessPipeline([]);
+    expect(await pipeline.transform("prompt.meter", defaultMeter, meterCtx)).toBe(defaultMeter);
+  });
+
+  it("replaces the text when a transform returns a string", async () => {
+    const h = new RegistrationHarness();
+    h.on("prompt.meter", () => "ctx 42%");
+    const pipeline = new HarnessPipeline(h._collected);
+    expect(await pipeline.transform("prompt.meter", defaultMeter, meterCtx)).toBe("ctx 42%");
+  });
+
+  it("suppresses the text when a transform returns null", async () => {
+    const h = new RegistrationHarness();
+    h.on("prompt.meter", () => null);
+    const pipeline = new HarnessPipeline(h._collected);
+    expect(await pipeline.transform("prompt.meter", defaultMeter, meterCtx)).toBeNull();
+  });
+
+  it("keeps the default when a transform returns undefined", async () => {
+    const h = new RegistrationHarness();
+    h.on("prompt.meter", () => undefined);
+    const pipeline = new HarnessPipeline(h._collected);
+    expect(await pipeline.transform("prompt.meter", defaultMeter, meterCtx)).toBe(defaultMeter);
+  });
+
+  it("gives the transform the reading in ctx (typed as MeterCtx)", async () => {
+    let seenCtx: MeterCtx | undefined;
+    const h = new RegistrationHarness();
+    h.on("prompt.meter", (_v, ctx) => {
+      seenCtx = ctx;
+      return `ctx ${ctx.reading.contextPct ?? "?"}%`;
+    });
+    const pipeline = new HarnessPipeline(h._collected);
+
+    const result = await pipeline.transform("prompt.meter", defaultMeter, meterCtx);
+    expect(result).toBe("ctx 42%");
+    expect(seenCtx?.reading).toEqual(reading);
+    expect(seenCtx?.iteration).toBe(0);
+  });
+
+  it("accepts a reading with unknown fields absent", async () => {
+    let seenReading: ResourceMeterReading | undefined;
+    const h = new RegistrationHarness();
+    h.on("prompt.meter", (_v, ctx) => {
+      seenReading = ctx.reading;
+      return undefined;
+    });
+    const pipeline = new HarnessPipeline(h._collected);
+
+    await pipeline.transform("prompt.meter", "ctx 5%", { ...baseCtx, reading: { contextPct: 5 } });
+    expect(seenReading).toEqual({ contextPct: 5 });
+    expect(seenReading?.tokensLeft).toBeUndefined();
+  });
+
+  it("a prompt.* wildcard transform also runs on prompt.meter", async () => {
+    const h = new RegistrationHarness();
+    h.on("prompt.*", (v) => `${v ?? ""} [wildcard]`);
+    const pipeline = new HarnessPipeline(h._collected);
+    expect(await pipeline.transform("prompt.meter", "m", meterCtx)).toBe("m [wildcard]");
   });
 });

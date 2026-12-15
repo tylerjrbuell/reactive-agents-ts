@@ -416,6 +416,8 @@ export type {
   BaseCtx,
   NudgeCtx,
   ToolResultCtx,
+  MeterCtx,
+  ResourceMeterReading,
   KernelMessageLike,
   ObservationStepLike,
   LifecycleFailurePayload,

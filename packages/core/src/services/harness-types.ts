@@ -26,10 +26,14 @@ export type Phase =
 
 // ── Tag catalog ───────────────────────────────────────────────────────────────
 
-/** All valid harness emission tags (Wave A: 7 initial tags, + prompt.guidance Wave A.1). */
+/**
+ * All valid harness emission tags (Wave A: 7 initial tags, + prompt.guidance
+ * Wave A.1, + prompt.meter for the opt-in resource meter).
+ */
 export type Tag =
   | 'prompt.system'
   | 'prompt.guidance'
+  | 'prompt.meter'
   | 'nudge.loop-detected'
   | 'nudge.healing-failure'
   | 'message.tool-result'
@@ -56,6 +60,37 @@ export type ToolResultCtx = BaseCtx & {
   readonly callId: string;
   readonly healed: boolean;
   readonly durationMs: number;
+};
+
+/**
+ * One reading of the opt-in resource meter: how much of the run's budget is
+ * left at the start of an iteration (one model call). The kernel renders it as
+ * a short text line in the message tail and passes it to `prompt.meter`
+ * transforms.
+ *
+ * Every field is optional. A field is absent when its source is unknown this
+ * iteration (no budget configured, no usage reported yet); it is never 0 as a
+ * stand-in for "unknown". A present 0 means the resource is used up.
+ */
+export type ResourceMeterReading = {
+  /** Share of the model's context window the last prompt used, as an integer 0..100. Absent when the window size or prompt token count is unknown. */
+  readonly contextPct?: number;
+  /** Iterations left before the run's iteration cap. Absent when no cap is configured. */
+  readonly iterationsLeft?: number;
+  /** The run's iteration cap. Absent when no cap is configured. */
+  readonly maxIterations?: number;
+  /** Tokens left in the run's token budget. Absent when no token budget is configured. */
+  readonly tokensLeft?: number;
+  /** Milliseconds left before the run's time limit. Absent when no time limit is configured. */
+  readonly msLeft?: number;
+  /** Prompt-cache status of the previous model call. Absent on the first iteration or when the provider does not report cache usage. */
+  readonly cache?: 'hit' | 'miss';
+};
+
+/** Context for the `prompt.meter` tag: the base context plus the reading the default text was rendered from. */
+export type MeterCtx = BaseCtx & {
+  /** The resource reading behind the default meter text. */
+  readonly reading: ResourceMeterReading;
 };
 
 // ── Payload types ─────────────────────────────────────────────────────────────
@@ -106,6 +141,17 @@ export interface TagMap {
    * to replace, `undefined` to pass the default through unchanged.
    */
   'prompt.guidance':            { payload: string | null;                 ctx: BaseCtx };
+  /**
+   * The resource meter line placed in the message tail each iteration (context
+   * % used, iterations/tokens/time left, last-call prompt-cache status). Fires
+   * only when the resource meter is on. `ctx.reading` holds the numbers the
+   * default text was rendered from. Payload is `null` when nothing would
+   * render — return `null` to suppress, a string to replace, `undefined` to
+   * pass the default through unchanged. The kernel caps the final text at 25
+   * tokens. Example (keep only the context share):
+   * `.withHarness(h => h.on('prompt.meter', (_text, ctx) => 'ctx ' + (ctx.reading.contextPct ?? '?') + '%'))`.
+   */
+  'prompt.meter':               { payload: string | null;                 ctx: MeterCtx };
   'nudge.loop-detected':        { payload: string;                        ctx: NudgeCtx };
   'nudge.healing-failure':      { payload: string;                        ctx: NudgeCtx };
   'message.tool-result':        { payload: KernelMessageLike;             ctx: ToolResultCtx };

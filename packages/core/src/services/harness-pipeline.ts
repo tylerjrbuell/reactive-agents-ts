@@ -277,6 +277,7 @@ export interface Harness {
 export const ALL_TAGS: readonly Tag[] = Object.freeze([
   'prompt.system',
   'prompt.guidance',
+  'prompt.meter',
   'nudge.loop-detected',
   'nudge.healing-failure',
   'message.tool-result',
