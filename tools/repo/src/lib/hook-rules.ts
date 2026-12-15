@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { budgetProblem, namesCommand, parseMode, type RuleMode } from "./friction.ts"
+import { withoutRepoPinningGitEnv } from "./git-env.ts"
 import { readManifest } from "./manifest.ts"
 
 /** Text regions a rule's `match.command` must not look inside. */
@@ -296,7 +297,9 @@ function searchesRepo(cmd: string, rest: string, root: string): boolean {
 function gitIgnored(abs: string, root: string): boolean {
   let dir = dirname(abs)
   while (dir.length > root.length && !existsSync(dir)) dir = dirname(dir)
-  const r = spawnSync("git", ["-C", dir, "check-ignore", "-q", "--", abs], { stdio: "ignore", timeout: 2000 })
+  // A git hook's GIT_DIR would override `-C dir` and make `dir` the work tree; let `dir` decide the repo.
+  const env = withoutRepoPinningGitEnv(process.env)
+  const r = spawnSync("git", ["-C", dir, "check-ignore", "-q", "--", abs], { stdio: "ignore", timeout: 2000, env })
   return r.status === 0
 }
 
