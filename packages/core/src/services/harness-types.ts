@@ -73,17 +73,50 @@ export type ToolResultCtx = BaseCtx & {
  * stand-in for "unknown". A present 0 means the resource is used up.
  */
 export type ResourceMeterReading = {
-  /** Share of the model's context window the last prompt used, as an integer 0..100. Absent when the window size or prompt token count is unknown. */
+  /**
+   * Estimated share of the effective context window taken by this iteration's
+   * assembled request (system prompt, message thread, tool schemas), as an
+   * integer 0..100. Tokens come from the kernel's shared estimator, not the
+   * provider's count. Measured before the meter line itself and a few late
+   * harness additions (extra system-prompt lines such as driver instructions or
+   * a tool index, and the guidance message) are added, so it can read slightly
+   * low. Absent when the context window size is unknown.
+   */
   readonly contextPct?: number;
-  /** Iterations left before the run's iteration cap. Absent when no cap is configured. */
+  /**
+   * Iterations left in the run's iteration budget, counting the current one
+   * (the run's last iteration reads 1), floored at 0. Counts across every pass
+   * of a multi-pass run. The kernel always sets it: with no cap configured it
+   * counts against the kernel's default cap.
+   */
   readonly iterationsLeft?: number;
-  /** The run's iteration cap. Absent when no cap is configured. */
+  /**
+   * The run's iteration cap, or the kernel's default cap when none is
+   * configured. The kernel always sets it.
+   */
   readonly maxIterations?: number;
-  /** Tokens left in the run's token budget. Absent when no token budget is configured. */
+  /**
+   * Tokens left in the run's token budget: the token limit minus the tokens
+   * the run has spent so far, floored at 0 (0 means spent). Absent unless the
+   * run has a finite token limit.
+   */
   readonly tokensLeft?: number;
-  /** Milliseconds left before the run's time limit. Absent when no time limit is configured. */
+  /**
+   * Milliseconds left before the run's time limit, measured at the start of
+   * this iteration, floored at 0. Present only when the run's budget meter
+   * carries a time limit; absent otherwise.
+   */
   readonly msLeft?: number;
-  /** Prompt-cache status of the previous model call. Absent on the first iteration or when the provider does not report cache usage. */
+  /**
+   * Prompt-cache status of the run's most recent model call that reported
+   * cache reads: `'hit'` when it read any tokens from the prompt cache,
+   * `'miss'` when it read none. That call may be any plain or streamed model
+   * call the run meters (not only this kernel's previous iteration), and a
+   * later call that reports no cache usage leaves the value unchanged.
+   * Structured-output calls do not update it. Absent until such a call has
+   * reported a cache-read count (0 included), or when no run budget meter is
+   * armed.
+   */
   readonly cache?: 'hit' | 'miss';
 };
 
