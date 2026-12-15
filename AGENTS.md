@@ -21,7 +21,7 @@ Required: 4–5 before claiming done. Optional: 1–3. Hooks enforce the shell r
 3. **Browser failures: stop at 2–3**, then report and ask. Do not retry the same navigate/click.
 4. **No `cd <abs path> && …`.** Use absolute paths; cwd resets.
 5. **Wiki: `bun run repo find "<q>" --wiki`** or the Canonical Wiki Index in `wiki/Development/Repo-Navigation.md`. Start with `wiki/Hot.md`. Do not browse `wiki/Home.md` or `wiki/MOCs/*` (stale).
-6. **Keep always-loaded files small.** `wiki/Hot.md` ≤500 words; `.agents/MEMORY.md` is an index; this file ≤22 KB (tested). The placement guard checks new files.
+6. **Keep always-loaded files small.** `wiki/Hot.md` ≤500 words; `.agents/MEMORY.md` is an index; this file ≤18.5 KB (tested; every agent and subagent re-reads it on every model call, so move on-demand detail to `wiki/Development/Agents-Extended-Reference.md`). The placement guard checks new files.
 7. **Shell `grep` can silently miss files** (ugrep `-I --ignore-files`); recursive shell grep is hook-denied. Use `bun run repo find` or `/usr/bin/grep -a`.
 8. **Packages export `dist`;** repo code reaches `src` via root tsconfig `paths`. Cortex and npm installs read `dist`: `bunx turbo run build --filter=@reactive-agents/<pkg>` first.
 
@@ -57,44 +57,7 @@ reactive-agents (public facade) <- runtime
 
 Strategies and stability labels: `apps/docs/src/content/docs/reference/stability.md`. Built-ins: 9 capability + 9 meta tools; `shell-execute` only via `.withTools({ terminal: true })`.
 
-### Per-Layer Quick Reference (paths under `packages/<pkg>/`)
-
-| Package | First file | Key exports |
-| --- | --- | --- |
-| core | `src/services/event-bus.ts` | EventBus, AgentEvent, AgentId, TaskId |
-| llm-provider | `src/runtime.ts` | LLMService, createLLMProviderLayer() |
-| memory | `src/runtime.ts` | MemoryService, createMemoryLayer() |
-| reasoning | `src/services/strategy-registry.ts` | ReasoningService, StrategyRegistry, ThoughtKernel |
-| tools | `src/services/tool-service.ts` | ToolService, ToolDefinition, defineTool() |
-| guardrails | `src/services/guardrail-service.ts` | GuardrailService, KillSwitchService |
-| verification | `src/services/verification-service.ts` | VerificationService |
-| cost | `src/services/cost-service.ts` | CostService |
-| identity | `src/services/identity-service.ts` | IdentityService |
-| judgment | `src/services/judgment-service.ts` | JudgmentService, make{Jev,Llm,Ollama}Backend, capabilitiesOf |
-| observability | `src/observability-service.ts` | ObservabilityService, ThoughtTracer |
-| gateway | `src/services/gateway-service.ts` | GatewayService, PolicyEngine, WebhookService |
-| eval | `src/services/eval-service.ts` | EvalService, EvalStore, EvalSuite |
-| runtime-shim | `src/index.ts` | Database, spawn, serve, glob, hash, isMain, isBun, isNode |
-| compose | `src/killswitches/index.ts` | killswitches, maxIterations, budgetLimit, timeoutAfter, watchdog, requireApprovalFor |
-| replay | `src/index.ts` | loadRecordedRun, replay, makeReplayController, makeReplayToolLayer, diffTraces |
-| observe | `src/index.ts` | OpenInferenceTracerLayer, setupOpenInferenceExporter |
-| runtime | `src/builder.ts` | ReactiveAgents, ReactiveAgentBuilder, createRuntime() |
-
-### Common Debugging Entry Points (`R` = `packages/reasoning/src`)
-
-| Symptom | Start here |
-| --- | --- |
-| Tools not called | R/`kernel/capabilities/reason/think.ts` → `kernel/capabilities/act/act.ts` |
-| Context missing | R/`assembly/project.ts` (`project()`, sole live assembler) → `assembly/from-kernel-state.ts` |
-| Tool results lost | R/`kernel/capabilities/act/tool-execution.ts` → `kernel/capabilities/attend/tool-formatting.ts:compressToolResult` |
-| EventBus silent | `packages/core/src/services/event-bus.ts` (shared ManagedRuntime?) |
-| LLM call fails | `packages/llm-provider/src/runtime.ts` → `src/providers/` |
-| Memory not persisting | `packages/memory/src/runtime.ts:createMemoryLayer()` wiring |
-| Plan loops forever | R/`strategies/plan-execute.ts:isSatisfied()` guard |
-| Gateway won't start | `packages/gateway/src/services/gateway-service.ts` |
-| Chat history missing | `packages/runtime/src/gateway-context-formatting.ts:GatewayChatManager` |
-| Metrics missing | `packages/observability/src/observability-service.ts:MetricsCollectorLive` |
-| A recorded run failed | `rax-diagnose cause <runId|path>` |
+**On demand** (`wiki/Development/Agents-Extended-Reference.md`, section "Architecture Quick Reference"): each package's first file and key exports, and a symptom-to-file debugging table (tools not called, context missing, tool results lost, EventBus silent, LLM call fails, memory, gateway, chat history, metrics). A recorded run failed: `rax-diagnose cause <runId|path>`.
 
 ## Canonical Documents & Authority
 
@@ -185,18 +148,7 @@ Schemas (contract v2, vendored from [`wardens`](https://github.com/tylerjrbuell/
 
 ## Plans, Specs & Knowledge Storage
 
-`wiki/` is the single source of truth for every agent and human. `bun run repo place <path>` checks a location; `bun run repo place --kind plan` (spec, decision, debrief, experiment, failure-mode) prints where a kind goes.
-
-| Content | Location (`D` = `YYYY-MM-DD`) |
-|---|---|
-| Plans | `wiki/Planning/Implementation-Plans/` D-feature.md |
-| Design specs | `wiki/Architecture/Design-Specs/` D-spec.md |
-| Canonical specs | `wiki/Architecture/Specs/` NN-NAME.md |
-| Decisions/RFCs | `wiki/Decisions/` D-decision.md |
-| Debriefs | `wiki/Research/Debriefs/` D-feature-debrief.md |
-| Audits | wiki/Research/Audit-Reports-D/ |
-| Failure modes | `wiki/Failure-Modes/` FM-X-name.md |
-| Experiments | `wiki/Experiments/` D-name.md |
+`wiki/` is the single source of truth for every agent and human. `bun run repo place <path>` checks a location; `bun run repo place --kind <kind>` prints where a kind goes (plan, spec, decision, debrief, audit, experiment, failure-mode, skill, script, test).
 
 **Hard rules:** (1) no new files in docs/ (eliminated May 2026); (2) superpowers `writing-plans` targets `wiki/Planning/Implementation-Plans/`, never its deprecated docs/superpowers/plans default; (3) every agent follows this; (4) append new plans/specs/decisions to their index (`wiki/Planning/Planning-Index.md`, Decision Index); (5) wiki files carry frontmatter `type`, `status`, `created`, `tags`. Wiki workflow: `wiki/Development/Wiki-Workflow.md`.
 
@@ -206,7 +158,7 @@ Schemas (contract v2, vendored from [`wardens`](https://github.com/tylerjrbuell/
 
 **Every PR touching user-facing behavior:** `bun run changeset` → `.changeset/<name>.md`, committed with the code (feeds release notes via `scripts/release.ts`).
 
-**Release:** merge `dev` → `main` → push `main` → `bun run release:dry <version>` (sole drift gate) → `git tag vX.Y.Z` → push tag → `publish.yml` publishes. **Never `npm publish` manually** (`prepare-release` skill). Public packages move in lockstep (release.ts stamps versions; see pitfall 8); `benchmarks`, `judge-server` are private.
+**Release:** merge `dev` → `main` → push `main` → `bun run release:dry <version>` (sole drift gate) → `git tag vX.Y.Z` → push tag → `publish.yml` publishes (`prepare-release` skill; never publish by hand, pitfall 8). Public packages move in lockstep; `benchmarks`, `judge-server` are private.
 
 ## Git Hooks
 
@@ -221,7 +173,7 @@ Live list: `wiki/Architecture/DEBT-REGISTER.md` (query it; do not read it whole)
 ## Common Pitfalls
 
 1. **`serviceOption` returns `Option`** — use `Option.isSome()` + `.value`, not direct access
-2. **`ContextWindowManager.truncate()`** not `buildContext()` — for kernel FC context, use `assembly/project.ts` (`project()`); the older `message-window.ts`/`context-manager.ts` (`ContextManager.build`) stack was deleted 2026-07-07 (no live caller)
+2. **`ContextWindowManager.truncate()`** not `buildContext()` — for kernel FC context, use `assembly/project.ts` (`project()`); `ContextManager.build` is gone
 3. **Gemini SDK is `@google/genai`** not `@google/generative-ai`
 4. **`mock.module()` in Bun** only intercepts ES `import()`, not CJS `require()`
 5. **ReasoningService.execute** takes single params object, not positional args
@@ -269,8 +221,4 @@ Plugin skills: `claude-obsidian:wiki-query`, `claude-obsidian:save`, `claude-obs
 
 ## Consumer Skills (public)
 
-Source `apps/docs/skills/`; index `https://docs.reactiveagents.dev/.well-known/agent-skills/index.json` (the legacy `/.well-known/skills/` path is kept for older CLIs).
-
-- Discovery: reactive-agents
-- Capabilities: builder-api-reference, reasoning-strategy-selection, context-and-continuity, tool-creation, shell-execution-sandbox, mcp-tool-integration, memory-patterns, multi-agent-orchestration, gateway-persistent-agents, identity-and-guardrails, observability-instrumentation, cost-budget-enforcement, quality-assurance, ui-integration, interaction-autonomy, a2a-agent-networking, provider-patterns
-- Recipes: recipe-research-agent, recipe-code-assistant, recipe-persistent-monitor, recipe-orchestrated-workflow, recipe-saas-agent, recipe-embedded-app-agent
+Source `apps/docs/skills/` (one dir per skill); tiers and the served index: `wiki/Development/Agents-Extended-Reference.md`, section "Consumer Skills (Public)".

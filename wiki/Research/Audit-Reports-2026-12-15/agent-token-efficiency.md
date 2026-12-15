@@ -1,0 +1,76 @@
+---
+type: audit
+status: active
+created: 2026-12-15
+tags: [agents, tokens, efficiency, tooling, wardens]
+---
+
+# Agent token-efficiency audit (2026-12-15)
+
+What coding agents (Claude Code main threads and warden subagents) spend in this repo, ranked by estimated tokens, and what was fixed. Aggregates only: no transcript content, session ids or command text.
+
+## Method
+
+- **Source:** Claude Code transcripts under `~/.claude/projects/*reactive-agents-ts*` (16 dirs: the main checkout, its `.claude/worktrees`, and Orca worker worktrees), 1,753 JSONL files, subagent transcripts included. Read locally by throwaway scripts outside the repo.
+- **Window:** records timestamped 2026-11-15 to 2026-12-15 (30 days): 46 main sessions, 1,351 subagent sessions, 63,417 model calls (11,325 main, 52,092 subagent).
+- **Tokens:** each assistant message's `usage` (input + cache read + cache creation + output), counted once per message id. Text sizes are converted at **chars / 4** (an approximation, not a tokenizer count).
+- **Per-call cost of a file that is always loaded:** its tokens × the model calls that carry it. Claude Code attaches root `AGENTS.md`, `.claude/rules/behavior.md` and the user's auto-memory `MEMORY.md` to every session, subagents included (1,398 `AGENTS.md` attachments ≈ 1,397 sessions), and every later model call re-sends them as part of the cached prefix.
+- **Residency of a tool result:** its tokens × the model calls left in that transcript before the next compaction.
+- **Cache weighting:** 97% of all tokens were cache reads (8.69B of 8.95B). Figures below are **raw** tokens. A cache read is billed at about 0.1× an input token on the API; whether and how subscription quotas weight cache reads could not be verified here, so the raw figure is the upper bound and about a tenth of it is the cost-weighted figure.
+- **Reproduce:** `bun run repo session-stats --all-dirs --since 2026-11-15 --json` gives hook denies by rule and token totals across every worktree's transcripts (added with this audit). Its `--since` keeps whole files modified on or after the date, so it counts older records in those files too: 86,223 model calls and 1,176 denies, against 63,506 calls when records are filtered by their own timestamp (0.14% from this audit's 63,417). The ranking scripts were throwaway.
+
+## Totals (30 days)
+
+| Measure | Value |
+| --- | --- |
+| Tokens, all sessions | 8.95B (cache read 8.69B, cache creation 206M, output 47M, uncached input 0.13M) |
+| Main threads / subagents | 2.85B / 6.10B (68% in subagents) |
+| Context per model call | mean 140k, p50 111k, p90 271k tokens |
+| Tokens per session | p50 1.9M, p90 11.8M |
+| Subagent tokens by type | cortex-warden 1.53B, kernel-warden 1.22B, harness-warden 1.04B, runtime-warden 0.70B, docs-warden 0.69B, all others ≤ 0.17B each |
+| Tool calls | Bash 48,962, Edit 25,439, Read 4,812, Write 3,617, Agent 1,344, Playwright 1,309, Grep 5 |
+
+## Findings, ranked by estimated raw tokens per 30 days
+
+1. **Warden subagent runs: 6.10B (68%).** Each dispatch starts a fresh context. It loads the always-loaded files, the warden prompt (5–14 KB), then reads the code again. This is the biggest sink, but cutting it is a structural choice about how wardens are dispatched, so it goes to the owner (see Proposed).
+2. **Always-loaded instruction files: about 620M (6.9% of all tokens).** Measured per call: root `AGENTS.md` 5,397 tokens (21,587 chars), user auto-memory `MEMORY.md` 3,839, `.claude/rules/behavior.md` 535; together 9.8k tokens × 63,417 calls. `AGENTS.md` alone is about 342M. **Fixed in part, see below.**
+3. **Large tool results staying in context: about 214M.** 601 results of 20k+ chars, each re-read by every later call. The worst are whole-file Reads of large sources (up to 50k chars) and Playwright snapshots. The habit is already covered by `bun run repo outline` + a ranged Read, and 2,686 of 4,807 Reads were ranged. No deterministic fix in this PR.
+4. **Hook-denied tool calls: about 103M.** There were 735 denials. Each denied call is one model call (mean context 140k) that does nothing. 677 (92%) were in subagents. By rule: `no-scripted-edit` 385, `no-piped-test` 177, `no-shell-append` 100, `no-shell-grep-repo` 71. Only 83 (11%) repeated a rule already denied in the same transcript, so most are a fresh warden's first attempt. After a denial the next call is usually the right tool (`no-scripted-edit` was followed by `Edit` 279 times and by another scripted edit 6 times). The subagent deny rate fell after the 2026-11-17 primer change: 13.5 and 12.3 denials per 1k tool calls in the weeks of 11-09 and 11-16, then 5.9 and 8.6 in the weeks of 11-30 and 12-07. **Deny text sharpened, see below.**
+5. **Skill and agent listings in main threads: about 41M.** The repo's 28 skill descriptions are 1,829 tokens and the 17 warden descriptions are 1,740 tokens, × 11,325 main-thread calls. Most of the attached skill listing (about 32k chars per session) is user-level plugins, not this repo.
+6. **Re-reading documents already in context or bigger than needed: about 44M of residency.** `.agents/MEMORY.md` (34.6k chars; it calls itself an index) is 29M across 13 transcripts. `apps/cortex/AGENTS.md` (150 KB, 234 lines, 5 lines over 8k chars, the longest 14.7k) is 8M from 218 shell reads in 94 transcripts; cortex-warden is told to read it at spawn. Root `AGENTS.md`, already attached, was shell-read 94 times in 48 transcripts (7M).
+7. **Search before reading: not proven waste.** 1,775 runs of more than 3 consecutive search calls before a Read or Edit (15,431 calls). `/usr/bin/grep` ran 11,757 times, `bun run repo find` 457 times. Intent classification is regex-approximate. "Find the tests for X" matched 3,215 calls, but a private sample of 37 showed only 4 that were real test discovery (about 11% precision). A test-lookup command is therefore not justified by this data.
+8. **Command hunting: negligible.** One "Script not found" in 30 days. Test and build calls mostly use the right command: `repo test` 4,752, `repo verify` 1,543, raw `bun test` 560, `bunx turbo run typecheck` 357.
+
+## Tooling coverage (`bun run repo`)
+
+| Intent | Command today | Gap |
+| --- | --- | --- |
+| Where is X | `repo find` | none (under-used: 457 vs 11,757 `/usr/bin/grep`) |
+| Who owns file Y | `repo scope <file>` | none (owner lookups by grep: 19) |
+| Outline / API surface of a package | `repo outline packages/<pkg>/src/index.ts` | none; now named in the moved Per-Layer table |
+| Where does a kind of file go | `repo place --kind` | `audit` was missing although `AGENTS.md` listed audits. **Fixed.** |
+| Which tests cover Z / affected tests | none | low measured demand (see finding 7); proposed |
+| Transcript cost across worktrees | `repo session-stats` read one dir | **Fixed:** `--all-dirs` and token totals |
+| Hook deny → next command | every deny names an alternative | `no-scripted-edit` and `no-shell-append` did not name `replace_all`. **Fixed.** |
+
+## Changes in this PR, before and after
+
+| Change | Before | After | Measured effect |
+| --- | --- | --- | --- |
+| `AGENTS.md` trim: per-package table and debugging table moved to `wiki/Development/Agents-Extended-Reference.md`; storage table replaced by `repo place --kind`; consumer-skill list deduplicated (already in the extended reference); two history clauses cut | 21,744 bytes, 21,587 chars, about 5,397 tokens per call | 18,209 bytes, 18,060 chars, about 4,515 tokens per call | −882 tokens per model call. At this window's 63,417 calls, about −56M raw tokens per 30 days (about −5.6M cache-weighted), plus about −1.3M cache-creation tokens over 1,441 session starts |
+| `AGENTS.md` byte cap test | ≤ 22,000 | ≤ 18,500 | stops the file from regrowing |
+| `repo place --kind audit` (placement rule `audit-reports-dated`) | unknown kind | prints the location; new files under an undated `wiki/Research/Audit-Reports*` dir are denied | one fewer failed command per audit |
+| Deny text for `no-scripted-edit`, `no-shell-append` | names `Edit` only | names `replace_all` / one `Edit` per site | expected, not measured: the rule matches are unchanged |
+| `repo session-stats --all-dirs` + `tokens` | one transcript dir, no tokens | every worktree dir, token totals | makes this audit re-runnable |
+
+## Proposed, needs owner
+
+1. **Warden spawn cost (finding 1).** Measure warden prompt size × subagent calls per warden type, then decide whether small domain edits should stay on the main thread (fewer cold contexts) or whether warden prompts should shrink. This touches warden policy.
+2. **`apps/cortex/AGENTS.md` (150 KB).** Its "When You Change Cortex" table has grown into a change log, with cells up to 14.7k chars, which defeats ranged reads. Split it into an on-demand file with one short row per area, and change cortex-warden's "Read it at spawn" to read the index only. Owner: cortex-warden.
+3. **User auto-memory `MEMORY.md` (3,839 tokens on every call, about 243M per 30 days).** It is outside the repo. Pruning it with `prune-memory` to an index of one-line pointers would save the most of any single file. The owner's call.
+4. **`.agents/MEMORY.md` (34.6k chars, "an index").** Prune it to a real index (`prune-memory`). Claims need verifying against the code first.
+5. **Project Skills Index in `AGENTS.md` (1,598 bytes).** It duplicates Claude Code's own skill listing, but other agent tools may rely on it, and `skills-valid` plus `tools/repo/tests/agents-md.test.ts` require it. Removing it changes a gate.
+6. **`no-scripted-edit` matches outside-repo targets.** A `python3 -` heredoc editing a scratch file outside the repo is denied (seen during this audit). Making the rule path-aware would cut false positives but loosens a hook, so the rule owner decides.
+7. **Dispatcher FSM and anti-patterns (about 2.1 KB of `AGENTS.md`).** Only the main thread acts on them, yet every subagent loads them. They could move into the `upward-report` skill behind a pointer. This is warden policy text, so the owner decides.
+8. **Test lookup (`repo scope` listing covering tests).** Defer until a sharper measurement shows demand; the current sample is 11% precise.
+9. **Small `tools/repo` follow-ups (tooling-warden):** make `session-stats --since` filter records by timestamp, not file mtime; read overrides and warns from every worktree under `--all-dirs`; list `audit` in the `place --kind` help text; let `repo verify` accept an absolute package dir.
