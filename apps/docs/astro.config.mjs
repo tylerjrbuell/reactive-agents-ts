@@ -325,7 +325,6 @@ export default defineConfig({
                                     link: 'features/amazon-bedrock/',
                                 },
                                 { label: 'Local Models', link: 'guides/local-models/' },
-                                { label: 'Model Reliability Matrix', link: 'guides/model-reliability-matrix/' },
                                 {
                                     label: 'Ollama Tool Calling Fixes',
                                     link: 'guides/ollama-tool-calling-not-working/',
@@ -334,6 +333,7 @@ export default defineConfig({
                                     label: 'Local Model Performance',
                                     link: 'features/local-model-performance/',
                                 },
+                                { label: 'Model Reliability Matrix', link: 'guides/model-reliability-matrix/' },
                             ],
                         },
                         { label: 'Prompts', link: 'features/prompts/' },
