@@ -764,7 +764,10 @@ describe("reliability-matrix review fixes: executor", () => {
   }, 30000);
 
   it("should treat a malformed Ollama tags body as unavailable, not crash", async () => {
-    const fetchFn = (async () => new Response(JSON.stringify({ models: "nope" }), { status: 200 })) as unknown as typeof fetch;
+    const fetchFn: typeof fetch = Object.assign(
+      async () => new Response(JSON.stringify({ models: "nope" }), { status: 200 }),
+      { preconnect: () => undefined },
+    );
     const a = await Effect.runPromise(
       checkModelAvailability({ id: "m", provider: "ollama", model: "m:1b", tier: "local" }, { fetchFn, env: {} }),
     );
