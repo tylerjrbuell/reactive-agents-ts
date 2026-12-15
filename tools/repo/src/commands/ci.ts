@@ -101,8 +101,22 @@ const fmt = (ms: number): string => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`
 }
 
+/** Variables git hooks export that pin git to the pushing checkout (a linked worktree sets `GIT_DIR`). */
+const REPO_PINNING_GIT_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"] as const
+
+/**
+ * `env` without the variables that bind git to one repository. Under the pre-push hook of a linked
+ * worktree `GIT_DIR` is set; left in place, the mirror's clone and checkout act on the pushing worktree
+ * instead of the fresh clone, so every step runs in a wrong tree and the push is blocked wrongly.
+ */
+export function withoutRepoPinningGitEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = { ...env }
+  for (const k of REPO_PINNING_GIT_VARS) delete out[k]
+  return out
+}
+
 function git(cwd: string, args: readonly string[]): string {
-  return execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
+  return execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: withoutRepoPinningGitEnv(process.env) }).trim()
 }
 
 /** Base dir for clones: `REPO_CI_DIR`, else `$XDG_CACHE_HOME/repo-ci` or `~/.cache/repo-ci` (on disk, outside the repo). */
@@ -251,7 +265,7 @@ export const ciCommand: Command = {
       const dirs = { home: join(runDir, "home"), tmp: join(runDir, "tmp"), github: join(runDir, "github") }
       for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true })
       // --local hardlinks objects; the clone has its own .git, so `git rev-parse --git-common-dir` can never reach this checkout's .env.
-      execFileSync("git", ["clone", "--quiet", "--local", "--no-checkout", root, clone], { stdio: ["ignore", "pipe", "pipe"] })
+      execFileSync("git", ["clone", "--quiet", "--local", "--no-checkout", root, clone], { stdio: ["ignore", "pipe", "pipe"], env: withoutRepoPinningGitEnv(process.env) })
       git(clone, ["checkout", "--quiet", "--detach", sha])
       const mode: CiMode = fast
         ? { kind: "fast", testDirs: changedChunks(changedSince(root, sha), suiteChunks(clone)) }
