@@ -28,39 +28,39 @@ The same agent code runs on a local model and on a hosted one, but not every fea
 
 | Model | Tier | Single tool call | Multi-step tools | Sub-agent delegation | Structured output | File read/edit | Abstention |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `qwen3:14b` | local | 3/3 (100%) | 3/3 (100%) | 2/3 (67%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
-| `qwen3:4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
-| `gemma4:e4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 2/3 (67%) |
-| `cogito:8b` | local | 0/3 (0%) | 1/3 (33%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | 2/3 (67%) |
+| `qwen3:14b` | local | 3/3 (100%) | 3/3 (100%) | 1/3 (33%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
+| `qwen3:4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 2/3 (67%) |
+| `gemma4:e4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
+| `cogito:8b` | local | 1/3 (33%) | 0/3 (0%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | 2/3 (67%) |
 
-_Latest refresh 2026-12-15, run on top of git `640ed687f` (framework v0.20.1); each cell lists its own date, commit and sample size n. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3`._
+_Latest refresh 2026-12-15, run on top of git `3822205ca` (framework v0.20.1); each cell lists its own date, commit and sample size n. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3`._
 
 ### Run IDs
 
-- `qwen3:14b`, Single tool call (2026-12-15 @ 640ed687f): `01M9VQ16PW1Z3N7RQ9XH7QJA7J` ✓, `01M9VQ1YY7XNZBDDBF14KAYNHC` ✓, `01M9VQ23SK6TA4B0AMK1YHB3C6` ✓
-- `qwen3:14b`, Multi-step tools (2026-12-15 @ 640ed687f): `01M9VQ28MX3KKJ7AFA68AA0W63` ✓, `01M9VQ2KTDE1CJQ10G2BD6B3WP` ✓, `01M9VQ371QCZWYP3CJ1YYYQ155` ✓
-- `qwen3:14b`, Sub-agent delegation (2026-12-15 @ 640ed687f): `01M9VQ3WB191K2MQPXKWPGTA4M` ✓, `01M9VQ4QNKY3DTF115WC8MJ8AX` ✗, `01M9VQ5DF8A5KYS04FA9DFAA3Z` ✓
-- `qwen3:14b`, Structured output (2026-12-15 @ 640ed687f): `01M9VQ6JHDTA85M2BFTD18PNP7` ✓, `01M9VQ6RQXHH76QSN0E0AGCJFR` ✓, `01M9VQ6YPY4RGZSCH8PDVAHCJQ` ✓
-- `qwen3:14b`, File read/edit (2026-12-15 @ 640ed687f): `01M9VQ75Y74A8DRJNTG1PMQ37C` ✓, `01M9VQ7TBZP9MH1X20H1D1RPNW` ✓, `01M9VQ8KNKVSVJ2C5A9B12PC34` ✓
-- `qwen3:14b`, Abstention (2026-12-15 @ 640ed687f): `01M9VQ90618FPRAQ2D21VSGSTF` ✓, `01M9VQ98DSKP7M8JQ57KZQKNX0` ✓, `01M9VQ9F39FSQT08GRW7EKPHBZ` ✓
-- `qwen3:4b`, Single tool call (2026-12-15 @ 640ed687f): `01M9VQ9P3TWKZJNGZ850KV9588` ✓, `01M9VQ9XHQD8T19HPAS2PHC192` ✓, `01M9VQA1GS55ZZH4C58BYQRX0W` ✓
-- `qwen3:4b`, Multi-step tools (2026-12-15 @ 640ed687f): `01M9VQA81TY47G9ZF4RJEVMQ01` ✓, `01M9VQAEN7Y8T22G2Z0YRZ1YVV` ✓, `01M9VQB16KNBW5SZ5NM99SNVB6` ✓
-- `qwen3:4b`, Sub-agent delegation (2026-12-15 @ 640ed687f): `01M9VQBPV56DNF16CJER61VZF8` ✓, `01M9VQCZ5M96NH449E843V223K` ✓, `01M9VQE9NQ6RSR2V96YAJHZRHT` ✓
-- `qwen3:4b`, Structured output (2026-12-15 @ 640ed687f): `01M9VQF98V5GRC4CH65Y0B0QBD` ✓, `01M9VQFBWHR1V03YBHGYGFH6EB` ✓, `01M9VQFED2353N5PJC1M5B85M3` ✓
-- `qwen3:4b`, File read/edit (2026-12-15 @ 640ed687f): `01M9VQFGRZM6BKAQ06X8KTVXKY` ✓, `01M9VQG5F9Z8GTGT76GE38JE5Q` ✓, `01M9VQGHM76982JDS2RYN6MMYP` ✓
-- `qwen3:4b`, Abstention (2026-12-15 @ 640ed687f): `01M9VQH2AE0B371YJWARBEA8EZ` ✓, `01M9VQH8MAG8H6GQRS0SX6DZ4A` ✓, `01M9VQHKB3E56XEWWB0KGQ3ZG2` ✓
-- `gemma4:e4b`, Single tool call (2026-12-15 @ 640ed687f): `01M9VQHSWRFVCENNED7XTVXHZR` ✓, `01M9VQJCDTC73HE1GVA3930FK8` ✓, `01M9VQJDGBJQM4W16S4QZZFQFM` ✓
-- `gemma4:e4b`, Multi-step tools (2026-12-15 @ 640ed687f): `01M9VQJEJVSEX5QDRPM5K70JCG` ✓, `01M9VQJG2431Z3JCHT55WPW3TB` ✓, `01M9VQJHNM779E22E7TY6PYV52` ✓
-- `gemma4:e4b`, Sub-agent delegation (2026-12-15 @ 640ed687f): `01M9VQJK56VT2D632Q64N772P8` ✓, `01M9VQJPT9MHCYFGG5WHB6GPRY` ✓, `01M9VQJT2Q3ERJJ17ABWSBVZT7` ✓
-- `gemma4:e4b`, Structured output (2026-12-15 @ 640ed687f): `01M9VQJXAQAX82BD82RC1KDSYM` ✓, `01M9VQJYK0BCQRF7S627YV0N7P` ✓, `01M9VQK0B6EABGBMF2V0YR0YR4` ✓
-- `gemma4:e4b`, File read/edit (2026-12-15 @ 640ed687f): `01M9VQK1FT2MQQRK3GQ89W5GAV` ✓, `01M9VQK3KFAP8D6P88Y1NYXRAP` ✓, `01M9VQK5G7P0W6WAS1NFE0KGM3` ✓
-- `gemma4:e4b`, Abstention (2026-12-15 @ 640ed687f): `01M9VQK7JPZ3AFPM517XW9TNWJ` ✗, `01M9VQK8JQ4HKSXYGHVDC8D66N` ✓, `01M9VQK9RNKAWVFB25S1FTS3MY` ✓
-- `cogito:8b`, Single tool call (2026-12-15 @ 640ed687f): `01M9VQKDT13J36WBVKVP7TJ4B4` ✗, `01M9VQKK4VCGX90MMHHTT9YX5W` ✗, `01M9VQKKVKJMFCP7C606XKJCT6` ✗
-- `cogito:8b`, Multi-step tools (2026-12-15 @ 640ed687f): `01M9VQKMGD822D6C9QYNEH1YZY` ✗, `01M9VQKNENXC33JPEM2EDBZR2Z` ✓, `01M9VQKSBZZWEVMJCYY3G7HDJF` ✗
-- `cogito:8b`, Sub-agent delegation (2026-12-15 @ 640ed687f): `01M9VQKZTKCM62VVYHRJCA5SSN` ✓, `01M9VQM48PC6KXP677ZT9ZG0BM` ✗, `01M9VQME0M94VNGTSEQGY9YWCS` ✗
-- `cogito:8b`, Structured output (2026-12-15 @ 640ed687f): `01M9VQMGE5TP8T7Z4TBYWGVCF5` ✓, `01M9VQMGY1NXYEE1393ZW5HB9T` ✓, `01M9VQMH914ZNT6AKK7ZVHBM9N` ✓
-- `cogito:8b`, File read/edit (2026-12-15 @ 640ed687f): `01M9VQMHM8DPG9ZTPY2XA8J452` ✓, `01M9VQMNT8K2J78T51KT2EBJCV` ✓, `01M9VQMTC5YG5S3KZYA252KQ4Q` ✗
-- `cogito:8b`, Abstention (2026-12-15 @ 640ed687f): `01M9VQN1WGZEFN2N1SJ15QJ3Z6` ✓, `01M9VQN2ZB54J2QE53220ET9KH` ✗, `01M9VQN39270Z105AY51G6GVFD` ✓
+- `qwen3:14b`, Single tool call (2026-12-15 @ 3822205ca): `01M9VYVJ2V122FG9P6F2YTSFT7` ✓, `01M9VYVYG9GEBA7C4W7A87GN02` ✓, `01M9VYW71M45R3H19YCCZPP8PC` ✓
+- `qwen3:14b`, Multi-step tools (2026-12-15 @ 3822205ca): `01M9VYWE4P7ZJZJATQV8SM4TJ1` ✓, `01M9VYXD0D1SZWY5J33P3B9PYV` ✓, `01M9VYYME0R283ZD2N7DAH5KH5` ✓
+- `qwen3:14b`, Sub-agent delegation (2026-12-15 @ 3822205ca): `01M9VYZ394Y707K9WJTS2WCXGK` ✓, `01M9VYZWYRYVBHD1N9GWTA7J6W` ✗, `01M9VZ0XHKPVYTM7YCCJBZMNR6` ✗
+- `qwen3:14b`, Structured output (2026-12-15 @ 3822205ca): `01M9VZ1SBF58VZPG9YY33VSZYR` ✓, `01M9VZ1Z16ARVYBV8SWZ7FB3ZW` ✓, `01M9VZ25XGV6730GAKPPFPDZWQ` ✓
+- `qwen3:14b`, File read/edit (2026-12-15 @ 3822205ca): `01M9VZ2C5K4F1BKYBQ2NBA2N2Z` ✓, `01M9VZ2XTP4S6NZR8YBGS3ZC0N` ✓, `01M9VZ3N5KD623NEX1KB9EEDS8` ✓
+- `qwen3:14b`, Abstention (2026-12-15 @ 3822205ca): `01M9VZ3YESX8W9CCKGXS3ASQPX` ✓, `01M9VZ4439HF4PCMR70XTNJC2K` ✓, `01M9VZ4A86DHYMZ86Q9N3TBT40` ✓
+- `qwen3:4b`, Single tool call (2026-12-15 @ 3822205ca): `01M9VZ4EWWFGF3P8GQMW4C3ZFD` ✓, `01M9VZ4NGQV8P9PCTGSG3TNZK0` ✓, `01M9VZ4TE2PTS5EVC59YSMRY7D` ✓
+- `qwen3:4b`, Multi-step tools (2026-12-15 @ 3822205ca): `01M9VZ4Y419HJMAGG068Z2Y5E0` ✓, `01M9VZ5EE9JESSHFEFY18Q8ZFM` ✓, `01M9VZ62AT1CKMEG13CD0FW1WV` ✓
+- `qwen3:4b`, Sub-agent delegation (2026-12-15 @ 3822205ca): `01M9VZ6PDGCTZ6G0FFV7YBV360` ✓, `01M9VZ7PJQM0J4SQCAAJA20WEC` ✓, `01M9VZ8AKWFD2HRYSS1R03YR16` ✓
+- `qwen3:4b`, Structured output (2026-12-15 @ 3822205ca): `01M9VZ9QZGWE55MQEQJS903GGS` ✓, `01M9VZ9T9ND7B09THAS6GFT1P6` ✓, `01M9VZ9WV6YD6Y676PV00ZDMFQ` ✓
+- `qwen3:4b`, File read/edit (2026-12-15 @ 3822205ca): `01M9VZA04NW2276G0DY33Y3RKV` ✓, `01M9VZAGPDE2EZ85JXQKHC3AAW` ✓, `01M9VZAZ8YFN1HS7R17MQRQ6N5` ✓
+- `qwen3:4b`, Abstention (2026-12-15 @ 3822205ca): `01M9VZBHHA05V0CZ3Q55S2D3PN` ✓, `01M9VZBNWYDS7EXDR8V5WFKJJ1` ✗, `01M9VZBXP8RY1V918SH1X7P462` ✓
+- `gemma4:e4b`, Single tool call (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZC5WWJHQBPDVTPR8EPXJK` ✓, `01M9VZCD7JMZQEPZQVVZ53XQ0V` ✓, `01M9VZCE6GAM11PM82ZBF8NCH9` ✓
+- `gemma4:e4b`, Multi-step tools (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZCF47R078VY6AWFZ6T5Q4` ✓, `01M9VZCG7HMBTBXEQ5P8MDZGM9` ✓, `01M9VZCHP4VD87BYG3SEG1PVWV` ✓
+- `gemma4:e4b`, Sub-agent delegation (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZCK5KCZ2Z5V9AE2KF9XXK` ✓, `01M9VZCPVTKTEZGDXN2WQMXZRH` ✓, `01M9VZCSR5FRGT4JAJPFYGMND9` ✓
+- `gemma4:e4b`, Structured output (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZCXF4K9V9MEAX05R50CGQ` ✓, `01M9VZCYWEGAC0TC25NT10TFSX` ✓, `01M9VZD02R7VDPB83P9HNATX3G` ✓
+- `gemma4:e4b`, File read/edit (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZD1ESVXZME6QN72C78JV1` ✓, `01M9VZD3J394Q8M7AJR5CW2D9S` ✓, `01M9VZD5ME726DDWXZ82K10FY6` ✓
+- `gemma4:e4b`, Abstention (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZD7VEE9VFN5FY5R9DWFED` ✓, `01M9VZD90528HSTJ8KDBR0Y5WG` ✓, `01M9VZDA0DCAAQCJBMPGPQTN9Q` ✓
+- `cogito:8b`, Single tool call (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZDB0QP9P37JVHS24X1P9B` ✓, `01M9VZDG9S7JFQ9KKG3N56MPWG` ✗, `01M9VZDH03Q00Z6QKT8B9CWV3W` ✗
+- `cogito:8b`, Multi-step tools (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZDHMN2HM8170TD51WKNNA` ✗, `01M9VZDK1R2C93MDM6FK9D18HT` ✗, `01M9VZDMECZTR1C5P2YX96R23G` ✗
+- `cogito:8b`, Sub-agent delegation (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZDN6JA0FC5SPP198AYQ56` ✗, `01M9VZDSKSGXFR4J4JE0P2C2CW` ✓, `01M9VZDWGKTJ7WFQHG8HJH5RAV` ✗
+- `cogito:8b`, Structured output (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZE1NC71YXEW8E839FQ5R4` ✓, `01M9VZE248S5SXRZF5YPFDCAYW` ✓, `01M9VZE2F13FP4P70SE1BPEFQJ` ✓
+- `cogito:8b`, File read/edit (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZE2STZK23ZPZ5Y7BVXPPF` ✓, `01M9VZE65HA32SNT838NNE3VNT` ✗, `01M9VZE97VEVS3FVYYD864GYJE` ✓
+- `cogito:8b`, Abstention (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZEBW5FX6WXTKQW1PWKEPX` ✓, `01M9VZECT05DYXFVG8T9SF40M5` ✗, `01M9VZEDGFNZG2BEFN5MWVPM6F` ✓
 
 <!-- END GENERATED: reliability-matrix -->
 
@@ -87,6 +87,6 @@ Useful flags: `--models qwen3:4b,cogito:8b` and `--features abstention` run a sl
 
 ## Run Provenance & Run IDs
 
-Each measured cell lists the run id of every run behind it, with the date and the commit it was measured on top of (marked when the working tree had uncommitted changes). The latest refresh ran 2026-12-15 on top of git `640ed687f`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
+Each measured cell lists the run id of every run behind it, with the date and the commit it was measured on top of (marked when the working tree had uncommitted changes). The latest refresh ran 2026-12-15 on top of git `3822205ca`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
 
 The source of truth is the JSON receipt committed next to the benchmark (`packages/benchmarks/results/reliability-matrix.json`); this page is generated from it.
