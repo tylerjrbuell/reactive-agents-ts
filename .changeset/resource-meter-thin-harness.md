@@ -11,4 +11,6 @@ Add an opt-in resource meter and a thin harness preset (experimental, off by def
 - New harness hook tag `prompt.meter` (`ResourceMeterReading`, `MeterCtx`): return a string to replace the line, `null` to drop it, `undefined` to keep it. The result is capped at 25 tokens.
 - `thinHarness()` returns a `HarnessConfig` that turns off the harness's default-on scaffolding switches (answer turn, parallel-call hint, input prefetch, todo auto-tick and refund, plan tool catalog, final-turn thinking), for frontier-class models. Spread it into `.withHarness()`; it does not turn the meter on.
 
-Both stay opt-in: a cross-tier ablation (GH #329) decides any default change.
+The docs-visible setting is `.withHarness({ resourceMeter: true })`.
+
+The resource meter did NOT pass the project's Lift Rule. The gate verdict was underpowered, booked as inconclusive and left unpinned in the improvement ledger (entry 93, GH #329). It stays opt-in and experimental, is not a recommended default, and ships so others can reproduce the ablation. `thinHarness()` is a preset for frontier-class models and does not turn the meter on. Any default change needs a new cross-tier ablation.
