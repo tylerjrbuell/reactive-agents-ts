@@ -69,7 +69,13 @@
       "liftPp": 0,
       "tokenOverheadPct": 0,
       "rationale": "DECLARED, owner-approved. This entry exists so the metric change is on the record and NOT mistaken for a harness improvement. No lift is claimed. Scope: gradedCheckHarness() (counts assertions instead of exiting on the first failure) applied to rw-4 (5 requirements) and rw-8 (2 halves); rw-9 converted llm-judge -> deterministic graded verifiable (11 checks). Anti-reward-hacking unchanged: hidden-checks are scorer-written fixtures the agent never sees; partial credit rewards partial WORK, not partial guessing. MEASURED effect on rw-9 accuracy, live cogito:8b n=3: per-run [1, 0.4545, 1], sd 0.500 -> 0.257 (the 0.4545 run scored 0.0 under the old scorer). runs/arm to resolve 3pp: 556 -> 147 (3.8x cheaper). The 3pp threshold itself was NOT changed -- lowering the bar to fit the noise would be gaming it. Comparability: results scored before 2026-07-09 are NOT comparable on `accuracy` for rw-4/rw-8/rw-9. rw-1 and rw-2 remain llm-judge (not deterministically checkable) and remain Bernoulli.",
-      "status": "opt-in"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.375Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked opt-in. Stored numbers kept: liftPp 0 and tokenOverheadPct 0 (declared metric change, no lift claimed); measured rw-9 live cogito:8b n=3 sd 0.500 -> 0.257. Status reclassified only; measurements untouched.",
+        "previousStatus": "opt-in",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "4795703d-a915-4bb6-be7f-4d1e653f3363",
@@ -104,7 +110,13 @@
       "liftPp": 0,
       "tokenOverheadPct": -100,
       "rationale": "UNDERPOWERED · 1 tier(s) · 0.0pp lift · -100.0% tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
-      "status": "rejected"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.393Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked rejected. Stored numbers kept: 1 tier, liftPp 0, tokenOverheadPct -100 (bare-llm vs ra-full; the scoring change targets agent-execution timeout cells). Status reclassified only; measurements untouched.",
+        "previousStatus": "rejected",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "dbf10106-9c6e-446c-ac08-e0835b1c2c4c",
@@ -505,7 +517,13 @@
       "liftPp": -9.898989898989896,
       "tokenOverheadPct": -15.055599803945618,
       "rationale": "UNDERPOWERED · 2 tier(s) · -9.9pp lift · 8.2% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
-      "status": "rejected"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.438Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked rejected. Stored numbers kept: 2 tiers, liftPp -9.9pp (ra-default-noswitch vs ra-default), tokenOverheadPct -15.06 (rationale: 8.2% billed tok), H3 k=3. A -9.9pp point estimate at this sample size is not a resolved harm. Status reclassified only; measurements untouched.",
+        "previousStatus": "rejected",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "b7f92f8d-f8bd-4f89-bdbc-8f0da894d6b7",
@@ -955,7 +973,13 @@
       "liftPp": -15.277777777777775,
       "tokenOverheadPct": 13.159061312875634,
       "rationale": "UNDERPOWERED · 3 tier(s) · -15.3pp lift · 13.2% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
-      "status": "rejected"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.461Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked rejected. Stored numbers kept: 3 tiers, liftPp -15.28pp (base vs shell), tokenOverheadPct 13.16 (rationale: 13.2% billed tok). A -15.3pp point estimate at this sample size is not a resolved harm. Status reclassified only; measurements untouched.",
+        "previousStatus": "rejected",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "c21344cb-9a03-4ae4-8576-d85bf11cce4f",
@@ -1192,16 +1216,13 @@
       "liftPp": 6.944444444444444,
       "tokenOverheadPct": 13.794263681501528,
       "rationale": "UNDERPOWERED · 2 tier(s) · 6.9pp lift · 13.8% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
-      "regressionBaseline": {
-        "metric": "accuracy",
-        "baselineVariantId": "base",
-        "candidateVariantId": "fix2",
-        "liftPp": 6.944444444444444,
-        "tokenOverheadPct": 13.794263681501528,
-        "tiersCovered": 2,
-        "pinnedAt": "2026-11-13T17:20:13.889Z"
-      },
-      "status": "rejected"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.478Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked rejected, with a regressionBaseline pinned at +6.94pp; that pin is removed (baselineUnpinned) so a later gate cannot compare against an underpowered run. Stored numbers kept: 2 tiers, liftPp +6.94pp (base vs fix2), tokenOverheadPct 13.79 (rationale: 13.8% billed tok), pinnedAt 2026-11-13T17:20:13.889Z. Measurements untouched.",
+        "previousStatus": "rejected",
+        "baselineUnpinned": true
+      }
     },
     {
       "id": "4aa995b8-a28c-4f9f-aada-dc5ca8d1e0b2",
@@ -1268,7 +1289,13 @@
       "liftPp": -60,
       "tokenOverheadPct": 87,
       "rationale": "live k=5 single task: 2/5 vs 5/5 (p=0.17); vs pooled inert arms (lft+pth never fired) 14/15 vs 2/5 (post hoc p~0.03). Mechanism visible in 5/5 traces. Stays opt-in.",
-      "status": "opt-in"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.522Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked opt-in. Stored numbers kept: liftPp -60, tokenOverheadPct 87 (off vs aoa), live k=5 single task 2/5 vs 5/5 (p=0.17); post hoc pooled 14/15 vs 2/5 (p~0.03) is post hoc, not a gate result. Stays opt-in in practice. Status reclassified only; measurements untouched.",
+        "previousStatus": "opt-in",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "5b17e546-0d6a-4b0b-8ce5-d502aa1a95e8",
@@ -1282,7 +1309,13 @@
       "liftPp": 40,
       "tokenOverheadPct": -7.7,
       "rationale": "rw-6 3/5 -> 5/5 (b=0,c=2, p=0.44), never-engaged 2 -> 0, redirect fired 5/5; rw-7 0/5 both (floor). 3 of the 5 aoa rw-6 successes carry invented percent benchmarks, so the lift is partly the grader missing behavioral fabrication.",
-      "status": "opt-in"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T14:07:08.544Z",
+        "reason": "GH #359 power rule: underpowered = too few measured runs to resolve the >=3pp lift bar; NOT evidence of no effect, so it books inconclusive and never pins a baseline. Previously booked opt-in. Stored numbers kept: liftPp +40, tokenOverheadPct -7.7 (off vs aoa), rw-6 3/5 -> 5/5 (b=0,c=2, p=0.44), rw-7 0/5 both (floor); 3 of 5 aoa rw-6 successes carry invented percent benchmarks, so the lift is partly the grader missing fabrication. Stays opt-in in practice. Status reclassified only; measurements untouched.",
+        "previousStatus": "opt-in",
+        "baselineUnpinned": false
+      }
     },
     {
       "id": "dcf6abc2-6540-47dc-a9c6-890094b37896",
