@@ -33,7 +33,10 @@ Every brief in this repo carries these under `constraints:`. Drop a line only wh
     - "From a worktree, never rebuild or touch the main checkout's dist or node_modules."
     - "No live model calls unless this brief allows them."
     - "State the decision rule before measuring."
+    - "First action: run `bun run warden memory load <your warden name>` and apply what it prints."
 ```
+
+The last line is the warden memory read path (pilot: `wiki/Research/Pilots/2026-12-16-warden-memory-pilot/README.md`). It lives in the brief, not in a primer, because the brief is the one thing every harness hands the warden. A warden with no memory yet gets a one-line note.
 
 ## Format
 

@@ -27,6 +27,11 @@ ownership-file: tools/repo/ownership.json
 # never-run:
 #   - terraform apply
 
+# Read-only commands every warden may run, on top of the built-ins. `warden memory load` is the first action
+# of every MissionBrief (warden memory pilot, wiki/Research/Pilots/2026-12-16-warden-memory-pilot/README.md).
+always-run:
+  - bun run warden memory load
+
 wardens:
   ablation-warden:
     kind: specialist
