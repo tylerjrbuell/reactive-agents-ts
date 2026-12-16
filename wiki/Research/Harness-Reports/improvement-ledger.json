@@ -1993,16 +1993,13 @@
       "liftPp": 1.0396825396825373,
       "tokenOverheadPct": 7.628236534944966,
       "rationale": "UNDERPOWERED · 3 tier(s) · 1.0pp lift · 7.6% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
-      "regressionBaseline": {
-        "metric": "accuracy",
-        "baselineVariantId": "ra-meter-off",
-        "candidateVariantId": "ra-meter-on",
-        "liftPp": 1.0396825396825373,
-        "tokenOverheadPct": 7.628236534944966,
-        "tiersCovered": 3,
-        "pinnedAt": "2026-12-16T02:16:06.627Z"
-      },
-      "status": "rejected"
+      "status": "inconclusive",
+      "correction": {
+        "correctedAt": "2026-12-16T04:31:30.030Z",
+        "reason": "GH #329 resource meter. Coded gate: UNDERPOWERED at 3 runs per cell (qwen3:4b cells hit the 180 s wall with fewer than 3 measured runs); this is not evidence of no effect. Task Lift Rule: fails on lift, no tier reached 3pp (cogito:8b -0.4pp, claude-haiku-5-5 +2.5pp, qwen3:4b inconclusive); billed-token overhead within 15% on every tier (+6.4% to +10.5%). The meter stays opt-in. Status was booked 'rejected' with a regression baseline by a ledger-writer bug (underpowered mapped to rejected); corrected here.",
+        "previousStatus": "rejected",
+        "baselineUnpinned": true
+      }
     }
   ]
 }
