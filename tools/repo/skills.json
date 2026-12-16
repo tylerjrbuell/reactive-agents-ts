@@ -4,6 +4,7 @@
   "indexStale": [],
   "wardenParagraph": [
     "**Repo rules (hooks enforce these; each denied call wastes a turn).**",
+    "- First action: run `bun run warden memory load <your warden name>` and apply what it prints.",
     "- **Edit** files with the `Edit` tool (many sites: several `Edit` calls or `replace_all`); create files with `Write`.",
     "  Never edit repo files with `python3 -`, `sed -i`, `perl -i` or `cat >>`.",
     "- **Search** with `bun run repo find \"<q>\"` or `/usr/bin/grep -a -rn \"<q>\" <dir>`. The `Grep`/`Glob` tools may be",

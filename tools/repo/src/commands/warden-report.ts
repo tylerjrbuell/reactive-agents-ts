@@ -3,6 +3,7 @@ import { parse } from "yaml"
 import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown, splitArgs } from "../lib/args.ts"
 import { missingConstraints, STANDING_CONSTRAINTS, yamlBlock, type StandingConstraint } from "../lib/brief-constraints.ts"
+import { validateProposals } from "../lib/warden-memory.ts"
 
 const STANDING_CONSTRAINT_COUNT = STANDING_CONSTRAINTS.length
 
@@ -18,6 +19,8 @@ export interface ReportCheck {
   escalationReason?: string
   /** Count of real entries in `planned-actions` (or legacy `planned-actions-pending-approval`); absent when zero. */
   pendingActions?: number
+  /** Count of valid entries in the optional `memory-proposals` list (repo-local extension); absent when zero. */
+  memoryProposals?: number
 }
 
 /** Contract v2 (tylerjrbuell/wardens upward-report skill, vendored in .agents/skills/upward-report). */
@@ -77,6 +80,8 @@ export function guidance(c: ReportCheck): string[] {
   const lines: string[] = []
   if (c.pendingActions !== undefined && c.pendingActions > 0)
     lines.push(`gate: ${c.pendingActions} pending action(s) need parent approval before execution`)
+  if (c.memoryProposals !== undefined && c.memoryProposals > 0)
+    lines.push(`memory: ${c.memoryProposals} proposal(s); after accepting the work, merge them with bun run warden memory promote <warden> <report-file> [--only 1,3]`)
   const text =
     c.escalationReason !== undefined
       ? `escalate — ask the user (AskUserQuestion) about: ${c.escalationReason}; verify only after the user answers`
@@ -116,6 +121,8 @@ export function checkUpwardReport(text: string, retriesRemaining: number): Repor
   for (const key of ["blockers", "evidence-anchors", "verification", "files-changed", ...PLANNED_KEYS])
     if (r[key] !== undefined && r[key] !== null && stringList(r[key]) === null) errors.push(`${key} must be a list of strings`)
   const pending = PLANNED_KEYS.reduce((n, k) => n + realEntries(r[k]).length, 0)
+  const memory = validateProposals(r["memory-proposals"])
+  if (!memory.ok) errors.push(...memory.errors)
   if (errors.length === 0) {
     if (status === "completed" && (confidence as number) >= CONFIDENCE_FLOOR && realEntries(r.verification).length === 0)
       errors.push(`confidence >= ${CONFIDENCE_FLOOR} requires verification (commands you ran + result); unverified work caps confidence below the floor`)
@@ -147,6 +154,7 @@ export function checkUpwardReport(text: string, retriesRemaining: number): Repor
     next,
     ...(s === "completed" && escalate ? { escalationReason: String(r["escalation-reason"]).trim() } : {}),
     ...(pending > 0 ? { pendingActions: pending } : {}),
+    ...(memory.ok && memory.proposals.length > 0 ? { memoryProposals: memory.proposals.length } : {}),
   }
 }
 

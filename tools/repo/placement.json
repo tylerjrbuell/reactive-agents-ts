@@ -226,14 +226,14 @@
       "kind": "skill",
       "nextHint": "create it at .agents/skills/<name>/SKILL.md",
       "scope": ["**/SKILL.md", "**/MEMORY.md"],
-      "allow": [".agents/skills/*/SKILL.md", ".claude/skills/*/SKILL.md", "apps/*/.agents/skills/*/SKILL.md", "apps/docs/skills/*/SKILL.md", ".agents/MEMORY.md"],
-      "canonical": ".agents/skills/<name>/SKILL.md (contributor skills), apps/docs/skills/<name>/SKILL.md (consumer skills), .agents/MEMORY.md (agent memory)",
-      "reason": "Skills live under .agents/skills/; agent memory is .agents/MEMORY.md only.",
+      "allow": [".agents/skills/*/SKILL.md", ".claude/skills/*/SKILL.md", "apps/*/.agents/skills/*/SKILL.md", "apps/docs/skills/*/SKILL.md", ".agents/MEMORY.md", ".claude/wardens/memory/*/MEMORY.md"],
+      "canonical": ".agents/skills/<name>/SKILL.md (contributor), apps/docs/skills/<name>/SKILL.md (consumer), .agents/MEMORY.md, .claude/wardens/memory/<warden>/MEMORY.md",
+      "reason": "Skills live under .agents/skills/; memory is .agents/MEMORY.md or one warden's dir.",
       "owner": "harness-warden",
       "reviewBy": "2027-02-03",
       "examples": {
-        "ok": [".agents/skills/foo/SKILL.md", ".agents/MEMORY.md"],
-        "bad": ["skills/foo/SKILL.md", "MEMORY.md", "packages/core/MEMORY.md"]
+        "ok": [".agents/skills/foo/SKILL.md", ".agents/MEMORY.md", ".claude/wardens/memory/kernel-warden/MEMORY.md"],
+        "bad": ["skills/foo/SKILL.md", "MEMORY.md", "packages/core/MEMORY.md", ".claude/wardens/memory/MEMORY.md", ".claude/wardens/MEMORY.md"]
       }
     }
   ],

@@ -57,6 +57,13 @@ none
   ```
 - The wardens plugin ledger (`.wardens/`, `warn` mode in `.claude/wardens.yaml`) is unchanged; this check is the deterministic floor under it, not a replacement.
 
+## Warden memory (`warden-memory`, provider-agnostic)
+Pilot: `wiki/Research/Pilots/2026-12-16-warden-memory-pilot/README.md`. Each warden's lessons are plain committed files, `.claude/wardens/memory/<warden>/MEMORY.md` plus optional topic `*.md` in the same dir, so any harness reads the same memory (never Claude Code `memory:` frontmatter). Caps (constants in `src/lib/warden-memory.ts`, not `wardens.yaml` keys, which `warden doctor --strict` rejects): 100 lines and 8192 bytes per `MEMORY.md`; a proposal list holds at most 3 single-line strings of at most 240 chars.
+- `bun run warden memory load <warden>` (= `bun run repo warden-memory load <warden>`): prints the capped memory (truncation marked) and topic note names. Undeclared warden (not a key under `wardens:` in `.claude/wardens.yaml`) exits 1; no memory yet prints a one-line note, exit 0. `scripts/warden.sh` routes `memory` before resolving the pinned CLI, so it works offline, with a cold cache and in CI. Every MissionBrief carries the standing constraint `memory-load` (`src/lib/brief-constraints.ts`).
+- A warden proposes lessons under `memory-proposals:` in its UpwardReport. `bun run repo warden-report` and `bun run warden check-report` validate them (list, count, single line, length, the `.githooks/pre-commit` `secret_patterns` regex, pinned equal by a test); `check-report` runs the pinned CLI, then `warden-memory validate` on the same text (stdin `-` is buffered), and fails if either fails.
+- `bun run warden memory promote <warden> <report-file|-> [--only 1,3]`: the parent appends accepted proposals as `- <text>` under `## Lessons`, skips exact duplicates, and refuses (writes nothing) past the cap. The change lands through PR review; no warden edits its own memory.
+- Gate `warden-memory` (pre-commit + ci; `bun run repo warden-memory check` runs the same logic): fails on a store dir that names no declared warden, an over-cap `MEMORY.md`, a symlink, or a secret match in any store file.
+
 ## Add an ownership row (`ownership.json`)
 One row per `packages/*` and `apps/*` directory; `ownership-coverage` names the missing one in its `next:` line.
 

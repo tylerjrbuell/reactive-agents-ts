@@ -8,6 +8,7 @@ import { verifyCommand } from "./commands/verify.ts"
 import { hookCommand } from "./commands/hook.ts"
 import { statusCommand } from "./commands/status.ts"
 import { wardenReportCommand } from "./commands/warden-report.ts"
+import { wardenMemoryCommand } from "./commands/warden-memory.ts"
 import { findCommand } from "./commands/find.ts"
 import { outlineCommand } from "./commands/outline.ts"
 import { sessionStatsCommand } from "./commands/session-stats.ts"
@@ -41,6 +42,7 @@ export const commands: readonly Command[] = [
   hookCommand,
   statusCommand,
   wardenReportCommand,
+  wardenMemoryCommand,
   findCommand,
   outlineCommand,
   sessionStatsCommand,
