@@ -22,7 +22,7 @@ The same agent code runs on a local model and on a hosted one, but not every fea
 30 of 30 cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each cell reads passed/n (rate), where n is the number of runs behind that cell, so small differences are noise.
 :::
 
-`claude-sonnet-4-6` and `gpt-4o-mini` are not in this receipt and remain unmeasured: paid API spend was approved only for the cheapest Claude model, `claude-haiku-5-5`, so the frontier-tier row below is Haiku only and must not be read as a result for any other frontier model.
+Not measured in this receipt: `claude-sonnet-4-6`, `gpt-4o-mini` (frontier). No cells were run for them, so they have no row: absence is not a score and not a claim about those models. Hosted-model runs are paid and are made only when approved. Frontier-tier numbers on this page are for the listed frontier model(s) only: `claude-haiku-5-5`.
 
 ## Reliability by model and feature
 

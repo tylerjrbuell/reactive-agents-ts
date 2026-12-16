@@ -5,6 +5,7 @@
 // was not measured renders as `pending` or `error` with its reason listed below
 // the table; it is never rendered as 0%.
 import {
+  DEFAULT_MATRIX_MODELS,
   MATRIX_FEATURES,
   type ReliabilityCell,
   type ReliabilityMatrixReceipt,
@@ -120,6 +121,28 @@ export const renderReliabilityMatrixMarkdown = (receipt: ReliabilityMatrixReceip
     .join("\n\n")}\n`;
 };
 
+/**
+ * Disclosure for default models that have no row in the receipt. Derived from
+ * the receipt and `DEFAULT_MATRIX_MODELS`, so a regenerated page cannot lose it.
+ * Empty when every default model has a row.
+ */
+const renderUnmeasuredModels = (receipt: ReliabilityMatrixReceipt): string => {
+  const present = new Set(receipt.models.map((m) => m.id));
+  const missing = DEFAULT_MATRIX_MODELS.filter((m) => !present.has(m.id));
+  if (missing.length === 0) return "";
+  const tiers = [...new Set(missing.map((m) => m.tier))].sort();
+  const list = tiers
+    .map((tier) => `${missing.filter((m) => m.tier === tier).map((m) => `\`${m.id}\``).join(", ")} (${tier})`)
+    .join("; ");
+  const frontierMeasured = receipt.models.filter((m) => m.tier === "frontier").map((m) => `\`${m.id}\``);
+  const missingFrontier = missing.some((m) => m.tier === "frontier");
+  const scope =
+    missingFrontier && frontierMeasured.length > 0
+      ? ` Frontier-tier numbers on this page are for the listed frontier model(s) only: ${frontierMeasured.join(", ")}.`
+      : "";
+  return `Not measured in this receipt: ${list}. No cells were run for them, so they have no row: absence is not a score and not a claim about those models. Hosted-model runs are paid and are made only when approved.${scope}`;
+};
+
 /** `0.20.1` becomes `0.20`: the docs `updated` field tracks the minor version. */
 const minorOf = (version: string): string => version.split(".").slice(0, 2).join(".");
 
@@ -131,6 +154,7 @@ const minorOf = (version: string): string => version.split(".").slice(0, 2).join
 export const renderReliabilityMatrixDocsPage = (receipt: ReliabilityMatrixReceipt): string => {
   const featureRows = receipt.features.map((f) => `- **${f.label}**: ${f.description}`).join("\n");
   const measured = receipt.cells.filter((c) => c.status === "measured").length;
+  const unmeasuredModels = renderUnmeasuredModels(receipt);
   return `---
 title: Model Reliability Matrix
 type: explanation
@@ -154,7 +178,7 @@ The same agent code runs on a local model and on a hosted one, but not every fea
 :::caution[Only measured cells carry a number]
 ${measured} of ${receipt.cells.length} cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each cell reads passed/n (rate), where n is the number of runs behind that cell, so small differences are noise.
 :::
-
+${unmeasuredModels === "" ? "" : `\n${unmeasuredModels}\n`}
 ## Reliability by model and feature
 
 ${renderReliabilityMatrixMarkdown(receipt)}

@@ -924,3 +924,36 @@ describe("reliability-matrix --context-tier receipt disclosure", () => {
     expect(text).toBe(renderReliabilityMatrixMarkdown(marked));
   }, 15000);
 });
+
+describe("reliability-matrix docs page discloses unmeasured default models", () => {
+  const withModels = (ids: readonly string[]): ReliabilityMatrixReceipt => {
+    const base = makeSampleReceipt();
+    const models = DEFAULT_MATRIX_MODELS.filter((m) => ids.includes(m.id));
+    return { ...base, models: [...models], cells: base.cells.filter((c) => ids.includes(c.modelId)) };
+  };
+  const allIds = DEFAULT_MATRIX_MODELS.map((m) => m.id);
+
+  it("should name every default model without a row, deterministically", () => {
+    const receipt = withModels(allIds.filter((id) => id !== "claude-sonnet-4-6" && id !== "gpt-4o-mini"));
+    const page = renderReliabilityMatrixDocsPage(receipt);
+    expect(page).toContain("Not measured in this receipt: `claude-sonnet-4-6`, `gpt-4o-mini` (frontier).");
+    expect(page).toContain("absence is not a score and not a claim about those models");
+    expect(page).toContain("Frontier-tier numbers on this page are for the listed frontier model(s) only: `claude-haiku-5-5`.");
+    expect(page).toBe(renderReliabilityMatrixDocsPage(receipt));
+  }, 15000);
+
+  it("should omit the paragraph when every default model has a row", () => {
+    const page = renderReliabilityMatrixDocsPage(withModels(allIds));
+    expect(page).not.toContain("Not measured in this receipt");
+  }, 15000);
+
+  it("should render the paragraph for the committed receipt", async () => {
+    const json = readFileSync(join(import.meta.dir, "..", "results", "reliability-matrix.json"), "utf8");
+    const receipt = await Effect.runPromise(decodeReceipt(json));
+    const missing = DEFAULT_MATRIX_MODELS.filter((m) => !receipt.models.some((r) => r.id === m.id));
+    expect(missing.length).toBeGreaterThan(0);
+    const page = renderReliabilityMatrixDocsPage(receipt);
+    for (const m of missing) expect(page).toContain(`\`${m.id}\``);
+    expect(page).toContain("Not measured in this receipt:");
+  }, 15000);
+});
