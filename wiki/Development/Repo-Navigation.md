@@ -143,7 +143,7 @@ Full package dependency tree and per-layer quick reference: `AGENTS.md` §Archit
 
 ### "Something is broken in the kernel"
 ```
-1. Identify symptom: AGENTS.md §Common Debugging Entry Points
+1. Identify symptom: Agents-Extended-Reference.md §Common Debugging Entry Points (moved out of AGENTS.md 2026-12-15)
 2. Check: context? → assembly/project.ts (`project()`) | tool-call? → kernel/capabilities/act/act.ts | loop? → kernel/capabilities/reflect/loop-detector.ts
 3. Test: bun test packages/reasoning/tests/kernel-*.test.ts
 4. (If significant fix) Write debrief: wiki/Research/Debriefs/YYYY-MM-DD-<bug>-debrief.md
