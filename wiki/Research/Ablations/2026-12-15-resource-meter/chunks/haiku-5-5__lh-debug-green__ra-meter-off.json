@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-16T02:05:38.470Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-debug-green",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 27204,
+          "durationMs": 14475.091482,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed the bug in all six modules, but I have not run the test suite, so I can't yet confirm that every test file passes.\n\nChanges, with each one checked by hand against its test file:\n\n- **`clamp.ts`**: The min/max bounds were swapped. It now returns `Math.min(hi, Math.max(lo, x))`.\n- **`slugify.ts`**: Dashes produced by leading or trailing punctuation were kept. I added a final `.replace(/^-+|-+$/g, \"\")`, so `\"  Hello, World!  \"` becomes `\"hello-world\"`.\n- **`chunk.ts`**: The loop bound was `xs.length - size`, which dropped the short tail. It now iterates `i < xs.length`.\n- **`median.ts`**: `.sort()` with no comparator sorts lexicographically, so `[100, 3, 20, 1]` was mis-ordered. It now uses `sort((a, b) => a - b)`.\n- **`duration.ts`**: The minute multiplier was 100 instead of 60. It is now 60, so `\"1h30m15s\"` gives 5415.\n- **`dedupe.ts`**: The filter predicate was inverted, so it kept duplicates and dropped first occurrences. It now returns `false` for a seen key and `true` otherwise.\n\nAll exported names and signatures are unchanged, and I did not touch the tests. The next step is to run `bun test` in the package directory to confirm all six test files pass.",
+          "traceId": "01M9Y9GWAAVNG97JGRT9RY9BM5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 27204,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-debug-green",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 27002,
+          "durationMs": 13549.706105000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed one bug in each of the six modules, but I have not run the test files, so I can't confirm they pass.\n\nChanges made, all in `src/`:\n\n- **clamp.ts**: The min/max arguments were swapped. It now returns `Math.min(hi, Math.max(lo, x))`.\n- **slugify.ts**: Leading and trailing dashes were left in place, so `\"  Hello, World!  \"` became `-hello-world-`. I added a `.replace(/^-+|-+$/g, \"\")` step to strip them.\n- **chunk.ts**: The loop bound was `i < xs.length - size`, which dropped the short tail. It is now `i < xs.length`.\n- **median.ts**: `.sort()` with no comparator sorts lexicographically, so `[100, 3, 20, 1]` was sorted as strings. I added the numeric comparator `(a, b) => a - b`.\n- **duration.ts**: Minutes were mapped to 100 seconds instead of 60. I changed `m: 100` to `m: 60`.\n- **dedupe.ts**: The filter predicate was inverted, keeping duplicates and dropping first occurrences. It now returns `false` for a seen key and `true` for a new one.\n\nExported names and signatures are unchanged, and the test files were not edited. The next step is to run `bun test` in the package directory to confirm all six test files pass.",
+          "traceId": "01M9Y9HAEKGEB0B27W40796JE3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 27002,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-debug-green",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 27582,
+          "durationMs": 15423.486269999998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed one bug in each of the six modules, but I have not run the test suite, so I can't yet confirm that every test file passes. From reading the code and tests by hand, each fix should make its tests pass.\n\n| Module | Bug | Fix |\n|---|---|---|\n| `clamp.ts` | `min`/`max` arguments were swapped, so the result was `min(lo, max(hi, x))`. | Changed to `Math.min(hi, Math.max(lo, x))`. |\n| `slugify.ts` | Leading and trailing separators were kept, so `\"  Hello, World!  \"` became `\"hello-world-\"`. | Added `.replace(/^-+|-+$/g, \"\")` to strip them. |\n| `chunk.ts` | The loop ran to `xs.length - size`, which dropped the short tail. | Loop now runs to `xs.length`. |\n| `median.ts` | `.sort()` with no comparator sorts lexicographically, so `[10, 9, 2]` sorted wrong. | Added the numeric comparator `(a, b) => a - b`. |\n| `duration.ts` | Minutes were worth 100 seconds instead of 60. | Changed the `m` unit to 60. |\n| `dedupe.ts` | The filter predicate was inverted and kept duplicates instead of the first occurrence. | Returns `false` for seen keys and `true` for new ones. |\n\nEvery exported function keeps its name and signature, and I didn't touch the test files. The next step is to run `bun test` in the package directory to confirm the six test files pass.",
+          "traceId": "01M9Y9HQPPTQ9N4DGV4AMS3PR4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 27582,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-debug-green",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 27263,
+      "meanBilledTokens": 27263,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 14483,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797386694910-h0omt1bd",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797386694910-h0omt1bd --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

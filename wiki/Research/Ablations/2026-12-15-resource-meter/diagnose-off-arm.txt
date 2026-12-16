@@ -1,0 +1,21 @@
+== qwen3-4b off-arm
+Causes across .repo-logs/rm329/off-qwen3-4b: 12 run(s)
+  confidence: decisive=12 (100%) probable=0 (0%) insufficient-trace=0 (0%)
+  cause x status:
+        6  none                     success
+        3  aborted                  aborted
+        2  wrong-answer             success
+        1  wrong-tool-arg           failure
+== cogito-8b off-arm
+Causes across .repo-logs/rm329/off-cogito-8b: 15 run(s)
+  confidence: decisive=15 (100%) probable=0 (0%) insufficient-trace=0 (0%)
+  cause x status:
+       10  wrong-answer             success
+        5  budget-cap               failure
+== haiku-5-5 off-arm
+Causes across .repo-logs/rm329/off-haiku-5-5: 15 run(s)
+  confidence: decisive=15 (100%) probable=0 (0%) insufficient-trace=0 (0%)
+  cause x status:
+       11  none                     success
+        3  provider-error           failure
+        1  wrong-answer             success

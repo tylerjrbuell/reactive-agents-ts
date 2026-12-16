@@ -1,0 +1,221 @@
+{
+  "generatedAt": "2026-12-16T01:09:48.878Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-enumerate-audit",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 24746,
+          "durationMs": 83139.30903100001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The audit.json file has been created with 12 invoice entries, each marked as valid or invalid based on the three rules. The invalid.txt file contains the four invalid invoice IDs sorted alphabetically: `INV-1054`, `INV-1075`, `INV-1089`, and `INV-1110`.\n\n<final_answer>\naudit.json and invalid.txt have been written successfully to the working directory.\n</final_answer>",
+          "traceId": "01M9Y64J77CDHH6F46VDRRMC9N",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 24746,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 25611,
+          "durationMs": 80289.61456199999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The audit has been completed. Here are the results:\n\n**audit.json** contains a JSON array with 12 invoices, each marked as valid or invalid based on the three rules:\n- 8 invoices are valid (rules 1, 2, and 3 all hold)\n- 4 invoices are invalid (details below)\n\n**invalid.txt** lists the invalid invoice IDs sorted alphabetically:\n```\nINV-1054\nINV-1075\nINV-1089\nINV-1110\n```\n\n### Invalid Invoice Details:\n| ID       | Reason for Invalid |\n|----------|---------------------|\n| INV-1054 | Amount does not match line sums (rule 1) |\n| INV-1075 | Due date is earlier than issued date (rule 2) |\n| INV-1089 | Currency is JPY (not USD/EUR/GBP) (rule 3) |\n| INV-1110 | Amount does not match line sums (rule 1) |\n\nAll twelve invoices have been verified with no guesses. The files have been written to the working directory as specified.",
+          "traceId": "01M9Y673CJ223QFANCDE992BH7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 25611,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 24974,
+          "durationMs": 79740.28665199998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The audit has been completed for all twelve invoices. The results are:\n\n- **audit.json** contains a JSON array with 12 invoice objects, each marked as `valid: true` or `false` based on the three validation rules.\n- **invalid.txt** lists the invalid invoice IDs (`INV-1054`, `INV-1075`, `INV-1089`, `INV-1110`) sorted alphabetically.\n\nAll files have been written successfully to the working directory as specified. The invalid invoices were identified due to:\n1. Currency not being USD/EUR/GBP (`INV-1089` has JPY)\n2. Due date earlier than issued date (`INV-1075`)\n3. Amount not matching line sums within 0.01 (`INV-1054`, `INV-1110`)\n\nFinal output:\n- ✅ `audit.json` written\n- ✅ `invalid.txt` written",
+          "traceId": "01M9Y69HTEWVDA9DHYX3FGM6BY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 24974,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 25110,
+      "meanBilledTokens": 25110,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 81056,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797383142806-yrjvb1of",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797383142806-yrjvb1of --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "qwen3:4b": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T01:09:48.879Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 1.11,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

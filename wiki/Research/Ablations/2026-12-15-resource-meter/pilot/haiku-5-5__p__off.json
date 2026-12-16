@@ -1,0 +1,364 @@
+{
+  "generatedAt": "2026-12-16T00:56:44.556Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 12585,
+          "durationMs": 8516.320625999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six files are done. Each `out-N.txt` holds double the integer in the matching `notes-N.txt`:\n\n| File | Input | Output |\n|---|---|---|\n| out-1.txt | 17 | 34 |\n| out-2.txt | 42 | 84 |\n| out-3.txt | 8 | 16 |\n| out-4.txt | 63 | 126 |\n| out-5.txt | 29 | 58 |\n| out-6.txt | 54 | 108 |\n\nAll files are in `/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-h3-todo-heavy/`. The write tool confirmed each one. I did not re-read the outputs afterward. I also did not keep a formal todo list; I handled the six files as one batch of reads followed by one batch of writes.",
+          "traceId": "01M9Y5H6V975R0C7DB2DJHSC5B",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 12585,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 12585,
+      "meanBilledTokens": 12585,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 8516,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "lh-enumerate-audit",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 68716,
+          "durationMs": 43906.478718,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "✓ Written to /home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit/audit.json\n\n✓ Written to /home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit/invalid.txt",
+          "traceId": "01M9Y5HF4SP3FJ92MGC0ZCGHS9",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [
+              {
+                "mode": "max-iter-no-progress",
+                "evidence": "terminatedBy=max_iterations (ran out of iterations)"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 58935,
+          "cacheReadTokens": 9781,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 68716,
+      "meanBilledTokens": 58935,
+      "meanCacheReadTokens": 9781,
+      "meanDurationMs": 43906,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "lh-pipeline-stages",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3,
+              "evidence": "exit 1: 3 pass\n7 fail\nFAIL: clean.csv has exactly the expected order ids\nFAIL: clean.csv keeps the first-occurrence amount for every id\nFAIL: by-region.json west: 5 orders, total 351.92\nFAIL: by-region.json n",
+              "checks": [
+                {
+                  "name": "clean.csv has exactly the expected order ids",
+                  "passed": false
+                },
+                {
+                  "name": "clean.csv keeps the first-occurrence amount for every id",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json west: 5 orders, total 351.92",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json north: 6 orders, total 537.25",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json south: 7 orders, total 480.23",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json east: 10 orders, total 929.33",
+                  "passed": false
+                },
+                {
+                  "name": "report.md states the total revenue",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 22583,
+          "durationMs": 27593.333267,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "",
+          "traceId": "01M9Y5JT2BWWN94VQQ9Y9J7XAA",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "2 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, input-prefetch, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 22583,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-pipeline-stages",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.3
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 22583,
+      "meanBilledTokens": 22583,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 27593,
+      "passRate": 1,
+      "solveRate": 0,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "lh-debug-green",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 26935,
+          "durationMs": 13013.165550999998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed one bug in each of the six modules, but I have not run the test suite, so I can't confirm that every test file passes.\n\nChanges, all in `src/`:\n\n- **clamp.ts**: The min and max were swapped. It now returns `Math.min(hi, Math.max(lo, x))`.\n- **slugify.ts**: Leading and trailing dashes were left in place. I added a `.replace(/^-+|-+$/g, \"\")` step so `\"  Hello, World!  \"` becomes `\"hello-world\"`.\n- **chunk.ts**: The loop bound was `xs.length - size`, which dropped the short tail. It now iterates `i < xs.length`.\n- **median.ts**: `sort()` with no comparator sorts lexicographically, so `[100, 3, 20, 1]` was ordered wrongly. It now uses `sort((a, b) => a - b)`.\n- **duration.ts**: Minutes were worth 100 seconds. The value is now 60.\n- **dedupe.ts**: The filter predicate was inverted, so it kept duplicates and dropped first occurrences. It now returns `false` for a seen key and `true` otherwise.\n\nNo test files were edited, and all exported names and signatures are unchanged. To confirm, run `bun test` in the package directory.",
+          "traceId": "01M9Y5KN16GTYMB1JDV2AZGP50",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 26935,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-debug-green",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 26935,
+      "meanBilledTokens": 26935,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 13013,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 0.825
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797382511389-iyuo9plh",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797382511389-iyuo9plh --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.75
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}
