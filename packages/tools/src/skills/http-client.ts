@@ -146,9 +146,10 @@ export const httpGetHandler = (
       // chain, not content. Returning this 3xx would count as a success.
       if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
         await response.body?.cancel();
-        throw new Error(
-          `Too many redirects (more than ${MAX_REDIRECTS}) for ${current}. The source keeps redirecting; try a different URL or source.`,
-        );
+        throw new ToolExecutionError({
+          message: `Too many redirects (more than ${MAX_REDIRECTS}) for ${current}. The source keeps redirecting; try a different URL or source.`,
+          toolName: "http-get",
+        });
       }
       const contentType = response.headers.get("content-type") ?? "";
 
