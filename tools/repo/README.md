@@ -9,7 +9,7 @@ Every manifest has `schemaVersion: 1`. Rows in `checks.json`, `rules.json`, `pla
 `bun run repo warden-report <file|-> [--retries N]` validates a warden's `upward-report:` block and prints `next:` per the Dispatcher FSM.
 `bun run repo find "<query>" [--wiki|--code|--scripts]` is ranked, capped search over git's file universe (use it, not shell `grep -r`).
 `bun run repo outline <file.md|.ts>` lists headings/exports with line numbers so you Read a range, not the whole file.
-`bun run repo session-stats [--since <ISO>]` measures Claude transcripts against `baseline.json`; with `--since` and >=3 sessions it exits 1 if a habit threshold is missed. `--all-dirs` scans every `~/.claude/projects` dir naming the main checkout (linked and Orca worktrees included); `--json` adds a `tokens` block (input, cacheRead, cacheCreate, output, modelCalls; main vs subagent; one count per assistant message id).
+`bun run repo session-stats [--since <ISO>]` measures Claude transcripts against `baseline.json`; with `--since` and >=3 sessions it exits 1 if a habit threshold is missed. `--all-dirs` scans every `~/.claude/projects` dir naming the main checkout (linked and Orca worktrees included); `--json` adds a `tokens` block (input, cacheRead, cacheCreate, output, modelCalls; main vs subagent; one count per assistant message id). Under `--all-dirs`, `warns` and `overrides` still come from this checkout's `.repo-logs` only (labelled; `logsCoverSessions: false` in `--json`), so the overrides threshold is skipped.
 
 ## Add a hook rule (`rules.json`)
 1. Append to `rules`: `id`, `match.command` (regex), `match.notInside` (`quotes`, `heredoc-to-file`), `reason`,

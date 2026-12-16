@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -275,6 +276,36 @@ describe("measureTokens", () => {
     expect(check?.ok).toBeNull()
     expect(check?.note).toContain("--all-dirs")
     expect(e).not.toContain("hook-overrides")
+    // The raw counts stay visible, but say they come from one checkout, not the aggregated sessions.
+    expect(o).toContain("overrides: 7 (this checkout's .repo-logs only)")
+    expect(o).toContain("warns: 0 (this checkout's .repo-logs only)")
+    expect((JSON.parse(j) as { logsCoverSessions: boolean }).logsCoverSessions).toBe(false)
+  })
+  test("single dir: overrides and warns lines carry no scope caveat", async () => {
+    const { a } = fixtureHome()
+    const root = join(a, "..", "..", "..", "demo-root")
+    mkdirSync(root, { recursive: true })
+    let o = ""
+    let j = ""
+    await main(["session-stats", "--dir", a, "--root", root], { stdout: (t) => void (o += t), stderr: () => {} })
+    await main(["session-stats", "--dir", a, "--root", root, "--json"], { stdout: (t) => void (j += t), stderr: () => {} })
+    expect(o).toContain("  overrides: 0\n")
+    expect(o).not.toContain("this checkout's")
+    expect((JSON.parse(j) as { logsCoverSessions: boolean }).logsCoverSessions).toBe(true)
+  })
+  test("mainCheckoutName resolves a linked worktree to the main checkout, even under a hook's GIT_DIR", () => {
+    const main0 = join(mkdtempSync(join(tmpdir(), "repo-wt-")), "primary-checkout")
+    dirs.push(join(main0, ".."))
+    const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" })
+    expect(spawnSync("git", ["init", "-q", main0]).status).toBe(0)
+    expect(git(main0, "commit", "-q", "--allow-empty", "-m", "i").status).toBe(0)
+    const wt = join(main0, "..", "linked-worktree")
+    expect(git(main0, "worktree", "add", "-q", wt, "-b", "wt").status).toBe(0)
+    expect(mainCheckoutName(wt)).toBe("primary-checkout")
+    // Bun's child_process ignores runtime `process.env` edits: GIT_DIR must be in a child's start env.
+    const script = `import { mainCheckoutName } from ${JSON.stringify(join(import.meta.dir, "../src/commands/session-stats.ts"))}\nconsole.log(mainCheckoutName(${JSON.stringify(wt)}))`
+    const child = spawnSync(process.execPath, ["-e", script], { cwd: main0, env: { ...process.env, GIT_DIR: join(main0, ".git") }, encoding: "utf8", timeout: 30_000 })
+    expect(child.stdout.trim()).toBe("primary-checkout")
   })
   test("evaluate without the local-logs flag still judges overrides", () => {
     const m = measureSessions([])

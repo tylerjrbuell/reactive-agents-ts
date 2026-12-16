@@ -543,9 +543,12 @@ export const sessionStatsCommand: Command = {
     const baseline = file.measured
     const evaluated = sinceMs !== undefined && m.sessions >= MIN_SESSIONS
     const checks = evaluated ? evaluate(m, baseline, { logsCoverSessions: !allDirs }) : []
-    io.data({ metrics: m, tokens: measured.tokens, dirs, unparsedDenies: m.hookDeniesByRule.unknown ?? 0, baseline, published: file.published, window: file.window, evaluated, checks })
+    // `warns` and `overrides` come from this checkout's `.repo-logs`; with --all-dirs the sessions span more dirs.
+    const logScope = allDirs ? " (this checkout's .repo-logs only)" : ""
+    io.data({ metrics: m, tokens: measured.tokens, dirs, logsCoverSessions: !allDirs, unparsedDenies: m.hookDeniesByRule.unknown ?? 0, baseline, published: file.published, window: file.window, evaluated, checks })
     io.out(`sessions ${m.sessions} (baseline ${baseline.sessions ?? "n/a"}) in ${dirs.length === 1 ? dirs[0] : `${dirs.length} transcript dirs`}`)
-    for (const k of COUNT_KEYS) io.out(`  ${k}: ${m[k]}${baseline[k] === undefined ? "" : ` (baseline ${baseline[k]})`}`)
+    for (const k of COUNT_KEYS)
+      io.out(`  ${k}: ${m[k]}${baseline[k] === undefined ? "" : ` (baseline ${baseline[k]})`}${k === "warns" || k === "overrides" ? logScope : ""}`)
     for (const [kind, t] of Object.entries(measured.tokens))
       io.out(`  tokens ${kind}: ${t.modelCalls} model calls, input ${t.input}, cacheRead ${t.cacheRead}, cacheCreate ${t.cacheCreate}, output ${t.output}`)
     if (m.skippedLines > 0) io.out(`  skippedLines: ${m.skippedLines}`)
