@@ -3,7 +3,7 @@
 // child's env), so no test reads or writes the real ~/.reactive-agents/keys. No
 // test makes a network call: the stored key is asserted on the builder.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openProviderKeyStore } from "@reactive-agents/llm-provider";
@@ -23,8 +23,16 @@ const OTHER_KEY = "sk-openai-test-9876543210-OTHERTAIL";
 let scratch = "";
 let dirCount = 0;
 
+// The key store fsyncs every write (lock, secret key, temp file, directory), which is
+// correct for ~/.reactive-agents/keys and is covered by the llm-provider store tests.
+// Here it only made each seeding `set` depend on disk latency: on a loaded CI runner one
+// fsync stalled past the 5 s test timeout (run 49724892873). A RAM-backed scratch dir
+// (tmpfs) keeps these tests off the disk, with no timeout change and no weaker assertion.
+const RAM_BACKED_TMP = "/dev/shm";
+
 beforeAll(() => {
-  scratch = mkdtempSync(join(tmpdir(), "rax-keys-"));
+  const base = process.platform === "linux" && existsSync(RAM_BACKED_TMP) ? RAM_BACKED_TMP : tmpdir();
+  scratch = mkdtempSync(join(base, "rax-keys-"));
 });
 
 afterAll(() => {
