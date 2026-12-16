@@ -62,4 +62,43 @@ Unit: one warden mission = one subagent transcript whose `agentType` is a pilot 
 
 ## Results
 
-Filled in by the pilot PR and at expiry. See the PR body for the n and noise at merge time.
+### Baseline (2026-11-17 to 2026-12-16, before memory existed)
+
+`bun run repo session-stats --all-dirs --agent-type <warden> --since 2026-11-17 --until 2026-12-16`:
+
+| Warden | n | Billed tokens/mission, median (p25..p75) | Cache-read/mission, median | Hook denies total | Repeated reads total | Ledger coverage |
+|---|---|---|---|---|---|---|
+| tooling-warden | 56 | 82,776 (38,508..120,201) | 935,349 | 14 | 13 | 3/56 missions |
+| kernel-warden | 190 | 124,319 (72,866..209,966) | 2,608,729 | 103 | 124 | 10/190 missions |
+| harness-warden | 125 | 146,572 (79,320..278,919) | 3,904,348 | 59 | 51 | 10/125 missions |
+
+Report validity is unmeasurable for the baseline: every stop-hook `report` record for these wardens is
+`valid:false` with `status:null` (no block found), and the `valid:true` records come from the
+`check-report` CLI, which records no agent id to join on. Warden denies join to only 23 of 371 baseline
+missions (the ledger has agent ids for these wardens only from 2026-11-30).
+
+### Pilot missions at merge (2026-12-16)
+
+| Mission | Warden | Billed tokens | Hook denies | Repeated reads | Report |
+|---|---|---|---|---|---|
+| warden-memory-store-cli (built the CLI; memory did not exist yet, so not a pilot mission) | tooling-warden | 236,069 | 0 | 1 | valid, completed 0.85 |
+| session-stats-per-warden (memory loaded) | tooling-warden | 181,825 | 2 | 0 | valid, completed 0.8 |
+| memory-read-path-probe (memory loaded, read-only) | kernel-warden | 39,003 | 0 | 1 | invalid: confidence 0.9 without `verification` |
+
+Verdict: **underpowered, no claim** (n = 2 missions with memory loaded, rule needs 10). The missions are not comparable to the baseline
+in size: two were multi-file TDD builds, one a 7-tool-call read-only probe. Warden denies for pilot
+missions are **unmeasured**: the wardens plugin hooks did not write to the ledger from this Orca session,
+so only CLI records exist. The session-stats-per-warden warden loaded memory and still ran commands its
+memory says are denied (`sed -n`, `/usr/bin/grep`, `for` loops; self-reported). One data point, but it is
+the opposite of the hoped-for effect.
+
+Read path: verified in one real Claude Code dispatch (the probe quoted the seeded `.changeset` lesson
+verbatim from `bun run warden memory load kernel-warden`). Antigravity: **unverified** (quota exhausted
+until 2026-12-18 15:00Z). Dry check only: `scripts/warden.sh memory load` exits 0 and prints the memory
+with an empty environment, no `node` on PATH and `WARDENS_CLI` pointing at a missing file, so it depends
+on nothing Claude-specific.
+
+### Next measurement
+
+Re-run the commands above with `--since 2026-12-16` once at least 10 pilot missions exist, from a session
+where the wardens plugin hooks record to the ledger. Apply the decision rule above unchanged.

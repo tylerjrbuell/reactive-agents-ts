@@ -13,4 +13,5 @@ Changes land only through PR review (`bun run warden memory promote`); never edi
 - Use the Bash tool's timeout parameter, not a `timeout N` prefix (16 denies); the prefix breaks the allowlist match.
 - No `python3 -c`, `for f in ...` loops or `bun install`: none are allowlisted. Run `bun run repo test <paths>` for tests.
 - Never redirect output (`>`, `>>`) to /tmp or a scratchpad, and never Edit scratch files there: both are outside your edit authority.
+- Confidence 0.7 or higher needs a `verification` list (commands you ran + result), even on a read-only mission; use `files-changed`, not `changed-files`. A 2026-12-16 probe report failed `check-report` on this.
 - `.changeset/*.md` is outside your authority (7 dispatches rejected for it). For user-visible behavior, put the changeset text in `notes` and the parent writes it.
