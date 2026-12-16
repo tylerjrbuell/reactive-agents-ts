@@ -183,13 +183,13 @@ left needs `.withBudget({ tokenLimit })` and time left needs `.withTimeout(ms)`.
 The line goes in the message tail, never in the system prompt. Fields and the
 hook that replaces or drops it: [`prompt.meter`](/reference/harness-tags/#promptmeter).
 
-### Thin harness profile
+### Thin profile
 
-`thinHarness()` is an experimental `HarnessConfig` preset for frontier-class
-models. It turns off these default-on switches: `budgetAnswerTurn`,
-`parallelToolHint`, `inputPrefetch`, `autoTick`, `bookkeepingRefund`,
-`planToolCatalog` and `finalTurnThinking` (`"off"`). It turns nothing on and
-leaves capability layers to `HarnessProfile.lean()`:
+The thin harness profile, `thinHarness()`, is an experimental frontier-class
+`HarnessConfig` preset. It turns off these default-on switches:
+`budgetAnswerTurn`, `parallelToolHint`, `inputPrefetch`, `autoTick`,
+`bookkeepingRefund`, `planToolCatalog` and `finalTurnThinking` (`"off"`). It
+turns nothing on; `HarnessProfile.lean()` covers capability layers:
 
 ```ts
 import { HarnessProfile, thinHarness } from "reactive-agents";
