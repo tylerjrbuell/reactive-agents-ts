@@ -32,6 +32,31 @@ Latency budgets are tests (`tests/friction.test.ts`): hooks <300 ms; scope/place
 Add an entry (`id`, `script`, `scope`, `stages`, `owner`, `reviewBy`). `script` is `scripts/check-*.sh` or
 `builtin:<name>` (implement in `src/lib/builtins.ts`). Every `scripts/check-*.sh` needs exactly one entry.
 
+## Warden coverage (`warden-coverage`, PR body evidence)
+`.wardens/` is gitignored and per machine, so CI cannot see which wardens ran. The `warden-coverage` check (stage `ci`) reads the PR body instead: every changed file a warden owns (`ownership.json`, non-null `owner`) needs a row in the `## Warden coverage` table naming one of its owners. Files with no ownership row, or only `owner: null` rows, never fail; a change that owns nothing needs no table.
+
+```
+## Warden coverage
+| path | warden | report |
+|---|---|---|
+| tools/repo/src/lib/ | tooling-warden | completed (wg-123) |
+
+### Unwarded edits
+none
+```
+
+- `path` is a file, a directory (`dir/` or `dir`) or a glob (`dir/**`); backticks are fine. `warden` must be one of the file's owners (`bun run repo scope <file>`): a row naming another warden does not cover it. `report` is the UpwardReport status or id; `tbd`, `todo`, `-`, `?`, `n/a` and `<...>` are placeholders and fail. Exactly 3 non-empty cells per row, header and `|---|---|---|` separator first.
+- `Unwarded edits` lists owned files edited without their warden (`- path (reason)`, as a `###` heading or a `**Unwarded edits:**` line); `none`, `-` or empty means none. An owned file listed there fails the check even if a row covers it: the warden did not run, so dispatch it and drop the line.
+- HTML comments are stripped before parsing, so the template's example row is not evidence. Heading level and case are free.
+- Env: `PR_BASE_SHA` (unset = skip, ok), `PR_HEAD_SHA` (default `HEAD`), `PR_BODY` (unset = empty). Changed files are `git diff --name-only --no-renames $PR_BASE_SHA...$PR_HEAD_SHA`, so deletions and both sides of a rename count.
+- CI: `.github/workflows/warden-coverage.yml` runs it on `opened`, `synchronize`, `reopened` and `edited` PRs to `main`/`dev` (`edited`, so fixing the body re-runs it). No bot exemption: no workflow or config opens bot PRs today (no dependabot, renovate or release-PR action); add one when that changes.
+- Local run (reproduce a CI failure, or check a body before pushing):
+  ```bash
+  PR_BASE_SHA=$(git merge-base origin/dev HEAD) PR_HEAD_SHA=HEAD \
+    PR_BODY="$(gh pr view --json body -q .body)" bun run repo check --only warden-coverage
+  ```
+- The wardens plugin ledger (`.wardens/`, `warn` mode in `.claude/wardens.yaml`) is unchanged; this check is the deterministic floor under it, not a replacement.
+
 ## Add an ownership row (`ownership.json`)
 One row per `packages/*` and `apps/*` directory; `ownership-coverage` names the missing one in its `next:` line.
 
