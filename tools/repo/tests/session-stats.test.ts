@@ -253,6 +253,34 @@ describe("measureTokens", () => {
     expect(doc.tokens.main.modelCalls).toBe(3)
     expect(doc.tokens.subagent.modelCalls).toBe(1)
   })
+  test("--all-dirs: overrides check is not evaluated (logs cover one worktree), never a FAIL or a pass", async () => {
+    const { projects, b } = fixtureHome()
+    writeFileSync(join(b, "s3.jsonl"), usageTurn("m5", { in: 1, read: 1, create: 0, out: 1 }))
+    const root = join(projects, "..", "..", "demo-repo")
+    mkdirSync(join(root, ".repo-logs"), { recursive: true })
+    const ts = new Date().toISOString()
+    writeFileSync(join(root, ".repo-logs", "overrides.jsonl"), Array.from({ length: 7 }, () => JSON.stringify({ ruleId: "x", ts })).join("\n"))
+    let o = ""
+    let e = ""
+    const args = ["session-stats", "--all-dirs", "--projects", projects, "--root", root, "--since", "2026-01-01"]
+    const code = await main(args, { stdout: (t) => void (o += t), stderr: (t) => void (e += t) })
+    expect(o).toContain("sessions 3")
+    expect(o).not.toContain("FAIL hook-overrides")
+    expect(o).toContain("skip hook-overrides: not evaluated")
+    expect(code).toBe(0)
+    let j = ""
+    await main([...args, "--json"], { stdout: (t) => void (j += t), stderr: () => {} })
+    const doc = JSON.parse(j) as { checks: { id: string; ok: boolean | null; note: string }[] }
+    const check = doc.checks.find((c) => c.id === "hook-overrides")
+    expect(check?.ok).toBeNull()
+    expect(check?.note).toContain("--all-dirs")
+    expect(e).not.toContain("hook-overrides")
+  })
+  test("evaluate without the local-logs flag still judges overrides", () => {
+    const m = measureSessions([])
+    expect(evaluate({ ...m, sessions: 3, overrides: 7 }, {}).find((c) => c.id === "hook-overrides")?.ok).toBe(false)
+    expect(evaluate({ ...m, sessions: 3, overrides: 7 }, {}, { logsCoverSessions: false }).find((c) => c.id === "hook-overrides")?.ok).toBeNull()
+  })
   test("--dir with --all-dirs is a usage error", async () => {
     const r = await main(["session-stats", "--all-dirs", "--dir", "/x"], { stdout: () => {}, stderr: () => {} })
     expect(r).toBe(2)

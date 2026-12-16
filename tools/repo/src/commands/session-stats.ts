@@ -381,7 +381,8 @@ export function measureBefore(dir: string, beforeMs: number): { files: number; m
 /** One threshold evaluation. */
 export interface Check {
   id: string
-  ok: boolean
+  /** `null` = not evaluated: the inputs cannot support a verdict (`note` says why); never fails the run. */
+  ok: boolean | null
   value: number
   limit: number
   baseline: number | null
@@ -391,14 +392,24 @@ export interface Check {
 const rate = (num: number, den: number): number => (den === 0 ? 0 : num / den)
 const pct = (r: number): string => `${(r * 100).toFixed(1)}%`
 
-/** Evaluate the four thresholds. Rates against zero denominators are 0. */
-export function evaluate(m: SessionMetrics, b: Baseline): Check[] {
+/** How far the `.repo-logs` inputs reach. */
+export interface EvaluateOptions {
+  /**
+   * False when sessions come from more transcript dirs than the one checkout whose `.repo-logs` was read
+   * (`--all-dirs`): the overrides-per-session ratio would under-report, so it is not evaluated. Default true.
+   */
+  logsCoverSessions?: boolean
+}
+
+/** Evaluate the thresholds. Rates against zero denominators are 0. */
+export function evaluate(m: SessionMetrics, b: Baseline, opts: EvaluateOptions = {}): Check[] {
   const br = (n: keyof Baseline, d: keyof Baseline): number | null => {
     const num = b[n]
     const den = b[d]
     return num === undefined || den === undefined ? null : rate(num, den)
   }
   const perSession = m.overrides / Math.max(1, m.sessions)
+  const logsCover = opts.logsCoverSessions ?? true
   return [
     {
       id: "piped-bun-test",
@@ -418,11 +429,13 @@ export function evaluate(m: SessionMetrics, b: Baseline): Check[] {
     },
     {
       id: "hook-overrides",
-      ok: perSession <= 2,
+      ok: logsCover ? perSession <= 2 : null,
       value: perSession,
       limit: 2,
       baseline: null,
-      note: `${m.overrides} overrides / ${m.sessions} sessions (<=2 each)`,
+      note: logsCover
+        ? `${m.overrides} overrides / ${m.sessions} sessions (<=2 each)`
+        : `not evaluated: --all-dirs counts ${m.sessions} sessions across transcript dirs, but overrides come from this checkout's .repo-logs only`,
     },
     {
       id: "hook-denies",
@@ -529,7 +542,7 @@ export const sessionStatsCommand: Command = {
     const file = loadBaseline()
     const baseline = file.measured
     const evaluated = sinceMs !== undefined && m.sessions >= MIN_SESSIONS
-    const checks = evaluated ? evaluate(m, baseline) : []
+    const checks = evaluated ? evaluate(m, baseline, { logsCoverSessions: !allDirs }) : []
     io.data({ metrics: m, tokens: measured.tokens, dirs, unparsedDenies: m.hookDeniesByRule.unknown ?? 0, baseline, published: file.published, window: file.window, evaluated, checks })
     io.out(`sessions ${m.sessions} (baseline ${baseline.sessions ?? "n/a"}) in ${dirs.length === 1 ? dirs[0] : `${dirs.length} transcript dirs`}`)
     for (const k of COUNT_KEYS) io.out(`  ${k}: ${m[k]}${baseline[k] === undefined ? "" : ` (baseline ${baseline[k]})`}`)
@@ -549,9 +562,9 @@ export const sessionStatsCommand: Command = {
     }
     for (const c of checks) {
       const base = c.baseline === null ? "" : ` | baseline ${c.id === "scripted-edits" ? c.baseline : pct(c.baseline)}`
-      io.out(`${c.ok ? "ok  " : "FAIL"} ${c.id}: ${c.note}${base}`)
+      io.out(`${c.ok === null ? "skip" : c.ok ? "ok  " : "FAIL"} ${c.id}: ${c.note}${base}`)
     }
-    const failed = checks.filter((c) => !c.ok)
+    const failed = checks.filter((c) => c.ok === false)
     if (failed.length > 0) return io.fail(`${failed.length} threshold(s) missed: ${failed.map((c) => c.id).join(", ")}`, "fix the offending rule or habit; see bun run repo status")
     io.result("all thresholds met")
     return 0
