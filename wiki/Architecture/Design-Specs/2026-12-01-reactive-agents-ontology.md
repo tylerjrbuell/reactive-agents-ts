@@ -90,6 +90,8 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Tool surface** — the tools offered to the model on one iteration.
 - **Tool disclosure** (`.withTools({ disclosure })`) — how the permitted tools are presented: `auto`, `all`, `discover`. Never changes what may run.
 - **Tool schema allocator** (`allocateToolSchemas`) — the part of the harness that sizes the tool surface to `schemaBudget`.
+- **Resource meter** (`.withHarness({ resourceMeter: true })`, `prompt.meter` harness hook; added 2026-12-15, opt-in, GH #329) — one short harness-written line (at most 25 tokens) at the end of the message tail each iteration: context used, iterations, tokens and time left, and whether the last model call hit the prompt cache. Builders replace or remove it through the `prompt.meter` hook. *Not:* guidance (guidance steers; the meter only reports budget state), and not the run-budget meter (`RunBudgetMeter`, the spend accounting it reads from).
+- **Thin harness profile** (`thinHarness()`; added 2026-12-15, opt-in, GH #329) — a preset of harness mechanism switches that turns off the harness's default-on scaffolding (answer turn, parallel-call hint, input prefetch, todo auto-tick and refund, plan tool catalog, final-turn thinking), meant for frontier-class models. Spread into `.withHarness()`. *Not:* a context profile (per-tier context defaults) and not `HarnessProfile.lean()` (which switches capability layers such as memory and Reactive Intelligence off); the two compose.
 - **Built-in tools / meta tools** (`META_TOOLS`) — built-in tools do work (file-read, web-search); meta tools steer the run itself (final-answer, todo, recall). *Retire:* "capability tools" (clashes with kernel capability).
 
 ### Guards and gates
