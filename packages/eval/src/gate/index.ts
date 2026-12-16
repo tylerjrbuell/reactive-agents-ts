@@ -45,6 +45,8 @@ export {
   GATE_LEDGER_VERSION,
   ImprovementStatusSchema,
   RegressionBaselineSchema,
+  GateEntryCorrectionSchema,
+  AttributionEvidenceSchema,
   ImprovementEntrySchema,
   EvalGateLedgerSchema,
   emptyGateLedger,
@@ -56,6 +58,8 @@ export {
 export type {
   ImprovementStatus,
   RegressionBaseline,
+  GateEntryCorrection,
+  AttributionEvidence,
   ImprovementEntry,
   EvalGateLedger,
   RecordGateOutcomeParams,

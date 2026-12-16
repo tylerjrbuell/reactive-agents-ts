@@ -7,12 +7,17 @@
 type BenchGateVerdict = import("@reactive-agents/benchmarks").GateVerdict;
 type BenchLiftPolicy = import("@reactive-agents/benchmarks").LiftPolicy;
 type RecordGateParams = import("@reactive-agents/benchmarks").RecordGateParams;
+type BenchLedgerApi = Pick<
+  typeof import("@reactive-agents/benchmarks"),
+  "loadLedger" | "recordGateOutcome" | "saveLedger"
+>;
 
 import { readFile } from "node:fs/promises";
 import { Effect } from "effect";
 import {
   DEFAULT_BYO_GATE_POLICY,
   DEFAULT_LIFT_POLICY as EVAL_DEFAULT_LIFT_POLICY,
+  EvalError,
   decideGateExitCode,
   evalRunsToGateReport,
   evaluateLiftGate as evaluateEvalLiftGate,
@@ -23,9 +28,12 @@ import {
   parseEvalRunJson,
   recordGateOutcome as recordEvalGateOutcome,
   saveGateLedger,
+  type EvalGateLedger,
   type EvalGateReport,
   type EvalRun,
+  type GateLedgerLoadError,
   type LiftPolicy as EvalLiftPolicy,
+  type RecordGateOutcomeParams,
 } from "@reactive-agents/eval";
 import { isValidProvider, providerList, VALID_PROVIDERS, type Provider } from "../providers.js";
 import { fail, info } from "../ui.js";
@@ -79,6 +87,66 @@ export function gateLedgerParams(p: {
     ...(p.activations !== undefined ? { activations: p.activations } : {}),
     tokenLeg: p.policy.tokenLeg,
   };
+}
+
+/**
+ * Load the improvement ledger at `path`, append one gate outcome and save it
+ * with `@reactive-agents/eval`'s writer. The load is strict: only a missing file
+ * starts an empty ledger. A corrupt or wrong-shape file fails with
+ * `GateLedgerLoadError` before any save, so the recorded history is never
+ * overwritten (GH #359). A write failure surfaces as `EvalError`.
+ */
+export const recordEvalLedgerEntry = (
+  path: string,
+  params: RecordGateOutcomeParams,
+): Effect.Effect<EvalGateLedger, GateLedgerLoadError | EvalError> =>
+  Effect.gen(function* () {
+    const ledger = yield* loadGateLedger(path);
+    const updated = recordEvalGateOutcome(ledger, params);
+    yield* saveGateLedger(path, updated);
+    return updated;
+  });
+
+/**
+ * Same record step through the benchmarks writer (dev/repo only). Benchmarks'
+ * own `loadLedger` returns an empty ledger for bad JSON or a wrong shape, so
+ * saving after it would erase the file. Eval's strict loader runs first as the
+ * guard: its failure stops the step before benchmarks loads or saves anything.
+ * `bench` is passed in because the benchmarks package is a guarded dynamic import.
+ */
+export const recordBenchLedgerEntry = (
+  path: string,
+  bench: BenchLedgerApi,
+  params: RecordGateParams,
+): Effect.Effect<{ readonly entries: ReadonlyArray<unknown> }, GateLedgerLoadError | EvalError> =>
+  Effect.gen(function* () {
+    yield* loadGateLedger(path);
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const updated = bench.recordGateOutcome(await bench.loadLedger(path), params);
+        await bench.saveLedger(path, updated);
+        return updated;
+      },
+      catch: (cause) =>
+        new EvalError({
+          message: `Failed to record to improvement ledger at ${path}: ${String(cause)}`,
+          cause,
+        }),
+    });
+  });
+
+/**
+ * Run a ledger step; on failure print the error (it names the ledger path) and
+ * exit 1. A ledger failure overrides the gate verdict's exit code: the verdict
+ * receipt is already printed, but the run did not record what the caller asked for.
+ */
+async function runLedgerStep<A>(step: Effect.Effect<A, GateLedgerLoadError | EvalError>): Promise<A> {
+  const result = await Effect.runPromise(Effect.either(step));
+  if (result._tag === "Left") {
+    console.error(fail(result.left.message));
+    process.exit(1);
+  }
+  return result.right;
 }
 
 function readJsonFile(path: string, label: string): Promise<unknown> {
@@ -259,19 +327,19 @@ export async function runEvalGate(args: string[]): Promise<void> {
     }
 
     if (ledgerPath) {
-      const ledger = await Effect.runPromise(loadGateLedger(ledgerPath));
-      const updated = recordEvalGateOutcome(ledger, {
-        id: crypto.randomUUID(),
-        createdAt: new Date().toISOString(),
-        weakness: get("--weakness") ?? `${candVariantId} vs ${baseVariantId}`,
-        weaknessRef: get("--weakness-ref"),
-        hypothesis: get("--hypothesis") ?? candVariantId,
-        metric: policy.metric,
-        verdict,
-        activations,
-        tokenLeg: policy.tokenLeg,
-      });
-      await Effect.runPromise(saveGateLedger(ledgerPath, updated));
+      const updated = await runLedgerStep(
+        recordEvalLedgerEntry(ledgerPath, {
+          id: crypto.randomUUID(),
+          createdAt: new Date().toISOString(),
+          weakness: get("--weakness") ?? `${candVariantId} vs ${baseVariantId}`,
+          weaknessRef: get("--weakness-ref"),
+          hypothesis: get("--hypothesis") ?? candVariantId,
+          metric: policy.metric,
+          verdict,
+          activations,
+          tokenLeg: policy.tokenLeg,
+        }),
+      );
       if (!jsonOutput) {
         console.log(info(`Recorded to improvement ledger: ${ledgerPath} (${updated.entries.length} entries)`));
       }
@@ -355,21 +423,22 @@ export async function runEvalGate(args: string[]): Promise<void> {
     }
 
     if (ledgerPath) {
-      const ledger = await loadLedger(ledgerPath);
-      const updated = recordGateOutcome(
-        ledger,
-        gateLedgerParams({
-          id: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
-          weaknessRef: get("--weakness-ref"),
-          hypothesis: get("--hypothesis") ?? candidate,
-          policy,
-          verdict,
-          activations,
-        }),
+      const updated = await runLedgerStep(
+        recordBenchLedgerEntry(
+          ledgerPath,
+          { loadLedger, recordGateOutcome, saveLedger },
+          gateLedgerParams({
+            id: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+            weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
+            weaknessRef: get("--weakness-ref"),
+            hypothesis: get("--hypothesis") ?? candidate,
+            policy,
+            verdict,
+            activations,
+          }),
+        ),
       );
-      await saveLedger(ledgerPath, updated);
       if (!jsonOutput) {
         console.log(info(`Recorded to improvement ledger: ${ledgerPath} (${updated.entries.length} entries)`));
       }
@@ -425,19 +494,19 @@ export async function runEvalGate(args: string[]): Promise<void> {
   }
 
   if (ledgerPath) {
-    const ledger = await Effect.runPromise(loadGateLedger(ledgerPath));
-    const updated = recordEvalGateOutcome(ledger, {
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
-      weaknessRef: get("--weakness-ref"),
-      hypothesis: get("--hypothesis") ?? candidate,
-      metric: policy.metric,
-      verdict,
-      activations,
-      tokenLeg: policy.tokenLeg,
-    });
-    await Effect.runPromise(saveGateLedger(ledgerPath, updated));
+    const updated = await runLedgerStep(
+      recordEvalLedgerEntry(ledgerPath, {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
+        weaknessRef: get("--weakness-ref"),
+        hypothesis: get("--hypothesis") ?? candidate,
+        metric: policy.metric,
+        verdict,
+        activations,
+        tokenLeg: policy.tokenLeg,
+      }),
+    );
     if (!jsonOutput) {
       console.log(info(`Recorded to improvement ledger: ${ledgerPath} (${updated.entries.length} entries)`));
     }

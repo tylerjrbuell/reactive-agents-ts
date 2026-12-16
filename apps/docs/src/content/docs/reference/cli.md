@@ -297,7 +297,7 @@ rax eval gate --report <Report.json> --baseline <variantId> --candidate <variant
 
 - `--json` emits `{ schemaVersion, passed, exitCode, verdict, policy }` instead of the human-readable receipt table.
 - `--strict` exits `1` unless the decision is `default-on`.
-- `--ledger <path>` appends outcomes to an improvement ledger (`rax eval ledger --path <path>` prints it).
+- `--ledger <path>` appends outcomes to an improvement ledger (`rax eval ledger --path <path>` prints it). Only a missing file starts a new ledger; a file that exists but is unreadable, invalid JSON or the wrong shape makes the command exit `1` without writing, so recorded history is never replaced. `rax eval ledger --path` fails the same way instead of printing an empty ledger.
 
 ### `rax playground`
 
