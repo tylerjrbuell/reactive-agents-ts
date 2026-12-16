@@ -69,6 +69,11 @@ export function buildThinkProviderRequest(
   schemaTokens?: number,
   /** `KernelInput.currentTurnText`: the system prompt's Goal line carries only this turn when the task inlines history. */
   currentTurnText?: string,
+  /**
+   * This iteration's resource meter line (resource-meter-turn.ts), rendered by
+   * volatileTailStage as the tail's last line. Absent ⇒ byte-identical request.
+   */
+  resourceMeter?: string,
 ): Projection {
   // A withheld call offers no tools, so the prompt shows none either: the
   // text-parse tool reference ("Required tools (call these)") would otherwise
@@ -79,6 +84,7 @@ export function buildThinkProviderRequest(
     name: sanitizeToolName(ts.name),
   }));
   const tools = { schemas: displaySchemas, ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}) };
-  const input = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
+  const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
+  const input = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
   return project(toolsWithheld ? { ...input, toolsWithheld: true } : input);
 }

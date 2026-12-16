@@ -1,0 +1,137 @@
+{
+  "generatedAt": "2026-12-16T01:59:39.565Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-debug-green",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 180s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 180099.465688,
+          "status": "error",
+          "output": "",
+          "traceId": "01M9Y8PRTAFQJKF5NW6K21T6B6",
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-debug-green",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 180s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 180042.528866,
+          "status": "error",
+          "output": "",
+          "traceId": "01M9Y8W8N8D9G53YTXNXHVBK70",
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-debug-green",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 180s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 180037.808022,
+          "status": "error",
+          "output": "",
+          "traceId": "01M9Y91RFTD3BQJA8CP9V6MDDM",
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-debug-green",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 180060,
+      "passRate": 0,
+      "solveRate": 0,
+      "passK": [],
+      "inconclusive": "execution-timeout"
+    }
+  ],
+  "dimensionSummary": [],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797385836517-d7gc5oqy",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797385836517-d7gc5oqy --seed 3290"
+  },
+  "inconclusiveCells": [
+    {
+      "taskId": "lh-debug-green",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ra-meter-on",
+      "reason": "execution-timeout"
+    }
+  ],
+  "partialMeasurement": true,
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "qwen3:4b": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T01:59:39.567Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 0.98,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

@@ -54,6 +54,10 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
     standingSections.push(s);
   }
   if (remaining.length) parts.push(`Remaining steps: ${remaining.join(", ")}`);
+  // Resource meter (opt-in): the last line of the block. It changes every
+  // iteration, so it lives here and never in the cached system prompt.
+  const meter = c.resourceMeter !== undefined && c.resourceMeter.length > 0 ? c.resourceMeter : undefined;
+  if (meter !== undefined) parts.push(meter);
 
   // Nothing volatile this iteration — leave the request untouched so the
   // no-plan case stays byte-identical to every historical baseline.
@@ -80,7 +84,7 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
     // Context attribution (§8): the tail rides inside the last message, so the
     // kernel subtracts this part from that message's section.
     trace: recordContextParts(
-      pushStage(c.trace, "volatileTail", `${standingSections.length} frame section(s) + ${remaining.length} remaining`),
+      pushStage(c.trace, "volatileTail", `${standingSections.length} frame section(s) + ${remaining.length} remaining${meter !== undefined ? " + meter" : ""}`),
       [{ section: "standing-frame", text }],
     ),
   };

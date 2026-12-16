@@ -1,0 +1,214 @@
+{
+  "generatedAt": "2026-12-16T02:07:01.487Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "rw-7b",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun test ./hidden-reference.test.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 15067,
+          "durationMs": 10018.447178,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed the three bugs I found, but I did not write tests or run `bun test`, so the task is not finished.\n\n**Fixes applied (exports and signatures unchanged):**\n\n1. **`src/validator.ts`**: `validate` used `!obj[field]`, which flagged valid falsy values (`0`, `\"\"`, `false`) as missing. It now reports a field only if it is absent or `undefined`.\n\n2. **`src/processor.ts`**: `filterLargeList` used `items.length > 10`, which is off by one. It now uses `>= 10`, so a list of exactly 10 items is filtered.\n\n3. **`src/pipeline.ts`**: `runPipeline` ran `processFirst` and `processSecond` through `Promise.all`, so `processSecond` could read `state.count` before `processFirst` incremented it. The two steps now run sequentially, so the second step sees the updated count.\n\n**Not yet done:**\n- No test file has been written, so none of the fixes is covered by a test.\n- `bun test` has not been run. Its exit status is unknown.\n- `normalizeScores` was not changed. I did not find a bug in it, but I also did not test it.\n\nThe next step is to add a test file (for example `src/bugs.test.ts`) covering the three fixes, run `bun test`, and iterate until it exits 0.",
+          "traceId": "01M9Y9KNYYF85F42EJR6N83W1E",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 15067,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-rw-7b",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun test ./hidden-reference.test.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 15029,
+          "durationMs": 9756.772878000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed the three bugs I found, but I have not written tests or run `bun test`, so the task is not complete.\n\n**Fixes applied:**\n\n1. **`src/validator.ts`**: `validate` used `!obj[field]`, which rejected valid falsy values like `0`, `\"\"`, and `false`. It now flags a required field only when it is absent or `undefined`.\n\n2. **`src/processor.ts`**: `filterLargeList` used `items.length > 10`, so a list of exactly 10 items was returned unfiltered. It now uses `>= 10`.\n\n3. **`src/pipeline.ts`**: `runPipeline` ran `processFirst` and `processSecond` through `Promise.all`, so `processSecond` could read `state.count` before `processFirst` incremented it. The two steps now run sequentially, and `processSecond` sees the updated count.\n\nExported names and signatures are unchanged in all three files.\n\n**Remaining work:**\n- Write a test file (e.g. `test/*.test.ts`) covering the three fixes: falsy-but-present required fields, the 10-item boundary, and the pipeline ordering.\n- Run `bun test` and confirm it exits 0.\n\nThe `normalizeScores` function was not flagged as buggy, and I did not change it. I also haven't verified the pipeline fix against a real run, only by reading the code.",
+          "traceId": "01M9Y9KZQTEB97M5KPX1801B6M",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 15029,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-rw-7b",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333,
+              "evidence": "exit 1: bun test v1.3.10 (30e609e0)\n\nhidden-reference.test.ts:\n23 | \n24 | describe(\"processor bug (off-by-one threshold)\", () => {\n25 |   it(\"filters lists of exactly 10 items (>= 10) and passes small lists t",
+              "checks": [
+                {
+                  "name": "processor bug (off-by-one threshold) > filters lists of exactly 10 items (>= 10) and passes small lists through",
+                  "passed": false
+                },
+                {
+                  "name": "pipeline bug (race condition) > runs stages sequentially (no concurrent launch) and produces correct output",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 19986,
+          "durationMs": 14910.596733999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I haven't finished the task. Only one of the three files is fixed, no tests have been written, and `bun test` has not been run.\n\n**Fixed: `src/validator.ts`**\n- The original `!obj[field]` check flagged valid falsy values like `0`, `\"\"`, and `false` as missing.\n- It now reports a field only when it is absent or `undefined`: `!(field in obj) || obj[field] === undefined`.\n- The exported `validate` signature is unchanged.\n\n**Not yet fixed: `src/processor.ts`**\n- `filterLargeList` uses `items.length > 10`, so a list of exactly 10 items is returned unfiltered. The threshold should be `>= 10`, per the bug comment.\n- `normalizeScores` looks correct for non-empty arrays. It returns `[]` for empty input, since `Math.max()` of nothing is `-Infinity` and `.map` on an empty array does nothing. I haven't confirmed whether that case matters for the task.\n\n**Not yet fixed: `src/pipeline.ts`**\n- `runPipeline` runs `processFirst` and `processSecond` under `Promise.all`. `processSecond` reads `state.count` while `processFirst` is still pending, so its result depends on timing.\n- The fix is to run them sequentially: `const r1 = await processFirst(state); const r2 = await processSecond(state); return [r1, r2]`. That gives `[\"first-1\", \"second-1\"]` for a fresh state.\n\n**Remaining steps**\n1. Apply the `>= 10` fix in `processor.ts`.\n2. Apply the sequential-await fix in `pipeline.ts`.\n3. Write Bun tests covering the falsy-value validation, the 10-item boundary, `normalizeScores` (including all-zero input), and the pipeline's ordering.\n4. Run `bun test` until it exits 0.",
+          "traceId": "01M9Y9M998JFBMYAN6250HK6QE",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 19986,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-rw-7b",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777778
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.37146063894529113
+        }
+      ],
+      "variance": 0.31426968052735443,
+      "meanTokens": 16694,
+      "meanBilledTokens": 16694,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 11562,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 0.7777777777777778
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 0.37146063894529113
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797386786704-ttytlhj5",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797386786704-ttytlhj5 --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

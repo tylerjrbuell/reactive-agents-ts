@@ -65,7 +65,7 @@ import {
   hasReportedUsage,
 } from "./utils/structured-call-report.js";
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
-import { CurrentRunBudget, addRunSpend, applyRunSpend, callCost } from "./run-budget.js";
+import { CurrentRunBudget, addRunSpend, applyRunSpend, callCost, noteCacheRead } from "./run-budget.js";
 import { describeLlmFailure, IN_BAND_STREAM_ERROR_CLASS, type LlmFailure } from "./utils/llm-failure.js";
 
 // Placeholder correlation values. The wrapper sits below the kernel/strategy
@@ -476,6 +476,9 @@ export const makeObservableLLM = (
               outputTokens: response.usage?.outputTokens,
               llmCalls: 1,
             });
+            // Resource meter source: this call's prompt-cache reads, when reported.
+            const meter = yield* FiberRef.get(CurrentRunBudget);
+            if (meter) noteCacheRead(meter, response.usage);
             yield* emitForRequest(traced, response.content, Date.now() - start, "complete", response, facts);
             return response;
           }),
@@ -692,6 +695,8 @@ export const makeObservableLLM = (
                       // counted; an early-stop interrupt still billed, so counts.
                       llmCalls: failedHard ? 0 : 1,
                     });
+                    // Resource meter source: this call's prompt-cache reads, when reported.
+                    noteCacheRead(ambientMeter, s.usage);
                   }
                   // Parse each call's accumulated JSON argument chunks.
                   // Unparseable JSON (or no deltas at all) never throws from

@@ -59,6 +59,13 @@ export interface AssemblyInput {
    */
   readonly toolsWithheld?: boolean;
   /**
+   * This iteration's resource meter line (harness switch `resourceMeter`,
+   * already hooked and capped by the kernel: reason/resource-meter-turn.ts).
+   * volatileTailStage appends it as the last line of the harness-status tail.
+   * Absent ⇒ byte-identical to before.
+   */
+  readonly resourceMeter?: string;
+  /**
    * True when the run is suspended awaiting human tool approval (GH #327).
    * `compactHistoryStage` defers compaction until the approval resolves so
    * pending tool-call IDs and rationale are never summarized away mid-gate.

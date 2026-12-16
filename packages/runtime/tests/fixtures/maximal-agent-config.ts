@@ -112,6 +112,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       planRecon: true,
       parallelToolHint: "always",
       leanFinalTurn: true,
+      resourceMeter: true,
       finalTurnThinking: "adaptive",
       fullToolSchemaFill: "adaptive",
       inputPrefetch: true,

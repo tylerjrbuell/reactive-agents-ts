@@ -51,6 +51,7 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   planRecon: true,
   parallelToolHint: "always",
   leanFinalTurn: true,
+  resourceMeter: true,
   finalTurnThinking: "adaptive",
   fullToolSchemaFill: "adaptive",
   inputPrefetch: true,
@@ -163,6 +164,24 @@ describe("run-started.config harness drift", () => {
     const off = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
     expect(off.mechanisms.todoWrapUp).toBe(false);
     expect(off.mechanisms.writeCoverage).toBe(false);
+  });
+
+  // The resource meter is opt-in (GH #329): off unless config or env turns it on.
+  test("resourceMeter records false by default and true when configured or set by env", () => {
+    prior.RA_RESOURCE_METER = process.env.RA_RESOURCE_METER;
+    delete process.env.RA_RESOURCE_METER;
+    const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(byDefault.mechanisms.resourceMeter).toBe(false);
+    const on = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({
+        reasoningOptions: { harness: { resourceMeter: true } },
+      } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    expect(on.mechanisms.resourceMeter).toBe(true);
+    process.env.RA_RESOURCE_METER = "1";
+    const envOn = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(envOn.mechanisms.resourceMeter).toBe(true);
   });
 
   // parallelToolHint is default ON (calibration-gated) since v0.19.0; the

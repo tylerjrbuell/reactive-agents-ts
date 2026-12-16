@@ -135,6 +135,8 @@ const agent = await ReactiveAgents.create()
 - `actionGrounding: true` (opt-in, off by default, unmeasured) fails a run whose turn asks for a change but made no successful action call, or claims a change when every action call failed.
 - `verifyCommand: "bun test"` (opt-in, off by default, unmeasured) runs that command through `shell-execute` after a run with a successful action call; a non-zero exit fails the run. It needs the terminal and an allowlist permitting the program, else only a warning.
 - `disabledGuards: ["repetition_guard"]` switches off named tool-call guards by id (`GUARD_IDS` from `@reactive-agents/reasoning`), for measurement and ablation only; unknown ids are ignored.
+- `resourceMeter: true` (opt-in, experimental, `RA_RESOURCE_METER=1`) ends each iteration's request with one line of at most 25 tokens in the message tail, e.g. `Meter: ctx 42%, 3/10 iters left, 12k tok left`; tokens left needs `.withBudget({ tokenLimit })`, time left needs `.withTimeout(ms)`. The `prompt.meter` harness hook replaces it (string) or drops it (`null`).
+- `thinHarness()` (from `reactive-agents`, experimental) is a `HarnessConfig` preset for frontier-class models that turns off the default-on scaffolding switches (`budgetAnswerTurn`, `parallelToolHint`, `inputPrefetch`, `autoTick`, `bookkeepingRefund`, `planToolCatalog`, `finalTurnThinking: "off"`). It turns nothing on: `.withHarness({ ...thinHarness(), resourceMeter: true })`; capability layers stay with `HarnessProfile.lean()`.
 
 ### Tools
 

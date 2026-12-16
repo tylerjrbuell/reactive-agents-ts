@@ -1,0 +1,292 @@
+{
+  "generatedAt": "2026-12-16T02:04:49.882Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-pipeline-stages",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.2,
+              "evidence": "exit 1: 2 pass\n8 fail\nFAIL: clean.csv has exactly the expected order ids\nFAIL: clean.csv keeps the first-occurrence amount for every id\nFAIL: by-region.json west: 5 orders, total 351.92 — JSON Parse error: Un",
+              "checks": [
+                {
+                  "name": "clean.csv has exactly the expected order ids",
+                  "passed": false
+                },
+                {
+                  "name": "clean.csv keeps the first-occurrence amount for every id",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json west: 5 orders, total 351.92",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json north: 6 orders, total 537.25",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json south: 7 orders, total 480.23",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json east: 10 orders, total 929.33",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "report.md states the total revenue",
+                  "passed": false
+                },
+                {
+                  "name": "report.md names the top region",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 22099,
+          "durationMs": 24850.692412,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "",
+          "traceId": "01M9Y9ERT1VVYNVVQRXMMXY0AE",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "2 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, input-prefetch, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 22099,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-pipeline-stages",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: 0 pass\n10 fail\nFAIL: clean.csv has the header order_id,region,amount\nFAIL: clean.csv has exactly the expected order ids\nFAIL: clean.csv has no duplicate ids\nFAIL: clean.csv keeps the first-occurrence ",
+              "checks": [
+                {
+                  "name": "clean.csv has the header order_id,region,amount",
+                  "passed": false
+                },
+                {
+                  "name": "clean.csv has exactly the expected order ids",
+                  "passed": false
+                },
+                {
+                  "name": "clean.csv has no duplicate ids",
+                  "passed": false
+                },
+                {
+                  "name": "clean.csv keeps the first-occurrence amount for every id",
+                  "passed": false
+                },
+                {
+                  "name": "by-region.json west: 5 orders, total 351.92",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json north: 6 orders, total 537.25",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json south: 7 orders, total 480.23",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "by-region.json east: 10 orders, total 929.33",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "report.md states the total revenue",
+                  "passed": false
+                },
+                {
+                  "name": "report.md names the top region",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5332,
+          "durationMs": 10714.472851999999,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "",
+          "traceId": "01M9Y9FH2F1NFW9E806HB5EBFB",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "1 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, input-prefetch, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 5332,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-pipeline-stages",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 35581,
+          "durationMs": 28431.603672999998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The pipeline is complete. I wrote all three outputs in the working directory, and I checked the totals by hand against the source batches.\n\n**Stage 1: `clean.csv`** has 28 rows. I read batches a, b, c, d, f, g, and h in that order and skipped orders-e.csv, which `pipeline.json` excludes. I kept the first occurrence of each `order_id` and dropped amounts below 20. Examples of rows removed: O-5006 (19.95, below minimum), O-5005 (7.19 first, then a duplicate), O-5000 and O-5009 (later duplicates).\n\n**Stage 2: `by-region.json`**\n\n| Region | Orders | Total |\n|---|---|---|\n| north | 6 | 537.25 |\n| south | 7 | 480.23 |\n| east | 10 | 929.33 |\n| west | 5 | 351.92 |\n\n**Stage 3: `report.md`**\n- Total revenue: 2298.73\n- Top region: east\n\nOne caveat: I wrote the files directly rather than running a script, so the results rest on my manual reading of the CSVs. I re-derived the row set, the per-region counts and totals, and the grand total from the source data, and they match what I wrote.",
+          "traceId": "01M9Y9FVHRM1VJ8YNZDADD1GCC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 35581,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-pipeline-stages",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.39999999999999997
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.13590124021228533
+        }
+      ],
+      "variance": 0.43204937989385733,
+      "meanTokens": 21004,
+      "meanBilledTokens": 21004,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 21332,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.3333333333333333
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.39999999999999997
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.13590124021228533
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797386625780-jsq8b7xu",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797386625780-jsq8b7xu --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.3333333333333333
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

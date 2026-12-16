@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-16T02:01:42.134Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-enumerate-audit",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 26687,
+          "durationMs": 16886.056284000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I read all twelve invoices and checked each against the three rules. Four are invalid: INV-1054, INV-1075, INV-1089, and INV-1110.\n\n| Invoice | Result | Reason |\n|---|---|---|\n| INV-1040 | valid | |\n| INV-1047 | valid | |\n| INV-1054 | **invalid** | Line sum is 1683.84, but amount is 1697.34 (off by 13.50) |\n| INV-1061 | valid | |\n| INV-1068 | valid | |\n| INV-1075 | **invalid** | Due date 2026-02-14 is before issued date 2026-03-14 |\n| INV-1082 | valid | |\n| INV-1089 | **invalid** | Currency is JPY, which is not allowed |\n| INV-1096 | valid | |\n| INV-1103 | valid | |\n| INV-1110 | **invalid** | Line sum is 667.39, but amount is 666.89 (off by 0.50) |\n| INV-1117 | valid | |\n\nI wrote the output files before recomputing the line sums, so I re-checked every invoice's arithmetic afterward. The verdicts held.\n\nFiles written in the working directory:\n- `audit.json`: one `{\"id\", \"valid\"}` object per invoice, in invoice-file order.\n- `invalid.txt`: `INV-1054`, `INV-1075`, `INV-1089`, `INV-1110`, one per line, sorted.",
+          "traceId": "01M9Y998M3NHQDVKMQ4133SY80",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 26687,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 26526,
+          "durationMs": 15986.885460000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I checked all twelve invoices against the three rules and wrote both output files. Four are invalid: INV-1054, INV-1075, INV-1089 and INV-1110.\n\n- **INV-1054:** the line items sum to 1683.84, but the amount is 1697.34.\n- **INV-1075:** the due date (2026-02-14) is before the issue date (2026-03-14). The amount is correct.\n- **INV-1089:** the currency is JPY, which isn't allowed. The amount is correct.\n- **INV-1110:** the line items sum to 667.39, but the amount is 666.89, a 0.50 difference.\n\nThe other eight (INV-1040, 1047, 1061, 1068, 1082, 1096, 1103, 1117) pass all three rules.\n\nFiles written in the working directory:\n- `audit.json`: one `{\"id\", \"valid\"}` object per invoice, in file order.\n- `invalid.txt`: the four invalid ids, sorted, one per line.",
+          "traceId": "01M9Y99S35Q62W8A5NR3JWNM2A",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 26526,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 37543,
+          "durationMs": 23787.667468,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I checked all twelve invoices against the three rules, and both files are written in the working directory.\n\n**Invalid (4):**\n- **INV-1054**: the line items sum to 1683.84, but \"amount\" is 1697.34, which is off by 13.50.\n- **INV-1075**: \"due\" (2026-02-14) is before \"issued\" (2026-03-14).\n- **INV-1089**: currency is JPY, which is not one of USD, EUR, or GBP.\n- **INV-1110**: the line items sum to 667.39, but \"amount\" is 666.89, which is off by 0.50.\n\n**Valid (8):** INV-1040, INV-1047, INV-1061, INV-1068, INV-1082, INV-1096, INV-1103, INV-1117.\n\nFiles written:\n- `audit.json`: one `{\"id\", \"valid\"}` object per invoice, in invoice-file order.\n- `invalid.txt`: the four invalid IDs, sorted alphabetically, one per line.",
+          "traceId": "01M9Y9A8R6ZHFJCA6VQMY922TX",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 37543,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 30252,
+      "meanBilledTokens": 30252,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 18887,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797386445367-9wp6rkxq",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797386445367-9wp6rkxq --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

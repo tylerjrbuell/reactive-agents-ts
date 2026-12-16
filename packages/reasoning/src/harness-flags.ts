@@ -370,6 +370,16 @@ export function leanFinalTurnEnabled(): boolean {
 }
 
 /**
+ * Resource meter: each iteration's request ends with one short line of the
+ * run's remaining resources (context share, iterations, tokens, time, last
+ * prompt-cache status) in the message tail (`assembly/resource-meter.ts`).
+ * Default OFF pending a cross-tier ablation. `RA_RESOURCE_METER=1` enables it.
+ */
+export function resourceMeterEnabled(): boolean {
+  return readFlag("RA_RESOURCE_METER") === "1";
+}
+
+/**
  * Final-turn thinking: on a thinking-capable model, the answer-only final
  * iteration is requested with thinking off and its tools kept
  * (`kernel/capabilities/reason/final-turn-thinking.ts`). Default `"adaptive"`

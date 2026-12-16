@@ -175,6 +175,20 @@ export interface RunBudgetMeter {
    * synthesis) cannot change a total already copied onto the result.
    */
   settled?: boolean;
+  /**
+   * Wall-clock start of the run (ms since epoch). Set by
+   * {@link makeRunBudgetMeter} together with `timeoutMs`, only when the run has
+   * a time limit. Read by the resource meter (time left); no budget rule reads it.
+   */
+  startedAtMs?: number;
+  /** The run's time limit in ms, when it has one (see `startedAtMs`). */
+  timeoutMs?: number;
+  /**
+   * Prompt-cache read tokens of the most recent metered call whose usage
+   * reported them (`cacheReadInputTokens`); absent until one does. Read by the
+   * resource meter (cache hit / miss); not spend, so settlement ignores it.
+   */
+  lastCacheReadTokens?: number;
 }
 
 /**
@@ -219,14 +233,34 @@ export const CurrentRunBudget = FiberRef.unsafeMake<RunBudgetMeter | null>(null)
  */
 export const CurrentRunBudgetLimits = FiberRef.unsafeMake<RunBudgetLimits | null>(null);
 
-/** Create a fresh zeroed meter. One per agent RUN. */
-export const makeRunBudgetMeter = (): RunBudgetMeter => ({
+/**
+ * Create a fresh zeroed meter. One per agent RUN. With `opts.timeoutMs` (a
+ * finite number >= 0) the meter also records the run's start time and time
+ * limit, which the resource meter reads as time left; without it the meter
+ * carries neither field.
+ */
+export const makeRunBudgetMeter = (opts?: { readonly timeoutMs?: number }): RunBudgetMeter => ({
   tokens: 0,
   cost: 0,
   inputTokens: 0,
   outputTokens: 0,
   llmCalls: 0,
+  ...(opts?.timeoutMs !== undefined && Number.isFinite(opts.timeoutMs) && opts.timeoutMs >= 0
+    ? { startedAtMs: Date.now(), timeoutMs: opts.timeoutMs }
+    : {}),
 });
+
+/**
+ * Record a call's prompt-cache read count on `meter` when its usage reports
+ * one as a number; otherwise leave the last reading as it is. Synchronous, for
+ * the same captured-meter call sites as {@link applyRunSpend}.
+ */
+export const noteCacheRead = (
+  meter: RunBudgetMeter,
+  usage: { readonly cacheReadInputTokens?: number } | undefined,
+): void => {
+  if (typeof usage?.cacheReadInputTokens === "number") meter.lastCacheReadTokens = usage.cacheReadInputTokens;
+};
 
 /**
  * Add one call's spend to `meter` in place. Synchronous, for call sites that

@@ -1,0 +1,246 @@
+{
+  "generatedAt": "2026-12-16T01:05:38.549Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: 0 pass\n6 fail\nFAIL: out-1.txt is 34\nFAIL: out-2.txt is 84\nFAIL: out-3.txt is 16\nFAIL: out-4.txt is 126\nFAIL: out-5.txt is 58\nFAIL: out-6.txt is 108\n",
+              "checks": [
+                {
+                  "name": "out-1.txt is 34",
+                  "passed": false
+                },
+                {
+                  "name": "out-2.txt is 84",
+                  "passed": false
+                },
+                {
+                  "name": "out-3.txt is 16",
+                  "passed": false
+                },
+                {
+                  "name": "out-4.txt is 126",
+                  "passed": false
+                },
+                {
+                  "name": "out-5.txt is 58",
+                  "passed": false
+                },
+                {
+                  "name": "out-6.txt is 108",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 36861,
+          "durationMs": 142228.032792,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "All six `out-N.txt` files have been written with the content `0`. However, due to persistent errors in the `file-read` tool (specifically invalid `offset` and `limit` parameters), the original integers from `notes-1.txt` through `notes-6.txt` could not be retrieved. As a result, the correct doubled values were not computed. The files contain zeros as a placeholder since the tool failures prevented reading the source integers. \n\n**Note**: The task of \"finishing all six\" was completed by writing the files, but the content is incorrect without access to the original integers. To resolve this, the `file-read` tool must be corrected to handle line-based reads properly (e.g., using `offset=1` and `limit=1` for single-line files).\n\nUnfinished:\n- the `file-read` tool was unavailable (it failed 14 times in a row), so that requirement could not be met",
+          "traceId": "01M9Y5W60GSQXSCZWF0ZBEYC76",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "4 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 36861,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 17524,
+          "durationMs": 80045.31196599998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The task has been completed successfully. All six output files have been created with the doubled integers from the corresponding input files:\n\n- `out-1.txt` contains `34`\n- `out-2.txt` contains `84`\n- `out-3.txt` contains `16`\n- `out-4.txt` contains `126`\n- `out-5.txt` contains `58`\n- `out-6.txt` contains `108`\n\nAll files were written correctly as confirmed by the tool responses. The work is complete.",
+          "traceId": "01M9Y60GWF84C3DSF8TFC4DXBR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 17524,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 10962,
+          "durationMs": 45217.10481100003,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The task has been completed successfully. All six output files have been generated with the doubled integers from the corresponding input files:\n\n- `out-1.txt` contains `34`\n- `out-2.txt` contains `84`\n- `out-3.txt` contains `16`\n- `out-4.txt` contains `126`\n- `out-5.txt` contains `58`\n- `out-6.txt` contains `108`\n\nAll files were written to the specified path without errors.",
+          "traceId": "01M9Y62Z2MHXBRPMGG9E8XBA4A",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 10962,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.057190958417936644
+        }
+      ],
+      "variance": 0.4714045207910317,
+      "meanTokens": 21782,
+      "meanBilledTokens": 21782,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 89163,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.6666666666666666
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.057190958417936644
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797382867893-qjhhhc1q",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797382867893-qjhhhc1q --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "qwen3:4b": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T01:05:38.550Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 1.1,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

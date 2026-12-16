@@ -409,7 +409,7 @@ export type {
   ToolAllocationEntry,
   ToolSchemaAllocation,
 } from "./kernel/capabilities/reason/tool-schema-allocator.js";
-export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION, GUARD_IDS, isGuardId, THINK_GUARD_IDS, isThinkGuardId } from "./harness-config.js";
+export { resolveHarnessConfig, defaultResolvedHarness, thinHarness, fromDisclosureMode,resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION, GUARD_IDS, isGuardId, THINK_GUARD_IDS, isThinkGuardId } from "./harness-config.js";
 export type {
   HarnessConfig,
   ResolvedHarness,
@@ -423,6 +423,15 @@ export type {
   ResolvedActOrAnswer,
   RepetitionBackstop,
 } from "./harness-config.js";
+// Resource meter (harness switch `resourceMeter`, default OFF): the per-iteration reading, its line and the 25-token cap.
+export {
+  readResourceMeter,
+  renderResourceMeter,
+  capResourceMeterText,
+  RESOURCE_METER_TOKEN_CAP,
+  type ResourceMeterState,
+  type ResourceMeterProjection,
+} from "./assembly/resource-meter.js";
 // Per-run act-or-answer counts (`result.metadata.extensions.actOrAnswer`), read by calibration learning.
 export { actOrAnswerTally, sumActOrAnswerTally, type ActOrAnswerTally } from "./kernel/capabilities/reason/act-or-answer-tally.js";
 // The single tool-policy gate (P0-4 / boundary B1). Exported so the ENGINE's

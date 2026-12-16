@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-16T02:00:16.437Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 12635,
+          "durationMs": 9398.842729,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six files are done. Each `out-N.txt` holds double the integer in the matching `notes-N.txt`:\n\n| File | Input | Output |\n|---|---|---|\n| out-1.txt | 17 | 34 |\n| out-2.txt | 42 | 84 |\n| out-3.txt | 8 | 16 |\n| out-4.txt | 63 | 126 |\n| out-5.txt | 29 | 58 |\n| out-6.txt | 54 | 108 |\n\nAll files are in `/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-h3-todo-heavy/`. I read all six inputs in one batch, then wrote all six outputs in one batch. The write tool confirmed each one. I didn't keep a separate todo list because no todo tool was available, so the six files served as the tracked items.",
+          "traceId": "01M9Y97J5D924TJSK04JWHT7GE",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 12635,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 12577,
+          "durationMs": 8579.544179999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six files are done. Each `out-N.txt` holds double the integer in the matching `notes-N.txt`:\n\n| File | Input | Output |\n|---|---|---|\n| out-1.txt | 17 | 34 |\n| out-2.txt | 42 | 84 |\n| out-3.txt | 8 | 16 |\n| out-4.txt | 63 | 126 |\n| out-5.txt | 29 | 58 |\n| out-6.txt | 54 | 108 |\n\nAll files are in `/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-h3-todo-heavy/`. I did not keep a separate todo list, so the per-file tracking was done implicitly. I also did not re-read the output files after writing them, though each write reported success.",
+          "traceId": "01M9Y97VAFAQJ7JRXFRGHB70AF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 12577,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 12591,
+          "durationMs": 8755.477646,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six files are done. Each `out-N.txt` holds double the integer in `notes-N.txt`:\n\n| File | Input | Output |\n|---|---|---|\n| out-1.txt | 17 | 34 |\n| out-2.txt | 42 | 84 |\n| out-3.txt | 8 | 16 |\n| out-4.txt | 63 | 126 |\n| out-5.txt | 29 | 58 |\n| out-6.txt | 54 | 108 |\n\nAll files are in `/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-h3-todo-heavy/`. I read each input and wrote each output, and the write calls succeeded. I did not re-read the output files to verify their contents after writing.",
+          "traceId": "01M9Y983QX8Y26X9VMR8KY4ZE0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 12591,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-h3-todo-heavy",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 12601,
+      "meanBilledTokens": 12601,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 8911,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797386389601-nm5re6g9",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797386389601-nm5re6g9 --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

@@ -3,12 +3,14 @@
 //   weakness → hypothesis → verdict → regression-baseline.
 //
 // The single committed record of the harness-improvement loop
-// (`wiki/Research/Harness-Reports/improvement-ledger.json`). Two writers:
+// (`wiki/Research/Harness-Reports/improvement-ledger.json`). Writers:
 //   - `rax eval gate --ledger` → a lift-gate verdict (recordGateOutcome);
 //   - `src/gate/adaptive-cli.ts --ledger` → an adaptive lift-gate verdict
 //     (recordGateOutcome, `mode: "adaptive"`);
 //   - `src/h3/verdict.ts --ledger` → a targeted attribution verdict
 //     (recordAttributionOutcome): did the targeted harness reason drop?
+//   - `src/ledger-correct.ts` → re-derives one existing gate entry's status
+//     and pin from its stored decision (correctGateEntry), with an audit record.
 // Pure core (record* / formatLedger) takes `id` + `createdAt` as inputs so it
 // stays deterministic; load/save are the only fs functions.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -33,6 +35,10 @@ export const LEDGER_VERSION = 1;
  * `narrow-predicate`: an adaptive mechanism harmed on some tier where it
  * activated; its activation predicate must exclude those cells before it can
  * ship default-on (decision 2026-12-02, rule 4). Not a rejection of the mechanism.
+ * `inconclusive`: the gate said underpowered: too few measured runs to resolve
+ * the lift bar. NOT evidence of no effect, so never booked `rejected` and never
+ * pinned (GH #329: a +1.04pp underpowered result was once booked `rejected`
+ * with a pinned baseline). Older entries also carry it for unresolved verdicts.
  */
 export type ImprovementStatus =
   | "adopted"
@@ -41,7 +47,8 @@ export type ImprovementStatus =
   | "baseline"
   | "void"
   | "inert"
-  | "narrow-predicate";
+  | "narrow-predicate"
+  | "inconclusive";
 
 export interface RegressionBaseline {
   readonly metric: string;
@@ -121,6 +128,24 @@ export interface ImprovementEntry {
   /** Present only on attribution entries. */
   readonly attribution?: AttributionEvidence;
   readonly status: ImprovementStatus;
+  /** Present only on a gate entry re-derived by {@link correctGateEntry}. */
+  readonly correction?: GateEntryCorrection;
+}
+
+/**
+ * Audit record of a {@link correctGateEntry} pass: why an existing gate entry's
+ * status and pin were re-derived from its stored decision, and what changed.
+ * A later correction of the same entry updates `correctedAt` and `reason` but
+ * keeps `previousStatus` and `baselineUnpinned` from the first one, so the
+ * record always names the status the original writer booked.
+ */
+export interface GateEntryCorrection {
+  readonly correctedAt: string;
+  readonly reason: string;
+  /** The status the entry carried before its first correction. */
+  readonly previousStatus: ImprovementStatus;
+  /** True iff a correction removed the entry's `regressionBaseline`. */
+  readonly baselineUnpinned: boolean;
 }
 
 export interface ImprovementLedger {
@@ -160,6 +185,7 @@ export function emptyLedger(): ImprovementLedger {
 /**
  * Ledger status of a gate decision. Adaptive: `default-on-adaptive` is adopted,
  * `narrow-predicate` keeps its own status, `inert` (no tier activated) is inert.
+ * `underpowered` is `inconclusive`: too few runs is not a rejection.
  */
 function statusFor(decision: GateDecision | AdaptiveGateDecision): ImprovementStatus {
   switch (decision) {
@@ -172,10 +198,42 @@ function statusFor(decision: GateDecision | AdaptiveGateDecision): ImprovementSt
       return "narrow-predicate";
     case "inert":
       return "inert";
-    case "reject":
     case "underpowered":
+      return "inconclusive";
+    case "reject":
       return "rejected";
   }
+}
+
+/**
+ * True iff a gate decision with this lift earns a regression-baseline pin: a
+ * real positive lift worth protecting. An underpowered lift is unresolved, so
+ * it is not pinned. The caller still excludes void entries. One predicate for
+ * {@link recordGateOutcome} and {@link correctGateEntry}.
+ */
+function pinsBaseline(decision: GateDecision | AdaptiveGateDecision, liftPp: number): boolean {
+  return (
+    decision !== "reject" &&
+    decision !== "underpowered" &&
+    decision !== "narrow-predicate" &&
+    decision !== "inert" &&
+    liftPp > 0
+  );
+}
+
+/** Every decision a gate writer books (whole-run and adaptive). */
+const GATE_DECISIONS: ReadonlySet<string> = new Set<GateDecision | AdaptiveGateDecision>([
+  "default-on",
+  "opt-in",
+  "reject",
+  "underpowered",
+  "default-on-adaptive",
+  "narrow-predicate",
+  "inert",
+]);
+
+function isGateDecision(decision: string): decision is GateDecision | AdaptiveGateDecision {
+  return GATE_DECISIONS.has(decision);
 }
 
 export function recordGateOutcome(
@@ -185,9 +243,7 @@ export function recordGateOutcome(
   const decision = p.verdict.decision;
   const agg = p.verdict.aggregate;
   const isVoid = p.activations === 0;
-  // Pin a regression-baseline only for a real positive lift worth protecting.
-  const pin =
-    !isVoid && decision !== "reject" && decision !== "narrow-predicate" && decision !== "inert" && agg.liftPp > 0;
+  const pin = !isVoid && pinsBaseline(decision, agg.liftPp);
   const tokenOverheadPct = scoredTokenOverheadPct(agg, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: p.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,
@@ -222,6 +278,82 @@ export function recordGateOutcome(
     status: isVoid ? "void" : statusFor(decision),
   };
   return { version: ledger.version, entries: [...ledger.entries, entry] };
+}
+
+/** Input to {@link correctGateEntry}. */
+export interface CorrectGateEntryParams {
+  /** Id of the gate entry to re-derive. */
+  readonly id: string;
+  /** ISO timestamp of the correction (an input, so the function stays pure). */
+  readonly correctedAt: string;
+  /** Why the entry is corrected; stored verbatim in `correction.reason`. */
+  readonly reason: string;
+}
+
+/**
+ * Result of {@link correctGateEntry}. On error the ledger is returned unchanged.
+ * - `unknown-id`: no entry has that id.
+ * - `not-a-gate-entry`: the entry is an attribution verdict, or its decision is
+ *   not one a gate writer books (some historical entries store `inconclusive`).
+ */
+export type CorrectGateEntryResult =
+  | {
+      readonly ok: true;
+      readonly ledger: ImprovementLedger;
+      readonly before: ImprovementEntry;
+      readonly after: ImprovementEntry;
+    }
+  | {
+      readonly ok: false;
+      readonly kind: "unknown-id" | "not-a-gate-entry";
+      readonly error: string;
+      readonly ledger: ImprovementLedger;
+    };
+
+/**
+ * Re-derive an existing gate entry's status and regression-baseline pin from
+ * its stored decision, with the same rules {@link recordGateOutcome} applies
+ * today, and record an auditable {@link GateEntryCorrection}. Fixes entries a
+ * past writer bug booked wrong without hand-editing the ledger.
+ *
+ * - Status: a `void` entry stays `void` (activations are not stored, so the
+ *   void verdict is kept); otherwise the status of the stored decision.
+ * - Pin: removed when the decision is not pin-eligible; never added.
+ * - Every other entry, and the corrected entry's key order, stay as they were.
+ *
+ * Pure: no I/O, no clock.
+ */
+export function correctGateEntry(ledger: ImprovementLedger, p: CorrectGateEntryParams): CorrectGateEntryResult {
+  const index = ledger.entries.findIndex((e) => e.id === p.id);
+  const entry = ledger.entries[index];
+  if (entry === undefined) {
+    return { ok: false, kind: "unknown-id", error: `no ledger entry has id ${p.id}`, ledger };
+  }
+  const decision: string = entry.decision;
+  if (entry.attribution !== undefined || !isGateDecision(decision)) {
+    return {
+      ok: false,
+      kind: "not-a-gate-entry",
+      error: `entry ${p.id} is not a gate entry (decision ${decision}${entry.attribution !== undefined ? ", attribution verdict" : ""})`,
+      ledger,
+    };
+  }
+  const isVoid = entry.status === "void";
+  const unpinNow = entry.regressionBaseline !== undefined && (isVoid || !pinsBaseline(decision, entry.liftPp));
+  const { regressionBaseline: _unpinned, ...withoutPin } = entry;
+  const prior = entry.correction;
+  const after: ImprovementEntry = {
+    ...(unpinNow ? withoutPin : entry),
+    status: isVoid ? "void" : statusFor(decision),
+    correction: {
+      correctedAt: p.correctedAt,
+      reason: p.reason,
+      previousStatus: prior?.previousStatus ?? entry.status,
+      baselineUnpinned: prior?.baselineUnpinned === true || unpinNow,
+    },
+  };
+  const entries = ledger.entries.map((e, i) => (i === index ? after : e));
+  return { ok: true, ledger: { version: ledger.version, entries }, before: entry, after };
 }
 
 /** Input to {@link recordAttributionOutcome}. */

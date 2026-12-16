@@ -158,6 +158,16 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   leanFinalTurn: Schema.optional(Schema.Boolean),
   /**
+   * Resource meter: each iteration's request ends with one short line (at
+   * most 25 tokens) naming what the run has left: share of the context window
+   * used, iterations left, tokens left (with a token budget), time left (with
+   * `.withTimeout(ms)`) and whether the previous model call hit the prompt
+   * cache. The line rides in the message tail, never the system prompt; the
+   * `prompt.meter` harness hook can replace or drop it. Opt-in, default OFF
+   * pending a cross-tier ablation. Env: `RA_RESOURCE_METER=1`.
+   */
+  resourceMeter: Schema.optional(Schema.Boolean),
+  /**
    * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model, the
    * answer-only final iteration is requested with thinking off; tools and the
    * output budget stay. Default `"adaptive"` (adaptive gate 2026-12-02,

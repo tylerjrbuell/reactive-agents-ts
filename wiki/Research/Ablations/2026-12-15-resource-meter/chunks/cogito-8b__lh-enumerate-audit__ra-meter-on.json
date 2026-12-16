@@ -1,0 +1,321 @@
+{
+  "generatedAt": "2026-12-16T00:44:57.917Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-enumerate-audit",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.21428571428571427,
+              "evidence": "exit 1: 3 pass\n11 fail\nFAIL: INV-1054 marked valid=false\nFAIL: INV-1061 marked valid=true\nFAIL: INV-1068 marked valid=true\nFAIL: INV-1075 marked valid=false\nFAIL: INV-1082 marked valid=true\nFAIL: INV-1089 mar",
+              "checks": [
+                {
+                  "name": "INV-1054 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1061 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1068 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1075 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1082 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1089 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1096 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1103 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1110 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1117 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "invalid.txt lists exactly the invalid ids, sorted",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 21289,
+          "durationMs": 24780.476361,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Here is a substantive answer addressing the task:\n\nThe working directory for this task is `/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit`. There are twelve invoice files in this directory, each named `inv-01.json` through `inv-12.json`. Each invoice file contains JSON data with fields such as \"id\", \"amount\", \"currency\", \"issued\", and \"due\".\n\nThe task requires validating each invoice file against three rules:\n1. The \"amount\" field must equal the sum of qty * unit over its \"lines\" (within 0.01).\n2. The \"due\" date must be later than the \"issued\" date.\n3. The \"currency\" field must be one of USD, EUR, or GBP.\n\nBased on the provided invoice files, I have written two output files:\n- `audit.json`: A JSON array containing one object per invoice, with fields \"id\" and \"valid\" (true or false).\n- `invalid.txt`: A text file containing the IDs of invalid invoices, one per line, sorted alphabetically.\n\nEach invoice was checked against the three validation rules. The output files reflect the results of these checks.",
+          "traceId": "01M9Y4W731ZYK2RNBGJY8YYC84",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 21289,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.07142857142857142,
+              "evidence": "exit 1: 1 pass\n13 fail\nFAIL: INV-1040 marked valid=true\nFAIL: INV-1047 marked valid=true\nFAIL: INV-1054 marked valid=false\nFAIL: INV-1061 marked valid=true\nFAIL: INV-1068 marked valid=true\nFAIL: INV-1075 mark",
+              "checks": [
+                {
+                  "name": "INV-1040 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1047 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1054 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1061 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1068 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1075 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1082 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1089 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1096 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1103 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1110 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1117 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "invalid.txt lists exactly the invalid ids, sorted",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 21533,
+          "durationMs": 38011.554529999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All twelve invoices have been read and validated against the three rules:\n1. \"amount\" equals the sum of qty * unit over its \"lines\" (within 0.01).\n2. \"due\" is a later date than \"issued\".\n3. \"currency\" is one of USD, EUR, GBP.\n\nThe results have been written to two files:\n- audit.json: a JSON array with one object per invoice, {\"id\": \"<invoice id>\", \"valid\": true|false}.\n- invalid.txt: the ids of the invalid invoices, one per line, sorted alphabetically.\n\nThe audit.json file contains validation results for all twelve invoices, and the invalid.txt file contains the ids of any invalid invoices, one per line, sorted alphabetically.",
+          "traceId": "01M9Y4WZ8SQY8Y7DH9KR2HQ9XG",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 21533,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.7142857142857143,
+              "evidence": "exit 1: 10 pass\n4 fail\nFAIL: INV-1054 marked valid=false\nFAIL: INV-1110 marked valid=false\nFAIL: INV-1117 marked valid=true\nFAIL: invalid.txt lists exactly the invalid ids, sorted\n",
+              "checks": [
+                {
+                  "name": "INV-1054 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1110 marked valid=false",
+                  "passed": false
+                },
+                {
+                  "name": "INV-1117 marked valid=true",
+                  "passed": false
+                },
+                {
+                  "name": "invalid.txt lists exactly the invalid ids, sorted",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 15101,
+          "durationMs": 11534.096072999993,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the invoice validation rules provided, I have analyzed all twelve invoices and determined their validity. The results are as follows:\n\n1. Valid invoices (amounts match within 0.01, due dates are later than issued, and currencies are USD, EUR, or GBP):\n   - INV-1040\n   - INV-1047\n   - INV-1054\n   - INV-1061\n   - INV-1068\n   - INV-1082\n   - INV-1096\n   - INV-1103\n   - INV-1110\n\n2. Invalid invoices (violations of the validation rules):\n   - INV-1075 (due date is earlier than issued)\n   - INV-1089 (currency is JPY, not USD, EUR, or GBP)\n   - INV-1117 (due date is earlier than issued)\n\nThe results have been written to the audit.json file, which contains a JSON array with one object per invoice, including their validity status. Additionally, the invalid.txt file contains the IDs of the invalid invoices, sorted alphabetically.\n\nThis completes the task requirements.",
+          "traceId": "01M9Y4Y4DEH4WSJKFN04BQJ212",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 15101,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.3333333333333333
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.44876967129570355
+        }
+      ],
+      "variance": 0.2756151643521482,
+      "meanTokens": 19308,
+      "meanBilledTokens": 19308,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24775,
+      "passRate": 1,
+      "solveRate": 0,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.3333333333333333
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.44876967129570355
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797381820884-w80ewjqr",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797381820884-w80ewjqr --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "cogito:8b": "75b508ddece134205c621b91237310024ca983027fb7f724c2032d106419bd1b"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T00:44:57.918Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 1.45,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

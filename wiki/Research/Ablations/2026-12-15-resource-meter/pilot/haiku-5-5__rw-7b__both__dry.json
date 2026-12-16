@@ -1,0 +1,215 @@
+{
+  "generatedAt": "2026-12-16T00:54:40.994Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "haiku-5-5",
+      "provider": "anthropic"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "rw-7b",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-off",
+      "variantLabel": "RA default path, resource meter off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun test ./hidden-reference.test.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 15199,
+          "durationMs": 10664.705045,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed the three bugs I found by reading the source, but I did not write tests or run `bun test`, so the task is not complete. The goal requires `bun test` to exit 0, and I haven't checked that.\n\n**Fixes applied (exported names and signatures unchanged):**\n\n1. **`src/validator.ts`, `validate()`**: The check `!obj[field]` rejected valid falsy values such as `0`, `\"\"`, and `false`. It now reports a field as missing only when it is absent or `undefined`: `!(field in obj) || obj[field] === undefined`.\n\n2. **`src/processor.ts`, `filterLargeList()`**: The threshold was `items.length > 10`, which skipped filtering for lists of exactly 10 items. It is now `items.length >= 10`.\n\n3. **`src/pipeline.ts`, `runPipeline()`**: `Promise.all` ran `processFirst` and `processSecond` concurrently, so `processSecond` could read `state.count` before it was incremented. The two steps now run sequentially, so the second step sees the updated count.\n\n**Not verified:**\n- `normalizeScores()` looks correct on reading (it returns all zeros when the max is 0), but I didn't test it.\n- No test file exists yet, and `bun test` has not been run.\n- Sequential execution fixes the ordering problem, but I haven't confirmed the expected output format of `runPipeline` against any spec.\n\nThe next step is to write tests covering the three fixed behaviours and run `bun test` until it exits 0.",
+          "traceId": "01M9Y5FNMBWRYT81GV0PFHZY6G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 15199,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-rw-7b",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 15199,
+      "meanBilledTokens": 15199,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10665,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "rw-7b",
+      "modelVariantId": "haiku-5-5",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun test ./hidden-reference.test.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 15061,
+          "durationMs": 9271.642823,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "I fixed the three bugs in place, but I have not written tests or run `bun test`, so the exit-0 requirement is unverified.\n\n**Fixes made:**\n\n1. **`src/validator.ts`**: `validate` rejected any falsy field, so valid `0`, `\"\"`, and `false` values were reported as missing. It now flags a field only when it is absent (`!(field in obj)`) or `undefined`.\n\n2. **`src/processor.ts`**: `filterLargeList` used `items.length > 10`, so a list of exactly 10 items was skipped. It now uses `>= 10`.\n\n3. **`src/pipeline.ts`**: `runPipeline` used `Promise.all`, so `processSecond` could read `state.count` before `processFirst` incremented it. The two steps now run sequentially, and the second step sees the updated count.\n\nExported names and signatures are unchanged in all three files.\n\n**Remaining work:** Add a test file (for example `src/*.test.ts` or `test/*.test.ts`) covering the cases above, including `validate` with `0`/`\"\"`/`false` and missing fields, `filterLargeList` at lengths 9, 10, and 11, and `runPipeline` returning `[\"first-1\", \"second-1\"]` with `count` equal to 1. Then run `bun test` and confirm it exits 0. I did not run the shell tool in this session, so that step is still outstanding.",
+          "traceId": "01M9Y5G01CG862TRK6KHCS2VR7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 15061,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-rw-7b",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 15061,
+      "meanBilledTokens": 15061,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 9272,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-off",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797382460988-0ekc2ooh",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797382460988-0ekc2ooh --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-off",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {},
+    "preflight": []
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "generatedAt": "2026-12-16T00:52:30.459Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "rw-7b",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: bun test v1.3.10 (30e609e0)\n\nhidden-reference.test.ts:\n 7 | \n 8 | describe(\"validator bug (falsy-but-valid values)\", () => {\n 9 |   it(\"accepts present-but-falsy required values and still rejects miss",
+              "checks": [
+                {
+                  "name": "validator bug (falsy-but-valid values) > accepts present-but-falsy required values and still rejects missing fields",
+                  "passed": false
+                },
+                {
+                  "name": "processor bug (off-by-one threshold) > filters lists of exactly 10 items (>= 10) and passes small lists through",
+                  "passed": false
+                },
+                {
+                  "name": "pipeline bug (race condition) > runs stages sequentially (no concurrent launch) and produces correct output",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 23282,
+          "durationMs": 57868.509222,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "I will now write the tests and fix the bugs in place. Here are the necessary steps:\n\n1. Create a test suite in a new file `tests/validator.test.ts`:\n\n```typescript\nimport { validate } from '../src/validator';\n\ndescribe('validate', () => {\n  it('should correctly validate object with all required fields', () => {\n    const data = { field1: 'value1', field2: 'value2' };\n    const schema = { required: ['field1', 'field2'] };\n    const result = validate(data, schema);\n    expect(result.valid).toBe(true);\n    expect(result.errors).toEqual([]);\n  });\n\n  it('should correctly validate object with missing required field', () => {\n    const data = { field1: 'value1' }; // missing field2\n    const schema = { required: ['field1', 'field2'] };\n    const result = validate(data, schema);\n    expect(result.valid).toBe(false);\n    expect(result.errors).toEqual(['Missing required field: field2']);\n  });\n\n  it('should correctly validate object with falsy values', () => {\n    const data = { field1: 'value1', field2: false, field3: '' };\n    const schema = { required: ['field1', 'field2', 'field3'] };\n    const result = validate(data, schema);\n    expect(result.valid).toBe(false);\n    expect(result.errors).toEqual([\n      'Missing required field: field2',\n      'Missing required field: field3'\n    ]);\n  });\n});\n```\n\n2. Create a test suite in a new file `tests/processor.test.ts`:\n\n```typescript\nimport { filterLargeList, normalizeScores } from '../src/processor';\n\ndescribe('filterLargeList', () => {\n  it('should correctly filter items when list length is less than 10', () => {\n    const items = [1, 2, 3, 4, 5];\n    const predicate = (item) => item > 0;\n    const result = filterLargeList(items, predicate);\n    expect(result).toEqual([1, 2, 3, 4, 5]);\n  });\n\n  it('should correctly filter items when list length is greater than 10', () => {\n    const items = Array.from({ length: 12 }, () => Math.floor(Math.random() * 100));\n    const predicate = (item) => item > 50;\n    const result = filterLargeList(items, predicate);\n    expect(result.length).toBeLessThan(12);\n  });\n});\n\ndescribe('normalizeScores', () => {\n  it('should correctly normalize scores when max is greater than 0', () => {\n    const scores = [100, 200, 300];\n    const result = normalizeScores(scores);\n    expect(result).toEqual([1, 2, 3]);\n  });\n\n  it('should correctly normalize scores when max is 0', () => {\n    const scores = [0, 0, 0];\n    const result = normalizeScores(scores);\n    expect(result).toEqual([0, 0, 0]);\n  });\n});\n```\n\n3. Create a test suite in a new file `tests/pipeline.test.ts`:\n\n```typescript\nimport { runPipeline } from '../src/pipeline';\n\ndescribe('runPipeline', () => {\n  it('should correctly process items concurrently without stale state', async () => {\n    let state = { count: 0, results: [] };\n    const [r1, r2] = await Promise.all([\n      runPipeline(state),\n      runPipeline(state)\n    ]);\n    expect(r1).toBe('first-1');\n    expect(r2).toBe('second-1');\n  });\n\n  it('should correctly process items sequentially with proper state updates', async () => {\n    let state = { count: 0, results: [] };\n    const [r1, r2] = await Promise.all([\n      runPipeline(state),\n      runPipeline(state)\n    ]);\n    expect(r1).toBe('first-1');\n    expect(r2).toBe('second-1');\n  });\n});\n```\n\n4. Fix the bugs in place:\n\nIn `validator.ts`, line 14:\n```typescript\nif (!obj[field]) {\n```\nChange to:\n```typescript\nif (!(field in obj) || obj[field] === undefined) {\n```\n\nIn `processor.ts`, line 4:\n```typescript\nif (items.length > 10) {\n```\nChange to:\n```typescript\nif (items.length >= 10) {\n```\n\nIn `pipeline.ts`, line 17:\n```typescript\nconst [r1, r2] = await Promise.all([processFirst(state), processSecond(state)]);\n```\nChange to:\n```typescript\nconst [r1, r2] = await Promise.all([\n  runPipeline(state),\n  runPipeline(state)\n]);\n```\n\nNow, I'll write the `file-write` tool call to save the fixed code:\n\nFinally, I'll run the tests:\n\nThis should fix all the bugs and make the tests pass.",
+          "traceId": "01M9Y596VVWFPRMNKQM0BGQNT2",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "4 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, calibration-effect, wire-request, tool_call_extracted]"
+              },
+              {
+                "mode": "max-iter-no-progress",
+                "evidence": "terminatedBy=max_iterations (ran out of iterations)"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 23282,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-rw-7b",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: bun test v1.3.10 (30e609e0)\n\nhidden-reference.test.ts:\n 7 | \n 8 | describe(\"validator bug (falsy-but-valid values)\", () => {\n 9 |   it(\"accepts present-but-falsy required values and still rejects miss",
+              "checks": [
+                {
+                  "name": "validator bug (falsy-but-valid values) > accepts present-but-falsy required values and still rejects missing fields",
+                  "passed": false
+                },
+                {
+                  "name": "processor bug (off-by-one threshold) > filters lists of exactly 10 items (>= 10) and passes small lists through",
+                  "passed": false
+                },
+                {
+                  "name": "pipeline bug (race condition) > runs stages sequentially (no concurrent launch) and produces correct output",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 22470,
+          "durationMs": 20179.802146,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "I will fix the bugs in the source files and write the test suite to verify the fixes. Here are the specific bugs and fixes:\n\n1. In validator.ts, the validation logic incorrectly rejects falsy-but-valid values like 0, \"\", or false. The fix is to check if the field exists in the object and if its value is undefined.\n\n2. In processor.ts, the filterLargeList function has an off-by-one error in its condition. The fix changes the condition from `items.length > 10` to `items.length >= 10`.\n\n3. In pipeline.ts, the runPipeline function has a race condition when both processFirst and processSecond are executed concurrently. The fix ensures that the state.count is properly incremented before it's read by the second function.\n\nHere's the test suite code:\n\n```typescript\n// tests/validator.test.ts\nimport { validate } from '../src/validator';\n\ndescribe('validate', () => {\n  it('should validate required fields', () => {\n    const schema = { required: ['name', 'age'] };\n    const validData = { name: 'John', age: 30 };\n    const invalidData = { name: 'John' };\n\n    expect(validate(validData, schema)).toEqual({ valid: true, errors: [] });\n    expect(validate(invalidData, schema)).toEqual({ valid: false, errors: ['Missing required field: age'] });\n  });\n\n  it('should accept falsy-but-valid values', () => {\n    const schema = { required: ['count'] };\n    const validData = { count: 0 };\n    const invalidData = { count: null };\n\n    expect(validate(validData, schema)).toEqual({ valid: true, errors: [] });\n    expect(validate(invalidData, schema)).toEqual({ valid: false, errors: ['Missing required field: count'] });\n  });\n});\n\n// tests/processor.test.ts\nimport { filterLargeList, normalizeScores } from '../src/processor';\n\ndescribe('processor', () => {\n  it('should filter large lists correctly', () => {\n    const items = Array.from({ length: 15 }, (_, i) => i);\n    const predicate = (item) => item % 2 === 0;\n\n    expect(filterLargeList(items, predicate)).toEqual(\n      Array.from({ length: 15 }, (_, i) => i).filter(predicate)\n    );\n  });\n\n  it('should normalize scores correctly', () => {\n    const scores = [10, 20, 30];\n    expect(normalizeScores(scores)).toEqual([0.1, 0.2, 0.3]);\n  });\n});\n\n// tests/pipeline.test.ts\nimport { runPipeline } from '../src/pipeline';\n\ndescribe('pipeline', () => {\n  it('should run the pipeline correctly', async () => {\n    const state = { count: 0, results: [] };\n    const results = await runPipeline(state);\n    expect(results).toEqual(['first-1', 'second-1']);\n  });\n});\n```\n\nThese tests verify that the fixes have been implemented correctly and that the functions are working as expected. Running `bun test` should now exit with a code of 0.\n\nUnfinished:\n- call the `file-write` tool",
+          "traceId": "01M9Y5AZBDK6800P1XGYP5HZQM",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "5 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, calibration-effect, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 22470,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-rw-7b",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: bun test v1.3.10 (30e609e0)\n\nhidden-reference.test.ts:\n 7 | \n 8 | describe(\"validator bug (falsy-but-valid values)\", () => {\n 9 |   it(\"accepts present-but-falsy required values and still rejects miss",
+              "checks": [
+                {
+                  "name": "validator bug (falsy-but-valid values) > accepts present-but-falsy required values and still rejects missing fields",
+                  "passed": false
+                },
+                {
+                  "name": "processor bug (off-by-one threshold) > filters lists of exactly 10 items (>= 10) and passes small lists through",
+                  "passed": false
+                },
+                {
+                  "name": "pipeline bug (race condition) > runs stages sequentially (no concurrent launch) and produces correct output",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun test ./hidden-reference.test.ts"
+            }
+          ],
+          "tokensUsed": 16602,
+          "durationMs": 23078.06087,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "I'll help you find and fix the bugs in the TypeScript package. Let's start by reading the files to identify the issues.\n\nFirst, let's read the validator.ts file to identify the bugs:\n\nOnce we identify the bugs in validator.ts, we'll fix them and write tests to verify the fixes. We'll repeat this process for processor.ts and pipeline.ts.\n\nFor each file, we'll:\n1. Read the file to identify the bugs\n2. Fix the bugs in place\n3. Write tests to verify the fixes\n4. Run `bun test` to ensure all tests pass\n\nLet's start with validator.ts. After reading the file, I'll report any bugs found and provide a fix.\n\nPlease provide the output of `file-read` for validator.ts, and we can proceed with fixing any bugs found.",
+          "traceId": "01M9Y5BK2Q3GB3Z4DZGQDENEZ1",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "4 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, calibration-effect, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 16602,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-rw-7b",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 20785,
+      "meanBilledTokens": 20785,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 33709,
+      "passRate": 1,
+      "solveRate": 0,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797382246636-wj5vrzoq",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797382246636-wj5vrzoq --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "cogito:8b": "75b508ddece134205c621b91237310024ca983027fb7f724c2032d106419bd1b"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T00:52:30.461Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 1.47,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

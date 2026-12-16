@@ -85,6 +85,8 @@ export {
 
   // Harness Profile presets (MOVE-6)
   HarnessProfile,
+  // Thin harness preset for frontier-class models (GH #329)
+  thinHarness,
 
   // Durable execution (track 1)
   DurableRunNotFoundError,

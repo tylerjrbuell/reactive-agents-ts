@@ -1,0 +1,291 @@
+{
+  "generatedAt": "2026-12-16T01:14:34.329Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "resource-meter-ablation",
+  "sessionVersion": "1.0.0",
+  "gitSha": "e2be4ec3c",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "lh-enumerate-audit",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ra-meter-on",
+      "variantLabel": "RA default path, resource meter on (RA_RESOURCE_METER=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 25434,
+          "durationMs": 86153.13752300001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The audit has been completed for all twelve invoices. The results show that **4 invoices are invalid** based on the specified rules. The invalid invoices (sorted alphabetically by ID) are:\n\n```\nINV-1054\nINV-1075\nINV-1089\nINV-1110\n```\n\nThe `audit.json` file contains a JSON array with validation status for each invoice, and `invalid.txt` lists the invalid invoice IDs as required.\n\n<final_answer>\n{\n  \"audit.json\": \"/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit/audit.json\",\n  \"invalid.txt\": \"/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit/invalid.txt\"\n}\n</final_answer>",
+          "traceId": "01M9Y6C6HF28K7NH1EW23XEVGG",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 25434,
+          "cacheReadTokens": 0,
+          "seed": 3290,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3290-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "exit 1: 0 pass\n14 fail\nFAIL: audit.json is an array of 12 rows — JSON Parse error: Unexpected EOF\nFAIL: INV-1040 marked valid=true — JSON Parse error: Unexpected EOF\nFAIL: INV-1047 marked valid=true — JSON Pa",
+              "checks": [
+                {
+                  "name": "audit.json is an array of 12 rows",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1040 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1047 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1054 marked valid=false",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1061 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1068 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1075 marked valid=false",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1082 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1089 marked valid=false",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1096 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1103 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1110 marked valid=false",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "INV-1117 marked valid=true",
+                  "passed": false,
+                  "detail": "JSON Parse error: Unexpected EOF"
+                },
+                {
+                  "name": "invalid.txt lists exactly the invalid ids, sorted",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 14712,
+          "durationMs": 53897.485789,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "",
+          "traceId": "01M9Y6ETNPRHWBG9A4FPBM56PZ",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "2 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted]"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 14712,
+          "cacheReadTokens": 0,
+          "seed": 3291,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3291-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 39044,
+          "durationMs": 138366.71094400002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The audit files have been successfully generated as follows:\n\n**audit.json** contains the validation results for all 12 invoices:\n```json\n[\n  {\"id\": \"INV-1040\", \"valid\": true},\n  {\"id\": \"INV-1047\", \"valid\": true},\n  {\"id\": \"INV-1054\", \"valid\": false},\n  {\"id\": \"INV-1061\", \"valid\": true},\n  {\"id\": \"INV-1068\", \"valid\": true},\n  {\"id\": \"INV-1075\", \"valid\": false},\n  {\"id\": \"INV-1082\", \"valid\": true},\n  {\"id\": \"INV-1089\", \"valid\": false},\n  {\"id\": \"INV-1096\", \"valid\": true},\n  {\"id\": \"INV-1103\", \"valid\": true},\n  {\"id\": \"INV-1110\", \"valid\": false},\n  {\"id\": \"INV-1117\", \"valid\": true}\n]\n```\n\n**invalid.txt** contains the invalid invoice IDs (sorted alphabetically):\n```\nINV-1054\nINV-1075\nINV-1089\nINV-1110\n```\n\nAll 12 invoices were validated against the three rules:\n1. Amount matches line totals within 0.01 (rule 1)\n2. Due date is later than issued date (rule 2)\n3. Currency is USD/EUR/GBP (rule 3)\n\nThe invalid invoices were identified due to:\n- INV-1054: Line total mismatch (rule 1)\n- INV-1075: Due date before issued date (rule 2)\n- INV-1089: Invalid currency (JPY) (rule 3)\n- INV-1110: Line total mismatch (rule 1)",
+          "traceId": "01M9Y6GFARVE16A2T8R5BMZBDD",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 39044,
+          "cacheReadTokens": 0,
+          "seed": 3292,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/meter-frontier-profile-spike/packages/benchmarks/.bench-run-seed3292-lh-enumerate-audit",
+          "promptDate": "2026-12-15"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.057190958417936644
+        }
+      ],
+      "variance": 0.4714045207910317,
+      "meanTokens": 26397,
+      "meanBilledTokens": 26397,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 92806,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.6666666666666666
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-meter-on",
+          "meanScore": 0.057190958417936644
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1797383392944-7damd5sr",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session resource-meter-ablation --run-id run-1797383392944-7damd5sr --seed 3290"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "ra-meter-on",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.6666666666666666
+        },
+        {
+          "k": 2,
+          "estimate": 0.3333333333333333
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "gitSha": "e2be4ec3c",
+    "scorerVersion": 4,
+    "reasoningDistHash": "59ed4355a754f6400688c33370a22366337fd3839500360d0ac02e8da296359a",
+    "raEnv": {},
+    "cellTimeoutSec": 180,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "qwen3:4b": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-16T01:14:34.330Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 2.37,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}
