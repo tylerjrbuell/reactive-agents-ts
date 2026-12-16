@@ -126,7 +126,7 @@ reactive-agents-ts/
 └── .wardens/ ............................. gitignored runtime state: the wardens plugin's outcome ledger
 ```
 
-Full package dependency tree and per-layer quick reference: `AGENTS.md` §Architecture Quick Reference.
+Full package dependency tree and per-layer quick reference: `Agents-Extended-Reference.md` §Architecture Quick Reference (moved out of `AGENTS.md` 2026-12-15).
 
 ## Common Agent Patterns
 
