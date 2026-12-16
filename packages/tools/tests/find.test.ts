@@ -169,6 +169,44 @@ describe("find auto-store", () => {
       expect(store.has(result.storedAs)).toBe(true);
     }
   });
+
+  // Two finds stored in the same millisecond (a parallel tool batch) got the
+  // same `_find_<ms>` key, so the second overwrote the first and recall of the
+  // first key returned the other query's results.
+  it("gives finds stored in the same millisecond distinct keys", async () => {
+    const recallRef = await Effect.runPromise(Ref.make(new Map<string, string>()));
+    const web = (args: Record<string, unknown>) =>
+      Effect.succeed({
+        results: [{ url: `https://example.com/${String(args.query)}`, content: `${String(args.query)} `.repeat(40) }],
+      });
+    const handler = makeFindHandler({
+      ragStore: new Map(),
+      webSearchHandler: web,
+      recallStoreRef: recallRef,
+      config: { autoStoreThreshold: 50 },
+    });
+
+    const realNow = Date.now;
+    Date.now = () => 1_700_000_000_000;
+    let results: Array<{ storedAs?: string }>;
+    try {
+      results = (await Effect.runPromise(
+        Effect.all([handler({ query: "alpha", scope: "web" }), handler({ query: "beta", scope: "web" })], {
+          concurrency: "unbounded",
+        }),
+      )) as Array<{ storedAs?: string }>;
+    } finally {
+      Date.now = realNow;
+    }
+
+    const [alpha, beta] = results;
+    expect(alpha!.storedAs).toBeDefined();
+    expect(beta!.storedAs).toBeDefined();
+    expect(alpha!.storedAs).not.toBe(beta!.storedAs);
+    const store = await Effect.runPromise(Ref.get(recallRef));
+    expect(JSON.parse(store.get(alpha!.storedAs!)!).query).toBe("alpha");
+    expect(JSON.parse(store.get(beta!.storedAs!)!).query).toBe("beta");
+  });
 });
 
 // Live repro (Cortex chat, 9B local model, 2026-11-10): asked about "the loaded

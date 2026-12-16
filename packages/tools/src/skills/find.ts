@@ -392,13 +392,16 @@ function buildFindResponse(
     let storedAs: string | undefined;
 
     if (totalContent.length > autoStoreThreshold && results.length > 0) {
-      const key = `_find_${Date.now()}`;
-      yield* Ref.update(recallStoreRef, (m) => {
+      // Finds stored in the same millisecond (a parallel tool batch) must not
+      // share a key, or the later one overwrites the earlier one's results.
+      const base = `_find_${Date.now()}`;
+      storedAs = yield* Ref.modify(recallStoreRef, (m) => {
+        let key = base;
+        for (let n = 2; m.has(key); n++) key = `${base}_${n}`;
         const next = new Map(m);
         next.set(key, JSON.stringify({ query, results }));
-        return next;
+        return [key, next] as const;
       });
-      storedAs = key;
       // Each preview is the 200-char window holding the most query words, not
       // the first 200 chars: a fact deep in a chunk (an env-var table row)
       // otherwise never reaches the model. The full set stays under `storedAs`.
