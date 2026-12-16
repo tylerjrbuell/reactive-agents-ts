@@ -14,6 +14,7 @@ import {
   RECEIPT_SCHEMA_VERSION,
   ReliabilityMatrixError,
   ReliabilityMatrixReceiptSchema,
+  type ContextTier,
   type FeatureId,
   type ModelAvailability,
   type ReliabilityCell,
@@ -36,6 +37,8 @@ export interface RunMatrixOptions {
   readonly gitSha: string;
   /** The working tree had uncommitted changes; stamped on every measured cell. */
   readonly gitDirty?: boolean;
+  /** Context-profile tier the executor forces for every run; stamped on every measured cell. */
+  readonly contextTier?: ContextTier;
   readonly frameworkVersion: string;
   /** `YYYY-MM-DD`. */
   readonly date: string;
@@ -113,6 +116,7 @@ const runCell = (
       measuredAt: options.generatedAt,
       gitSha: options.gitSha,
       ...(options.gitDirty !== undefined ? { gitDirty: options.gitDirty } : {}),
+      ...(options.contextTier !== undefined ? { contextTier: options.contextTier } : {}),
     };
   });
 
