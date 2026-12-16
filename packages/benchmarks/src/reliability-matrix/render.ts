@@ -66,6 +66,24 @@ const renderUnmeasured = (receipt: ReliabilityMatrixReceipt): string[] => {
   return lines;
 };
 
+/** One line per model whose measured cells ran with a forced context-profile tier; empty when none did. */
+const renderContextTier = (receipt: ReliabilityMatrixReceipt): string[] => {
+  const tiers = new Map<string, Set<string>>();
+  for (const cell of receipt.cells) {
+    if (cell.status !== "measured" || cell.contextTier === undefined) continue;
+    const set = tiers.get(cell.modelId) ?? new Set<string>();
+    set.add(cell.contextTier);
+    tiers.set(cell.modelId, set);
+  }
+  if (tiers.size === 0) return [];
+  const parts = receipt.models
+    .filter((m) => tiers.has(m.id))
+    .map((m) => `\`${m.id}\` ${[...(tiers.get(m.id) ?? [])].sort().join(" / ")}`);
+  return [
+    `_Context-profile tier override for these runs: ${parts.join(", ")} (kernel think output budget follows the tier: mid 2000, large 3000, frontier 4000 tokens; models not listed used the tier detected for them)._`,
+  ];
+};
+
 const renderRunIds = (receipt: ReliabilityMatrixReceipt): string[] => {
   const measured = receipt.cells.filter((c) => c.status === "measured");
   if (measured.length === 0) return [];
@@ -91,6 +109,7 @@ export const renderReliabilityMatrixMarkdown = (receipt: ReliabilityMatrixReceip
     [
       `_Latest refresh ${receipt.date}, run on top of git \`${receipt.gitSha}\` (framework v${receipt.frameworkVersion}); each cell lists its own date, commit and sample size n. Refresh: \`${receipt.refreshCommand}\`._`,
     ],
+    renderContextTier(receipt),
     renderUnmeasured(receipt),
     renderRunIds(receipt),
     [END_MARKER],

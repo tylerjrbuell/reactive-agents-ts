@@ -14,9 +14,11 @@ import { checkModelAvailability, executeLiveTask } from "./executor.js";
 import { renderReliabilityMatrixDocsPage } from "./render.js";
 import { DEFAULT_REFRESH_COMMAND, decodeReceipt, encodeReceipt, mergeReceipts, runReliabilityMatrix } from "./runner.js";
 import {
+  ContextTierSchema,
   DEFAULT_MATRIX_MODELS,
   FEATURE_IDS,
   ReliabilityMatrixError,
+  type ContextTier,
   type FeatureId,
   type ReliabilityModelSpec,
 } from "./types.js";
@@ -55,6 +57,8 @@ export interface MatrixArgs {
   readonly docsOut: string;
   readonly timeoutMs: number;
   readonly traceDir: string | undefined;
+  /** Context-profile tier forced for every run; `undefined` keeps the tier detected per model. */
+  readonly contextTier: ContextTier | undefined;
   readonly dryRun: boolean;
 }
 
@@ -83,6 +87,7 @@ export const parseMatrixArgs = (argv: readonly string[]): Effect.Effect<MatrixAr
     let docsOut = DEFAULT_DOCS_PATH;
     let timeoutMs = DEFAULT_TIMEOUT_MS;
     let traceDir: string | undefined;
+    let contextTier: ContextTier | undefined;
     let dryRun = false;
 
     for (let i = 0; i < argv.length; i++) {
@@ -114,6 +119,15 @@ export const parseMatrixArgs = (argv: readonly string[]): Effect.Effect<MatrixAr
           timeoutMs = yield* positiveInt("--timeout-ms", value);
           i++;
           break;
+        case "--context-tier": {
+          const tiers: readonly string[] = ContextTierSchema.literals;
+          if (value === undefined || !tiers.includes(value)) {
+            return yield* Effect.fail(bad(`--context-tier needs one of ${tiers.join(", ")}, got ${JSON.stringify(value)}`));
+          }
+          contextTier = value as ContextTier;
+          i++;
+          break;
+        }
         case "--out":
           if (value === undefined) return yield* Effect.fail(bad("--out needs a path"));
           out = value;
@@ -136,7 +150,7 @@ export const parseMatrixArgs = (argv: readonly string[]): Effect.Effect<MatrixAr
           return yield* Effect.fail(bad(`unknown flag ${String(flag)}`));
       }
     }
-    return { models, features, runs, out, docsOut, timeoutMs, traceDir, dryRun };
+    return { models, features, runs, out, docsOut, timeoutMs, traceDir, contextTier, dryRun };
   });
 
 /**
@@ -192,17 +206,19 @@ export const main = (argv: readonly string[]): Effect.Effect<void, ReliabilityMa
     const options = {
       ...(dirty !== undefined ? { gitDirty: dirty } : {}),
       models,
+      ...(args.contextTier !== undefined ? { contextTier: args.contextTier } : {}),
       ...(args.features !== undefined ? { features: args.features } : {}),
       runsPerCell: args.runs,
       gitSha: gitShortSha(),
       frameworkVersion: frameworkVersion(),
       date: now.toISOString().slice(0, 10),
       generatedAt: now.toISOString(),
-      refreshCommand: `${DEFAULT_REFRESH_COMMAND} --runs ${args.runs}`,
+      refreshCommand: `${DEFAULT_REFRESH_COMMAND} --runs ${args.runs}${args.contextTier !== undefined ? ` --context-tier ${args.contextTier}` : ""}`,
       checkAvailability: (m: ReliabilityModelSpec) => checkModelAvailability(m),
       executeTask: (m: ReliabilityModelSpec, task: Parameters<typeof executeLiveTask>[1], runIndex: number) =>
         executeLiveTask(m, task, runIndex, {
           timeoutMs: args.timeoutMs,
+          ...(args.contextTier !== undefined ? { contextTier: args.contextTier } : {}),
           ...(args.traceDir !== undefined ? { traceDir: args.traceDir } : {}),
         }),
       onCell: (cell: { modelId: string; featureId: string; status: string; passed: number; total: number; pendingReason?: string | undefined }) =>

@@ -19,6 +19,7 @@ import { ReactiveAgents, type ProviderName } from "@reactive-agents/runtime";
 import { withFileRoot } from "@reactive-agents/tools";
 import {
   ReliabilityMatrixError,
+  type ContextTier,
   type ModelAvailability,
   type ReliabilityModelSpec,
   type ReliabilityTask,
@@ -42,6 +43,8 @@ export interface ExecuteLiveTaskOptions {
   readonly testScenario?: readonly TestTurn[];
   /** When set, the run's JSONL trace is written here so a run id can be fed to `rax-diagnose`. */
   readonly traceDir?: string;
+  /** Forces the context-profile tier via `withContextProfile({ tier })`; absent keeps the tier detected for the model. */
+  readonly contextTier?: ContextTier;
 }
 
 /** Remove a workspace created by this module; ignores `""` and any directory it did not create. */
@@ -88,6 +91,7 @@ export const executeLiveTask = (
           .withModel(model.model)
           .withReasoning({ defaultStrategy: "reactive" })
           .withMaxIterations(MAX_ITERATIONS);
+        if (options.contextTier !== undefined) builder = builder.withContextProfile({ tier: options.contextTier });
         if (options.testScenario !== undefined) builder = builder.withTestScenario([...options.testScenario]);
         if (allowedTools.length > 0) {
           builder = builder.withTools({
@@ -197,7 +201,9 @@ export const checkModelAvailability = (
     }
     if (isKeyedProvider(model.provider)) {
       const resolved = resolveProviderKey(model.provider, probe.env !== undefined ? { env: probe.env } : {});
-      return resolved.apiKey !== undefined
+      // `source: "env"` carries apiKey undefined by design (the adapter reads env itself),
+      // so reachability is the source, not the key value.
+      return resolved.source !== "none"
         ? { available: true }
         : { available: false, reason: `${PROVIDER_KEY_ENV[model.provider]} not set` };
     }

@@ -80,6 +80,10 @@ export const MATRIX_FEATURES: readonly MatrixFeature[] = [
 export const ModelTierSchema = Schema.Literal("local", "frontier");
 export type ModelTier = typeof ModelTierSchema.Type;
 
+/** Context-profile tier the kernel sizes its prompt and think output budget by (distinct from where a model runs). */
+export const ContextTierSchema = Schema.Literal("local", "mid", "large", "frontier");
+export type ContextTier = typeof ContextTierSchema.Type;
+
 /** A matrix row: one model on one provider. */
 export const ReliabilityModelSpecSchema = Schema.Struct({
   id: Schema.String,
@@ -100,6 +104,7 @@ export const DEFAULT_MATRIX_MODELS: readonly ReliabilityModelSpec[] = [
   { id: "cogito:8b", provider: "ollama", model: "cogito:8b", tier: "local" },
   { id: "qwen3:14b", provider: "ollama", model: "qwen3:14b", tier: "local" },
   { id: "claude-sonnet-4-6", provider: "anthropic", model: "claude-sonnet-4-6", tier: "frontier" },
+  { id: "claude-haiku-5-5", provider: "anthropic", model: "claude-haiku-5-5", tier: "frontier" },
   { id: "gpt-4o-mini", provider: "openai", model: "gpt-4o-mini", tier: "frontier" },
 ];
 
@@ -135,6 +140,8 @@ export const ReliabilityCellSchema = Schema.Struct({
   gitSha: Schema.optional(Schema.String),
   /** The working tree had uncommitted changes when the cell was measured. */
   gitDirty: Schema.optional(Schema.Boolean),
+  /** Context-profile tier (`--context-tier`) every run in the cell was forced to; absent means the tier detected for the model. */
+  contextTier: Schema.optional(ContextTierSchema),
   pendingReason: Schema.optional(Schema.String),
 }).pipe(
   Schema.filter((cell) => {

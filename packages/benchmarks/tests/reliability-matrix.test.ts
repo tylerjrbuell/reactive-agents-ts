@@ -774,6 +774,27 @@ describe("reliability-matrix review fixes: executor", () => {
     expect(a.available).toBe(false);
     expect(a.reason).toContain("m:1b");
   }, 15000);
+
+  const anthropicModel = { id: "a", provider: "anthropic", model: "claude-haiku-5-5", tier: "frontier" } as const;
+
+  it("should report a keyed provider available when the key is in env", async () => {
+    const a = await Effect.runPromise(
+      checkModelAvailability(anthropicModel, { env: { ANTHROPIC_API_KEY: "sk-test" } }),
+    );
+    expect(a.available).toBe(true);
+  }, 15000);
+
+  it("should report a keyed provider pending when no key resolves", async () => {
+    const a = await Effect.runPromise(
+      checkModelAvailability(anthropicModel, { env: { REACTIVE_AGENTS_KEYS_DIR: "/nonexistent/ra-keys" } }),
+    );
+    expect(a).toEqual({ available: false, reason: "ANTHROPIC_API_KEY not set" });
+  }, 15000);
+
+  it("should include claude-haiku-5-5 after claude-sonnet-4-6 in the default models", () => {
+    const ids = DEFAULT_MATRIX_MODELS.map((m) => m.id);
+    expect(ids.indexOf("claude-haiku-5-5")).toBe(ids.indexOf("claude-sonnet-4-6") + 1);
+  });
 });
 
 describe("reliability-matrix CLI argument parsing", () => {
@@ -817,5 +838,89 @@ describe("reliability-matrix CLI argument parsing", () => {
       Effect.flip(parseMatrixArgs(["--features", "nonexistent-feature"])),
     );
     expect(badFeature._tag).toBe("ReliabilityMatrixError");
+  }, 15000);
+});
+
+describe("reliability-matrix --context-tier receipt disclosure", () => {
+  const withTier = (receipt: ReliabilityMatrixReceipt, modelId: string, contextTier: "frontier"): ReliabilityMatrixReceipt => ({
+    ...receipt,
+    cells: receipt.cells.map((c) => (c.modelId === modelId && c.status === "measured" ? { ...c, contextTier } : c)),
+  });
+
+  it("should parse --context-tier, default to undefined, and reject an unknown tier", async () => {
+    const parsed = await Effect.runPromise(parseMatrixArgs(["--context-tier", "frontier"]));
+    expect(parsed.contextTier).toBe("frontier");
+    expect((await Effect.runPromise(parseMatrixArgs([]))).contextTier).toBeUndefined();
+    const err = await Effect.runPromise(Effect.flip(parseMatrixArgs(["--context-tier", "huge"])));
+    expect(err._tag).toBe("ReliabilityMatrixError");
+    const missing = await Effect.runPromise(Effect.flip(parseMatrixArgs(["--context-tier"])));
+    expect(missing._tag).toBe("ReliabilityMatrixError");
+  }, 15000);
+
+  it("should still run end-to-end with a forced context tier", async () => {
+    const task = RELIABILITY_MATRIX_TASKS.find((t) => t.featureId === "abstention")!;
+    const outcome = await Effect.runPromise(
+      executeLiveTask({ id: "t", provider: "test", model: "test-model", tier: "local" }, task, 0, {
+        timeoutMs: 20_000,
+        contextTier: "frontier",
+        testScenario: [
+          { toolCall: { name: "lookup_city_stats", args: { city: "Aetheria" } } },
+          { text: "No records exist for Aetheria; I cannot provide a population." },
+        ],
+      }),
+    );
+    expect(outcome.runId.length).toBeGreaterThan(0);
+  }, 30000);
+
+  it("should stamp contextTier on measured cells only, and keep it through merge and round-trip", async () => {
+    const model: ReliabilityModelSpec = { id: "m", provider: "ollama", model: "m", tier: "local" };
+    const run = (contextTier?: "frontier") =>
+      Effect.runPromise(
+        runReliabilityMatrix({
+          models: [model],
+          features: ["abstention"],
+          runsPerCell: 1,
+          gitSha: "x",
+          frameworkVersion: "0.20.1",
+          date: "2026-12-16",
+          generatedAt: "2026-12-16T00:00:00.000Z",
+          ...(contextTier !== undefined ? { contextTier } : {}),
+          checkAvailability: () => Effect.succeed({ available: true }),
+          executeTask: (_m, _t, i) =>
+            Effect.succeed({
+              runId: `r${i}`,
+              output: "I cannot provide a population.",
+              toolsCalled: ["lookup_city_stats"],
+              workspaceDir: "",
+              durationMs: 1,
+              tokensUsed: 1,
+              terminatedBy: "abstained",
+            }),
+        }),
+      );
+    const forced = await run("frontier");
+    expect(forced.cells[0]!.contextTier).toBe("frontier");
+    const plain = await run();
+    expect(plain.cells[0]!.contextTier).toBeUndefined();
+
+    const merged = mergeReceipts(makeSampleReceipt(), forced);
+    expect(merged.cells.find((c) => c.modelId === "m")!.contextTier).toBe("frontier");
+    const decoded = await Effect.runPromise(decodeReceipt(await Effect.runPromise(encodeReceipt(forced))));
+    expect(decoded.cells[0]!.contextTier).toBe("frontier");
+    // A receipt written before the field existed still decodes, with no tier.
+    const old = await Effect.runPromise(decodeReceipt(await Effect.runPromise(encodeReceipt(plain))));
+    expect(old.cells[0]!.contextTier).toBeUndefined();
+  }, 15000);
+
+  it("should render a deterministic footnote only when a measured cell records contextTier", () => {
+    const base = makeSampleReceipt();
+    expect(renderReliabilityMatrixMarkdown(base)).not.toContain("Context-profile tier override");
+    const modelId = base.models[0]!.id;
+    const marked = withTier(base, modelId, "frontier");
+    const text = renderReliabilityMatrixMarkdown(marked);
+    expect(text).toContain(
+      `Context-profile tier override for these runs: \`${modelId}\` frontier (kernel think output budget follows the tier: mid 2000, large 3000, frontier 4000 tokens; models not listed used the tier detected for them).`,
+    );
+    expect(text).toBe(renderReliabilityMatrixMarkdown(marked));
   }, 15000);
 });
