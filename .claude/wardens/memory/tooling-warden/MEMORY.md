@@ -16,3 +16,4 @@ Changes land only through PR review (`bun run warden memory promote`); never edi
 - `.claude/**`, `tools/repo/ownership.json` and `.agents/skills/**` other than repo-tool are outside your ownership-map authority even where your primer mentions them; name the needed edit in `notes` for the parent.
 - Placement rule messages must render in 400 chars or fewer (placement gate budget); keep reason and canonical short.
 - repo command summaries and catalog.json summaries are capped at 80 chars by tests.
+- Run the repo CLI only as `bun run repo <cmd>`, one command per Bash call: `bun tools/repo/src/cli.ts`, `bun -e`, generic `for` loops and `| md5sum` miss the run allowlist and log denies.
