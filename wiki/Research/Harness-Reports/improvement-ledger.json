@@ -1981,6 +1981,28 @@
       "tokenOverheadPct": 1.821261740199045,
       "rationale": "REJECT · 3 tier(s) · 0.0pp lift · 1.8% billed tok — a tier significantly regresses",
       "status": "rejected"
+    },
+    {
+      "id": "6ef3899d-16e0-4fdf-a512-51bc14b5fd89",
+      "createdAt": "2026-12-16T02:16:06.627Z",
+      "weakness": "no per-iteration resource awareness on bounded-budget multi-step tasks (GH #329)",
+      "hypothesis": "opt-in <=25-token resource meter line in the message tail (HarnessConfig.resourceMeter) lifts completion",
+      "baselineVariantId": "ra-meter-off",
+      "candidateVariantId": "ra-meter-on",
+      "decision": "underpowered",
+      "liftPp": 1.0396825396825373,
+      "tokenOverheadPct": 7.628236534944966,
+      "rationale": "UNDERPOWERED · 3 tier(s) · 1.0pp lift · 7.6% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
+      "regressionBaseline": {
+        "metric": "accuracy",
+        "baselineVariantId": "ra-meter-off",
+        "candidateVariantId": "ra-meter-on",
+        "liftPp": 1.0396825396825373,
+        "tokenOverheadPct": 7.628236534944966,
+        "tiersCovered": 3,
+        "pinnedAt": "2026-12-16T02:16:06.627Z"
+      },
+      "status": "rejected"
     }
   ]
 }
