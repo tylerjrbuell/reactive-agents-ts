@@ -7,9 +7,9 @@ tags: [reference, agents, workflow, documentation, meta]
 
 # Agents Extended Reference
 
-> Detail moved out of root `AGENTS.md` on 2026-11-03 so the contract file stays under its 22 KB budget.
+> Detail moved out of root `AGENTS.md` (2026-11-03, 2026-12-15) so the contract file stays under its byte budget (18.5 KB since 2026-12-15).
 > `AGENTS.md` is still the entry point and wins on conflict. Read a section here only when the task touches it:
-> docs or stats updates, wiki writes, new packages, multi-agent handoffs, calibration/telemetry, or warden-routing history.
+> package navigation or symptom debugging, docs or stats updates, wiki writes, new packages, multi-agent handoffs, calibration/telemetry, or warden-routing history.
 > Find a section with `bun run repo find "<heading>" --wiki` or `bun run repo outline wiki/Development/Agents-Extended-Reference.md`.
 
 ## Package Dependency Tree (annotated)
@@ -51,6 +51,51 @@ tags: [reference, agents, workflow, documentation, meta]
 | runtime | ExecutionEngine, ReactiveAgentBuilder, createRuntime() |
 | reactive-agents | public API facade, re-exports builder + types |
 | create-reactive-agent | `npm create reactive-agent` scaffold CLI (bundles templates + post-install) |
+
+## Architecture Quick Reference
+
+Moved out of root `AGENTS.md` on 2026-12-15: every agent and subagent loads `AGENTS.md` on every model call, and these tables are needed only when navigating a package or debugging a symptom (measurement: `wiki/Research/Audit-Reports-2026-12-15/agent-token-efficiency.md`). The package dependency tree stays in `AGENTS.md` because `tools/repo` parses it.
+
+### Per-Layer Quick Reference (paths under `packages/<pkg>/`)
+
+| Package | First file | Key exports |
+| --- | --- | --- |
+| core | `src/services/event-bus.ts` | EventBus, AgentEvent, AgentId, TaskId |
+| llm-provider | `src/runtime.ts` | LLMService, createLLMProviderLayer() |
+| memory | `src/runtime.ts` | MemoryService, createMemoryLayer() |
+| reasoning | `src/services/strategy-registry.ts` | ReasoningService, StrategyRegistry, ThoughtKernel |
+| tools | `src/services/tool-service.ts` | ToolService, ToolDefinition, defineTool() |
+| guardrails | `src/services/guardrail-service.ts` | GuardrailService, KillSwitchService |
+| verification | `src/services/verification-service.ts` | VerificationService |
+| cost | `src/services/cost-service.ts` | CostService |
+| identity | `src/services/identity-service.ts` | IdentityService |
+| judgment | `src/services/judgment-service.ts` | JudgmentService, make{Jev,Llm,Ollama}Backend, capabilitiesOf |
+| observability | `src/observability-service.ts` | ObservabilityService, ThoughtTracer |
+| gateway | `src/services/gateway-service.ts` | GatewayService, PolicyEngine, WebhookService |
+| eval | `src/services/eval-service.ts` | EvalService, EvalStore, EvalSuite |
+| runtime-shim | `src/index.ts` | Database, spawn, serve, glob, hash, isMain, isBun, isNode |
+| compose | `src/killswitches/index.ts` | killswitches, maxIterations, budgetLimit, timeoutAfter, watchdog, requireApprovalFor |
+| replay | `src/index.ts` | loadRecordedRun, replay, makeReplayController, makeReplayToolLayer, diffTraces |
+| observe | `src/index.ts` | OpenInferenceTracerLayer, setupOpenInferenceExporter |
+| runtime | `src/builder.ts` | ReactiveAgents, ReactiveAgentBuilder, createRuntime() |
+
+A package's whole export surface: `bun run repo outline packages/<pkg>/src/index.ts`.
+
+### Common Debugging Entry Points (`R` = `packages/reasoning/src`)
+
+| Symptom | Start here |
+| --- | --- |
+| Tools not called | R/`kernel/capabilities/reason/think.ts` → `kernel/capabilities/act/act.ts` |
+| Context missing | R/`assembly/project.ts` (`project()`, sole live assembler) → `assembly/from-kernel-state.ts` |
+| Tool results lost | R/`kernel/capabilities/act/tool-execution.ts` → `kernel/capabilities/attend/tool-formatting.ts:compressToolResult` |
+| EventBus silent | `packages/core/src/services/event-bus.ts` (shared ManagedRuntime?) |
+| LLM call fails | `packages/llm-provider/src/runtime.ts` → `src/providers/` |
+| Memory not persisting | `packages/memory/src/runtime.ts:createMemoryLayer()` wiring |
+| Plan loops forever | R/`strategies/plan-execute.ts:isSatisfied()` guard |
+| Gateway won't start | `packages/gateway/src/services/gateway-service.ts` |
+| Chat history missing | `packages/runtime/src/gateway-context-formatting.ts:GatewayChatManager` |
+| Metrics missing | `packages/observability/src/observability-service.ts:MetricsCollectorLive` |
+| A recorded run failed | `rax-diagnose cause <runId|path>` |
 
 ## Detail trimmed from kept AGENTS.md sections
 
@@ -289,7 +334,7 @@ The `build-package` skill carries the full procedure.
 
 ## Consumer Skills (Public)
 
-Served from `apps/docs/skills/`; discover at `https://docs.reactiveagents.dev/.well-known/skills/index.json`, fetch at `https://docs.reactiveagents.dev/.well-known/skills/{skill-name}/`.
+Served from `apps/docs/skills/`; discover at `https://docs.reactiveagents.dev/.well-known/agent-skills/index.json` (the legacy `/.well-known/skills/` path is kept for older CLIs), fetch at `https://docs.reactiveagents.dev/.well-known/agent-skills/{skill-name}/`.
 
 - **Tier 1 — Discovery:** `reactive-agents` — framework orientation, builder API shape, skill routing decision tree.
 - **Tier 2 — Capabilities:** `builder-api-reference` (builder API, layer composition), `reasoning-strategy-selection` (strategies, native FC harness, output quality), `context-and-continuity` (context pressure, checkpoints), `tool-creation` (`defineTool()`, required-tools gate, `maxCallsPerTool`), `shell-execution-sandbox` (sandboxed shell, Docker sandbox, allowlist), `mcp-tool-integration` (Docker lifecycle, transport inference), `memory-patterns` (4-layer memory, SQLite/FTS5/vec), `multi-agent-orchestration` (sequential, parallel, pipeline, map-reduce), `gateway-persistent-agents` (heartbeats, crons, webhooks, policy), `identity-and-guardrails` (Ed25519 RBAC, injection/PII/toxicity, KillSwitch), `observability-instrumentation` (ThoughtTracer, `logModelIO`, EventBus tracing), `cost-budget-enforcement` (complexity router, budgets, semantic cache), `quality-assurance` (verification, LLM-as-judge, EvalStore), `ui-integration` (React/Vue/Svelte hooks, SSE), `interaction-autonomy` (autonomy modes, approval gates), `a2a-agent-networking` (Agent Cards, JSON-RPC 2.0, SSE), `provider-patterns` (adapter hooks, native FC, streaming quirks).

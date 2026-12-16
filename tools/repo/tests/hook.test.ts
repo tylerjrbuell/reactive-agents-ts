@@ -46,6 +46,10 @@ describe("rules", () => {
     expect(reasonOf("timeout 590 bun test packages/x 2>&1 | tail -5")).toContain("bun run repo test packages/x")
     expect(reasonOf("python3 - <<'EOF'\nx = s.replace('a','b')\nEOF")).toContain("use the `Edit` tool")
     expect(reasonOf("sed -i 's/a/b/' packages/core/src/x.ts")).toContain("use the `Edit` tool")
+    expect(reasonOf("sed -i 's/a/b/' packages/core/src/x.ts")).toContain("`replace_all: true`")
+    expect(reasonOf("sed -i 's/a/b/' packages/core/src/x.ts")).toContain("later attempts this session are denied too")
+    expect(reasonOf("echo x >> packages/x/src/a.ts")).toContain("use the `Edit` tool")
+    expect(reasonOf("echo x >> packages/x/src/a.ts")).toContain("later attempts this session are denied too")
   })
   test("allows look-alikes", () => {
     for (const c of [
@@ -165,6 +169,29 @@ describe("regressions", () => {
     expect(ruleOf("echo x >> work/sdd/p/progress.md")).toBeUndefined()
     expect(ruleOf(`echo x >> ${r}/work/sdd/p/progress.md`)).toBeUndefined()
     expect(ruleOf("echo x >> work/src/a.ts")).toBe("no-shell-append")
+  })
+  test("GIT_DIR exported by a git hook does not flip ignored appends to denied (pre-commit rules-valid)", () => {
+    // Inside a git hook GIT_DIR is set; `git -C <subdir> check-ignore` then treats <subdir> as the work
+    // tree, so `.repo-logs/x.log` looked tracked and the rules-valid allow examples failed the commit.
+    const r = mkdtempSync(join(tmpdir(), "repo-hook-gitdir-"))
+    dirs.push(r)
+    expect(spawnSync("git", ["init", "-q", r]).status).toBe(0)
+    writeFileSync(join(r, ".gitignore"), ".repo-logs/\n")
+    mkdirSync(join(r, ".repo-logs"), { recursive: true })
+    mkdirSync(join(r, "src"), { recursive: true })
+    writeFileSync(join(r, "src", "a.ts"), "export const a = 1\n")
+    expect(spawnSync("git", ["-C", r, "add", "src/a.ts", ".gitignore"]).status).toBe(0)
+    // Bun's child_process ignores runtime `process.env` edits, so GIT_DIR must be in a child's start env.
+    const script = [
+      `import { classifyBash, loadRules } from ${JSON.stringify(join(REPO, "tools/repo/src/lib/hook-rules.ts"))}`,
+      `const rules = loadRules(${JSON.stringify(REPO)})`,
+      `const cmds = ["bun run build >> .repo-logs/b.log 2>&1", "cmd &>> .repo-logs/c.log", "echo x >> src/a.ts"]`,
+      `console.log(JSON.stringify(cmds.map((c) => { const v = classifyBash(c, rules, {}, { root: ${JSON.stringify(r)} }); return v.decision === "deny" ? v.ruleId : null })))`,
+    ].join("\n")
+    const env = { ...process.env, GIT_DIR: join(r, ".git"), GIT_INDEX_FILE: join(r, ".git", "index") }
+    const child = spawnSync(process.execPath, ["-e", script], { cwd: r, env, encoding: "utf8", timeout: 30_000 })
+    expect(child.stderr).toBe("")
+    expect(JSON.parse(child.stdout.trim())).toEqual([null, null, "no-shell-append"])
   })
   test("alternative lists up to 3 paths", () => {
     expect(reasonOf("bun test a b c d | tail")).toContain("`bun run repo test a b c`")

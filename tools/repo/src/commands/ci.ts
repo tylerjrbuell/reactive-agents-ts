@@ -6,6 +6,7 @@ import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown, splitArgs } from "../lib/args.ts"
 import { summarizeBunTest } from "../lib/bun-test-summary.ts"
 import { orderJobs, planFromWorkflow, stepKey, type CiJob, type CiPlan, type CiSkip, type CiStep } from "../lib/ci-plan.ts"
+import { withoutRepoPinningGitEnv } from "../lib/git-env.ts"
 import type { Io } from "../lib/output.ts"
 import { resolveRoot } from "../lib/root.ts"
 import { acquireSlot, pidAlive, SLOT_HELD_ENV } from "../lib/test-slots.ts"
@@ -99,20 +100,6 @@ export function changedChunks(changed: readonly string[], chunks: readonly strin
 const fmt = (ms: number): string => {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`
-}
-
-/** Variables git hooks export that pin git to the pushing checkout (a linked worktree sets `GIT_DIR`). */
-const REPO_PINNING_GIT_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"] as const
-
-/**
- * `env` without the variables that bind git to one repository. Under the pre-push hook of a linked
- * worktree `GIT_DIR` is set; left in place, the mirror's clone and checkout act on the pushing worktree
- * instead of the fresh clone, so every step runs in a wrong tree and the push is blocked wrongly.
- */
-export function withoutRepoPinningGitEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> {
-  const out: Record<string, string | undefined> = { ...env }
-  for (const k of REPO_PINNING_GIT_VARS) delete out[k]
-  return out
 }
 
 function git(cwd: string, args: readonly string[]): string {

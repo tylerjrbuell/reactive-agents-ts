@@ -1,9 +1,20 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { evaluate, listSessions, loadBaseline, measureBefore, measureSessions, transcriptDir } from "../src/commands/session-stats.ts"
+import {
+  evaluate,
+  listSessions,
+  loadBaseline,
+  mainCheckoutName,
+  measureBefore,
+  measureSessions,
+  measureTokens,
+  transcriptDir,
+  transcriptDirs,
+} from "../src/commands/session-stats.ts"
 
 const dirs: string[] = []
 afterAll(() => {
@@ -162,6 +173,148 @@ describe("listSessions / transcriptDir", () => {
   })
   test("slug matches Claude Code's", () => {
     expect(transcriptDir("/home/u/a_b/c", "/h")).toBe("/h/.claude/projects/-home-u-a-b-c")
+  })
+})
+
+/** Synthetic assistant record carrying usage; one message id may span several lines (one per content block). */
+const usageTurn = (id: string, u: { in: number; read: number; create: number; out: number }): string =>
+  JSON.stringify({
+    type: "assistant",
+    message: {
+      id,
+      role: "assistant",
+      usage: { input_tokens: u.in, cache_read_input_tokens: u.read, cache_creation_input_tokens: u.create, output_tokens: u.out },
+      content: [{ type: "text", text: "x" }],
+    },
+  })
+
+describe("measureTokens", () => {
+  function fixtureHome(): { projects: string; a: string; b: string } {
+    const home = mkdtempSync(join(tmpdir(), "repo-tokens-"))
+    dirs.push(home)
+    const projects = join(home, ".claude", "projects")
+    const a = join(projects, "-home-u-repos-demo-repo")
+    const b = join(projects, "-home-u-wt-demo-repo-feature")
+    mkdirSync(join(a, "s1", "subagents"), { recursive: true })
+    mkdirSync(b, { recursive: true })
+    mkdirSync(join(projects, "-home-u-other-project"), { recursive: true })
+    mkdirSync(join(projects, "-home-u-wt-demo-repo-empty"), { recursive: true })
+    writeFileSync(
+      join(a, "s1.jsonl"),
+      [
+        usageTurn("m1", { in: 10, read: 100, create: 5, out: 1 }),
+        usageTurn("m1", { in: 10, read: 100, create: 5, out: 7 }),
+        '{"type":"assistant", broken',
+        usageTurn("m2", { in: 2, read: 20, create: 0, out: 3 }),
+      ].join("\n"),
+    )
+    writeFileSync(join(a, "s1", "subagents", "agent-1.jsonl"), usageTurn("m3", { in: 1, read: 50, create: 2, out: 4 }))
+    writeFileSync(join(b, "s2.jsonl"), [usageTurn("m4", { in: 3, read: 30, create: 1, out: 2 }), turn({ type: "text", text: "no usage" })].join("\n"))
+    writeFileSync(join(projects, "-home-u-other-project", "s9.jsonl"), usageTurn("m9", { in: 999, read: 999, create: 999, out: 999 }))
+    return { projects, a, b }
+  }
+  test("transcriptDirs picks every dir naming the main checkout, sorted, others excluded", () => {
+    const { projects, a, b } = fixtureHome()
+    expect(transcriptDirs("demo-repo", projects)).toEqual([a, join(projects, "-home-u-wt-demo-repo-empty"), b])
+    expect(transcriptDirs("demo_repo", projects)).toEqual(transcriptDirs("demo-repo", projects))
+    expect(transcriptDirs("demo-repo", join(projects, "missing"))).toEqual([])
+  })
+  test("two dirs: main/subagent split, duplicate ids counted once (max), malformed and usage-less lines skipped", () => {
+    const { projects } = fixtureHome()
+    const paths = transcriptDirs("demo-repo", projects).flatMap((d) => listSessions(d, undefined))
+    expect(paths.length).toBe(2)
+    expect(measureTokens(paths)).toEqual({
+      main: { input: 15, cacheRead: 150, cacheCreate: 6, output: 12, modelCalls: 3 },
+      subagent: { input: 1, cacheRead: 50, cacheCreate: 2, output: 4, modelCalls: 1 },
+    })
+  })
+  test("a dir with no transcripts yields zero tokens", () => {
+    const { projects } = fixtureHome()
+    const empty = listSessions(join(projects, "-home-u-wt-demo-repo-empty"), undefined)
+    const z = { input: 0, cacheRead: 0, cacheCreate: 0, output: 0, modelCalls: 0 }
+    expect(measureTokens(empty)).toEqual({ main: z, subagent: z })
+  })
+  test("mainCheckoutName: git common dir's parent; non-repo falls back to the root's basename", () => {
+    const REPO = join(import.meta.dir, "..", "..", "..")
+    expect(mainCheckoutName(REPO).length).toBeGreaterThan(0)
+    const plain = mkdtempSync(join(tmpdir(), "repo-nogit-"))
+    dirs.push(plain)
+    expect(mainCheckoutName(plain)).toBe(plain.slice(plain.lastIndexOf("/") + 1))
+  })
+  test("--all-dirs via --projects aggregates dirs; --json carries the tokens block", async () => {
+    const { projects } = fixtureHome()
+    const root = join(projects, "..", "..", "demo-repo")
+    mkdirSync(root, { recursive: true })
+    let o = ""
+    const code = await main(["session-stats", "--all-dirs", "--projects", projects, "--root", root, "--json"], { stdout: (t) => void (o += t), stderr: () => {} })
+    expect(code).toBe(0)
+    const doc = JSON.parse(o) as { metrics: { sessions: number }; dirs: string[]; tokens: { main: { modelCalls: number }; subagent: { modelCalls: number } } }
+    expect(doc.metrics.sessions).toBe(2)
+    expect(doc.dirs.length).toBe(3)
+    expect(doc.tokens.main.modelCalls).toBe(3)
+    expect(doc.tokens.subagent.modelCalls).toBe(1)
+  })
+  test("--all-dirs: overrides check is not evaluated (logs cover one worktree), never a FAIL or a pass", async () => {
+    const { projects, b } = fixtureHome()
+    writeFileSync(join(b, "s3.jsonl"), usageTurn("m5", { in: 1, read: 1, create: 0, out: 1 }))
+    const root = join(projects, "..", "..", "demo-repo")
+    mkdirSync(join(root, ".repo-logs"), { recursive: true })
+    const ts = new Date().toISOString()
+    writeFileSync(join(root, ".repo-logs", "overrides.jsonl"), Array.from({ length: 7 }, () => JSON.stringify({ ruleId: "x", ts })).join("\n"))
+    let o = ""
+    let e = ""
+    const args = ["session-stats", "--all-dirs", "--projects", projects, "--root", root, "--since", "2026-01-01"]
+    const code = await main(args, { stdout: (t) => void (o += t), stderr: (t) => void (e += t) })
+    expect(o).toContain("sessions 3")
+    expect(o).not.toContain("FAIL hook-overrides")
+    expect(o).toContain("skip hook-overrides: not evaluated")
+    expect(code).toBe(0)
+    let j = ""
+    await main([...args, "--json"], { stdout: (t) => void (j += t), stderr: () => {} })
+    const doc = JSON.parse(j) as { checks: { id: string; ok: boolean | null; note: string }[] }
+    const check = doc.checks.find((c) => c.id === "hook-overrides")
+    expect(check?.ok).toBeNull()
+    expect(check?.note).toContain("--all-dirs")
+    expect(e).not.toContain("hook-overrides")
+    // The raw counts stay visible, but say they come from one checkout, not the aggregated sessions.
+    expect(o).toContain("overrides: 7 (this checkout's .repo-logs only)")
+    expect(o).toContain("warns: 0 (this checkout's .repo-logs only)")
+    expect((JSON.parse(j) as { logsCoverSessions: boolean }).logsCoverSessions).toBe(false)
+  })
+  test("single dir: overrides and warns lines carry no scope caveat", async () => {
+    const { a } = fixtureHome()
+    const root = join(a, "..", "..", "..", "demo-root")
+    mkdirSync(root, { recursive: true })
+    let o = ""
+    let j = ""
+    await main(["session-stats", "--dir", a, "--root", root], { stdout: (t) => void (o += t), stderr: () => {} })
+    await main(["session-stats", "--dir", a, "--root", root, "--json"], { stdout: (t) => void (j += t), stderr: () => {} })
+    expect(o).toContain("  overrides: 0\n")
+    expect(o).not.toContain("this checkout's")
+    expect((JSON.parse(j) as { logsCoverSessions: boolean }).logsCoverSessions).toBe(true)
+  })
+  test("mainCheckoutName resolves a linked worktree to the main checkout, even under a hook's GIT_DIR", () => {
+    const main0 = join(mkdtempSync(join(tmpdir(), "repo-wt-")), "primary-checkout")
+    dirs.push(join(main0, ".."))
+    const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" })
+    expect(spawnSync("git", ["init", "-q", main0]).status).toBe(0)
+    expect(git(main0, "commit", "-q", "--allow-empty", "-m", "i").status).toBe(0)
+    const wt = join(main0, "..", "linked-worktree")
+    expect(git(main0, "worktree", "add", "-q", wt, "-b", "wt").status).toBe(0)
+    expect(mainCheckoutName(wt)).toBe("primary-checkout")
+    // Bun's child_process ignores runtime `process.env` edits: GIT_DIR must be in a child's start env.
+    const script = `import { mainCheckoutName } from ${JSON.stringify(join(import.meta.dir, "../src/commands/session-stats.ts"))}\nconsole.log(mainCheckoutName(${JSON.stringify(wt)}))`
+    const child = spawnSync(process.execPath, ["-e", script], { cwd: main0, env: { ...process.env, GIT_DIR: join(main0, ".git") }, encoding: "utf8", timeout: 30_000 })
+    expect(child.stdout.trim()).toBe("primary-checkout")
+  })
+  test("evaluate without the local-logs flag still judges overrides", () => {
+    const m = measureSessions([])
+    expect(evaluate({ ...m, sessions: 3, overrides: 7 }, {}).find((c) => c.id === "hook-overrides")?.ok).toBe(false)
+    expect(evaluate({ ...m, sessions: 3, overrides: 7 }, {}, { logsCoverSessions: false }).find((c) => c.id === "hook-overrides")?.ok).toBeNull()
+  })
+  test("--dir with --all-dirs is a usage error", async () => {
+    const r = await main(["session-stats", "--all-dirs", "--dir", "/x"], { stdout: () => {}, stderr: () => {} })
+    expect(r).toBe(2)
   })
 })
 

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { changedChunks, ciEnv, selectSteps, UNREACHABLE_OLLAMA, WORKFLOW, withoutRepoPinningGitEnv } from "../src/commands/ci.ts"
+import { changedChunks, ciEnv, selectSteps, UNREACHABLE_OLLAMA, WORKFLOW } from "../src/commands/ci.ts"
+import { withoutRepoPinningGitEnv } from "../src/lib/git-env.ts"
 import { orderJobs, planFromWorkflow, type CiStep } from "../src/lib/ci-plan.ts"
 
 const REPO = resolve(import.meta.dir, "..", "..", "..")

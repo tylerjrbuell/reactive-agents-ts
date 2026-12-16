@@ -161,6 +161,24 @@ describe("repo place", () => {
     expect(r.code).toBe(0)
     expect(r.out).toContain("wiki/Planning/Implementation-Plans/YYYY-MM-DD-")
   })
+  test("--kind audit returns the dated audit-report dir", async () => {
+    const r = await cli(["place", "--kind", "audit", "--root", REPO])
+    expect(r.code).toBe(0)
+    expect(r.out).toContain("wiki/Research/Audit-Reports-YYYY-MM-DD/<name>.md")
+  })
+  test("audit paths: dated dir (flat or nested) ok, undated dir rejected", () => {
+    expect(placeFile("wiki/Research/Audit-Reports-2026-12-15/token-efficiency.md", rules).ok).toBe(true)
+    expect(placeFile("wiki/Research/Audit-Reports-2026-07-29/systems-audit/00-overview.md", rules).ok).toBe(true)
+    expect(placeFile("wiki/Research/Audit-Reports-latest/x.md", rules)).toMatchObject({ ok: false, ruleId: "audit-reports-dated" })
+  })
+  test("unknown kind lists the known kinds, audit included", async () => {
+    const r = await cli(["place", "--kind", "nope", "--root", REPO])
+    expect(r.code).toBe(2)
+    const text = r.out + r.err
+    expect(text).toContain("unknown kind: nope")
+    for (const k of ["plan", "spec", "decision", "debrief", "audit", "experiment", "failure-mode", "skill", "script", "test"])
+      expect(text).toContain(k)
+  })
   test("unknown kind, unknown flag and no path exit 2", async () => {
     expect((await cli(["place", "--kind", "nope", "--root", REPO])).code).toBe(2)
     expect((await cli(["place", "--bogus", "x"])).code).toBe(2)
