@@ -137,6 +137,25 @@ export class LLMMalformedOutputError extends Data.TaggedError("LLMMalformedOutpu
 }
 
 /**
+ * The model hit its output token budget (`stop_reason: max_tokens`) before it
+ * emitted any text or tool call (typical when reasoning or thinking consumes
+ * the whole budget). The request itself was fine, but re-sending it unchanged
+ * hits the same ceiling, so the provider retry schedule and the fallback chain
+ * both leave it alone. Recovery belongs to the caller: raise `maxTokens`.
+ * A `max_tokens` stop that still carries content is NOT this error.
+ */
+export class LLMOutputBudgetExhaustedError extends Data.TaggedError("LLMOutputBudgetExhaustedError")<{
+  readonly message: string;
+  readonly provider: LLMProvider;
+  /** The provider's stop reason, always `"max_tokens"`. */
+  readonly stopReason: "max_tokens";
+  /** The output budget sent on the wire (answer plus any thinking reserve). */
+  readonly maxTokens: number;
+  /** Output tokens the provider reported spending. */
+  readonly outputTokens: number;
+}> {}
+
+/**
  * Live model discovery failed (see `model-discovery.ts`). Deliberately NOT part
  * of {@link LLMErrors}: it is raised by catalog listing, never by a completion.
  * `message` never contains credentials.
@@ -233,4 +252,5 @@ export type LLMErrors =
   | LLMParseError
   | LLMContextOverflowError
   | LLMMalformedOutputError
+  | LLMOutputBudgetExhaustedError
   | LLMProviderFallbackExhaustedError;

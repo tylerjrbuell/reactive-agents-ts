@@ -161,6 +161,18 @@ const result = await ReactiveAgents.create()
 - Prefer cheaper models for simple tasks.
 - Reduce `maxIterations` for low-complexity workflows.
 
+### Run fails with `output-budget-exhausted`
+
+**Symptom**
+- A provider error with `errorClass: "output-budget-exhausted"` ends the run.
+
+**Root cause**
+- The response ended with `stop_reason: max_tokens` and no text or tool call, because thinking used the whole output budget. The adapter fails with `LLMOutputBudgetExhaustedError` (`stopReason`, `maxTokens`, `outputTokens`). Retries and the fallback chain skip it, since the same request stops at the same place. The kernel raises the budget once per run and calls again; a second exhaustion ends the run.
+
+**Fix**
+- Raise the model's output token limit, or pick a model that thinks less.
+- `rax-diagnose` reports this as `harness:output-budget-exhausted`, not a provider fault ([failure cause](/reference/cli/diagnose/)).
+
 ### Too many skills in the system prompt
 
 **Symptom**

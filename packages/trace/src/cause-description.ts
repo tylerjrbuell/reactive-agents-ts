@@ -66,6 +66,7 @@ const SUBCAUSE_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   ["paused/awaiting-interaction", "The run paused for the user's answer and has not finished"],
   ["user-stop/stop-requested", "Stopped by the user before the run finished"],
   ["tool-failure/policy-denied", "The command policy refused the tool call the task needed, and the agent declined"],
+  ["provider-error/output-budget-exhausted", "The provider stopped at the output token limit before any visible content, even after the harness raised the limit once"],
   ["plan-posture-veto/give-up-gate", "Plan mode limited the tools, then the give-up gate failed the plan-mode answer as an abstention"],
   ["plan-posture-veto/exit-gate", "Plan mode limited the tools, then the exit gate refused the plan for work only the withheld tools could do"],
   ["success-with-warning/tolerated-partial", "Shipped as a success, but the run itself recorded the work as partial"],
@@ -100,6 +101,7 @@ const PROVIDER_ACTIONS: ReadonlyMap<string, string> = new Map([
   ["timeout", "Check that the provider is reachable and responding; raise the request timeout if calls are slow."],
   ["network", "Check the network connection and the provider endpoint."],
   ["provider-5xx", "The provider returned a server error: retry later."],
+  ["output-budget-exhausted", "The model spent its whole output limit before any visible content (the harness raised the limit once): raise the model's max output tokens, or lower its thinking budget."],
   ["content-filter", "The provider's content filter blocked the response: review the task text."],
 ]);
 

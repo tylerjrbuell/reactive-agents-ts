@@ -18,6 +18,24 @@ export interface LlmFailure {
 /** Class recorded when a provider reports failure as an in-band stream `error` event (a bare string). */
 export const IN_BAND_STREAM_ERROR_CLASS = "stream-error";
 
+/**
+ * Provider tag of a call that spent its whole output budget before any text or
+ * tool call (`LLMOutputBudgetExhaustedError`). Read structurally, like every tag here.
+ */
+export const OUTPUT_BUDGET_EXHAUSTED_TAG = "LLMOutputBudgetExhaustedError";
+
+/**
+ * The named error class of that failure, on the failed `llm-exchange`
+ * (`error.class`) and on the `llm_error` terminal (`errorClass` on the
+ * terminal decision) so a diagnosis can name the cause, not a type tag.
+ */
+export const OUTPUT_BUDGET_EXHAUSTED_CLASS = "output-budget-exhausted";
+
+/** Provider tags that read as a named class instead of the tag itself. */
+const NAMED_CLASS_BY_TAG: Readonly<Record<string, string>> = {
+  [OUTPUT_BUDGET_EXHAUSTED_TAG]: OUTPUT_BUDGET_EXHAUSTED_CLASS,
+};
+
 const MESSAGE_MAX = 500;
 const UNKNOWN_CLASS = "unknown";
 const CLASS_FIELDS = ["_tag", "kind", "name"] as const;
@@ -42,7 +60,8 @@ const classOf = (rec: Record<string, unknown> | undefined): string | undefined =
 export function describeLlmFailure(err: unknown): LlmFailure {
   const rec = asRecord(err);
   const inner = asRecord(rec?.["cause"]);
-  const errorClass = classOf(inner) ?? classOf(rec) ?? UNKNOWN_CLASS;
+  const rawClass = classOf(inner) ?? classOf(rec) ?? UNKNOWN_CLASS;
+  const errorClass = NAMED_CLASS_BY_TAG[rawClass] ?? rawClass;
   const rawMessage =
     typeof rec?.["message"] === "string" && rec["message"].length > 0 ? rec["message"] : String(err);
   return { errorClass, message: rawMessage.slice(0, MESSAGE_MAX) };

@@ -633,7 +633,7 @@ export function handleThinking(
     // request only — conversationMessages (and therefore state.messages)
     // stays untouched, so guidance never becomes part of persisted
     // conversation history that gets replayed/compacted/traced.
-    const { messages: messagesForRequest, folded } = joinRequestTail(conversationMessages, guidanceTail);
+    const { messages: messagesForRequest, folded, stable: stableMessageCount } = joinRequestTail(conversationMessages, guidanceTail);
     // The guidance bytes actually sent: unlabelled (after a blank line) when folded into the tail.
     const sentGuidance = !guidanceText ? null : folded ? `\n\n${guidanceText}` : asHarnessStatus(guidanceText);
     // Guidance accounting (Plan 8 T3): measured and recorded, never enforced.
@@ -717,7 +717,7 @@ export function handleThinking(
     const taken = takeContextChanges(state, trace);
     state = taken.state;
     const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
-    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken || finalThinking.off ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
+    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, stableMessageCount, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken || finalThinking.off ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is

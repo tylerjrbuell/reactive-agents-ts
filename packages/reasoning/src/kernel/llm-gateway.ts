@@ -35,6 +35,7 @@
  */
 
 import { Effect, FiberRef, type Stream } from "effect";
+import { HOSTED_PROVIDERS } from "@reactive-agents/llm-provider";
 import type {
   CompletionRequest,
   CompletionResponse,
@@ -133,6 +134,25 @@ const TIER_THINK_FALLBACK = 1500;
  * budget). Give them room for think + answer.
  */
 const THINK_MODEL_ALLOWANCE = 6000;
+
+/**
+ * First-party hosted APIs (a LiteLLM proxy often fronts a local model, so it
+ * is not one). On these, `max_tokens` is a ceiling, not an allocation or a
+ * latency cost, and a model can emit thinking blocks by default even where its
+ * capability row says `supportsThinkingMode: false` (claude-haiku-5-5 on 5 runs
+ * of GH #357: thinking ate the 2000-token `mid` budget, no visible answer).
+ */
+const HOSTED_API_PROVIDERS: ReadonlySet<string> = new Set([...HOSTED_PROVIDERS].filter((p) => p !== "litellm"));
+
+/**
+ * Whether a think turn's budget must leave room for thinking before the
+ * answer: the profile says the model thinks (`profile.thinkingModel`), or the
+ * provider is a hosted API (see {@link HOSTED_API_PROVIDERS}). Only ever adds
+ * headroom. Local providers (Ollama) are unchanged.
+ */
+export function reservesThinkingHeadroom(thinkingModel: boolean | undefined, providerName: string | undefined): boolean {
+  return thinkingModel === true || (providerName !== undefined && HOSTED_API_PROVIDERS.has(providerName));
+}
 
 const CLASS_BUDGET: Record<Exclude<BudgetClass, "provider-default">, number> = {
   terse: THINKING_SAFE_MIN_TOKENS,

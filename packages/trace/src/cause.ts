@@ -58,6 +58,7 @@
 // segment only and reports its position in `runSegment` (segments.ts).
 
 import type { Trace } from "./replay.js";
+import { subCauseOfClass } from "./cause-subcause.js";
 import { ungroundedSuccess } from "./cause-ungrounded.js";
 import { lastRunSegment } from "./segments.js";
 import { runEndingGuardEvents } from "./guard-run-end.js";
@@ -151,31 +152,6 @@ const PROVIDER_SUBCLASSES: readonly (readonly [RegExp, string])[] = [
   [/timeout|timed out|ETIMEDOUT/i, "timeout"],
   [/ECONNREFUSED|ENOTFOUND|fetch failed|network/i, "network"],
 ];
-
-/**
- * Structural provider failure class -> sub-cause. Mirrors the closed
- * `LLMErrorClass` set (`packages/llm-provider/src/error-class.ts`); trace does
- * not depend on llm-provider, so the set is copied, not imported. `unknown` is
- * left out on purpose: it says nothing, so the tag and text tables still run.
- * A value outside this set in an `errorClass` field is an error `_tag`.
- */
-const ERROR_CLASS_SUBCAUSE: Readonly<Record<string, string>> = {
-  rate_limit: "rate",
-  token_rate_exceeded: "token-rate-exceeded",
-  context_overflow: "context-overflow",
-  request_too_large: "request-too-large",
-  malformed_output: "malformed-output",
-  invalid_param: "invalid-param",
-  tool_schema_invalid: "tool-schema-invalid",
-  auth: "auth",
-  model_not_found: "model-not-found",
-  timeout: "timeout",
-  network: "network",
-  provider_5xx: "provider-5xx",
-  content_filter: "content-filter",
-};
-const subCauseOfClass = (c: string): string | undefined =>
-  Object.prototype.hasOwnProperty.call(ERROR_CLASS_SUBCAUSE, c) ? ERROR_CLASS_SUBCAUSE[c] : undefined;
 
 /**
  * Provider message shapes for the two classes no error `_tag` carried before
@@ -316,6 +292,9 @@ const ruleProvider: Rule = (f) => {
   const evidence: CauseEvidence[] = [];
   if (td) evidence.push(ev1(td, `terminal_decision llm_error authority=${str(metaOf(td), "authority") ?? "?"}${f.completed ? "" : subNote}`));
   if (f.completed) evidence.push(ev1(f.completed, `error=${errText.slice(0, 120)}${errorClass !== undefined ? `; errorClass=${errorClass}` : ""}${subNote}`));
+  if (sub === "output-budget-exhausted" && f.llmError !== undefined) {
+    evidence.push(ev1(f.llmError.event, `last llm-exchange failed: ${f.llmError.message.slice(0, 120)}; output budget exhausted before any visible content`));
+  }
   return {
     cause: "provider-error",
     ...(sub !== undefined ? { subCause: sub } : {}),

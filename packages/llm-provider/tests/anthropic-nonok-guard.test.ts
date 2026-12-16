@@ -73,7 +73,7 @@ function makeLayer() {
 }
 
 describe("Anthropic non-OK stop guard (Cluster B)", () => {
-  it("fails with LLMError when stop_reason=max_tokens and content is empty", async () => {
+  it("fails with LLMOutputBudgetExhaustedError when stop_reason=max_tokens and content is empty", async () => {
     const error = await Effect.runPromise(
       Effect.gen(function* () {
         const llm = yield* LLMService;
@@ -83,11 +83,11 @@ describe("Anthropic non-OK stop guard (Cluster B)", () => {
       }).pipe(Effect.provide(makeLayer()), Effect.flip),
     );
 
-    expect((error as { _tag?: string })._tag).toBe("LLMError");
+    expect((error as { _tag?: string })._tag).toBe("LLMOutputBudgetExhaustedError");
     expect(String((error as { message?: string }).message)).toContain("max_tokens");
   }, 15000);
 
-  it("stream() fails with LLMError when finalMessage is non-OK with empty content", async () => {
+  it("stream() fails with LLMOutputBudgetExhaustedError when finalMessage is non-OK with empty content", async () => {
     const error = await Effect.runPromise(
       Effect.gen(function* () {
         const llm = yield* LLMService;
@@ -98,7 +98,7 @@ describe("Anthropic non-OK stop guard (Cluster B)", () => {
       }).pipe(Effect.provide(makeLayer()), Effect.flip),
     );
 
-    expect((error as { _tag?: string })._tag).toBe("LLMError");
+    expect((error as { _tag?: string })._tag).toBe("LLMOutputBudgetExhaustedError");
     expect(String((error as { message?: string }).message)).toContain("max_tokens");
   }, 15000);
 });

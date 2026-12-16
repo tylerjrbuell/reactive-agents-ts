@@ -79,6 +79,7 @@ export type AttributionReason =
   | "harness:loop-after-work"
   | "harness:strategy-error"
   | "harness:ungrounded-success"
+  | "harness:output-budget-exhausted"
   | "model:never-engaged"
   | "model:tool-protocol"
   | "model:wrong-tool-arg"
@@ -135,6 +136,16 @@ export const CAUSE_ATTRIBUTION: Readonly<Record<FailureCause, AttributionReason>
   "success-with-warning": "unattributed",
   none: "unattributed",
   undetermined: "unattributed",
+};
+
+/**
+ * `<cause>/<subCause>` pairs whose owner differs from the cause-level owner in
+ * {@link CAUSE_ATTRIBUTION}. `provider-error/output-budget-exhausted`: the
+ * provider worked as asked; the output limit was a harness choice (raised once
+ * by the kernel's recovery, then spent), so the harness owns it.
+ */
+export const SUBCAUSE_ATTRIBUTION: Readonly<Record<string, AttributionReason>> = {
+  "provider-error/output-budget-exhausted": "harness:output-budget-exhausted",
 };
 
 /** The owner a reason names. */

@@ -111,7 +111,7 @@ import { analyzeCause, type CauseConfidence, type CauseEvidence } from "./cause.
 import { guardEndedRun } from "./guard-run-end.js";
 import { verdictRejected, checkFailed } from "./verdict-severity.js";
 import { lastRunSegment } from "./segments.js";
-import { CAUSE_ATTRIBUTION, verdictOf, type AttributionReason, type AttributionVerdict } from "./taxonomy.js";
+import { CAUSE_ATTRIBUTION, SUBCAUSE_ATTRIBUTION, verdictOf, type AttributionReason, type AttributionVerdict } from "./taxonomy.js";
 import type {
   LLMExchangeEvent,
   ToolCallEvent,
@@ -764,7 +764,7 @@ function causeFallback(trace: Trace): { readonly reason: AttributionReason; read
   // An abort with no reason whose error the runtime classed as a defect is a
   // crash: a harness bug and a broken environment look the same, so no owner.
   if (c.cause === "aborted" && c.subCause === "defect") return undefined;
-  const reason = CAUSE_ATTRIBUTION[c.cause];
+  const reason = (c.subCause !== undefined ? SUBCAUSE_ATTRIBUTION[`${c.cause}/${c.subCause}`] : undefined) ?? CAUSE_ATTRIBUTION[c.cause];
   if (reason === "unattributed") return undefined;
   return {
     reason,

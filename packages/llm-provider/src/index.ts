@@ -224,6 +224,7 @@ export {
   LLMParseError,
   LLMContextOverflowError,
   LLMMalformedOutputError,
+  LLMOutputBudgetExhaustedError,
   LLMProviderFallbackExhaustedError,
 } from "./errors.js";
 export type {

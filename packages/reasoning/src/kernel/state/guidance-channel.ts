@@ -296,25 +296,34 @@ export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean =>
  * is. Section bytes (`Outstanding requirements:`, `Guidance:`) are unchanged.
  * `folded` says which happened, so a caller attributing the bytes sent reads
  * the decision made here instead of recomputing it.
+ *
+ * `stable` is how many leading request messages repeat byte-for-byte from one
+ * iteration to the next: the thread without its trailing labelled request tail
+ * (the standing frame, which is rewritten every iteration, alone or merged into
+ * the message it ends with), so the whole thread when it carries none. The
+ * appended or folded `tail` is never stable either. It is the prompt-cache
+ * boundary hint (`CompletionRequest.stableMessageCount`): a cache boundary
+ * must sit before the rewritten tail, not on it.
  */
 export function joinRequestTail(
   thread: readonly LLMMessage[],
   tail: readonly LLMMessage[],
-): { readonly messages: LLMMessage[]; readonly folded: boolean } {
+): { readonly messages: LLMMessage[]; readonly folded: boolean; readonly stable: number } {
   const [head, ...rest] = tail;
   const last = thread[thread.length - 1];
+  const stable = endsWithHarnessStatus(thread) ? thread.length - 1 : thread.length;
   if (
     head === undefined || last === undefined || last.role !== "user" ||
     head.role !== "user" || typeof head.content !== "string" || !head.content.startsWith(LABEL_LINE) ||
     !endsWithHarnessStatus(thread)
   ) {
-    return { messages: [...thread, ...tail], folded: false };
+    return { messages: [...thread, ...tail], folded: false, stable };
   }
   const body = `\n\n${head.content.slice(LABEL_LINE.length)}`;
   const content = typeof last.content === "string"
     ? `${last.content}${body}`
     : [...last.content, { type: "text" as const, text: body }];
-  return { messages: [...thread.slice(0, -1), { ...last, content }, ...rest], folded: true };
+  return { messages: [...thread.slice(0, -1), { ...last, content }, ...rest], folded: true, stable };
 }
 
 /** THE renderer: every guidance kind reaches the model through here. */

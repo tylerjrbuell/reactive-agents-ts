@@ -65,7 +65,8 @@ import {
 } from "@reactive-agents/llm-provider";
 import { currentRunContext, getRunSlot, runSlot, type RunSlot } from "@reactive-agents/core/internal/run-scope";
 import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
-import { describeLlmFailure } from "../../utils/llm-failure.js";
+import { describeLlmFailure, OUTPUT_BUDGET_EXHAUSTED_CLASS, OUTPUT_BUDGET_EXHAUSTED_TAG } from "../../utils/llm-failure.js";
+import { escalatedOutputBudget } from "../../llm-gateway.js";
 import { llmRecoveryBudgetOf } from "../../../harness-config.js";
 import { prepareThinkGatewayCall, type PrepareThinkGatewayCallParams } from "./prepare-think-gateway-call.js";
 import { refusedStreamResult } from "./strict-call-gate.js";
@@ -203,9 +204,44 @@ export interface LlmRecoveryLedger {
   used: number;
   /** The run's one `shrink` compaction is spent. */
   shrinkSpent: boolean;
+  /** The run's one output-budget escalation is spent (a `max_tokens` stop with no content). */
+  budgetEscalated?: boolean;
 }
 
 const freshLedger = (): LlmRecoveryLedger => ({ used: 0, shrinkSpent: false });
+
+/** What a failed call says about the output budget it exhausted. */
+export interface OutputBudgetExhaustion {
+  /** The `max_tokens` the failed request carried. */
+  readonly maxTokens: number;
+  /** Output tokens the provider reported spending. */
+  readonly outputTokens: number;
+}
+
+/**
+ * The exhaustion a failure reports, when it is the provider's
+ * `LLMOutputBudgetExhaustedError` (read by `_tag`, like every failure here):
+ * the call hit `max_tokens` before any text or tool call, so a re-send with
+ * the same budget stops at the same place.
+ */
+export function outputBudgetExhaustionOf(cause: unknown): OutputBudgetExhaustion | undefined {
+  const rec = asRecord(cause);
+  if (stringField(rec, "_tag") !== OUTPUT_BUDGET_EXHAUSTED_TAG) return undefined;
+  const num = (key: string): number => {
+    const v = rec?.[key];
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+  };
+  return { maxTokens: num("maxTokens"), outputTokens: num("outputTokens") };
+}
+
+/**
+ * The raised `max_tokens` for the one escalation after an exhausted budget:
+ * the same bounded factor the Stage-1 truncation escalation uses
+ * (`escalatedOutputBudget`), off the larger of the cap sent and the tokens spent.
+ */
+export function exhaustedBudgetEscalation(e: OutputBudgetExhaustion): number {
+  return escalatedOutputBudget(Math.max(e.outputTokens, e.maxTokens));
+}
 
 /** Run slot holding the run's recovery ledger (reset for sub-agents). */
 export const llmRecoverySlot: RunSlot<LlmRecoveryLedger> = runSlot<LlmRecoveryLedger>("reasoning.llmRecovery", {
@@ -278,6 +314,8 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
     let call = first;
     // The request's thread: compacted by a prompt-side shrink, kept by every other retry.
     let messagesForRequest = prepare.messagesForRequest;
+    // How much of that thread the request-only tail leaves untouched (the cache boundary hint).
+    let stableMessageCount = prepare.stableMessageCount;
     // The request's state: an output-side shrink lowers `max_tokens` on it, and
     // every later retry in this turn keeps that (a prompt-side shrink too).
     let attemptState = first.state;
@@ -287,6 +325,38 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
     let compaction: Record<string, unknown> | undefined;
 
     while (stream._tag === "failed") {
+      // The output budget ran out before any content: re-sending the same
+      // budget stops at the same place, so the run gets ONE raised budget
+      // (the Stage-1 mechanism: `maxOutputTokensOverride`, bounded factor).
+      // A second exhaustion ends the run: the `llm_error` terminal already
+      // carries `errorClass: "output-budget-exhausted"` (llm-failure.ts).
+      const exhausted = outputBudgetExhaustionOf(stream.cause);
+      if (exhausted !== undefined) {
+        const escalatedTo = exhaustedBudgetEscalation(exhausted);
+        const facts = { iteration, errorClass: OUTPUT_BUDGET_EXHAUSTED_CLASS, maxTokens: exhausted.maxTokens, outputTokens: exhausted.outputTokens };
+        if (ledger.budgetEscalated === true) {
+          yield* signal("block", "llm-recovery", `${OUTPUT_BUDGET_EXHAUSTED_CLASS}: raised budget exhausted too: run failed`, {
+            ...facts,
+            recovery: "escalate",
+            reason: "escalation-spent",
+            exhausted: true,
+          });
+          return stream;
+        }
+        ledger.budgetEscalated = true;
+        yield* signal("redirect", "llm-recovery", `${OUTPUT_BUDGET_EXHAUSTED_CLASS}: max_tokens ${exhausted.maxTokens} -> ${escalatedTo} and retry`, {
+          ...facts,
+          recovery: "escalate",
+          escalatedTo,
+          streamedTextVoid: stream.discarded.textChars > 0,
+          discarded: stream.discarded,
+        });
+        attemptState = transitionState(attemptState, { maxOutputTokensOverride: escalatedTo });
+        call = yield* prepareThinkGatewayCall({ ...prepare, state: attemptState, messagesForRequest, stableMessageCount });
+        stream = yield* consume(call);
+        if (call.refused) return stream;
+        continue;
+      }
       const failure = recoveryOfFailure(stream.cause);
       const outputSide = failure.recovery === "shrink" && isOutputSideShrink(failure, stream.cause);
       const stop = providerSpentRetries(failure, stream.cause, stream.failedBeforeFirstEvent)
@@ -351,19 +421,21 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
         // override after the turn); the prompt is re-sent unchanged.
         const budgetTokens = shrunkOutputBudget(call.outputBudgetSent);
         attemptState = transitionState(first.state, { maxOutputTokensOverride: budgetTokens });
-        call = yield* prepareThinkGatewayCall({ ...prepare, state: attemptState, messagesForRequest });
+        call = yield* prepareThinkGatewayCall({ ...prepare, state: attemptState, messagesForRequest, stableMessageCount });
       } else if (failure.recovery === "shrink") {
         ledger.shrinkSpent = true;
         const overflow = contextOverflowOf(stream.cause) ?? UNSTATED_OVERFLOW;
         const window = overflowRetryWindow(context.profile, overflow, failure.errorClass);
-        messagesForRequest = joinRequestTail(params.reproject(window), params.requestTail).messages;
+        const rejoined = joinRequestTail(params.reproject(window), params.requestTail);
+        messagesForRequest = rejoined.messages;
+        stableMessageCount = rejoined.stable;
         compaction = {
           ...overflow,
           retryWindow: window,
           messagesBefore: prepare.messagesForRequest.length,
           messagesAfter: messagesForRequest.length,
         };
-        call = yield* prepareThinkGatewayCall({ ...prepare, state: attemptState, messagesForRequest });
+        call = yield* prepareThinkGatewayCall({ ...prepare, state: attemptState, messagesForRequest, stableMessageCount });
       } else if (waitMs > 0) {
         yield* Effect.sleep(Duration.millis(waitMs));
       }

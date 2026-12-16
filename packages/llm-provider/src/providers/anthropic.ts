@@ -36,7 +36,8 @@ import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
-import { ANTHROPIC_INPUT_MODALITIES, toAnthropicMessages } from "./anthropic-messages.js";
+import { ANTHROPIC_INPUT_MODALITIES, applyStableBreakpoint, toAnthropicMessages } from "./anthropic-messages.js";
+import { nonOkStopError } from "./non-ok-stop.js";
 import { anthropicThinkingPreference, anthropicToolChoiceField } from "./tool-choice.js";
 import {
   ANTHROPIC_STRUCTURED_INSTRUCTION,
@@ -200,6 +201,13 @@ export const AnthropicProviderLive = Layer.effect(
           });
           const wire = toAnthropicMessages(request.messages, anthropicContentPolicy(model));
           yield* emitContentDegradations("anthropic", model, wire.degraded);
+          // F1: clamp the final wire value (answer + thinking reserve)
+          // against the model's authoritative output ceiling.
+          const wireMaxTokens =
+            clampOutputBudget(reserve !== undefined ? answerBudget + reserve : answerBudget, cap) ?? answerBudget;
+          const cacheControl = anthropicCacheControl({
+            anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+          });
 
           const response = yield* Effect.tryPromise({
             // `signal` fires when the fiber is interrupted, so the HTTP
@@ -207,19 +215,18 @@ export const AnthropicProviderLive = Layer.effect(
             try: (signal) =>
               client.messages.create({
                 model,
-                // F1: clamp the final wire value (answer + thinking reserve)
-                // against the model's authoritative output ceiling.
-                max_tokens: clampOutputBudget(
-                  reserve !== undefined ? answerBudget + reserve : answerBudget,
-                  cap,
-                ),
+                max_tokens: wireMaxTokens,
                 // Automatic prompt caching — see the "Prompt caching
                 // (automatic)" note above `toAnthropicMessages`.
-                cache_control: anthropicCacheControl({
-                  anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
-                }),
+                cache_control: cacheControl,
                 system: request.systemPrompt,
-                messages: wire.messages,
+                // Explicit breakpoint on the last stable message (GH #355).
+                messages: applyStableBreakpoint(
+                  request.messages,
+                  wire.messages,
+                  request.stableMessageCount,
+                  cacheControl,
+                ),
                 stop_sequences: request.stopSequences
                   ? [...request.stopSequences]
                   : undefined,
@@ -257,12 +264,12 @@ export const AnthropicProviderLive = Layer.effect(
             (mapped.content?.length ?? 0) > 0 || (mapped.toolCalls?.length ?? 0) > 0;
           if ((rawStop === "max_tokens" || rawStop === "refusal") && !hasContent) {
             return yield* Effect.fail(
-              new LLMError({
+              nonOkStopError({
                 provider: "anthropic",
-                message:
-                  rawStop === "max_tokens"
-                    ? "Anthropic response ended with stop_reason=max_tokens and no content. The output token budget was exhausted before any visible text was emitted — raise maxTokens."
-                    : "Anthropic response ended with stop_reason=refusal and no content. The model declined to respond.",
+                via: "response",
+                stopReason: rawStop,
+                maxTokens: wireMaxTokens,
+                outputTokens: (response as AnthropicRawResponse).usage.output_tokens,
               }),
             );
           }
@@ -326,23 +333,31 @@ export const AnthropicProviderLive = Layer.effect(
           const streamWire = toAnthropicMessages(request.messages, anthropicContentPolicy(model));
           yield* emitContentDegradations("anthropic", model, streamWire.degraded);
 
+          // F1: clamp the final wire value — mirrors complete().
+          const streamWireMaxTokens =
+            clampOutputBudget(
+              streamReserve !== undefined ? streamAnswerBudget + streamReserve : streamAnswerBudget,
+              streamCap,
+            ) ?? streamAnswerBudget;
+          const streamCacheControl = anthropicCacheControl({
+            anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+          });
+
           return retryStreamBeforeFirstEmission(abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
             const stream = client.messages.stream({
               model,
-              // F1: clamp the final wire value — mirrors complete().
-              max_tokens: clampOutputBudget(
-                streamReserve !== undefined
-                  ? streamAnswerBudget + streamReserve
-                  : streamAnswerBudget,
-                streamCap,
-              ),
+              max_tokens: streamWireMaxTokens,
               // Automatic prompt caching — see the "Prompt caching
               // (automatic)" note above `toAnthropicMessages`.
-              cache_control: anthropicCacheControl({
-                anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
-              }),
+              cache_control: streamCacheControl,
               system: request.systemPrompt,
-              messages: streamWire.messages,
+              // Explicit breakpoint on the last stable message (GH #355).
+              messages: applyStableBreakpoint(
+                request.messages,
+                streamWire.messages,
+                request.stableMessageCount,
+                streamCacheControl,
+              ),
               tools: request.tools?.map((t) => toAnthropicTool(t)),
               ...anthropicToolChoiceField(request),
               ...buildAnthropicThinkingBody(
@@ -445,12 +460,12 @@ export const AnthropicProviderLive = Layer.effect(
                 !hasToolUse
               ) {
                 emit.fail(
-                  new LLMError({
+                  nonOkStopError({
                     provider: "anthropic",
-                    message:
-                      msg.stop_reason === "max_tokens"
-                        ? "Anthropic stream ended with stop_reason=max_tokens and no content. The output token budget was exhausted before any visible text was emitted — raise maxTokens."
-                        : "Anthropic stream ended with stop_reason=refusal and no content. The model declined to respond.",
+                    via: "stream",
+                    stopReason: msg.stop_reason,
+                    maxTokens: streamWireMaxTokens,
+                    outputTokens: msg.usage.output_tokens,
                   }),
                 );
                 return;
@@ -571,9 +586,20 @@ export const AnthropicProviderLive = Layer.effect(
             // to bias toward JSON output.
             const structuredWire = toAnthropicMessages(msgs, anthropicContentPolicy(structuredModel));
             yield* emitContentDegradations("anthropic", structuredModel, structuredWire.degraded);
+            const structuredCacheControl = anthropicCacheControl({
+              anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+            });
+            // Explicit breakpoint on the last stable message (GH #355); the
+            // appended instruction/prefill messages are the volatile tail.
+            const stableMsgs = applyStableBreakpoint(
+              msgs,
+              structuredWire.messages,
+              request.stableMessageCount,
+              structuredCacheControl,
+            );
             const anthropicMsgs = forcedTool
-              ? structuredWire.messages
-              : [...structuredWire.messages, { role: "assistant" as const, content: "{" }];
+              ? stableMsgs
+              : [...stableMsgs, { role: "assistant" as const, content: "{" }];
             const structuredReserve = reserveThinkingBudget(
               structuredAnswerBudget,
               structuredCap.supportsThinkingMode,
@@ -597,9 +623,7 @@ export const AnthropicProviderLive = Layer.effect(
                   ),
                   // Automatic prompt caching — see the "Prompt caching
                   // (automatic)" note above `toAnthropicMessages`.
-                  cache_control: anthropicCacheControl({
-                    anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
-                  }),
+                  cache_control: structuredCacheControl,
                   system: request.systemPrompt,
                   messages: anthropicMsgs,
                   ...(forcedTool ? anthropicStructuredToolFields(forcedTool) : {}),

@@ -11,7 +11,7 @@
  */
 import { Effect } from "effect";
 import { LLMService, resolveCapability } from "@reactive-agents/llm-provider";
-import { gatewayStream, resolveOutputBudget, type LlmCallIntent } from "../../llm-gateway.js";
+import { gatewayStream, reservesThinkingHeadroom, resolveOutputBudget, type LlmCallIntent } from "../../llm-gateway.js";
 import { downshiftBudgetBand } from "../../assessment/pace-actions.js";
 import { nextNumCtx } from "../../../assembly/capability.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
@@ -40,6 +40,12 @@ export interface PrepareThinkGatewayCallParams {
   readonly llmTools: { readonly name: string; readonly description: string; readonly inputSchema: Record<string, unknown> }[]
   readonly systemPromptWithDriver: string
   readonly messagesForRequest: LLMMessage[]
+  /**
+   * How many leading `messagesForRequest` the turn's request-only tail leaves
+   * untouched (`joinRequestTail`'s `stable`). Sent as
+   * `CompletionRequest.stableMessageCount`, the prompt-cache boundary hint.
+   */
+  readonly stableMessageCount?: number
   /** sanitized wire name → provenance (builtin/meta/user/mcp), for the wire-request facts. */
   readonly toolProvenance?: ReadonlyMap<string, ToolProvenance>
   /** Forced-call retry only (act-or-answer.ts). Absent on every other call. */
@@ -104,7 +110,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     const thinkIntent: LlmCallIntent = {
       purpose: "think",
       tier: profile.tier,
-      thinkingModel: profile.thinkingModel === true && params.answerOnlyBudget !== true,
+      thinkingModel: reservesThinkingHeadroom(profile.thinkingModel, input.providerName) && params.answerOnlyBudget !== true,
       ...(economizeBand ? { paceBand: economizeBand } : {}),
       ...(state.maxOutputTokensOverride !== undefined
         ? { budgetTokens: state.maxOutputTokensOverride }
@@ -324,8 +330,12 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       : undefined;
     state = transitionState(state, { meta: { ...state.meta, llmCallId: callId, lastToolSchemaHash: toolSchemas.hash, lastShippedMcpTools: shippedMcpTools(shippedNames, params.toolProvenance ?? new Map()) } });
 
+    // The head-truncation guard sheds the OLDEST messages, so the stable prefix
+    // shrinks by as many; the cache boundary stays on the same message.
+    const stableOnWire = Math.max(0, (params.stableMessageCount ?? 0) - (guardWire?.droppedMessageCount ?? 0));
     const llmStreamEffect = gatewayStream(llm, gatewayIntent, {
       messages: wireMessages,
+      ...(stableOnWire > 0 ? { stableMessageCount: stableOnWire } : {}),
       ...(input.modelId ? { model: input.modelId } : {}),
       systemPrompt: systemPromptWithDriver,
       temperature: temp,

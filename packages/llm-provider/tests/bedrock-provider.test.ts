@@ -458,6 +458,15 @@ describe("bedrock error mapping", () => {
     respond = () => json(messageBody([], { input_tokens: 5, output_tokens: 0 }, "max_tokens"));
     const err = await failureOf(Effect.flatMap(LLMService, (llm) => llm.complete({ messages: [{ role: "user", content: "x" }] })));
     expect(err.message).toContain("max_tokens");
+    expect(err).toMatchObject({
+      _tag: "LLMOutputBudgetExhaustedError",
+      provider: "bedrock",
+      stopReason: "max_tokens",
+      outputTokens: 0,
+    });
+    const maxTokens = "maxTokens" in err ? err.maxTokens : undefined;
+    expect(typeof maxTokens).toBe("number");
+    expect(maxTokens as number).toBeGreaterThan(0);
   });
 });
 

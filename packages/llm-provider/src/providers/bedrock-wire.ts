@@ -83,6 +83,8 @@ export interface BedrockBody {
   readonly thinkEnabled: boolean;
   /** Anthropic id for adapter selection (the Bedrock id when it has no Anthropic form). */
   readonly adapterModel: string;
+  /** The clamped `max_tokens` sent on the wire (answer plus thinking reserve). */
+  readonly maxTokens: number;
 }
 
 /**
@@ -110,9 +112,11 @@ export const buildBedrockBody = (input: BedrockBodyInput): BedrockBody => {
     input.messages,
     resolveContentPolicy(ANTHROPIC_INPUT_MODALITIES, cap),
   );
+  const maxTokens =
+    clampOutputBudget(reserve !== undefined ? answerBudget + reserve : answerBudget, cap) ?? answerBudget;
   const body: Record<string, unknown> = {
     anthropic_version: BEDROCK_ANTHROPIC_VERSION,
-    max_tokens: clampOutputBudget(reserve !== undefined ? answerBudget + reserve : answerBudget, cap),
+    max_tokens: maxTokens,
     cache_control: { type: "ephemeral" },
     ...(input.systemPrompt !== undefined ? { system: input.systemPrompt } : {}),
     messages: input.wireMessages ? input.wireMessages(wire.messages) : wire.messages,
@@ -127,7 +131,7 @@ export const buildBedrockBody = (input: BedrockBodyInput): BedrockBody => {
     ),
     ...(input.extra ?? {}),
   };
-  return { body, degraded: wire.degraded, thinkEnabled, adapterModel };
+  return { body, degraded: wire.degraded, thinkEnabled, adapterModel, maxTokens };
 };
 
 // ─── Streaming: fold Anthropic stream events into a final message ───

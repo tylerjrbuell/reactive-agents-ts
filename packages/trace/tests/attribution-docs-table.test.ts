@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { CAUSE_ATTRIBUTION, TURN_LEVEL_REASONS } from "../src/taxonomy.js";
+import { CAUSE_ATTRIBUTION, SUBCAUSE_ATTRIBUTION, TURN_LEVEL_REASONS } from "../src/taxonomy.js";
 
 // Drift pin: the `rax diagnose attribute` Reasons table in the CLI reference must
 // list every turn-level attribution reason, in rule order, and nothing else; the
@@ -52,7 +52,7 @@ describe("cli/diagnose.md attribution Reasons table", () => {
     expect(row).toBeDefined();
     const inRow = reasonsIn(row![1]);
     // `not-failed` (cause `paused`) names no owner of a failure, so the row does not list it.
-    const mapped = [...new Set(Object.values(CAUSE_ATTRIBUTION))].filter((r) => r !== "unattributed" && r !== "not-failed");
+    const mapped = [...new Set([...Object.values(CAUSE_ATTRIBUTION), ...Object.values(SUBCAUSE_ATTRIBUTION)])].filter((r) => r !== "unattributed" && r !== "not-failed");
     expect(mapped.filter((r) => !inRow.has(r))).toEqual([]);
     expect([...inRow].filter((r) => !mapped.includes(r as (typeof mapped)[number]))).toEqual([]);
   });
