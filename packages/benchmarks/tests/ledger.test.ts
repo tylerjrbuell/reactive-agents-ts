@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GateVerdict } from "../src/gate/types.ts";
 import {
+  correctGateEntry,
   emptyLedger,
   formatLedger,
   loadLedger,
   recordGateOutcome,
   saveLedger,
+  type ImprovementEntry,
+  type ImprovementLedger,
   type RecordGateParams,
 } from "../src/ledger.ts";
 
@@ -94,6 +97,155 @@ describe("recordGateOutcome", () => {
   it("carries the optional weaknessRef cross-reference when provided", () => {
     const l = recordGateOutcome(emptyLedger(), { ...params("default-on", 4), weaknessRef: "w1-text-fc" });
     expect(l.entries[0]!.weaknessRef).toBe("w1-text-fc");
+  });
+
+  // GH #329 resource meter (ledger entry 93): an UNDERPOWERED gate was booked
+  // "rejected" with a pinned +1.04pp baseline. Underpowered is not evidence of
+  // no effect, and a lift the gate could not resolve is not worth protecting.
+  it("maps underpowered → inconclusive and pins NO baseline, even with positive lift", () => {
+    const l = recordGateOutcome(emptyLedger(), params("underpowered", 1.04));
+    expect(l.entries[0]!.status).toBe("inconclusive");
+    expect(l.entries[0]!.regressionBaseline).toBeUndefined();
+  });
+
+  it("keeps reject → rejected with no pin, and opt-in / default-on pinned (regression guard)", () => {
+    const rej = recordGateOutcome(emptyLedger(), params("reject", 2));
+    expect(rej.entries[0]!.status).toBe("rejected");
+    expect(rej.entries[0]!.regressionBaseline).toBeUndefined();
+    const opt = recordGateOutcome(emptyLedger(), params("opt-in", 2));
+    expect(opt.entries[0]!.status).toBe("opt-in");
+    expect(opt.entries[0]!.regressionBaseline).toBeDefined();
+    const on = recordGateOutcome(emptyLedger(), params("default-on", 2));
+    expect(on.entries[0]!.status).toBe("adopted");
+    expect(on.entries[0]!.regressionBaseline).toBeDefined();
+  });
+
+  it("zero activations still books an underpowered decision void", () => {
+    const l = recordGateOutcome(emptyLedger(), { ...params("underpowered", 3), activations: 0 });
+    expect(l.entries[0]!.status).toBe("void");
+    expect(l.entries[0]!.regressionBaseline).toBeUndefined();
+  });
+});
+
+describe("correctGateEntry", () => {
+  const CORRECTED_AT = "2026-12-15T00:00:00.000Z";
+
+  /** A ledger as the pre-fix writer booked it: underpowered → rejected + pin. */
+  function buggyLedger(): ImprovementLedger {
+    const opt = recordGateOutcome(emptyLedger(), { ...params("opt-in", 3), id: "opt" });
+    const under = recordGateOutcome(emptyLedger(), { ...params("opt-in", 1.04), id: "under" }).entries[0]!;
+    const booked: ImprovementEntry = { ...under, decision: "underpowered", status: "rejected" };
+    const attribution: ImprovementEntry = {
+      ...opt.entries[0]!,
+      id: "attr",
+      decision: "fixed",
+      status: "adopted",
+      attribution: { reason: "harness:x", before: 2, after: 0, newHarnessReasons: [], passRateResolvable: false, cells: [] },
+    };
+    return { version: opt.version, entries: [opt.entries[0]!, booked, attribution] };
+  }
+
+  it("re-derives an underpowered entry's status, unpins its baseline and records the correction", () => {
+    const before = buggyLedger();
+    expect(before.entries[1]!.regressionBaseline).toBeDefined();
+    const r = correctGateEntry(before, { id: "under", correctedAt: CORRECTED_AT, reason: "writer bug" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const e = r.ledger.entries[1]!;
+    expect(e.status).toBe("inconclusive");
+    expect(e.regressionBaseline).toBeUndefined();
+    expect(e.correction).toEqual({
+      correctedAt: CORRECTED_AT,
+      reason: "writer bug",
+      previousStatus: "rejected",
+      baselineUnpinned: true,
+    });
+    expect(r.before.status).toBe("rejected");
+    expect(r.after.status).toBe("inconclusive");
+  });
+
+  it("leaves every other entry JSON-equal and does not mutate the input", () => {
+    const before = buggyLedger();
+    const snapshot = JSON.stringify(before);
+    const r = correctGateEntry(before, { id: "under", correctedAt: CORRECTED_AT, reason: "writer bug" });
+    expect(JSON.stringify(before)).toBe(snapshot);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.ledger.entries.length).toBe(before.entries.length);
+    for (const i of [0, 2]) expect(JSON.stringify(r.ledger.entries[i])).toBe(JSON.stringify(before.entries[i]));
+    expect(r.ledger.version).toBe(before.version);
+  });
+
+  it("is idempotent: a second correction changes only the reason and date", () => {
+    const once = correctGateEntry(buggyLedger(), { id: "under", correctedAt: CORRECTED_AT, reason: "first" });
+    if (!once.ok) throw new Error(once.error);
+    const twice = correctGateEntry(once.ledger, { id: "under", correctedAt: "2026-12-16T00:00:00.000Z", reason: "second" });
+    if (!twice.ok) throw new Error(twice.error);
+    const e = twice.ledger.entries[1]!;
+    expect(e.status).toBe("inconclusive");
+    expect(e.regressionBaseline).toBeUndefined();
+    expect(e.correction).toEqual({
+      correctedAt: "2026-12-16T00:00:00.000Z",
+      reason: "second",
+      previousStatus: "rejected",
+      baselineUnpinned: true,
+    });
+    const { correction: _a, ...restOnce } = once.ledger.entries[1]!;
+    const { correction: _b, ...restTwice } = e;
+    expect(JSON.stringify(restTwice)).toBe(JSON.stringify(restOnce));
+  });
+
+  it("keeps a pin-eligible entry's baseline and status", () => {
+    const r = correctGateEntry(buggyLedger(), { id: "opt", correctedAt: CORRECTED_AT, reason: "check" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.ledger.entries[0]!.status).toBe("opt-in");
+    expect(r.ledger.entries[0]!.regressionBaseline).toBeDefined();
+    expect(r.ledger.entries[0]!.correction!.baselineUnpinned).toBe(false);
+  });
+
+  it("keeps a void entry void", () => {
+    const v = recordGateOutcome(emptyLedger(), { ...params("underpowered", 3), id: "v", activations: 0 });
+    const r = correctGateEntry(v, { id: "v", correctedAt: CORRECTED_AT, reason: "check" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.ledger.entries[0]!.status).toBe("void");
+  });
+
+  it("returns a typed error and the ledger unchanged for an unknown id", () => {
+    const before = buggyLedger();
+    const r = correctGateEntry(before, { id: "nope", correctedAt: CORRECTED_AT, reason: "x" });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.kind).toBe("unknown-id");
+    expect(r.ledger).toBe(before);
+  });
+
+  it("refuses an attribution entry", () => {
+    const before = buggyLedger();
+    const r = correctGateEntry(before, { id: "attr", correctedAt: CORRECTED_AT, reason: "x" });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.kind).toBe("not-a-gate-entry");
+    expect(r.ledger).toBe(before);
+  });
+
+  // Historical entries on disk carry decisions outside the gate's set
+  // (improvement-ledger.json entries 71-75 store decision "inconclusive").
+  it("refuses an entry whose stored decision is not a gate decision", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ledger-legacy-"));
+    const path = join(dir, "improvement-ledger.json");
+    const entry = recordGateOutcome(emptyLedger(), { ...params("opt-in", 3), id: "legacy" }).entries[0]!;
+    await writeFile(
+      path,
+      JSON.stringify({ version: 1, entries: [{ ...entry, decision: "inconclusive", status: "inconclusive" }] }),
+      "utf8",
+    );
+    const before = await loadLedger(path);
+    const r = correctGateEntry(before, { id: "legacy", correctedAt: CORRECTED_AT, reason: "x" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.kind).toBe("not-a-gate-entry");
+      expect(r.ledger).toBe(before);
+    }
+    await rm(dir, { recursive: true, force: true });
   });
 });
 
