@@ -911,7 +911,7 @@ export const ExecutionEngineLive = (config: ReactiveAgentsConfig) =>
       // auxiliary pass (verification retry, continuation) feed the same
       // accumulator. Always armed (it is the reported-spend source); limits ride
       // only with `config.budgetLimits`, so an un-budgeted run gets no budget rule.
-      execute = holdUnscreenedAnswers(armRunBudget(execute, config.budgetLimits), config);
+      execute = holdUnscreenedAnswers(armRunBudget(execute, config.budgetLimits, config.executionTimeoutMs), config);
 
       return {
         execute,

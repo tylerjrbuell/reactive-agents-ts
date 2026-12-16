@@ -46,6 +46,26 @@ describe("armRunBudget — whole-run meter (#232 Gap 2)", () => {
     expect(exposed).toBeNull();
   });
 
+  // GH #329: the resource meter reads time left from the run meter, so a run
+  // with `.withTimeout(ms)` arms a meter that knows its start and time limit.
+  it("records the run's start and time limit on the meter when a timeout is set", async () => {
+    const before = Date.now();
+    const meter = await Effect.runPromise(armRunBudget(probe, undefined, 60_000)({ id: "run-1" }));
+    const after = Date.now();
+    expect(meter?.timeoutMs).toBe(60_000);
+    expect(meter?.startedAtMs).toBeGreaterThanOrEqual(before);
+    expect(meter?.startedAtMs).toBeLessThanOrEqual(after);
+  });
+
+  it("arms today's meter (no start time, no time limit) without a timeout or with timeout 0", async () => {
+    for (const timeoutMs of [undefined, 0]) {
+      const meter = await Effect.runPromise(armRunBudget(probe, undefined, timeoutMs)({ id: "run-1" }));
+      expect(meter).not.toBeNull();
+      expect(meter !== null && "startedAtMs" in meter).toBe(false);
+      expect(meter !== null && "timeoutMs" in meter).toBe(false);
+    }
+  });
+
   it("exposes the meter as runBudgetSpend only when a budget was declared", async () => {
     const probeExposed = (_task: { readonly id: string }) =>
       Effect.gen(function* () {

@@ -178,6 +178,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "reasoning.harness.planRecon": wired(`${K}/policy/plan-recon.ts`),
   "reasoning.harness.parallelToolHint": wired(`${K}/capabilities/reason/parallel-tool-hint.ts`),
   "reasoning.harness.leanFinalTurn": wired(THINK),
+  "reasoning.harness.resourceMeter": wired(`${K}/capabilities/reason/resource-meter-turn.ts`),
   "reasoning.harness.finalTurnThinking": wired(`${K}/capabilities/reason/final-turn-thinking.ts`),
   "reasoning.harness.fullToolSchemaFill": wired(TOOL_SURFACE),
   "reasoning.harness.inputPrefetch": wired(`${K}/capabilities/act/input-prefetch.ts`),

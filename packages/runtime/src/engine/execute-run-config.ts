@@ -199,6 +199,7 @@ export function buildRunConfigSnapshot(args: {
     todoWrapUp: harness.todoWrapUp === true,
     parallelToolHint: harness.parallelToolHint ?? false,
     leanFinalTurn: harness.leanFinalTurn === true,
+    resourceMeter: harness.resourceMeter === true,
     finalTurnThinking: harness.finalTurnThinking ?? "off",
     fullToolSchemaFill: harness.fullToolSchemaFill ?? false,
     inputPrefetch: harness.inputPrefetch === true,

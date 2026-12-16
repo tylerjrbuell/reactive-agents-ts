@@ -565,6 +565,39 @@ describe("builder→runtime seam — wither batch 2 (#213, RED-ON-CUT)", () => {
     expect(sys(without.req)).not.toContain("SEAM_HARNESS_MARK");
   });
 
+  // Wiring: `armRunBudget(execute, config.budgetLimits, config.executionTimeoutMs)`
+  // in execution-engine.ts (GH #329). Cut the timeout argument → the run meter
+  // carries no time limit → the resource meter reading has no `msLeft` → RED.
+  it("withTimeout(ms) gives the resource meter a time-left reading", async () => {
+    const msLeftOf = async (timeoutMs?: number): Promise<number | undefined> => {
+      const readings: Array<{ readonly msLeft?: number }> = [];
+      const base = ReactiveAgents.create()
+        .withName("seam")
+        .withTestScenario([{ text: "FINAL ANSWER: 4" }])
+        .withReasoning({ defaultStrategy: "reactive" })
+        .withHarness({ resourceMeter: true })
+        .withHarness((h) => {
+          h.on("prompt.meter", (_text, ctx) => {
+            readings.push(ctx.reading);
+            return undefined;
+          });
+        });
+      const agent = await (timeoutMs === undefined ? base : base.withTimeout(timeoutMs)).build();
+      try {
+        await agent.run("q");
+      } finally {
+        await agent.dispose();
+      }
+      expect(readings.length).toBeGreaterThan(0);
+      return readings[0]?.msLeft;
+    };
+    const timed = await msLeftOf(60_000);
+    expect(timed).toBeDefined();
+    expect(timed).toBeGreaterThan(0);
+    expect(timed).toBeLessThanOrEqual(60_000);
+    expect(await msLeftOf()).toBeUndefined();
+  });
+
   // Wiring: local agent tools registered from `state._agentTools` (local-agent-tools.ts).
   // Cut it → the sub-agent tool is never offered to the model → RED.
   it("withAgentTool() offers the sub-agent as a callable tool", async () => {

@@ -339,6 +339,16 @@ export {
   type HarnessProfileName,
 } from "./capabilities/profile.js";
 
+/**
+ * Thin harness preset for frontier-class models: turns off the harness's
+ * default-on scaffolding switches so a capable model runs with the least
+ * harness text. It does not turn on the resource meter; spread it into
+ * `.withHarness()` and add what you want, e.g.
+ * `.withHarness({ ...thinHarness(), resourceMeter: true })`. Pairs with
+ * `HarnessProfile.lean()` for the capability layer.
+ */
+export { thinHarness } from "@reactive-agents/reasoning";
+
 // ─── Durable RunStore substrate (Arc 1 Task 7: `rax ps` / `rax attach`) ───
 // `RunStatus` is already exported above (run-controller's own in-memory
 // running/paused/stopped/terminated/completed status) — alias the store's

@@ -66,13 +66,20 @@ export interface RunBudgetArmLimits {
  * `armRunBudget` is called ONCE at engine construction, but the returned function
  * runs once per RUN (`execute(task)`), so the meter is created inside the
  * returned function — one fresh meter per run, never shared across runs.
+ *
+ * `timeoutMs` is the run's execution timeout (`.withTimeout(ms)`). When it is
+ * set (non-zero, the same rule the engine uses to apply the timeout) the meter
+ * also records the run's start time and time limit, which the resource meter
+ * reads as time left (GH #329). No budget rule reads them. Without a timeout
+ * the meter is exactly the accounting meter every run gets.
  */
 export const armRunBudget = <T extends { readonly id: unknown; readonly agentId?: unknown }, A, E, R>(
   execute: (task: T) => Effect.Effect<A, E, R>,
   budgetLimits: RunBudgetArmLimits | undefined,
+  timeoutMs?: number,
 ): ((task: T) => Effect.Effect<A, E, R>) =>
   (task: T) =>
-    withRunBudgetMeter(execute(task), makeRunBudgetMeter(), budgetLimits).pipe(      // An engine driven directly (tests, embedders) still runs inside its own
+    withRunBudgetMeter(execute(task), makeRunBudgetMeter(timeoutMs ? { timeoutMs } : undefined), budgetLimits).pipe(      // An engine driven directly (tests, embedders) still runs inside its own
       // run scope; inside a runtime run (startRun) or a sub-agent's child
       // scope this changes nothing.
       ensureRunScope(() => rootContext(String(task.id), String(task.agentId ?? "agent"))),
