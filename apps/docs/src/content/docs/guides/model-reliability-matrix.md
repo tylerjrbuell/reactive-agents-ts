@@ -19,8 +19,10 @@ related:
 The same agent code runs on a local model and on a hosted one, but not every feature holds on every model. This page shows, per model and per feature, how often a deterministic task passed. Use it to choose a model, not as a ranking.
 
 :::caution[Only measured cells carry a number]
-24 of 24 cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each cell reads passed/n (rate), where n is the number of runs behind that cell, so small differences are noise.
+30 of 30 cells in this receipt were measured. A cell marked **pending** was not run because the model or its API key was not reachable; **error** means the harness failed before the cell finished. Neither is a score of zero, and neither is a claim about the model. Each cell reads passed/n (rate), where n is the number of runs behind that cell, so small differences are noise.
 :::
+
+`claude-sonnet-4-6` and `gpt-4o-mini` are not in this receipt and remain unmeasured: paid API spend was approved only for the cheapest Claude model, `claude-haiku-5-5`, so the frontier-tier row below is Haiku only and must not be read as a result for any other frontier model.
 
 ## Reliability by model and feature
 
@@ -32,8 +34,11 @@ The same agent code runs on a local model and on a hosted one, but not every fea
 | `qwen3:4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 2/3 (67%) |
 | `gemma4:e4b` | local | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
 | `cogito:8b` | local | 1/3 (33%) | 0/3 (0%) | 1/3 (33%) | 3/3 (100%) | 2/3 (67%) | 2/3 (67%) |
+| `claude-haiku-5-5` | frontier | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) | 3/3 (100%) |
 
-_Latest refresh 2026-12-15, run on top of git `3822205ca` (framework v0.20.1); each cell lists its own date, commit and sample size n. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3`._
+_Latest refresh 2026-12-16, run on top of git `be5483e3e` (framework v0.20.1); each cell lists its own date, commit and sample size n. Refresh: `bun run --cwd packages/benchmarks bench:matrix --runs 3 --context-tier frontier`._
+
+_Context-profile tier override for these runs: `claude-haiku-5-5` frontier (kernel think output budget follows the tier: mid 2000, large 3000, frontier 4000 tokens; models not listed used the tier detected for them)._
 
 ### Run IDs
 
@@ -61,6 +66,12 @@ _Latest refresh 2026-12-15, run on top of git `3822205ca` (framework v0.20.1); e
 - `cogito:8b`, Structured output (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZE1NC71YXEW8E839FQ5R4` ✓, `01M9VZE248S5SXRZF5YPFDCAYW` ✓, `01M9VZE2F13FP4P70SE1BPEFQJ` ✓
 - `cogito:8b`, File read/edit (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZE2STZK23ZPZ5Y7BVXPPF` ✓, `01M9VZE65HA32SNT838NNE3VNT` ✗, `01M9VZE97VEVS3FVYYD864GYJE` ✓
 - `cogito:8b`, Abstention (2026-12-15 @ 3822205ca + uncommitted changes): `01M9VZEBW5FX6WXTKQW1PWKEPX` ✓, `01M9VZECT05DYXFVG8T9SF40M5` ✗, `01M9VZEDGFNZG2BEFN5MWVPM6F` ✓
+- `claude-haiku-5-5`, Single tool call (2026-12-16 @ be5483e3e): `01M9YMWFAVE7HKTRX6RSMHBFQZ` ✓, `01M9YMWH1C3VED38YV38HA86Y2` ✓, `01M9YMWJM1QTXPVYAHNW441JXX` ✓
+- `claude-haiku-5-5`, Multi-step tools (2026-12-16 @ be5483e3e): `01M9YMWM4VFKTDPZ1931G7SQAW` ✓, `01M9YMWPQMS6BMFAQRXS8HTRN3` ✓, `01M9YMWSHX6C7WNDVDPBKBEPK7` ✓
+- `claude-haiku-5-5`, Sub-agent delegation (2026-12-16 @ be5483e3e): `01M9YMWW9NMWX42KAKZXJTT8FS` ✓, `01M9YMX05EAJCPWM8X8HCXQDDS` ✓, `01M9YMX4TG3E92M70G71450RT3` ✓
+- `claude-haiku-5-5`, Structured output (2026-12-16 @ be5483e3e): `01M9YMXCGE6XFQ8RDY347JHJZH` ✓, `01M9YMXDXR6RZX6ZSW8X34PG39` ✓, `01M9YMXF0J98RV97PF0PYVBE1M` ✓
+- `claude-haiku-5-5`, File read/edit (2026-12-16 @ be5483e3e): `01M9YMXG5HSNKTWVDJXQXY9AY7` ✓, `01M9YMXK1PS8X286HTDATV0VH1` ✓, `01M9YMXPMRGB3HZRXQ3Y67ADS7` ✓
+- `claude-haiku-5-5`, Abstention (2026-12-16 @ be5483e3e): `01M9YMXSPQMW8520AS43SVETZ8` ✓, `01M9YMXVEENKN5974BAY32Q1GK` ✓, `01M9YMXXN79S5H8RQ8E66KECDP` ✓
 
 <!-- END GENERATED: reliability-matrix -->
 
@@ -80,13 +91,13 @@ Every task is graded deterministically from the run's outcome (tool calls, final
 Run the benchmark from the repository root. It probes each model first and only runs the ones it can reach:
 
 ```bash
-bun run --cwd packages/benchmarks bench:matrix --runs 3
+bun run --cwd packages/benchmarks bench:matrix --runs 3 --context-tier frontier
 ```
 
 Useful flags: `--models qwen3:4b,cogito:8b` and `--features abstention` run a slice and merge it into the committed receipt without disturbing other cells; `--runs N` sets the sample size; `--dry-run` prints the plan without running. A hosted model needs its API key in the environment (for example `ANTHROPIC_API_KEY`). The matrix is refreshed when the receipt is regenerated, not on a fixed schedule.
 
 ## Run Provenance & Run IDs
 
-Each measured cell lists the run id of every run behind it, with the date and the commit it was measured on top of (marked when the working tree had uncommitted changes). The latest refresh ran 2026-12-15 on top of git `3822205ca`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
+Each measured cell lists the run id of every run behind it, with the date and the commit it was measured on top of (marked when the working tree had uncommitted changes). The latest refresh ran 2026-12-16 on top of git `be5483e3e`. Run ids are the framework's run ids: pass `--trace-dir` when refreshing to keep the traces, then explain any failed run with `rax-diagnose cause <runId|path>`.
 
 The source of truth is the JSON receipt committed next to the benchmark (`packages/benchmarks/results/reliability-matrix.json`); this page is generated from it.

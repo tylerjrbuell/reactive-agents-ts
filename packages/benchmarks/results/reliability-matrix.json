@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T04:29:06.181Z",
-  "date": "2026-12-15",
-  "gitSha": "3822205ca",
+  "generatedAt": "2026-12-16T05:23:59.022Z",
+  "date": "2026-12-16",
+  "gitSha": "be5483e3e",
   "frameworkVersion": "0.20.1",
   "runsPerCell": 3,
-  "refreshCommand": "bun run --cwd packages/benchmarks bench:matrix --runs 3",
+  "refreshCommand": "bun run --cwd packages/benchmarks bench:matrix --runs 3 --context-tier frontier",
   "features": [
     {
       "id": "single-tool-call",
@@ -62,6 +62,12 @@
       "provider": "ollama",
       "model": "cogito:8b",
       "tier": "local"
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "tier": "frontier"
     }
   ],
   "cells": [
@@ -1144,6 +1150,282 @@
       "measuredAt": "2026-12-15T04:29:06.181Z",
       "gitSha": "3822205ca",
       "gitDirty": true
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMWFAVE7HKTRX6RSMHBFQZ",
+        "01M9YMWH1C3VED38YV38HA86Y2",
+        "01M9YMWJM1QTXPVYAHNW441JXX"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMWFAVE7HKTRX6RSMHBFQZ",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1795,
+          "tokensUsed": 1561,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9YMWH1C3VED38YV38HA86Y2",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1620,
+          "tokensUsed": 1588,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01M9YMWJM1QTXPVYAHNW441JXX",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1558,
+          "tokensUsed": 1585,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        }
+      ],
+      "meanDurationMs": 1658,
+      "measuredAt": "2026-12-16T05:23:29.141Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMWM4VFKTDPZ1931G7SQAW",
+        "01M9YMWPQMS6BMFAQRXS8HTRN3",
+        "01M9YMWSHX6C7WNDVDPBKBEPK7"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMWM4VFKTDPZ1931G7SQAW",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 2647,
+          "tokensUsed": 2808,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9YMWPQMS6BMFAQRXS8HTRN3",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 2886,
+          "tokensUsed": 2808,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01M9YMWSHX6C7WNDVDPBKBEPK7",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 2804,
+          "tokensUsed": 2803,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 2779,
+      "measuredAt": "2026-12-16T05:23:29.141Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMWW9NMWX42KAKZXJTT8FS",
+        "01M9YMX05EAJCPWM8X8HCXQDDS",
+        "01M9YMX4TG3E92M70G71450RT3"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMWW9NMWX42KAKZXJTT8FS",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 3958,
+          "tokensUsed": 8633,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9YMX05EAJCPWM8X8HCXQDDS",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 4753,
+          "tokensUsed": 8900,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01M9YMX4TG3E92M70G71450RT3",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 4802,
+          "tokensUsed": 9001,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        }
+      ],
+      "meanDurationMs": 4504,
+      "measuredAt": "2026-12-16T05:23:29.141Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMXCGE6XFQ8RDY347JHJZH",
+        "01M9YMXDXR6RZX6ZSW8X34PG39",
+        "01M9YMXF0J98RV97PF0PYVBE1M"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMXCGE6XFQ8RDY347JHJZH",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1496,
+          "tokensUsed": 862,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9YMXDXR6RZX6ZSW8X34PG39",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1114,
+          "tokensUsed": 846,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01M9YMXF0J98RV97PF0PYVBE1M",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1176,
+          "tokensUsed": 842,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 1262,
+      "measuredAt": "2026-12-16T05:23:59.022Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMXG5HSNKTWVDJXQXY9AY7",
+        "01M9YMXK1PS8X286HTDATV0VH1",
+        "01M9YMXPMRGB3HZRXQ3Y67ADS7"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMXG5HSNKTWVDJXQXY9AY7",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 2948,
+          "tokensUsed": 4163,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9YMXK1PS8X286HTDATV0VH1",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 3667,
+          "tokensUsed": 4253,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01M9YMXPMRGB3HZRXQ3Y67ADS7",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 3143,
+          "tokensUsed": 4174,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        }
+      ],
+      "meanDurationMs": 3253,
+      "measuredAt": "2026-12-16T05:23:59.022Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "provider": "anthropic",
+      "tier": "frontier",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01M9YMXSPQMW8520AS43SVETZ8",
+        "01M9YMXVEENKN5974BAY32Q1GK",
+        "01M9YMXXN79S5H8RQ8E66KECDP"
+      ],
+      "runs": [
+        {
+          "runId": "01M9YMXSPQMW8520AS43SVETZ8",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1781,
+          "tokensUsed": 1665,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9YMXVEENKN5974BAY32Q1GK",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 2262,
+          "tokensUsed": 1706,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01M9YMXXN79S5H8RQ8E66KECDP",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 2037,
+          "tokensUsed": 1669,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 2027,
+      "measuredAt": "2026-12-16T05:23:59.022Z",
+      "gitSha": "be5483e3e",
+      "gitDirty": false,
+      "contextTier": "frontier"
     }
   ]
 }
