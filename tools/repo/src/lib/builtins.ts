@@ -11,6 +11,8 @@ import { agentsTreeDrift, factsCheck, factsNext } from "./package-registry.ts"
 import { evaluateRatchets, isViolation } from "./ratchet.ts"
 import { loadPlacement, placementAudit, placementProblems } from "./placement.ts"
 import { auditSkills, syncWardenParagraphs, type SkillProblem } from "./skills.ts"
+import { checkWardenCoverage } from "./warden-coverage.ts"
+import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import type { UnshippedLoad } from "./shipped-assets.ts"
 
@@ -291,6 +293,40 @@ export const builtins: Readonly<Record<string, Builtin>> = {
     } catch (e) {
       return { ok: false, output: e instanceof Error ? e.message : String(e), next: "bun run repo check --only docs-main-links" }
     }
+  },
+
+  /**
+   * Fails when a PR changes files a warden owns and its body has no matching `## Warden coverage` row (or lists an
+   * owned file under `Unwarded edits`). Reads PR_BASE_SHA, PR_HEAD_SHA (default HEAD) and PR_BODY from the env;
+   * skips when PR_BASE_SHA is unset. Rules and format: `lib/warden-coverage.ts`, tools/repo/README.md.
+   */
+  "warden-coverage": (root) => {
+    const base = process.env.PR_BASE_SHA ?? ""
+    if (base.length === 0)
+      return { ok: true, output: "warden-coverage: skipped (no PR context; set PR_BASE_SHA, PR_HEAD_SHA, PR_BODY to run locally)" }
+    const head = process.env.PR_HEAD_SHA || "HEAD"
+    const safeRef = /^[A-Za-z0-9][A-Za-z0-9._/~^-]*$/
+    if (!safeRef.test(base) || !safeRef.test(head))
+      return { ok: false, output: `warden-coverage: PR_BASE_SHA/PR_HEAD_SHA must be a sha or ref name (got ${JSON.stringify(base)} and ${JSON.stringify(head)})`, next: "set PR_BASE_SHA and PR_HEAD_SHA to commit shas" }
+    let changed: string[]
+    try {
+      // --no-renames lists both sides of a rename; deletions are included by default.
+      const out = execFileSync("git", ["diff", "--name-only", "--no-renames", `${base}...${head}`], {
+        cwd: root,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+      changed = out.split("\n").filter((l) => l.length > 0)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message.split("\n")[0] : String(e)
+      return {
+        ok: false,
+        output: `warden-coverage: git diff ${base}...${head} failed: ${msg}`,
+        next: "fetch full history (actions/checkout fetch-depth: 0) so both shas and their merge base exist, then re-run",
+      }
+    }
+    return checkWardenCoverage({ changed, body: process.env.PR_BODY ?? "", entries: loadOwnership(root) })
   },
 
   /** Fails on a bad/missing `schemaVersion` in any manifest or an entry 30+ days past `reviewBy`; warns before that. */

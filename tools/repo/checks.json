@@ -797,6 +797,20 @@
       ],
       "owner": "harness-warden",
       "reviewBy": "2027-02-03"
+    },
+    {
+      "id": "warden-coverage",
+      "script": "builtin:warden-coverage",
+      "why": "Workers twice finished with green CI without dispatching the owning warden. `.wardens/` is per machine and gitignored, so CI reads the evidence the PR carries: a `## Warden coverage` table in the PR body.",
+      "override": "No inline escape: dispatch the owning warden and add its row, or list the file under `Unwarded edits` (that still fails; it records that the warden did not run). Skips when PR_BASE_SHA is unset.",
+      "scope": [
+        "**"
+      ],
+      "stages": [
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-15"
     }
   ]
 }
