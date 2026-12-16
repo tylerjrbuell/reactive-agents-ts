@@ -90,6 +90,7 @@ agent.withHarness({
 | `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
 | `budgetAnswerTurn` | `boolean` | `true` | `RA_BUDGET_ANSWER_TURN` (`=0` to disable) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`) |
+| `resourceMeter` | `boolean` | `false` (opt-in, experimental) | `RA_RESOURCE_METER` (`=1`); see [Resource meter](#resource-meter) |
 | `finalTurnThinking` | `"adaptive" \| "off"` | `"adaptive"` (since 0.20) | `RA_FINAL_TURN_THINKING` (`=off` or `=0` to disable) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
 | `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |
@@ -172,6 +173,31 @@ What the repetition guard counts:
   `guard-fired` event carries the count rule's inputs in its metadata
   (`priorCalls`, `threshold`, `backstop`, `noNewInformation`, and `target`,
   `targetCalls`, `identicalStep` when they apply).
+
+### Resource meter
+
+Opt-in and experimental. Each iteration's request ends with one
+harness-written line of at most 25 tokens, such as
+`Meter: ctx 42%, 3/10 iters left, 12k tok left, 40s left, cache hit`. Tokens
+left needs `.withBudget({ tokenLimit })` and time left needs `.withTimeout(ms)`.
+The line goes in the message tail, never in the system prompt. Fields and the
+hook that replaces or drops it: [`prompt.meter`](/reference/harness-tags/#promptmeter).
+
+### Thin harness profile
+
+`thinHarness()` is an experimental `HarnessConfig` preset for frontier-class
+models. It turns off these default-on switches: `budgetAnswerTurn`,
+`parallelToolHint`, `inputPrefetch`, `autoTick`, `bookkeepingRefund`,
+`planToolCatalog` and `finalTurnThinking` (`"off"`). It turns nothing on and
+leaves capability layers to `HarnessProfile.lean()`:
+
+```ts
+import { HarnessProfile, thinHarness } from "reactive-agents";
+
+agent
+  .withProfile(HarnessProfile.lean())                      // capability layers off
+  .withHarness({ ...thinHarness(), resourceMeter: true }); // scaffolding off, meter on
+```
 
 ### Disabling a guard for measurement
 

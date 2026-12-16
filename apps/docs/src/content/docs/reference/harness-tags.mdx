@@ -32,6 +32,43 @@ harness.on('prompt.system', (text, ctx) => {
 
 ---
 
+### `prompt.guidance`
+
+Emitted when the kernel renders the `Guidance:` block for an LLM call: every harness-written steering signal the model sees this iteration, folded into one string (required-tool reminders, loop and recovery hints, the "you may finish now" nudge after a tool call, quality-gate hints).
+
+**Payload:** `string | null` — the rendered block, or `null` when no signal is active this iteration (the common case)  
+**Context:** `BaseCtx`  
+**Phase:** `think`
+
+Return `null` to drop the block, a string to replace it, or `undefined` to keep the default.
+
+```ts
+harness.on('prompt.guidance', (text) => {
+  return text === null ? null : `${text}\nAnswer in English.`;
+});
+```
+
+---
+
+### `prompt.meter`
+
+Emitted when the kernel renders the [resource meter](/features/harness-control/#resource-meter) line for an LLM call. Fires only when the meter is on (`.withHarness({ resourceMeter: true })` or `RA_RESOURCE_METER=1`).
+
+**Payload:** `string | null` — the default line, e.g. `Meter: ctx 42%, 3/10 iters left, 12k tok left`, or `null` when nothing would render  
+**Context:** `MeterCtx` — `BaseCtx` plus `reading: ResourceMeterReading`, the numbers the default line was rendered from  
+**Phase:** `think`
+
+The line goes in the message tail, never in the system prompt, so it does not change the prompt prefix a provider's prompt cache reuses. A field whose source is unknown is left out of the line, never shown as 0.
+
+Return `null` to drop the line, a string to replace it, or `undefined` to keep the default. The kernel caps the final text at 25 tokens. A hook that throws keeps the default line.
+
+```ts
+// Keep only the context share
+harness.on('prompt.meter', (_text, ctx) => `ctx ${ctx.reading.contextPct ?? '?'}%`);
+```
+
+---
+
 ### `nudge.loop-detected`
 
 Emitted when the loop detector identifies a repetitive pattern.
@@ -191,4 +228,23 @@ harness.tap('control.strategy-evaluated', (eval) => {
   healed: boolean;    // true if tool call was auto-healed
   durationMs: number; // wall-clock tool execution time
 }
+```
+
+### `MeterCtx` (extends BaseCtx)
+
+`MeterCtx` adds one field, `reading: ResourceMeterReading`. Both types are exported from `@reactive-agents/core`.
+
+### `ResourceMeterReading`
+
+Every field is optional. A field is absent when its source is unknown this iteration; a present `0` means the resource is used up. `contextPct` is measured before the meter line and a few late harness additions are added, so it can read slightly low. `iterationsLeft` counts across every pass of the run and, with no iteration cap set, against the kernel's default cap.
+
+```ts
+type ResourceMeterReading = {
+  contextPct?: number;      // estimated % of the context window this request takes, 0..100
+  iterationsLeft?: number;  // iterations left, counting the current one; always set
+  maxIterations?: number;   // the run's iteration cap (or the kernel default); always set
+  tokensLeft?: number;      // only with a token limit (.withBudget({ tokenLimit }))
+  msLeft?: number;          // only with a run timeout (.withTimeout(ms))
+  cache?: 'hit' | 'miss';   // prompt-cache status of the last call that reported cache usage
+};
 ```
