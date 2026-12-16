@@ -23,4 +23,20 @@ export type CompletionSeed = {
    * run-level seed); this field always wins over it.
    */
   readonly seed?: number;
+  /**
+   * How many leading `messages` are byte-identical to the previous call's
+   * (the rest is the volatile request tail the caller rewrites each
+   * iteration). A prompt-cache hint: the provider may place a cache boundary
+   * after message `stableMessageCount - 1`, so the repeated prefix is read
+   * from cache instead of rewritten.
+   *
+   * Absent, 0, or `>= messages.length` = no hint, and the request on the wire
+   * is identical to one without this field. Counts request messages,
+   * system-role messages included.
+   *
+   * Per-provider mapping: Anthropic puts an explicit `cache_control` on the
+   * last content block of that message, in addition to its automatic
+   * top-level one. Every other provider ignores it.
+   */
+  readonly stableMessageCount?: number;
 };

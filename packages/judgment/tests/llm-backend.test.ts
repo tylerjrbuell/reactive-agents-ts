@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
-import { DEFAULT_CAPABILITIES, LLMError, LLMParseError, LLMRateLimitError, LLMService, LLMTimeoutError } from "@reactive-agents/llm-provider";
+import { DEFAULT_CAPABILITIES, LLMError, LLMOutputBudgetExhaustedError, LLMParseError, LLMRateLimitError, LLMService, LLMTimeoutError } from "@reactive-agents/llm-provider";
 import type { StructuredCompletionRequest } from "@reactive-agents/llm-provider";
 import { makeLlmBackend } from "../src/backends/llm-backend.js";
 import {
@@ -113,6 +113,20 @@ describe("makeLlmBackend", () => {
       [
         fakeLlm(() => Effect.fail(new LLMError({ message: "boom", provider: "anthropic" }))),
         JudgmentConnectionError,
+      ],
+      [
+        fakeLlm(() =>
+          Effect.fail(
+            new LLMOutputBudgetExhaustedError({
+              message: "output budget spent before any answer",
+              provider: "anthropic",
+              stopReason: "max_tokens",
+              maxTokens: 256,
+              outputTokens: 256,
+            }),
+          ),
+        ),
+        JudgmentBadResponse,
       ],
     ];
 

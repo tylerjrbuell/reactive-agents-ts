@@ -229,7 +229,9 @@ describe("harness signals carry ledger ids that render/effect can pair with", ()
     // exit-gate-answer-turn records that a call shipped without tools; its
     // guidance is the gate's own hint (no separate render/effect pair).
     // parallel-tool-hint rides the system prompt, not a guidance field.
-    const TRACE_ONLY = ["unresolved-tool-call-guard", "strategy-switch/classifier-skip", "text-parse-shadow", "thinking-runaway", "context-overflow", "exit-gate-answer-turn", "parallel-tool-hint"];
+    // llm-recovery (think-call-recovery.ts) is a trace fact before every retry of a
+    // failed think call: no guidance field, so no render/effect pair.
+    const TRACE_ONLY = ["llm-recovery","unresolved-tool-call-guard", "strategy-switch/classifier-skip", "text-parse-shadow", "thinking-runaway", "context-overflow", "exit-gate-answer-turn", "parallel-tool-hint"];
     const offenders: string[] = [];
     for (const f of files) {
       if (f.endsWith("utils/diagnostics.ts") || f.endsWith("signal-injection.ts")) continue;

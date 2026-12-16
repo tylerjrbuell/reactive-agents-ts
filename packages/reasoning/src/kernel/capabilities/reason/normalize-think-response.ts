@@ -28,7 +28,7 @@ import { emitAssistantTurn, resolveAssistantTurn } from "./assistant-turn.js";
 import { isThinkingRunaway, recoverThinkingRunaway } from "./thinking-runaway.js";
 import { addCost } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "../../utils/known-count.js";
-import { escalatedOutputBudget, resolveOutputBudget } from "../../llm-gateway.js";
+import { escalatedOutputBudget, reservesThinkingHeadroom, resolveOutputBudget } from "../../llm-gateway.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
 import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
 
@@ -183,7 +183,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
         const thinkBudget = resolveOutputBudget({
           purpose: "think",
           tier: context.profile.tier,
-          thinkingModel: context.profile.thinkingModel === true,
+          thinkingModel: reservesThinkingHeadroom(context.profile.thinkingModel, context.input.providerName),
         }) ?? 0;
         const truncatedAt = Math.max(accumulatedUsage.outputTokens ?? 0, thinkBudget);
         return { _tag: "handled" as const, state: transitionState(state, {

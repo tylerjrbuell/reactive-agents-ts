@@ -269,13 +269,13 @@ Each provider maps this to its native control: Anthropic `tool_choice: { type: "
 
 ### Per-request thinking
 
-`CompletionRequest.thinking?: boolean` overrides `LLMConfig.thinking` for one call. `false` turns thinking off for that call (Ollama `think: false`, Gemini `thinkingBudget: 0`, OpenAI and LiteLLM without `reasoning_effort`). Models that always reason keep the server default. Omit the field to keep the configured behavior.
+`CompletionRequest.thinking?: boolean` overrides `LLMConfig.thinking` for one call. `false` turns thinking off for that call (Ollama `think: false`, Gemini `thinkingBudget: 0`, OpenAI and LiteLLM without `reasoning_effort`). Models that always reason keep the server default. Omit the field to keep the configured setting.
 
 ### Images in messages
 
-Image parts reach **OpenAI, LiteLLM, Ollama and Gemini** models. Anthropic already supported them. Images returned by a tool (for example an MCP screenshot tool) reach the model as images too.
+Image parts reach **OpenAI, LiteLLM, Ollama, Gemini and Anthropic** models. Images a tool returns (for example an MCP screenshot tool) reach the model as images too.
 
-If a model cannot take an image, the image is replaced by a text note such as `[image omitted: image/png, 41 KB; model has no image input]`, and a `content-part-degraded` warning is logged. Nothing is dropped silently. Text-only requests are sent unchanged.
+If a model cannot take an image, the image is replaced by a text note such as `[image omitted: image/png, 41 KB; model has no image input]`, and a `content-part-degraded` warning is logged. Nothing is dropped silently.
 
 ## Prompt Caching
 
@@ -285,13 +285,13 @@ Each provider implements caching differently. When the provider reports cached t
 
 Anthropic requests carry a top-level `cache_control: { type: "ephemeral" }` hint, caching the prefix (tools, system prompt, and prior turns) above the model's minimum cacheable threshold.
 
+When a request carries `stableMessageCount` (leading messages identical to the previous call, set by the kernel), the adapter also marks the last stable message with an explicit cache breakpoint.
+
 Cache TTL is 5 minutes by default. Opt in to the 1-hour cache (`ttl: "1h"`) via `.withModel({ model, cacheTtl: "1h" })`, `.withProvider("anthropic", { anthropicCacheTtl: "1h" })`, or `cacheTtl: "1h"` in agent files; 1-hour writes report `cacheCreation1hInputTokens` and bill at `cacheWrite1h` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
 
 ### Gemini — Automatic Implicit Caching
 
 Gemini 2.0 Flash and 2.5 models support **automatic context caching** — Google's servers cache repeated prefixes server-side with no client code required. When a cache hit occurs, `cachedContentTokenCount` is returned in the usage metadata and the framework bills those tokens at the model's cache-read rate.
-
-There is no minimum token requirement for implicit caching — Google manages it transparently for eligible models.
 
 ```typescript
 // No special config needed — Gemini caches automatically

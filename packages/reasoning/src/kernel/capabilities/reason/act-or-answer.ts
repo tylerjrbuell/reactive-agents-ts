@@ -332,6 +332,7 @@ export function forcedRequest(
     ? [...surface.wireToolSchemas, finalAnswer]
     : surface.wireToolSchemas;
   const toolLine = forcedToolLine(schemas, outstanding);
+  const messagesForRequest = withRequestTail(base.messagesForRequest, toolLine);
   return {
     schemas,
     toolLine,
@@ -339,7 +340,9 @@ export function forcedRequest(
       ...base,
       state,
       llmTools: schemas.map(surface.toWireTool),
-      messagesForRequest: withRequestTail(base.messagesForRequest, toolLine),
+      messagesForRequest,
+      // The tool line may have rewritten the last message (a thread message when no guidance rode): it is no longer stable.
+      ...(base.stableMessageCount !== undefined ? { stableMessageCount: Math.min(base.stableMessageCount, messagesForRequest.length - 1) } : {}),
       toolProvenance: provenanceBySanitizedName(schemas),
       toolChoice: "required",
     },

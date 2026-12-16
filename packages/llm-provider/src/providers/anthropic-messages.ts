@@ -21,14 +21,20 @@ type AnthropicTextBlock = { type: "text"; text: string; cache_control?: CacheCon
 type AnthropicImageBlock = {
   type: "image";
   source: { type: "base64"; media_type: ImageSource["media_type"]; data: string };
+  cache_control?: CacheControl;
 };
 
 /** One Anthropic wire content block (the subset this adapter sends). */
 export type AnthropicContentBlock =
   | AnthropicTextBlock
   | AnthropicImageBlock
-  | { type: "tool_use"; id: string; name: string; input: unknown }
-  | { type: "tool_result"; tool_use_id: string; content: string | Array<AnthropicTextBlock | AnthropicImageBlock> };
+  | { type: "tool_use"; id: string; name: string; input: unknown; cache_control?: CacheControl }
+  | {
+      type: "tool_result";
+      tool_use_id: string;
+      content: string | Array<AnthropicTextBlock | AnthropicImageBlock>;
+      cache_control?: CacheControl;
+    };
 
 /** One Anthropic wire message. */
 export type AnthropicMessage = {
@@ -79,4 +85,48 @@ export const toAnthropicMessages = (
     return [{ role, content: m.content.map((b): AnthropicContentBlock => (isMedia(b) ? image(b, role) : b)) }];
   });
   return { messages: out, degraded };
+};
+
+/**
+ * Put an explicit cache breakpoint on the last content block of the last
+ * stable message (GH #355). The top-level automatic breakpoint lands on the
+ * final block, which for an agent loop is the volatile tail rewritten each
+ * iteration, so on its own it writes the whole input every call and never
+ * reads. Marking the last stable block gives the cache a prefix that repeats
+ * byte for byte.
+ *
+ * `stableMessageCount` counts leading REQUEST messages (system messages
+ * included; they have no wire message, so they are skipped when mapping to
+ * `wire`). Returns `wire` itself, unchanged, when the count is absent, not a
+ * positive finite number, covers every message (the automatic breakpoint
+ * already sits there), or maps to no earlier wire message.
+ *
+ * @param messages — the provider-neutral request messages `wire` came from
+ * @param wire — output of {@link toAnthropicMessages}
+ * @param stableMessageCount — leading messages identical to the previous call
+ * @param cacheControl — the marker to place (same TTL as the top-level one)
+ * @returns `wire`, or a copy with one block marked (input is never mutated)
+ */
+export const applyStableBreakpoint = (
+  messages: readonly LLMMessage[],
+  wire: AnthropicMessage[],
+  stableMessageCount: number | undefined,
+  cacheControl: CacheControl,
+): AnthropicMessage[] => {
+  const n = stableMessageCount;
+  if (n === undefined || !Number.isFinite(n) || n <= 0 || n >= messages.length) return wire;
+  const wireIndex = messages.slice(0, Math.floor(n)).filter((m) => m.role !== "system").length - 1;
+  const target = wire[wireIndex];
+  if (target === undefined || wireIndex < 0 || wireIndex >= wire.length - 1) return wire;
+
+  let marked: AnthropicMessage;
+  if (typeof target.content === "string") {
+    marked = { role: target.role, content: [{ type: "text", text: target.content, cache_control: cacheControl }] };
+  } else if (target.content.length === 0) {
+    return wire;
+  } else {
+    const last = target.content[target.content.length - 1]!;
+    marked = { role: target.role, content: [...target.content.slice(0, -1), { ...last, cache_control: cacheControl }] };
+  }
+  return wire.map((m, i) => (i === wireIndex ? marked : m));
 };

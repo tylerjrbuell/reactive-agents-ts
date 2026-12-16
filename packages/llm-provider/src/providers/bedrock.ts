@@ -15,6 +15,7 @@ import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { reportedStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations } from "../content-parts.js";
 import { anthropicThinkingPreference } from "./tool-choice.js";
+import { nonOkStopError } from "./non-ok-stop.js";
 import {
   ANTHROPIC_STRUCTURED_INSTRUCTION,
   anthropicStructuredRepair,
@@ -119,12 +120,12 @@ export const BedrockProviderLive = Layer.effect(
           const hasContent = (mapped.content?.length ?? 0) > 0 || (mapped.toolCalls?.length ?? 0) > 0;
           if ((raw.stop_reason === "max_tokens" || raw.stop_reason === "refusal") && !hasContent) {
             return yield* Effect.fail(
-              new LLMError({
+              nonOkStopError({
                 provider: "bedrock",
-                message:
-                  raw.stop_reason === "max_tokens"
-                    ? "Bedrock response ended with stop_reason=max_tokens and no content. The output token budget was exhausted before any visible text was emitted — raise maxTokens."
-                    : "Bedrock response ended with stop_reason=refusal and no content. The model declined to respond.",
+                via: "response",
+                stopReason: raw.stop_reason,
+                maxTokens: built.maxTokens,
+                outputTokens: raw.usage.output_tokens,
               }),
             );
           }
@@ -195,12 +196,12 @@ export const BedrockProviderLive = Layer.effect(
                 const hasToolUse = msg.content.some((b) => b.type === "tool_use");
                 if ((msg.stop_reason === "max_tokens" || msg.stop_reason === "refusal") && content.length === 0 && !hasToolUse) {
                   emit.fail(
-                    new LLMError({
+                    nonOkStopError({
                       provider: "bedrock",
-                      message:
-                        msg.stop_reason === "max_tokens"
-                          ? "Bedrock stream ended with stop_reason=max_tokens and no content. The output token budget was exhausted before any visible text was emitted — raise maxTokens."
-                          : "Bedrock stream ended with stop_reason=refusal and no content. The model declined to respond.",
+                      via: "stream",
+                      stopReason: msg.stop_reason,
+                      maxTokens: built.maxTokens,
+                      outputTokens: msg.usage.output_tokens,
                     }),
                   );
                   return;

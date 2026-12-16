@@ -141,6 +141,10 @@ const toJudgmentError = (cause: LLMErrors): JudgmentError => {
     // the judge's answer is unusable, same as an unparseable response.
     case "LLMMalformedOutputError":
       return new JudgmentBadResponse({ message: cause.message });
+    // Output budget spent with no answer (stop reason max_tokens): the judge
+    // produced nothing usable, same as an unparseable response.
+    case "LLMOutputBudgetExhaustedError":
+      return new JudgmentBadResponse({ message: cause.message });
     case "LLMError":
       return new JudgmentConnectionError({ message: cause.message });
     case "LLMProviderFallbackExhaustedError":
