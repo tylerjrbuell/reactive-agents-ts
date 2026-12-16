@@ -135,7 +135,7 @@ export { gradeBehavior, gradeText } from "./graders/behavior.js";
 export type { CaseGrade } from "./graders/case-verdict.js";
 
 // Errors
-export { EvalError, BenchmarkError, DatasetError } from "./errors/errors.js";
+export { EvalError, BenchmarkError, DatasetError, GateLedgerLoadError } from "./errors/errors.js";
 export type { EvalErrors } from "./errors/errors.js";
 
 // Dimension scorers (each takes an llm instance + params, returns Effect<DimensionScore, EvalError>)
@@ -209,6 +209,8 @@ export type {
   LiftGateOptions,
   ImprovementStatus,
   RegressionBaseline,
+  GateEntryCorrection,
+  AttributionEvidence,
   ImprovementEntry,
   EvalGateLedger,
   RecordGateOutcomeParams,
@@ -243,6 +245,8 @@ export {
   GATE_LEDGER_VERSION,
   ImprovementStatusSchema,
   RegressionBaselineSchema,
+  GateEntryCorrectionSchema,
+  AttributionEvidenceSchema,
   ImprovementEntrySchema,
   EvalGateLedgerSchema,
   emptyGateLedger,

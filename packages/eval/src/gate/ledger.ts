@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Effect, Schema } from "effect";
-import { EvalError } from "../errors/errors.js";
+import { EvalError, GateLedgerLoadError } from "../errors/errors.js";
 import {
   DEFAULT_LIFT_POLICY,
   GateDecisionSchema,
@@ -23,7 +23,12 @@ export const ImprovementStatusSchema = Schema.Literal(
   "void",
   "inert",
   "narrow-predicate",
+  "inconclusive",
 );
+/**
+ * Booked status of a ledger entry. `inconclusive` means the gate could not
+ * decide (underpowered): it is never pinned as a regression baseline.
+ */
 export type ImprovementStatus = typeof ImprovementStatusSchema.Type;
 
 export const RegressionBaselineSchema = Schema.Struct({
@@ -37,6 +42,32 @@ export const RegressionBaselineSchema = Schema.Struct({
 });
 export type RegressionBaseline = typeof RegressionBaselineSchema.Type;
 
+/**
+ * Audit record of a status correction on an existing gate entry: what the
+ * original writer booked and whether the correction removed its pinned baseline.
+ */
+export const GateEntryCorrectionSchema = Schema.Struct({
+  correctedAt: Schema.String,
+  reason: Schema.String,
+  previousStatus: ImprovementStatusSchema,
+  baselineUnpinned: Schema.Boolean,
+});
+export type GateEntryCorrection = typeof GateEntryCorrectionSchema.Type;
+
+/**
+ * Evidence behind a targeted attribution rerun entry (written by the benchmarks
+ * package); eval only validates and round-trips it.
+ */
+export const AttributionEvidenceSchema = Schema.Struct({
+  reason: Schema.String,
+  before: Schema.Number,
+  after: Schema.Number,
+  newHarnessReasons: Schema.Array(Schema.String),
+  passRateResolvable: Schema.Boolean,
+  cells: Schema.Array(Schema.String),
+});
+export type AttributionEvidence = typeof AttributionEvidenceSchema.Type;
+
 export const ImprovementEntrySchema = Schema.Struct({
   id: Schema.String,
   createdAt: Schema.String,
@@ -47,10 +78,15 @@ export const ImprovementEntrySchema = Schema.Struct({
   candidateVariantId: Schema.String,
   decision: Schema.Union(GateDecisionSchema, Schema.String),
   liftPp: Schema.Number,
-  tokenOverheadPct: Schema.Number,
+  /** `null` on entries whose token overhead was never measured (e.g. inconclusive attribution reruns). */
+  tokenOverheadPct: Schema.NullOr(Schema.Number),
   rationale: Schema.String,
   regressionBaseline: Schema.optional(RegressionBaselineSchema),
+  /** Present only on attribution entries. */
+  attribution: Schema.optional(AttributionEvidenceSchema),
   status: ImprovementStatusSchema,
+  /** Present only on a gate entry whose status was re-derived after the fact. */
+  correction: Schema.optional(GateEntryCorrectionSchema),
 });
 export type ImprovementEntry = typeof ImprovementEntrySchema.Type;
 
@@ -92,15 +128,23 @@ function statusForDecision(decision: GateDecision): ImprovementStatus {
     case "opt-in":
       return "opt-in";
     case "reject":
-    case "underpowered":
       return "rejected";
+    case "underpowered":
+      return "inconclusive";
   }
+}
+
+/** A verdict pins a regression baseline only when it adopted the candidate with positive lift. */
+function pinsBaseline(decision: GateDecision, liftPp: number): boolean {
+  return decision !== "reject" && decision !== "underpowered" && liftPp > 0;
 }
 
 /**
  * Append a gate verdict to an improvement ledger, returning a new ledger without
  * mutating the input. Zero activations records status `"void"` and never pins a
- * regression baseline.
+ * regression baseline. An `underpowered` verdict records status `"inconclusive"`
+ * and never pins one either (GH #329: a +1.04pp underpowered result was once
+ * booked `rejected` with a pinned baseline).
  *
  * @param ledger - Existing improvement ledger
  * @param params - Gate verdict metadata and outcome
@@ -112,7 +156,7 @@ export function recordGateOutcome(
 ): EvalGateLedger {
   const { decision, aggregate } = params.verdict;
   const isVoid = params.activations === 0;
-  const pin = !isVoid && decision !== "reject" && aggregate.liftPp > 0;
+  const pin = !isVoid && pinsBaseline(decision, aggregate.liftPp);
   const tokenOverheadPct = scoredTokenOverheadPct(aggregate, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: params.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,
@@ -173,28 +217,60 @@ export function formatGateLedger(ledger: EvalGateLedger): string {
 
 // ─── File Persistence (Effect-TS) ─────────────────────────────────────────────
 
+const isEnoent = (cause: unknown): boolean =>
+  typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT";
+
 /**
- * Load an `EvalGateLedger` from disk, falling back to an empty ledger when the
- * file does not yet exist or is unreadable.
+ * Load an `EvalGateLedger` from disk. Only a missing file (`ENOENT`) gives an
+ * empty ledger. A read error, invalid JSON or a shape the schema rejects fails
+ * with `GateLedgerLoadError`; it never degrades to an empty ledger, because a
+ * caller that saved that result would erase the recorded history (GH #359).
+ *
+ * On success the original parsed object is returned (validated, not rebuilt), so
+ * key order and keys the schema does not name survive a load then save.
  *
  * @param path - Filesystem path to the improvement ledger JSON file
- * @returns Effect producing the loaded or empty ledger
+ * @returns Effect producing the loaded ledger, or failing with `GateLedgerLoadError`
  */
-export const loadGateLedger = (path: string): Effect.Effect<EvalGateLedger> =>
-  Effect.tryPromise({
-    try: async () => {
-      const text = await readFile(path, "utf8");
-      return JSON.parse(text) as unknown;
-    },
-    catch: () => emptyGateLedger(),
+export const loadGateLedger = (
+  path: string,
+): Effect.Effect<EvalGateLedger, GateLedgerLoadError> => {
+  const fail = (reason: string, cause: unknown) =>
+    new GateLedgerLoadError({
+      message: `Failed to load improvement ledger at ${path}: ${reason}`,
+      path,
+      cause,
+    });
+
+  return Effect.tryPromise({
+    try: () => readFile(path, "utf8"),
+    catch: (cause) => cause,
   }).pipe(
-    Effect.flatMap((parsed) =>
-      Schema.decodeUnknown(EvalGateLedgerSchema)(parsed).pipe(
-        Effect.catchAll(() => Effect.succeed(emptyGateLedger())),
-      ),
-    ),
-    Effect.catchAll(() => Effect.succeed(emptyGateLedger())),
+    Effect.matchEffect({
+      onFailure: (cause) =>
+        isEnoent(cause)
+          ? Effect.succeed(emptyGateLedger())
+          : Effect.fail(fail(`read error: ${String(cause)}`, cause)),
+      onSuccess: (text) =>
+        Effect.try({
+          try: () => JSON.parse(text) as unknown,
+          catch: (cause) => fail(`invalid JSON: ${String(cause)}`, cause),
+        }).pipe(
+          Effect.flatMap((parsed) =>
+            Schema.decodeUnknown(EvalGateLedgerSchema)(parsed).pipe(
+              Effect.mapError((cause) => fail(`schema decode error: ${cause.message}`, cause)),
+              // Return the original parsed value: decode rebuilds objects and reorders keys.
+              Effect.flatMap(() =>
+                Schema.is(EvalGateLedgerSchema)(parsed)
+                  ? Effect.succeed(parsed)
+                  : Effect.fail(fail("schema guard rejected a value decode accepted", parsed)),
+              ),
+            ),
+          ),
+        ),
+    }),
   );
+};
 
 /**
  * Save an `EvalGateLedger` as pretty-printed JSON, creating parent directories as needed.
