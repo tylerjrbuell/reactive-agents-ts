@@ -1,8 +1,10 @@
+import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown } from "../lib/args.ts"
+import { withoutRepoPinningGitEnv } from "../lib/git-env.ts"
 import { loadPlacement } from "../lib/placement.ts"
 import { resolveRoot } from "../lib/root.ts"
 
@@ -94,6 +96,63 @@ function isShellGrep(cmd: string): boolean {
   return false
 }
 
+/** Model-call token totals for one transcript kind (main thread or subagent). */
+export interface TokenTotals {
+  input: number
+  cacheRead: number
+  cacheCreate: number
+  output: number
+  /** Distinct assistant message ids that carried `usage` (one model call each). */
+  modelCalls: number
+}
+
+/** Token totals split main thread vs subagent transcripts. */
+export interface SessionTokens {
+  main: TokenTotals
+  subagent: TokenTotals
+}
+
+/** Usage seen for one message id; repeated lines (one per content block) keep the per-field max. */
+interface MessageUsage {
+  subagent: boolean
+  input: number
+  cacheRead: number
+  cacheCreate: number
+  output: number
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+
+function recordUsage(message: Record<string, unknown>, subagent: boolean, seen: Map<string, MessageUsage>): void {
+  const id = str(message.id)
+  const u = message.usage
+  if (id === undefined || !isRec(u)) return
+  const next = { input: num(u.input_tokens), cacheRead: num(u.cache_read_input_tokens), cacheCreate: num(u.cache_creation_input_tokens), output: num(u.output_tokens) }
+  const prev = seen.get(id)
+  if (prev === undefined) {
+    seen.set(id, { subagent, ...next })
+    return
+  }
+  prev.input = Math.max(prev.input, next.input)
+  prev.cacheRead = Math.max(prev.cacheRead, next.cacheRead)
+  prev.cacheCreate = Math.max(prev.cacheCreate, next.cacheCreate)
+  prev.output = Math.max(prev.output, next.output)
+}
+
+function sumUsage(seen: ReadonlyMap<string, MessageUsage>): SessionTokens {
+  const zeroT = (): TokenTotals => ({ input: 0, cacheRead: 0, cacheCreate: 0, output: 0, modelCalls: 0 })
+  const out: SessionTokens = { main: zeroT(), subagent: zeroT() }
+  for (const m of seen.values()) {
+    const t = m.subagent ? out.subagent : out.main
+    t.input += m.input
+    t.cacheRead += m.cacheRead
+    t.cacheCreate += m.cacheCreate
+    t.output += m.output
+    t.modelCalls++
+  }
+  return out
+}
+
 type Counts = Omit<SessionMetrics, "sessions" | "overrides" | "warns">
 
 function zero(): Counts {
@@ -127,7 +186,7 @@ function countBash(cmd: string, c: Counts): void {
 }
 
 /** Parse one transcript file. Streaming-ish: only needle-matched lines are JSON-parsed; malformed ones are skipped. */
-function measureFile(path: string, subagent: boolean, c: Counts): void {
+function measureFile(path: string, subagent: boolean, c: Counts, usage: Map<string, MessageUsage>): void {
   let text: string
   try {
     text = readFileSync(path, "utf8")
@@ -152,6 +211,7 @@ function measureFile(path: string, subagent: boolean, c: Counts): void {
     if (!isRec(doc) || !isRec(doc.message)) continue
     const content = doc.message.content
     if (doc.type === "assistant") {
+      recordUsage(doc.message, subagent, usage)
       if (subagent) c.subagentTurns++
       else c.mainTurns++
       for (const b of blocks(content)) {
@@ -199,22 +259,64 @@ function subagentFiles(sessionPath: string): string[] {
  * `overrides` is 0 here; the command fills it from `.repo-logs/overrides.jsonl`.
  */
 export function measureSessions(jsonlPaths: readonly string[]): SessionMetrics {
+  return measureAll(jsonlPaths).metrics
+}
+
+/**
+ * Model-call token totals over transcripts (main + `<session>/subagents/*.jsonl`). Each assistant
+ * message id counts once across all files; its lines keep the per-field max of `usage`.
+ */
+export function measureTokens(jsonlPaths: readonly string[]): SessionTokens {
+  return measureAll(jsonlPaths).tokens
+}
+
+/** One pass over the transcripts yielding both habit metrics and token totals. */
+function measureAll(jsonlPaths: readonly string[]): { metrics: SessionMetrics; tokens: SessionTokens } {
   const c = zero()
+  const usage = new Map<string, MessageUsage>()
   for (const p of jsonlPaths) {
     const before = { ...c.hookDeniesByRule }
-    measureFile(p, false, c)
-    for (const s of subagentFiles(p)) measureFile(s, true, c)
+    measureFile(p, false, c, usage)
+    for (const s of subagentFiles(p)) measureFile(s, true, c, usage)
     for (const [id, total] of Object.entries(c.hookDeniesByRule)) {
       const inSession = total - (before[id] ?? 0)
       if (id !== "unknown" && inSession >= REPEAT_AT) c.repeatedDenies[id] = Math.max(c.repeatedDenies[id] ?? 0, inSession)
     }
   }
-  return { sessions: jsonlPaths.length, overrides: 0, warns: 0, ...c }
+  return { metrics: { sessions: jsonlPaths.length, overrides: 0, warns: 0, ...c }, tokens: sumUsage(usage) }
 }
+
+const slug = (s: string): string => s.replace(/[^A-Za-z0-9]/g, "-")
 
 /** Default transcript dir for a repo root: `~/.claude/projects/<cwd-slug>`. */
 export function transcriptDir(root: string, home: string = homedir()): string {
-  return join(home, ".claude", "projects", root.replace(/[^A-Za-z0-9]/g, "-"))
+  return join(home, ".claude", "projects", slug(root))
+}
+
+/**
+ * Basename of the main checkout: the parent of the git common dir, so linked worktrees resolve to the
+ * main checkout too. Falls back to `basename(root)` when `root` is not in a git repo.
+ */
+export function mainCheckoutName(root: string): string {
+  // A git hook exports GIT_DIR, which overrides `-C`; strip it so `root` decides.
+  const env = withoutRepoPinningGitEnv(process.env)
+  const r = spawnSync("git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", env })
+  const common = r.status === 0 ? r.stdout.trim() : ""
+  return basename(common.length > 0 ? dirname(common) : root)
+}
+
+/**
+ * Every transcript dir in `projectsDir` (default `~/.claude/projects`) whose name contains
+ * `-<slug(name)>`: the main checkout plus each worktree named under it. Sorted; [] when absent.
+ */
+export function transcriptDirs(name: string, projectsDir: string = join(homedir(), ".claude", "projects")): string[] {
+  if (!existsSync(projectsDir)) return []
+  const needle = `-${slug(name)}`
+  return readdirSync(projectsDir)
+    .filter((n) => n.includes(needle))
+    .sort()
+    .map((n) => join(projectsDir, n))
+    .filter((p) => statSync(p).isDirectory())
 }
 
 /** Top-level `*.jsonl` sessions in `dir` modified at or after `sinceMs`, sorted by name. */
@@ -279,7 +381,8 @@ export function measureBefore(dir: string, beforeMs: number): { files: number; m
 /** One threshold evaluation. */
 export interface Check {
   id: string
-  ok: boolean
+  /** `null` = not evaluated: the inputs cannot support a verdict (`note` says why); never fails the run. */
+  ok: boolean | null
   value: number
   limit: number
   baseline: number | null
@@ -289,14 +392,24 @@ export interface Check {
 const rate = (num: number, den: number): number => (den === 0 ? 0 : num / den)
 const pct = (r: number): string => `${(r * 100).toFixed(1)}%`
 
-/** Evaluate the four thresholds. Rates against zero denominators are 0. */
-export function evaluate(m: SessionMetrics, b: Baseline): Check[] {
+/** How far the `.repo-logs` inputs reach. */
+export interface EvaluateOptions {
+  /**
+   * False when sessions come from more transcript dirs than the one checkout whose `.repo-logs` was read
+   * (`--all-dirs`): the overrides-per-session ratio would under-report, so it is not evaluated. Default true.
+   */
+  logsCoverSessions?: boolean
+}
+
+/** Evaluate the thresholds. Rates against zero denominators are 0. */
+export function evaluate(m: SessionMetrics, b: Baseline, opts: EvaluateOptions = {}): Check[] {
   const br = (n: keyof Baseline, d: keyof Baseline): number | null => {
     const num = b[n]
     const den = b[d]
     return num === undefined || den === undefined ? null : rate(num, den)
   }
   const perSession = m.overrides / Math.max(1, m.sessions)
+  const logsCover = opts.logsCoverSessions ?? true
   return [
     {
       id: "piped-bun-test",
@@ -316,11 +429,13 @@ export function evaluate(m: SessionMetrics, b: Baseline): Check[] {
     },
     {
       id: "hook-overrides",
-      ok: perSession <= 2,
+      ok: logsCover ? perSession <= 2 : null,
       value: perSession,
       limit: 2,
       baseline: null,
-      note: `${m.overrides} overrides / ${m.sessions} sessions (<=2 each)`,
+      note: logsCover
+        ? `${m.overrides} overrides / ${m.sessions} sessions (<=2 each)`
+        : `not evaluated: --all-dirs counts ${m.sessions} sessions across transcript dirs, but overrides come from this checkout's .repo-logs only`,
     },
     {
       id: "hook-denies",
@@ -400,6 +515,8 @@ export const sessionStatsCommand: Command = {
   detail: [
     "--since <ISO>: sessions modified at/after it; thresholds apply only with it and >=3 sessions",
     "--dir <path>: transcript dir (default ~/.claude/projects/<cwd-slug>)",
+    "--all-dirs: every transcript dir naming the main checkout (main + linked/Orca worktrees); --projects <dir> overrides ~/.claude/projects",
+    "--json: tokens = input/cacheRead/cacheCreate/output/modelCalls split main/subagent, one count per assistant message id",
     "baselines are this tool's own pre-rollout numbers (baseline.json#measured); --json adds the published ones",
     "searchCalls and shellGrepCalls are regex APPROXIMATIONS:",
     "  shellGrepCalls = grep -r/-R, egrep/fgrep/ugrep -r, or rg/ag at a command boundary; not `x | grep y`,",
@@ -409,22 +526,31 @@ export const sessionStatsCommand: Command = {
     "friction thresholds (with --since): hook denies <=5/session, no rule denied >2x in a session, overrides <=2/session; warns = warn-mode advisories",
   ],
   async run(args, io) {
-    const bad = rejectUnknown(io, "session-stats", args, { values: ["--since", "--dir", "--root"] })
+    const bad = rejectUnknown(io, "session-stats", args, { flags: ["--all-dirs"], values: ["--since", "--dir", "--root", "--projects"] })
     if (bad !== undefined) return bad
+    const allDirs = args.includes("--all-dirs")
+    if (allDirs && flagValue(args, "--dir") !== undefined)
+      return io.usage("--dir and --all-dirs are exclusive", "bun run repo session-stats --all-dirs | --dir <path>")
     const root = resolveRoot(flagValue(args, "--root"))
     const sinceArg = flagValue(args, "--since")
     const sinceMs = sinceArg === undefined ? undefined : Date.parse(sinceArg)
     if (sinceMs !== undefined && Number.isNaN(sinceMs)) return io.usage(`invalid --since: ${sinceArg}`, "bun run repo session-stats --help")
-    const dir = flagValue(args, "--dir") ?? transcriptDir(root)
-    const paths = listSessions(dir, sinceMs)
-    const m = { ...measureSessions(paths), overrides: countOverrides(root, sinceMs), warns: countWarns(root, sinceMs) }
+    const dirs = allDirs ? transcriptDirs(mainCheckoutName(root), flagValue(args, "--projects")) : [flagValue(args, "--dir") ?? transcriptDir(root)]
+    const paths = dirs.flatMap((d) => listSessions(d, sinceMs))
+    const measured = measureAll(paths)
+    const m = { ...measured.metrics, overrides: countOverrides(root, sinceMs), warns: countWarns(root, sinceMs) }
     const file = loadBaseline()
     const baseline = file.measured
     const evaluated = sinceMs !== undefined && m.sessions >= MIN_SESSIONS
-    const checks = evaluated ? evaluate(m, baseline) : []
-    io.data({ metrics: m, unparsedDenies: m.hookDeniesByRule.unknown ?? 0, baseline, published: file.published, window: file.window, evaluated, checks })
-    io.out(`sessions ${m.sessions} (baseline ${baseline.sessions ?? "n/a"}) in ${dir}`)
-    for (const k of COUNT_KEYS) io.out(`  ${k}: ${m[k]}${baseline[k] === undefined ? "" : ` (baseline ${baseline[k]})`}`)
+    const checks = evaluated ? evaluate(m, baseline, { logsCoverSessions: !allDirs }) : []
+    // `warns` and `overrides` come from this checkout's `.repo-logs`; with --all-dirs the sessions span more dirs.
+    const logScope = allDirs ? " (this checkout's .repo-logs only)" : ""
+    io.data({ metrics: m, tokens: measured.tokens, dirs, logsCoverSessions: !allDirs, unparsedDenies: m.hookDeniesByRule.unknown ?? 0, baseline, published: file.published, window: file.window, evaluated, checks })
+    io.out(`sessions ${m.sessions} (baseline ${baseline.sessions ?? "n/a"}) in ${dirs.length === 1 ? dirs[0] : `${dirs.length} transcript dirs`}`)
+    for (const k of COUNT_KEYS)
+      io.out(`  ${k}: ${m[k]}${baseline[k] === undefined ? "" : ` (baseline ${baseline[k]})`}${k === "warns" || k === "overrides" ? logScope : ""}`)
+    for (const [kind, t] of Object.entries(measured.tokens))
+      io.out(`  tokens ${kind}: ${t.modelCalls} model calls, input ${t.input}, cacheRead ${t.cacheRead}, cacheCreate ${t.cacheCreate}, output ${t.output}`)
     if (m.skippedLines > 0) io.out(`  skippedLines: ${m.skippedLines}`)
     if (sinceMs !== undefined)
       for (const [id, n] of Object.entries(m.repeatedDenies).sort(([a], [b]) => a.localeCompare(b)))
@@ -439,9 +565,9 @@ export const sessionStatsCommand: Command = {
     }
     for (const c of checks) {
       const base = c.baseline === null ? "" : ` | baseline ${c.id === "scripted-edits" ? c.baseline : pct(c.baseline)}`
-      io.out(`${c.ok ? "ok  " : "FAIL"} ${c.id}: ${c.note}${base}`)
+      io.out(`${c.ok === null ? "skip" : c.ok ? "ok  " : "FAIL"} ${c.id}: ${c.note}${base}`)
     }
-    const failed = checks.filter((c) => !c.ok)
+    const failed = checks.filter((c) => c.ok === false)
     if (failed.length > 0) return io.fail(`${failed.length} threshold(s) missed: ${failed.map((c) => c.id).join(", ")}`, "fix the offending rule or habit; see bun run repo status")
     io.result("all thresholds met")
     return 0

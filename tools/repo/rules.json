@@ -40,7 +40,7 @@
         "notInside": ["quotes", "heredoc-to-file"]
       },
       "reason": "Scripted in-place edits (python3 - with .replace, sed -i) bypass review and miss silently.",
-      "alternative": "use the `Edit` tool",
+      "alternative": "use the `Edit` tool: one call per site, or `replace_all: true` for one string repeated in a file; later attempts this session are denied too",
       "owner": "harness-warden",
       "reviewBy": "2027-02-03",
       "examples": {
@@ -72,7 +72,7 @@
         "check": "repo-append"
       },
       "reason": "Appending to a repo file with `>>` or `tee -a` edits it outside review. Logs, ignored paths and paths outside the repo are fine.",
-      "alternative": "use the `Edit` tool (or `Write` for a new file)",
+      "alternative": "use the `Edit` tool (or `Write` for a new file); later attempts this session are denied too",
       "owner": "tooling-warden",
       "reviewBy": "2027-02-17",
       "examples": {

@@ -9,7 +9,7 @@ Every manifest has `schemaVersion: 1`. Rows in `checks.json`, `rules.json`, `pla
 `bun run repo warden-report <file|-> [--retries N]` validates a warden's `upward-report:` block and prints `next:` per the Dispatcher FSM.
 `bun run repo find "<query>" [--wiki|--code|--scripts]` is ranked, capped search over git's file universe (use it, not shell `grep -r`).
 `bun run repo outline <file.md|.ts>` lists headings/exports with line numbers so you Read a range, not the whole file.
-`bun run repo session-stats [--since <ISO>]` measures Claude transcripts against `baseline.json`; with `--since` and >=3 sessions it exits 1 if a habit threshold is missed.
+`bun run repo session-stats [--since <ISO>]` measures Claude transcripts against `baseline.json`; with `--since` and >=3 sessions it exits 1 if a habit threshold is missed. `--all-dirs` scans every `~/.claude/projects` dir naming the main checkout (linked and Orca worktrees included); `--json` adds a `tokens` block (input, cacheRead, cacheCreate, output, modelCalls; main vs subagent; one count per assistant message id). Under `--all-dirs`, `warns` and `overrides` still come from this checkout's `.repo-logs` only (labelled; `logsCoverSessions: false` in `--json`), so the overrides threshold is skipped.
 
 ## Add a hook rule (`rules.json`)
 1. Append to `rules`: `id`, `match.command` (regex), `match.notInside` (`quotes`, `heredoc-to-file`), `reason`,
@@ -39,7 +39,7 @@ One row per `packages/*` and `apps/*` directory; `ownership-coverage` names the 
 Every script in catalog scope needs `id`, `path`, `kind`, `summary`, `invoke`. `catalog-coverage` names the gap.
 
 ## Before creating a file
-`bun run repo place <path>...` says `ok` or the broken rule plus the canonical location; `bun run repo place --kind plan` answers "where do plans go?" (kinds: plan spec decision debrief experiment failure-mode test script skill).
+`bun run repo place <path>...` says `ok` or the broken rule plus the canonical location; `bun run repo place --kind plan` answers "where do plans go?" (kinds: plan spec decision debrief audit experiment failure-mode test script skill).
 The `Write` hook (`hook pre-write`) denies a NEW file that breaks a rule in `placement.json`; existing files, out-of-repo paths and `hookExempt` scratch dirs (`.superpowers/` etc.) pass. Override: `bun run repo place --allow <path> --reason "<why>"` (env vars cannot reach a Write call).
 Add a rule: append to `placement.json` `rules` (`scope`/`exempt`/`allow`/`deny` globs, `naming` basename regex, `canonical`, >=2 `ok` + >=2 `bad` examples); every matching rule applies, and a `deny` beats a `warn`.
 `grandfathered` lists known violations (`path`, `reason`, `reviewBy`); it may only shrink. The `placement` check fails on a new violation or a stale entry, with `next:`.
