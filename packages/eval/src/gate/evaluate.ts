@@ -12,6 +12,7 @@ import {
   type PerTaskDelta,
   type TierEvidence,
 } from "./types.js";
+import { evaluateLearningEvidence } from "./learning-evidence.js";
 
 // ─── Statistical Primitives ───────────────────────────────────────────────────
 
@@ -297,7 +298,8 @@ function buildRationale(
  * @param candidateVariantId - Variant identifier for the candidate arm
  * @param policy - Policy overrides (merged onto `DEFAULT_LIFT_POLICY`)
  * @param options - Optional tier classification hooks (e.g. token-free local tiers)
- * @returns Deterministic `GateVerdict` with per-tier evidence and rationale
+ * @returns Deterministic `GateVerdict` with per-tier evidence and rationale; carries
+ *   `learningEvidence` only when `report.learningSplit` is present
  */
 export function evaluateLiftGate(
   report: EvalGateReport,
@@ -355,5 +357,18 @@ export function evaluateLiftGate(
     ),
     baselineVariantId,
     candidateVariantId,
+    // Reads learner evidence only; it never feeds the decision above.
+    ...(report.learningSplit !== undefined
+      ? {
+          learningEvidence: evaluateLearningEvidence(
+            report,
+            baselineVariantId,
+            candidateVariantId,
+            report.learningSplit,
+            resolvedPolicy,
+            options,
+          ),
+        }
+      : {}),
   };
 }

@@ -2,6 +2,8 @@ import {
   DEFAULT_LIFT_POLICY,
   scoredTokenOverheadPct,
   type GateVerdict,
+  type LearningEvidence,
+  type LearningSplitRead,
   type LiftPolicy,
   type TierEvidence,
 } from "./types.js";
@@ -44,7 +46,8 @@ function tierRow(t: TierEvidence, policy: LiftPolicy): string {
 
 /**
  * Render a human-readable lift-gate receipt table matching the canonical
- * C4 receipt format.
+ * C4 receipt format. A LEARNING EVIDENCE section follows DECISION only when the
+ * verdict carries `learningEvidence`.
  *
  * @param verdict - Gate verdict from `evaluateLiftGate`
  * @param policy - Policy the verdict was scored under
@@ -63,7 +66,55 @@ export function formatGateReceipt(
     `tiers=${verdict.aggregate.tiersCovered}` +
     (verdict.partial ? " · PARTIAL" : "");
   const decision = `  DECISION: ${verdict.decision.toUpperCase()} — ${verdict.rationale}`;
-  return [header, cols, ...(rows.length > 0 ? [rows] : []), agg, decision].join("\n");
+  const learning =
+    verdict.learningEvidence !== undefined ? formatLearningEvidence(verdict.learningEvidence) : [];
+  return [header, cols, ...(rows.length > 0 ? [rows] : []), agg, decision, ...learning].join("\n");
+}
+
+function signedPp(n: number): string {
+  return `${n >= 0 ? "+" : ""}${n.toFixed(1)}pp`;
+}
+
+function learningReadRow(label: string, read: LearningSplitRead): string {
+  const head = `    ${label.padEnd(21)} `;
+  if (!read.measured || read.liftPp === null || read.stdErrPp === null) {
+    return `${head}not measured (${read.notMeasuredReason ?? "no reason recorded"})`;
+  }
+  const lift = `${signedPp(read.liftPp)} ± ${read.stdErrPp.toFixed(1)}`;
+  const matched = read.matchedLiftPp === null ? "matched n/a" : `matched ${signedPp(read.matchedLiftPp)}`;
+  const share =
+    read.matchedSharePct === null
+      ? `share n/a (${read.matchedShareReason ?? "no reason recorded"})`
+      : `share ${read.matchedSharePct.toFixed(0)}%`;
+  const learning =
+    read.learningAttributablePp === null
+      ? "learning n/a"
+      : `learning ${signedPp(read.learningAttributablePp)}`;
+  return `${head}${lift.padEnd(17)} ${matched.padEnd(16)} ${share.padEnd(10)}   ${learning}`;
+}
+
+/**
+ * Render the LEARNING EVIDENCE receipt section: target repair, related-failure
+ * transfer and held-out net change against the matched arm. Shared by the eval
+ * gate receipt and the benchmarks receipt so both print the same block.
+ *
+ * @param evidence - Learning evidence from `evaluateLearningEvidence`
+ * @returns Receipt lines (indented, no trailing newline)
+ */
+export function formatLearningEvidence(evidence: LearningEvidence): string[] {
+  const state = evidence.complete
+    ? "complete"
+    : `INCOMPLETE (missing: ${evidence.missing.join(", ")})`;
+  const arm = evidence.matchedArm;
+  const billed = arm.billedTokenRatio === null ? "n/a" : `x${arm.billedTokenRatio.toFixed(2)}`;
+  return [
+    `  LEARNING EVIDENCE · ${state} · source=${evidence.source ?? "undeclared"}`,
+    learningReadRow("target repair", evidence.targetRepair),
+    learningReadRow("related transfer", evidence.relatedTransfer),
+    learningReadRow("held-out net change", evidence.heldOutNetChange),
+    `    matched arm: ${arm.variantId ?? "none"} · budget matched ${arm.budgetMatched ? "yes" : "no"} · billed ${billed}`,
+    "    No lift claim: this block reads evidence; the DECISION above is unchanged.",
+  ];
 }
 
 /**

@@ -146,6 +146,53 @@ export const EvalGateCellSchema = Schema.Struct({
  */
 export type EvalGateCell = typeof EvalGateCellSchema.Type;
 
+// ─── Learning Split (input) ───────────────────────────────────────────────────
+
+export const LearningRoleSchema = Schema.Literal("target", "related", "held-out");
+
+/**
+ * Role of a task in a learner evaluation.
+ * - `target`: a task of the failure class the learner saw (read as target repair).
+ * - `related`: a task of a related failure class it did not see (related-failure transfer).
+ * - `held-out`: a task it never saw, of any class (held-out net change; may be harm).
+ */
+export type LearningRole = typeof LearningRoleSchema.Type;
+
+export const MatchedArmSchema = Schema.Struct({
+  /** Variant identifier of the matched arm in the report. */
+  variantId: Schema.String,
+  /** Declared search/retry budget; must equal `candidateBudget` to count as matched. */
+  budget: Schema.String,
+  /** Attestation: the matched arm saw no failure traces. */
+  noFailureTraces: Schema.Literal(true),
+  /** Attestation: the matched arm used no learned artifacts. */
+  noLearnedArtifacts: Schema.Literal(true),
+});
+
+/**
+ * Matched arm: a control variant with the same search/retry budget as the
+ * candidate and no failure traces or learned artifacts. Its gain over the
+ * baseline is gain the learner gets without learning.
+ */
+export type MatchedArm = typeof MatchedArmSchema.Type;
+
+export const LearningSplitSchema = Schema.Struct({
+  /** Role per task id. Report tasks absent here are ignored by the learning-evidence block only. */
+  taskRoles: Schema.Record({ key: Schema.String, value: LearningRoleSchema }),
+  /** Declared search/retry budget of the candidate arm (e.g. `"maxIterations=10,retries=2"`). */
+  candidateBudget: Schema.String,
+  /** The matched arm; required for complete learning evidence. */
+  matchedArm: Schema.optional(MatchedArmSchema),
+  /** Where the partition came from (e.g. a pre-registration path); free text. */
+  source: Schema.optional(Schema.String),
+});
+
+/**
+ * Task partition for judging a learner: which tasks read target repair,
+ * related-failure transfer and held-out net change, plus the matched arm.
+ */
+export type LearningSplit = typeof LearningSplitSchema.Type;
+
 export const EvalGateReportSchema = Schema.Struct({
   schemaVersion: Schema.optional(Schema.Number),
   suiteId: Schema.optional(Schema.String),
@@ -154,6 +201,8 @@ export const EvalGateReportSchema = Schema.Struct({
   gitSha: Schema.optional(Schema.String),
   models: Schema.optional(Schema.Array(GateModelSchema)),
   taskReports: Schema.Array(EvalGateCellSchema),
+  /** Optional learner task partition; when present the verdict carries `learningEvidence`. */
+  learningSplit: Schema.optional(LearningSplitSchema),
 });
 
 /**
@@ -206,6 +255,71 @@ export const GateAggregateSchema = Schema.Struct({
 });
 export type GateAggregate = typeof GateAggregateSchema.Type;
 
+// ─── Learning Evidence (output) ───────────────────────────────────────────────
+
+export const LearningSplitReadSchema = Schema.Struct({
+  role: LearningRoleSchema,
+  /** Sorted role tasks paired in baseline and candidate on at least one tier. */
+  taskIds: Schema.Array(Schema.String),
+  /** `false` when no paired task of this role exists, or every tier is inconclusive. */
+  measured: Schema.Boolean,
+  notMeasuredReason: Schema.optional(Schema.String),
+  /** Candidate minus baseline, mean over conclusive tiers; `null` when not measured. */
+  liftPp: Schema.NullOr(Schema.Number),
+  /** Pooled `sqrt(sum tier stdErrPp^2) / nTiers` over conclusive tiers; `null` when not measured. */
+  stdErrPp: Schema.NullOr(Schema.Number),
+  /** Matched arm minus baseline on the same tasks and tiers; `null` when unavailable. */
+  matchedLiftPp: Schema.NullOr(Schema.Number),
+  /** `100 * matchedLiftPp / liftPp`, raw (not clipped); `null` with `matchedShareReason`. */
+  matchedSharePct: Schema.NullOr(Schema.Number),
+  matchedShareReason: Schema.optional(Schema.String),
+  /** `liftPp - matchedLiftPp`; `null` when either side is unavailable. */
+  learningAttributablePp: Schema.NullOr(Schema.Number),
+  /** Candidate-vs-baseline tier evidence for this role's tasks, for audit. */
+  perTier: Schema.Array(TierEvidenceSchema),
+});
+
+/** One role's read (target repair, related-failure transfer or held-out net change). */
+export type LearningSplitRead = typeof LearningSplitReadSchema.Type;
+
+export const LearningEvidenceMissingSchema = Schema.Literal(
+  "target-repair",
+  "related-transfer",
+  "held-out-net-change",
+  "matched-arm",
+  "matched-arm-budget",
+);
+
+/** A part of the learning evidence that could not be read. */
+export type LearningEvidenceMissing = typeof LearningEvidenceMissingSchema.Type;
+
+export const LearningEvidenceSchema = Schema.Struct({
+  targetRepair: LearningSplitReadSchema,
+  relatedTransfer: LearningSplitReadSchema,
+  heldOutNetChange: LearningSplitReadSchema,
+  matchedArm: Schema.Struct({
+    variantId: Schema.NullOr(Schema.String),
+    /** Matched arm present and its declared budget equals the candidate budget. */
+    budgetMatched: Schema.Boolean,
+    /** Observed matched/candidate mean billed tokens over role tasks; reported only. */
+    billedTokenRatio: Schema.NullOr(Schema.Number),
+  }),
+  /**
+   * All three reads measured, matched arm present (declared and read on every
+   * measured role's tasks and tiers) and budget matched.
+   */
+  complete: Schema.Boolean,
+  /** Stable-order list of what is missing; empty when complete. */
+  missing: Schema.Array(LearningEvidenceMissingSchema),
+  source: Schema.optional(Schema.String),
+});
+
+/**
+ * Learner evidence read from a report carrying a `learningSplit`. It reads
+ * evidence only and never changes the gate decision.
+ */
+export type LearningEvidence = typeof LearningEvidenceSchema.Type;
+
 export const GateVerdictSchema = Schema.Struct({
   decision: GateDecisionSchema,
   perTier: Schema.Array(TierEvidenceSchema),
@@ -214,6 +328,8 @@ export const GateVerdictSchema = Schema.Struct({
   rationale: Schema.String,
   baselineVariantId: Schema.String,
   candidateVariantId: Schema.String,
+  /** Present only when the report carried a `learningSplit`. */
+  learningEvidence: Schema.optional(LearningEvidenceSchema),
 });
 
 /** Full deterministic verdict produced by `evaluateLiftGate`. */
