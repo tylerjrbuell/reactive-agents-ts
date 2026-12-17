@@ -207,7 +207,10 @@ export const cryptoPriceHandler = (
       const rawCoins = (Array.isArray(args.coins) ? args.coins : [args.coins])
         .flatMap((c) => String(c).split(/[,\s]+/))
         .filter(Boolean);
-      const currency = ((args.currency as string | undefined) ?? "usd").toLowerCase();
+      // A blank currency ("" or whitespace, common for an optional param) means
+      // the default; sending it to CoinGecko would return no price for any coin.
+      const currency =
+        (typeof args.currency === "string" ? args.currency.trim().toLowerCase() : "") || "usd";
 
       const requested = rawCoins.map((c) => c.toUpperCase().trim());
       const known = requested.filter((sym) => sym in COIN_MAP);
