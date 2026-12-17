@@ -39,6 +39,7 @@ import type { ResolvedApprovalPolicy } from "./approval-gate.js";
 import {
   INPUT_PREFETCH_ACTOR,
   INPUT_PREFETCH_GUARD,
+  excludedByCue,
   namedInputCandidates,
   prefetchBudget,
   readToolBlocker,
@@ -139,6 +140,41 @@ describe("PURE: budget, candidates, read-tool blocker", () => {
 
   it("when unsure it does not read: a name after a cue in the same clause, across a comma, is excluded", () => {
     expect(namedInputCandidates("Do not open a.csv, b.csv or c.csv; summarize data.csv.")).toEqual(["data.csv"]);
+  });
+
+  // GitHub #342: a cue word inside a path or URL ("gateway-no-reply-silence")
+  // is part of a name, not a negation of the files named after it.
+  describe("a cue word inside a path or URL is not an exclusion cue", () => {
+    const dir = "/tmp/gateway-no-reply-silence";
+    it("hyphenated `-no-` directory segment: the later file stays a candidate", () => {
+      expect(namedInputCandidates(`Read ${dir}/a.txt then read b.txt`)).toEqual([`${dir}/a.txt`, "b.txt"]);
+      expect(excludedByCue(`Read ${dir}/a.txt then read b.txt`, "b.txt")).toBe(false);
+    });
+    it("`/no-` segment and a URL containing no- do not exclude", () => {
+      expect(excludedByCue("Read /srv/no-cache/a.txt then b.txt", "b.txt")).toBe(false);
+      expect(excludedByCue("Fetch https://example.com/no-reply/x then read b.txt", "b.txt")).toBe(false);
+      expect(excludedByCue("Fetch https://no-reply.example.com then read b.txt", "b.txt")).toBe(false);
+    });
+    it("a name directly inside the cue-bearing directory is not excluded either", () => {
+      expect(excludedByCue(`Read ${dir}/a.txt`, "a.txt")).toBe(false);
+    });
+    it("real exclusion phrases are still honored", () => {
+      expect(excludedByCue("Do not read x.txt", "x.txt")).toBe(true);
+      expect(excludedByCue("There is no need to read x.txt", "x.txt")).toBe(true);
+      expect(excludedByCue("Answer without reading x.txt", "x.txt")).toBe(true);
+    });
+    it("mixed text: the path does not exclude, the real cue still does", () => {
+      const task = `Read ${dir}/a.txt and b.txt but do not read c.txt`;
+      expect(excludedByCue(task, "b.txt")).toBe(false);
+      expect(excludedByCue(task, "c.txt")).toBe(true);
+    });
+    it("a real cue before a cue-bearing path still excludes a path name", () => {
+      expect(excludedByCue(`Do not read ${dir}/a.txt`, `${dir}/a.txt`)).toBe(true);
+    });
+    it("the calibration-recorder scenario keeps both files", () => {
+      const task = `Read ${dir}/alpha.txt and ${dir}/beta.txt and tell me what they say.`;
+      expect(namedInputCandidates(task)).toEqual([`${dir}/alpha.txt`, `${dir}/beta.txt`]);
+    });
   });
 
   it("end to end: an excluded file is never read, even when it exists", async () => {

@@ -106,8 +106,16 @@ export const EXCLUSION_CUE =
 const CLAUSE_BOUNDARY = /[;\n]|[.!?](?=\s)/g;
 
 /**
+ * A path or URL token: a run of non-space characters holding a `/` or `\`
+ * (covers `scheme://host`). A cue word inside one ("/tmp/gateway-no-reply-silence/a.txt",
+ * "https://no-reply.example.com") is part of a name, not a negation.
+ */
+const PATH_OR_URL_TOKEN = /\S*[/\\]\S*/g;
+
+/**
  * True when some mention of `name` in `task` has an exclusion cue
- * ({@link EXCLUSION_CUE}) before it in the same clause. Any such mention
+ * ({@link EXCLUSION_CUE}) before it in the same clause. Path and URL tokens
+ * are masked first, so a cue word inside one never counts. Any such mention
  * excludes the file (when unsure, do not read). Pure.
  */
 export function excludedByCue(task: string, name: string): boolean {
@@ -118,7 +126,7 @@ export function excludedByCue(task: string, name: string): boolean {
     if (at > 0 && /[\w.\-]/.test(task[at - 1] ?? "")) continue;
     let start = 0;
     for (const m of task.slice(0, at).matchAll(CLAUSE_BOUNDARY)) start = (m.index ?? 0) + m[0].length;
-    if (EXCLUSION_CUE.test(task.slice(start, at))) return true;
+    if (EXCLUSION_CUE.test(task.slice(start, at).replace(PATH_OR_URL_TOKEN, " "))) return true;
   }
   return false;
 }
