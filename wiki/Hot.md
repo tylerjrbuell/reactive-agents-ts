@@ -21,7 +21,7 @@ updated: 2026-12-17
   - Resource meter + `thinHarness()` (#354): opt-in, **failed the Lift Rule** (underpowered, inconclusive, ledger entry 93). Reliability matrix: `claude-sonnet-4-6` and `gpt-4o-mini` unmeasured, #316 partial.
   - #370 Anthropic cache breakpoint and `LLMOutputBudgetExhaustedError` (Haiku evidence n=1); #366 `find` key collision (outside contributor dhyabi2); strict ledger load (#361).
   - Open on purpose: A2A v1 (#368, Arc 3), #371, #342, #335, #313, #288; #213 batches 3 and 4.
-- **Docs:** freshness gate allowance is 4 minors until the golden runs are recaptured on v0.22.1 (#376).
+- **Docs:** freshness gate allowance stays 4 minors: success golden run recaptured on v0.22.0, failed variant still v0.18.0 (no honest reproducible failure; owner picks the design, #376).
 - **Debt ratchet:** wither census at 88 (61 proven, 22 unobservable-deterministic, 5 infra); none added since batch 2. Next: batches 3 and 4.
 - **Release hygiene:** after a tag, sync `VERSION`, `CHANGELOG.md` and the consumed changesets from `main` back to `dev`, or the next release re-lists them. Workspace `package.json` versions stay at the last release by design.
 

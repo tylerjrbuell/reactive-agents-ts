@@ -9,11 +9,14 @@
 import { parseMinor } from "../src/content/indicators";
 
 /**
- * TEMPORARY 4 (normally 2). The golden captures on the docs home page
- * (golden-run.json and golden-run-failed.json) are from v0.18.0 and stay stale
- * until the v0.22.1 recapture. With v0.22.0 as the next tag they are 4 minors
- * behind, so the allowance is widened to 4 to keep the release unblocked. This is
- * not a fix: it must go back down (to 2) once both golden runs are recaptured.
+ * TEMPORARY 4 (normally 2). golden-run.json (success) was recaptured on v0.22.0
+ * on 2026-12-17 (#376). golden-run-failed.json is still the v0.18.0 capture, 4
+ * minors behind, because no honest failed variant could be recorded: 4 live runs
+ * with a keyless web-search gave one tool-failure run, and caps 3, 4 and 10 gave
+ * successes otherwise, so the failure does not reproduce. Cap 1 and cap 2 were
+ * tried earlier (empty run, successes). The allowance therefore stays 4 until the
+ * owner picks a failed-run design (see wiki/Reference/Docs-Derivation-Audit.md);
+ * lower it (3 at minimum, 2 as the standing value) once that capture lands.
  */
 export const MAX_MINORS_BEHIND = 4;
 
