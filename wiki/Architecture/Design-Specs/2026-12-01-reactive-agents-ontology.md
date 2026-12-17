@@ -115,6 +115,11 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Verification** (`Verifier`) — checks the final output before the exit gate accepts it.
 - **Judgment** (`JudgmentService`) — pluggable judges (rule, LLM, local model) that verification and evals call.
 - **Grounding** (`judgeActionGrounding`) — whether a claimed result or action is backed by tool evidence from this run.
+- **Learning evidence** (`evaluateLearningEvidence`, `LearningEvidence`; added 2026-12-17) — how the lift gate reads a learner (a mechanism that changes behavior from past runs: memory, calibration, skills). It is three separate numbers, each against a matched arm:
+  - **target repair**: change on tasks of the failure class the learner saw;
+  - **related-failure transfer**: change on tasks of related failure classes it did not see;
+  - **held-out net change**: change on tasks it never saw (negative means harm).
+  A **matched arm** is a control variant with the same search/retry budget as the learner and no failure traces or learned artifacts; the **matched-arm share** is the part of the learner's gain the matched arm also gets. A read with no tasks is *not measured*, never 0. *Not:* a lift claim or a gate decision.
 
 ### Observability
 
