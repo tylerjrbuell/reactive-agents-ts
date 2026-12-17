@@ -253,14 +253,13 @@ export function recordGateOutcome(
   const agg = p.verdict.aggregate;
   const isVoid = p.activations === 0;
   const learningEvidence = "learningEvidence" in p.verdict ? p.verdict.learningEvidence : undefined;
-  // A learner's lift without a matched arm (same budget, no failure traces or
-  // learned artifacts) cannot be told apart from gain the budget alone buys,
-  // so it is never pinned as a regression baseline (RSI report P1, 2026-12-17).
-  const learnerUnmatched =
-    learningEvidence !== undefined &&
-    (learningEvidence.missing.includes("matched-arm") ||
-      learningEvidence.missing.includes("matched-arm-budget"));
-  const pin = !isVoid && !learnerUnmatched && pinsBaseline(decision, agg.liftPp);
+  // An incomplete learner read (any role unmeasured, or no matched arm with the
+  // same budget) is never pinned as a regression baseline: the lift is not
+  // known to be learning, nor known to be harmless on held-out tasks. The
+  // status is unchanged. One rule with eval's ledger writer (RSI report P1;
+  // owner ruling 2026-12-17).
+  const learnerIncomplete = learningEvidence !== undefined && learningEvidence.complete === false;
+  const pin = !isVoid && !learnerIncomplete && pinsBaseline(decision, agg.liftPp);
   const tokenOverheadPct = scoredTokenOverheadPct(agg, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: p.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,

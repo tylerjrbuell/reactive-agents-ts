@@ -238,7 +238,26 @@ describe("bench ledger: learning evidence pass-through", () => {
     expect(entry.regressionBaseline?.liftPp).toBe(verdict.aggregate.liftPp);
   });
 
-  it("pins when a matched arm was read but another role is unmeasured (brief rule; eval's ledger is stricter)", () => {
+  // Owner ruling 2026-12-17: one rule for both ledger writers (eval's): any
+  // incomplete learning-evidence block skips the pin, even with a matched arm.
+  it("does not pin when the matched arm was read but held-out net change is unmeasured; status unchanged", () => {
+    const split: LearningSplit = { ...SPLIT_COMPLETE, taskRoles: { "t-a": "target", "t-b": "related" } };
+    const verdict = evaluateLiftGate(
+      { ...report(THREE_TASK_MATCHED_CELLS), learningSplit: split },
+      "off",
+      "on",
+    );
+    expect(verdict.decision).toBe("default-on");
+    expect(verdict.aggregate.liftPp).toBeGreaterThan(0);
+    expect(verdict.learningEvidence?.matchedArm.budgetMatched).toBe(true);
+    expect(verdict.learningEvidence?.complete).toBe(false);
+    expect(verdict.learningEvidence?.missing).toEqual(["held-out-net-change"]);
+    const entry = recordGateOutcome(emptyLedger(), { ...LEDGER_PARAMS, verdict }).entries[0]!;
+    expect(entry.regressionBaseline).toBeUndefined();
+    expect(entry.status).toBe("adopted"); // no status remap
+  });
+
+  it("does not pin when the matched arm was read but related transfer is unmeasured", () => {
     const split: LearningSplit = { ...SPLIT_COMPLETE, taskRoles: { "t-a": "target", "t-c": "held-out" } };
     const verdict = evaluateLiftGate(
       { ...report(THREE_TASK_MATCHED_CELLS), learningSplit: split },
@@ -247,7 +266,8 @@ describe("bench ledger: learning evidence pass-through", () => {
     );
     expect(verdict.learningEvidence?.missing).toEqual(["related-transfer"]);
     const entry = recordGateOutcome(emptyLedger(), { ...LEDGER_PARAMS, verdict }).entries[0]!;
-    expect(entry.regressionBaseline).toBeDefined();
+    expect(entry.regressionBaseline).toBeUndefined();
+    expect(entry.status).toBe("adopted");
   });
 });
 

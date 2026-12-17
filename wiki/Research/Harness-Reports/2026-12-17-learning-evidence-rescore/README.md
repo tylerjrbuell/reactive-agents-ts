@@ -125,9 +125,9 @@ LIFT GATE · on vs off
 ## Ledger behavior
 
 - This re-score is not written to `wiki/Research/Harness-Reports/improvement-ledger.json`.
-- If either verdict were recorded, `recordGateOutcome` would copy the learning-evidence block onto the entry. It would not pin a regression baseline, because `missing` includes `matched-arm`.
-- The bench ledger rule skips the pin only when `matched-arm` or `matched-arm-budget` is missing. The eval ledger (`packages/eval/src/gate/ledger.ts`) is stricter: it skips the pin on any incomplete block.
-- The two writers differ for one case: a learner with a matched arm but an unmeasured role. The bench writer pins; the eval writer does not. This is open for an owner ruling. One shared rule is the target.
+- If either verdict were recorded, `recordGateOutcome` would copy the learning-evidence block onto the entry. It would not pin a regression baseline, because the block is incomplete (`complete: false`).
+- Pin rule (owner ruling 2026-12-17): both ledger writers, the bench one (`packages/benchmarks/src/ledger.ts`) and the eval one (`packages/eval/src/gate/ledger.ts`), skip the pin on any incomplete learning-evidence block. That covers an unmeasured role, a missing matched arm and a budget mismatch. A learner with a matched arm but an unmeasured held-out read is therefore not pinned either.
+- The bench writer leaves the entry's status unchanged. Only the pin is withheld.
 
 ## No lift claim
 
