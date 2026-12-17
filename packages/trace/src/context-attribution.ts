@@ -77,6 +77,7 @@ const isItemChange = (v: unknown): v is ContextItemChange =>
 /** True when `v` is a well-formed {@link ContextAttribution}. */
 export function isContextAttribution(v: unknown): v is ContextAttribution {
   if (!isRec(v) || !Array.isArray(v.sections) || !v.sections.every(isSectionSize)) return false
+  if (v.harnessTail !== undefined && typeof v.harnessTail !== "string") return false
   return v.changes === undefined || (Array.isArray(v.changes) && v.changes.every(isItemChange))
 }
 
