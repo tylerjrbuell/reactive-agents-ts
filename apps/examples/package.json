@@ -22,7 +22,7 @@
     "research": "bun run index.ts --filter research"
   },
   "dependencies": {
-    "effect": "^3.10.0",
+    "effect": "^3.15.0",
     "reactive-agents": "workspace:*",
     "@reactive-agents/core": "workspace:*",
     "@reactive-agents/llm-provider": "workspace:*",

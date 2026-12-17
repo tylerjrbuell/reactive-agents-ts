@@ -30,7 +30,7 @@
     "@reactive-agents/core": "0.22.0",
     "@reactive-agents/gateway": "0.22.0",
     "@reactive-agents/runtime-shim": "0.22.0",
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
@@ -63,6 +63,6 @@
     "url": "https://github.com/tylerjrbuell/reactive-agents-ts/issues"
   },
   "peerDependencies": {
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   }
 }

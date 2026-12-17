@@ -22,7 +22,7 @@
     "reactive-agents": "workspace:*",
     "@reactive-agents/compose": "workspace:*",
     "@reactive-agents/health": "workspace:*",
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

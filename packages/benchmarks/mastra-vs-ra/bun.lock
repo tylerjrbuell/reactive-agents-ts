@@ -11,7 +11,7 @@
         "@mastra/core": "^1.64.0",
         "ai": "^7.0.94",
         "dotenv": "^16.0.0",
-        "effect": "^3.10.0",
+        "effect": "^3.15.0",
         "ollama-ai-provider-v2": "^1.0.0",
         "zod": "^3.23.0",
       },

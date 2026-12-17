@@ -28,7 +28,7 @@
     "@reactive-agents/llm-provider": "0.22.0",
     "@reactive-agents/trace": "0.22.0",
     "@reactive-agents/tools": "0.22.0",
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
