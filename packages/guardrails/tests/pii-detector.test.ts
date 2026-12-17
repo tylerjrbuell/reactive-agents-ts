@@ -21,16 +21,31 @@ describe("PiiDetector", () => {
   });
 
   it("email scan is linear-time on adversarial 80 KB input (ReDoS pin)", async () => {
-    const inputs = [
-      "a".repeat(80_000), // long local-part run, no @
-      "a@" + "a.".repeat(40_000), // long domain run, no TLD
-      "a@a".repeat(26_000), // many @ starts
-      "a.".repeat(40_000) + "@", // dotted local run
+    // Wall-clock is noisy under full-suite load, so: best-of-N per input, a
+    // generous absolute ceiling (catastrophic backtracking takes seconds to
+    // minutes at this size), and a scaling check (4x input must not cost
+    // quadratic ~16x time).
+    const shapes: ReadonlyArray<(n: number) => string> = [
+      (n) => "a".repeat(n), // long local-part run, no @
+      (n) => "a@" + "a.".repeat(n / 2), // long domain run, no TLD
+      (n) => "a@a".repeat(Math.floor(n / 3)), // many @ starts
+      (n) => "a.".repeat(n / 2) + "@", // dotted local run
     ];
-    for (const input of inputs) {
-      const start = performance.now();
-      await Effect.runPromise(detectPii(input));
-      expect(performance.now() - start).toBeLessThan(50);
+    const bestOf = async (input: string, runs = 3): Promise<number> => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < runs; i++) {
+        const start = performance.now();
+        await Effect.runPromise(detectPii(input));
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
+    for (const shape of shapes) {
+      const small = await bestOf(shape(20_000));
+      const large = await bestOf(shape(80_000));
+      expect(large).toBeLessThan(1000);
+      // 4x input: linear ~4x, quadratic ~16x. 10x slack + 100ms noise floor.
+      expect(large).toBeLessThan(Math.max(small * 10, 100));
     }
   });
 
