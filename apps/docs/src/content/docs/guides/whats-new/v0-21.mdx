@@ -1,0 +1,24 @@
+---
+title: v0.21 release notes
+description: >-
+  Release notes for v0.21.0: Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage (December 2026).
+sidebar:
+  order: 0
+topic: releases
+type: reference
+related:
+  - guides/whats-new
+  - reference/stability
+---
+
+Archived release notes. The latest release is on [What's New](/guides/whats-new/).
+
+## v0.21.0 - Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage (December 2026)
+
+Full list: `CHANGELOG.md`.
+
+- **Amazon Bedrock.** `.withProvider("bedrock")` runs Claude models with built-in SigV4 signing; the region comes from `AWS_REGION`. No embeddings or non-Claude models. See [Amazon Bedrock](/features/amazon-bedrock/).
+- **AI SDK bridge.** `.withProvider("ai-sdk", { model })` drives a Vercel AI SDK `LanguageModelV2` (AI SDK 5) — Mistral, Cohere, Azure OpenAI and more. Spec v2 only in this release, no embeddings. See [AI SDK bridge](/features/ai-sdk-bridge/).
+- **Strict cost ceiling (opt-in).** `.withBudget({ costLimit, strict: true })` prices each model call first and ends the run `budget_exceeded` instead of going one call over. See [Cost tracking](/features/cost-tracking/).
+- **Manage sub-agents.** A model can start a `background: true` sub-agent and list, steer, stop or await children with `manage-agents`; code uses `RunHandle.children()`. See [Sub-agents](/guides/sub-agents/) and [background and steering](/guides/sub-agent-background-and-steering/).
+- **Smaller changes.** Steering reaches plan-execute, reflexion and tree-of-thought; provider and tool calls honour `HTTPS_PROXY` and `NO_PROXY`; a reply cut off at the output budget reports `stopReason: "max_tokens"`; `file-read` returns numbered lines.

@@ -787,6 +787,7 @@ export default defineConfig({
                             collapsed: true,
                             items: [
                                 { label: 'Latest', link: 'guides/whats-new/' },
+                                { label: 'v0.21', link: 'guides/whats-new/v0-21/' },
                                 { label: 'v0.20', link: 'guides/whats-new/v0-20/' },
                                 { label: 'v0.20 release details', link: 'guides/whats-new/v0-20-details/' },
                                 { label: 'v0.20 changes by area', link: 'guides/whats-new/v0-20-by-area/' },
@@ -794,13 +795,13 @@ export default defineConfig({
                                 { label: 'v0.19', link: 'guides/whats-new/v0-19/' },
                                 { label: 'v0.19 release details', link: 'guides/whats-new/v0-19-details/' },
                                 { label: 'v0.18', link: 'guides/whats-new/v0-18/' },
-                                { label: 'v0.17', link: 'guides/whats-new/v0-17/' },
                             ],
                         },
                         {
                             label: 'Earlier releases',
                             collapsed: true,
                             items: [
+                                { label: 'v0.17', link: 'guides/whats-new/v0-17/' },
                                 { label: 'v0.15 and v0.16', link: 'guides/whats-new/v0-15-to-v0-16/' },
                                 { label: 'v0.13 and v0.14', link: 'guides/whats-new/v0-13-to-v0-14/' },
                                 { label: 'v0.11 and v0.12', link: 'guides/whats-new/v0-11-to-v0-12/' },
