@@ -9,7 +9,12 @@ import type { LLMMessage, ToolDefinition } from "../types.js";
 import type { StreamEvent } from "../types.js";
 import type { AnthropicWireUsage } from "../price-book/price-usage.js";
 import type { AnthropicRawResponse } from "./anthropic-response.js";
-import { ANTHROPIC_INPUT_MODALITIES, toAnthropicMessages } from "./anthropic-messages.js";
+import {
+  ANTHROPIC_INPUT_MODALITIES,
+  applyStableBreakpoint,
+  applySystemBreakpoint,
+  toAnthropicMessages,
+} from "./anthropic-messages.js";
 import { anthropicToolChoiceField } from "./tool-choice.js";
 import { toAnthropicTool } from "./anthropic.js";
 
@@ -69,6 +74,8 @@ export interface BedrockBodyInput {
   readonly toolChoiceRequest?: Parameters<typeof anthropicToolChoiceField>[0];
   /** Per-call thinking preference (`undefined` = config). */
   readonly thinking?: boolean;
+  /** Leading messages identical to the previous call (`request.stableMessageCount`). */
+  readonly stableMessageCount?: number;
   /** Extra body fields merged last (structured output's forced tool). */
   readonly extra?: Readonly<Record<string, unknown>>;
   /** Replace the converted messages (structured output's prefill path). */
@@ -91,6 +98,9 @@ export interface BedrockBody {
  * Build the InvokeModel JSON body. Automatic prompt caching is the same
  * top-level `cache_control` the Anthropic adapter sends; Bedrock documents it
  * for Claude models on InvokeModel (it uses one of the four checkpoint slots).
+ * Explicit breakpoints (at most two more, so three of four slots): the last
+ * stable message when `stableMessageCount` is set, and the system block only
+ * when `config.cacheSystemPrompt` is on.
  */
 export const buildBedrockBody = (input: BedrockBodyInput): BedrockBody => {
   const { config, model } = input;
@@ -114,12 +124,18 @@ export const buildBedrockBody = (input: BedrockBodyInput): BedrockBody => {
   );
   const maxTokens =
     clampOutputBudget(reserve !== undefined ? answerBudget + reserve : answerBudget, cap) ?? answerBudget;
+  // The Bedrock marker carries no ttl (same as the top-level one).
+  const cacheControl = { type: "ephemeral" } as const;
+  // Explicit breakpoint on the last stable message (GH #355, #371): the
+  // top-level one lands on the volatile tail.
+  const stable = applyStableBreakpoint(input.messages, wire.messages, input.stableMessageCount, cacheControl);
+  const system = applySystemBreakpoint(input.systemPrompt, config.cacheSystemPrompt, cacheControl);
   const body: Record<string, unknown> = {
     anthropic_version: BEDROCK_ANTHROPIC_VERSION,
     max_tokens: maxTokens,
-    cache_control: { type: "ephemeral" },
-    ...(input.systemPrompt !== undefined ? { system: input.systemPrompt } : {}),
-    messages: input.wireMessages ? input.wireMessages(wire.messages) : wire.messages,
+    cache_control: cacheControl,
+    ...(system !== undefined ? { system } : {}),
+    messages: input.wireMessages ? input.wireMessages(stable) : stable,
     ...(input.stopSequences ? { stop_sequences: [...input.stopSequences] } : {}),
     ...(input.tools && input.tools.length > 0 ? { tools: input.tools.map((t) => toAnthropicTool(t)) } : {}),
     ...(input.toolChoiceRequest ? anthropicToolChoiceField(input.toolChoiceRequest) : {}),

@@ -267,6 +267,18 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
     readonly anthropicCacheTtl?: "5m" | "1h";
 
     /**
+     * Opt-in (Anthropic and Bedrock): put an explicit cache breakpoint on the
+     * system block, so iteration 1 of a repeat run can read the system prefix
+     * from cache. Off by default because a system prompt that changes between
+     * calls pays the cache-write premium (1.25x) each time. Same TTL as the
+     * top-level marker. Unset keeps `system` a plain string, byte-for-byte.
+     * No cache-lift claim without measurement.
+     *
+     * @default undefined (off)
+     */
+    readonly cacheSystemPrompt?: boolean;
+
+    /**
      * Per-call hard timeout (ms) for cloud providers
      * (Anthropic/OpenAI/Gemini/LiteLLM and OpenAI-compat siblings).
      *

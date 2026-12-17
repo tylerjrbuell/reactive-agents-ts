@@ -17,7 +17,8 @@ export const ANTHROPIC_IMAGE_RULES: ImageWireRules = { url: false, roles: ["user
 
 type AnthropicRole = "user" | "assistant";
 
-type AnthropicTextBlock = { type: "text"; text: string; cache_control?: CacheControl };
+/** An Anthropic wire text block. */
+export type AnthropicTextBlock = { type: "text"; text: string; cache_control?: CacheControl };
 type AnthropicImageBlock = {
   type: "image";
   source: { type: "base64"; media_type: ImageSource["media_type"]; data: string };
@@ -126,7 +127,33 @@ export const applyStableBreakpoint = (
     return wire;
   } else {
     const last = target.content[target.content.length - 1]!;
-    marked = { role: target.role, content: [...target.content.slice(0, -1), { ...last, cache_control: cacheControl }] };
+    // A marker the caller already set stays as is (never duplicated or lost).
+    marked = {
+      role: target.role,
+      content: [...target.content.slice(0, -1), { ...last, cache_control: last.cache_control ?? cacheControl }],
+    };
   }
   return wire.map((m, i) => (i === wireIndex ? marked : m));
 };
+
+/**
+ * Opt-in cache breakpoint on the system block (`LLMConfig.cacheSystemPrompt`).
+ * With the knob on and a non-empty prompt, the string becomes
+ * `[{ type: "text", text, cache_control }]`, so the system prefix is cached
+ * on its own and iteration 1 of a repeat run can read it. Knob off, absent or
+ * empty prompt: the input comes back unchanged (a plain string stays a plain
+ * string, byte-identical to before).
+ *
+ * @param systemPrompt — the request system prompt
+ * @param enabled — `config.cacheSystemPrompt`
+ * @param cacheControl — the marker to place (same TTL as the top-level one)
+ * @returns the original prompt, or a one-block array carrying the marker
+ */
+export const applySystemBreakpoint = (
+  systemPrompt: string | undefined,
+  enabled: boolean | undefined,
+  cacheControl: CacheControl,
+): string | AnthropicTextBlock[] | undefined =>
+  enabled === true && systemPrompt !== undefined && systemPrompt !== ""
+    ? [{ type: "text", text: systemPrompt, cache_control: cacheControl }]
+    : systemPrompt;

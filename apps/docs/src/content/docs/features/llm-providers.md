@@ -139,19 +139,16 @@ check — you don't need the provider's env var set at all when the key is
 supplied this way.
 
 Provider credentials stay isolated. If `GROQ_API_KEY` or `XAI_API_KEY` is
-missing, the compatibility adapter now fails rather than silently sending the
-request with `OPENAI_API_KEY` to a different host. API keys are read when the
-provider layer is built, so update the environment before building the agent.
+missing, the adapter fails rather than sending `OPENAI_API_KEY` to a different
+host. Keys are read when the provider layer is built, so set the environment first.
 
 **Known limitation:** the mechanism is wire-protocol-generic (Chat
-Completions request/response shape, SSE streaming, tool-call encoding), so it
-should work against any vendor that implements that protocol faithfully — but
+Completions request/response shape, SSE streaming, tool-call encoding), but
 it is only verified against dialect-exact mocks in this repo's test suite,
 not against every real vendor. A vendor with protocol drift (nonstandard
 streaming chunk shape, a `reasoning_effort`-equivalent field under a
-different name, etc.) may need its own adapter rather than this generic
-override. Embeddings only work if the vendor implements an OpenAI-shaped
-`/embeddings` endpoint (Groq and xAI do not).
+different name, etc.) may need its own adapter. Embeddings only work if the
+vendor implements an OpenAI-shaped `/embeddings` endpoint (Groq and xAI do not).
 
 ### Environment Variables
 
@@ -289,6 +286,10 @@ When a request carries `stableMessageCount` (leading messages identical to the p
 
 Cache TTL is 5 minutes by default. Opt in to the 1-hour cache (`ttl: "1h"`) via `.withModel({ model, cacheTtl: "1h" })`, `.withProvider("anthropic", { anthropicCacheTtl: "1h" })`, or `cacheTtl: "1h"` in agent files; 1-hour writes report `cacheCreation1hInputTokens` and bill at `cacheWrite1h` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
 
+**Bedrock (Claude)** sends the same top-level hint and also marks the last stable message when `stableMessageCount` is set (no `ttl` on its marker).
+
+**Opt-in system breakpoint:** `cacheSystemPrompt: true` on `LLMConfig` (Anthropic and Bedrock) caches the system block explicitly. Off by default. A system prompt that changes between calls pays the 1.25x write premium each time. No lift is measured. There is no builder method yet.
+
 ### Gemini — Automatic Implicit Caching
 
 Gemini 2.0 Flash and 2.5 models support **automatic context caching** — Google's servers cache repeated prefixes server-side with no client code required. When a cache hit occurs, `cachedContentTokenCount` is returned in the usage metadata and the framework bills those tokens at the model's cache-read rate.
@@ -311,9 +312,7 @@ Opt-in: `openaiPromptCacheKey` ([details](/reference/builder-api/core-and-model/
 
 ## Provider Adapters
 
-Provider adapters are lightweight hook objects the kernel calls at specific points to compensate for model-specific behavior differences — especially useful for local and mid-tier models that need more explicit guidance.
-
-The framework ships three built-in adapters selected automatically by model tier:
+Provider adapters are hook objects the kernel calls at specific points to compensate for model-specific behavior, especially on local and mid-tier models. The framework ships three, selected automatically by model tier:
 
 | Tier       | Adapter           | Behavior                                                              |
 | ---------- | ----------------- | --------------------------------------------------------------------- |
@@ -331,21 +330,18 @@ The framework ships three built-in adapters selected automatically by model tier
 | `qualityCheck`    | Once before final answer (gated by `qualityCheckDone` flag)| Self-eval prompt; fires only once to prevent loops     |
 | `parseToolCalls`  | Every provider `complete()` / `stream()` response          | Normalize malformed native tool calls (e.g. qwen3 stringified `arguments`) before the kernel sees them |
 
-You can register a fully custom adapter:
+Access the built-in adapters directly for inspection or extension:
 
 ```typescript
 import { selectAdapter } from "@reactive-agents/llm-provider";
-
-// The built-in adapters are selected automatically by tier.
-// Access them directly for inspection or extension:
 import { localModelAdapter, midModelAdapter, defaultAdapter } from "@reactive-agents/llm-provider";
 ```
 
-**Calibration composes with the tier adapter — it no longer replaces it.** A model that has a calibration file keeps *all* of its tier-adapter hooks (`continuationHint`, `errorRecovery`, `synthesisPrompt`, `qualityCheck`) and *additionally* gains its calibrated profile overrides (e.g. `toolResultMaxChars`). Calibration is additive: earlier releases dropped every tier hook when a calibration file was present, which strictly weakened the harness for calibrated models.
+**Calibration composes with the tier adapter; it does not replace it.** A model with a calibration file keeps all of its tier-adapter hooks (`continuationHint`, `errorRecovery`, `synthesisPrompt`, `qualityCheck`) and also gains its calibrated profile overrides (e.g. `toolResultMaxChars`). Earlier releases dropped every tier hook when a calibration file was present.
 
 ## Model Calibration
 
-Models differ. One takes parallel tool calls, another only one at a time. One needs tool output kept short, another uses a recall tool well. A calibration is a small per-model profile that lets the harness adapt to those differences instead of treating every model alike. It is how a 4B local model and a frontier model can run the same agent loop.
+Models differ. One takes parallel tool calls, another only one at a time. One needs tool output kept short, another uses a recall tool well. A calibration is a small per-model profile that lets the harness adapt to those differences, so a 4B local model and a frontier model can run the same agent loop.
 
 ### What a calibration changes
 
