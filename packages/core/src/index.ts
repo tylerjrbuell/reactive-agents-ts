@@ -354,6 +354,19 @@ export {
   errorMessage,
 } from "./services/error-swallowed.js";
 export type { ErrorSwallowedPayload, LoadBearingFailurePayload } from "./services/error-swallowed.js";
+// Background work registry (GH #382) — work a run starts but does not wait for
+// (memory flush, learn capability writes), joined before the runtime closes.
+export {
+  BackgroundWork,
+  BackgroundWorkLive,
+  DEFAULT_BACKGROUND_JOIN_TIMEOUT_MS,
+  makeBackgroundWorkLayer,
+  forkBackground,
+} from "./services/background-work.js";
+export type {
+  BackgroundWorkService,
+  BackgroundWorkJoinResult,
+} from "./services/background-work.js";
 export {
   ContextWindowManager,
   ContextWindowManagerLive,

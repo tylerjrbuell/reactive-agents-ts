@@ -1,19 +1,22 @@
 /**
- * Phase 7 MEMORY_FLUSH dispatch.
+ * Dispatch of the memory-flush lifecycle phase.
  *
  * Computes task complexity from iteration count, latest entropy reading,
- * and tool-call log length, then dispatches the memoryFlush phase in one
+ * and tool-call log length, then dispatches the memory flush in one
  * of three modes: trivial (skip, mark agentState="flushing"), moderate
- * (fork daemon, fire-and-forget), complex (run blocking).
+ * (background work: started through `forkBackground` so the answer returns
+ * first, registered with the agent runtime's `BackgroundWork` registry and
+ * joined, with a time limit, by `agent.dispose()` before the layers close;
+ * GH #382), complex (run before the run returns).
  *
  * Lifted from execution-engine.ts post-W24-A-step-1 (~2328-LOC checkpoint).
  *
  * The caller passes a `runMemoryFlush` callback so this module doesn't
  * need access to the engine's `deps: PhaseDeps` bundle. Complexity
- * classification is currently imported from execution-engine.ts pending
- * T10 hoist.
+ * classification lives in `../util.ts` (`classifyComplexity`).
  */
 import { Effect } from "effect";
+import { forkBackground } from "@reactive-agents/core";
 import type { ExecutionContext } from "../../types.js";
 import { classifyComplexity } from "../util.js";
 
@@ -44,7 +47,10 @@ export const dispatchMemoryFlush = (
     if (complexity === "trivial") {
       ctx = { ...ctx, agentState: "flushing" as const };
     } else if (complexity === "moderate") {
-      yield* Effect.forkDaemon(runMemoryFlush(ctx));
+      yield* forkBackground(
+        "runtime/engine/phases/memory-flush-dispatch.ts:dispatchMemoryFlush",
+        runMemoryFlush(ctx),
+      );
     } else {
       ctx = yield* runMemoryFlush(ctx);
     }

@@ -77,10 +77,13 @@ export type LearningPipelineOutcome = {
 export type LearningPipelineService = {
   /**
    * Write a per-iteration learning signal. Must never throw, never reject.
-   * Implementations that perform slow I/O should fork internally — the
-   * kernel main loop already wraps this call with `Effect.forkDaemon` to
-   * keep the hot path non-blocking, but implementors should not rely on
-   * that and should be prepared to be called inline.
+   * Implementations that perform slow I/O should fork internally. The kernel
+   * starts this call as background work (`forkBackground` from
+   * `@reactive-agents/core`) so the iteration never waits on it: when the
+   * agent runtime provides the `BackgroundWork` registry, the write is
+   * registered there and joined, with a time limit, at `agent.dispose()`.
+   * Implementors should not rely on that and should be prepared to be
+   * called inline.
    */
   readonly write: (
     observations: readonly ReasoningStep[],

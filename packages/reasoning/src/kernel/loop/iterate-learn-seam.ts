@@ -7,6 +7,7 @@
  * is provided — the driver threads them back onto its spine locals.
  */
 import { Effect } from "effect";
+import { forkBackground } from "@reactive-agents/core";
 import { LearningPipeline } from "../capabilities/learn/learning-pipeline.js";
 import { type KernelState } from "../../kernel/state/kernel-state.js";
 
@@ -26,10 +27,10 @@ export function forkIterLearnWrite(args: {
       // seam. Fires EXACTLY ONCE per iter, after Verify/post-iteration finalize
       // and BEFORE the next iter dispatches. Uses `Effect.serviceOption` so the
       // kernel works with no LearningPipeline layer provided (returns None →
-      // no-op). Wrapped in `Effect.forkDaemon` so user-supplied slow writers
-      // (SkillStore disk flush, MemoryStore vector write) cannot block the
-      // kernel hot path. Errors are swallowed by the service contract
-      // (Effect<void, never> in learning-pipeline.ts).
+      // no-op). Started as background work (`forkBackground`, GH #382): slow
+      // writers (SkillStore flush, MemoryStore vector write) never block the
+      // iteration; the agent runtime's registry joins the write at dispose.
+      // A failure is reported as an ErrorSwallowed event, never thrown.
       //
       // Args follow mission-brief decisions a–c:
       //   observations = ReasoningSteps appended during THIS iter only
@@ -49,7 +50,8 @@ export function forkIterLearnWrite(args: {
             tokensUsed: state.tokens,
             costUsd: state.cost,
           } as const;
-          yield* Effect.forkDaemon(
+          yield* forkBackground(
+            "reasoning/kernel/loop/iterate-learn-seam.ts:forkIterLearnWrite",
             learnOpt.value.write(newObservations, newDecisions, outcomeSnapshot),
           );
           prevStepCountForLearn = state.steps.length;

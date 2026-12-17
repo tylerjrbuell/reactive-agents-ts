@@ -345,9 +345,12 @@ export class ReactiveAgent<TOut = unknown> {
     /**
      * Release all resources held by this agent.
      *
-     * Disconnects any MCP stdio servers (killing their subprocesses) and closes
-     * the managed runtime scope. Call this after your last `agent.run()` to
-     * prevent the process from hanging on open subprocess pipes.
+     * Joins pending debriefs, disconnects any MCP stdio servers (killing their
+     * subprocesses), then closes the managed runtime. Closing the runtime first
+     * joins the agent's background work (a moderate run's memory flush, learn
+     * capability writes) with a time limit, `DEFAULT_BACKGROUND_JOIN_TIMEOUT_MS`
+     * (30 s), interrupts what is left and reports it as an `ErrorSwallowed` event;
+     * that join never throws. Call this after your last `agent.run()`.
      *
      * @example
      * ```typescript
@@ -356,15 +359,12 @@ export class ReactiveAgent<TOut = unknown> {
      * ```
      */
     async dispose(): Promise<void> {
-        // Join any in-flight forked debrief fibers BEFORE tearing down the
-        // runtime — disposing the ManagedRuntime interrupts daemon fibers, which
-        // would drop the debrief persist on a short-lived `run(); dispose()`.
+        // Join debrief fibers BEFORE closing the runtime: a bare forkDaemon fiber
+        // survives ManagedRuntime.dispose() and runs against closed layers.
         if (this._pendingDebriefs.size > 0) {
             const fibers = [...this._pendingDebriefs]
             this._pendingDebriefs.clear()
-            await Promise.allSettled(
-                fibers.map((f) => this.runtime.runPromise(Fiber.join(f))),
-            )
+            await Promise.allSettled(fibers.map((f) => this.runtime.runPromise(Fiber.join(f))))
         }
         const serverNames = this._mcpServerNames
         if (serverNames.length > 0) {
