@@ -55,6 +55,12 @@ const assertModelParams = (
       message: `withModel(): \`cacheTtl\` must be "5m" or "1h", got ${JSON.stringify(value.cacheTtl)}.`,
     });
   }
+  if ("cacheSystemPrompt" in value && value.cacheSystemPrompt !== undefined && typeof value.cacheSystemPrompt !== "boolean") {
+    throw new ModelOptionError({
+      argument,
+      message: `withModel(): \`cacheSystemPrompt\` must be a boolean, got ${JSON.stringify(value.cacheSystemPrompt)}.`,
+    });
+  }
   return value as ModelParamsInput;
 };
 
@@ -113,6 +119,12 @@ const applyModelParams = (
     s._providerConfig = {
       ...(s._providerConfig ?? {}),
       anthropicCacheTtl: modelOrParams.cacheTtl,
+    };
+  }
+  if (modelOrParams.cacheSystemPrompt !== undefined) {
+    s._providerConfig = {
+      ...(s._providerConfig ?? {}),
+      cacheSystemPrompt: modelOrParams.cacheSystemPrompt,
     };
   }
 };

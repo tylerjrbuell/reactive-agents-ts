@@ -93,6 +93,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   maxTokens: wired(`${R}/runtime.ts`),
   numCtx: wired(`${R}/runtime.ts`),
   cacheTtl: wired("packages/llm-provider/src/runtime.ts"),
+  cacheSystemPrompt: proven("with-cache-system-prompt.test.ts", "withModel"),
   thinking: wired(`${R}/runtime.ts`),
   "thinking.enabled": wired("packages/llm-provider/src/thinking/budget.ts"),
   "thinking.effort": wired("packages/llm-provider/src/providers/openai.ts"),

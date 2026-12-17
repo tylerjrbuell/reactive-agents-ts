@@ -831,6 +831,8 @@ export const AgentConfigSchema = Schema.Struct({
   numCtx: Schema.optional(Schema.Number),
   /** Anthropic prompt-cache TTL (`"5m"` default or `"1h"`); ignored by other providers. */
   cacheTtl: Schema.optional(Schema.Literal("5m", "1h")),
+  /** Opt-in system-prompt cache breakpoint (`.withModel({ cacheSystemPrompt })`); Anthropic and Bedrock. Absent = off. */
+  cacheSystemPrompt: Schema.optional(Schema.Boolean),
   /** Feature flags. */
   features: Schema.optional(
     Schema.Struct({
