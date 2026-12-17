@@ -36,7 +36,7 @@ Methods on the built agent (not the builder). Both bind loopback by default and 
 
 *Signature:* `(options?: ServeA2AOptions) => Promise<{ port, stop() }>`
 
-Serve over [A2A](/features/a2a-protocol/). Options `port` (default from `.withA2A()`, else `3000`), `basePath`, `hostname`, `token`, `name`, `description`, `onError` (receives a failed run's error; default one line on stderr). A failed run reaches the caller as a failed task with `Agent run failed` (an abstention as `Agent declined to complete the task: <reason>`), never with its error text
+Serve over [A2A](/features/a2a-protocol/). Options `port` (default from `.withA2A()`, else `3000`), `basePath`, `hostname`, `token`, `name`, `description`, `onError` (receives a failed run's error; default one line on stderr). A failed run reaches the caller as a failed task with `Agent run failed` (an abstention as `Agent declined to complete the task: <reason>`), never with its error text. A `tasks/cancel` or `stop()` stops the run through `run(input, { signal })`, except on `.withDurableRuns()` agents
 
 #### `serveMCP`
 

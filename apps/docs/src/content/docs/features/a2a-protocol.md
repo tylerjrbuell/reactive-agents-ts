@@ -344,10 +344,16 @@ When connecting to MCP (Model Context Protocol) tool servers, Reactive Agents su
 
 `message/send`, `message/stream`, `tasks/get` and `tasks/cancel` validate their `params` against a schema. Malformed params get a JSON-RPC `-32602` (invalid params) error instead of reaching the handler.
 
-**`tasks/cancel` limitation:** canceling a task marks it `canceled` in the
-task store immediately, but does not yet interrupt the underlying agent run
-— the run keeps executing in the background to completion regardless. Full
-cancellation (interrupting the in-flight run) is a planned follow-up.
+**Cancelling stops the run, except on durable agents.** `tasks/cancel` first
+marks the task `canceled` in the task store, so a late completion never
+overwrites it. It then interrupts the task's executor, whether the task was
+sent blocking or not; a blocking `message/send` caller gets the `canceled`
+task back. With `agent.serveA2A()` or `rax serve`, the interrupt aborts the
+signal passed to `run(input, { taskId, signal })`: the run stops, publishes
+`AgentTerminated` and makes no further model calls. Agents built with
+`.withDurableRuns()` do not honor the signal yet: their runs continue in the
+background until they finish. Stopping the server interrupts every executor
+still running; those tasks keep their last stored state.
 
 ## Error Types
 

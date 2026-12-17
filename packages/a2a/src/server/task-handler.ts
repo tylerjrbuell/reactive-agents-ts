@@ -7,7 +7,7 @@
  * backing store instead of maintaining two independent in-memory maps (see
  * `createA2AHttpServer`, which passes the `A2AServer` service itself here).
  */
-import { Effect } from "effect";
+import { Cause, Effect, Exit, Fiber, FiberMap } from "effect";
 import type { A2ATask, SendMessageParams } from "../types.js";
 import { A2AError, type TaskNotFoundError } from "../errors.js";
 
@@ -21,7 +21,22 @@ export interface TaskStore {
 const generateId = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
-export const createTaskHandler = (store: TaskStore, executor?: TaskExecutor) => ({
+/**
+ * Build the `message/send` handler over a task store.
+ *
+ * @param store - Where tasks are written (`submitted`, `working`, then the final state).
+ * @param executor - Runs the task's text input; absent means `message/send` fails with `INTERNAL_ERROR`.
+ * @param executors - Optional map that holds each running executor fiber, keyed by task id.
+ *   With it, every executor (blocking or not) runs in the map, so removing a task id from the
+ *   map (as `tasks/cancel` does) interrupts that executor, and closing the map's scope
+ *   interrupts them all. A finished executor leaves the map by itself. Without it, a
+ *   non-blocking executor runs detached (`Effect.forkDaemon`) and nothing can stop it.
+ */
+export const createTaskHandler = (
+  store: TaskStore,
+  executor?: TaskExecutor,
+  executors?: FiberMap.FiberMap<string>,
+) => ({
   handleMessageSend: (params: SendMessageParams): Effect.Effect<A2ATask, A2AError> =>
     Effect.gen(function* () {
       const taskId = generateId();
@@ -106,15 +121,43 @@ export const createTaskHandler = (store: TaskStore, executor?: TaskExecutor) => 
         ),
       );
 
-      // Spec default is non-blocking: fork the executor and return the
+      // Spec default is non-blocking: start the executor and return the
       // `working` task immediately. `configuration.blocking: true` opts
-      // into the old inline-await behavior.
+      // into waiting for the final task.
       const blocking = params.configuration?.blocking ?? false;
-      if (blocking) {
-        return yield* runToCompletion;
+      if (!executors) {
+        if (blocking) {
+          return yield* runToCompletion;
+        }
+        yield* Effect.forkDaemon(runToCompletion);
+        return workingTask;
       }
 
-      yield* Effect.forkDaemon(runToCompletion);
-      return workingTask;
+      // Held by task id so `tasks/cancel` (FiberMap.remove) and server stop
+      // (closing the map's scope) can interrupt the executor. The fiber is
+      // not a child of this request, so it outlives a non-blocking reply.
+      const fiber = yield* FiberMap.run(executors, taskId)(runToCompletion);
+      if (!blocking) {
+        return workingTask;
+      }
+
+      // Await, not join: an interrupt from `tasks/cancel` must reach the
+      // blocking caller as the stored task, not as an interrupted request.
+      // If this caller is itself interrupted, the executor goes with it.
+      const exit = yield* Fiber.await(fiber).pipe(
+        Effect.onInterrupt(() => Fiber.interrupt(fiber)),
+      );
+      if (Exit.isSuccess(exit)) {
+        return exit.value;
+      }
+      if (Cause.isInterruptedOnly(exit.cause)) {
+        // `canceled` after tasks/cancel; still `working` if the server stopped.
+        return yield* store.getTask(taskId).pipe(
+          Effect.mapError(
+            (e) => new A2AError({ code: "TASK_NOT_FOUND", message: e.taskId }),
+          ),
+        );
+      }
+      return yield* Effect.failCause(exit.cause);
     }),
 });
