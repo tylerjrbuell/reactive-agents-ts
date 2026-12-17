@@ -1,0 +1,5 @@
+01MA2NYH86TFHSWAHY6C7AJJX0: cause=tool-failure/all-calls-failed confidence=decisive status=failure authority=give-up-gate
+  evidence  tool-call-end#36  3/3 real tool calls that ran ok:false; first moon-data-api: [Tool error: moon-data-api is unavailable: upstream service returned HTTP 503.]
+  meaning   Tool calls kept failing
+  next      Check the failing tool's inputs and environment (the first error is in the evidence).
+  attribution environment (environment:tool-failure) confidence=probable — run `rax-diagnose attribute` for evidence

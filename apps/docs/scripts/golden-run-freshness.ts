@@ -9,16 +9,12 @@
 import { parseMinor } from "../src/content/indicators";
 
 /**
- * TEMPORARY 4 (normally 2). golden-run.json (success) was recaptured on v0.22.0
- * on 2026-12-17 (#376). golden-run-failed.json is still the v0.18.0 capture, 4
- * minors behind, because no honest failed variant could be recorded: 4 live runs
- * with a keyless web-search gave one tool-failure run, and caps 3, 4 and 10 gave
- * successes otherwise, so the failure does not reproduce. Cap 1 and cap 2 were
- * tried earlier (empty run, successes). The allowance therefore stays 4 until the
- * owner picks a failed-run design (see wiki/Reference/Docs-Derivation-Audit.md);
- * lower it (3 at minimum, 2 as the standing value) once that capture lands.
+ * Standing value 2. Both golden captures (golden-run.json and
+ * golden-run-failed.json) were recaptured live on v0.22.0 on 2026-12-17 (#376),
+ * so the allowance is back to its normal 2 after being raised to 4 for the
+ * v0.22.0 release (#375).
  */
-export const MAX_MINORS_BEHIND = 4;
+export const MAX_MINORS_BEHIND = 2;
 
 export interface GoldenCaptureLike {
   readonly capture?: {

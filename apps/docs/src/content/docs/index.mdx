@@ -139,7 +139,7 @@ Watch the third [iteration](/concepts/how-it-fits/#iteration) (model turn): afte
 
 ### And when it fails
 
-Runs fail too. Here is the same agent with its iteration budget cut to force a failure, and what `rax diagnose cause` reports about it.
+Runs fail too. Here is the same task with a staged failure: the only data tool always errors, so the run cannot finish. This is a deliberate setup, not a failure the model found on its own. It shows what `rax diagnose cause` reports.
 
 <RunFailed />
 

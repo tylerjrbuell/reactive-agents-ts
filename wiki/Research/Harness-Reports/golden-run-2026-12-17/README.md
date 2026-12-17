@@ -5,23 +5,33 @@ created: 2026-12-17
 tags: [golden-run, docs, receipt, rax-diagnose]
 ---
 
-# Golden run recapture, 2026-12-17 (success only)
+# Golden run recapture, 2026-12-17 (success + staged failure)
 
-Live success capture on VERSION `0.22.0`, model `gemma4:e4b` via Ollama, same task and builder chain as [[golden-run-2026-11-19b/README|2026-11-19b]] (`goldenBuilderLines()`). `web-search` ran with a Keenable key supplied to the capture command's environment only. Files: `run.json`, `success-trace.jsonl`, `success-cause.txt` (`cause=none status=success`). Tracker: #376.
+Live captures on VERSION `0.22.0`, model `gemma4:e4b` via Ollama, same task as [[golden-run-2026-11-19b/README|2026-11-19b]]. Script: `packages/benchmarks/scripts/capture-golden-run.ts`; builder chain: `golden-run-builder.ts`. Tracker: #376.
 
-## Failed variant: not recorded
+## Success
 
-No honest, reproducible failed run came out, so `apps/docs/src/data/golden-run-failed.json` stays the v0.18.0 capture and this folder has no `failed-run.json`.
+`run.json`, `success-trace.jsonl`, `success-cause.txt` (`cause=none status=success`). `web-search` ran with a Keenable key supplied to the capture command's environment only. Receipt `tool-grounded`, 3 tool calls.
 
-| Attempt | Setup | Result |
-| --- | --- | --- |
-| earlier (12-17) | cap 2, four runs | all succeeded |
-| earlier (12-17) | cap 1 | empty 382 ms run, no tool calls |
-| 1 | keyless, cap 3 | success (tool errors, then a hedged answer) |
-| 2 | keyless, cap 4 | `failed`, `cause=tool-failure/all-calls-failed` (3 of 3 calls errored), stopped by the dispatcher early-stop guard, not the cap |
-| 3 | keyless, cap 4 | success |
-| 4 | keyless, cap 10 | success |
+## Failed variant: a staged failure, labelled as such
 
-Attempt 2 is a real failure, but the model recovered in 3 of 4 keyless runs, so it is not reproducible. It also did not hit the cap, while the page copy and `generate-golden-run.ts` assume "iteration cap forced low" (`capture.maxIterations`, "cannot know the cap was set low on purpose"). Recording it would need a copy and generator change plus a reproducible trigger (for example a task tool that always errors). That design is the owner's call.
+Owner decision (#376): the failed run is built with a tool that always errors, and the docs page says so. No run is hand-edited; the capture records `capture.failureKind = "always-erroring-tool"`, the tool name and its error text.
+
+Setup (`GOLDEN_MODE=failed`): the agent's only tool is a custom `moon-data-api` whose handler always fails with `moon-data-api is unavailable: upstream service returned HTTP 503.`. It has no `file-write` and no `web-search`, so it has no other way to get the data or write the report. Files: `failed-run.json`, `failed-trace.jsonl`, `failed-cause.txt` (`cause=tool-failure/all-calls-failed`, decisive), `failed-attribute.txt` (`environment:tool-failure`).
+
+Runs on this setup, all kept in `/tmp` and not committed except the chosen one:
+
+| Setup | Result |
+| --- | --- |
+| failing tool + `file-write` (2 runs) | both `success: true`: the model wrote placeholder reports saying the data was unavailable. Not a failed run, so this setup was dropped |
+| failing tool only, run 1 | `failed`, 2,722 ms |
+| failing tool only, run 2 | `abstained`, 5,243 ms |
+| failing tool only, run 3 (**chosen**, median wall time) | `abstained`, 5,153 ms, `01MA2NYH86TFHSWAHY6C7AJJX0` |
+
+3 of 3 runs on the final setup were unsuccessful (`failed` once, `abstained` twice), always with the tool errors as the decisive cause.
+
+Side finding for the owner: with `file-write` present, the receipt on the placeholder-report runs was still `tool-grounded` although every data call failed. Not changed here (out of scope: docs-only PR).
+
+`capture.builderLines` in `failed-run.json` still shows the success chain (`web-search`, `file-write`); the failed page does not display it and states the real tool setup in its own text.
 
 Capture note: `GOLDEN_OUT` must be an absolute path; the script changes directory before writing.
