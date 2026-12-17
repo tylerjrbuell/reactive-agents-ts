@@ -1212,9 +1212,9 @@ export class ReactiveAgent<TOut = unknown> {
         // straight to `finally` — leaves this `false`. That distinguishes a
         // natural completion (producer already finished on its own, nothing
         // left to stop) from an abandoned run (producer may still be mid-flight
-        // in execute-stream.ts's daemon-forked fiber) so `finally` below knows
-        // when it must force a real terminate(), not just interrupt the local
-        // consumer fiber.
+        // in execute-stream.ts's stream-owned producer fiber) so `finally` below
+        // knows when it must also record a real terminate() on the controller,
+        // not just interrupt the local consumer fiber.
         let reachedTerminal = false
 
         try {
@@ -1283,23 +1283,23 @@ export class ReactiveAgent<TOut = unknown> {
             // Detach the abort listener and interrupt the consumer fiber on any
             // generator exit (break/throw/return).
             pump.dispose()
-            // FM-5 (Phase 4 Task 4, review fix): interrupting the fiber above only
-            // stops the CONSUMER (this generator's `EStream.runForEach` read loop)
-            // — it does nothing to the PRODUCER, execute-stream.ts's daemon-forked
-            // pipeline, which only stops when `controller`'s AbortController fires
-            // (execute-stream.ts's signal listener + iterate-pass.ts's checkpoint
-            // both key off that). A caller that just stops consuming — breaks out
-            // of its `for await` loop, throws, or gets interrupted upstream —
-            // WITHOUT calling `handle.terminate()`/aborting its own signal never
-            // fires that AbortController, so the producer ran on unobserved before
-            // this fix (confirmed by a reviewer repro: 1→4 provider calls over
-            // ~800ms after an un-terminated early break). Force it here whenever
-            // this generator stops WITHOUT the consumer effect having reached a
-            // terminal item itself — i.e. any exit that is not a natural
-            // completion. Calling terminate() when the run already terminated
-            // (explicit handle.terminate()/aborted signal) is a safe no-op: both
+            // FM-5 (stream abandon stops the run): interrupting the consumer fiber
+            // above closes the stream's scope, which interrupts the PRODUCER
+            // (execute-stream.ts forks the run into that scope). When the producer
+            // was a detached fork, an early break with no terminate() left it
+            // running (reviewer repro: 1→4 provider calls over ~800ms). The
+            // controller must still learn the run was cut, so its status, the
+            // durable record (`user-stopped`) and the StreamCancelled reason read
+            // as a terminate: force terminate() here whenever this generator stops
+            // WITHOUT the consumer effect having reached a terminal item itself —
+            // i.e. any exit that is not a natural completion. It also aborts the
+            // controller's signal, which interrupts the producer at once. Calling
+            // terminate() when the run already terminated (explicit
+            // handle.terminate()/aborted signal) is a safe no-op: both
             // `_status = "terminated"` and `AbortController.abort()` are
-            // idempotent.
+            // idempotent. The terminal-offered guard in execute-stream.ts keeps
+            // either path from cleaning up a run that already finished.
+            // Pinned by stream-consumer-close-stops-producer.test.ts.
             if (!reachedTerminal) {
                 controller.terminate()
             }
