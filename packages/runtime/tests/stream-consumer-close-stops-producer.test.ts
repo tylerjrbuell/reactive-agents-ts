@@ -19,6 +19,8 @@
  *   stays `completed`) and its tail still completes.
  * - A controller aborted before the stream starts still gets the cut cleanup
  *   (active-run release, one `ExecutionCancelled`, durable row `stopped`).
+ * - A `runStream` consumer that breaks mid-run without `terminate()` still
+ *   records `RunControlApplied` (terminate), on the timeline and the bus.
  * - onRunId still fires before the first stream event reaches the consumer
  *   (the run now starts when the stream is consumed).
  *
@@ -293,6 +295,47 @@ describe("the stream owns its producer (09 §6.3)", () => {
       await sleep(300);
       const row = (await agent.listRuns()).find((r) => r.runId === runId);
       expect({ active: activeRuns.ids(), steerable: steerableRuns.ids(), cancelled: cancelled.length, status: row?.status }).toEqual({ active: [], steerable: [], cancelled: 1, status: "stopped" });
+    } finally {
+      await agent.dispose();
+    }
+  }, 20_000);
+
+  it("a runStream abandoned mid-run without terminate() still records an applied terminate", async () => {
+    // The generator's finally calls terminate() for an abandoned run; it must
+    // land while the producer's abort listener is attached, so the request is
+    // open when the interrupt cleanup marks it applied (else only Requested).
+    const counter = { count: 0 };
+    const agent = await ReactiveAgents.create()
+      .withName("abandon-records-terminate")
+      .withTools({ tools: [probeTool] })
+      .withReplayLLM(countingLayer(toolScenario(), counter))
+      .build();
+    try {
+      const taskId = `abandon-records-terminate-${Date.now()}`;
+      const busApplied: string[] = [];
+      await agent.runtime.runPromise(
+        Effect.flatMap(EventBus, (eb) =>
+          eb.on("RunControlApplied", (event) =>
+            Effect.sync(() => {
+              if (String(event.taskId) === taskId) busApplied.push(event.kind);
+            }),
+          ),
+        ),
+      );
+      const handle = agent.runStream("Call probe-noop once per step until told to stop.", { density: "full", taskId });
+      const seen: string[] = [];
+      for await (const event of handle) {
+        seen.push(event._tag);
+        if (seen.length === 2) break;
+      }
+      // Non-vacuity: the run was mid-flight (no terminal event seen) when the consumer left.
+      expect(seen.filter((tag) => tag === "StreamCompleted" || tag === "StreamError" || tag === "StreamCancelled")).toEqual([]);
+      expect(counter.count).toBeLessThan(SCENARIO_LENGTH);
+
+      await sleep(300);
+      const timeline = handle.controlEvents().map((e) => `${e._tag}:${e.kind}`);
+      expect(timeline).toEqual(["RunControlRequested:terminate", "RunControlApplied:terminate"]);
+      expect(busApplied).toEqual(["terminate"]);
     } finally {
       await agent.dispose();
     }
