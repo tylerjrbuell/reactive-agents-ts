@@ -6,7 +6,7 @@
 // failed task with the generic "Agent run failed"; the detail goes to
 // `serveA2A({ onError })`.
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { Effect, Either } from "effect";
+import { Effect, Either, Fiber } from "effect";
 import { a2aExecutor, serveA2AFacade, type ServeA2AHandle, type ServeDeps } from "../src/agent/serve-facade.js";
 import { RUN_FAILED_MESSAGE } from "../src/agent/decline-message.js";
 import type { AgentResult } from "../src/builder/types.js";
@@ -121,4 +121,38 @@ describe("serveA2AFacade over HTTP", () => {
     expect(JSON.stringify(res)).not.toContain("ECONNREFUSED");
     expect(reported[0]).toBeInstanceOf(RangeError);
   }, 20000);
+});
+
+// Design spec 2026-12-17-one-terminal-outcome.md §3.3 part 2 (issue #383):
+// A2A `tasks/cancel` interrupts the executor fiber; the executor must turn
+// that interrupt into an abort of run()'s signal, or the run keeps going.
+describe("a2aExecutor: interrupt aborts run()", () => {
+  it("RED-ON-CUT: interrupting the executor fiber aborts the signal run() was given", async () => {
+    const seen: { signal?: AbortSignal } = {};
+    let markCalled: () => void = () => undefined;
+    const called = new Promise<void>((resolve) => {
+      markCalled = resolve;
+    });
+    const run: ServeDeps["run"] = (_input, options) => {
+      seen.signal = options?.signal;
+      markCalled();
+      return new Promise<AgentResult>(() => undefined);
+    };
+    const fiber = Effect.runFork(a2aExecutor(run, () => undefined)("task", "task-8"));
+    await called;
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(seen.signal).toBeInstanceOf(AbortSignal);
+    expect(seen.signal?.aborted).toBe(true);
+  });
+
+  it("a run that completes leaves its signal not aborted", async () => {
+    const seen: { signal?: AbortSignal } = {};
+    const run: ServeDeps["run"] = async (_input, options) => {
+      seen.signal = options?.signal;
+      return { success: true, output: "ok" } as AgentResult;
+    };
+    expect(await Effect.runPromise(a2aExecutor(run, () => undefined)("task", "task-9"))).toBe("ok");
+    expect(seen.signal).toBeInstanceOf(AbortSignal);
+    expect(seen.signal?.aborted).toBe(false);
+  });
 });

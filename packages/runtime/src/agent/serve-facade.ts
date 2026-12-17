@@ -340,7 +340,10 @@ const streamedOutcomeOf = async (
 
 /**
  * The A2A executor: `(input, taskId) => Effect<string, A2AError>`. Threads
- * A2A's taskId into `run()` so `cancel()` correlation holds. A `run()`
+ * A2A's taskId into `run()` so `cancel()` correlation holds, and Effect's
+ * interrupt signal into `run()`'s `signal`: when A2A `tasks/cancel` (or
+ * server stop) interrupts this executor, the signal aborts and `run()`
+ * terminates the run instead of running on unobserved. A `run()`
  * rejection becomes an `A2AError` with {@link RUN_FAILED_MESSAGE}, and a
  * `success: false` result one with {@link declineMessage}; the detail of
  * either goes to `onError`, never to the caller.
@@ -349,7 +352,7 @@ export const a2aExecutor =
     (run: ServeDeps['run'], onError: (error: unknown) => void = defaultA2AOnError) =>
     (input: string, taskId: string): Effect.Effect<string, A2AError> =>
         Effect.tryPromise({
-            try: () => run(input, { taskId }),
+            try: (signal) => run(input, { taskId, signal }),
             catch: (e) => e,
         }).pipe(
             Effect.tapError((e) => Effect.sync(() => reportRunError(onError, e))),
@@ -362,7 +365,8 @@ export const a2aExecutor =
  *
  * Cancel correlation: A2A's minted `taskId` is passed into `run()`'s
  * `options.taskId`, so the id `agent.cancel(taskId)` expects is the id A2A
- * already knows.
+ * already knows. An A2A `tasks/cancel` stops the run itself (see
+ * {@link a2aExecutor}).
  */
 export async function serveA2AFacade(deps: ServeDeps, options?: ServeA2AOptions): Promise<ServeA2AHandle> {
     const port = options?.port ?? deps.a2aDefaultPort ?? 3000

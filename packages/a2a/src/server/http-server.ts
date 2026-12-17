@@ -10,7 +10,7 @@ import type {
   AgentCard,
 } from "../types.js";
 import { A2AError } from "../errors.js";
-import { Effect, Context, Layer, Schema, Either, ParseResult } from "effect";
+import { Effect, Context, FiberMap, Layer, Schema, Scope, Either, ParseResult } from "effect";
 import {
   SendMessageParamsSchema,
   TaskQueryParamsSchema,
@@ -28,6 +28,12 @@ export class A2AHttpServer extends Context.Tag("A2AHttpServer")<
     readonly handleJsonRpc: (request: JsonRpcRequest) => Effect.Effect<unknown, A2AError>;
     /** Binds a real port and returns the port actually bound (useful with `port: 0`). */
     readonly start: () => Effect.Effect<number>;
+    /**
+     * Stops the HTTP listener and interrupts every executor still running
+     * (blocking or not) and waits for each to finish. Interrupted tasks keep
+     * their last stored state. The instance stays usable: `start()` again (or
+     * `handleJsonRpc`) after `stop()` runs new tasks.
+     */
     readonly stop: () => Effect.Effect<void>;
   }
 >() {}
@@ -92,6 +98,11 @@ const readCappedText = async (req: Request, max: number): Promise<string | null>
   return Buffer.concat(chunks).toString("utf8");
 };
 
+/**
+ * Layer for the A2A JSON-RPC HTTP server over the `A2AServer` task store.
+ * The server holds every running executor by task id: `tasks/cancel` writes
+ * `canceled` and then interrupts that executor, and `stop()` interrupts all.
+ */
 export const createA2AHttpServer = (
   port: number = 3000,
   executor?: TaskExecutor,
@@ -118,7 +129,17 @@ export const createA2AHttpServer = (
       // A2AServer service's own store (via TaskStore's getTask/setTask),
       // rather than keeping a second independent Ref. This is what makes
       // tasks/cancel able to find a task that message/send just created.
-      const taskHandler = createTaskHandler(server, executor);
+      //
+      // Running executors live in a FiberMap keyed by task id, so
+      // tasks/cancel can interrupt one and stop() can interrupt all. The map
+      // gets its own scope, not the layer's: callers provide this layer only
+      // around start() and keep using the server after, and a closed FiberMap
+      // interrupts every fiber added to it. stop() clears the map (interrupts
+      // every executor) but never closes it, so start() again on the same
+      // instance runs new tasks.
+      const executorScope = yield* Scope.make();
+      const executors = yield* FiberMap.make<string>().pipe(Scope.extend(executorScope));
+      const taskHandler = createTaskHandler(server, executor, executors);
 
       // Mutable reference to the server instance
       let bunServer: ServerLike | null = null;
@@ -193,7 +214,10 @@ export const createA2AHttpServer = (
       const handleTasksCancel = (params: unknown, id: JsonRpcId) =>
         Effect.gen(function* () {
           const cancelParams = params as TaskCancelParams;
+          // Store write first, so a late completion cannot overwrite
+          // `canceled`; then interrupt the executor (runs only on success).
           const task = yield* server.cancelTask(cancelParams.id);
+          yield* FiberMap.remove(executors, cancelParams.id);
           return { jsonrpc: JSONRPC_VERSION, id, result: task };
         }).pipe(
           Effect.mapError((e) => {
@@ -386,7 +410,7 @@ export const createA2AHttpServer = (
               bunServer.stop();
               bunServer = null;
             }
-          }),
+          }).pipe(Effect.zipRight(FiberMap.clear(executors))),
       };
     }),
   );
