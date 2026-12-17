@@ -127,6 +127,27 @@ describe("cryptoPriceHandler", () => {
     expect(cryptoPriceTool.description).toMatch(/\bXNO\b/);
   });
 
+  it("resolves Nano's older tickers NANO and XRB to the same CoinGecko id", async () => {
+    mockCoinGecko({ nano: { usd: 0.92 } });
+
+    const result = await Effect.runPromise(
+      cryptoPriceHandler({ coins: ["NANO", "xrb", "XNO"] }),
+    );
+
+    expect(result.prices).toHaveLength(3);
+    for (const symbol of ["NANO", "XRB", "XNO"]) {
+      const row = result.prices.find((p) => p.symbol === symbol);
+      expect(row?.name).toBe("Nano");
+      expect(row?.price).toBe(0.92);
+      expect(row?.notFound).toBeUndefined();
+    }
+  });
+
+  it("names NANO and XRB in the tool description", () => {
+    expect(cryptoPriceTool.description).toMatch(/\bNANO\b/);
+    expect(cryptoPriceTool.description).toMatch(/\bXRB\b/);
+  });
+
   it("normalizes lowercase/whitespace symbols (bonk, ' BTC ')", async () => {
     mockCoinGecko({ bonk: { usd: 0.0000234 }, bitcoin: { usd: 77000 } });
 

@@ -114,6 +114,9 @@ const COIN_MAP: Record<string, { id: string; name: string }> = {
   USDC: { id: "usd-coin", name: "USD Coin" },
   XMR: { id: "monero", name: "Monero" },
   XNO: { id: "nano", name: "Nano" },
+  // Nano's ticker before the 2021 move to XNO; Kraken and many feeds still use NANO (and XRB before that).
+  NANO: { id: "nano", name: "Nano" },
+  XRB: { id: "nano", name: "Nano" },
   ETC: { id: "ethereum-classic", name: "Ethereum Classic" },
   AAVE: { id: "aave", name: "Aave" },
   MKR: { id: "maker", name: "Maker" },
@@ -162,7 +165,7 @@ export const cryptoPriceTool: ToolDefinition = {
     "IMPORTANT: Pass ALL coins you need in ONE call — do not call this tool multiple times for different coins. " +
     "Supported symbols: BTC, ETH, XRP, XLM, SOL, ADA, DOGE, DOT, AVAX, MATIC, LINK, LTC, " +
     "BCH, UNI, ATOM, NEAR, ARB, OP, SUI, APT, TRX, TON, SHIB, PEPE, FIL, ICP, VET, ALGO, HBAR, " +
-    "BNB, USDT, USDC, XMR, XNO, ETC, AAVE, MKR, CRO, BONK, WIF, FLOKI, INJ, SEI, TIA, WLD, FET, JUP, " +
+    "BNB, USDT, USDC, XMR, XNO (also NANO, XRB), ETC, AAVE, MKR, CRO, BONK, WIF, FLOKI, INJ, SEI, TIA, WLD, FET, JUP, " +
     "ONDO, SAND, MANA, AXS, GALA, GRT, IMX, STX. Symbols are case-insensitive. " +
     "Use this instead of web-search when you need crypto prices.",
   parameters: [
