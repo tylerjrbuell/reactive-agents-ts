@@ -25,3 +25,5 @@ export { loadCohort, renderSkippedLines } from "./lib/cohort.js";
 export type { Cohort, CohortFile } from "./lib/cohort.js";
 export { attributeCommand, attributeCohort, attributeDirectories, renderAttributionTally, tallyActivity } from "./commands/attribute.js";
 export type { AttributeOpts, CohortAttribution } from "./commands/attribute.js";
+export { dossierCommand, buildDossier, renderDossierMarkdown, ATTRIBUTABILITY_WEIGHT, DEFAULT_EVIDENCE_LIMIT, RANKING_RULE } from "./commands/dossier.js";
+export type { Dossier, DossierProposal, DossierEvidenceLink, DossierActivity, DossierSummary, DossierBuildOpts, DossierOpts } from "./commands/dossier.js";

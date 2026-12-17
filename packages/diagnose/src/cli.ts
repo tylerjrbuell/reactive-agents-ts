@@ -22,6 +22,7 @@ import { debriefCommand } from "./commands/debrief.js";
 import { signalsCommand } from "./commands/signals.js";
 import { causeCommand } from "./commands/cause.js";
 import { attributeCommand } from "./commands/attribute.js";
+import { dossierCommand } from "./commands/dossier.js";
 import { parseSegmentFlag } from "./lib/segments.js";
 import { DiagnoseUsageError } from "./errors.js";
 
@@ -51,6 +52,12 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   return { command, positional, flags };
 }
 
+/** A `--flag=N` value as a number; a bare or non-numeric flag becomes NaN so the command rejects it. */
+function parsePositiveFlag(v: string | boolean | undefined): number | undefined {
+  if (v === undefined) return undefined;
+  return typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
+}
+
 function printHelp(): void {
   console.log(`rax-diagnose — harness diagnostic CLI
 
@@ -66,6 +73,9 @@ Commands:
   cause --all [dir] [--real]      Tally causes across a directory of traces (cohort mode)
   attribute <runId|path> [--json] Is it the harness or the model? (verdict, reason, divergence turn, evidence)
   attribute --all [dir] [--real]  Tally attributions across a directory of traces (counts by verdict/reason)
+  dossier [dir] [--real] [--json] [--top=N] [--evidence-limit=N]
+                                  Ranked, evidence-linked harness improvement proposals from the
+                                  harness-verdict failed runs (counts and trace evidence only)
   cause|attribute ... --segment=<n|all>
                                   A file holding several runs under one runId (e.g. Cortex Continue):
                                   report run n (1-based) or each run; default the last
@@ -158,6 +168,15 @@ async function main(): Promise<void> {
         const all = Boolean(args.flags.get("all"));
         const target = args.positional[0];
         await attributeCommand(target, { json: Boolean(args.flags.get("json")), all, real: Boolean(args.flags.get("real")), segment: parseSegmentFlag(args.flags.get("segment")) });
+        return;
+      }
+      case "dossier": {
+        await dossierCommand(args.positional[0], {
+          json: Boolean(args.flags.get("json")),
+          real: Boolean(args.flags.get("real")),
+          top: parsePositiveFlag(args.flags.get("top")),
+          evidenceLimit: parsePositiveFlag(args.flags.get("evidence-limit")),
+        });
         return;
       }
       case "help":
