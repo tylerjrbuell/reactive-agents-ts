@@ -260,3 +260,119 @@ describe("Anthropic stableMessageCount on the wire", () => {
     expect(typeof sent[1]!.content).toBe("string");
   });
 });
+
+describe("Anthropic cacheSystemPrompt (opt-in system breakpoint, GH #371)", () => {
+  const sysOf = (opts: Record<string, unknown> | null) => opts!.system;
+  const complete = (extra: Record<string, unknown>, req: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.complete({ messages: thread, ...req });
+      }).pipe(Effect.provide(makeLayer(extra))),
+    );
+
+  it("knob unset: system stays a plain string", async () => {
+    capturedCreateOpts = null;
+    await complete({}, { systemPrompt: "be brief" });
+    expect(sysOf(capturedCreateOpts)).toBe("be brief");
+  });
+
+  it("knob on: system becomes one text block with cache_control (complete)", async () => {
+    capturedCreateOpts = null;
+    await complete({ cacheSystemPrompt: true }, { systemPrompt: "be brief" });
+    expect(sysOf(capturedCreateOpts)).toEqual([{ type: "text", text: "be brief", cache_control: CC }]);
+  });
+
+  it("knob on: 1h TTL rides the system marker", async () => {
+    capturedCreateOpts = null;
+    await complete({ cacheSystemPrompt: true, anthropicCacheTtl: "1h" }, { systemPrompt: "be brief" });
+    expect(sysOf(capturedCreateOpts)).toEqual([
+      { type: "text", text: "be brief", cache_control: { type: "ephemeral", ttl: "1h" } },
+    ]);
+  });
+
+  it("knob on, no system prompt: no system content added, no crash", async () => {
+    capturedCreateOpts = null;
+    await complete({ cacheSystemPrompt: true }, {});
+    expect(sysOf(capturedCreateOpts)).toBeUndefined();
+  });
+
+  it("knob on, empty system prompt: not marked", async () => {
+    capturedCreateOpts = null;
+    await complete({ cacheSystemPrompt: true }, { systemPrompt: "" });
+    expect(sysOf(capturedCreateOpts)).toBe("");
+  });
+
+  it("knob on with stable hint: top-level + stable + system = 3 markers (<= 4)", async () => {
+    capturedCreateOpts = null;
+    await complete({ cacheSystemPrompt: true }, { systemPrompt: "be brief", stableMessageCount: 3 });
+    const count = (v: unknown): number =>
+      Array.isArray(v)
+        ? v.reduce<number>((n, x) => n + count(x), 0)
+        : v !== null && typeof v === "object"
+          ? Object.entries(v).reduce((n, [k, x]) => n + (k === "cache_control" ? 1 : count(x)), 0)
+          : 0;
+    expect(count({ cache_control: capturedCreateOpts!.cache_control, s: sysOf(capturedCreateOpts), m: capturedCreateOpts!.messages })).toBe(3);
+  });
+
+  it("stream(): knob on marks system, knob off leaves a string", async () => {
+    for (const [extra, expected] of [
+      [{ cacheSystemPrompt: true }, [{ type: "text", text: "be brief", cache_control: CC }]],
+      [{}, "be brief"],
+    ] as const) {
+      capturedStreamOpts = null;
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const llm = yield* LLMService;
+          const stream = yield* llm.stream({ messages: thread, systemPrompt: "be brief" });
+          return yield* Stream.runDrain(stream);
+        }).pipe(Effect.provide(makeLayer(extra))),
+      );
+      expect(sysOf(capturedStreamOpts)).toEqual(expected);
+    }
+  });
+
+  it("completeStructured(): knob on marks system", async () => {
+    capturedCreateOpts = null;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.completeStructured({
+          messages: [{ role: "user", content: "task" }],
+          outputSchema: Schema.Struct({ a: Schema.Number }),
+          systemPrompt: "be brief",
+        });
+      }).pipe(Effect.provide(makeLayer({ cacheSystemPrompt: true }))),
+    );
+    expect(sysOf(capturedCreateOpts)).toEqual([{ type: "text", text: "be brief", cache_control: CC }]);
+  });
+
+  it("applySystemBreakpoint is the identity for off / absent / empty", async () => {
+    const { applySystemBreakpoint } = await import("../src/providers/anthropic-messages.js");
+    expect(applySystemBreakpoint("s", undefined, CC)).toBe("s");
+    expect(applySystemBreakpoint("s", false, CC)).toBe("s");
+    expect(applySystemBreakpoint(undefined, true, CC)).toBeUndefined();
+    expect(applySystemBreakpoint("", true, CC)).toBe("");
+  });
+
+  it("pre-existing cache_control on the stable target block is kept, not duplicated", () => {
+    const own: readonly LLMMessage[] = [
+      { role: "user", content: [{ type: "text", text: "static", cache_control: { type: "ephemeral", ttl: "1h" } }] },
+      { role: "user", content: "tail" },
+    ];
+    const out = applyStableBreakpoint(own, wireOf(own), 1, CC);
+    expect(blocksOf(out[0]!)).toEqual([
+      { type: "text", text: "static", cache_control: { type: "ephemeral", ttl: "1h" } },
+    ]);
+  });
+
+  it("fractional / negative / NaN stableMessageCount is safe", () => {
+    const wire = wireOf(thread);
+    for (const n of [-0.5, Number.NaN, Number.NEGATIVE_INFINITY, 0.5]) {
+      expect(applyStableBreakpoint(thread, wire, n, CC)).toBe(wire);
+    }
+    expect(blocksOf(applyStableBreakpoint(thread, wire, 1.9, CC)[0]!)).toEqual([
+      { type: "text", text: "task", cache_control: CC },
+    ]);
+  });
+});

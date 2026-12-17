@@ -36,7 +36,8 @@ export type CompletionSeed = {
    *
    * Per-provider mapping: Anthropic puts an explicit `cache_control` on the
    * last content block of that message, in addition to its automatic
-   * top-level one. Every other provider ignores it.
+   * top-level one; Bedrock (Claude over InvokeModel) does the same with a
+   * ttl-less marker. Every other provider ignores it.
    */
   readonly stableMessageCount?: number;
 };

@@ -101,6 +101,7 @@ export const BedrockProviderLive = Layer.effect(
             tools: request.tools,
             toolChoiceRequest: request,
             thinking: anthropicThinkingPreference(request),
+            stableMessageCount: request.stableMessageCount,
             config,
           });
           yield* emitContentDegradations("bedrock", model, built.degraded);
@@ -154,6 +155,7 @@ export const BedrockProviderLive = Layer.effect(
             tools: request.tools,
             toolChoiceRequest: request,
             thinking: anthropicThinkingPreference(request),
+            stableMessageCount: request.stableMessageCount,
             config,
           });
           yield* emitContentDegradations("bedrock", model, built.degraded);
@@ -306,6 +308,7 @@ export const BedrockProviderLive = Layer.effect(
                   maxTokens: request.maxTokens,
                   temperature: request.temperature,
                   thinking: request.thinking,
+                  stableMessageCount: request.stableMessageCount,
                   extra: forcedTool ? anthropicStructuredToolFields(forcedTool) : undefined,
                   wireMessages: forcedTool ? undefined : (wire) => [...wire, { role: "assistant" as const, content: "{" }],
                   config,

@@ -36,7 +36,7 @@ import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
-import { ANTHROPIC_INPUT_MODALITIES, applyStableBreakpoint, toAnthropicMessages } from "./anthropic-messages.js";
+import { ANTHROPIC_INPUT_MODALITIES, applyStableBreakpoint, applySystemBreakpoint, toAnthropicMessages } from "./anthropic-messages.js";
 import { nonOkStopError } from "./non-ok-stop.js";
 import { anthropicThinkingPreference, anthropicToolChoiceField } from "./tool-choice.js";
 import {
@@ -219,7 +219,7 @@ export const AnthropicProviderLive = Layer.effect(
                 // Automatic prompt caching — see the "Prompt caching
                 // (automatic)" note above `toAnthropicMessages`.
                 cache_control: cacheControl,
-                system: request.systemPrompt,
+                system: applySystemBreakpoint(request.systemPrompt, config.cacheSystemPrompt, cacheControl),
                 // Explicit breakpoint on the last stable message (GH #355).
                 messages: applyStableBreakpoint(
                   request.messages,
@@ -350,7 +350,7 @@ export const AnthropicProviderLive = Layer.effect(
               // Automatic prompt caching — see the "Prompt caching
               // (automatic)" note above `toAnthropicMessages`.
               cache_control: streamCacheControl,
-              system: request.systemPrompt,
+              system: applySystemBreakpoint(request.systemPrompt, config.cacheSystemPrompt, streamCacheControl),
               // Explicit breakpoint on the last stable message (GH #355).
               messages: applyStableBreakpoint(
                 request.messages,
@@ -624,7 +624,7 @@ export const AnthropicProviderLive = Layer.effect(
                   // Automatic prompt caching — see the "Prompt caching
                   // (automatic)" note above `toAnthropicMessages`.
                   cache_control: structuredCacheControl,
-                  system: request.systemPrompt,
+                  system: applySystemBreakpoint(request.systemPrompt, config.cacheSystemPrompt, structuredCacheControl),
                   messages: anthropicMsgs,
                   ...(forcedTool ? anthropicStructuredToolFields(forcedTool) : {}),
                   ...buildAnthropicThinkingBody(
