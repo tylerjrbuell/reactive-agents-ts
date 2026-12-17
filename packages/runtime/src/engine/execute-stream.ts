@@ -2,8 +2,8 @@
  * executeStream factory — produces the streaming execution method exposed by
  * `ExecutionEngineLive`. Wraps the underlying `execute(task)` with a Queue-backed
  * AgentStreamEvent emitter, EventBus subscriptions for ReasoningIterationProgress
- * + ReasoningStepCompleted, and a daemon fork whose run-scope stream sink
- * routes the reasoning kernel's text deltas back to consumers.
+ * + ReasoningStepCompleted, and a producer fiber (the run) owned by the stream's
+ * scope, whose run-scope stream sink routes the kernel's text deltas to consumers.
  *
  * Extracted from execution-engine.ts (W26-A step 3). The body is behavior-preserving;
  * the only structural change is that `config` and `execute` are now factory parameters
@@ -174,15 +174,17 @@ export const makeExecuteStream =
       ...(options?.discoveredTools?.length ? { carriedDiscoveredTools: options.discoveredTools } : {}),
     };
     // The run's root entry (engine/start-run.ts), opened synchronously here so
-    // the caller's file root is captured; the producer daemon forked below
+    // the caller's file root is captured. The run starts when the stream is
+    // consumed; its producer fiber, forked into the stream's scope below,
     // inherits the run scope, so runStream() and chat() are covered.
-    return startRun({
+    const inRun = startRun({
       context: rootContext(String(task.id), config.agentId),
-      // The run lives in the producer daemon below, which closes the children itself.
+      // The run lives in the producer fiber below, which closes the children itself.
       childrenOutliveEffect: true,
       ...(workspaceDir !== undefined ? { workspace: workspaceDir } : {}),
       ...(Object.keys(state).length > 0 ? { state } : {}),
-    })(Effect.gen(function* () {
+    });
+    return Effect.succeed(EStream.unwrapScoped(inRun(Effect.gen(function* () {
       const queue = yield* Queue.unbounded<AgentStreamEvent>();
       const runChildren = yield* getRunSlot(childAgentsSlot);
       const density = options?.density ?? config.streamDensity ?? "tokens";
@@ -523,7 +525,45 @@ export const makeExecuteStream =
         };
       }
 
-      const producerFiber = yield* execute(task).pipe(
+      // The run's terminal step, atomic: once its terminal event is offered the
+      // run ended on its own, so a stream closed now (a consumer that breaks
+      // right after StreamCompleted) neither cuts this tail nor fires the
+      // interrupt cleanup on the producer below.
+      let terminalOffered = false;
+      const ctl = options?.runController instanceof RunController ? options.runController : undefined;
+      // The stop asked when the controller's abort landed: a pause asked just before it keeps its kind.
+      let askedAtAbort: { readonly kind: ReturnType<RunController["requestedStop"]> } | undefined;
+      const offerTerminal = (event: AgentStreamEvent, success: boolean, site: string) =>
+        Effect.uninterruptible(
+          Queue.offer(queue, event).pipe(
+            Effect.zipRight(Effect.sync(() => { terminalOffered = true; })),
+            Effect.zipRight(
+              eb
+                ? eb
+                    .publish({ _tag: "AgentStreamCompleted", taskId: String(task.id), agentId: config.agentId, success, durationMs: Date.now() - startMs } as AgentEvent)
+                    .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: `runtime/src/engine/execute-stream.ts:AgentStreamCompleted-${site}`, tag: errorTag(err) })))
+                : Effect.void,
+            ),
+            // The producer ended on its own (completed, failed or paused): no cancel event follows.
+            Effect.zipRight(runTerminal?.settle ?? Effect.void),
+          ),
+        );
+      // Cut before its terminal event (the stream closed: consumer gone, abort,
+      // agent dispose): terminate took effect. A durable run is left continuable
+      // (the stop asked, else `user-stopped`; final checkpoint from its last
+      // finished iteration); a run still open gets its one terminal bus event.
+      const cleanupCut = Effect.suspend(() => {
+        if (terminalOffered) return Effect.void;
+        const asked = askedAtAbort !== undefined ? askedAtAbort.kind : ctl?.requestedStop();
+        ctl?.markControlApplied("terminate");
+        const durable = durableInstalled;
+        return (durable !== undefined
+          ? Effect.promise(() => durable.interrupt(asked ?? "user-stopped", asked ?? "terminated").catch(() => undefined))
+          : Effect.void
+        ).pipe(Effect.zipRight(Effect.sync(() => releaseActive())), Effect.zipRight(runTerminal?.publishIfOpen ?? Effect.void));
+      });
+
+      const producer = yield* execute(task).pipe(
         // Chat carry: hand the run's discovered and used tools back inside the
         // run scope, before StreamCompleted is offered (so the next turn sees them).
         Effect.onExit(reportCarriedTools(options?.onDiscoveredTools)),
@@ -733,7 +773,7 @@ export const makeExecuteStream =
           // delivered. `undefined` receipt = pause path (suppressed, see
           // above) — no TrustEvent, no StreamCompleted.receipt.
           // The run succeeded, so its output passed the screen: deliver held deltas first.
-          const offer = deltas.flush.pipe(
+          return deltas.flush.pipe(
             Effect.zipRight(flushStep),
             Effect.zipRight(persistStep),
             Effect.zipRight(receiptStep),
@@ -753,29 +793,8 @@ export const makeExecuteStream =
               // Settle BEFORE the terminal offer, so an approveRun caller has
               // the result no later than the stream's consumer does.
               const settled = completed._tag === "StreamCompleted" ? liveGate.completed(completed) : Effect.void;
-              return trustStep.pipe(Effect.zipRight(settled), Effect.zipRight(Queue.offer(queue, completed)));
+              return trustStep.pipe(Effect.zipRight(settled), Effect.zipRight(offerTerminal(completed, completedEvent.success ?? false, "success")));
             }),
-          );
-          if (!eb) return offer;
-          return offer.pipe(
-            Effect.tap(() =>
-              eb
-                .publish({
-                  _tag: "AgentStreamCompleted",
-                  taskId: String(task.id),
-                  agentId: config.agentId,
-                  success: completedEvent.success ?? false,
-                  durationMs: Date.now() - startMs,
-                } as AgentEvent)
-                .pipe(
-                  Effect.catchAll((err) =>
-                    emitErrorSwallowed({
-                      site: "runtime/src/engine/execute-stream.ts:AgentStreamCompleted-success",
-                      tag: errorTag(err),
-                    }),
-                  ),
-                ),
-            ),
           );
         }),
         Effect.catchAll((err: unknown) => {
@@ -793,87 +812,41 @@ export const makeExecuteStream =
           const flushStep: Effect.Effect<void> = Effect.promise(() =>
             durableInstalled ? durableInstalled.interrupt("error", cause).then(() => undefined, () => undefined) : Promise.resolve(),
           );
-          const offer = flushStep.pipe(Effect.zipRight(liveGate.failed(cause)), Effect.zipRight(Queue.offer(queue, errorEvent)));
-          if (!eb) return offer;
-          return offer.pipe(
-            Effect.tap(() =>
-              eb
-                .publish({
-                  _tag: "AgentStreamCompleted",
-                  taskId: String(task.id),
-                  agentId: config.agentId,
-                  success: false,
-                  durationMs: Date.now() - startMs,
-                } as AgentEvent)
-                .pipe(
-                  Effect.catchAll((err) =>
-                    emitErrorSwallowed({
-                      site: "runtime/src/engine/execute-stream.ts:AgentStreamCompleted-failure",
-                      tag: errorTag(err),
-                    }),
-                  ),
-                ),
-            ),
-          );
+          return flushStep.pipe(Effect.zipRight(liveGate.failed(cause)), Effect.zipRight(offerTerminal(errorEvent, false, "failure")));
         }),
-        // The producer ended on its own (completed, failed or paused): an abort
-        // after this publishes no cancel. Interrupted: the abort listener does.
-        Effect.tap(() => runTerminal?.settle ?? Effect.void),
+        // The run itself can be cut anywhere (an in-flight model call or tool included).
+        Effect.interruptible,
         Effect.ensuring(runTerminal?.release ?? Effect.void),
         Effect.ensuring(Effect.sync(() => { releaseActive(); unbindSteering(); })),
         Effect.ensuring(runChildren.close()),
-        Effect.forkDaemon,
+        Effect.onInterrupt(() => cleanupCut),
+        // Owned by the stream's scope: closing the stream for any reason interrupts the run.
+        Effect.forkScoped,
+        // The fiber starts uninterruptible, so the handlers above are in place
+        // before any interrupt lands (one already pending at the fork included).
+        Effect.uninterruptible,
       );
 
-      // FM-5 (Phase 4 Task 4) — give terminate()'s abort a reader on the
-      // PRODUCER side. `_runStreamImpl` (reactive-agent.ts) already
-      // interrupts the STREAM CONSUMER fiber when the controller's signal
-      // fires, but that only stops delivery to the caller — it leaves this
-      // daemon fiber (and any in-flight provider call inside it) running
-      // orphaned in the background, because `Effect.forkDaemon` deliberately
-      // detaches from the caller's fiber tree. Swapping to a scope-attached
-      // `Effect.fork` isn't available here without threading `Scope` through
-      // `ManagedRuntime.runPromise`/`ExecutionEngine.executeStream` (outside
-      // this task's file list) — nothing else reads the forked fiber's
-      // handle today (confirmed), so capturing it and interrupting it
-      // directly on abort is the minimal fix. `checkpoint()`'s cooperative
-      // terminate check (iterate-pass.ts) additionally stops the loop before
-      // its NEXT provider call — this listener covers the case where a call
-      // is already in flight, mirroring the same `Fiber.interrupt` pattern
-      // reactive-agent.ts's `_runStreamImpl` already uses for the consumer.
+      // FM-5 (terminate cuts a running stream): the controller's abort
+      // interrupts the producer, an in-flight model call or tool included.
+      // `checkpoint()`'s cooperative terminate check (iterate-pass.ts) stops
+      // the loop before its NEXT provider call; this covers a call already in
+      // flight. The producer's own onInterrupt above does the cleanup.
       const ctlSignal = options?.runController?.signal;
       if (ctlSignal) {
-        // After the interrupt, a run still open gets its one terminal bus event.
-        // A durable run aborted before it ended on its own is left continuable
-        // (`user-stopped`, final checkpoint from its last finished iteration).
         const interruptProducer = (): void => {
-          const asked = options.runController instanceof RunController ? options.runController.requestedStop() : undefined;
-          Effect.runFork(
-            Fiber.poll(producerFiber).pipe(
-              Effect.flatMap((ended) =>
-                Fiber.interrupt(producerFiber).pipe(
-                  // The run's work (an in-flight model call or tool included) is cut: terminate took effect.
-                  Effect.zipRight(Effect.sync(() => { if (options.runController instanceof RunController) options.runController.markControlApplied("terminate"); })),
-                  Effect.zipRight(
-                    Option.isNone(ended) && durableInstalled !== undefined
-                      ? Effect.promise(() => durableInstalled!.interrupt(asked ?? "user-stopped", asked ?? "terminated").catch(() => undefined))
-                      : Effect.void,
-                  ),
-                  Effect.zipRight(Effect.sync(() => releaseActive())),
-                  Effect.zipRight(runTerminal?.publishIfOpen ?? Effect.void),
-                ),
-              ),
-            ),
-          );
+          askedAtAbort ??= { kind: ctl?.requestedStop() };
+          Effect.runFork(Fiber.interrupt(producer));
         };
         if (ctlSignal.aborted) {
           interruptProducer();
         } else {
           ctlSignal.addEventListener("abort", interruptProducer, { once: true });
+          yield* Effect.addFinalizer(() => Effect.sync(() => ctlSignal.removeEventListener("abort", interruptProducer)));
         }
       }
 
-      return EStream.unfoldEffect(false as boolean, (done) => {
+      const events = EStream.unfoldEffect(false as boolean, (done) => {
         if (done) return Effect.succeed(Option.none());
         return Queue.take(queue).pipe(
           Effect.map((event) => {
@@ -885,5 +858,7 @@ export const makeExecuteStream =
           }),
         );
       });
-    }));
+      // A natural end waits for the run's tail (terminal step, releases, children) before the stream ends.
+      return events.pipe(EStream.concat(EStream.execute(Fiber.await(producer))));
+    }))));
   };
