@@ -10,6 +10,11 @@ instance of the disease this program exists to cure: mechanisms added beside
 mechanisms until no reader reaches the bottom. History is preserved in git and in
 the cited reports; nothing below is new policy except where marked **NEW 2026-08-12**.
 
+**Amended 2026-12-16** (ratification event; owner approval, item 31): §4 refreshed to
+verified state, Trains 1-3 recorded (§4.2), §6 items 6.2, 6.3, 6.4, 6.9 and 6.10
+re-verified, §7 re-ranked, and the kernel-overhead comparator ruling recorded. Decision
+doc: [[../../Decisions/2026-12-16-unified-program-refresh-and-rerank]].
+
 **Supersedes:** 08's arc sequencing (§3). **Governs:** every plan, spec and decision doc.
 **Do not write another north-star document. Amend this one.** Three proposals hit this
 wall (2026-08-10 ×2, absorbed by
@@ -96,19 +101,54 @@ K makes agents capable. P makes them governable. T keeps both honest.
   trace completion and UI state are projections of one supervisor-owned outcome. No path
   reconstructs completion independently. (Supersedes the old C7 launch-line clause, long discharged.)
 
-## 4. Verified state (2026-08-12)
+## 4. Verified state (refreshed 2026-12-16)
+
+Every row below was checked against `origin/dev` on 2026-12-16 (`db01740e7`). The
+2026-08-12 table follows as dated history (§4.1); its rows are superseded where a row
+below says so, and read as of their stated dates otherwise.
 
 | Fact | Value | Source |
 |---|---|---|
-| Released | v0.14.0, 34 packages, live on npm | — |
+| Released | **v0.21.0**, live on npm since 2026-12-11; tag `v0.21.0` = `e74bdbf67` | `npm view reactive-agents version` = `0.21.0`; `git rev-parse v0.21.0` |
+| Unreleased on `dev` | **50 commits / 30 merged PRs** since `v0.21.0` (Trains 1-3, §4.2); 14 changesets pending in `.changeset/`; next release proposed as **0.22.0** (PR #367 title); tag and publish are owner-gated | `git log v0.21.0..origin/dev`; `ls .changeset`; PR #367 |
+| Public builder withers | **91** (was 85 on 2026-09-15) | `packages/runtime/tests/wither-census.test.ts`: its tests fail on any live wither without a row or any row without a live wither (`:150-160`), so rows = live count |
+| Wither proof census | **62 PROVEN / 23 UNOBSERVABLE-DETERMINISTIC / 6 INFRA** of 91 (was 48 / 32 / 5 of 85). Last census edit: #334 (2026-12-12), the 4 remaining batch-2 withers (#213) | `wither-census.test.ts` rows counted by `status:` |
+| Ledger | **93 entries**, 87 dated 2026-08-13 or later. By decision since 2026-08-13: opt-in 18, inert 12, reject 11, underpowered 11, shifted 6, inconclusive 5, improved 3, regressed 3, no-change 3, fixed 7, baseline 8. A count of entries is not a count of lift passes; do not read it as one | `wiki/Research/Harness-Reports/improvement-ledger.json`, `jq` group by `decision` |
+| Lift results since August | Tool schema allocator A/B: **OPT-IN, +8.9pp, −42.3% billed tokens** (2026-12-01, `3eb3f2f10`; an earlier run before root fixes read −7.2pp / −26.1%, `d796d6f86`). Adaptive mechanisms: **final-turn thinking and input prefetch gate DEFAULT-ON-ADAPTIVE**; act-or-answer adaptive and recall-from-start stay opt-in (2026-12-02, `d8c07dee8`). Act-or-answer retry: opt-in, +0.9pp, −7.0% billed (`7fd69b476`). Delegate charter as default-on: **REJECT** (2026-12-08, `54d2b6c6f`). **Resource meter (#329, PR #354): UNDERPOWERED, booked inconclusive, stays opt-in** — +1.0pp lift, +7.6% token overhead, no tier resolved a lift, and the run could detect about 25pp, not 3pp (ledger entry 93, corrected by PR #363) | `wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md`; `wiki/Research/Ablations/2026-12-15-resource-meter/README.md`; ledger |
+| Slim install | Provider SDKs and OpenTelemetry are optional peers (#310, PR #338). A packaging change, not a lift-gated mechanism, and a breaking install change that PR #367 documents | PR #338; `.changeset/slim-default-install.md` |
+| Per-model reliability matrix | Published (#316, PR #350; Haiku row PR #360). PR #367 states five measured models and names the unmeasured ones | PRs #350, #360, #367 |
+| `_enableReasoning` default | `false` (`packages/runtime/src/builder.ts:455`) — gates reasoning EXTRAS only; the kernel is the sole agent loop for every builder (§6.1) | `builder.ts:455` |
+| Ledger declared-orphan baseline | `ORPHAN_BASELINE=()` (empty) | `scripts/check-orphans.sh:43` |
+| Strategy files | 11 `.ts` files, **5,635 LOC** in `packages/reasoning/src/strategies/`, helpers such as `memory-fence.ts` included. The 2026-08-12 figure was 8 strategy files at 7,628 LOC; the bases differ, so no reduction is claimed | `wc -l` of non-test files there |
+| Harness overhead against a raw API loop | **Not measured; no comparator exists** (ruling below) | ruling below |
+
+**Ruling 2026-12-16 (owner, item 31): "reasoning extras off" is the accepted
+kernel-overhead floor for now.** The old `+141% tokens / +156% cost` figure compared
+against an inline loop that no longer exists (stale note under §4.1). No raw
+`messages.create` comparator is built. The accepted comparator is the kernel with
+reasoning extras off against the same run with them on. Wording required wherever
+overhead is cited: **"measured against reasoning extras off, not against a raw API
+loop."** The framework's true kernel-versus-raw-API overhead stays unstated. The 15%
+token ceiling in §2 is unchanged and is judged per mechanism against its own off arm,
+as before. Revisit only if a claim needs the raw-API number.
+
+### 4.1 History: the 2026-08-12 table
+
+Superseded rows (Released, Lift measurements, Public builder withers, Wither proof
+census, Strategy implementations, the +141% figure) are replaced by the table above.
+The rest were not re-verified on 2026-12-16.
+
+| Fact | Value | Source |
+|---|---|---|
+| Released | v0.14.0, 34 packages, live on npm — **superseded 2026-12-16** | — |
 | Harness overhead, `full` vs `bare` | **+141% tokens / +156% cost — STALE, see note** | [[../../Research/Harness-Reports/2026-07-28-corrected-composite-rebaseline]] rung 2, haiku, n=3, T=1 |
 | Against this document's own 15% ceiling | fails by **~9.4×** | ibid. |
-| Lift measurements attempted / passed | **8 / 0** | ibid. + §5.2 |
+| Lift measurements attempted / passed | **8 / 0** (as of 2026-08-12; superseded 2026-12-16, current record in the ledger row above) | ibid. + §5.2 |
 | Default path meta-loop reachability | **7 event kinds**; `.withReasoning()` = 12; control plane needs `.withLongHorizon()` | `meta-loop-reachability.test.ts` |
 | `_enableReasoning` default | `false` (`builder.ts:361`) — gates reasoning EXTRAS only; the kernel arm is the sole agent loop for every builder since Move 1 merged (`be71c87b`, 2026-08-13) | superseded 2026-08-13, re-verified 2026-09-03 (`runtime.ts:761-767`) |
-| Public builder withers | **85** (was 83 at 2026-08-12; grew before this wave, unrelated to it) | verified 2026-09-15, `wither-census.test.ts` |
-| Wither proof census | **48 PROVEN / 32 UNOBSERVABLE-DETERMINISTIC / 5 INFRA** of 85 total | `packages/runtime/tests/wither-census.test.ts`, Task 8, 2026-09-15 — batch 1 (behavioral seam tests) shipped; batches 2-4 queued as backlog |
-| Strategy implementations | 8 files, **7,628 LOC** | verified 2026-08-12 |
+| Public builder withers | **85** (was 83 at 2026-08-12; grew before this wave, unrelated to it) — **superseded 2026-12-16: 91** | verified 2026-09-15, `wither-census.test.ts` |
+| Wither proof census | **48 PROVEN / 32 UNOBSERVABLE-DETERMINISTIC / 5 INFRA** of 85 total — **superseded 2026-12-16: 62 / 23 / 6 of 91** | `packages/runtime/tests/wither-census.test.ts`, Task 8, 2026-09-15 — batch 1 (behavioral seam tests) shipped; batches 2-4 queued as backlog |
+| Strategy implementations | 8 files, **7,628 LOC** — superseded 2026-12-16 (different basis, see above) | verified 2026-08-12 |
 | `LLMRequestCompleted` producers | 1 (was 0) | `scripts/check-cost-accounting.sh` |
 | Ledger declared-orphan baseline | **`()` empty** (was `("handoff")`) | `scripts/check-orphans.sh`, wire-or-delete wave Task 5, 2026-09-15 — strategy-switch handoff now writes a real ledger fact; also fixed a real dropped-ledger bug found along the way (prior strategy's ledger was silently discarded on switch) |
 | Experimental harness flags | **3 deleted** (`RA_OVERHAUL`, `RA_THOUGHT_CONTINUITY`, `RA_TOOL_OBSERVE_SYMMETRY` — all measured inert/no-lift), **2 kept opt-in** (`RA_TOOL_INDEX`, `RA_RATIONALE_AUDIT` — insufficient measurement power / non-accuracy purpose) | `wiki/Decisions/2026-09-15-experimental-flag-verdicts.md`, wire-or-delete wave Task 6/6b |
@@ -129,8 +169,26 @@ it measures "kernel with reasoning extras off vs on," a smaller and different co
 bare-API/no-kernel comparator in this codebase**, so neither the 2026-07-28 number nor a
 fresh run of the same script can state the framework's true kernel overhead. A new
 baseline needs either a literal raw-`messages.create` comparator or an explicit ruling
-that "reasoning extras off" is the accepted floor going forward — owner decision, not
-resolved here. Do not cite +141%/+156% as current framework overhead without this caveat.
+that "reasoning extras off" is the accepted floor going forward. **Resolved 2026-12-16:
+the owner accepted "reasoning extras off" as the floor (ruling under the §4 table).** Do
+not cite +141%/+156% as current framework overhead.
+
+### 4.2 Trains 1-3: landed on `dev` since v0.21.0 (recorded 2026-12-16)
+
+All PRs below merged to `dev` after the `v0.21.0` tag and are unreleased. The Train 1/2/3
+split of these PRs is not recorded anywhere in the wiki, so it is not reproduced here
+(UNVERIFIED); they are mapped by strand (§1) from each PR's own title, with the issue each
+closed. Source for every row: `gh pr list --state merged` and `git log v0.21.0..origin/dev`.
+
+| Strand | PR (issue) | Landed |
+|---|---|---|
+| **P — Product, Arc 2 slice 1** (boundary + gate) | #332 (#327): batch approval atomicity (`kernel/capabilities/act/batch-approval.ts`), fail-closed approval and policy hooks, compaction deferral while approval is pending | 2026-12-12 |
+| **K — Kernel** | #333 (#321): `iterateUntil` prototype and inline reflexion loop reverted. #337 (#314): child-failure stream invariants, `rax run` AgentConfig parity. #354 (#329): opt-in per-iteration resource meter, `prompt.meter` hook, `thinHarness()` preset, with its lift ablation (UNDERPOWERED, §4) | 2026-12-13 to 2026-12-16 |
+| **T — Truth** | #334 (#213): 4 remaining batch-2 withers proven red-on-cut. #341: 4 RunLedger eval dimensions and BYO `rax eval gate` (C4). #350, #360 (#316): per-model reliability matrix. #361, #363 (#359): strict improvement-ledger load; 7 underpowered ledger entries corrected to inconclusive | 2026-12-13 to 2026-12-16 |
+| **P — Product, reach and install** | #338 (#310): slim default install. #340 (#312): OpenTelemetry GenAI semantic conventions beside OpenInference. #347 (#328): MCP v2 migration (MCP half only; A2A v1 deferred to Arc 3 per PR #367). #344: composable `withProviderFallback`. #343: gateway and channels `NO_REPLY` silent completion. #331: AI SDK 6 `LanguageModelV3` support | 2026-12-12 to 2026-12-13 |
+| Fixes and tooling | #330, #336, #339, #348, #366 (tool and agent fixes); #326, #345, #349, #352, #353 (tooling, including the warden-coverage CI gate #353); #346, #362 (test fixes); #351 (doc sync) | 2026-12-12 to 2026-12-16 |
+
+PR #367 (release truthfulness for 0.22.0) was open at this writing.
 
 ## 5. Measurement rulings that close open questions
 
@@ -227,16 +285,43 @@ every builder, bare or `.withReasoning()`; `_enableReasoning` only gates extras.
 **6.2 Terminal truth reconstructed, not projected.** The kernel produces terminal state;
 `reactive-agent.ts:1458-1522` then re-derives tool calls, deliverables and goal-achieved
 from `reasoningSteps`, and `execute-stream.ts:535-814` does it a third time. *C7.*
+**STILL OPEN, narrowed (re-verified 2026-12-16).** The duplicate derivation is gone:
+`run()` (`packages/runtime/src/agent/run-task-effect.ts:332`) and `runStream()`
+(`packages/runtime/src/engine/execute-stream.ts:568`) both call one `deriveTaskOutcome`
+(`engine/finalize/derive-outcome.ts:99`), and the kernel's reconciled `TerminalOutcome`
+is read in one place (`engine/finalize/terminal-outcome-read.ts`). What remains:
+`deriveTaskOutcome` still reconstructs tool calls, deliverables and goal-achieved from
+`reasoningSteps` (`builder/helpers.ts:206`, `:293`) instead of projecting the kernel's
+terminal state, so C7's "projection of one supervisor-owned outcome" is not yet met.
 
 **6.3 Stream execution detached from its caller.** `execute-stream.ts:811-814` uses
 `Effect.forkDaemon` for correctness-critical work; `run-controller.ts:247-251` aborts only
 its own controller. Cancelling a stream does not stop the run — measured: a second run
 overlapped the first while its model request was still completing.
+**STILL OPEN, narrowed (re-verified 2026-12-16): the symptom is fixed, the daemon
+remains.** The producer is still forked detached (`engine/execute-stream.ts:825`,
+`Effect.forkDaemon`), but its fiber handle is captured and `Fiber.interrupt`ed on abort
+(`execute-stream.ts:~851-866`), and the kernel loop checks the terminate signal before its
+next provider call. `packages/runtime/tests/stream-terminate-no-further-calls.test.ts`
+pins "terminate a stream, no further provider call". `execution-engine.ts:588` also uses
+`forkDaemon`, for debrief finalization only (`finalizeDebriefBackground`), not
+correctness-critical. Other runtime `forkDaemon` sites (`engine/finalize/run-cost.ts:156`
+and `:165`, `engine/phases/memory-flush-dispatch.ts:47`, `engine/human-gate.ts:473`) were
+not audited for criticality: UNVERIFIED.
 
 **6.4 Tool execution has two boundaries.** `executeToolAndObserve()`
 (`tool-observe.ts:246-484`) owns policy, approval, observation, ledger and events; the
 kernel parallel batch bypasses it and calls `executeNativeToolCall()` directly
 (`act.ts:621-703`) — the code comment says so.
+**RESOLVED 2026-08-18; re-verified 2026-12-16.** The parallel batch calls
+`executeToolAndObserveBatch` (`kernel/capabilities/act/act.ts:656`), the batch entry point
+of the same primitive the single-call path uses (`act.ts:807`, `executeToolAndObserve`).
+The one non-test caller of `executeNativeToolCall(` is inside the primitive
+(`tool-observe.ts:764`); `act.ts` only mentions it in a comment (`:803`).
+`kernel/capabilities/act/one-execution-boundary.test.ts` pins three behaviours (deny by
+default, error-recovery guidance, argument healing) identically for batch members. Stale
+comment to fix: `tool-observe.ts:642` still says the parallel batch "bypasses this
+primitive"; it does not.
 
 **6.5 Evidence semantics differ by caller. RESOLVED 2026-08-18** — callers derive coveredTools from ledger-backed deriveRequirementEvidence (terminal-gate.ts header, divergence (b)); verified 2026-09-14. `terminal-gate.ts:26-35` documents it: the
 kernel counts a required tool covered when **attempted**, plan-execute when **completed**.
@@ -268,11 +353,24 @@ arbitrary parsed JSONL to `TraceEvent` with no schema check. This is the instrum
 **Still open (checked 2026-08-24).** `replay.ts` now rejects malformed lines via
 `isTraceEvent`, but per its own JSDoc this "only checks that `kind`/`runId` are present —
 it is not a full per-kind schema check." The instrument still admits any payload shape.
+**RESOLVED 2026-12-10; re-verified 2026-12-16.** `parseTrace` (`packages/trace/src/replay.ts:42`)
+now validates each line against a schema for its event kind through `checkTraceEvent`
+(`packages/trace/src/event-schemas.ts:662`; commit `6901db518`, 2026-12-10), counting
+skipped lines by reason on `Trace.skipped`. Pinned by
+`packages/trace/tests/event-schemas.test.ts`.
 
 **6.10 Configuration has seven representations.** Builder private fields → `BuilderState`
 → `BuilderRuntimeStateView` → `RuntimeOptions` → `ReactiveAgentsConfig` → `AgentConfig`
-schema → hand-written serializer. 85 withers on the public surface (§4). Full and light runtimes
+schema → hand-written serializer. 91 withers on the public surface (§4). Full and light runtimes
 use separate layer graphs. *Real debt, but DX debt — see §7's ordering.*
+**STILL OPEN (re-verified 2026-12-16).** Six of the named representations still have their
+own definition: `BuilderState` (`builder/withers/_state.ts:68`), `BuilderRuntimeStateView`
+(`builder/build-effect/runtime-construction.ts:126`), `RuntimeOptions`
+(`runtime-types.ts:139`), `ReactiveAgentsConfig` (`types.ts:787`), `AgentConfig`
+(`agent-config.ts`), and the hand-written serializer (`serializeBuilder`,
+`builder/to-config.ts:175`; `agentConfigToJSON`, `agent-config.ts:906`). The builder's
+private fields (`builder.ts:455`) remain. Whether the count is still exactly seven, and
+whether the full and light layer graphs are still separate: UNVERIFIED.
 
 **6.11 Leaks and stubs.** `build-validation.ts:338-347` prints the first 8 characters of the
 API key to console on every build. `cost-track.ts:20-48` hardcodes `tier:"sonnet"` and
@@ -368,6 +466,38 @@ retire builder-state mirrors (6.10). **Last, deliberately** — 85 withers is re
 no measurable performance leg, and doing it early would re-plumb every boundary above.
 
 Then, and only then: Arc 2 (boundary + gate), Arc 3 (teams, gated by C5), Arc 4 + Phase 7 (C6).
+
+**Status of the path, re-verified 2026-12-16.** Steps 0-6 above are the 2026-08 plan; the
+§6 status lines are the record of what closed. Closed: 6.1, 6.4, 6.5,
+6.6, 6.8, 6.9. Open, narrowed: 6.2 (shared `deriveTaskOutcome`, still rebuilt from
+`reasoningSteps`), 6.3 (stream cancel fixed, producer still a daemon), 6.7 recall half
+(parked, §7 Step 5 note), 6.10 (config representations). So Steps 2 and 6 carry residue.
+Arc 2 is no longer "only then": **slice 1 landed 2026-12-12 (#332, closes #327)** with
+batch approval atomicity, fail-closed approval and policy hooks, and compaction deferral
+while approval is pending; the bring-your-own `rax eval gate` leg of its milestone gate
+landed in #341. 08 §5's milestone gate also names a green policy enforcement test matrix
+(deny, approve, budget-exceed at `execute()`) and a recorded honesty-default-on ablation
+decision. Neither is shown closed here: UNVERIFIED. Arc 3 stays behind C5; its A2A v1
+alignment half of #328 is deferred there (PR #367).
+
+### 7.1 Re-ranked next work (owner-approved 2026-12-16, item 31)
+
+Order, highest first. This replaces any earlier "what is next" reading of this section.
+
+1. **Ship the combined release (Trains 1-3, 0.22.0 proposed).** Tag and publish are
+   owner-gated; the sequence is the tag-driven flow (`release:dry`, tag, publish).
+2. **Frontier cost and correctness:** #355 (Anthropic prompt cache never reads on Haiku:
+   every call writes the whole input), #357 (Haiku runs end with `stop_reason=max_tokens`
+   and no content at `maxTokens` 2000), #356 (trace cuts message text at 2000 chars,
+   hiding the resource meter line). All three were open on 2026-12-16; #355 and #357 were
+   in flight in another worker.
+3. **Convergence debt (§6) plus the comparator ruling:** the open items above (6.2, 6.3,
+   6.7, 6.10) and the comparator ruling recorded under §4.
+4. **Train 4, Persistent Bot Mode (#335 RFC),** only after the Harness and Research Lead
+   completes a landscape check. §7 sequences Arc 3 and teams behind Steps 1-3 and C5, so
+   this item must not start ahead of them on the strength of the RFC alone.
+5. **Warden and tooling work** (the memory pilot, PR #364, is on hold) runs only in free
+   slots, unless it slows the factory.
 
 ## 8. What is NOT the path
 
