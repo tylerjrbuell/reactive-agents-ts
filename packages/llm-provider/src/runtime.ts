@@ -61,6 +61,12 @@ export interface ProviderModelParams {
   readonly anthropicCacheTtl?: "5m" | "1h";
   /** Anthropic prompt-cache TTL from `.withModel`; wins over `anthropicCacheTtl` (`.withProvider`). */
   readonly cacheTtl?: "5m" | "1h";
+  /**
+   * Opt-in: place a prompt-cache breakpoint on the system prompt (Anthropic
+   * system block, Bedrock cachePoint). Copied to `LLMConfig.cacheSystemPrompt`;
+   * unset = off, wire unchanged.
+   */
+  readonly cacheSystemPrompt?: boolean;
   readonly baseUrl?: string;
   readonly apiKey?: string;
   readonly headers?: Readonly<Record<string, string>>;
@@ -124,6 +130,7 @@ export const createLLMProviderLayer = (
   if (modelParams?.openaiPromptCacheKey !== undefined) configOverrides.openaiPromptCacheKey = modelParams.openaiPromptCacheKey;
   const resolvedCacheTtl = modelParams?.cacheTtl ?? modelParams?.anthropicCacheTtl;
   if (resolvedCacheTtl !== undefined) configOverrides.anthropicCacheTtl = resolvedCacheTtl;
+  if (modelParams?.cacheSystemPrompt !== undefined) configOverrides.cacheSystemPrompt = modelParams.cacheSystemPrompt;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
   if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined || modelParams?.languageModel !== undefined) {

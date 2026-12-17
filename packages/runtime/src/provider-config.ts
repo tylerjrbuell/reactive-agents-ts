@@ -20,6 +20,8 @@ export interface ProviderConfig {
   openaiPromptCacheKey?: string;
   /** Anthropic only: `"1h"` requests the 1-hour prompt cache; `"5m"` or unset keeps the default. */
   anthropicCacheTtl?: "5m" | "1h";
+  /** Anthropic and Bedrock: opt in to a cache breakpoint on the system prompt. Set with `.withModel({ cacheSystemPrompt })`. Unset = off. */
+  cacheSystemPrompt?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export const providerModelParams = (config: ProviderConfig | undefined) => ({
   ollamaKeepAlive: config?.keepAlive,
   openaiPromptCacheKey: config?.openaiPromptCacheKey,
   anthropicCacheTtl: config?.anthropicCacheTtl,
+  cacheSystemPrompt: config?.cacheSystemPrompt,
   baseUrl: config?.baseUrl,
   apiKey: config?.apiKey,
   headers: config?.headers,

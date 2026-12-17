@@ -247,6 +247,7 @@ GIANT_BAR=1000
 # 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
 # 2026-12-09 comment-only deletion pass (kernel/loop): runner.ts 839->796, iterate-pass.ts 263->235.
 # 2026-12-12 resolve #321 (revert iterateUntil prototype): reflexion.ts 849->821.
+# 2026-12-17 withModel cacheSystemPrompt: runtime/src/types.ts 1015->1013 (two JSDoc headers condensed; +1 ModelParamsSchema field).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
@@ -270,7 +271,7 @@ SIZE_BASELINE=(
   "reasoning/src/strategies/tree-of-thought.ts:904"
   "runtime/src/runtime-types.ts:1063"
   "tools/src/skills/shell-execution.ts:565"
-  "runtime/src/types.ts:1015"
+  "runtime/src/types.ts:1013"
   "observability/src/exporters/console-exporter.ts:1042"
   "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:575"
 )

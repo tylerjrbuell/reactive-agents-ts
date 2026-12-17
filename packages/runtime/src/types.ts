@@ -465,7 +465,7 @@ export type {
 } from "./lifecycle-hook-types.js";
 
 /**
- * Model parameters for `.withModel()`: model name, thinking, temperature, maxTokens, numCtx, cacheTtl.
+ * Model parameters for `.withModel()`: model, thinking, temperature, maxTokens, numCtx, cacheTtl, cacheSystemPrompt.
  * @example
  * ```typescript
  * builder.withModel({ model: "qwen3.5", thinking: true, temperature: 0.5 })
@@ -484,14 +484,12 @@ export const ModelParamsSchema = Schema.Struct({
   numCtx: Schema.optional(Schema.Number),
   /** Anthropic prompt-cache TTL (`"5m"` default or `"1h"`); ignored by other providers */
   cacheTtl: Schema.optional(Schema.Literal("5m", "1h")),
+  /** Opt-in cache breakpoint on the system prompt (Anthropic, Bedrock); default off, write premium unmeasured */
+  cacheSystemPrompt: Schema.optional(Schema.Boolean),
 });
 export type ModelParams = typeof ModelParamsSchema.Type;
 
-/**
- * Looser `withModel()` input that allows omitting `model` — used to apply
- * `thinking`/`temperature`/`maxTokens`/`numCtx` while letting the provider
- * default the model. `ModelParams` is assignable to this type.
- */
+/** Looser `withModel()` input: `model` may be omitted so the provider defaults it. `ModelParams` is assignable to it. */
 export type ModelParamsInput = Omit<ModelParams, "model"> & { model?: string };
 
 /**

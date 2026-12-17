@@ -208,8 +208,15 @@ export const applyWithProvider = (state: BuilderState, provider: ProviderName, c
     state._provider = provider
     state._providerExplicit = true
     const preservedCacheTtl = state._providerConfig?.anthropicCacheTtl
+    // Cache knobs set earlier by `.withModel()` survive a later `.withProvider()`.
+    const preservedCacheSystemPrompt = state._providerConfig?.cacheSystemPrompt
+    const preserved = {
+        ...(preservedCacheTtl !== undefined ? { anthropicCacheTtl: preservedCacheTtl } : {}),
+        ...(preservedCacheSystemPrompt !== undefined ? { cacheSystemPrompt: preservedCacheSystemPrompt } : {}),
+    }
+    const hasPreserved = Object.keys(preserved).length > 0
     if (config === undefined) {
-        state._providerConfig = preservedCacheTtl !== undefined ? { anthropicCacheTtl: preservedCacheTtl } : undefined
+        state._providerConfig = hasPreserved ? preserved : undefined
         return
     }
     const { useStoredKey, ...connection } = config
@@ -217,10 +224,14 @@ export const applyWithProvider = (state: BuilderState, provider: ProviderName, c
     if (provider === 'ai-sdk' && connection.model !== undefined) state._model = connection.model.modelId
     const resolved =
         useStoredKey === true && connection.apiKey === undefined ? withStoredKey(provider, connection) : connection
-    state._providerConfig =
-        resolved.anthropicCacheTtl === undefined && preservedCacheTtl !== undefined
-            ? { ...resolved, anthropicCacheTtl: preservedCacheTtl }
-            : resolved
+    // An explicit `anthropicCacheTtl` on this call wins over the preserved one.
+    state._providerConfig = hasPreserved
+        ? {
+              ...resolved,
+              ...preserved,
+              ...(resolved.anthropicCacheTtl !== undefined ? { anthropicCacheTtl: resolved.anthropicCacheTtl } : {}),
+          }
+        : resolved
 }
 
 /** The second argument of `.withProvider()`. */

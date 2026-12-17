@@ -288,7 +288,7 @@ Cache TTL is 5 minutes by default. Opt in to the 1-hour cache (`ttl: "1h"`) via 
 
 **Bedrock (Claude)** sends the same top-level hint and also marks the last stable message when `stableMessageCount` is set (no `ttl` on its marker).
 
-**Opt-in system breakpoint:** `cacheSystemPrompt: true` on `LLMConfig` (Anthropic and Bedrock) caches the system block explicitly. Off by default. A system prompt that changes between calls pays the 1.25x write premium each time. No lift is measured. There is no builder method yet.
+**Opt-in system breakpoint:** `cacheSystemPrompt: true` (Anthropic and Bedrock) caches the system block explicitly. Off by default. Set it on the builder with `.withModel({ model: "claude-sonnet-4-5", cacheSystemPrompt: true })`; the agent-file config key is `cacheSystemPrompt`. A system prompt that changes between calls pays the 1.25x write premium each time. No lift is measured.
 
 ### Gemini — Automatic Implicit Caching
 

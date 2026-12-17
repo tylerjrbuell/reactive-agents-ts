@@ -399,6 +399,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
   maxTokens: 4096,
   numCtx: 32_768,
   cacheTtl: "1h",
+  cacheSystemPrompt: true,
   features: {
     guardrails: true,
     verification: true,
