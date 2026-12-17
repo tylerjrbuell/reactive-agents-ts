@@ -186,6 +186,14 @@ export interface ContextAttribution {
   readonly sections: readonly ContextSectionSize[];
   /** Items that left or shrank in the window before this call. Absent when none changed or the producer does not track it. */
   readonly changes?: readonly ContextItemChange[];
+  /**
+   * The harness-written text appended to the message tail this iteration: the
+   * standing frame, remaining steps, and the resource meter as the last line.
+   * Recorded whole, kept from the end, so it is not subject to the 2000-char
+   * cut on `llm-exchange` message content. Absent when the iteration rendered
+   * no tail or the producer does not record it; older traces lack it.
+   */
+  readonly harnessTail?: string;
 }
 
 /** Context window as resolved for the call, with where the number came from. */

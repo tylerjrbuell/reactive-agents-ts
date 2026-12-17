@@ -180,6 +180,7 @@ const ContextAttributionSchema: Schema.Schema<ContextAttribution> = S.Struct({
       }),
     ),
   ),
+  harnessTail: opt(Str),
 })
 
 const ContextWindowSizeSchema: Schema.Schema<ContextWindowSize> = S.Struct({

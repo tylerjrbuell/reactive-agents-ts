@@ -16,7 +16,8 @@
  *   so) and the items the window lost since the previous request, each
  *   reported once per run.
  *
- * Pure apart from id allocation. No message text is copied into the record.
+ * Pure apart from id allocation. No conversation text is copied into the
+ * record; the harness-written tail is the one exception (`harnessTail`).
  */
 import { Effect } from "effect";
 import {
@@ -53,6 +54,12 @@ declare module "../../state/kernel-state.js" {
 }
 
 export { newLlmCallId } from "../../utils/exchange-attribution.js";
+
+/**
+ * Most chars of the harness tail recorded as `harnessTail`. Over the cap the
+ * END is kept, because the resource meter is the tail's last line.
+ */
+export const HARNESS_TAIL_CAP = 4_000;
 
 /** `estimateTokenCount` adds this per message for role framing; a section is not a message. */
 const MESSAGE_FRAMING_TOKENS = 4;
@@ -178,7 +185,11 @@ export function buildContextAttribution(
     const g = groups.get(kind);
     if (g) sections.push(sized(kind, g.chars, g.tokens, g.items));
   }
-  return { sections, ...(a.changes.length > 0 ? { changes: a.changes } : {}) };
+  return {
+    sections,
+    ...(a.changes.length > 0 ? { changes: a.changes } : {}),
+    ...(a.standingFrame.length > 0 ? { harnessTail: a.standingFrame.slice(-HARNESS_TAIL_CAP) } : {}),
+  };
 }
 
 /** Changes visible in this projection and in the steps since the last think. */

@@ -41,6 +41,7 @@ import { makeObservableLLM } from "../../src/kernel/observable-llm.js";
 import {
   buildContextAttribution,
   buildToolSchemaManifest,
+  HARNESS_TAIL_CAP,
   takeContextChanges,
 } from "../../src/kernel/capabilities/reason/context-attribution.js";
 import { resolveContextWindowSize } from "../../src/kernel/utils/context-window-fallback.js";
@@ -204,6 +205,43 @@ describe("context attribution — units", () => {
     expect(by.get("standing-frame")?.chars).toBe(frame.length);
     expect(by.get("guidance")?.chars).toBe("Guidance: finish".length);
     expect(a.changes).toBeUndefined();
+  });
+
+  describe("harnessTail (GH #356: the tail whole, kept from the end)", () => {
+    const attribute = (frame: string) =>
+      buildContextAttribution(
+        { systemParts: [], standingFrame: frame, guidanceText: null, changes: [] },
+        [{ role: "user", content: "Do the task" }, { role: "user", content: `next\n\n${frame}` }],
+      );
+
+    it("a short tail is recorded verbatim", () => {
+      const frame = "Steps: 1 of 2 done\nMeter: 40% context used";
+      expect(attribute(frame).harnessTail).toBe(frame);
+    });
+
+    it("a tail over 2000 chars is recorded whole and ends with the meter line", () => {
+      const meter = "Meter: 91% context used, 3 iterations left";
+      const frame = `${"Remaining step detail. ".repeat(120)}\n${meter}`;
+      expect(frame.length).toBeGreaterThan(2_000);
+      const tail = attribute(frame).harnessTail;
+      expect(tail).toBe(frame);
+      expect(tail!.endsWith(meter)).toBe(true);
+    });
+
+    it("a tail over HARNESS_TAIL_CAP keeps the end, exactly cap chars", () => {
+      const meter = "Meter: 99% context used";
+      const frame = `${"x".repeat(HARNESS_TAIL_CAP + 500)}\n${meter}`;
+      const tail = attribute(frame).harnessTail;
+      expect(HARNESS_TAIL_CAP).toBe(4_000);
+      expect(tail).toHaveLength(HARNESS_TAIL_CAP);
+      expect(tail).toBe(frame.slice(-HARNESS_TAIL_CAP));
+      expect(tail!.endsWith(meter)).toBe(true);
+    });
+
+    it("no tail leaves the key absent", () => {
+      const a = attribute("");
+      expect("harnessTail" in a).toBe(false);
+    });
   });
 
   it("a spill on an observation step is reported once as a `spilled` change", () => {
