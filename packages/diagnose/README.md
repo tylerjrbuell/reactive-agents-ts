@@ -74,10 +74,11 @@ CLI commands:
 | `signals <runId>` | You find harness signals that never landed: not rendered, not classified, or ignored by the model (`--json`). |
 | `cause <runId>` | You want the deterministic cause of how a run ended; `--all [dir]` tallies a directory, `--real` skips synthetic traces, `--json`. |
 | `attribute <runId>` | You want harness-vs-model attribution; `--all [dir]`, `--real`, `--json`. |
+| `dossier [dir]` | You pick the next harness fix: ranked, evidence-linked proposals from the harness-verdict failed runs; `--real`, `--json`, `--top=N`, `--evidence-limit=N`. Zero tokens; counts and trace evidence only, no lift is claimed. Score = runs per reason weighted by confidence (decisive 1, probable 0.5, insufficient-trace 0.25). |
 
 Environment: `REACTIVE_AGENTS_TRACE_DIR` overrides the trace directory; `REACTIVE_AGENTS_TRACE=off` disables recording.
 
-Programmatic API: each command is exported for tests and tooling (`listCommand`, `replayCommand`, `replayRunCommand`, `grepCommand`, `diffCommand`, `debriefCommand`, `signalsCommand`, `causeCommand`, `attributeCommand`), along with `classifyDirectories`, `attributeDirectories`, `tallyActivity`, `resolveTracePath`, `listTraces` and `DEFAULT_TRACE_DIR`.
+Programmatic API: each command is exported for tests and tooling (`listCommand`, `replayCommand`, `replayRunCommand`, `grepCommand`, `diffCommand`, `debriefCommand`, `signalsCommand`, `causeCommand`, `attributeCommand`, `dossierCommand`), along with `buildDossier`, `renderDossierMarkdown`, `classifyDirectories`, `attributeDirectories`, `tallyActivity`, `resolveTracePath`, `listTraces` and `DEFAULT_TRACE_DIR`.
 
 ```ts
 import { attributeDirectories } from "@reactive-agents/diagnose";
