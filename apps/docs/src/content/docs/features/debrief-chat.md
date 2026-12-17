@@ -145,7 +145,8 @@ console.log(rich?.summary);
 - `dispose()` joins any pending debrief fibers first, so a short-lived
   `run(); dispose()` script still persists the rich debrief (it pays the cost at
   `dispose()` instead of `run()`). It then waits for the agent's
-  background work (memory flush, learning writes), with a time limit; see
+  background work (the memory flush of a moderate run and, only when a learning
+  pipeline layer is provided, the kernel's learning writes), with a time limit; see
   [Resource Management](/reference/builder-api/agent-runtime/#resource-management).
 
 Long-lived agents (gateways, servers) and multi-turn sessions win fully: the
