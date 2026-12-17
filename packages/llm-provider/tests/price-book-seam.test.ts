@@ -146,6 +146,7 @@ describe("honest unknowns (no heuristic, no default price)", () => {
 
   it("every cloud provider default model is priced, xai's included", () => {
     expect(PROVIDER_DEFAULT_MODELS.xai).toBe("grok-4.7");
+    expect(PROVIDER_DEFAULT_MODELS.gemini).toBe("gemini-3.6-flash");
     for (const provider of ["anthropic", "openai", "gemini", "groq", "xai", "litellm"]) {
       expect(Option.isSome(priceFor(provider, PROVIDER_DEFAULT_MODELS[provider]!))).toBe(true);
     }

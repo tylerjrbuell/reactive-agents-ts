@@ -8,7 +8,7 @@ export const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
     anthropic: 'claude-sonnet-4-6',
     openai: 'gpt-4o',
     ollama: 'llama3.2',
-    gemini: 'gemini-2.5-flash',
+    gemini: 'gemini-3.6-flash',
     litellm: 'gpt-4o',
     groq: 'openai/gpt-oss-120b',
     // grok-4 is off xAI's price list (2026-11-19 audit); grok-4.7 is priced in the PriceBook snapshot.

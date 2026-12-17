@@ -297,7 +297,7 @@ export const buildGenerationConfig = (
 
 // ─── Gemini Provider Layer ───
 
-const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
+const GEMINI_DEFAULT_MODEL = "gemini-3.6-flash";
 
 export const GeminiProviderLive = Layer.effect(
   LLMService,
