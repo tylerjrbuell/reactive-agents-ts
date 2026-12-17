@@ -1,13 +1,14 @@
 /**
- * How `agent.runStream()` works: the run executes in a daemon fork and its
- * events reach the caller through one queue.
+ * How `agent.runStream()` works: the run executes in a fiber owned by the
+ * stream and its events reach the caller through one queue.
  *
- * Sources (read 2026-12-03), all in packages/runtime/src/engine/execute-stream.ts:
+ * Sources (read 2026-12-17), all in packages/runtime/src/engine/execute-stream.ts:
  *   - `Queue.unbounded<AgentStreamEvent>()` holds the events;
  *   - the run-scope stream sink offers `TextDelta` events to the queue, and
  *     event-bus subscriptions offer tool, iteration and phase events
  *     (`ToolCallStarted`, `IterationProgress`, `PhaseStarted`, ...);
- *   - the producer is forked with `Effect.forkDaemon`;
+ *   - the producer is forked with `Effect.forkScoped` inside
+ *     `EStream.unwrapScoped`, so closing the stream interrupts the run;
  *   - `EStream.unfoldEffect` takes from the queue and stops after
  *     `StreamCompleted`, `StreamError` or `StreamCancelled`;
  *   - `runStream()` hands the caller an `AsyncGenerator` over that stream
@@ -28,7 +29,7 @@ function wide(): SvgArt {
   out.push(box(12, 71, 124, 56, { title: "runStream()", mono: true, sub: "your call" }));
   out.push(arrow(uid, "M137 99H183"));
   out.push(frame(166, 24, 360, 222, { title: "ExecutionEngine" }));
-  out.push(box(186, 70, 150, 58, { title: "execute(task)", mono: true, sub: "Effect.forkDaemon" }));
+  out.push(box(186, 70, 150, 58, { title: "execute(task)", mono: true, sub: "Effect.forkScoped" }));
   out.push(arrow(uid, "M261 129V157"));
   out.push(box(186, 160, 160, 70, { title: "Events", sub: ["TextDelta: stream sink", "tool, iteration, phase"] }));
   out.push(arrow(uid, "M347 195H356V145H363"));
@@ -46,7 +47,7 @@ function narrow(): SvgArt {
   out.push(box(40, 8, 250, 48, { title: "runStream()", mono: true, sub: "your call" }));
   out.push(arrow(uid, "M165 57V75"));
   out.push(frame(4, 78, 322, 278, { title: "ExecutionEngine" }));
-  out.push(box(20, 112, 290, 56, { title: "execute(task)", mono: true, sub: "Effect.forkDaemon" }));
+  out.push(box(20, 112, 290, 56, { title: "execute(task)", mono: true, sub: "Effect.forkScoped" }));
   out.push(arrow(uid, "M165 169V187"));
   out.push(box(20, 190, 290, 60, { title: "Events", sub: ["TextDelta: stream sink", "tool, iteration, phase"] }));
   out.push(arrow(uid, "M165 251V269"));
@@ -62,7 +63,7 @@ export const streaming = {
   name: "streaming",
   title: "How runStream works",
   desc:
-    "runStream() starts execute(task) in a daemon fork inside the ExecutionEngine. The run's events, text deltas from the stream sink and tool, iteration and phase events, " +
+    "runStream() starts execute(task) in a fiber owned by the stream inside the ExecutionEngine. The run's events, text deltas from the stream sink and tool, iteration and phase events, " +
     `go into one unbounded queue. An event stream reads the queue and ends at ${TERMINAL_EVENTS.join(", ")}. The caller iterates it as an AsyncGenerator.`,
   caption: "The run and the caller are decoupled by one queue: the run writes events as they happen, the stream reads them in order.",
   motion: false,
@@ -72,7 +73,7 @@ export const streaming = {
     intro: "What happens when you call `agent.runStream(task)`:",
     ordered: true,
     items: [
-      "The `ExecutionEngine` starts `execute(task)` in a daemon fork (`Effect.forkDaemon`), so the run does not wait for the reader.",
+      "The `ExecutionEngine` starts `execute(task)` in a fiber owned by the stream (`Effect.forkScoped`) when you start reading. The run does not wait for the reader, and closing the stream stops the run.",
       "As the run goes, events are offered to one `Queue.unbounded`: `TextDelta` from the run's stream sink, and tool, iteration and phase events from the event bus.",
       "An event stream (`Stream.unfoldEffect`) takes events from the queue in order. It ends after a terminal event.",
       {

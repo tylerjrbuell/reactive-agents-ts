@@ -285,9 +285,9 @@ describe("diagrams: claims of the flow diagrams are read back from the code", ()
     expect(STRATEGY_ROWS.filter((r) => r.isDefault).map((r) => r.use)).toEqual(["ReAct"]);
   });
 
-  it("streaming: the queue, the daemon fork, the sink events and the terminal events exist", () => {
+  it("streaming: the queue, the stream-owned producer fork, the sink events and the terminal events exist", () => {
     const src = read("packages/runtime/src/engine/execute-stream.ts");
-    for (const needle of ["Queue.unbounded<AgentStreamEvent>()", "Effect.forkDaemon", "EStream.unfoldEffect", '_tag: "TextDelta"', '_tag: "ToolCallStarted"', '_tag: "IterationProgress"', '_tag: "PhaseStarted"'])
+    for (const needle of ["Queue.unbounded<AgentStreamEvent>()", "EStream.unwrapScoped", "Effect.forkScoped", "EStream.unfoldEffect", '_tag: "TextDelta"', '_tag: "ToolCallStarted"', '_tag: "IterationProgress"', '_tag: "PhaseStarted"'])
       expect(src).toContain(needle);
     for (const e of TERMINAL_EVENTS) expect(src).toContain(`event._tag === "${e}"`);
     expect(read("packages/runtime/src/agent/stream-pump.ts")).toContain("AsyncGenerator<AgentStreamEvent>");

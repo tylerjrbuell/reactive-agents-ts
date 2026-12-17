@@ -352,8 +352,8 @@ console.log(result.metadata); // { stepsCount, tokensUsed, ... }
 1. **Queue** — An unbounded `Queue<AgentStreamEvent>` acts as the bridge between the execution fiber and the consumer.
 2. **Stream sink** — Each run has its own run scope, opened once at the run entry. Its stream sink is the callback the kernel calls for every text token during LLM streaming; `runStream()` sets it to push a `TextDelta` event onto the queue.
 3. **Run isolation** — Every `runStream()` call opens a new run scope, so concurrent streams never share a sink. A sub-agent's scope starts with an empty sink, so its tokens never reach the parent's stream.
-4. **forkDaemon** — Execution runs in a forked daemon fiber so the stream can yield events as they arrive rather than waiting for execution to complete.
-5. **Stream.unfoldEffect** — Reads events from the queue one at a time, yielding each to the consumer. Stops after receiving a terminal event (`StreamCompleted` or `StreamError`).
+4. **Stream-owned run** — The run is a fiber owned by the stream (`Effect.forkScoped` inside `Stream.unwrapScoped`). It starts when you start reading and offers events to the queue as they happen, so you get each event without waiting for the run to finish. If you stop reading early (`break` out of the loop, abort the signal, or interrupt the Effect stream), the stream closes and the run stops with it, an in-flight model call or tool included. A run that already sent `StreamCompleted` or `StreamError` is not cut: it finishes its cleanup, and a stream that ends normally waits for that cleanup before it closes.
+5. **Stream.unfoldEffect** — Reads events from the queue one at a time, yielding each to the consumer. Stops after receiving a terminal event (`StreamCompleted`, `StreamError` or `StreamCancelled`).
 
 ## Configuration Reference
 
