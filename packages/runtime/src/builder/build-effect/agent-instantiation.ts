@@ -16,6 +16,7 @@ import type { StreamDensity } from "../../stream-types.js";
 import type { ExecuteStreamFn } from "../../engine/execute-stream.js";
 import type { ChannelsConfig } from "../../channels-config.js";
 import type { RuntimeErrors } from "../../errors.js";
+import { BackgroundWorkLive } from "@reactive-agents/core";
 import type {
   Task,
   TaskResult,
@@ -149,10 +150,17 @@ export interface AgentInstantiationDeps {
  *     and resolves services on-demand at the `runPromise` boundary.
  * This single cast replaces the 6× `Layer<any, any>` casts that previously
  * papered over the same boundary mismatch.
+ *
+ * The `BackgroundWork` registry (GH #382: work a run starts but does not
+ * wait for, such as a moderate run's memory flush) is built last, on top of
+ * every other layer, so it is released FIRST: its close-time join runs while
+ * memory is still open, and its timeout event reaches the agent's EventBus.
  */
 export const instantiateAgent = (deps: AgentInstantiationDeps): ReactiveAgent => {
   const managedRuntime = ManagedRuntime.make(
-    deps.fullRuntime as unknown as Layer.Layer<any, never, never>,
+    BackgroundWorkLive.pipe(
+      Layer.provideMerge(deps.fullRuntime as unknown as Layer.Layer<any, never, never>),
+    ),
   );
 
   const taskDescriptionSetter = deps.hasParentCallbacks
