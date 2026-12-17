@@ -15,6 +15,7 @@
 // stays deterministic; load/save are the only fs functions.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { LearningEvidence } from "@reactive-agents/eval";
 import {
   DEFAULT_LIFT_POLICY,
   scoredTokenOverheadPct,
@@ -130,6 +131,11 @@ export interface ImprovementEntry {
   readonly status: ImprovementStatus;
   /** Present only on a gate entry re-derived by {@link correctGateEntry}. */
   readonly correction?: GateEntryCorrection;
+  /**
+   * Present only when the gated report carried a learner task partition
+   * (`learningSplit`): the verdict's learning-evidence block, copied as is.
+   */
+  readonly learningEvidence?: LearningEvidence;
 }
 
 /**
@@ -160,7 +166,10 @@ export interface RecordGateParams {
   readonly weaknessRef?: string;
   readonly hypothesis: string;
   readonly metric: string;
-  /** A whole-run gate verdict, or an adaptive one (`gate/adaptive.ts`, `mode: "adaptive"`). */
+  /**
+   * A whole-run gate verdict, or an adaptive one (`gate/adaptive.ts`, `mode: "adaptive"`).
+   * A whole-run verdict may carry `learningEvidence`; it is copied onto the entry.
+   */
   readonly verdict: GateVerdict | AdaptiveGateVerdict;
   /**
    * How many candidate runs the mechanism under test actually acted in (e.g.
@@ -243,7 +252,15 @@ export function recordGateOutcome(
   const decision = p.verdict.decision;
   const agg = p.verdict.aggregate;
   const isVoid = p.activations === 0;
-  const pin = !isVoid && pinsBaseline(decision, agg.liftPp);
+  const learningEvidence = "learningEvidence" in p.verdict ? p.verdict.learningEvidence : undefined;
+  // A learner's lift without a matched arm (same budget, no failure traces or
+  // learned artifacts) cannot be told apart from gain the budget alone buys,
+  // so it is never pinned as a regression baseline (RSI report P1, 2026-12-17).
+  const learnerUnmatched =
+    learningEvidence !== undefined &&
+    (learningEvidence.missing.includes("matched-arm") ||
+      learningEvidence.missing.includes("matched-arm-budget"));
+  const pin = !isVoid && !learnerUnmatched && pinsBaseline(decision, agg.liftPp);
   const tokenOverheadPct = scoredTokenOverheadPct(agg, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: p.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,
@@ -276,6 +293,7 @@ export function recordGateOutcome(
         }
       : {}),
     status: isVoid ? "void" : statusFor(decision),
+    ...(learningEvidence !== undefined ? { learningEvidence } : {}),
   };
   return { version: ledger.version, entries: [...ledger.entries, entry] };
 }

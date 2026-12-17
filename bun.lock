@@ -212,6 +212,7 @@
       "dependencies": {
         "@reactive-agents/core": "0.22.0",
         "@reactive-agents/cost": "0.22.0",
+        "@reactive-agents/eval": "0.22.0",
         "@reactive-agents/judge-server": "0.22.0",
         "@reactive-agents/llm-provider": "0.22.0",
         "@reactive-agents/reasoning": "0.22.0",

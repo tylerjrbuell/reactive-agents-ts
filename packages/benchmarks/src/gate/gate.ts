@@ -8,8 +8,9 @@ import {
   measuredRuns,
   passKEstimate,
 } from "../report-format.js";
-import type { SessionReport, TaskVariantReport } from "../types.js";
+import type { TaskVariantReport } from "../types.js";
 import { fisherExactP, holmAdjust, mcnemarOf, pairByRun, pairedLift, runsNeededFor } from "./exact.js";
+import { learningEvidenceFor } from "./learning.js";
 import { pooledStatusRegression, taskStatusRegresses } from "./status.js";
 import {
   DEFAULT_LIFT_POLICY,
@@ -21,6 +22,7 @@ import {
   type GateDecision,
   type GateVerdict,
   type LiftGateOptions,
+  type LiftGateReport,
   type LiftPolicy,
   type TaskClass,
   type TierEvidence,
@@ -459,7 +461,7 @@ function computeEvidence(
 }
 
 export function projectTierEvidence(
-  report: SessionReport,
+  report: LiftGateReport,
   baselineVariantId: string,
   candidateVariantId: string,
   policy: LiftPolicy = DEFAULT_LIFT_POLICY,
@@ -632,7 +634,7 @@ function buildRationale(
 }
 
 export function evaluateLiftGate(
-  report: SessionReport,
+  report: LiftGateReport,
   baselineVariantId: string,
   candidateVariantId: string,
   policy: LiftPolicy = DEFAULT_LIFT_POLICY,
@@ -670,6 +672,13 @@ export function evaluateLiftGate(
         };
       })
     : undefined;
+  const learningEvidence = learningEvidenceFor(
+    report,
+    baselineVariantId,
+    candidateVariantId,
+    policy,
+    options,
+  );
 
   return {
     decision: top.decision,
@@ -695,5 +704,6 @@ export function evaluateLiftGate(
     baselineVariantId,
     candidateVariantId,
     ...(byClass ? { byClass } : {}),
+    ...(learningEvidence !== undefined ? { learningEvidence } : {}),
   };
 }

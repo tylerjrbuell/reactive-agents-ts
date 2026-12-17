@@ -1,4 +1,5 @@
 // File: src/gate/receipt.ts
+import { formatLearningEvidence } from "@reactive-agents/eval";
 import type { GateVerdict, LiftPolicy, TierEvidence } from "./types.js";
 import { DEFAULT_LIFT_POLICY } from "./types.js";
 import { scoredTokenOverheadPct } from "./types.js";
@@ -119,5 +120,9 @@ export function formatGateReceipt(
     `tiers=${verdict.aggregate.tiersCovered}` +
     (verdict.partial ? " · PARTIAL" : "");
   const decision = `  DECISION: ${verdict.decision.toUpperCase()} — ${verdict.rationale}`;
-  return [header, cols, rows, agg, decision].join("\n");
+  // The LEARNING EVIDENCE section is eval's renderer (one format for both
+  // receipts), appended only when the report carried a `learningSplit`.
+  const learning =
+    verdict.learningEvidence !== undefined ? formatLearningEvidence(verdict.learningEvidence) : [];
+  return [header, cols, rows, agg, decision, ...learning].join("\n");
 }
