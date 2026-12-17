@@ -1,7 +1,7 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Hot (Recent Context Cache)
@@ -23,7 +23,9 @@ updated: 2026-12-15
   - `NO_REPLY` silent-completion protocol in gateway and channels.
   - Four `RunLedger` eval dimensions and BYO `rax eval gate`.
   - OpenTelemetry GenAI (`gen_ai.*`) attributes in `@reactive-agents/observe`.
-  - Provider SDKs and OpenTelemetry as optional peers (slim install).
+  - **BREAKING:** provider SDKs (incl. `ollama`) and OpenTelemetry as optional peers (slim install, #310); MCP SDK v1 → v2 deps (#347). Migration table: `.changeset/0-breaking-upgrade-notes.md`.
+  - Resource meter + `thinHarness()` (#354): opt-in, **failed the Lift Rule** (underpowered, booked inconclusive, ledger entry 93). Reliability matrix has a `claude-haiku-5-5` row (#360); `claude-sonnet-4-6` and `gpt-4o-mini` unmeasured, so #316 stays partial.
+  - Improvement ledger loads strictly (#361); warden-coverage gate on PRs (#353); `iterateUntil` prototype removed (#333); wither batch 2 closed (#334), #213 stays open for batches 3 and 4. MCP v2 is half of #328; A2A v1 deferred to Arc 3.
   - Arc 2 boundary hardening: batch approval is atomic, policy and approval hooks fail closed, compaction defers while an approval is pending.
   - `manage-agents` guard no longer over-throttles; per-model reliability matrix in `packages/benchmarks`.
 - **Debt ratchet:** wither census at 88 (61 proven, 22 unobservable-deterministic, 5 infra); no wither added since the 2026-12-12 batch-2 close. Next: batches 3 and 4 of the silent withers.
