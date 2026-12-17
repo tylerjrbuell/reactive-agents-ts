@@ -98,9 +98,13 @@ const bare = (p: string): string => p.replace(/^\.\//, "");
  * "except d.json", "don't touch e.json") is never prefetched. Small and
  * generic on purpose: a false skip costs one iteration, a false read can
  * expose a file the user asked the agent to leave alone.
+ *
+ * A cue is a standalone word: `\b` also matches beside `-` and `/`, so the
+ * edges reject any adjacent word character, `-` or `/` instead. `no-op`,
+ * `non-null`, `well-known` and `gateway-no-reply/a.txt` are not cues.
  */
 export const EXCLUSION_CUE =
-  /(?:\b(?:not|no|never|without|except|excluding|exclude|ignore|ignoring|skip|skipping|avoid|avoiding|other\s+than|rather\s+than|instead\s+of)\b|n't\b)/i;
+  /(?:(?<![\w/-])(?:not|no|never|without|except|excluding|exclude|ignore|ignoring|skip|skipping|avoid|avoiding|other\s+than|rather\s+than|instead\s+of)(?![\w/-])|n't(?![\w/-]))/i;
 
 /** Clause boundaries: `;`, a newline, or `.`/`!`/`?` followed by whitespace (a dot inside a file name is not one). */
 const CLAUSE_BOUNDARY = /[;\n]|[.!?](?=\s)/g;
