@@ -1,3 +1,174 @@
+## [0.22.0] — 2026-12-17
+
+**BREAKING: read these upgrade notes before moving from v0.21.0.**
+
+### 1. Slim install: provider SDKs and OpenTelemetry are now optional peer dependencies (#310)
+
+`ollama`, `@anthropic-ai/sdk`, `openai`, `@google/genai` and the six `@opentelemetry/*` packages (`api`, `resources`, `sdk-trace-base`, `sdk-metrics`, `exporter-trace-otlp-http`, `exporter-metrics-otlp-http`) are no longer installed with `reactive-agents`. `@reactive-agents/observe` (needed for `.withOpenInference()`) is an optional peer too. This includes `ollama`, the local default: a fresh install no longer contains it.
+
+| You use | Install |
+| --- | --- |
+| `.withProvider("ollama")` (local default) | `ollama` |
+| `.withProvider("anthropic")` | `@anthropic-ai/sdk` |
+| `.withProvider("openai")` | `openai` |
+| `.withProvider("gemini")` | `@google/genai` |
+| `.withProvider("bedrock")`, `"litellm"`, `"test"` | nothing |
+| `.withProvider("ai-sdk")` | `@ai-sdk/provider` (already an optional peer in v0.21.0; only the range widened, now `^2.0.0 \|\| ^3.0.0`) |
+| OTLP export (`ObservabilityServiceLive({ otlp })`) | the six `@opentelemetry/*` packages above |
+| `.withOpenInference()` | `@reactive-agents/observe` |
+
+If you forget one, the run fails at the first model call, not at `.build()`, with a non-retryable error that names the package, for example `Install @anthropic-ai/sdk to use the "anthropic" provider`. Without OpenTelemetry the tracer falls back to built-in local W3C span tracing. Measured default install (clean `npm install`, 2026-12-17): about 93 MB on disk instead of 212 MB for published v0.21.0 (see `slim-default-install.md`).
+
+### 2. MCP SDK v2 (#347)
+
+`@modelcontextprotocol/sdk` `^1.32.2` is replaced by `@modelcontextprotocol/client` and `@modelcontextprotocol/server` `~2.4.0` in `@reactive-agents/tools`, `@reactive-agents/mcp-server`, `@reactive-agents/runtime` and `@reactive-agents/docs-mcp`. If you import MCP SDK types through our packages, re-check them. The server still serves stateless `2025-*` clients unless you pass `legacy: "reject"`. The client falls back to the legacy `initialize` handshake when `server/discover` is unavailable.
+
+### 3. Behaviour change: approval and hook failures fail closed (#332)
+
+A tool batch where any gated call is denied now runs none of its tools. A `.withHook()` hook that throws, rejects or times out blocks execution unless you set `onFailure: "ignore"`.
+
+Add Vercel AI SDK 6 (`LanguageModelV3` / `@ai-sdk/provider` v3) support to the `"ai-sdk"` provider bridge while preserving full backward compatibility with `LanguageModelV2` (AI SDK 5).
+
+- Accept both `specificationVersion: "v2"` and `"v3"` models in `AiSdkProviderLive` and widen the optional `@ai-sdk/provider` peer dependency range to `^2.0.0 || ^3.0.0`.
+- Handle V3 `{ unified, raw }` finish reasons across `complete()`, `stream()`, and `completeStructured()`.
+- Map V3 nested `inputTokens` (`total`, `noCache`, `cacheRead`, `cacheWrite`) and `outputTokens` (`total`, `text`, `reasoning`) to `TokenUsage`, including `cacheReadInputTokens`, `cacheCreationInputTokens`, and `reasoningTokens`, and accurately price cached V3 calls from the PriceBook when `noCache` is reported.
+- Pin both real `LanguageModelV2` and `LanguageModelV3` types from `@ai-sdk/provider` at compile time.
+
+Anthropic prompt caching now reads on agent loops, and an exhausted output budget is a typed error.
+
+- `CompletionRequest.stableMessageCount` (new, optional) says how many leading messages are identical to the previous call. The Anthropic adapter (`complete`, `stream`, `completeStructured`) puts an explicit `cache_control` on the last content block of the last stable message, in addition to its automatic top-level one. The automatic breakpoint alone lands on the volatile tail the kernel rewrites every iteration, so the cache wrote the whole input each call and never read it (#355). Absent, 0 or `>= messages.length` leaves the request unchanged; other providers ignore the field.
+- A `max_tokens` stop with no text and no tool call now fails with the new `LLMOutputBudgetExhaustedError` (`stopReason`, `maxTokens`, `outputTokens`) instead of a bare `LLMError`, on the Anthropic and Bedrock providers (#357). It is part of `LLMErrors`, is not retried and does not trigger provider failover. A refusal with no content stays an `LLMError`. Code that matched this failure on `_tag === "LLMError"` must match `"LLMOutputBudgetExhaustedError"`.
+
+Arc 2 boundary hardening (GH #327):
+
+- **Multi-tool batch approval atomicity**: When a single assistant turn or parallel batch requests multiple tool calls and one or more require block-mode approval (including live `detach` waits), all gated calls in the batch are resolved up front before any sibling invokes `ToolService.execute`. If any gated call is denied (explicitly, by missing handler, by error/defect, or by timeout), the entire batch aborts atomically so no sibling executes out-of-order or partially.
+- **Fail-closed policy & approval hooks**:
+  - `ToolApprovalGate` now supports optional `timeoutMs` and `evaluateToolApprovalGate`, failing closed with `ToolAuthorizationError` on synchronous throws, defects, errors, or timeouts.
+  - `shouldGate` fails closed when a `requireFor` predicate throws, and `resolveBlockApproval` enforces `policy.timeoutMs` and catches handler failures/defects fail-closed directly in the kernel.
+  - `runPhaseHooks` / `runBeforeActHooks` support `onFailure: "block"` and `timeoutMs` (defaulting `before act` policy hooks to fail-closed).
+  - `.withHook()` (`LifecycleHook`) now supports `onFailure: "block" | "ignore"` and `timeoutMs`, blocking execution (`guard_stop` on kernel turns, `HookError` on engine phases) when a fail-closed hook throws, rejects, or times out.
+- **Compaction deferral during pending approvals**: Context compaction (`compact()` / `compactHistoryStage`) now defers while `pendingApproval` is active (automatically threaded from `state.meta.awaitingApprovalFor`), and protects unanswered assistant `toolCalls` blocks so pending tool-call IDs and rationale are never summarized away mid-gate.
+
+Close cross-feature and CLI parity gaps pinned by issue #314:
+
+- `withObservability()` and `withDurableRuns()` now merge options across repeated calls instead of wiping prior `file`, `logModelIO`, `checklist`, or `dir`/`checkpointEvery` settings.
+- `runStream(task, { outputSchema, outputSchemaOptions })` now honours `mode: "grounded"` (`provenance`, `confidence`), `abstainBelow`, and `onParseFail: "throw"` (`StreamError`).
+- `rax run --agent <file>` now preserves agent-file `observability` and `durableRuns` settings, passes `outputSchemaOptions`, honours `features.streaming`, and exits `2` naming daemon/server-only (`gateway` schedules/ports, `channelRoutes`, `healthCheck`) or deprecated no-op fields instead of dropping them silently.
+
+The built-in `crypto-price` tool now shares one CoinGecko request between calls that arrive while a fetch is still in flight. Before, each call in a parallel tool batch missed the cache and sent its own request, which made CoinGecko 429s more likely. A failed fetch is not kept, so the next call tries again.
+
+The built-in `crypto-price` tool now knows Nano: `XNO` resolves to the CoinGecko id `nano`, and the tool description lists it among the supported symbols. Before, `XNO` came back as `notFound`.
+
+Add four deterministic `RunLedger` projection dimensions and BYO `rax eval gate` on the unified C4 report shape:
+
+- **4 new `@reactive-agents/eval` dimensions** (pure projections over existing `RunLedger` facts, zero new runtime instrumentation, zero LLM judge calls):
+  - `context-efficiency-ratio` (`projectContextEfficiencyRatio` / `scoreContextEfficiencyRatio`): ratio of productive context units (executed tool results and activated skills) against context churn (evicted compaction refs, truncated result renders, duplicate gather invocations, compaction-no-shrink stalls, and refused/guard-blocked turns).
+  - `verification-cost-overhead` (`projectVerificationCostOverhead` / `scoreVerificationCostOverhead`): fraction of ledger work spent on `verification-retry` passes and rejected or extra non-terminal verdicts (score `1 - overheadRatio`).
+  - `trajectory-recovery-rate` (`projectTrajectoryRecoveryRate` / `scoreTrajectoryRecoveryRate`): recovery fraction across mid-run disruptions (failed tool calls, rejected verdicts, blocked requirements, strategy handoffs, and guard refusals).
+  - `memory-hygiene-index` (`projectMemoryHygieneIndex` / `scoreMemoryHygieneIndex`): cleanliness of claim grounding (`grounded: true` vs `false`), memory/recall tool operations (unique successful ops vs failed ops and duplicate writes), and compacted-ref resolvability.
+  - `projectLedgerDimensions(ledger)` projects all four dimensions in one pass, and `EvalService` scores them deterministically whenever listed in suite/case dimensions (accepting optional `runLedger` on `SuiteAgentRunner` results and `runCase` metrics).
+- **C4 unified report & lift-gate in `@reactive-agents/eval`**:
+  - Added Effect-Schema-validated `EvalGateReport`, `EvalGateCell`, `LiftPolicy`, `GateVerdict`, `evalRunsToGateReport`, `parseEvalRunJson`, `evaluateLiftGate`, `formatGateReceipt`, `formatGateJson`, `decideGateExitCode`, and `EvalGateLedger` helpers.
+- **BYO `rax eval gate` and `rax eval run --output`**:
+  - `rax eval run` accepts `--output <EvalRun.json>` to persist serialized runs.
+  - `rax eval gate` now works from any npm install (no private `@reactive-agents/benchmarks` dependency required) across three modes: saved BYO run pairs (`--baseline a.json --candidate b.json`), live BYO suite gating (`--suite s.json --baseline a.json`), and unified report files (`--report r.json --baseline v1 --candidate v2`), with `--json`, `--strict`, `--max-regression`, `--min-runs`, and `--ledger` support.
+  - `rax eval ledger` falls back to `@reactive-agents/eval`'s ledger loader/formatter outside the monorepo.
+
+Fix a data-loss hazard in the improvement ledger (GH #359). `loadGateLedger` used to return an empty ledger when the file failed to decode, so a caller that saved the result replaced the recorded history with one entry.
+
+- `loadGateLedger` now returns `Effect<EvalGateLedger, GateLedgerLoadError>`. Only a missing file gives an empty ledger. A read error, invalid JSON or a shape the schema rejects fails with `GateLedgerLoadError` (`path`, `message`, `cause`). On success it returns the parsed file as stored, so a load then save leaves the file byte-equal.
+- The ledger schema now accepts what the committed ledger holds: status `inconclusive`, `tokenOverheadPct: null`, and the optional `correction` and `attribution` records.
+- `recordGateOutcome` books an `underpowered` verdict as `inconclusive` (it was `rejected`) and never pins a regression baseline for it.
+- `rax eval gate --ledger` and `rax eval ledger` exit 1 and leave the file untouched when the ledger exists but is unreadable, invalid JSON or the wrong shape, instead of overwriting it. Only a missing file starts a new ledger.
+
+Fix `find` results overwriting each other: two `find` calls that stored a large result set in the same millisecond (for example in one parallel tool batch) got the same `storedAs` key, so `recall` of the first key returned the other query's results. The key is now chosen and written in one atomic step (`_find_<ms>`, then `_find_<ms>_2`, `_find_<ms>_3`), and calls that do not collide keep the old key format (#366). Thanks to @dhyabi2 for finding and fixing this.
+
+Fix overly aggressive `manage-agents` throttling in the kernel guard pipeline and harden `manage-agents` multi-agent supervision:
+
+- Key `manage-agents` guard targets by `(action, id)` instead of `id` alone so `list`, `steer`, `await`, and `stop` on the same child do not collide.
+- Bypass stale `duplicateGuard` replay when prior `list`/`await` results show running children or after child lifecycle changes (`spawn-*`, `steer`, `stop`), while still replaying terminal results and catching degenerate loops (hammering ended/missing children or excessive unchanged polls).
+- Preserve `running` children and `next` guidance in `delegationResultForDisplay` on partial `await` batches.
+- Defensively normalize whitespace/casing and finite `timeoutMs` in `parseManageAgentsArgs`.
+- Include already-finished background children in `await` (no `id`), deduplicate `list` entries, add actionable `next` guidance and elapsed/timeout details, and list finished child IDs on unknown/missing ID errors.
+
+Add first-class `NO_REPLY` silent-completion support across `@reactive-agents/gateway` and `@reactive-agents/channels`:
+
+- Export `NO_REPLY_TOKEN` (`"NO_REPLY"`), `NO_REPLY_REASON` (`"no_reply"`), `NO_REPLY_POLICY` (`"no-reply-silence"`), `isSilentOutput()`, `classifyOutput()`, `resolveSilenceConfig()`, `makeSilentCompletionEvent()`, `dispatchGatewayOutput()`, and `SilenceConfigSchema` from `@reactive-agents/gateway` (and re-export the core silence helpers from `@reactive-agents/channels`). `isSilentOutput()` matches exact trimmed sentinel tokens only and never suppresses prose that merely mentions `NO_REPLY`.
+- Add `GatewayService.handleOutput()`, `GatewayConfig.silence` (opt out via `false` or `{ enabled: false }`, or customize `{ token }`), `GatewayStats.silentCompletions`, and typed `suppressed: "no_reply"` fields on `ScheduleRun`, `ScheduleRunResult`, and `ScheduleDeliveryRecord`.
+- Suppress outbound delivery in `ChannelRouter`, `ChannelService`, and `deliverScheduleResult` when a turn or scheduled check returns exact `NO_REPLY`, recording `suppressed: "no_reply"` on `RouteOutcome` / `ScheduleDeliveryRecord` (and settling durable inbox rows as `done` with detail `"no_reply"`), while publishing `ProactiveActionSuppressed` (`policy: "no-reply-silence"`, `reason: "no_reply"`) and `ChannelTurnCompleted` (`ok: true, reason: "no_reply"`) on `EventBus`.
+
+Frontier-tier (Haiku) runs now cache their stable prefix and no longer die on an exhausted output budget.
+
+- The kernel sends `stableMessageCount` on every think call, so the Anthropic adapter caches the thread before the per-iteration guidance tail (#355).
+- `LLMOutputBudgetExhaustedError` is recovered once per run by raising the output budget; a second exhaustion ends the run with `errorClass: "output-budget-exhausted"` (#357).
+- Hosted providers now reserve thinking headroom in the think budget (mid tier 2000 → 8000). `max_tokens` is a ceiling; local and Ollama budgets are unchanged.
+- `rax-diagnose cause` names the sub-cause and `attribute` reports `harness:output-budget-exhausted` instead of `environment:provider-error`.
+- `@reactive-agents/judgment` maps the new error to `JudgmentBadResponse`.
+
+Migrate the MCP server, docs-mcp server, and MCP client from legacy `@modelcontextprotocol/sdk` v1.x to MCP v2 (`@modelcontextprotocol/server` and `@modelcontextprotocol/client` v2.4.x, 2026-07-28 spec):
+
+- **`@reactive-agents/mcp-server`**: Serves stateless MCP v2 (`2026-07-28`) via `createMcpHandler` with `server/discover`, configurable `cacheHints` (`ttlMs` / `cacheScope`), `Mcp-Method` / `Mcp-Name` routing header validation, and optional `legacy: "reject"` strict mode (while continuing to serve stateless `2025-*` clients by default). Adds `serveAgentMcpStdio()` for dual-era stdio serving.
+- **`@reactive-agents/docs-mcp`**: Serves bundled offline docs over MCP v2 (`serveStdio`) with public cache hints on `server/discover`, `tools/list`, and resource endpoints.
+- **`@reactive-agents/tools`**: Migrates the MCP client and OAuth providers to `@modelcontextprotocol/client` v2.4.x with automatic `server/discover` negotiation + legacy `initialize` fallback on `streamable-http`, `Mcp-Method` / `Mcp-Name` headers, RFC 9207 `iss` forwarding on `finishAuth`/`auth()`, SEP-2352 `discoveryState` callback binding, and `SdkHttpError` status classification.
+- **Scope**: only the MCP half of GH #328 is in this release; the A2A v1 half is deferred to the next arc (Arc 3, #368, which the unified program sequences behind C5).
+- **`@reactive-agents/runtime`**: Delegates `agent.serveMCP({ transport: "stdio" })` to `@reactive-agents/mcp-server`'s `serveAgentMcpStdio()` and removes the direct `@modelcontextprotocol/sdk` dependency.
+
+Open on purpose in v0.22.0: these are known and tracked, and not fixed in this release.
+
+- A2A v1.0 alignment (agent-card.json, `SendMessage`, JWS-signed cards) is deferred to the next arc (#368).
+- The per-model reliability matrix is partial (#316): `claude-sonnet-4-6` and `gpt-4o-mini` are not measured.
+- Anthropic cache breakpoint on the system block, and an explicit breakpoint on Bedrock (#371).
+- `input-prefetch` exclusion cue matches `no` inside file paths such as `-no-` (#342).
+- Persistent Bot Mode RFC (#335) and a pluggable RunStore / budget store with a Postgres implementation (#313) are not started.
+- The semver window for public-surface flips (Promise to Effect delegates, typed runtime field, rejection identity upgrades) is undecided (#288).
+
+Emit OpenTelemetry GenAI semantic convention attributes (`gen_ai.*`) alongside OpenInference attributes in `@reactive-agents/observe` (#312):
+
+- **Explicitly version-pinned projection**: exports `GEN_AI_SEMCONV_VERSION` (`"1.40.0"`), `GEN_AI_SEMCONV_SCHEMA_URL` (`"https://opentelemetry.io/schemas/1.40.0"`), `GEN_AI_ATTRS`, `GEN_AI_OPERATIONS`, and `normalizeGenAiProviderName`, and stamps `schemaUrl` on the tracer's instrumentation scope when `gen_ai.*` emission is enabled.
+- **Core attribute coverage**: emits `gen_ai.operation.name` (`chat`, `execute_tool`, `invoke_agent`), `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.request.max_tokens`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `gen_ai.agent.name`, and `gen_ai.agent.id`.
+- **Convention toggle**: `OpenInferenceTracerLayer` emits both conventions by default; new `createOpenInferenceTracerLayer({ openInference?, genAi? })` (validated with `TracerConventionOptionsSchema`) and the optional `options` argument on `handleTracerEvent` allow opting out of either convention.
+
+Add a composable `withProviderFallback` provider/model priority chain in `@reactive-agents/llm-provider` and unify `@reactive-agents/runtime`'s `.withFallbacks(...)` builder API on top of it:
+
+- **Composable `withProviderFallback` in `@reactive-agents/llm-provider`:**
+  - Accepts ordered `{ provider, model?, apiKey?, baseUrl?, headers?, temperature?, maxTokens?, numCtx?, thinking?, cacheTtl? }` entries (plus `languageModel`, `testScenario`, or pre-built `service`/`layer` targets).
+  - Automatically fails over across `complete()`, `stream()` (strictly before the first emitted content token so mid-stream output is never corrupted), `completeStructured()`, and `embed()` on `429` rate limits, quota/credit exhaustion, `5xx`/network outages, timeouts, and open circuit breakers — while preserving non-retryable caller/auth/validation errors unless `failoverOnAuth`, `failoverOnAllErrors`, or `shouldFailover` is configured.
+  - Rewrites/strips `request.model` cleanly when failing over across models or providers so a fallback provider never receives the primary provider's model ID.
+  - Emits `ProviderFallbackActivated` on `EventBus` (when provided) and invokes optional `onFallback` callbacks on every transition.
+  - Introduces typed `LLMProviderFallbackExhaustedError` (with `attempts`, `quotaExhausted`, `quotaExhaustedProviders`, `retryAfterMs`, and `lastError`) plus `isFallbackEligibleError`, `isQuotaExhaustedError`, and `findProviderFallbackExhaustedError` so persistent bots and callers can detect full quota depletion and pause cleanly.
+- **Unified `.withFallbacks(...)` in `@reactive-agents/runtime` & `reactive-agents`:**
+  - Extends `.withFallbacks(...)` (keeping existing `{ providers }` backward-compatible) with an ordered priority-chain overload `.withFallbacks([{ provider, model?, ... }], options?)` and `FallbackConfigSchema.chain` / `failoverOnAuth` / `failoverOnAllErrors`, stripping secrets on `toConfig()` serialization and preserving `LLMProviderFallbackExhaustedError` across `agent.run()` boundaries.
+- **Exhaustive `LLMErrors` handling in `@reactive-agents/judgment`:**
+  - Handles `LLMProviderFallbackExhaustedError` in `makeLlmBackend`'s `toJudgmentError` mapping.
+
+Reliability evidence and hygiene fixes.
+
+- A per-model reliability matrix (#316, #350, #360): docs page `guides/model-reliability-matrix`. Measured: `qwen3:4b`, `qwen3:14b`, `gemma4:e4b`, `cogito:8b` and `claude-haiku-5-5`. `claude-sonnet-4-6` and `gpt-4o-mini` are not measured, and the page says so. The `claude-haiku-5-5` row ran with `--context-tier frontier`, disclosed on the page. Three runs per cell on six small deterministic tasks is not a reliability guarantee.
+- Child-failure stream invariants are pinned by tests, and `runStream` options match `run` (#314, #337; see `cli-run-config-parity.md`).
+- The `iterateUntil` prototype is removed (#321, #333). It was internal and never exported; Reflexion keeps its inline loop.
+- Builder wither batch 2 (#213, #334): the last four silent withers (`withA2A`, `withCircuitBreaker`, `withGrounding`, `withStallPolicy`) now have red-on-cut behavioural tests. Batches 3 and 4 remain.
+- Contributor-facing: a warden-coverage gate fails PRs whose owned files lack a warden row (#353).
+
+Add an opt-in resource meter and a thin harness preset (experimental, off by default).
+
+- `.withHarness({ resourceMeter: true })` (or `RA_RESOURCE_METER=1`) appends one harness-written line of at most 25 tokens to the end of the message tail each iteration: context used, iterations left, tokens left (with a token budget), time left (with `.withTimeout()`), and whether the last model call hit the prompt cache. It never enters the system prompt, so the cached prefix is unchanged. With the meter off, requests are byte-identical to before.
+- New harness hook tag `prompt.meter` (`ResourceMeterReading`, `MeterCtx`): return a string to replace the line, `null` to drop it, `undefined` to keep it. The result is capped at 25 tokens.
+- `thinHarness()` returns a `HarnessConfig` that turns off the harness's default-on scaffolding switches (answer turn, parallel-call hint, input prefetch, todo auto-tick and refund, plan tool catalog, final-turn thinking), for frontier-class models. Spread it into `.withHarness()`; it does not turn the meter on.
+
+The docs-visible setting is `.withHarness({ resourceMeter: true })`.
+
+The resource meter did NOT pass the project's Lift Rule. The gate verdict was underpowered, booked as inconclusive and left unpinned in the improvement ledger (entry 93, GH #329). It stays opt-in and experimental, is not a recommended default, and ships so others can reproduce the ablation. `thinHarness()` is a preset for frontier-class models and does not turn the meter on. Any default change needs a new cross-tier ablation.
+
+Slim the default install footprint by moving heavy LLM provider SDKs and OpenTelemetry packages to optional peer dependencies (#310):
+
+- **`@reactive-agents/llm-provider`**: `@anthropic-ai/sdk`, `openai`, `@google/genai`, and `ollama` are now optional `peerDependencies` (`peerDependenciesMeta` with `optional: true`) instead of `optionalDependencies` (which npm/Bun installed by default). Providers dynamically import their SDK on first use and fail with a clear, non-retryable `LLMError` naming the package and install command (e.g., `Install @google/genai to use the "gemini" provider`) when absent. Built-in `bedrock`, `litellm`, and `test` providers require no extra SDK.
+- **`@reactive-agents/observability`**: all six `@opentelemetry/*` packages are now optional `peerDependencies`. `makeTracer` lazily detects `@opentelemetry/api` and runs with built-in local W3C span tracing when absent; `setupOTLPExporterEffect` / `ObservabilityServiceLive({ otlp })` lazily loads OTel exporters and fails with an actionable `ExporterError` when OTel peers are not installed.
+- **`@reactive-agents/runtime` & `reactive-agents`**: `@reactive-agents/observe` is now an optional `peerDependency`. `.withOpenInference()` dynamically imports `@reactive-agents/observe` and fails with an actionable `ExecutionError` naming the install command when absent.
+- **Measured fresh `npm install` delta** (via `bun scripts/check-slim-install.ts --measure`):
+  - `reactive-agents`: 212 MB → 94 MB on disk (154.0 MB → 72.5 MB logical, 229 → 154 packages; −55.7% disk)
+  - `@reactive-agents/runtime`: 210 MB → 92 MB on disk (152.3 MB → 70.8 MB logical, 211 → 136 packages; −56.2% disk)
+  - `@reactive-agents/runtime` + `@anthropic-ai/sdk`: 99 MB on disk (75.7 MB logical, 158 packages)
+
 ## [0.21.0] — 2026-12-11
 
 Add the `"ai-sdk"` provider: `.withProvider("ai-sdk", { model })` drives any Vercel AI SDK `LanguageModelV2` (Amazon Bedrock, Mistral, Cohere, Azure OpenAI, Vertex AI and more) as an `LLMService`. Messages and native tool calls map both ways (tool-call healing stays in Reactive Agents), tools reach both `complete()` and `stream()`, and `inputTokens`, `outputTokens`, `cachedInputTokens` and `reasoningTokens` map to `TokenUsage`. Cost is priced from the PriceBook when it knows the model id, otherwise `priceSource: "unknown"` (the run's cost is reported incomplete, not free). The model's `modelId` becomes the agent's model. `@ai-sdk/provider` is an optional peer dependency. Limits: spec v2 only, no embeddings, and an AI SDK model's context window is unknown unless you pass `.withModel({ numCtx })`.
