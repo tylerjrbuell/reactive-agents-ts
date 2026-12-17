@@ -638,8 +638,9 @@ export function executeToolAndObserve(
     // with no configured decider is refused (mirrors the tool-policy block
     // above — a failed observation, never a widened error channel). Every tool
     // path that flows through this primitive — kernel single, plan-execute,
-    // blueprint, any future caller — inherits the gate. The kernel PARALLEL-batch
-    // path bypasses this primitive (executeNativeToolCall) and gates in act.ts.
+    // blueprint, any future caller — inherits the gate. The kernel PARALLEL batch
+    // reaches this primitive too: act.ts calls executeToolAndObserveBatch, the
+    // batch entry point of the same primitive, so each batch member passes this gate.
     // 1c'. Preflight: a gated call its tool is certain to refuse (shell command
     // outside the allowlist) is never put to approval — the tool's own refusal
     // returns as a failed observation, so the model adapts at once.
