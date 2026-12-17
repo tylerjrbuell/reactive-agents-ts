@@ -309,6 +309,23 @@ correctness-critical. Other runtime `forkDaemon` sites (`engine/finalize/run-cos
 and `:165`, `engine/phases/memory-flush-dispatch.ts:47`, `engine/human-gate.ts:473`) were
 not audited for criticality: UNVERIFIED.
 
+**Audit result (PR #385, merged 2026-12-17; table in its description, one stale comment fixed
+in `tool-observe.ts`).** Every non-test detached fiber under `packages/*/src` was classified.
+`run-cost.ts:165` and `execution-engine.ts:588` are joined by `dispose()`; `human-gate.ts:473`
+has no correctness loss found; `run-cost.ts:156` settles on every exit but is not
+dispose-tracked (race with `dispose()` UNVERIFIED, no test). Defects found: the moderate
+memory flush (`memory-flush-dispatch.ts:47`) and the per-iteration learning write
+(`iterate-learn-seam.ts:52`) were untracked daemons (#382, **fixed 2026-12-17 by PR #386**,
+see below); A2A `tasks/cancel` does not interrupt its executor (#383, **open**). The
+streaming debrief path never registers its fiber in `_pendingDebriefs`: UNVERIFIED.
+
+**Background-work registry (#386, merged 2026-12-17, closes #382).** Both detached sites
+above now go through `forkBackground` on a per-agent `BackgroundWork` registry
+(`packages/core/src/services/background-work.ts`); `dispose()` joins the work (30 s limit,
+then interrupts and emits `ErrorSwallowed`) while memory and the EventBus are still open.
+Bare kernels without a registry keep the old daemon. Other sites in the PR #385 table remain
+as classified there.
+
 **6.4 Tool execution has two boundaries.** `executeToolAndObserve()`
 (`tool-observe.ts:246-484`) owns policy, approval, observation, ledger and events; the
 kernel parallel batch bypasses it and calls `executeNativeToolCall()` directly
@@ -484,13 +501,13 @@ alignment half of #328 is deferred there (PR #367).
 
 Order, highest first. This replaces any earlier "what is next" reading of this section.
 
-1. **Ship the combined release (Trains 1-3, 0.22.0 proposed).** Tag and publish are
-   owner-gated; the sequence is the tag-driven flow (`release:dry`, tag, publish).
-2. **Frontier cost and correctness:** #355 (Anthropic prompt cache never reads on Haiku:
+1. **DONE 2026-12-17 — Ship the combined release (Trains 1-3).** v0.22.0 tagged and
+   published 2026-12-17 (tag `v0.22.0`; GitHub release published 08:59 UTC).
+2. **DONE 2026-12-17 — Frontier cost and correctness** (#355 and #357 closed by PR #370,
+   #356 closed by PR #381; issues closed 2026-12-16/17). Original item: #355 (Anthropic prompt cache never reads on Haiku:
    every call writes the whole input), #357 (Haiku runs end with `stop_reason=max_tokens`
    and no content at `maxTokens` 2000), #356 (trace cuts message text at 2000 chars,
-   hiding the resource meter line). All three were open on 2026-12-16; #355 and #357 were
-   in flight in another worker.
+   hiding the resource meter line). All three were open on 2026-12-16.
 3. **Convergence debt (§6) plus the comparator ruling:** the open items above (6.2, 6.3,
    6.7, 6.10) and the comparator ruling recorded under §4.
 4. **Train 4, Persistent Bot Mode (#335 RFC),** only after the Harness and Research Lead
