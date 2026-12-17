@@ -193,6 +193,32 @@ describe("A2A tasks/cancel interrupts the executor (T2)", () => {
     }
   });
 
+  it("RED-ON-CUT: stop() then start() on the same instance still runs new tasks to completion", async () => {
+    // Cut: stop() closing the executor map (instead of clearing it) means
+    // every later task is interrupted before it writes: message/send fails.
+    const executor: TaskExecutor = (input) => Effect.succeed(`echo: ${input}`);
+    const layer = createA2AHttpServer(0, executor).pipe(Layer.provide(createA2AServer(card)));
+    const svc = await Effect.runPromise(A2AHttpServer.pipe(Effect.provide(layer)));
+    await Effect.runPromise(svc.start());
+    await Effect.runPromise(svc.stop());
+    const port = await Effect.runPromise(svc.start());
+    try {
+      const send = await rpc(port, "message/send", { message: message("again") });
+      expect(send.error).toBeUndefined();
+      const task = send.result as A2ATask;
+
+      let got: A2ATask | undefined;
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && got?.status.state !== "completed") {
+        got = (await rpc(port, "tasks/get", { id: task.id })).result as A2ATask;
+      }
+      expect(got?.status.state).toBe("completed");
+      expect(JSON.stringify(got?.artifacts)).toContain("echo: again");
+    } finally {
+      await Effect.runPromise(svc.stop());
+    }
+  });
+
   it("happy path: non-blocking send without cancel still completes and tasks/get returns the output", async () => {
     const executor: TaskExecutor = (input) => Effect.succeed(`echo: ${input}`);
     const handle = await startTestServer(executor);

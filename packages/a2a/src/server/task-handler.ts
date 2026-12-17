@@ -134,7 +134,7 @@ export const createTaskHandler = (
       }
 
       // Held by task id so `tasks/cancel` (FiberMap.remove) and server stop
-      // (closing the map's scope) can interrupt the executor. The fiber is
+      // (FiberMap.clear) can interrupt the executor. The fiber is
       // not a child of this request, so it outlives a non-blocking reply.
       const fiber = yield* FiberMap.run(executors, taskId)(runToCompletion);
       if (!blocking) {

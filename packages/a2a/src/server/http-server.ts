@@ -10,7 +10,7 @@ import type {
   AgentCard,
 } from "../types.js";
 import { A2AError } from "../errors.js";
-import { Effect, Context, Exit, FiberMap, Layer, Schema, Scope, Either, ParseResult } from "effect";
+import { Effect, Context, FiberMap, Layer, Schema, Scope, Either, ParseResult } from "effect";
 import {
   SendMessageParamsSchema,
   TaskQueryParamsSchema,
@@ -30,8 +30,9 @@ export class A2AHttpServer extends Context.Tag("A2AHttpServer")<
     readonly start: () => Effect.Effect<number>;
     /**
      * Stops the HTTP listener and interrupts every executor still running
-     * (blocking or not). Interrupted tasks keep their last stored state.
-     * After `stop()` this server instance runs no new tasks.
+     * (blocking or not) and waits for each to finish. Interrupted tasks keep
+     * their last stored state. The instance stays usable: `start()` again (or
+     * `handleJsonRpc`) after `stop()` runs new tasks.
      */
     readonly stop: () => Effect.Effect<void>;
   }
@@ -131,9 +132,11 @@ export const createA2AHttpServer = (
       //
       // Running executors live in a FiberMap keyed by task id, so
       // tasks/cancel can interrupt one and stop() can interrupt all. The map
-      // gets its own scope, closed by stop(), not the layer's: callers
-      // provide this layer only around start() and keep using the server
-      // after, and a closed FiberMap interrupts every fiber added to it.
+      // gets its own scope, not the layer's: callers provide this layer only
+      // around start() and keep using the server after, and a closed FiberMap
+      // interrupts every fiber added to it. stop() clears the map (interrupts
+      // every executor) but never closes it, so start() again on the same
+      // instance runs new tasks.
       const executorScope = yield* Scope.make();
       const executors = yield* FiberMap.make<string>().pipe(Scope.extend(executorScope));
       const taskHandler = createTaskHandler(server, executor, executors);
@@ -407,7 +410,7 @@ export const createA2AHttpServer = (
               bunServer.stop();
               bunServer = null;
             }
-          }).pipe(Effect.zipRight(Scope.close(executorScope, Exit.void))),
+          }).pipe(Effect.zipRight(FiberMap.clear(executors))),
       };
     }),
   );
