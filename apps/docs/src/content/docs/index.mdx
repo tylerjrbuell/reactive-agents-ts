@@ -283,31 +283,31 @@ Using Claude Code, Cursor, VS Code or Codex? Give it these docs, the skills and 
 <div class="ra-section-card ra-panel">
   <div class="ra-panel-inner">
 
-## What's new in 0.20
+## What's new in 0.22
 
-v0.20.0 lets an agent leave the program that built it: save it as a portable file, run that file as a Unix process, or serve it to Claude Code, Cursor or Codex over MCP. The new serving and file APIs are experimental, and a few CLI behaviors changed: read [the breaking changes](/guides/whats-new/v0-20/#breaking-changes) first.
+v0.22.0 slims the default install and hardens approvals. Two changes are breaking: provider SDKs are now optional peer dependencies, and the MCP SDK moved to v2. Read [the upgrade notes](/guides/whats-new/#breaking-changes-and-upgrade-notes) first.
 
 <div class="ra-release-cards">
 <CardGrid>
-    <Card title="A portable agent file" icon="document">
-        `agentConfigToAgentSpec(config)` saves an agent as an Open Agent Spec file and `loadAgentFile(path)` reads it back. Keys become references, never values. `rax run --agent researcher.agent.json "task"` runs the file as a process: answer on stdout, exit code from the run's outcome.
+    <Card title="A slimmer install (breaking)" icon="setting">
+        `ollama`, `@anthropic-ai/sdk`, `openai`, `@google/genai` and the OpenTelemetry packages are no longer installed by default. Install the SDK for the provider you use, or the first model call fails with an error that names the package. Measured on 2026-12-17: about 93 MB on disk instead of 212 MB.
 
-        [Read Portable Agent File](/reference/agent-file/)
+        [See what to install](/guides/whats-new/#breaking-changes-and-upgrade-notes)
     </Card>
-    <Card title="Serve an agent over MCP" icon="puzzle">
-        `agent.serveMCP()` or `rax serve --protocol mcp` exposes the agent to MCP hosts as one `run_agent` tool, over loopback HTTP with token, Host and Origin checks, or over stdio.
+    <Card title="MCP SDK v2 (breaking)" icon="puzzle">
+        The MCP server, docs MCP server and MCP client moved to `@modelcontextprotocol/client` and `@modelcontextprotocol/server` `~2.4.0`. If you import MCP SDK types through our packages, re-check them. The A2A v1 half of this currency work is deferred.
 
-        [Read Serve over MCP](/guides/serve-over-mcp/)
+        [Read the MCP v2 note](/guides/whats-new/#breaking-changes-and-upgrade-notes)
     </Card>
-    <Card title="Docs for your version" icon="open-book">
-        `@reactive-agents/docs-mcp` gives your coding agent these docs, the skills and the runnable examples for its version, offline. New projects register it in `.mcp.json`.
-
-        [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)
-    </Card>
-    <Card title="Save a provider key once" icon="setting">
-        `rax keys set <provider>` stores a key per user. `rax run`, `rax serve` and Cortex use it when the environment variable is unset; builder code opts in with `useStoredKey: true`.
+    <Card title="Fail-closed approvals" icon="approve-check">
+        A tool batch where any gated call is denied now runs none of its tools. A `.withHook()` hook that throws, rejects or times out blocks execution unless you set `onFailure: "ignore"`. Context compaction waits while an approval is pending.
 
         [See the release highlights](/guides/whats-new/)
+    </Card>
+    <Card title="Provider fallback and reliability data" icon="random">
+        `.withFallbacks(...)` fails over across an ordered list of providers and models on rate limits, outages and timeouts. A per-model reliability matrix is measured for five models; it is partial, and three runs per cell is not a guarantee.
+
+        [Read the model reliability matrix](/guides/model-reliability-matrix/)
     </Card>
 </CardGrid>
 </div>
