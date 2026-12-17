@@ -1,15 +1,15 @@
 ---
 title: What's New
-description: The current release and what is on dev, with an index of every earlier release.
+description: The current release, with an index of every earlier release.
 sidebar:
   order: 2
 topic: releases
 type: reference
 related:
   - reference/stability
+  - guides/whats-new/v0-21
   - guides/whats-new/v0-20
   - guides/whats-new/v0-20-details
-  - guides/whats-new/v0-20-by-area
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -22,21 +22,9 @@ A quick-scan guide to what has landed in each release. Start here when returning
 
 ---
 
-## v0.21.0 - Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage (December 2026)
+## v0.22.0 - A slimmer install, MCP v2, and fail-closed approvals (December 2026)
 
-Full list: `CHANGELOG.md`.
-
-- **Amazon Bedrock.** `.withProvider("bedrock")` runs Claude models with built-in SigV4 signing; the region comes from `AWS_REGION`. No embeddings or non-Claude models. See [Amazon Bedrock](/features/amazon-bedrock/).
-- **AI SDK bridge.** `.withProvider("ai-sdk", { model })` drives a Vercel AI SDK `LanguageModelV2` (AI SDK 5) — Mistral, Cohere, Azure OpenAI and more. Spec v2 only in this release, no embeddings. See [AI SDK bridge](/features/ai-sdk-bridge/).
-- **Strict cost ceiling (opt-in).** `.withBudget({ costLimit, strict: true })` prices each model call first and ends the run `budget_exceeded` instead of going one call over. See [Cost tracking](/features/cost-tracking/).
-- **Manage sub-agents.** A model can start a `background: true` sub-agent and list, steer, stop or await children with `manage-agents`; code uses `RunHandle.children()`. See [Sub-agents](/guides/sub-agents/) and [background and steering](/guides/sub-agent-background-and-steering/).
-- **Smaller changes.** Steering reaches plan-execute, reflexion and tree-of-thought; provider and tool calls honour `HTTPS_PROXY` and `NO_PROXY`; a reply cut off at the output budget reports `stopReason: "max_tokens"`; `file-read` returns numbered lines.
-
----
-
-## On `dev`, after v0.21.0 (unreleased)
-
-These landed after the v0.21.0 tag and ship in the next release. Details: the pending changesets in `.changeset/`.
+Full list: `CHANGELOG.md`. The previous release, v0.21.0, is archived in the [v0.21 release notes](/guides/whats-new/v0-21/).
 
 ### Breaking changes and upgrade notes
 
@@ -74,16 +62,17 @@ These landed after the v0.21.0 tag and ship in the next release. Details: the pe
 - **Eval.** Four `RunLedger` eval dimensions and a `rax eval gate` you can run on your own suites.
 - **OpenTelemetry GenAI.** `@reactive-agents/observe` emits `gen_ai.*` attributes next to OpenInference ones.
 - **Slim install (breaking).** See the upgrade notes above: provider SDKs, `ollama` and OpenTelemetry are no longer installed by default.
-- **Approval hardening.** A tool batch with a denied approval runs none of its tools; policy and approval hooks fail closed (see the behaviour change above).
+- **Approval hardening.** A tool batch with a denied approval runs none of its tools; policy and approval hooks fail closed (see the behaviour change above); context compaction waits while an approval is pending and never summarizes away an unanswered tool call.
 - **Resource meter and `thinHarness()` (experimental, opt-in).** `.withHarness({ resourceMeter: true })` adds one short line per iteration to the message tail. It did not pass the project's Lift Rule: the gate verdict was underpowered and booked as inconclusive, so it stays off by default and is not a recommended default. It ships so you can reproduce the ablation. See [Harness control](/features/harness-control/#resource-meter).
 - **Per-model reliability matrix.** Measured for `qwen3:4b`, `qwen3:14b`, `gemma4:e4b`, `cogito:8b` and `claude-haiku-5-5`; `claude-sonnet-4-6` and `gpt-4o-mini` are not measured. Three runs per cell on six small tasks is not a reliability guarantee. See [model reliability matrix](/guides/model-reliability-matrix/).
 - **Child-failure and CLI parity.** Child-failure stream invariants are pinned by tests; `runStream` honours `outputSchemaOptions`; `withObservability()` and `withDurableRuns()` merge options across repeated calls; `rax run --agent` keeps agent-file settings and exits `2` on fields it cannot honour instead of dropping them.
 - **`manage-agents` fix.** `list`, `steer`, `await` and `stop` on the same child no longer throttle each other.
 - **Improvement ledger.** A corrupt or unreadable ledger now fails with `GateLedgerLoadError` and `rax eval gate --ledger` exits 1 instead of overwriting it; an underpowered verdict is booked as inconclusive.
-- **Anthropic prompt cache and output-budget recovery (unreleased, #370).** The adapter now also puts an explicit cache breakpoint on the last stable block (optional `CompletionRequest.stableMessageCount`, set by the kernel on each think call), because the automatic one landed on the volatile per-iteration tail. A `max_tokens` stop with no content is now a typed `LLMOutputBudgetExhaustedError`; the kernel raises the output budget once per run, and a second exhaustion ends the run with `errorClass: "output-budget-exhausted"` (shown by `rax-diagnose cause`). Hosted providers (not litellm) raise the mid-tier think budget from 2000 to 8000; local and Ollama are unchanged. Measured on one run (n=1) on `claude-haiku-5-5`: 29,106 of 48,787 input tokens (59.7%) read from cache across 5 model calls, versus 0 before. A single-run probe, not a benchmark; it says nothing about other models or tasks.
-- **`find` result keys (unreleased, #366, thanks to dhyabi2).** Two `find` calls storing in the same millisecond, for example in a parallel tool batch, shared a `storedAs` key, so `recall` could return the wrong query's results. Keys are now unique (`_find_<ms>`, `_find_<ms>_2`, ...).
+- **Anthropic prompt cache and output-budget recovery (#370).** The adapter now also puts an explicit cache breakpoint on the last stable block (optional `CompletionRequest.stableMessageCount`, set by the kernel on each think call), because the automatic one landed on the volatile per-iteration tail. A `max_tokens` stop with no content is now a typed `LLMOutputBudgetExhaustedError`; the kernel raises the output budget once per run, and a second exhaustion ends the run with `errorClass: "output-budget-exhausted"` (shown by `rax-diagnose cause`). Hosted providers (not litellm) raise the mid-tier think budget from 2000 to 8000; local and Ollama are unchanged. Measured on one run (n=1) on `claude-haiku-5-5`: 29,106 of 48,787 input tokens (59.7%) read from cache across 5 model calls, versus 0 before. A single-run probe, not a benchmark; it says nothing about other models or tasks.
+- **`find` result keys (#366, thanks to @dhyabi2).** Two `find` calls storing in the same millisecond, for example in a parallel tool batch, shared a `storedAs` key, so `recall` could return the wrong query's results. Keys are now unique (`_find_<ms>`, `_find_<ms>_2`, ...).
 - **Docs golden runs.** The docs freshness gate allowance is temporarily 4 minors instead of 3 because the golden runs on the docs home page are still captured on v0.18.0; recapture on v0.22.1 is tracked in #376 (supersedes #325). No behaviour change for users.
-- **Smaller.** The `crypto-price` tool knows `XNO` (Nano); the unexported `iterateUntil` prototype is removed (Reflexion keeps its inline loop); four more builder withers have behavioural tests.
+- **Smaller.** The `crypto-price` tool knows `XNO` (Nano) and shares one CoinGecko request between concurrent calls; the unexported `iterateUntil` prototype is removed (Reflexion keeps its inline loop); four more builder withers have behavioural tests.
+- **Open on purpose.** Known, tracked and not fixed here: A2A v1.0 alignment is deferred to the next arc (#368); the reliability matrix is partial (#316); an Anthropic cache breakpoint on the system block and an explicit Bedrock breakpoint (#371); the `input-prefetch` exclusion cue matches `no` inside file paths (#342); Persistent Bot Mode (#335) and a pluggable RunStore with a Postgres implementation (#313) are not started; the semver window for public-surface flips is undecided (#288).
 
 ---
 
@@ -93,6 +82,7 @@ Earlier releases are archived by minor version. Nothing was removed.
 
 | Version | Month | Headline | Notes |
 | --- | --- | --- | --- |
+| v0.21.0 | December 2026 | Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage | [v0.21 release notes](/guides/whats-new/v0-21/) |
 | v0.20.1 | December 2026 | Steering a live run | [v0.20.1 patch notes](/guides/whats-new/v0-20/#v0201---steering-a-live-run-december-2026) |
 | v0.20.0 | December 2026 | Agents that travel, run as processes, and serve over MCP | [v0.20 release notes](/guides/whats-new/v0-20/), [details](/guides/whats-new/v0-20-details/) and [changes by area](/guides/whats-new/v0-20-by-area/) |
 | v0.19.1 | November 2026 | Code Action and the Docker sandbox work from npm installs | [v0.19.1 patch notes](/guides/whats-new/v0-19/#v0191-patch---code-action-and-sandbox-fixes-november-2026) |
