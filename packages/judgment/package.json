@@ -29,7 +29,7 @@
     "@reactive-agents/core": "0.22.0",
     "@reactive-agents/llm-provider": "0.22.0",
     "@typesafe-ai/sdk": "^0.6.0",
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
@@ -63,6 +63,6 @@
     "access": "public"
   },
   "peerDependencies": {
-    "effect": "^3.10.0"
+    "effect": "^3.15.0"
   }
 }

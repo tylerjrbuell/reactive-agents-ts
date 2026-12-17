@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "effect": "^3.10.0",
+    "effect": "^3.15.0",
     "@reactive-agents/core": "0.22.0",
     "@reactive-agents/runtime": "0.22.0",
     "@reactive-agents/eval": "0.22.0",

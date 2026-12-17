@@ -20,7 +20,7 @@
     "bench:drift": "bun run src/run.ts --session real-world-full --provider ollama --model cogito:8b --task rw-4,rw-8,rw-9 --variant manual-react,ra-full --runs 3 --ci"
   },
   "dependencies": {
-    "effect": "^3.10.0",
+    "effect": "^3.15.0",
     "@reactive-agents/core": "0.22.0",
     "@reactive-agents/trace": "0.22.0",
     "@reactive-agents/cost": "0.22.0",
