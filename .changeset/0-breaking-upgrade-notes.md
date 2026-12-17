@@ -18,11 +18,11 @@
 | `.withProvider("openai")` | `openai` |
 | `.withProvider("gemini")` | `@google/genai` |
 | `.withProvider("bedrock")`, `"litellm"`, `"test"` | nothing |
-| `.withProvider("ai-sdk")` | `@ai-sdk/provider` (optional peer, range now `^2.0.0 \|\| ^3.0.0`) |
+| `.withProvider("ai-sdk")` | `@ai-sdk/provider` (already an optional peer in v0.21.0; only the range widened, now `^2.0.0 \|\| ^3.0.0`) |
 | OTLP export (`ObservabilityServiceLive({ otlp })`) | the six `@opentelemetry/*` packages above |
 | `.withOpenInference()` | `@reactive-agents/observe` |
 
-If you forget one, the run fails at the first model call, not at `.build()`, with a non-retryable error that names the package, for example `Install @anthropic-ai/sdk to use the "anthropic" provider`. Without OpenTelemetry the tracer falls back to built-in local W3C span tracing. Measured default install: about 94 MB on disk instead of 212 MB (see `slim-default-install.md`).
+If you forget one, the run fails at the first model call, not at `.build()`, with a non-retryable error that names the package, for example `Install @anthropic-ai/sdk to use the "anthropic" provider`. Without OpenTelemetry the tracer falls back to built-in local W3C span tracing. Measured default install (clean `npm install`, 2026-12-17): about 93 MB on disk instead of 212 MB for published v0.21.0 (see `slim-default-install.md`).
 
 ### 2. MCP SDK v2 (#347)
 
