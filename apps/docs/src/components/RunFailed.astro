@@ -1,14 +1,12 @@
 ---
 /**
- * RunFailed — the failure counterpart to RunReplay: the SAME agent with its
- * iteration cap forced low, so the run fails on purpose, and what
- * `rax-diagnose cause` says about it. Static markup, no JS.
+ * RunFailed — the failure counterpart to RunReplay: the SAME task and model,
+ * with a data tool that always errors (staged on purpose, and the page says
+ * so), and what `rax-diagnose cause` says about it. Static markup, no JS.
  *
  * Honesty contract: every value comes from src/data/golden-run-failed.json
- * (generated from the committed capture). The failed run's metadata.iterations
- * is deliberately not shown beside the cap: the two counters measure different
- * things (see the capture README), so the page shows the cap and the tool's
- * own cause text instead.
+ * (generated from the committed capture), including the failing tool's name
+ * and error text. The page never calls this a natural failure.
  */
 import data from '../data/golden-run-failed.json'
 
@@ -22,7 +20,8 @@ const secs = (ms: number): string => `+${(ms / 1000).toFixed(1)}s`
 
 <figure class="ra-failrun" data-golden-failed>
     <p class="ra-failrun-label">
-        Same agent, capped at <strong>{run.maxIterations} iterations</strong> on purpose to force a failure.
+        Same task and model, but the only data tool, <code>{run.failingTool}</code>, was built to always fail with
+        <code>{run.failingToolError}</code> and the agent has no file-writing tool. This is a staged failure, not one the model hit on its own.
         Recorded {capturedAt} on v{capture.frameworkVersion} with {model.id} via {model.provider === 'ollama' ? 'Ollama' : model.provider}.
     </p>
 
@@ -43,7 +42,7 @@ const secs = (ms: number): string => `+${(ms / 1000).toFixed(1)}s`
             </ol>
             <p class="ra-trace-row ra-trace-out">
                 <span class="ra-trace-label">verdict</span>
-                <span class="ra-trace-val">{r.verdict} · {produced}/{total} deliverables produced · terminated by {r.terminatedBy} (cap {run.maxIterations}) · verifier {r.verifierVerdict}</span>
+                <span class="ra-trace-val">{r.verdict} · {produced}/{total} deliverables produced · terminated by {r.terminatedBy} · verifier {r.verifierVerdict}</span>
             </p>
         </div>
     </div>
@@ -57,7 +56,7 @@ const secs = (ms: number): string => `+${(ms / 1000).toFixed(1)}s`
         <details class="ra-failrun-attr">
             <summary>Also: the <code>rax diagnose attribute</code> output</summary>
             <p class="ra-failrun-cap">
-                The tool's own output, verbatim. It reads this as a probable premature stop because it cannot know the cap was set low on purpose.
+                The tool's own output, verbatim. It classes the failure as an environment problem (a failing tool), which is what it was here.
             </p>
             <pre class="ra-failrun-term"><code>{diagnose.attribute}</code></pre>
         </details>

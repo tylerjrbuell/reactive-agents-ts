@@ -7,7 +7,8 @@
  * Model: gemma4:e4b via Ollama (~4B-class local, no API key) — matches the
  * model already cited in the existing receipt for narrative consistency.
  *
- * Env: GOLDEN_MODE=success|failed (failed = iteration cap GOLDEN_MAX_ITER, default 2), GOLDEN_OUT=<path>.
+ * Env: GOLDEN_MODE=success|failed (failed = the only data tool, moon-data-api, always errors on purpose),
+ * GOLDEN_OUT=<absolute path> (the script changes directory before writing).
  * Output: $GOLDEN_OUT, default /tmp/golden-run.json (result + hook log), plus whatever
  * ~/.reactive-agents/traces/<runId>.jsonl the framework writes automatically
  * (tracing is on by default).
@@ -17,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { ReactiveAgents } from "@reactive-agents/runtime";
-import { GOLDEN_MODEL, GOLDEN_PROVIDER, GOLDEN_TASK, applyGoldenBuilder, goldenBuilderLines, toHookEntry, type GoldenHookCtx, type GoldenHookEntry } from "./golden-run-builder.js";
+import { FAILING_TOOL_ERROR, FAILING_TOOL_NAME, GOLDEN_MODEL, GOLDEN_PROVIDER, GOLDEN_TASK, applyGoldenBuilder, goldenBuilderLines, toHookEntry, type GoldenHookCtx, type GoldenHookEntry } from "./golden-run-builder.js";
 
 const repoRoot = join(import.meta.dirname, "../../..");
 const sh = (cmd: string): string => {
@@ -61,9 +62,8 @@ async function main() {
   const privateKeyJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
 
   const mode = process.env.GOLDEN_MODE === "failed" ? "failed" : "success";
-  const maxIterations = mode === "failed" ? Number(process.env.GOLDEN_MAX_ITER ?? "2") : undefined;
   // The chain lives in golden-run-builder.ts so the docs snippet cannot drift.
-  let builder = applyGoldenBuilder(ReactiveAgents.create(), { privateKeyJwk, maxIterations });
+  let builder = applyGoldenBuilder(ReactiveAgents.create(), { privateKeyJwk, failingTool: mode === "failed" });
 
   for (const phase of PHASES) {
     for (const timing of ["before", "after"] as const) {
@@ -92,7 +92,9 @@ async function main() {
     model: { id: GOLDEN_MODEL, provider: GOLDEN_PROVIDER, tier: "local" },
     capture: {
       mode,
-      maxIterations: maxIterations ?? null,
+      failureKind: mode === "failed" ? "always-erroring-tool" : null,
+      failingTool: mode === "failed" ? FAILING_TOOL_NAME : null,
+      failingToolError: mode === "failed" ? FAILING_TOOL_ERROR : null,
       capturedAt: new Date().toISOString().slice(0, 10),
       frameworkVersion: sh("cat VERSION"),
       gitDescribe: sh("git describe --always"),

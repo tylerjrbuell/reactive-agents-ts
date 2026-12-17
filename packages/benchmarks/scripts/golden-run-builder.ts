@@ -6,7 +6,9 @@
  * `capture-golden-run.ts` applies the steps; the docs generator imports
  * `goldenBuilderLines()` for display.
  */
+import { Effect } from "effect";
 import type { ReactiveAgentBuilder } from "@reactive-agents/runtime";
+import { ToolExecutionError } from "@reactive-agents/tools";
 
 export const GOLDEN_PROVIDER = "ollama";
 /** Default reproduces the 2026-11-17 capture; override with GOLDEN_MODEL=<ollama model>. */
@@ -50,9 +52,35 @@ export const toHookEntry = (
 /** Receipt-signing option. The private key is supplied at capture time only. */
 export interface GoldenBuildOptions {
   readonly privateKeyJwk: JsonWebKey;
-  /** Failed-run variant: iteration cap. Omitted for the success capture. */
-  readonly maxIterations?: number;
+  /**
+   * Failed-run variant: swap `web-search` for `moon-data-api`, a tool that always
+   * errors on purpose (see `failingMoonDataTool`). Omitted for the success capture.
+   */
+  readonly failingTool?: boolean;
 }
+
+/** Name of the deliberately failing tool used by the failed variant. */
+export const FAILING_TOOL_NAME = "moon-data-api";
+/** Error text the failing tool returns on every call (the page quotes it from the capture, not from here). */
+export const FAILING_TOOL_ERROR = "moon-data-api is unavailable: upstream service returned HTTP 503.";
+
+/**
+ * The failed variant's data source. It always errors, by design: the capture is a
+ * real run in which the agent's only data tool fails, so the failure is honest but
+ * not natural. The docs page says so.
+ */
+const failingMoonDataTool = {
+  definition: {
+    name: FAILING_TOOL_NAME,
+    description: "Look up the number of known moons for a planet from the moon data service.",
+    parameters: [{ name: "planet", type: "string" as const, description: "Planet name", required: true }],
+    riskLevel: "low" as const,
+    timeoutMs: 10_000,
+    requiresApproval: false,
+    source: "function" as const,
+  },
+  handler: () => Effect.fail(new ToolExecutionError({ message: FAILING_TOOL_ERROR, toolName: FAILING_TOOL_NAME })),
+};
 
 interface BuilderStep {
   /** Line shown in docs (no leading indent, no trailing newline). */
@@ -73,7 +101,10 @@ const STEPS: readonly BuilderStep[] = [
   // tool's schema to every turn; the lean set is what scratch.ts uses.
   {
     line: `.withTools({ builtins: ["file-write", "web-search"] })`,
-    apply: (b) => b.withTools({ builtins: ["file-write", "web-search"] }),
+    apply: (b, o) =>
+      o.failingTool
+        ? b.withTools({ tools: [failingMoonDataTool] })
+        : b.withTools({ builtins: ["file-write", "web-search"] }),
   },
   { line: `.withObservability()`, apply: (b) => b.withObservability() },
   // Native thinking off, as in scratch.ts: about 2-3 s and 500-1,600 output
@@ -97,12 +128,10 @@ export const goldenBuilderLines = (): readonly string[] => [
   `  .build();`,
 ];
 
-/** Apply every step (plus the optional failure-variant cap) to a fresh builder. */
+/** Apply every step (the failed variant swaps in the always-erroring tool) to a fresh builder. */
 export const applyGoldenBuilder = (
   start: ReactiveAgentBuilder,
   options: GoldenBuildOptions,
 ): ReactiveAgentBuilder => {
-  let b = STEPS.reduce((acc, s) => s.apply(acc, options), start);
-  if (options.maxIterations !== undefined) b = b.withMaxIterations(options.maxIterations);
-  return b;
+  return STEPS.reduce((acc, s) => s.apply(acc, options), start);
 };

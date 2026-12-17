@@ -1,0 +1,5 @@
+01MA2NYH86TFHSWAHY6C7AJJX0: environment (environment:tool-failure) confidence=probable from-cause=tool-failure/all-calls-failed target=report.md
+  failed    run-completed.status=failure; run-completed.outcome.success=false
+  evidence  tool-call-end#36  3/3 real tool calls that ran ok:false; first moon-data-api: [Tool error: moon-data-api is unavailable: upstream service returned HTTP 503.]
+  missing   eval-graded (a grader verdict on the output)
+  activity  guard:exit_gate:block, guard:exit_gate:terminate, guard:exit_gate_model_bound:terminate, guard:loop_guidance:redirect, guard:terminal_decision:terminate, guard:terminal_status_override:warn, requirement:artifact-produced@task-text, requirement:question-answered@floor, signal:other@head-truncation-guard, signal:redirect@loop/iterate-pass.ts:710:repeated-identical-failure, signal:redirect@tool-recovery:switch
