@@ -70,8 +70,8 @@ describe("model prices on /api/models", () => {
   });
 
   it("the capability response carries the same price", () => {
-    const cap = buildCapabilityResponse("anthropic", "claude-sonnet-4-5", {});
-    const book = Option.getOrUndefined(priceFor("anthropic", "claude-sonnet-4-5"));
+    const cap = buildCapabilityResponse("anthropic", "claude-sonnet-4-6", {});
+    const book = Option.getOrUndefined(priceFor("anthropic", "claude-sonnet-4-6"));
     expect(book).toBeDefined();
     expect(cap.price?.input).toBe(book?.input);
     expect(cap.price?.output).toBe(book?.output);

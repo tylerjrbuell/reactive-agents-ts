@@ -144,7 +144,7 @@ describe("xai live list refused for credits (403)", () => {
     const priced = r.models.filter((m) => m.listedBy === "price-book");
     expect(priced.length).toBeGreaterThan(10);
     expect(priced.every((m) => m.source === "preset")).toBe(true);
-    for (const id of ["grok-4.6", "grok-4.5", "grok-4.3", "grok-code-fast"]) expect(ids).toContain(id);
+    for (const id of ["grok-4.6", "grok-4.5", "grok-4.3", "grok-4.20"]) expect(ids).toContain(id);
     // every listed id is a preset or a PriceBook id: nothing invented
     const book = new Set(pricedModelIds("xai"));
     expect(r.models.every((m) => m.listedBy === "static" || book.has(m.id))).toBe(true);

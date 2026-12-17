@@ -61,7 +61,7 @@ const PROVIDER_TIERS: Record<Provider, Record<ModelTier, TierModel>> = {
     opus: {
       tier: "opus",
       provider: "openai",
-      model: "o3",
+      model: "gpt-6-sol",
       maxContext: 200_000,
       quality: 1.0,
       speedTokensPerSec: 30,
@@ -71,8 +71,8 @@ const PROVIDER_TIERS: Record<Provider, Record<ModelTier, TierModel>> = {
     haiku: {
       tier: "haiku",
       provider: "gemini",
-      // gemini-2.0-flash had no PriceBook price (retired); 2.5-flash is priced.
-      model: "gemini-2.5-flash",
+      // gemini-2.0-flash had no PriceBook price (retired); 2.5-flash left the snapshot 2026-12-17; 3.6-flash is priced.
+      model: "gemini-3.6-flash",
       maxContext: 1_000_000,
       quality: 0.5,
       speedTokensPerSec: 200,
@@ -80,7 +80,7 @@ const PROVIDER_TIERS: Record<Provider, Record<ModelTier, TierModel>> = {
     sonnet: {
       tier: "sonnet",
       provider: "gemini",
-      model: "gemini-2.5-pro",
+      model: "gemini-3.1-pro-preview",
       maxContext: 1_000_000,
       quality: 0.85,
       speedTokensPerSec: 60,
@@ -88,7 +88,7 @@ const PROVIDER_TIERS: Record<Provider, Record<ModelTier, TierModel>> = {
     opus: {
       tier: "opus",
       provider: "gemini",
-      model: "gemini-2.5-pro",
+      model: "gemini-3.1-pro-preview",
       maxContext: 1_000_000,
       quality: 0.9,
       speedTokensPerSec: 60,

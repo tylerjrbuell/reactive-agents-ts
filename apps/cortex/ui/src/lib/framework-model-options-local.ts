@@ -28,7 +28,7 @@ const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
   anthropic: "claude-sonnet-4-6",
   openai: "gpt-4o",
   ollama: "llama3.2",
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.6-flash",
   litellm: "gpt-4o",
   test: "test-model",
 };
