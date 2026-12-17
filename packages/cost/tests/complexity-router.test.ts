@@ -113,7 +113,7 @@ describe("Complexity Router", () => {
   test("routes to Gemini models when provider is gemini", async () => {
     const config = await Effect.runPromise(routeToModel("What is 2+2?", undefined, "gemini"));
     expect(config.provider).toBe("gemini");
-    expect(config.model).toBe("gemini-2.5-flash");
+    expect(config.model).toBe("gemini-3.6-flash");
   });
 
   test("getModelCostConfig returns provider-specific config", () => {
@@ -280,9 +280,9 @@ describe("Complexity Router", () => {
     expect(sonnet.model).toBe("claude-sonnet-4-6");
     expect(opus.model).toBe("claude-opus-4-7");
 
-    // Gemini moved off preview pin to stable name
-    expect(geminiSonnet.model).not.toContain("preview");
-    expect(geminiSonnet.model).toBe("gemini-2.5-pro");
+    // No stable Gemini pro model is priced in the 2026-12-17 snapshot, so the
+    // sonnet tier routes to the priced preview row.
+    expect(geminiSonnet.model).toBe("gemini-3.1-pro-preview");
   });
 
   test("estimateCost is different for different tiers", () => {
