@@ -77,24 +77,24 @@ describe("audit worked examples (golden, exact to 1e-9)", () => {
     expectUsd(costFields("openai", "gpt-6-sol", openAICompatBillableUsage(gpt54Usage)).estimatedCost, 0.06);
   });
 
-  it("gemini gemini-2.5-pro long prompt = $0.475 (>200k tier)", () => {
+  it("gemini gemini-3.1-pro-preview long prompt = $0.73 (>200k tier)", () => {
     const usage = geminiBillableUsage({
       promptTokenCount: 250_000,
       cachedContentTokenCount: 100_000,
       candidatesTokenCount: 2_000,
       thoughtsTokenCount: 3_000,
     });
-    expectUsd(costFields("gemini", "gemini-2.5-pro", usage).estimatedCost, 0.475);
+    expectUsd(costFields("gemini", "gemini-3.1-pro-preview", usage).estimatedCost, 0.73);
   });
 
-  it("gemini gemini-2.5-flash = $0.0185", () => {
+  it("gemini gemini-3-flash-preview = $0.025", () => {
     const usage = geminiBillableUsage({ promptTokenCount: 20_000, candidatesTokenCount: 1_000, thoughtsTokenCount: 4_000 });
-    expectUsd(costFields("gemini", "gemini-2.5-flash", usage).estimatedCost, 0.0185);
+    expectUsd(costFields("gemini", "gemini-3-flash-preview", usage).estimatedCost, 0.025);
   });
 
-  it("groq openai/gpt-oss-120b (provider default) = $0.0021", () => {
+  it("groq openai/gpt-oss-120b (provider default) = $0.00401", () => {
     const usage = openAICompatBillableUsage({ prompt_tokens: 10_000, completion_tokens: 1_000 });
-    expectUsd(costFields("groq", PROVIDER_DEFAULT_MODELS.groq!, usage).estimatedCost, 0.0021);
+    expectUsd(costFields("groq", PROVIDER_DEFAULT_MODELS.groq!, usage).estimatedCost, 0.00401);
   });
 
   it("xai grok-4.7 = $0.036", () => {
@@ -212,10 +212,10 @@ describe("resolution order and aliases", () => {
   it("strips provider prefixes and dashes Anthropic's dotted versions", () => {
     expect(modelIdCandidates("anthropic", "anthropic/claude-sonnet-4.6")).toContain("claude-sonnet-4-6");
     expect(Option.getOrThrow(priceFor("anthropic", "claude-sonnet-4.6")).input).toBe(3);
-    expect(Option.getOrThrow(priceFor("gemini", "models/gemini-2.5-flash")).input).toBe(0.3);
-    expect(Option.getOrThrow(priceFor("litellm", "gemini/gemini-2.5-pro")).input).toBe(1.25);
+    expect(Option.getOrThrow(priceFor("gemini", "models/gemini-3-flash-preview")).input).toBe(0.5);
+    expect(Option.getOrThrow(priceFor("litellm", "gemini/gemini-3.1-pro-preview")).input).toBe(2);
     expect(Option.getOrThrow(priceFor("litellm", "anthropic/claude-opus-5-5")).input).toBe(4);
-    expect(Option.getOrThrow(priceFor("litellm", "groq/openai/gpt-oss-120b")).input).toBe(0.15);
+    expect(Option.getOrThrow(priceFor("litellm", "groq/openai/gpt-oss-120b")).input).toBe(0.33);
     expect(Option.getOrThrow(priceFor("litellm", "gpt-4o")).input).toBe(2.5);
     expect(Option.getOrThrow(priceFor("litellm", "ollama/llama3")).source).toBe("local");
   });
@@ -227,11 +227,11 @@ describe("resolution order and aliases", () => {
 });
 
 describe("per-model rates the old multipliers got wrong", () => {
-  it("long-context tier boundary: 200,000 prompt tokens is base, 200,001 is the tier (gemini-2.5-pro)", () => {
+  it("long-context tier boundary: 200,000 prompt tokens is base, 200,001 is the tier (gemini-3.1-pro-preview)", () => {
     const at = (prompt: number) =>
-      costFields("gemini", "gemini-2.5-pro", geminiBillableUsage({ promptTokenCount: prompt, candidatesTokenCount: 0 })).estimatedCost;
-    expectUsd(at(200_000), 0.25);
-    expectUsd(at(200_001), (200_001 * 2.5) / 1e6);
+      costFields("gemini", "gemini-3.1-pro-preview", geminiBillableUsage({ promptTokenCount: prompt, candidatesTokenCount: 0 })).estimatedCost;
+    expectUsd(at(200_000), 0.4);
+    expectUsd(at(200_001), (200_001 * 4) / 1e6);
   });
 
   it("anthropic haiku 5.5 >100k tier counts cache reads and writes in the prompt size", () => {
@@ -319,9 +319,9 @@ describe("per-model rates the old multipliers got wrong", () => {
     });
     expect(usage.inputUncached).toBe(1_100);
     expect(usage.inputAudio).toBe(400);
-    const entry = Option.getOrThrow(priceFor("gemini", "gemini-2.5-flash"));
+    const entry = Option.getOrThrow(priceFor("gemini", "gemini-3-flash-preview"));
     expect(entry.inputAudio).toBeDefined();
-    expectUsd(priceUsage(usage, entry).usd, (1_100 * 0.3 + 400 * entry.inputAudio!) / 1e6);
+    expectUsd(priceUsage(usage, entry).usd, (1_100 * 0.5 + 400 * entry.inputAudio!) / 1e6);
   });
 });
 
@@ -378,7 +378,7 @@ describe("snapshot generator (pure)", () => {
   });
 
   it("the committed snapshot is dated and sourced from LiteLLM", () => {
-    expect(PRICE_SNAPSHOT.asOf).toBe("2026-11-19");
+    expect(PRICE_SNAPSHOT.asOf).toBe("2026-12-17");
     expect(PRICE_SNAPSHOT.sourceUrl).toContain("model_prices_and_context_window.json");
     expect(Object.keys(PRICE_SNAPSHOT.rows).length).toBeGreaterThan(100);
   });
