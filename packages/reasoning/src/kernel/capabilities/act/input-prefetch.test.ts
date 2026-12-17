@@ -177,6 +177,22 @@ describe("PURE: budget, candidates, read-tool blocker", () => {
     });
   });
 
+  it("real cues still exclude through excludedByCue", () => {
+    expect(excludedByCue("Do not read data.csv", "data.csv")).toBe(true);
+    expect(excludedByCue("Read all but except a.csv", "a.csv")).toBe(true);
+    expect(excludedByCue("Please don't touch e.json", "e.json")).toBe(true);
+    expect(excludedByCue("Summarize it, ignore b.csv", "b.csv")).toBe(true);
+    expect(excludedByCue("Do not open src/a.env", "src/a.env")).toBe(true);
+  });
+
+  it("a cue word joined to other word characters by - or / is not a cue", () => {
+    expect(excludedByCue("Make the handler a no-op, then read data.csv", "data.csv")).toBe(false);
+    expect(excludedByCue("Use the well-known and non-null values from data.csv", "data.csv")).toBe(false);
+    expect(excludedByCue("Check gateway-no-reply/a.txt", "a.txt")).toBe(false);
+    expect(excludedByCue("Open skip/list then data.csv", "data.csv")).toBe(false);
+    expect(namedInputCandidates("Make the handler a no-op, then read data.csv.")).toEqual(["data.csv"]);
+  });
+
   it("end to end: an excluded file is never read, even when it exists", async () => {
     const c = await run({ task: "Compute the mean of readings.csv. Do not open part-a.csv." });
     expect(c.executed.some((e) => e.includes("part-a.csv"))).toBe(false);
