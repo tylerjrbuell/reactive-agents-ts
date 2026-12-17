@@ -56,7 +56,8 @@ These landed after the v0.21.0 tag and ship in the next release. Details: the pe
 | `.withOpenInference()` | `npm install @reactive-agents/observe` |
 
 - A missing SDK fails at the first model call, not at `.build()`, with a non-retryable error that names the package, for example `Install @anthropic-ai/sdk to use the "anthropic" provider`. Without OpenTelemetry the tracer falls back to built-in local W3C span tracing.
-- Measured default install: about 94 MB on disk instead of 212 MB.
+- `@ai-sdk/provider` was already an optional peer dependency in v0.21.0 (range `^2.0.0`); this release only widens the range to `^2.0.0 || ^3.0.0`, so the `"ai-sdk"` row is not a new requirement.
+- Measured default install (2026-12-17, clean `npm install`): about 93 MB on disk instead of 212 MB (published v0.21.0).
 
 <Aside type="caution" title="BREAKING: MCP SDK v2">
 `@modelcontextprotocol/sdk` `^1.32.2` is replaced by `@modelcontextprotocol/client` and `@modelcontextprotocol/server` `~2.4.0` (`@reactive-agents/tools`, `mcp-server`, `runtime`, `docs-mcp`). If you import MCP SDK types through our packages, re-check them. The server still serves stateless `2025-*` clients unless you pass `legacy: "reject"`. The client falls back to the legacy `initialize` handshake when `server/discover` is unavailable.
@@ -67,7 +68,7 @@ These landed after the v0.21.0 tag and ship in the next release. Details: the pe
 ### What else changed
 
 - **AI SDK 6.** The `"ai-sdk"` provider also accepts `LanguageModelV3` models next to `LanguageModelV2`.
-- **MCP v2 is half of the MCP and A2A currency work (GH #328).** The MCP server, docs MCP server and MCP client moved to the 2026-07-28 MCP spec. The A2A v1 half is not in this release; it is deferred to the next arc (Arc 3), which has not started.
+- **MCP v2 is half of the MCP and A2A currency work (GH #328).** The MCP server, docs MCP server and MCP client moved to the 2026-07-28 MCP spec. The A2A v1 half is not in this release; it is deferred to Arc 3, which the unified program sequences behind C5 (RunAssessment and contract).
 - **Provider fallback chain.** `withProviderFallback` (and `.withFallbacks(...)` on the builder) fails over across an ordered list of providers and models on rate limits, outages and timeouts.
 - **Silent completions.** A gateway turn or scheduled check that returns exactly `NO_REPLY` sends nothing and is recorded as suppressed.
 - **Eval.** Four `RunLedger` eval dimensions and a `rax eval gate` you can run on your own suites.
@@ -79,6 +80,9 @@ These landed after the v0.21.0 tag and ship in the next release. Details: the pe
 - **Child-failure and CLI parity.** Child-failure stream invariants are pinned by tests; `runStream` honours `outputSchemaOptions`; `withObservability()` and `withDurableRuns()` merge options across repeated calls; `rax run --agent` keeps agent-file settings and exits `2` on fields it cannot honour instead of dropping them.
 - **`manage-agents` fix.** `list`, `steer`, `await` and `stop` on the same child no longer throttle each other.
 - **Improvement ledger.** A corrupt or unreadable ledger now fails with `GateLedgerLoadError` and `rax eval gate --ledger` exits 1 instead of overwriting it; an underpowered verdict is booked as inconclusive.
+- **Anthropic prompt cache and output-budget recovery (unreleased, #370).** The adapter now also puts an explicit cache breakpoint on the last stable block (optional `CompletionRequest.stableMessageCount`, set by the kernel on each think call), because the automatic one landed on the volatile per-iteration tail. A `max_tokens` stop with no content is now a typed `LLMOutputBudgetExhaustedError`; the kernel raises the output budget once per run, and a second exhaustion ends the run with `errorClass: "output-budget-exhausted"` (shown by `rax-diagnose cause`). Hosted providers (not litellm) raise the mid-tier think budget from 2000 to 8000; local and Ollama are unchanged. Measured on one run (n=1) on `claude-haiku-5-5`: 29,106 of 48,787 input tokens (59.7%) read from cache across 5 model calls, versus 0 before. A single-run probe, not a benchmark; it says nothing about other models or tasks.
+- **`find` result keys (unreleased, #366, thanks to dhyabi2).** Two `find` calls storing in the same millisecond, for example in a parallel tool batch, shared a `storedAs` key, so `recall` could return the wrong query's results. Keys are now unique (`_find_<ms>`, `_find_<ms>_2`, ...).
+- **Docs golden runs.** The docs freshness gate allowance is temporarily 4 minors instead of 3 because the golden runs on the docs home page are still captured on v0.18.0; recapture on v0.22.1 is tracked in #376 (supersedes #325). No behaviour change for users.
 - **Smaller.** The `crypto-price` tool knows `XNO` (Nano); the unexported `iterateUntil` prototype is removed (Reflexion keeps its inline loop); four more builder withers have behavioural tests.
 
 ---
