@@ -1,9 +1,33 @@
 {
-    "url": "https://context7.com/tylerjrbuell/reactive-agents-ts",
-    "public_key": "pk_kS7lFBOpuR9RCdJDO4aXs",
-    "projectTitle": "Reactive Agents",
-    "description": "TypeScript agent framework: one harness that runs the same agent code on a local Ollama model or a frontier API, with tool-call healing, output verification and run traces.",
-    "folders": ["apps/docs/src/content/docs", "apps/docs/skills"],
-    "excludeFolders": ["wiki", "node_modules", "dist", "benchmark-traces", "signal-data", "apps/examples"],
-    "excludeFiles": ["CHANGELOG.md"]
+  "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/tylerjrbuell/reactive-agents-ts",
+  "public_key": "pk_kS7lFBOpuR9RCdJDO4aXs",
+  "projectTitle": "Reactive Agents",
+  "description": "TypeScript agent framework: one harness that runs the same agent code on a local Ollama model or a frontier API, with tool-call healing, output verification and run traces.",
+  "folders": [
+    "apps/docs/src/content/docs/concepts",
+    "apps/docs/src/content/docs/guides",
+    "apps/docs/src/content/docs/features",
+    "apps/docs/src/content/docs/reference"
+  ],
+  "excludeFolders": [
+    "apps/docs/src/content/docs/guides/whats-new",
+    "whats-new",
+    "apps/docs/src/content/docs/cookbook",
+    "cookbook",
+    "apps/docs/skills",
+    "wiki",
+    "node_modules",
+    "dist",
+    "benchmark-traces",
+    "signal-data",
+    "apps/examples"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "whats-new.mdx",
+    "404.mdx",
+    "LICENSE",
+    "LICENSE.md"
+  ]
 }
