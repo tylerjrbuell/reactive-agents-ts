@@ -140,6 +140,32 @@ describe("escalation, approval gate, none-blockers", () => {
   })
 })
 
+describe("memory-proposals (repo-local extension of contract v2)", () => {
+  const withProposals = (list: string): string => base("completed", 0.9, `memory-proposals:\n${list}`)
+  test("valid proposals keep the report valid and add a memory line before next:", () => {
+    const r = checkUpwardReport(withProposals('  - "use repo find, not grep -r"\n  - "verify before completed"'), 0)
+    expect(r.valid).toBe(true)
+    expect(r.next).toBe("verify")
+    expect(r.memoryProposals).toBe(2)
+    const g = guidance(r)
+    expect(g[0]).toStartWith("memory: 2 proposal(s)")
+    expect(g[g.length - 1]).toStartWith("next: verify")
+  })
+  test("absent or `none` proposals add nothing", () => {
+    expect(checkUpwardReport(base("completed", 0.9), 0)).toEqual({ valid: true, errors: [], next: "verify" })
+    expect(guidance(checkUpwardReport(withProposals("  - none"), 0))).toHaveLength(1)
+  })
+  test("an invalid proposal makes the report invalid with a specific error", () => {
+    const tooMany = checkUpwardReport(withProposals("  - a\n  - b\n  - c\n  - d"), 0)
+    expect(tooMany.valid).toBe(false)
+    expect(tooMany.errors).toContain("memory-proposals holds 4 entries; at most 3 allowed")
+    const notList = checkUpwardReport(withProposals("  lesson: x"), 0)
+    expect(notList.errors).toContain("memory-proposals must be a list of strings")
+    const secret = checkUpwardReport(withProposals(`  - "${"AKIA"}${"A".repeat(16)}"`), 0)
+    expect(secret.errors[0]).toContain("secret pattern")
+  })
+})
+
 describe("stdin `-`", () => {
   test("splitArgs treats a lone - as a positional", () => {
     expect(splitArgs(["-", "--retries", "1"], ["--retries"])).toEqual({ positionals: ["-"], flagTokens: ["--retries", "1"] })
@@ -198,8 +224,9 @@ describe("repo warden-report", () => {
     expect(r.out).toContain("warn: brief lacks standing constraint no-docs-metrics:")
     expect(r.out).toContain("warn: brief lacks standing constraint decision-rule:")
     expect(r.out).not.toContain("no-stash")
-    expect(r.out.trimEnd().split("\n").pop()).toStartWith("next: add the 4 missing line(s)")
-    expect(checkBrief(brief).missing.map((c) => c.id)).toEqual(["no-docs-metrics", "no-main-dist", "no-live-models", "decision-rule"])
+    expect(r.out).toContain("warn: brief lacks standing constraint memory-load:")
+    expect(r.out.trimEnd().split("\n").pop()).toStartWith("next: add the 5 missing line(s)")
+    expect(checkBrief(brief).missing.map((c) => c.id)).toEqual(["no-docs-metrics", "no-main-dist", "no-live-models", "decision-rule", "memory-load"])
   })
   test("--brief: no brief block fails", async () => {
     expect((await run(["warden-report", "--brief", file("upward-report:\n  status: completed\n")])).code).toBe(1)

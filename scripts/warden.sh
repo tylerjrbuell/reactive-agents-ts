@@ -6,6 +6,7 @@
 #   scripts/warden.sh check-brief <file|-> [--warden <name>] [--json]
 #   scripts/warden.sh check-diff --warden <name> [--staged] [--base <ref>] [--json]
 #   scripts/warden.sh check-report <file|-> [--warden <name>] [--json]
+#   scripts/warden.sh memory load <warden> | promote <warden> <report|-> [--only 1,3] | validate <report|-> | check
 #   scripts/warden.sh doctor [--strict]
 #   scripts/warden.sh team [--json] | stats [--json] | route <path...>
 #   scripts/warden.sh hook pre-tool|subagent-stop --harness <claude|antigravity|cursor|opencode>
@@ -17,11 +18,28 @@
 #
 # Hook invocations (`scripts/warden.sh hook ...`) fail OPEN (exit 0) if offline
 # with a cold cache or missing node, so a harness session is never bricked.
+#
+# Repo-local extensions (warden memory pilot, wiki/Research/Pilots/2026-12-16-warden-memory-pilot/README.md):
+#   `memory ...` runs `repo warden-memory` and never resolves the pinned CLI, so it works offline, with a
+#   cold cache and in CI. `check-report` runs the pinned CLI, then validates the report's `memory-proposals`
+#   (a repo-local key the pinned CLI ignores) on the same text; it fails if either check fails.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WARDENS_SHA="${WARDENS_SHA:-9610e338ca110fd91efcb2130f05852a133a3d56}"
 SUBCMD="${1:-}"
+
+repo_cli() {
+  command -v bun >/dev/null 2>&1 || { echo "warden: bun is required for the repo-local '$SUBCMD' step" >&2; return 1; }
+  bun "$ROOT/tools/repo/src/cli.ts" "$@"
+}
+
+if [ "$SUBCMD" = "memory" ]; then
+  shift
+  rc=0
+  repo_cli warden-memory "$@" || rc=$?
+  exit "$rc"
+fi
 
 fail_or_open() {
   local msg="$1"
@@ -83,4 +101,35 @@ fi
 command -v node >/dev/null 2>&1 || fail_or_open "node (>= 18) is required on PATH"
 
 export WARDEN_PROJECT_DIR="${WARDEN_PROJECT_DIR:-$ROOT}"
+
+if [ "$SUBCMD" = "check-report" ]; then
+  args=("$@")
+  src=-1
+  i=1
+  while [ "$i" -lt "${#args[@]}" ]; do
+    case "${args[$i]}" in
+      --warden) i=$((i + 1)) ;;
+      -) src=$i; break ;;
+      -*) ;;
+      *) src=$i; break ;;
+    esac
+    i=$((i + 1))
+  done
+  if [ "$src" -ge 0 ] && [ "${args[$src]}" = "-" ]; then
+    buf="$(mktemp "${TMPDIR:-/tmp}/warden-report.XXXXXX")"
+    trap 'rm -f "$buf"' EXIT
+    cat > "$buf"
+    args[$src]="$buf"
+  fi
+  rc=0
+  node "$CLI" "${args[@]}" || rc=$?
+  if [ "$src" -ge 0 ]; then
+    # stdout stays the pinned CLI's (JSON-safe for --json callers); the memory check reports on stderr.
+    mrc=0
+    repo_cli warden-memory validate "${args[$src]}" >&2 || mrc=$?
+    [ "$rc" -ne 0 ] || rc=$mrc
+  fi
+  exit "$rc"
+fi
+
 exec node "$CLI" "$@"

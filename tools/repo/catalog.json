@@ -439,7 +439,7 @@
       "id": "npm:warden",
       "script": "warden",
       "kind": "ops",
-      "summary": "Run the pinned wardens CLI for provider-agnostic enforcement",
+      "summary": "Run the pinned wardens CLI; `memory load <warden>` reads warden memory",
       "invoke": "bun run warden"
     },
     {
@@ -985,7 +985,7 @@
       "id": "scripts/warden.sh",
       "path": "scripts/warden.sh",
       "kind": "ops",
-      "summary": "Run pinned wardens CLI (check-brief, check-diff, check-report, doctor, hook)",
+      "summary": "Run pinned wardens CLI (check-*, doctor, hook) and repo-local memory",
       "invoke": "bash scripts/warden.sh <command> [args...]"
     }
   ]

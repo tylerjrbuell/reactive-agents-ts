@@ -26,6 +26,11 @@ export const STANDING_CONSTRAINTS: readonly StandingConstraint[] = [
   { id: "no-main-dist", text: "From a worktree, never rebuild or touch the main checkout's dist or node_modules.", mentions: /\bmain checkout|\bdist\b/i },
   { id: "no-live-models", text: "No live model calls unless this brief allows them.", mentions: /\blive model|\bmodel calls?\b/i },
   { id: "decision-rule", text: "State the decision rule before measuring.", mentions: /\bdecision rule\b/i },
+  {
+    id: "memory-load",
+    text: "First action: run `bun run warden memory load <your warden name>` and apply what it prints.",
+    mentions: /\bmemory load\b/i,
+  },
 ]
 
 /** The last `<key>:` block (fenced or bare, by indentation) in `text`, or null. */

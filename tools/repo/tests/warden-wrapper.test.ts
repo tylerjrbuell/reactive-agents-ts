@@ -10,7 +10,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 
-function makeStubCli(): string {
+function makeStubCli(exitCode = 0): string {
   const dir = mkdtempSync(join(tmpdir(), "warden-wrapper-"))
   dirs.push(dir)
   const stub = join(dir, "warden.mjs")
@@ -20,12 +20,17 @@ function makeStubCli(): string {
 import { readFileSync } from "node:fs"
 let stdin = ""
 try { stdin = readFileSync(0, "utf8") } catch {}
+const argv = process.argv.slice(2)
+let file = null
+if (argv[0] === "check-report" && argv[1] && argv[1] !== "-") { try { file = readFileSync(argv[1], "utf8") } catch {} }
 console.log(JSON.stringify({
-  argv: process.argv.slice(2),
+  argv,
   projectDir: process.env.WARDEN_PROJECT_DIR ?? null,
   cwd: process.cwd(),
   stdin,
+  file,
 }))
+process.exit(${exitCode})
 `,
   )
   chmodSync(stub, 0o755)
@@ -120,6 +125,57 @@ describe("wardens wrapper and Antigravity hook config", () => {
     })
     expect(cliRes.status).toBe(1)
     expect(cliRes.stderr).toContain("WARDENS_CLI not found")
+  })
+
+  const MISSING_CLI = join(tmpdir(), "nonexistent-warden-cli-for-test.mjs")
+  const wrapper = (args: string[], env: Record<string, string>, input?: string) =>
+    spawnSync("bash", [join(REPO_ROOT, "scripts/warden.sh"), ...args], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, ...env },
+      encoding: "utf8",
+      ...(input === undefined ? {} : { input }),
+    })
+  const reportText = (proposals: string): string =>
+    `upward-report:\n  status: completed\n  confidence: 0.5\n  escalation-required: false\n  memory-proposals:\n${proposals}`
+
+  test("memory routes to the repo CLI before CLI resolution: works with no wardens CLI at all", () => {
+    const ok = wrapper(["memory", "load", "kernel-warden"], { WARDENS_CLI: MISSING_CLI })
+    expect(ok.status).toBe(0)
+    expect(ok.stdout.trim().length).toBeGreaterThan(0)
+    expect(ok.stderr).not.toContain("WARDENS_CLI not found")
+    const unknown = wrapper(["memory", "load", "no-such-warden"], { WARDENS_CLI: MISSING_CLI })
+    expect(unknown.status).toBe(1)
+    expect(unknown.stderr).toContain("unknown warden")
+  })
+
+  test("check-report runs the wardens CLI, then validates memory-proposals on the same file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "warden-wrapper-report-"))
+    dirs.push(dir)
+    const good = join(dir, "good.md")
+    const bad = join(dir, "bad.md")
+    writeFileSync(good, reportText('    - "one lesson"\n'))
+    writeFileSync(bad, reportText('    - "a"\n    - "b"\n    - "c"\n    - "d"\n'))
+    const stub = makeStubCli()
+    const okRes = wrapper(["check-report", good, "--warden", "tooling-warden"], { WARDENS_CLI: stub })
+    expect(okRes.status).toBe(0)
+    expect((JSON.parse(okRes.stdout) as { argv: string[] }).argv).toEqual(["check-report", good, "--warden", "tooling-warden"])
+    const badRes = wrapper(["check-report", "--warden", "tooling-warden", bad], { WARDENS_CLI: stub })
+    expect(badRes.status).toBe(1)
+    expect(badRes.stderr).toContain("at most 3")
+    // stdout stays the wardens CLI's own output (JSON-safe for --json callers).
+    expect(() => JSON.parse(badRes.stdout)).not.toThrow()
+    // The external check failing fails the wrapper even when the proposals are fine.
+    expect(wrapper(["check-report", good], { WARDENS_CLI: makeStubCli(1) }).status).toBe(1)
+  })
+
+  test("check-report - buffers stdin so both checks read the same text", () => {
+    const text = reportText('    - "a"\n    - "b"\n    - "c"\n    - "d"\n')
+    const res = wrapper(["check-report", "-"], { WARDENS_CLI: makeStubCli() }, text)
+    expect(res.status).toBe(1)
+    const seen = JSON.parse(res.stdout) as { argv: string[]; file: string | null }
+    expect(seen.argv[1]).not.toBe("-")
+    expect(seen.file).toBe(text)
+    expect(existsSync(seen.argv[1] as string)).toBe(false)
   })
 
   test("scripts/check-wardens.sh passes doctor --strict --root <repo> and skips when CLI cannot be resolved", () => {

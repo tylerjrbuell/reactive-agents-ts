@@ -12,6 +12,7 @@ import { evaluateRatchets, isViolation } from "./ratchet.ts"
 import { loadPlacement, placementAudit, placementProblems } from "./placement.ts"
 import { auditSkills, syncWardenParagraphs, type SkillProblem } from "./skills.ts"
 import { checkWardenCoverage } from "./warden-coverage.ts"
+import { storeVerdict } from "./warden-memory.ts"
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import type { UnshippedLoad } from "./shipped-assets.ts"
@@ -327,6 +328,18 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       }
     }
     return checkWardenCoverage({ changed, body: process.env.PR_BODY ?? "", entries: loadOwnership(root) })
+  },
+
+  /**
+   * Fails when a `.claude/wardens/memory/<dir>` names no declared warden, a MEMORY.md breaks the cap, or any file in
+   * the store matches the pre-commit secret regex. Same logic as `repo warden-memory check` (`lib/warden-memory.ts`).
+   */
+  "warden-memory": (root) => {
+    try {
+      return storeVerdict(root)
+    } catch (e) {
+      return { ok: false, output: e instanceof Error ? e.message : String(e), next: "bun run repo warden-memory check" }
+    }
   },
 
   /** Fails on a bad/missing `schemaVersion` in any manifest or an entry 30+ days past `reviewBy`; warns before that. */

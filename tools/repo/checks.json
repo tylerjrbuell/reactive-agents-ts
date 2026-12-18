@@ -811,6 +811,22 @@
       ],
       "owner": "tooling-warden",
       "reviewBy": "2027-03-15"
+    },
+    {
+      "id": "warden-memory",
+      "script": "builtin:warden-memory",
+      "why": "Warden memory (.claude/wardens/memory/<warden>/MEMORY.md) is loaded at the start of every warden mission on any harness, so it must stay capped (100 lines / 8192 bytes), name only declared wardens and carry no secrets. Pilot: wiki/Research/Pilots/2026-12-16-warden-memory-pilot/README.md.",
+      "scope": [
+        ".claude/wardens/memory/**",
+        ".claude/wardens.yaml",
+        "tools/repo/src/lib/warden-memory.ts"
+      ],
+      "stages": [
+        "pre-commit",
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-01-15"
     }
   ]
 }

@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
+import { measureMission, parseLedger, quantile, resolveLedgerPath, spread } from "../src/lib/mission-stats.ts"
 import {
   evaluate,
   listSessions,
@@ -327,6 +328,156 @@ describe("evaluate", () => {
     const bad = evaluate({ ...base, pipedBunTest: 6, scriptedEdits: 6, overrides: 7, shellGrepCalls: 6 }, {})
     const failing = bad.filter((c) => !c.ok).map((c) => c.id)
     expect(failing).toEqual(["piped-bun-test", "scripted-edits", "hook-overrides", "shell-grep"])
+  })
+})
+
+describe("per-warden missions (--agent-type)", () => {
+  const ts = (iso: string, line: string): string => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: iso })
+  const start = (iso: string): string => JSON.stringify({ type: "user", timestamp: iso, message: { role: "user", content: "brief" } })
+  const read = (id: string, file_path: string, extra: object = {}): string => turn(use("Read", { file_path, ...extra }, id))
+  const deny = (id: string): string => result(id, "denied\n[source: tools/repo/rules.json#no-shell-grep-repo]")
+  const ledgerLine = (o: object): string => JSON.stringify({ ts: "2026-11-20T00:00:00Z", session_id: "s", warden: "kernel-warden", ...o })
+
+  /** Two transcript dirs naming `demo-repo`, missions of three agent types, and a ledger (hand-computed below). */
+  function fixture(): { projects: string; root: string; ledger: string } {
+    const home = mkdtempSync(join(tmpdir(), "repo-missions-"))
+    dirs.push(home)
+    const projects = join(home, ".claude", "projects")
+    const subA = join(projects, "-home-u-repos-demo-repo", "s1", "subagents")
+    const subB = join(projects, "-home-u-wt-demo-repo-feature", "s2", "subagents")
+    mkdirSync(subA, { recursive: true })
+    mkdirSync(subB, { recursive: true })
+    const agent = (dir: string, id: string, type: string | undefined, lines: string[]): void => {
+      writeFileSync(join(dir, `agent-${id}.jsonl`), lines.join("\n"))
+      if (type !== undefined) writeFileSync(join(dir, `agent-${id}.meta.json`), JSON.stringify({ agentType: type, description: "x" }))
+    }
+    agent(subA, "a1", "kernel-warden", [
+      start("2026-11-20T10:00:00Z"),
+      usageTurn("m1", { in: 10, read: 100, create: 5, out: 1 }),
+      usageTurn("m1", { in: 10, read: 100, create: 5, out: 7 }),
+      read("r1", "/x"),
+      read("r2", "/x", { offset: 10, limit: 5 }),
+      read("r3", "/y"),
+      read("r4", "/x"),
+      deny("r4"),
+      '{"type":"assistant", broken',
+      usageTurn("m2", { in: 2, read: 20, create: 0, out: 3 }),
+    ])
+    agent(subA, "a2", "kernel-warden", [start("2026-11-25T00:00:00Z"), usageTurn("m3", { in: 1, read: 50, create: 2, out: 4 })])
+    agent(subA, "a3", "tooling-warden", [start("2026-11-25T00:00:00Z"), usageTurn("m8", { in: 900, read: 900, create: 900, out: 900 })])
+    agent(subA, "a4", "kernel-warden", [start("2026-12-20T00:00:00Z"), usageTurn("m9", { in: 900, read: 900, create: 900, out: 900 })])
+    agent(subA, "a5", undefined, [start("2026-11-25T00:00:00Z"), usageTurn("m10", { in: 900, read: 900, create: 900, out: 900 })])
+    agent(subB, "a6", "kernel-warden", [ts("2026-11-17T00:00:00.000Z", usageTurn("m4", { in: 3, read: 30, create: 1, out: 2 }))])
+    agent(subB, "a7", "kernel-warden", [start("2026-12-16T00:00:00Z"), usageTurn("m11", { in: 900, read: 900, create: 900, out: 900 })])
+    const ledger = join(home, "ledger.jsonl")
+    writeFileSync(
+      ledger,
+      [
+        ledgerLine({ agent_id: "a1", event: "deny", tool: "Bash", reason: "r" }),
+        ledgerLine({ agent_id: "a1", event: "report", valid: false, status: null }),
+        ledgerLine({ agent_id: "a1", event: "deny", tool: "Bash", reason: "r" }),
+        "torn {",
+        ledgerLine({ agent_id: "a1", event: "report", valid: true, status: "completed" }),
+        ledgerLine({ agent_id: "a2", event: "deny", tool: "Bash", reason: "r" }),
+        ledgerLine({ agent_id: "a2", event: "report", valid: true, status: "failed" }),
+        ledgerLine({ agent_id: "a3", event: "deny", tool: "Bash", reason: "r" }),
+      ].join("\n"),
+    )
+    const root = join(home, "demo-repo")
+    mkdirSync(root, { recursive: true })
+    return { projects, root, ledger }
+  }
+
+  async function run(args: string[]): Promise<{ code: number; out: string; err: string }> {
+    let out = ""
+    let err = ""
+    const code = await main(["session-stats", ...args], { stdout: (t) => void (out += t), stderr: (t) => void (err += t) })
+    return { code, out, err }
+  }
+
+  test("quantile: linear interpolation between closest ranks; empty spread is null", () => {
+    expect(quantile([1, 2, 3, 4], 0.5)).toBe(2.5)
+    expect(quantile([6, 7, 27], 0.25)).toBe(6.5)
+    expect(quantile([6, 7, 27], 0.75)).toBe(17)
+    expect(quantile([5], 0.25)).toBe(5)
+    expect(spread([])).toBeNull()
+    expect(spread([27, 6, 7])).toEqual({ median: 7, p25: 6.5, p75: 17 })
+  })
+
+  test("measureMission: first timestamp, billed vs cache-read tokens (one count per message id), hook denies, repeated reads", () => {
+    const { projects } = fixture()
+    const text = readFileSync(join(projects, "-home-u-repos-demo-repo", "s1", "subagents", "agent-a1.jsonl"), "utf8")
+    expect(measureMission(text)).toEqual({
+      startMs: Date.parse("2026-11-20T10:00:00Z"),
+      tokens: { input: 12, cacheRead: 120, cacheCreate: 5, output: 10, modelCalls: 2 },
+      hookDenies: 1,
+      repeatedReads: 2,
+    })
+  })
+
+  test("parseLedger: denies counted per agent_id, last report wins, torn lines skipped", () => {
+    const { ledger } = fixture()
+    const agents = parseLedger(readFileSync(ledger, "utf8"))
+    expect(agents.get("a1")).toEqual({ denies: 2, report: { valid: true, status: "completed" } })
+    expect(agents.get("a2")).toEqual({ denies: 1, report: { valid: true, status: "failed" } })
+    expect(agents.get("a6")).toBeUndefined()
+  })
+
+  test("resolveLedgerPath: --ledger, WARDEN_LEDGER_PATH, WARDEN_LEDGER_DIR, main checkout of a linked worktree, local", () => {
+    const linked = { gitDir: "/m/.git/worktrees/wt", commonDir: "/m/.git" }
+    const env = { WARDEN_LEDGER_PATH: "p/l.jsonl", WARDEN_LEDGER_DIR: "/d" }
+    expect(resolveLedgerPath("/r", { flag: "/f.jsonl", env, git: linked })).toEqual({ path: "/f.jsonl", source: "--ledger" })
+    expect(resolveLedgerPath("/r", { env, git: linked })).toEqual({ path: "/r/p/l.jsonl", source: "WARDEN_LEDGER_PATH" })
+    expect(resolveLedgerPath("/r", { env: { WARDEN_LEDGER_DIR: "/d", WARDEN_LEDGER_PATH: " " }, git: linked })).toEqual({ path: "/d/ledger.jsonl", source: "WARDEN_LEDGER_DIR" })
+    expect(resolveLedgerPath("/r", { env: {}, git: linked })).toEqual({ path: "/m/.wardens/ledger.jsonl", source: "main checkout" })
+    expect(resolveLedgerPath("/r", { env: {}, git: { gitDir: "/r/.git", commonDir: "/r/.git" } })).toEqual({ path: "/r/.wardens/ledger.jsonl", source: "local" })
+    expect(resolveLedgerPath("/r", { env: {}, git: { gitDir: "/m.git/worktrees/wt", commonDir: "/m.git" } }).source).toBe("local")
+    expect(resolveLedgerPath("/r", { env: {}, git: null })).toEqual({ path: "/r/.wardens/ledger.jsonl", source: "local" })
+  })
+
+  test("summary: agentType filter, window (--since inclusive, --until exclusive), ledger join, unknown report not invalid", async () => {
+    const { projects, root, ledger } = fixture()
+    const base = ["--all-dirs", "--projects", projects, "--root", root, "--agent-type", "kernel-warden", "--ledger", ledger]
+    const r = await run([...base, "--since", "2026-11-17", "--until", "2026-12-16"])
+    expect(r.code).toBe(0)
+    const lines = r.out.trim().split("\n")
+    expect(lines[0]).toBe("missions 3 kernel-warden (start >= 2026-11-17, < 2026-12-16) in 2 transcript dirs; 1 subagent transcript without meta skipped")
+    expect(r.out).toContain("  billed tokens/mission (input+cacheCreate+output): median 7 (p25..p75 6.5..17), total 40\n")
+    expect(r.out).toContain("  cache-read tokens/mission: median 50 (p25..p75 40..85), total 200\n")
+    expect(r.out).toContain("  warden denies/mission: median 1 (p25..p75 0.5..1.5), total 3\n")
+    expect(r.out).toContain("  hook denies/mission: median 0 (p25..p75 0..0.5), total 1\n")
+    expect(r.out).toContain("  repeated reads/mission: median 0 (p25..p75 0..1), total 2\n")
+    expect(r.out).toContain("  report: valid 2/2 reported (100.0%), completed 1/2 reported (50.0%), unknown 1\n")
+    expect(r.out).toContain(`  ledger: ${ledger} (--ledger); records for 2/3 missions\n`)
+    expect(lines.at(-1)?.startsWith("next: ")).toBe(true)
+    expect(r.out).not.toContain("bunTestCalls")
+
+    const j = await run([...base, "--since", "2026-11-17", "--until", "2026-12-16", "--json"])
+    const doc = JSON.parse(j.out) as { agentType: string; summary: { n: number; noMeta: number }; missions: Record<string, unknown>[] }
+    expect(doc.agentType).toBe("kernel-warden")
+    expect(doc.summary).toMatchObject({ n: 3, noMeta: 1, inLedger: 2, reported: 2, valid: 2, completed: 1, unknown: 1 })
+    expect(doc.missions.map((m) => m.agentId)).toEqual(["a6", "a1", "a2"])
+    expect(doc.missions[1]).toMatchObject({ agentId: "a1", sessionId: "s1", start: "2026-11-20T10:00:00.000Z", billed: 27, cacheRead: 120, inLedger: true, wardenDenies: 2, hookDenies: 1, repeatedReads: 2, report: { valid: true, status: "completed" } })
+    expect(doc.missions[0]).toMatchObject({ agentId: "a6", sessionId: "s2", report: "unknown", inLedger: false, wardenDenies: 0 })
+
+    const all = JSON.parse((await run([...base, "--json"])).out) as { summary: { n: number } }
+    expect(all.summary.n).toBe(5)
+  })
+
+  test("no missions: n 0 without NaN; missing ledger file: every report unknown", async () => {
+    const { projects, root } = fixture()
+    const r = await run(["--all-dirs", "--projects", projects, "--root", root, "--agent-type", "nobody-warden", "--ledger", join(root, "none.jsonl")])
+    expect(r.code).toBe(0)
+    expect(r.out).toContain("missions 0 nobody-warden")
+    expect(r.out).not.toContain("NaN")
+    expect(r.out).toContain("(--ledger; not found, every report unknown)")
+    expect(r.out).toContain("  billed tokens/mission (input+cacheCreate+output): n/a\n")
+  })
+
+  test("--until, --ledger need --agent-type; bad --until is a usage error", async () => {
+    expect((await run(["--until", "2026-12-01"])).code).toBe(2)
+    expect((await run(["--ledger", "/x"])).code).toBe(2)
+    expect((await run(["--agent-type", "k", "--until", "nope"])).code).toBe(2)
   })
 })
 

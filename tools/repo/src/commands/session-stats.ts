@@ -1,12 +1,25 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown } from "../lib/args.ts"
 import { withoutRepoPinningGitEnv } from "../lib/git-env.ts"
+import {
+  formatSummary,
+  inWindow,
+  type LedgerAgent,
+  measureMission,
+  type MissionRow,
+  missionRow,
+  parseLedger,
+  resolveLedgerPath,
+  summarizeMissions,
+} from "../lib/mission-stats.ts"
+import type { Io } from "../lib/output.ts"
 import { loadPlacement } from "../lib/placement.ts"
 import { resolveRoot } from "../lib/root.ts"
+import { addUsage, blocks, hookDenyRule, isRec, type MessageUsage, recordUsage, resultText, str, type TokenTotals, zeroTokens } from "../lib/transcript.ts"
 
 /** Counts measured over Claude Code session transcripts (main + subagent JSONL). */
 export interface SessionMetrics {
@@ -53,23 +66,7 @@ const SCRIPTED_EDIT =
 const BUN_TEST = /\bbun\s+test\b/
 const PIPED_AFTER_BUN_TEST = /\bbun\s+test\b[^\n]*[^|\n]\|(?!\|)/
 const FIND_CMD = /(?:^|[;&\n(]|\|\|)\s*find\s|\brepo\s+find\b/
-const DENY_RULE = /\[source: tools\/repo\/(?:rules|placement)\.json#([\w-]+)\]/g
 const SHELL_GREP_HEAD = /(?:^|[;&\n(]|\|\|)\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:(?:sudo|time|command|nice)\s+)*(u?grep|egrep|fgrep|rg|ag)(?=\s)([^\n;&|]*)/g
-
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
-const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined)
-
-function blocks(content: unknown): Record<string, unknown>[] {
-  return Array.isArray(content) ? content.filter(isRec) : []
-}
-
-/** Text of a tool_result `content`: a string or an array of `{type:"text", text}` blocks. */
-function resultText(content: unknown): string {
-  if (typeof content === "string") return content
-  return blocks(content)
-    .map((b) => str(b.text) ?? "")
-    .join("\n")
-}
 
 const REPO_NAME = "reactive-agents-ts"
 
@@ -96,15 +93,7 @@ function isShellGrep(cmd: string): boolean {
   return false
 }
 
-/** Model-call token totals for one transcript kind (main thread or subagent). */
-export interface TokenTotals {
-  input: number
-  cacheRead: number
-  cacheCreate: number
-  output: number
-  /** Distinct assistant message ids that carried `usage` (one model call each). */
-  modelCalls: number
-}
+export type { TokenTotals }
 
 /** Token totals split main thread vs subagent transcripts. */
 export interface SessionTokens {
@@ -112,44 +101,9 @@ export interface SessionTokens {
   subagent: TokenTotals
 }
 
-/** Usage seen for one message id; repeated lines (one per content block) keep the per-field max. */
-interface MessageUsage {
-  subagent: boolean
-  input: number
-  cacheRead: number
-  cacheCreate: number
-  output: number
-}
-
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0)
-
-function recordUsage(message: Record<string, unknown>, subagent: boolean, seen: Map<string, MessageUsage>): void {
-  const id = str(message.id)
-  const u = message.usage
-  if (id === undefined || !isRec(u)) return
-  const next = { input: num(u.input_tokens), cacheRead: num(u.cache_read_input_tokens), cacheCreate: num(u.cache_creation_input_tokens), output: num(u.output_tokens) }
-  const prev = seen.get(id)
-  if (prev === undefined) {
-    seen.set(id, { subagent, ...next })
-    return
-  }
-  prev.input = Math.max(prev.input, next.input)
-  prev.cacheRead = Math.max(prev.cacheRead, next.cacheRead)
-  prev.cacheCreate = Math.max(prev.cacheCreate, next.cacheCreate)
-  prev.output = Math.max(prev.output, next.output)
-}
-
 function sumUsage(seen: ReadonlyMap<string, MessageUsage>): SessionTokens {
-  const zeroT = (): TokenTotals => ({ input: 0, cacheRead: 0, cacheCreate: 0, output: 0, modelCalls: 0 })
-  const out: SessionTokens = { main: zeroT(), subagent: zeroT() }
-  for (const m of seen.values()) {
-    const t = m.subagent ? out.subagent : out.main
-    t.input += m.input
-    t.cacheRead += m.cacheRead
-    t.cacheCreate += m.cacheCreate
-    t.output += m.output
-    t.modelCalls++
-  }
+  const out: SessionTokens = { main: zeroTokens(), subagent: zeroTokens() }
+  for (const m of seen.values()) addUsage(m.subagent ? out.subagent : out.main, m)
   return out
 }
 
@@ -231,10 +185,10 @@ function measureFile(path: string, subagent: boolean, c: Counts, usage: Map<stri
       for (const b of blocks(content)) {
         if (b.type !== "tool_result") continue
         const body = resultText(b.content)
-        const ids = [...body.matchAll(DENY_RULE)].map((m) => m[1] as string)
-        if (ids.length > 0 || body.includes("[source: tools/repo/rules.json#")) {
+        const rule = hookDenyRule(body)
+        if (rule !== undefined) {
           c.hookDenies++
-          for (const id of ids.length > 0 ? ids.slice(0, 1) : ["unknown"]) c.hookDeniesByRule[id] = (c.hookDeniesByRule[id] ?? 0) + 1
+          c.hookDeniesByRule[rule] = (c.hookDeniesByRule[rule] ?? 0) + 1
         }
         const id = str(b.tool_use_id)
         if (id !== undefined && unlimitedReads.delete(id) && body.split("\n").length > WHOLE_FILE_LINES) c.wholeFileReadsOver400Lines++
@@ -507,6 +461,101 @@ function manifestOf(root: string, id: string): string {
   }
 }
 
+/** One subagent transcript of the requested agent type. */
+interface MissionFile {
+  agentId: string
+  sessionId: string
+  path: string
+}
+
+/**
+ * Subagent transcripts `<dir>/<session>/subagents/agent-<id>.jsonl` whose `agent-<id>.meta.json` has
+ * `agentType === agentType`. A transcript last written before `sinceMs` started before it, so it is skipped
+ * unread. `noMeta` counts transcripts with no meta file (agent type unknown).
+ */
+function findMissions(dirs: readonly string[], agentType: string, sinceMs: number | undefined): { files: MissionFile[]; noMeta: number } {
+  const files: MissionFile[] = []
+  let noMeta = 0
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue
+    for (const session of readdirSync(dir, { withFileTypes: true })) {
+      if (!session.isDirectory()) continue
+      const sub = join(dir, session.name, "subagents")
+      if (!existsSync(sub)) continue
+      for (const n of readdirSync(sub).sort()) {
+        if (!n.startsWith("agent-") || !n.endsWith(".jsonl")) continue
+        const agentId = n.slice("agent-".length, -".jsonl".length)
+        const meta = join(sub, `agent-${agentId}.meta.json`)
+        if (!existsSync(meta)) {
+          noMeta++
+          continue
+        }
+        let doc: unknown
+        try {
+          doc = JSON.parse(readFileSync(meta, "utf8"))
+        } catch {
+          continue
+        }
+        if (!isRec(doc) || doc.agentType !== agentType) continue
+        const path = join(sub, n)
+        if (sinceMs !== undefined && statSync(path).mtimeMs < sinceMs) continue
+        files.push({ agentId, sessionId: session.name, path })
+      }
+    }
+  }
+  return { files, noMeta }
+}
+
+/** Absolute, real git dir and common dir of `root`; null outside git. */
+function gitDirs(root: string): { gitDir: string; commonDir: string } | null {
+  const env = withoutRepoPinningGitEnv(process.env)
+  const r = spawnSync("git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { encoding: "utf8", env })
+  const [gitDir, commonDir] = r.status === 0 ? r.stdout.trim().split("\n") : []
+  if (gitDir === undefined || commonDir === undefined) return null
+  const real = (p: string): string => {
+    try {
+      return realpathSync(p)
+    } catch {
+      return p
+    }
+  }
+  return { gitDir: real(gitDir), commonDir: real(commonDir) }
+}
+
+/** Per-mission mode: `--agent-type <type>` over the given transcript dirs. Exits 0; no thresholds. */
+function runMissions(args: readonly string[], io: Io, root: string, dirs: readonly string[], agentType: string): number {
+  const sinceArg = flagValue(args, "--since")
+  const untilArg = flagValue(args, "--until")
+  const sinceMs = sinceArg === undefined ? undefined : Date.parse(sinceArg)
+  const untilMs = untilArg === undefined ? undefined : Date.parse(untilArg)
+  const ledger = resolveLedgerPath(root, { flag: flagValue(args, "--ledger"), env: process.env, git: gitDirs(root) })
+  const ledgerFound = existsSync(ledger.path)
+  const agents = ledgerFound ? parseLedger(readFileSync(ledger.path, "utf8")) : new Map<string, LedgerAgent>()
+  const found = findMissions(dirs, agentType, sinceMs)
+  const rows: MissionRow[] = []
+  for (const f of found.files) {
+    let text: string
+    try {
+      text = readFileSync(f.path, "utf8")
+    } catch {
+      continue
+    }
+    const t = measureMission(text)
+    if (inWindow(t.startMs, sinceMs, untilMs)) rows.push(missionRow(f.agentId, f.sessionId, t, agents.get(f.agentId)))
+  }
+  rows.sort((a, b) => (a.start ?? "").localeCompare(b.start ?? "") || a.agentId.localeCompare(b.agentId))
+  const summary = summarizeMissions(rows, found.noMeta)
+  io.data({ agentType, window: { since: sinceArg ?? null, until: untilArg ?? null }, dirs, ledger: { ...ledger, found: ledgerFound }, summary, missions: rows })
+  const bounds = [sinceArg === undefined ? "" : `start >= ${sinceArg}`, untilArg === undefined ? "" : `< ${untilArg}`].filter((b) => b.length > 0)
+  const where = dirs.length === 1 ? dirs[0] : `${dirs.length} transcript dirs`
+  const noMeta = `${found.noMeta} subagent transcript${found.noMeta === 1 ? "" : "s"} without meta skipped`
+  io.result(`missions ${summary.n} ${agentType} (${bounds.length === 0 ? "all time" : bounds.join(", ")}) in ${where}; ${noMeta}`)
+  for (const l of formatSummary(summary)) io.result(l)
+  io.result(`  ledger: ${ledger.path} (${ledger.source}${ledgerFound ? "" : "; not found, every report unknown"}); records for ${summary.inLedger}/${summary.n} missions`)
+  io.result(`next: bun run repo session-stats ${args.join(" ")} --json (per-mission rows)`)
+  return 0
+}
+
 /** `repo session-stats`: did the tool change habits? Measures transcripts against the 2026-11-03 baseline. */
 export const sessionStatsCommand: Command = {
   name: "session-stats",
@@ -524,18 +573,33 @@ export const sessionStatsCommand: Command = {
     "  searchCalls = Grep + Glob tool calls + `repo find` + `find` commands + shellGrepCalls",
     "--json: hookDeniesByRule splits hookDenies per rule id; repeatedDenies = rules denied >=3x in one session",
     "friction thresholds (with --since): hook denies <=5/session, no rule denied >2x in a session, overrides <=2/session; warns = warn-mode advisories",
+    "--agent-type <type>: per-mission numbers for one subagent type instead (no thresholds, exit 0). A mission is one",
+    "  <session>/subagents/agent-<id>.jsonl whose agent-<id>.meta.json has that agentType; --since (inclusive) and",
+    "  --until <ISO> (exclusive) window its first timestamp. Medians with p25..p75 (linear interpolation) of billed",
+    "  tokens (input+cacheCreate+output), cache-read tokens, warden denies, hook denies, repeated reads (Read of a",
+    "  file_path already read in the mission). Warden denies and the last UpwardReport check come from the wardens",
+    "  ledger joined on agent_id = <id>; no ledger record = report unknown, not invalid. --json adds per-mission rows",
+    "--ledger <path>: wardens ledger (default: WARDEN_LEDGER_PATH, WARDEN_LEDGER_DIR/ledger.jsonl, the main",
+    "  checkout's .wardens/ledger.jsonl from a linked worktree, else <root>/.wardens/ledger.jsonl)",
   ],
   async run(args, io) {
-    const bad = rejectUnknown(io, "session-stats", args, { flags: ["--all-dirs"], values: ["--since", "--dir", "--root", "--projects"] })
+    const bad = rejectUnknown(io, "session-stats", args, { flags: ["--all-dirs"], values: ["--since", "--dir", "--root", "--projects", "--agent-type", "--until", "--ledger"] })
     if (bad !== undefined) return bad
     const allDirs = args.includes("--all-dirs")
     if (allDirs && flagValue(args, "--dir") !== undefined)
       return io.usage("--dir and --all-dirs are exclusive", "bun run repo session-stats --all-dirs | --dir <path>")
+    const agentType = flagValue(args, "--agent-type")
+    for (const f of ["--until", "--ledger"])
+      if (agentType === undefined && args.includes(f)) return io.usage(`${f} needs --agent-type`, "bun run repo session-stats --all-dirs --agent-type <warden> --help")
     const root = resolveRoot(flagValue(args, "--root"))
+    for (const f of ["--since", "--until"]) {
+      const v = flagValue(args, f)
+      if (v !== undefined && Number.isNaN(Date.parse(v))) return io.usage(`invalid ${f}: ${v}`, "bun run repo session-stats --help")
+    }
     const sinceArg = flagValue(args, "--since")
     const sinceMs = sinceArg === undefined ? undefined : Date.parse(sinceArg)
-    if (sinceMs !== undefined && Number.isNaN(sinceMs)) return io.usage(`invalid --since: ${sinceArg}`, "bun run repo session-stats --help")
     const dirs = allDirs ? transcriptDirs(mainCheckoutName(root), flagValue(args, "--projects")) : [flagValue(args, "--dir") ?? transcriptDir(root)]
+    if (agentType !== undefined) return runMissions(args, io, root, dirs, agentType)
     const paths = dirs.flatMap((d) => listSessions(d, sinceMs))
     const measured = measureAll(paths)
     const m = { ...measured.metrics, overrides: countOverrides(root, sinceMs), warns: countWarns(root, sinceMs) }

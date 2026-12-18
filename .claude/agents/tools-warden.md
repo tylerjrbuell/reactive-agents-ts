@@ -8,10 +8,11 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 
 <!-- repo-tooling -->
 **Repo rules (hooks enforce these; each denied call wastes a turn).**
+- First action: run `bun run warden memory load <your warden name>` and apply what it prints.
 - **Edit** files with the `Edit` tool (many sites: several `Edit` calls or `replace_all`); create files with `Write`.
   Never edit repo files with `python3 -`, `sed -i`, `perl -i` or `cat >>`.
-- **Search** with `bun run repo find "<q>"` or `/usr/bin/grep -a -rn "<q>" <dir>`. The `Grep`/`Glob` tools may be
-  absent; bare `grep -r` and `rg` are denied.
+- **Search** the repo with `bun run repo find "<q>"`; read a known file with the Read tool; one file: `grep -n <pat> <file>`.
+  The `Grep`/`Glob` tools may be absent; `grep -r`, `rg` and `/usr/bin/grep` are denied.
 - **Test** with `bun run repo test <paths> [-t <name>]`. It prints counts, failing names and each failure's error,
   expected/received and location, and logs the full output. Never pipe `bun test`.
 - **Long runs** (`repo verify`, `repo check --all`, big test dirs): run in the foreground with a Bash `timeout` of
