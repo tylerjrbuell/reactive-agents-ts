@@ -77,11 +77,10 @@ function buildBehavior(steps: PulseInput["steps"]) {
   const observations = steps.filter((s) => s.type === "observation");
   const actionCounts = new Map<string, number>();
   for (const a of actions) {
-    try {
-      const parsed = JSON.parse(a.content) as { tool?: string; input?: string };
-      const key = `${parsed.tool}::${parsed.input ?? ""}`;
-      actionCounts.set(key, (actionCounts.get(key) ?? 0) + 1);
-    } catch { /* ignore */ }
+    const call = actionCall(a);
+    if (call === undefined) continue;
+    const key = `${call.tool}::${call.input}`;
+    actionCounts.set(key, (actionCounts.get(key) ?? 0) + 1);
   }
   const repeatedActions = [...actionCounts.entries()].filter(([, count]) => count > 1).map(([key]) => key.split("::")[0] ?? key);
   const repeatedInvocations = [...actionCounts.values()].filter((c) => c > 1).reduce((sum, c) => sum + (c - 1), 0);
@@ -91,9 +90,27 @@ function buildBehavior(steps: PulseInput["steps"]) {
     return !(obsResult && typeof obsResult === "object" && (obsResult as Record<string, unknown>).success === false);
   }).length;
   const toolSuccessRate = observations.length > 0 ? successCount / observations.length : 1;
-  const uniqueTools = new Set(actions.map((a) => { try { const p = JSON.parse(a.content) as Record<string, unknown>; return (typeof p.tool === "string" ? p.tool : ""); } catch { return ""; } }));
+  const uniqueTools = new Set(actions.map((a) => actionCall(a)?.tool ?? ""));
   const actionDiversity = actions.length > 0 ? uniqueTools.size / actions.length : 1;
   return { loopScore, toolSuccessRate, repeatedActions, actionDiversity };
+}
+
+/**
+ * The tool and argument text of an action step. Kernel action steps hold
+ * `name({...args})` as content and the call itself in `metadata.toolCall`;
+ * JSON `{ tool, input }` content is also read. Undefined when neither parses.
+ */
+function actionCall(step: PulseInput["steps"][number]): { tool: string; input: string } | undefined {
+  const toolCall = step.metadata?.toolCall as { name?: unknown; arguments?: unknown } | undefined;
+  if (typeof toolCall?.name === "string") {
+    return { tool: toolCall.name, input: JSON.stringify(toolCall.arguments ?? {}) };
+  }
+  try {
+    const parsed = JSON.parse(step.content) as { tool?: unknown; input?: unknown };
+    return { tool: typeof parsed.tool === "string" ? parsed.tool : "", input: `${parsed.input ?? ""}` };
+  } catch {
+    return undefined;
+  }
 }
 
 function buildContext(input: PulseInput) {
