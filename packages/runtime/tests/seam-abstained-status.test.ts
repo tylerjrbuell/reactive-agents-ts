@@ -211,6 +211,19 @@ describe("H1 — empty output with landed deliverables stays empty", () => {
         metadata: {
           terminatedBy: "end_turn",
           runLedger: [{ kind: "artifact", seq: 0, iteration: 1, path: "./qa-h1/x.txt", op: "write" }] as never,
+          extensions: {
+            terminalOutcome: {
+              status: "completed",
+              terminatedBy: "end_turn",
+              provenance: "none",
+              verdict: null,
+              answerSatisfied: true,
+              success: true,
+              deliverables: [{ spec: "produce the file ./qa-h1/x.txt", produced: true }],
+              toolCalls: [],
+              interventions: [],
+            },
+          },
         },
       }),
       hasSubstantiveOutput: false,

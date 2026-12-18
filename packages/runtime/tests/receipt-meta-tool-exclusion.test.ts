@@ -20,28 +20,17 @@
 import { describe, test, expect } from "bun:test";
 import { Effect } from "effect";
 import { computeTrustReceipt } from "@reactive-agents/core";
-import { deriveReceiptToolCalls } from "../src/builder/helpers.js";
+import { receiptToolCallsFromLedger } from "@reactive-agents/reasoning";
 import { ReactiveAgents } from "../src/builder.js";
 
-// Kernel-shaped action/observation step pairs — mirrors the exact metadata
-// stamped by packages/reasoning/src/kernel/capabilities/act/act.ts (action:
-// metadata.toolCall{id,name,arguments}; observation: metadata.toolCallId +
-// metadata.observationResult.success).
-const kernelSteps = (
+// Ledger-shaped invocation/result pairs — mirrors the run ledger produced by
+// the kernel and read by `receiptToolCallsFromLedger` at `finalizeStrategyResult`.
+const ledgerEntries = (
     calls: ReadonlyArray<{ name: string; ok: boolean; id: string }>,
 ) =>
     calls.flatMap((c) => [
-        {
-            type: "action",
-            metadata: { toolCall: { id: c.id, name: c.name, arguments: {} } },
-        },
-        {
-            type: "observation",
-            metadata: {
-                toolCallId: c.id,
-                observationResult: { success: c.ok, toolName: c.name, displayText: "x" },
-            },
-        },
+        { kind: "tool-invocation", toolCallId: c.id, toolName: c.name, args: {} },
+        { kind: "tool-result", toolCallId: c.id, toolName: c.name, success: c.ok },
     ]);
 
 const receiptBase = {
@@ -53,11 +42,11 @@ const receiptBase = {
     now: 1000,
 };
 
-describe("deriveReceiptToolCalls — meta-tool exclusion (unit)", () => {
-    test("kernel steps with ONLY final-answer derive to zero calls → ungrounded", () => {
-        const toolCalls = deriveReceiptToolCalls({
-            reasoningSteps: kernelSteps([{ name: "final-answer", ok: true, id: "c1" }]),
-        });
+describe("receiptToolCallsFromLedger — meta-tool exclusion (unit)", () => {
+    test("ledger with ONLY final-answer derives to zero calls → ungrounded", () => {
+        const toolCalls = receiptToolCallsFromLedger(
+            ledgerEntries([{ name: "final-answer", ok: true, id: "c1" }]),
+        );
         expect(toolCalls).toEqual([]);
         const r = computeTrustReceipt({ ...receiptBase, toolCalls });
         expect(r.verdict).toBe("ungrounded");
@@ -66,23 +55,23 @@ describe("deriveReceiptToolCalls — meta-tool exclusion (unit)", () => {
     });
 
     test("live-smoke R2 mirror: find + final-answer (both META) → ungrounded", () => {
-        const toolCalls = deriveReceiptToolCalls({
-            reasoningSteps: kernelSteps([
+        const toolCalls = receiptToolCallsFromLedger(
+            ledgerEntries([
                 { name: "find", ok: true, id: "c1" },
                 { name: "final-answer", ok: true, id: "c2" },
             ]),
-        });
+        );
         expect(toolCalls).toEqual([]);
         expect(computeTrustReceipt({ ...receiptBase, toolCalls }).verdict).toBe("ungrounded");
     });
 
     test("substantive tool + final-answer → tool-grounded on the substantive tool ONLY", () => {
-        const toolCalls = deriveReceiptToolCalls({
-            reasoningSteps: kernelSteps([
+        const toolCalls = receiptToolCallsFromLedger(
+            ledgerEntries([
                 { name: "calculator", ok: true, id: "c1" },
                 { name: "final-answer", ok: true, id: "c2" },
             ]),
-        });
+        );
         expect(toolCalls).toEqual([{ name: "calculator", ok: true }]);
         const r = computeTrustReceipt({ ...receiptBase, toolCalls });
         expect(r.verdict).toBe("tool-grounded");
@@ -90,20 +79,21 @@ describe("deriveReceiptToolCalls — meta-tool exclusion (unit)", () => {
         expect(r.toolCallStats).toEqual({ ok: 1, failed: 0 });
     });
 
-    test("receiptToolCalls fallback (minimal loop) also excludes meta tools", () => {
-        const toolCalls = deriveReceiptToolCalls({
-            receiptToolCalls: [
-                { name: "final-answer", ok: true },
-                { name: "web-search", ok: true },
-            ],
-        });
+    test("pseudo and pause tools are excluded alongside meta tools", () => {
+        const toolCalls = receiptToolCallsFromLedger(
+            ledgerEntries([
+                { name: "completion-guard", ok: true, id: "c1" },
+                { name: "request_user_input", ok: true, id: "c2" },
+                { name: "web-search", ok: true, id: "c3" },
+            ]),
+        );
         expect(toolCalls).toEqual([{ name: "web-search", ok: true }]);
     });
 
     test("abstain exclusion does NOT break verdict rule 1 — abstention reads terminatedBy", () => {
-        const toolCalls = deriveReceiptToolCalls({
-            reasoningSteps: kernelSteps([{ name: "abstain", ok: true, id: "c1" }]),
-        });
+        const toolCalls = receiptToolCallsFromLedger(
+            ledgerEntries([{ name: "abstain", ok: true, id: "c1" }]),
+        );
         expect(toolCalls).toEqual([]);
         const r = computeTrustReceipt({
             ...receiptBase,

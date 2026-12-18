@@ -286,7 +286,8 @@ export const buildRunTaskEffect = (
                 readonly content: string
                 readonly metadata?: Record<string, unknown>
             }> }).reasoningSteps
-            const derivedToolCalls = deriveMetadataToolCalls(reasoningSteps)
+            const runLedger = (rawMetadata as { runLedger?: ReadonlyArray<import('../types.js').RunLedgerEntryShape> }).runLedger
+            const derivedToolCalls = deriveMetadataToolCalls(runLedger)
             const enrichedMetadata: AgentResultMetadata = {
                 ...rawMetadata,
                 ...(reasoningSteps !== undefined ? { reasoningSteps } : {}),

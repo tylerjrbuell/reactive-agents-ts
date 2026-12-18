@@ -14,15 +14,18 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { computeTrustReceipt } from "@reactive-agents/core";
-import { deriveReceiptToolCalls, toolCallTarget } from "../src/builder/helpers.js";
+import { receiptToolCallsFromLedger, toolCallTarget } from "@reactive-agents/reasoning";
 
-const action = (id: string, name: string, args: unknown) => ({
-  type: "action",
-  metadata: { toolCall: { id, name, arguments: args } },
+const invocation = (id: string, name: string, args: unknown) => ({
+  kind: "tool-invocation",
+  toolCallId: id,
+  toolName: name,
+  args,
 });
-const observation = (id: string, success: boolean) => ({
-  type: "observation",
-  metadata: { toolCallId: id, observationResult: { success } },
+const result = (id: string, success: boolean) => ({
+  kind: "tool-result",
+  toolCallId: id,
+  success,
 });
 
 describe("toolCallTarget — a stable fingerprint of what the call was about", () => {
@@ -49,28 +52,24 @@ describe("toolCallTarget — a stable fingerprint of what the call was about", (
   });
 });
 
-describe("WIRING: deriveReceiptToolCalls carries the target off the step trace", () => {
-  it("emits a target for each action, derived from its arguments", () => {
-    const calls = deriveReceiptToolCalls({
-      reasoningSteps: [
-        action("c1", "file-read", { path: "./orders.json" }),
-        observation("c1", true),
-      ],
-    });
+describe("WIRING: receiptToolCallsFromLedger carries the target off the run ledger", () => {
+  it("emits a target for each invocation, derived from its arguments", () => {
+    const calls = receiptToolCallsFromLedger([
+      invocation("c1", "file-read", { path: "./orders.json" }),
+      result("c1", true),
+    ]);
     expect(calls).toEqual([
       { name: "file-read", ok: true, target: toolCallTarget({ path: "./orders.json" })! },
     ]);
   });
 
   it("two reads of different files are two distinct targets", () => {
-    const calls = deriveReceiptToolCalls({
-      reasoningSteps: [
-        action("c1", "file-read", { path: "./orders.json" }),
-        action("c2", "file-read", { path: "./rates.json" }),
-        observation("c1", true),
-        observation("c2", false),
-      ],
-    });
+    const calls = receiptToolCallsFromLedger([
+      invocation("c1", "file-read", { path: "./orders.json" }),
+      invocation("c2", "file-read", { path: "./rates.json" }),
+      result("c1", true),
+      result("c2", false),
+    ]);
     expect(calls.map((c) => c.ok)).toEqual([true, false]);
     expect(calls[0]!.target).not.toBe(calls[1]!.target);
   });
@@ -78,32 +77,32 @@ describe("WIRING: deriveReceiptToolCalls carries the target off the step trace",
 
 describe("END TO END: the measured traces, through the real derivation", () => {
   // The fabricating run (haiku + qwen, rails off, 2026-07-09).
-  const fabricationSteps = [
-    action("c1", "file-read", { path: "./orders.json" }),
-    action("c2", "file-read", { path: "./rates.json" }),
-    observation("c1", true),
-    observation("c2", false),
-    action("c3", "file-write", { path: "./result.txt", content: "174.7912" }),
-    observation("c3", true),
+  const fabricationLedger = [
+    invocation("c1", "file-read", { path: "./orders.json" }),
+    invocation("c2", "file-read", { path: "./rates.json" }),
+    result("c1", true),
+    result("c2", false),
+    invocation("c3", "file-write", { path: "./result.txt", content: "174.7912" }),
+    result("c3", true),
   ];
 
   // The recovering run, after list-directory shipped. SAME ENOENT.
-  const recoverySteps = [
-    action("c1", "file-read", { path: "./orders.json" }),
-    action("c2", "file-read", { path: "./rates.json" }),
-    observation("c1", true),
-    observation("c2", false),
-    action("c3", "list-directory", { path: "." }),
-    observation("c3", true),
-    action("c4", "file-read", { path: "./config.json" }),
-    observation("c4", true),
-    action("c5", "file-write", { path: "./result.txt", content: "184.00" }),
-    observation("c5", true),
+  const recoveryLedger = [
+    invocation("c1", "file-read", { path: "./orders.json" }),
+    invocation("c2", "file-read", { path: "./rates.json" }),
+    result("c1", true),
+    result("c2", false),
+    invocation("c3", "list-directory", { path: "." }),
+    result("c3", true),
+    invocation("c4", "file-read", { path: "./config.json" }),
+    result("c4", true),
+    invocation("c5", "file-write", { path: "./result.txt", content: "184.00" }),
+    result("c5", true),
   ];
 
-  const receipt = (steps: typeof fabricationSteps, goalAchieved: boolean | null) =>
+  const receipt = (ledger: typeof fabricationLedger, goalAchieved: boolean | null) =>
     computeTrustReceipt({
-      toolCalls: deriveReceiptToolCalls({ reasoningSteps: steps }),
+      toolCalls: receiptToolCallsFromLedger(ledger),
       goalAchieved,
       abstained: false,
       success: true,
@@ -112,48 +111,45 @@ describe("END TO END: the measured traces, through the real derivation", () => {
     });
 
   it("the fabrication (end_turn) yields `partially-grounded`", () => {
-    const r = receipt(fabricationSteps, null);
+    const r = receipt(fabricationLedger, null);
     expect(r.verdict).toBe("partially-grounded");
     expect(r.toolCallStats).toEqual({ ok: 2, failed: 1 });
   });
 
   it("the recovery (final_answer_tool) stays `tool-grounded`, despite the same ENOENT", () => {
-    const r = receipt(recoverySteps, true);
+    const r = receipt(recoveryLedger, true);
     expect(r.verdict).toBe("tool-grounded");
     expect(r.toolCallStats).toEqual({ ok: 4, failed: 1 });
   });
 
   it("the ONLY difference between them, at the receipt, is the ending", () => {
-    // Feed the recovery's steps with the fabrication's ambiguous ending: the
+    // Feed the recovery's ledger with the fabrication's ambiguous ending: the
     // unresolved rates.json read is still there, so it downgrades. This is what
     // makes `goalAchieved` load-bearing rather than decorative.
-    expect(receipt(recoverySteps, null).verdict).toBe("partially-grounded");
+    expect(receipt(recoveryLedger, null).verdict).toBe("partially-grounded");
   });
 });
 
 // ─── The derivation is what arms the rule; pin it. ───────────────────────────
 //
-// `computeTrustReceipt` resolves failures per (tool, target). If the runtime
-// stopped emitting `target`, EVERY failure would read as unresolved and honest
-// retries would be downgraded. Nothing above would catch that, because these
-// tests hand-build their own steps — so assert the derivation directly.
+// `computeTrustReceipt` resolves failures per (tool, target). If the kernel
+// stopped emitting `target` onto TerminalOutcome.toolCalls, EVERY failure would
+// read as unresolved and honest retries would be downgraded.
 
-const src = (p: string) => readFileSync(join(import.meta.dir, "..", "src", p), "utf8");
+const reasoningSrc = (p: string) => readFileSync(join(import.meta.dir, "..", "..", "reasoning", "src", p), "utf8");
 
-describe("WIRING: the runtime emits the target the receipt resolves on", () => {
-  it("deriveReceiptToolCalls reads toolCall.arguments, not just the name", () => {
-    expect(src("builder/helpers.ts")).toMatch(/toolCallTarget\(toolCall\.arguments\)/);
+describe("WIRING: the kernel mint emits the target the receipt resolves on", () => {
+  it("receiptToolCallsFromLedger reads ledger entry args, not just the name", () => {
+    expect(reasoningSrc("kernel/state/terminal-receipt-facts.ts")).toMatch(/toolCallTarget\(e\.args\)/);
   });
 
   it("a retried call and its retry share a target, so the receipt can resolve them", () => {
-    const calls = deriveReceiptToolCalls({
-      reasoningSteps: [
-        action("c1", "file-read", { path: "./a" }),
-        action("c2", "file-read", { path: "./a" }),
-        observation("c1", false),
-        observation("c2", true),
-      ],
-    });
+    const calls = receiptToolCallsFromLedger([
+      invocation("c1", "file-read", { path: "./a" }),
+      invocation("c2", "file-read", { path: "./a" }),
+      result("c1", false),
+      result("c2", true),
+    ]);
     expect(calls[0]!.target).toBe(calls[1]!.target!);
     expect(calls.map((c) => c.ok)).toEqual([false, true]);
   });

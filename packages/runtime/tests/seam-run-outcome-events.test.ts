@@ -93,7 +93,26 @@ describe("AgentCompleted carries the public run outcome", () => {
         output: "",
         success: true,
         outcome: "success",
-        metadata: { duration: 1, cost: 0, tokensUsed: 3, stepsCount: 1, runLedger },
+        metadata: {
+          duration: 1,
+          cost: 0,
+          tokensUsed: 3,
+          stepsCount: 1,
+          runLedger,
+          extensions: {
+            terminalOutcome: {
+              status: "completed",
+              terminatedBy: "final_answer",
+              provenance: "model-final",
+              verdict: null,
+              answerSatisfied: true,
+              success: true,
+              deliverables: [{ spec: "produce the file ./report.md", produced: true }],
+              toolCalls: [],
+              interventions: [],
+            },
+          },
+        },
       },
       true,
     );

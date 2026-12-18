@@ -1,6 +1,6 @@
 
 import type { RunOrigin, RunAbortCause, RunAbortReason } from "../origin.js";
-import type { DeliverableReceipt } from "../receipt.js";
+import type { DeliverableReceipt, InterventionReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
 import type { RunControlKind, SteeringSource } from "../../streaming.js";
 import type { ToolCallReplacedReason } from "./tool-call-replaced.js";
@@ -796,6 +796,13 @@ export type CoreAgentEvent =
         readonly tolerated?: boolean;
         /** Which tolerance lane fired (e.g. `partial-substantive-output`); present iff `tolerated`. */
         readonly toleratedBy?: string;
+        /** Kernel-graded declared deliverables, read from the kernel's `TerminalOutcome`; `null` = the contract declared none. */
+        readonly deliverables?: readonly DeliverableReceipt[] | null;
+        /** This run's own substantive tool calls from the run ledger (child-agent entries excluded), read from the kernel's
+         *  `TerminalOutcome`. `ok` = the call succeeded; `target` = file path or URL when the ledger recorded one. */
+        readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string }>;
+        /** Harness interventions on the run, read from the kernel's `TerminalOutcome`. */
+        readonly interventions?: readonly InterventionReceipt[];
       };
       /**
        * Raw termination reason from `state.meta.terminatedBy`. Carries the

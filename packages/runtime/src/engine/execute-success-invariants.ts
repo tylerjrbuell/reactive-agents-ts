@@ -16,12 +16,9 @@
  */
 import type { Task, TerminatedBy } from "@reactive-agents/core";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../types.js";
-import { deriveReceiptDeliverables } from "../builder/helpers.js";
-import { readPosture } from "../chat/todo-seed.js";
 import { isMetaTool } from "@reactive-agents/reasoning";
-import { readRunLedger } from "./run-ledger-scope.js";
 import { readObservedDialect, type ObservedDialect } from "./util.js";
-import { readTerminalOutcome } from "./finalize/terminal-outcome-read.js";
+import { readTerminalOutcome, reconcileDeliverablesForOutput } from "./finalize/terminal-outcome-read.js";
 import { isPausedResult } from "./finalize/run-finalize.js";
 import {
   PARTIAL_SUBSTANTIVE_OUTPUT,
@@ -184,22 +181,19 @@ export function deriveExecutionSuccess(
   // from its own delivery decision, and a `partial` whose verdict is refused is
   // vetoed the same way. An accepted or null (unjudged) verdict keeps the lane.
   const reconciled = readTerminalOutcome(rr?.metadata);
-  // RunContract x step-ledger scan of the declared deliverables (no model
-  // judgment). Shared by the answer-only exemption below and the
-  // deliverable-honesty invariant further down.
+  // Read declared deliverables from the kernel's reconciled TerminalOutcome
+  // (no contract recompile, no step scan), reconciling answer-section rows if
+  // output derivation altered the text (e.g. sanitizeOutput / harnessAuthored).
+  const kernelRawOutput = rr !== undefined ? String(rr.output ?? "") : "";
+  const shippedForSuccess = hasSubstantiveOutput ? outputForSuccess : "";
+  const reconciledForSuccess =
+    reconciled !== undefined
+      ? reconcileDeliverablesForOutput(reconciled, rr?.metadata, kernelRawOutput, shippedForSuccess)
+      : undefined;
   const scanDeclaredDeliverables = () =>
-    deriveReceiptDeliverables({
-      task: String((task.input as { question?: unknown })?.question ?? task.id),
-      ...(config.requiredTools?.tools ? { requiredTools: config.requiredTools.tools } : {}),
-      ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
-      ...(readPosture(task) === "plan" ? { posture: "plan" as const } : {}),
-      reasoningSteps: (ctx.metadata.reasoningSteps ?? []) as import("@reactive-agents/reasoning").ReasoningStep[],
-      // Wave C1 (task 6) — a ledger `artifact` entry marks a declared
-      // deliverable produced without re-scanning reasoningSteps.
-      // Wave C.2 — run-scoped (all passes), not just the last one.
-      runLedger: readRunLedger(ctx.metadata) ?? rr?.metadata?.runLedger,
-      output: hasSubstantiveOutput ? outputForSuccess : "",
-    });
+    reconciledForSuccess?.deliverables && reconciledForSuccess.deliverables.length > 0
+      ? reconciledForSuccess.deliverables
+      : undefined;
   // `answerSatisfied === false` is the SOLE refusal (no rejected verdict,
   // deliverable decision or verifier verdict; nothing outstanding) and every
   // declared deliverable verifiably landed: the artifacts are the answer (same

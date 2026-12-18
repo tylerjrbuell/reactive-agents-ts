@@ -23,7 +23,7 @@ import { loadTrace, type TraceEvent } from "@reactive-agents/trace";
 import { ReactiveAgents } from "../src/builder.js";
 import { readTerminalOutcome } from "../src/engine/finalize/terminal-outcome-read.js";
 import { kernelIterationArg, verifyResultBoundary } from "../src/engine/finalize/result-verification.js";
-import { deriveReceiptDeliverables } from "../src/builder/helpers.js";
+import { compileRunContract, receiptDeliverables } from "@reactive-agents/reasoning";
 import { gatewayRunOrigin, makeExecuteEvent } from "../src/agent/execute-event.js";
 import { classifyAbortReason } from "../src/engine/execute-run-exit.js";
 
@@ -187,9 +187,9 @@ describe("(c) verdict iteration is the kernel's exact iteration", () => {
 describe("(d) plan turn receipt withholds artifacts the posture withholds", () => {
   const task = "Write the report to report.md and summarize.";
   it("execute lists the artifact; plan does not (vacuity guard on the former)", () => {
-    const exec = deriveReceiptDeliverables({ task, output: "x" });
+    const exec = receiptDeliverables(compileRunContract(task), [], "x", []);
     expect(JSON.stringify(exec ?? [])).toContain("report.md");
-    const plan = deriveReceiptDeliverables({ task, output: "x", posture: "plan" });
+    const plan = receiptDeliverables(compileRunContract(task, { posture: "plan" }), [], "x", []);
     expect(JSON.stringify(plan ?? [])).not.toContain("report.md");
   });
 });

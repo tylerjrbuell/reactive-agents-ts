@@ -111,17 +111,17 @@ export const pruneDiscoveredTools = (policy: DiscoveredToolsPolicy): Effect.Effe
 
 /**
  * The non-meta tool names a finished run called, in call order (first call
- * wins), read from its result's `metadata.reasoningSteps`. A run that failed
- * or was interrupted has no result, so it contributes no used names (its
- * discovered set, seed included, is still reported).
+ * wins), read from its result's `metadata.runLedger`. A run that failed or was
+ * interrupted has no result, so it contributes no used names (its discovered
+ * set, seed included, is still reported).
  */
 export const usedToolNamesOfExit = (exit: Exit.Exit<unknown, unknown>): string[] => {
   if (!Exit.isSuccess(exit)) return [];
   const value = exit.value;
   const metadata = typeof value === "object" && value !== null ? (value as { metadata?: unknown }).metadata : undefined;
-  const steps = typeof metadata === "object" && metadata !== null ? (metadata as { reasoningSteps?: unknown }).reasoningSteps : undefined;
-  if (!Array.isArray(steps)) return [];
-  return [...new Set(deriveMetadataToolCalls(steps).map((c) => c.name).filter((n) => !META_TOOLS.has(n)))];
+  const ledger = typeof metadata === "object" && metadata !== null ? (metadata as { runLedger?: unknown }).runLedger : undefined;
+  if (!Array.isArray(ledger)) return [];
+  return [...new Set(deriveMetadataToolCalls(ledger).map((c) => c.name).filter((n) => !META_TOOLS.has(n)))];
 };
 
 /**

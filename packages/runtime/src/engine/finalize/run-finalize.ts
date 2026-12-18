@@ -13,14 +13,16 @@ import { Effect } from "effect";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../../types.js";
 import type { DeliverableReceipt, Task, TaskResult } from "@reactive-agents/core";
 import type { AgentOutcome } from "../../builder/agent-result.js";
-import { deriveReceiptDeliverables } from "../../builder/helpers.js";
-import { readPosture } from "../../chat/todo-seed.js";
-import { extractTaskText } from "../util.js";
 import { ObservableLogger } from "@reactive-agents/observability";
 import type { RunSummary } from "@reactive-agents/observability";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { EbLike } from "../runtime-context.js";
-import { readTerminalOutcome } from "./terminal-outcome-read.js";
+import {
+  attachReconciledOutcome,
+  readTerminalOutcome,
+  reconcileDeliverablesForOutput,
+  type ReconciledOutcome,
+} from "./terminal-outcome-read.js";
 import { foldRuntimeAuthority } from "./status-authority.js";
 import type { KernelVerdict } from "@reactive-agents/reasoning";
 import { kernelIterationArg, kernelVerdictArg } from "./result-verification.js";
@@ -114,8 +116,6 @@ export const runPausedGate = (result: CompletionInput | PauseRails): RunPausedGa
   return undefined;
 };
 
-type DeliverableArgs = Parameters<typeof deriveReceiptDeliverables>[0];
-
 /**
  * The run's loop count for `totalIterations`: the kernel's own final
  * iteration (`metadata.extensions.kernelIteration`, the same numbering as
@@ -131,31 +131,18 @@ export const runLoopCount = (
 /**
  * The `AgentCompleted` outcome fields: `runOutcome` (the same value as
  * `AgentResult.outcome`, derived once at result assembly) and the verified
- * `deliverables`, computed by the same rule as `receipt.deliverables`.
+ * `deliverables`, read from the folded `ReconciledOutcome` (never rebuilt).
  * A paused run has not ended, so it carries neither.
  */
 export const completedOutcomeFields = (
-  task: Task,
-  config: ReactiveAgentsConfig,
   result: TaskResult & { readonly outcome?: AgentOutcome },
+  reconciledOutcome?: ReconciledOutcome,
 ): { runOutcome?: AgentOutcome; deliverables?: readonly DeliverableReceipt[] } => {
   if (isPausedResult(result)) return {};
-  const meta = result.metadata as {
-    readonly reasoningSteps?: DeliverableArgs["reasoningSteps"];
-    readonly runLedger?: DeliverableArgs["runLedger"];
-  };
-  const deliverables = deriveReceiptDeliverables({
-    task: extractTaskText(task.input),
-    ...(config.requiredTools?.tools ? { requiredTools: config.requiredTools.tools } : {}),
-    ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
-    ...(readPosture(task) === "plan" ? { posture: "plan" as const } : {}),
-    reasoningSteps: meta.reasoningSteps,
-    runLedger: meta.runLedger,
-    output: typeof result.output === "string" ? result.output : "",
-  });
+  const deliverables = reconciledOutcome?.deliverables;
   return {
     ...(result.outcome !== undefined ? { runOutcome: result.outcome } : {}),
-    ...(deliverables !== undefined ? { deliverables } : {}),
+    ...(deliverables && deliverables.length > 0 ? { deliverables } : {}),
   };
 };
 
@@ -168,6 +155,22 @@ export const finalizeRun = (
   // publish `AgentCompleted.success: true` / `run-completed.status: "success"`
   // next to `AgentResult.success: false`. Both bits must hold.
   const executionSucceeded = deps.executionSucceeded && result.success;
+
+  const kernelOutcome = readTerminalOutcome(result.metadata);
+  const foldedOutcome =
+    kernelOutcome !== undefined
+      ? foldRuntimeAuthority(kernelOutcome, ctx.metadata, executionSucceeded)
+      : undefined;
+  const kernelRawOutput =
+    ctx.metadata?.reasoningResult !== undefined ? String(ctx.metadata.reasoningResult.output ?? "") : "";
+  const shippedOutput = String(result.output ?? "");
+  const reconciledOutcome =
+    foldedOutcome !== undefined
+      ? reconcileDeliverablesForOutput(foldedOutcome, result.metadata, kernelRawOutput, shippedOutput)
+      : undefined;
+  if (reconciledOutcome !== undefined && !isPausedResult(result)) {
+    attachReconciledOutcome(result, reconciledOutcome);
+  }
 
   return Effect.gen(function* () {
     // Phase 0.2: Lifecycle completion events (aligned with TaskResult.success).
@@ -210,11 +213,6 @@ export const finalizeRun = (
       const rc = task.metadata?.context?.["runContext"] as
         | { runId?: string; rootRunId?: string; parentRunId?: string; depth?: number }
         | undefined;
-      const kernelOutcome = readTerminalOutcome(result.metadata);
-      const reconciledOutcome =
-        kernelOutcome !== undefined
-          ? foldRuntimeAuthority(kernelOutcome, ctx.metadata,executionSucceeded)
-          : undefined;
       yield* eb.publish({
         _tag: "AgentCompleted",
         taskId: ctx.taskId,
@@ -243,7 +241,7 @@ export const finalizeRun = (
           : {}),
         ...(signalTally !== undefined ? { signals: signalTally } : {}),
         ...(reconciledOutcome !== undefined ? { outcome: reconciledOutcome } : {}),
-        ...completedOutcomeFields(task, config, result),
+        ...completedOutcomeFields(result, reconciledOutcome),
       }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/run-finalize.ts:agent-completed-event", tag: errorTag(err) })));
       yield* eb.publish({
         _tag: "TaskCompleted",

@@ -36,6 +36,7 @@ import { readPosture } from "../../../chat/todo-seed.js";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
 import { absorbedLedgerMetadata } from "../../run-ledger-scope.js";
+import { mergePriorPassOutcome } from "../../finalize/terminal-outcome-read.js";
 import { addedRunKernelTurns, passKernelTurns, readRunKernelTurns } from "../../run-kernel-turns.js";
 import { runEnvironmentContext } from "../../workspace-context.js";
 
@@ -204,8 +205,9 @@ export const runReasoningHarnessHooks = (
           ])),
         );
         if (retryOutcome._tag === "Success") {
-          const retryResult = normalizeReasoningResult(retryOutcome.value);
-          if (!retryResult) break;
+          const rawRetry = normalizeReasoningResult(retryOutcome.value);
+          if (!rawRetry) break;
+          const retryResult = mergePriorPassOutcome(ctx.metadata.reasoningResult, rawRetry);
           ctx = {
             ...ctx,
             cost: ctx.cost + (retryResult.metadata.cost ?? 0),
@@ -240,8 +242,9 @@ export const runReasoningHarnessHooks = (
           ])),
         );
         if (continuationOutcome._tag !== "Success") break;
-        const contResult = normalizeReasoningResult(continuationOutcome.value);
-        if (!contResult) break;
+        const rawCont = normalizeReasoningResult(continuationOutcome.value);
+        if (!rawCont) break;
+        const contResult = mergePriorPassOutcome(ctx.metadata.reasoningResult, rawCont);
         // A continuation that returns nothing must not erase the answer we have.
         const contOutput = String(contResult.output ?? "").trim();
         if (contOutput.length === 0) break;
@@ -339,8 +342,9 @@ export const runReasoningHarnessHooks = (
             delete (req as Record<string, unknown>).calibration;
             const reviseOutcome = yield* Effect.exit(reasoningOpt.value.execute(req));
             if (reviseOutcome._tag === "Success") {
-              const revised = normalizeReasoningResult(reviseOutcome.value);
-              if (revised) {
+              const rawRevised = normalizeReasoningResult(reviseOutcome.value);
+              if (rawRevised) {
+                const revised = mergePriorPassOutcome(ctx.metadata.reasoningResult, rawRevised);
                 ctx = {
                   ...ctx,
                   cost: ctx.cost + (revised.metadata.cost ?? 0),
@@ -378,8 +382,9 @@ export const runReasoningHarnessHooks = (
         delete (req as Record<string, unknown>).calibration;
         const retryOutcome = yield* Effect.exit(reasoningOpt.value.execute(req));
         if (retryOutcome._tag === "Success") {
-          const retryResult = normalizeReasoningResult(retryOutcome.value);
-          if (!retryResult) break;
+          const rawRetry = normalizeReasoningResult(retryOutcome.value);
+          if (!rawRetry) break;
+          const retryResult = mergePriorPassOutcome(ctx.metadata.reasoningResult, rawRetry);
           ctx = {
             ...ctx,
             cost: ctx.cost + (retryResult.metadata.cost ?? 0),

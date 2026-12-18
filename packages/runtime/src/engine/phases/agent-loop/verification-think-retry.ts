@@ -20,6 +20,7 @@ import type { MessageContent, Task } from "@reactive-agents/core";
 import { LLMService } from "@reactive-agents/llm-provider";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import { absorbedLedgerMetadata } from "../../run-ledger-scope.js";
+import { mergePriorPassOutcome } from "../../finalize/terminal-outcome-read.js";
 import { addedRunKernelTurns, passKernelTurns, readRunKernelTurns } from "../../run-kernel-turns.js";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../../../types.js";
 import type { ObsLike, EbLike } from "../../runtime-context.js";
@@ -149,8 +150,9 @@ export const runVerificationThinkRetry = (
       });
       const retryOutcome = yield* Effect.exit(retryEffect);
       if (retryOutcome._tag === "Success") {
-        const norm = normalizeReasoningResult(retryOutcome.value);
-        if (norm) {
+        const rawNorm = normalizeReasoningResult(retryOutcome.value);
+        if (rawNorm) {
+          const norm = mergePriorPassOutcome(c.metadata.reasoningResult, rawNorm);
           const retryOutput = String(norm.output ?? "");
           return {
             ...c,
