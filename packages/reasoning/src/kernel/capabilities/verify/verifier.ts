@@ -731,13 +731,17 @@ export const defaultVerifier: Verifier = {
         // genuinely successful commit-summary report was hard-failed by this
         // check in block mode. Detection stays visible as an advisory
         // warning; it must never be able to reject a terminal answer.
-        const listedEntities = detectFabricatedListedEntities(ctx.content, corpus);
-        checks.push({
-          name: "output-not-fabricated-listed-entities",
-          passed: listedEntities.ok,
-          severity: listedEntities.ok ? "pass" : "warn",
-          reason: listedEntities.ok ? undefined : listedEntities.violations.join("; "),
-        });
+        // Skip when the tool evidence corpus is empty (zero-tool chat follow-ups
+        // have no tool observations to ground against, matching Check 5 below).
+        if (!corpusEmpty) {
+          const listedEntities = detectFabricatedListedEntities(ctx.content, corpus);
+          checks.push({
+            name: "output-not-fabricated-listed-entities",
+            passed: listedEntities.ok,
+            severity: listedEntities.ok ? "pass" : "warn",
+            reason: listedEntities.ok ? undefined : listedEntities.violations.join("; "),
+          });
+        }
 
         // Check 4f: claimed-action guard. Same family and gating as 4c/4d: the
         // answer asserts a completed action ("I've filed a report") that a tool
