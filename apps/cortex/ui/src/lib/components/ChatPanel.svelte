@@ -1,11 +1,11 @@
 <script lang="ts">
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
-  import { toast } from "$lib/stores/toast-store.js"; import { followUpFor, steerMessage } from "$lib/stores/chat-steering.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
+  import { toast } from "$lib/stores/toast-store.js"; import { chatSteering, steerQueuedMessage } from "$lib/stores/chat-steering.js"; import { EMPTY_STEERING, type QueuedTurnItem } from "$lib/chat-steering.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
   import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
   import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
   import ChatGoalBar from "$lib/components/ChatGoalBar.svelte";
-  import ChatHeader from "$lib/components/chat/ChatHeader.svelte";
+  import ChatHeader from "$lib/components/chat/ChatHeader.svelte"; import ChatQueuedCard from "$lib/components/chat/ChatQueuedCard.svelte";
   import ChatThread from "$lib/components/chat/ChatThread.svelte";
   import ChatComposer from "$lib/components/chat/ChatComposer.svelte";
   import ChatErrorBanner from "$lib/components/chat/ChatErrorBanner.svelte";
@@ -24,8 +24,8 @@
   import { contextMeterOf } from "$lib/chat-token-usage.js";
   import { compactionRows } from "$lib/chat-compaction.js";
   import {
-    commandInsertText, commandWantsArg, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex, queueMessage, queuedAfterRun,
-    removeMention, replaceDraft, restoreDraft, type QueuedMessage,
+    commandInsertText, commandWantsArg, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex,
+    removeMention, replaceDraft, restoreDraft,
   } from "@reactive-agents/ui-core";
   import { configAppliedNote, isLiveConfigCommand, slashMenuAllowed, submitRoute } from "$lib/chat-live-config.js";
   import ChatJumpToLatest from "$lib/components/ChatJumpToLatest.svelte";
@@ -155,8 +155,8 @@
   let atBottom = $state(true);
 
   // ── Typing during a run ───────────────────────────────────────────────────
-  // The composer stays editable during a run: Enter steers it (chat-steering.ts); other input waits in one slot until it ends.
-  let queued = $state<QueuedMessage>(null);
+  // The composer stays editable during a run: Enter queues messages for the next available turn in ChatQueuedCard (with an explicit Steer button to inject immediately).
+  const steerState = $derived($chatSteering[sessionId] ?? EMPTY_STEERING);
   let stopRequested = false;
   let wasSending = false;
   const hasText = $derived(message.trim() !== "");
@@ -169,24 +169,23 @@
         stopRequested = false;
         return;
       }
-      if (was) queued = followUpFor(sessionId, queued); // steering the run did not apply goes out as the next turn
-      const action = queuedAfterRun({ wasSending: was, sending: now, queued, aborted: stopRequested || error !== null || lastRunFailed(turns) });
+      const aborted = stopRequested || error !== null || lastRunFailed(turns);
       stopRequested = false;
-      if (action !== "send" || queued === null) return;
-      const text = queued;
-      queued = null;
-      void dispatch(text);
+      if (!was) return;
+      if (aborted) { chatSteering.promoteUnconsumed(sessionId); return; }
+      const next = chatSteering.takeNext(sessionId);
+      if (next !== null) void dispatch(next.text);
     });
   });
 
-  /** Enter (or the send button) while a run is going parks the text; otherwise it is sent now. */
+  /** Enter (or the send button) while a run is going queues the text for the next turn; otherwise it is sent now. */
   async function submit() {
     const text = message.trim();
     if (!text) return;
     const route = routeComposerInput(text, skillNames);
     if (submitRoute({ sending, command: route.kind === "command" ? route.command?.name : undefined }) === "queue") {
       message = "";
-      if (route.kind === "message") /* steers the running turn; a command or skills-only draft waits for the run to end */ void steerMessage(sessionId, route.prompt, { park: (t) => (queued = queueMessage(queued, t)), restore: (t) => { if (message === "") message = t; } }); else queued = queueMessage(queued, text);
+      chatSteering.enqueue(sessionId, text, { steerable: route.kind === "message" });
       return;
     }
     if (route.kind === "message") message = "";
@@ -224,16 +223,15 @@
     await patchConfig(`Pinned ${add.join(", ")} for every turn`, pinSkillsPatch(cfg, add));
   }
 
-  function sendQueuedNow() {
-    const text = queued;
-    queued = null;
-    if (text !== null) void dispatch(text);
+  function steerQueued(item: QueuedTurnItem) {
+    const route = routeComposerInput(item.text, skillNames);
+    void steerQueuedMessage(sessionId, item, { prompt: route.kind === "message" ? route.prompt : item.text, onNoLiveRun: (it) => { if (!sending && !stopRequested && error === null && !lastRunFailed(turns)) sendQueuedNow(it); } });
   }
-
-  function clearQueued() {
-    queued = null;
-    inputEl?.focus();
+  function sendQueuedNow(item?: QueuedTurnItem) {
+    const target = item ?? steerState.queued[0];
+    if (target) { chatSteering.removeQueued(sessionId, target.id); void dispatch(target.text); }
   }
+  function clearQueued() { chatSteering.clearQueued(sessionId); inputEl?.focus(); }
 
   /** The composer's stop button (an empty input while a run goes). */
   function stopRun() {
@@ -752,6 +750,7 @@
     {sending}
     {compaction}
     busy={busyAction !== null}
+    compacting={$chatStore.compacting}
     {entering}
     {provider}
     {model}
@@ -781,6 +780,7 @@
   <div class="mx-auto w-full max-w-[var(--cortex-chat-col)]">
     <ChatDocumentFailures failures={documentFailures} />
     <ChatGoalBar {sessionId} turnCount={turns.length} />
+    <ChatQueuedCard queued={steerState.queued} chips={steerState.chips} {sending} onSteer={steerQueued} onSendNow={sendQueuedNow} onRemove={(id) => chatSteering.removeQueued(sessionId, id)} onClearAll={clearQueued} />
     {#if !$planHidden}<ChatTodoDock items={todo} busy={sending} inferred={dockInferred} turnComplete={dockTurnComplete} reconciliation={lastChecklistTurn?.runNotes?.checklist} enabled={todoToolEnabled(cfg)} onChange={(next) => void chatStore.setTodo(next)} />{/if}
   </div>
   <ChatVoiceBar />
@@ -792,7 +792,7 @@
     {sending}
     mode={$chatMode}
     onModeChange={(m) => void setChatMode(m)}
-    {queued}
+    queued={null}
     {sendAction}
     {menuOpen}
     {menuIndex}

@@ -76,4 +76,17 @@ describe("inspector section registry", () => {
     if (!prompt) throw new Error("no prompt section");
     expect(sectionSummary(prompt, c, null)).toBe("not recorded");
   });
+
+  test("executed-tool section excludes replaced calls from failed count and reports them as replaced", () => {
+    const [c] = buildCallInspections([
+      ev(1, 1, { kind: "llm-exchange" }),
+      ev(2, 1, { kind: "tool-call-start", toolName: "todo" }),
+      ev(3, 1, { kind: "tool-call-end", toolName: "todo", ok: false, replaced: "tool-policy", durationMs: 0, error: "not run" }),
+      ev(4, 1, { kind: "tool-call-start", toolName: "web-search" }),
+      ev(5, 1, { kind: "tool-call-end", toolName: "web-search", ok: true, durationMs: 50 }),
+    ]);
+    const exec = INSPECTOR_SECTIONS.find((s) => s.id === "executed");
+    expect(c?.toolRuns[0]?.replaced).toBe("tool-policy");
+    expect(exec && c && sectionSummary(exec, c, null)).toBe("2 calls, 1 replaced");
+  });
 });

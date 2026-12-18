@@ -1,7 +1,26 @@
 import { get, writable } from "svelte/store";
 import { createSteer } from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "../constants.js";
-import { chipQueued, EMPTY_STEERING, followUpPlan, steerAnswerOf, steerOrPark, steeringAfter, type SteerAnswer, type SteerPorts, type SteeringSignal, type SteeringState } from "../chat-steering.js";
+import {
+  chipQueued,
+  clearQueuedMessages,
+  EMPTY_STEERING,
+  enqueueTurnMessage,
+  followUpPlan,
+  markQueuedSteering,
+  promoteUnconsumedToQueue,
+  removeQueuedMessage,
+  steerAnswerOf,
+  steerOrPark,
+  steerQueuedItem,
+  steeringAfter,
+  takeNextQueued,
+  type QueuedTurnItem,
+  type SteerAnswer,
+  type SteerPorts,
+  type SteeringSignal,
+  type SteeringState,
+} from "../chat-steering.js";
 import { toast } from "./toast-store.js";
 
 const STEER_TIMEOUT_MS = 5_000;
@@ -54,15 +73,63 @@ function createChatSteering() {
       const state = stateOf(sessionId);
       set(sessionId, { ...state, unconsumed: [...texts, ...state.unconsumed] });
     },
-    /** Drop the session's chips (a turn whose stream closed without an end event); messages left over stay. */
+    /** Drop the session's chips (a turn whose stream closed without an end event); queued and leftover messages stay. */
     clearChips(sessionId: string): void {
       const { runId: _runId, ...state } = stateOf(sessionId);
       set(sessionId, { ...state, chips: [], ended: state.ended + 1 });
+    },
+    /** Queue a message to send automatically on the next available turn (default mid-run submit). */
+    enqueue(sessionId: string, text: string, opts?: { readonly steerable?: boolean }): void {
+      set(sessionId, enqueueTurnMessage(stateOf(sessionId), text, opts));
+    },
+    /** Remove a single queued message by id. */
+    removeQueued(sessionId: string, id: string): void {
+      set(sessionId, removeQueuedMessage(stateOf(sessionId), id));
+    },
+    /** Remove all queued messages for a session. */
+    clearQueued(sessionId: string): void {
+      set(sessionId, clearQueuedMessages(stateOf(sessionId)));
+    },
+    /** Mark one queued message as steering in flight (or restore it on refusal). */
+    setQueuedSteering(sessionId: string, id: string, steering: boolean): void {
+      set(sessionId, markQueuedSteering(stateOf(sessionId), id, steering));
+    },
+    /** Pop the next message to send automatically when a turn completes normally. */
+    takeNext(sessionId: string): QueuedTurnItem | null {
+      const result = takeNextQueued(stateOf(sessionId));
+      set(sessionId, result.state);
+      return result.next;
+    },
+    /** Surface any unapplied steering messages into the visible queue when auto-send is paused. */
+    promoteUnconsumed(sessionId: string): void {
+      set(sessionId, promoteUnconsumedToQueue(stateOf(sessionId)));
     },
   };
 }
 
 export const chatSteering = createChatSteering();
+
+/**
+ * Click "Steer" on a queued message card row: injects the message immediately into the running turn,
+ * removing it from the next-turn queue once accepted. Refusals keep the item queued and show a toast.
+ */
+export function steerQueuedMessage(
+  sessionId: string,
+  item: QueuedTurnItem,
+  opts: { readonly prompt?: string; readonly onNoLiveRun?: (item: QueuedTurnItem) => void } = {},
+): Promise<SteerAnswer | null> {
+  return steerQueuedItem(
+    item,
+    {
+      steer: (t) => chatSteering.steer(sessionId, t),
+      setSteering: (id, v) => chatSteering.setQueuedSteering(sessionId, id, v),
+      remove: (id) => chatSteering.removeQueued(sessionId, id),
+      refuse: (message) => toast.error("The running turn did not take that", message),
+      ...(opts.onNoLiveRun ? { onNoLiveRun: opts.onNoLiveRun } : {}),
+    },
+    opts.prompt ?? item.text,
+  );
+}
 
 /**
  * Enter on a plain message while the session's turn runs (`steerOrPark`): the server steers the turn,

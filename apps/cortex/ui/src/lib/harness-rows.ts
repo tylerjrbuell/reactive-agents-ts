@@ -210,6 +210,8 @@ export function withHarnessRows(rows: readonly TimelineRow[]): TimelineRow[] {
     out.push(h ? { ...r, category: "harness", title: h.title, harness: h } : r);
     if (t.kind !== "tool-call-end") continue;
     const end = t;
+    // Ontology (replaced call): a harness-replaced call never ran the tool and must not count toward a tool failure streak.
+    if (end.replaced !== undefined) continue;
     if (end.ok !== false) {
       if (streak?.tool === end.toolName) streak = null;
       continue;

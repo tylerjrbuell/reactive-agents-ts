@@ -24,6 +24,7 @@
   import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
   import RichAnswer from "$lib/components/answer/RichAnswer.svelte";
   import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
+  import ChatCompactionIndicator from "$lib/components/chat/ChatCompactionIndicator.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -167,6 +168,10 @@
   {/if}
 
   {#if turn.strategyRun}<StrategyCard run={turn.strategyRun} {hasPlan} loop={reactLoop} count={{ iterations: turn.iterations, maxIterations: turn.maxIterations }} />{/if}
+
+  {#if turn.compaction && turn.compaction.phase !== "idle"}
+    <ChatCompactionIndicator state={turn.compaction} />
+  {/if}
 
   {#if showIdle && turn.awaitingModelSince !== undefined}
     <ChatModelWait since={turn.awaitingModelSince} provider={turn.provider} {stepLine} />

@@ -57,4 +57,9 @@ describe("eventPreview", () => {
     expect(eventPreview(ev("ContextPressure", { taskId: "t", level: "high", utilizationPct: 82, nested: { a: 1 } }))).toBe("level high · utilizationPct 82");
     expect(eventPreview(ev("ExecutionPhaseCompleted", { phase: "think", durationMs: 18326.362272 }))).toBe("phase think · durationMs 18326.36");
   });
+  it("labels replaced ToolCallCompleted events as replaced rather than failed", () => {
+    expect(eventPreview(ev("ToolCallCompleted", { toolName: "todo", success: false, replaced: "tool-policy", durationMs: 0 }))).toBe(
+      "todo replaced (tool-policy) · 0 ms",
+    );
+  });
 });

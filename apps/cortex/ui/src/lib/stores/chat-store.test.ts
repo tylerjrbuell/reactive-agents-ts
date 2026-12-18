@@ -853,3 +853,95 @@ describe("chatStore history-change listeners", () => {
     expect(seen).toHaveLength(3);
   });
 });
+
+describe("chatStore compaction and stale session-switch guards", () => {
+  it("tracks manual compact() via state.compacting and resets cleanly when done", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "sc1", name: "SC1", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    let releaseCompact!: () => void;
+    const compactGate = new Promise<void>((r) => (releaseCompact = r));
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions/sc1")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/sc1/compact")) {
+        await compactGate;
+        return json({ compacted: 4 });
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.selectSession("sc1");
+    const pending = chatStore.compact();
+    expect(get(chatStore).compacting).toBe(true);
+    releaseCompact();
+    const count = await pending;
+    expect(count).toBe(4);
+    expect(get(chatStore).compacting).toBe(false);
+  });
+
+  it("folds in-turn LedgerEntry compaction-marker -> compacting -> done on TextDelta", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "sc2", name: "SC2", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    let pushSecond!: () => void;
+    const enc = new TextEncoder();
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/sc2")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/sc2/chat/stream")) {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "LedgerEntry", seq: 1, entry: { kind: "compaction-marker", iteration: 3, droppedRefs: ["r1", "r2"] } })}\n\n`));
+              pushSecond = () => {
+                c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "TextDelta", text: "Answer after compact" })}\n\n`));
+                c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "StreamCompleted", output: "Answer after compact", metadata: { tokensUsed: 12, iterations: 3 } })}\n\n`));
+                c.close();
+              };
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("sc2");
+    const phases: string[] = [];
+    const unsub = chatStore.subscribe((s) => {
+      const a = [...s.activeTurns].reverse().find((t) => t.role === "assistant");
+      if (a?.compaction && phases.at(-1) !== a.compaction.phase) phases.push(a.compaction.phase);
+    });
+    const running = chatStore.sendMessageStream("long chat");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(phases).toEqual(["compacting"]);
+    pushSecond();
+    await running;
+    unsub();
+    expect(phases).toEqual(["compacting", "done"]);
+  });
+
+  it("ignores a stale selectSession response that resolves after switching to another session", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    let releaseOld!: () => void;
+    const oldGate = new Promise<void>((r) => (releaseOld = r));
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions/old-s")) {
+        await oldGate;
+        return json({ sessionId: "old-s", name: "Old", agentConfig: {}, createdAt: 1, lastUsedAt: 1, turns: [{ id: 1, role: "user", content: "stale", tokensUsed: 0, ts: 1 }] });
+      }
+      if (url.endsWith("/api/chat/sessions/new-s")) {
+        return json({ sessionId: "new-s", name: "New", agentConfig: {}, createdAt: 2, lastUsedAt: 2, turns: [{ id: 2, role: "user", content: "fresh", tokensUsed: 0, ts: 2 }] });
+      }
+      return json({});
+    }) as FetchFn;
+
+    const slowSelect = chatStore.selectSession("old-s");
+    await chatStore.selectSession("new-s");
+    releaseOld();
+    await slowSelect;
+
+    const state = get(chatStore);
+    expect(state.activeSessionId).toBe("new-s");
+    expect(state.activeTurns.map((t) => t.content)).toEqual(["fresh"]);
+  });
+});

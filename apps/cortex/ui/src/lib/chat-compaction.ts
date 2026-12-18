@@ -76,3 +76,101 @@ export function compactionRows(turns: readonly { role: string; content: string }
   });
   return { markers, summaries };
 }
+
+/** Inline compaction indicator phase for both in-turn auto-compaction and manual `/compact`. */
+export type CompactionPhase = "idle" | "compacting" | "done";
+
+/** State rendered by `ChatCompactionIndicator` right ahead of the assistant loading state. */
+export interface CompactionState {
+  readonly phase: CompactionPhase;
+  /** Number of items or exchanges compacted, when known. */
+  readonly count?: number;
+  /** Kernel iteration where in-turn compaction ran, when applicable. */
+  readonly iteration?: number;
+  /** Optional reason from the kernel's `compaction-marker` ledger entry. */
+  readonly reason?: string;
+}
+
+/** Idle compaction state (renders nothing). */
+export const EMPTY_COMPACTION: CompactionState = { phase: "idle" };
+
+/** Enter the active `compacting` phase. */
+export function compactionStarted(opts?: {
+  readonly count?: number;
+  readonly iteration?: number;
+  readonly reason?: string;
+}): CompactionState {
+  return {
+    phase: "compacting",
+    ...(opts?.count !== undefined && opts.count > 0 ? { count: opts.count } : {}),
+    ...(opts?.iteration !== undefined ? { iteration: opts.iteration } : {}),
+    ...(opts?.reason !== undefined && opts.reason.trim() !== "" ? { reason: opts.reason.trim() } : {}),
+  };
+}
+
+/** Transition `compacting` -> `done`; a no-op when already idle. */
+export function compactionFinished(state: CompactionState, opts?: { readonly count?: number }): CompactionState {
+  if (state.phase !== "compacting") return state;
+  const count = opts?.count ?? state.count;
+  return {
+    phase: "done",
+    ...(count !== undefined && count > 0 ? { count } : {}),
+    ...(state.iteration !== undefined ? { iteration: state.iteration } : {}),
+    ...(state.reason !== undefined ? { reason: state.reason } : {}),
+  };
+}
+
+/** Reset compaction state back to `idle`. */
+export function compactionReset(): CompactionState {
+  return EMPTY_COMPACTION;
+}
+
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null;
+
+const SETTLE_TAGS: ReadonlySet<string> = new Set([
+  "TextDelta",
+  "ToolCallStarted",
+  "TokenUsage",
+  "StreamCompleted",
+  "StreamCancelled",
+  "StreamError",
+]);
+
+/**
+ * Fold a chat SSE event into inline compaction state.
+ * A `LedgerEntry` with `entry.kind === "compaction-marker"` starts `compacting`; the first
+ * response delta, tool start, usage report, or terminal event settles it to `done` so normal
+ * loading/response continues cleanly.
+ */
+export function compactionFromStreamEvent(state: CompactionState, event: unknown): CompactionState {
+  if (!isRecord(event)) return state;
+  const tag = event["_tag"];
+  if (typeof tag !== "string") return state;
+  if (tag === "LedgerEntry") {
+    const entry = event["entry"];
+    if (!isRecord(entry) || entry["kind"] !== "compaction-marker") return state;
+    const dropped = Array.isArray(entry["droppedRefs"]) ? entry["droppedRefs"].length : undefined;
+    const iteration = typeof entry["iteration"] === "number" ? entry["iteration"] : undefined;
+    const reason = typeof entry["reason"] === "string" ? entry["reason"] : undefined;
+    return compactionStarted({
+      ...(dropped !== undefined ? { count: dropped } : {}),
+      ...(iteration !== undefined ? { iteration } : {}),
+      ...(reason !== undefined ? { reason } : {}),
+    });
+  }
+  if (SETTLE_TAGS.has(tag) && state.phase === "compacting") {
+    return compactionFinished(state);
+  }
+  return state;
+}
+
+/** Concise one-line label for `ChatCompactionIndicator`. */
+export function compactionLabel(state: CompactionState): string {
+  if (state.phase === "idle") return "";
+  const count = state.count;
+  const items = count !== undefined && count > 0 ? `${count} ${count === 1 ? "item" : "items"}` : undefined;
+  if (state.phase === "compacting") {
+    return items ? `Compacting context (${items})…` : "Compacting context…";
+  }
+  return items ? `Context compacted · ${items} archived` : "Context compacted";
+}

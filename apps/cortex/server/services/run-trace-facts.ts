@@ -5,7 +5,7 @@
  * (`run-started`, `tool-call-end`); nothing here re-derives a cause (that is
  * `run-cause.ts`, the framework's own analyzer).
  */
-import { traceStats, type Trace } from "@reactive-agents/trace";
+import { isReplacedCall, traceStats, type Trace } from "@reactive-agents/trace";
 
 /** One tool's calls and failures inside one run. */
 export interface RunToolStat {
@@ -60,7 +60,9 @@ export function traceFacts(trace: Trace): RunTraceFacts {
   for (const e of trace.events) {
     const ev: Record<string, unknown> = { ...e };
     if (ev["kind"] === "run-started" && started === undefined) started = ev;
-    if (ev["kind"] !== "tool-call-end") continue;
+    if (e.kind !== "tool-call-end") continue;
+    // Ontology (replaced call): a call the harness answered itself never ran the tool and must not count as a tool failure.
+    if (isReplacedCall(e)) continue;
     const tool = str(ev["toolName"]);
     if (tool === undefined || typeof ev["ok"] !== "boolean") continue;
     const stat = calls.get(tool) ?? { calls: 0, failures: 0, errors: new Map<string, number>() };

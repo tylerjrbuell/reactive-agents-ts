@@ -146,4 +146,15 @@ describe("harness rows in the live timeline", () => {
     expect(ALL_CATEGORIES).toContain("harness");
     expect(DEFAULT_VISIBLE.has("harness")).toBe(true);
   });
+
+  it("labels replaced ToolCallCompleted events as replaced rather than FAILED", () => {
+    const rs = writable(runStateWith([
+      ev("ReasoningIterationProgress", { iteration: 1 }),
+      ev("ToolCallCompleted", { taskId: "run-1", iteration: 1, toolName: "todo", success: false, replaced: "tool-policy", durationMs: 0, error: "todo was not run", timestamp: 1 }),
+    ]));
+    const rows = get(createTimelineStore(rs)).flatMap((x) => x.rows);
+    const toolRow = rows.find((r) => r.kind === "tool-call-end");
+    expect(toolRow?.title).toContain("replaced (tool-policy)");
+    expect(toolRow?.title).not.toContain("FAILED");
+  });
 });

@@ -11,13 +11,23 @@
 
 import type { SteeringReceipt } from "@reactive-agents/ui-core";
 
-/** One steering message of the running turn. */
+/** One steering message of the running turn (already submitted to `/chat/steer`). */
 export interface SteerChip {
   readonly id: string;
   readonly text: string;
   readonly status: "queued" | "applied";
   /** The iteration whose model call was the first to see the message (`applied` only). */
   readonly iteration?: number;
+}
+
+/** One message queued in the composer while a turn runs: sent automatically on the next turn unless steered now. */
+export interface QueuedTurnItem {
+  readonly id: string;
+  readonly text: string;
+  /** True for plain messages that can be injected mid-run via Steer; false for slash commands / skills-only drafts. */
+  readonly steerable: boolean;
+  /** True while a Steer click for this item is in flight. */
+  readonly steering?: boolean;
 }
 
 /** A steering message the kernel applied, as the turn keeps it (the trace's steering row). */
@@ -28,10 +38,12 @@ export interface SteeringRow {
   readonly text?: string;
 }
 
-/** What the steering state of one session holds. */
+/** What the steering and next-turn queue state of one session holds. */
 export interface SteeringState {
   readonly chips: readonly SteerChip[];
-  /** Texts the finished turn did not apply, oldest first: they go out as the next chat turn. */
+  /** Messages queued to send automatically on the next available turn (or injected immediately via Steer). */
+  readonly queued: readonly QueuedTurnItem[];
+  /** Texts the finished turn did not apply, oldest first: they go out ahead of queued plain messages. */
   readonly unconsumed: readonly string[];
   /** How many turns of this session have ended: a steer request sent in an earlier turn that answers late is stale (`chipQueued`). */
   readonly ended: number;
@@ -39,8 +51,8 @@ export interface SteeringState {
   readonly runId?: string;
 }
 
-/** No chips, nothing left over. */
-export const EMPTY_STEERING: SteeringState = { chips: [], unconsumed: [], ended: 0 };
+/** No chips, nothing queued, nothing left over. */
+export const EMPTY_STEERING: SteeringState = { chips: [], queued: [], unconsumed: [], ended: 0 };
 
 /** What the stream says about steering. */
 export type SteeringSignal =
@@ -73,9 +85,119 @@ export function chipApplied(state: SteeringState, id: string, iteration: number,
   return { ...state, chips: [...state.chips, { id, text, status: "applied", iteration }] };
 }
 
-/** The turn ended: its chips go (applied ones live on in the turn's trace) and what it left unapplied is kept for the next turn. */
+/** The turn ended: its chips go (applied ones live on in the turn's trace), queued next-turn items stay, and what it left unapplied is kept for the next turn. */
 export function steeringEnded(state: SteeringState, unconsumed: readonly string[]): SteeringState {
-  return { chips: [], unconsumed: [...state.unconsumed, ...unconsumed], ended: state.ended + 1 };
+  return { ...state, chips: [], unconsumed: [...state.unconsumed, ...unconsumed], ended: state.ended + 1, runId: undefined };
+}
+
+let nextQueuedSeq = 0;
+
+/**
+ * Add `text` to the session's next-turn queue. Blank input is ignored. Plain messages are marked
+ * `steerable: true` so the user can inject them immediately with the Steer button; slash commands
+ * wait for the next turn.
+ */
+export function enqueueTurnMessage(
+  state: SteeringState,
+  text: string,
+  opts?: { readonly id?: string; readonly steerable?: boolean },
+): SteeringState {
+  const trimmed = text.trim();
+  if (trimmed === "") return state;
+  const id = opts?.id ?? `q-${Date.now()}-${++nextQueuedSeq}`;
+  const steerable = opts?.steerable ?? !isSlashCommand(trimmed);
+  return { ...state, queued: [...state.queued, { id, text: trimmed, steerable }] };
+}
+
+/** Remove one queued message by id; returns `state` unchanged when absent. */
+export function removeQueuedMessage(state: SteeringState, id: string): SteeringState {
+  if (!state.queued.some((q) => q.id === id)) return state;
+  return { ...state, queued: state.queued.filter((q) => q.id !== id) };
+}
+
+/** Drop every queued next-turn message. */
+export function clearQueuedMessages(state: SteeringState): SteeringState {
+  if (state.queued.length === 0) return state;
+  return { ...state, queued: [] };
+}
+
+/** Mark a queued message as actively being steered into the running turn (or restore it on refusal). */
+export function markQueuedSteering(state: SteeringState, id: string, steering: boolean): SteeringState {
+  if (!state.queued.some((q) => q.id === id)) return state;
+  return { ...state, queued: state.queued.map((q) => (q.id === id ? { ...q, steering } : q)) };
+}
+
+/**
+ * Promote any unconsumed steering messages from a finished turn into the front of the visible
+ * queue so they are never hidden when auto-send is paused (user stop, error, or failed run).
+ */
+export function promoteUnconsumedToQueue(state: SteeringState): SteeringState {
+  const clean = state.unconsumed.map((t) => t.trim()).filter((t) => t !== "");
+  if (clean.length === 0) return state.unconsumed.length === 0 ? state : { ...state, unconsumed: [] };
+  const promoted: QueuedTurnItem[] = clean.map((text, i) => ({
+    id: `unconsumed-${state.ended}-${i}-${++nextQueuedSeq}`,
+    text,
+    steerable: !isSlashCommand(text),
+  }));
+  return { ...state, unconsumed: [], queued: [...promoted, ...state.queued] };
+}
+
+/**
+ * Pop the next message to dispatch automatically on the next available turn (FIFO).
+ * A queued slash command at the head runs first and alone (text ahead of it would turn it into plain
+ * text); otherwise unconsumed steering from the previous turn goes ahead of queued messages.
+ */
+export function takeNextQueued(state: SteeringState): { readonly next: QueuedTurnItem | null; readonly state: SteeringState } {
+  const head = state.queued[0];
+  if (head !== undefined && isSlashCommand(head.text)) {
+    return { next: head, state: { ...state, queued: state.queued.slice(1) } };
+  }
+  const cleanUnconsumed = state.unconsumed.map((t) => t.trim()).filter((t) => t !== "");
+  if (cleanUnconsumed.length > 0) {
+    return {
+      next: { id: `unconsumed-${state.ended}`, text: cleanUnconsumed.join("\n"), steerable: true },
+      state: { ...state, unconsumed: [] },
+    };
+  }
+  if (head !== undefined) {
+    return { next: head, state: { ...state, queued: state.queued.slice(1) } };
+  }
+  return { next: null, state };
+}
+
+/** Ports for clicking the immediate Steer button on a queued message. */
+export interface SteerQueuedPorts {
+  readonly steer: (text: string) => Promise<SteerAnswer>;
+  readonly setSteering: (id: string, steering: boolean) => void;
+  readonly remove: (id: string) => void;
+  readonly refuse: (message: string) => void;
+  /** Called when the server says no turn is live (the run ended just as the user clicked Steer). */
+  readonly onNoLiveRun?: (item: QueuedTurnItem) => void;
+}
+
+/**
+ * Immediately inject a queued message into the running turn. Removes the item from the next-turn
+ * queue once the server accepts it; on refusal or race, keeps it in the queue so it is never lost.
+ */
+export async function steerQueuedItem(
+  item: QueuedTurnItem,
+  ports: SteerQueuedPorts,
+  prompt: string = item.text,
+): Promise<SteerAnswer | null> {
+  if (!item.steerable || item.steering === true) return null;
+  ports.setSteering(item.id, true);
+  const answer = await ports.steer(prompt);
+  if (answer.ok) {
+    ports.remove(item.id);
+    return answer;
+  }
+  ports.setSteering(item.id, false);
+  if (answer.reason === "no-live-run") {
+    ports.onNoLiveRun?.(item);
+  } else if (answer.reason !== "unreachable") {
+    ports.refuse(answer.message);
+  }
+  return answer;
 }
 
 /** The chip's one-line status. */

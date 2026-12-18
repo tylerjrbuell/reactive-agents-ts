@@ -19,7 +19,6 @@
   import { draftSkills } from "$lib/chat-composer-input.js";
   import ChatModeToggle from "$lib/components/chat/ChatModeToggle.svelte";
   import ChatControlNote from "$lib/components/chat/ChatControlNote.svelte";
-  import ChatSteeringChips from "$lib/components/chat/ChatSteeringChips.svelte";
   import ChatPauseButton from "$lib/components/chat/ChatPauseButton.svelte";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
   import { settings } from "$lib/stores/settings.js";
@@ -156,7 +155,6 @@
     <p id="composer-skills-note" class="sr-only" aria-live="polite">Skills used with this message: {usedSkills.join(", ")}</p>
   {/if}
   <ChatControlNote />
-  <ChatSteeringChips />
 {/snippet}
 
 {#snippet footerStart()}

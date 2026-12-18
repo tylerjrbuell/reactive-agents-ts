@@ -84,6 +84,8 @@ export interface InspectedToolRun {
   readonly resultText?: string | undefined;
   readonly resultTruncated: boolean;
   readonly ok?: boolean | undefined;
+  /** Set when the harness replaced the call instead of executing the tool (ontology). */
+  readonly replaced?: string | undefined;
   readonly error?: string | undefined;
   readonly durationMs?: number | undefined;
 }
@@ -312,6 +314,7 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
         resultText: textOf(e.result),
         resultTruncated: e.resultTruncated === true,
         ok: typeof e.ok === "boolean" ? e.ok : undefined,
+        ...(str(e.replaced) ? { replaced: str(e.replaced) } : {}),
         error: str(e.error),
         durationMs: num(e.durationMs),
       };

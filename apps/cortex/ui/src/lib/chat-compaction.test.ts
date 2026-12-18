@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   COMPACTED_USER_MARKER,
   COMPACTION_SECTIONS,
+  EMPTY_COMPACTION,
+  compactionFinished,
+  compactionFromStreamEvent,
+  compactionLabel,
+  compactionReset,
   compactionRows,
+  compactionStarted,
   normalizeSectionHeading,
   parseCompactionSections,
 } from "./chat-compaction.js";
@@ -73,5 +79,62 @@ describe("parseCompactionSections", () => {
     const sections = parseCompactionSections("## Goal\n```\n## not a heading\n```");
     expect(sections?.map((s) => s.heading)).toEqual(["Goal"]);
     expect(sections?.[0]?.body).toBe("```\n## not a heading\n```");
+  });
+});
+
+describe("compaction state transitions", () => {
+  test("transitions idle -> compacting -> done -> idle", () => {
+    expect(EMPTY_COMPACTION).toEqual({ phase: "idle" });
+    expect(compactionFinished(EMPTY_COMPACTION)).toBe(EMPTY_COMPACTION);
+
+    const active = compactionStarted({ count: 3, iteration: 4, reason: "recency-window overflow" });
+    expect(active).toEqual({ phase: "compacting", count: 3, iteration: 4, reason: "recency-window overflow" });
+
+    const settled = compactionFinished(active);
+    expect(settled).toEqual({ phase: "done", count: 3, iteration: 4, reason: "recency-window overflow" });
+    expect(compactionReset()).toEqual(EMPTY_COMPACTION);
+  });
+
+  test("compactionFromStreamEvent transitions on LedgerEntry compaction-marker then settles on response/tool/end", () => {
+    const marker = {
+      _tag: "LedgerEntry",
+      seq: 12,
+      entry: { kind: "compaction-marker", iteration: 5, droppedRefs: ["ref-1", "ref-2"], reason: "recency-window overflow" },
+    };
+    const otherLedger = { _tag: "LedgerEntry", seq: 13, entry: { kind: "tool-invocation", iteration: 5 } };
+
+    // Non-compaction events leave idle untouched
+    expect(compactionFromStreamEvent(EMPTY_COMPACTION, otherLedger)).toBe(EMPTY_COMPACTION);
+    expect(compactionFromStreamEvent(EMPTY_COMPACTION, { _tag: "TextDelta", text: "hi" })).toBe(EMPTY_COMPACTION);
+
+    // Compaction marker starts compacting state
+    const compacting = compactionFromStreamEvent(EMPTY_COMPACTION, marker);
+    expect(compacting).toEqual({ phase: "compacting", count: 2, iteration: 5, reason: "recency-window overflow" });
+
+    // First token, tool start, usage report, or terminal event transitions compacting -> done
+    expect(compactionFromStreamEvent(compacting, { _tag: "TextDelta", text: "hello" }).phase).toBe("done");
+    expect(compactionFromStreamEvent(compacting, { _tag: "ToolCallStarted", toolName: "web-search", callId: "c1" }).phase).toBe("done");
+    expect(compactionFromStreamEvent(compacting, { _tag: "TokenUsage", callId: "1", tokensTotal: 10, estimated: false, model: "m", provider: "p", durationMs: 1 }).phase).toBe("done");
+    expect(compactionFromStreamEvent(compacting, { _tag: "StreamCompleted", output: "ok", metadata: {} }).phase).toBe("done");
+    expect(compactionFromStreamEvent(compacting, { _tag: "StreamCancelled", reason: "user", iterationsCompleted: 1 }).phase).toBe("done");
+    expect(compactionFromStreamEvent(compacting, { _tag: "StreamError", cause: "boom" }).phase).toBe("done");
+
+    // A later compaction marker in the same long run re-enters compacting
+    const done = compactionFromStreamEvent(compacting, { _tag: "TextDelta", text: "hello" });
+    const second = compactionFromStreamEvent(done, {
+      _tag: "LedgerEntry",
+      seq: 40,
+      entry: { kind: "compaction-marker", iteration: 9, droppedRefs: ["ref-3"] },
+    });
+    expect(second).toEqual({ phase: "compacting", count: 1, iteration: 9 });
+  });
+
+  test("compactionLabel produces concise copy for each phase", () => {
+    expect(compactionLabel(EMPTY_COMPACTION)).toBe("");
+    expect(compactionLabel(compactionStarted())).toBe("Compacting context…");
+    expect(compactionLabel(compactionStarted({ count: 3 }))).toBe("Compacting context (3 items)…");
+    expect(compactionLabel(compactionStarted({ count: 1 }))).toBe("Compacting context (1 item)…");
+    expect(compactionLabel(compactionFinished(compactionStarted()))).toBe("Context compacted");
+    expect(compactionLabel(compactionFinished(compactionStarted({ count: 2 })))).toBe("Context compacted · 2 items archived");
   });
 });
