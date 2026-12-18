@@ -82,8 +82,9 @@ function isTransientFailure(status: number | undefined, reason: string, raw: Raw
 /**
  * Collapse a provider SDK error into a single clean line — no stack, no
  * duplicated JSON. SDK messages frequently look like
- * `404 {"type":"error","error":{"message":"..."}}`; we lift the nested
- * `.error.message` / `.message` and keep any leading status token.
+ * `404 {"type":"error","error":{"message":"..."}}` or Ollama's
+ * `{"error":"..."}`; we lift string `.error`, nested `.error.message`, or
+ * `.message` and keep any leading status token.
  *
  * @internal exported for unit testing.
  */
@@ -99,10 +100,12 @@ export function oneLineReason(error: unknown): string {
     const prefix = raw.slice(0, jsonStart).trim();
     try {
       const body = JSON.parse(raw.slice(jsonStart)) as {
-        error?: { message?: string };
+        error?: string | { message?: string };
         message?: string;
       };
-      const inner = body.error?.message ?? body.message;
+      const inner =
+        (typeof body.error === "string" ? body.error : body.error?.message) ||
+        body.message;
       if (inner) reason = prefix ? `${prefix} ${inner}` : inner;
     } catch {
       // Not JSON after the brace — keep the raw text.
