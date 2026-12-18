@@ -1,7 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { generateTaskId } from "@reactive-agents/core";
 import { runNotesFromStorage, strategyRunFromStorage } from "@reactive-agents/ui-core";
-import { readStoredAttachments, readStoredDeliverables, readStoredOutcome, readStoredSteering, type StoredTurnTrace } from "../services/chat-turn-trace.js";
+import {
+  readStoredAttachments,
+  readStoredCompaction,
+  readStoredDeliverables,
+  readStoredOutcome,
+  readStoredSteering,
+  withTurnCompaction,
+  type StoredCompaction,
+  type StoredTurnTrace,
+} from "../services/chat-turn-trace.js";
 import { migrateLegacyCliToolsInConfig } from "../services/legacy-cli-tools.js";
 
 /**
@@ -288,6 +297,7 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
           const strategyRun = strategyRunFromStorage(parsed.strategyRun);
           const runNotes = runNotesFromStorage(parsed.runNotes);
           const steering = readStoredSteering(parsed.steering);
+          const compaction = readStoredCompaction(parsed.compaction);
           trace = {
             reasoningSteps: parsed.reasoningSteps,
             toolCalls: parsed.toolCalls,
@@ -323,6 +333,8 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
             ...(runNotes ? { runNotes } : {}),
             // Steering messages the kernel applied to the turn (the trace's steering rows).
             ...(steering ? { steering } : {}),
+            // Context compaction token savings (in-turn auto-compaction or manual /compact marker row).
+            ...(compaction ? { compaction } : {}),
           };
         }
       } catch {
@@ -573,10 +585,12 @@ export function compactChatTurns(
   keepLast: number,
   summary: string,
   context?: StoredContext,
+  compaction?: StoredCompaction,
 ): number {
   const old = compactableTurns(db, sessionId, keepLast);
   if (old.length === 0) return 0;
   const [first, second, ...rest] = old;
+  const markerTraceJson = compaction ? JSON.stringify(withTurnCompaction(compaction)) : null;
   db.transaction(() => {
     // The summary row inherits the collapsed rows' spend so session totals stay constant.
     const marks = old.map(() => "?").join(",");
@@ -585,8 +599,9 @@ export function compactChatTurns(
         `SELECT COALESCE(SUM(tokens_used), 0) AS tokens, COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(MIN(cost_known), 1) AS known FROM cortex_chat_turns WHERE id IN (${marks})`,
       )
       .get(...old.map((r) => r.id)) as { tokens: number; cost: number; known: number };
-    db.prepare(`UPDATE cortex_chat_turns SET role = 'user', content = ?, tokens_used = 0, tokens_in = NULL, tokens_out = NULL, tools_json = NULL, trace_json = NULL, provider = NULL, model = NULL, cost_usd = 0, cost_known = 1, run_id = NULL WHERE id = ?`).run(
+    db.prepare(`UPDATE cortex_chat_turns SET role = 'user', content = ?, tokens_used = 0, tokens_in = NULL, tokens_out = NULL, tools_json = NULL, trace_json = ?, provider = NULL, model = NULL, cost_usd = 0, cost_known = 1, run_id = NULL WHERE id = ?`).run(
       COMPACTED_USER_MARKER,
+      markerTraceJson,
       first!.id,
     );
     db.prepare(`UPDATE cortex_chat_turns SET role = 'assistant', content = ?, tokens_used = 0, tokens_in = NULL, tokens_out = NULL, tools_json = NULL, trace_json = NULL, provider = NULL, model = NULL, cost_usd = 0, cost_known = 1, run_id = NULL WHERE id = ?`).run(

@@ -25,6 +25,7 @@
   import RichAnswer from "$lib/components/answer/RichAnswer.svelte";
   import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
   import ChatCompactionIndicator from "$lib/components/chat/ChatCompactionIndicator.svelte";
+  import { splitBodyAtCompaction } from "$lib/chat-compaction.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -47,6 +48,7 @@
   const steps = $derived(turnSteps(turn));
   const segments = $derived(turnTranscript(turn, steps));
   const body = $derived(segments.filter((s) => s.kind === "prose" || s.kind === "tools"));
+  const bodySplit = $derived(splitBodyAtCompaction(body, turn.compaction));
   const answer = $derived(segments.find((s) => s.kind === "answer"));
   // The turn's reasoning as one collapsible pill (same chip and chevron as a tool run): open and growing
   // while the turn streams, collapsed once it ends, a click pins the viewer's choice.
@@ -139,7 +141,19 @@
       {/if}
     </div>
   {/if}
-  {#each body as seg (seg.key)}
+  {#each bodySplit.before as seg (seg.key)}
+    {#if seg.kind === "prose"}
+      <div class="prose" data-testid="transcript-prose"><GuardedMarkdown markdown={seg.text} showCopy={false} /></div>
+    {:else if seg.kind === "tools"}
+      {@render toolGroup(seg)}
+    {/if}
+  {/each}
+
+  {#if turn.compaction && turn.compaction.phase !== "idle" && bodySplit.after.length > 0}
+    <ChatCompactionIndicator state={turn.compaction} />
+  {/if}
+
+  {#each bodySplit.after as seg (seg.key)}
     {#if seg.kind === "prose"}
       <div class="prose" data-testid="transcript-prose"><GuardedMarkdown markdown={seg.text} showCopy={false} /></div>
     {:else if seg.kind === "tools"}
@@ -169,7 +183,7 @@
 
   {#if turn.strategyRun}<StrategyCard run={turn.strategyRun} {hasPlan} loop={reactLoop} count={{ iterations: turn.iterations, maxIterations: turn.maxIterations }} />{/if}
 
-  {#if turn.compaction && turn.compaction.phase !== "idle"}
+  {#if turn.compaction && turn.compaction.phase !== "idle" && bodySplit.after.length === 0}
     <ChatCompactionIndicator state={turn.compaction} />
   {/if}
 

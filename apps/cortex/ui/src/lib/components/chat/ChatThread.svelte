@@ -13,13 +13,12 @@
   import ChatProposals from "$lib/components/ChatProposals.svelte";
   import ChatBtwAsides from "./ChatBtwAsides.svelte";
   import CompactionSummary from "$lib/components/CompactionSummary.svelte";
-  import Icon from "$lib/components/kit/Icon.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import ChatEmptyState from "./ChatEmptyState.svelte";
   import ChatUserTurn from "./ChatUserTurn.svelte";
   import ChatAssistantTurn from "./ChatAssistantTurn.svelte";
   import ChatCompactionIndicator from "./ChatCompactionIndicator.svelte";
-  import type { compactionRows } from "$lib/chat-compaction.js";
+  import { manualCompactionBoundaryIndex, type compactionRows } from "$lib/chat-compaction.js";
   import { followAfterScroll, shouldFollow, type FollowState } from "$lib/chat-scroll.js";
   import { executedPlanTurnId, planCardTurnId } from "$lib/chat-mode.js";
   import { chatMode, executePlan } from "$lib/stores/chat-mode-store.js";
@@ -142,6 +141,7 @@
 
   const idle = $derived(!sending && !busy);
   const empty = $derived(turns.length === 0 && $chatStore.activePendingApprovals.length + $chatStore.activePendingInteractions.length === 0);
+  const compactBoundary = $derived(compacting ? manualCompactionBoundaryIndex(turns) : -1);
 </script>
 
 <div bind:this={scrollEl} onscroll={onScroll} class="thread-scroll" class:is-empty={empty} data-testid="chat-thread">
@@ -150,11 +150,12 @@
       <ChatEmptyState {starters} {toolCount} onPick={onStarter} />
     {:else}
       {#each turns as turn, i (turn.id)}
+        {#if compacting && i === compactBoundary}
+          <div class="chat-turn-in"><ChatCompactionIndicator state={{ phase: "compacting" }} /></div>
+        {/if}
         {#if compaction.markers.has(i)}
-          <div class="chat-turn-in marker" out:fade|local={{ duration: 140 }}>
-            <span class="rule"></span>
-            <span class="marker-label"><Icon name="compress" size="sm" />Earlier messages summarised</span>
-            <span class="rule"></span>
+          <div class="chat-turn-in" out:fade|local={{ duration: 140 }}>
+            <ChatCompactionIndicator state={turn.compaction ?? { phase: "done" }} />
           </div>
         {:else if compaction.summaries.has(i)}
           <details class="chat-turn-in summary" out:fade|local={{ duration: 140 }}>
@@ -193,7 +194,7 @@
     <ChatInteractionCards {sessionId} />
     <ChatProposals {sessionId} streaming={sending} />
     <ChatBtwAsides {sessionId} />
-    {#if compacting}<ChatCompactionIndicator state={{ phase: "compacting" }} />{/if}
+    {#if compacting && compactBoundary >= turns.length}<ChatCompactionIndicator state={{ phase: "compacting" }} />{/if}
   </div>
 </div>
 
@@ -214,9 +215,6 @@
   /* One reading column, centred, shared with the to-do dock and composer (`--cortex-chat-col`). */
   .thread { max-width: var(--cortex-chat-col); margin: 0 auto; display: grid; gap: 32px; min-width: 0; }
   .thread > :global(*) { min-width: 0; }
-  .marker { display: flex; align-items: center; gap: 12px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .rule { height: 1px; flex: 1; background: var(--cortex-line); }
-  .marker-label { display: inline-flex; align-items: center; gap: 6px; }
   .summary {
     padding: 10px 14px;
     border: 1px dashed var(--cortex-line-strong);

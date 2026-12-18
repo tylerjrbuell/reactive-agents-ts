@@ -1,7 +1,7 @@
 // Typed provider-failure classification (measurement only — no retry change).
 import { describe, it, expect } from "bun:test";
 import { NETWORK_FAULT, classifyProviderError, isLLMErrorClass, recoveryFor } from "../src/error-class.js";
-import { mapProviderError } from "../src/provider-error.js";
+import { mapProviderError, oneLineReason } from "../src/provider-error.js";
 import { LLMTimeoutError } from "../src/errors.js";
 import type { LLMErrorClass, LLMRecovery } from "../src/error-class.js";
 
@@ -56,6 +56,9 @@ const census: ReadonlyArray<Row> = [
   ["ollama XML mismatched element", "ollama", undefined, "ollama request failed: XML syntax error on line 1: element <function> closed by </parameter>", "malformed_output", true],
   ["ollama XML eof on a 500", "ollama", 500, "XML syntax error on line 1: unexpected EOF", "malformed_output", true],
   ["ollama JSON tool call", "ollama", undefined, "error parsing tool call: raw='{\"name\": \"web-search\", \"arguments\": {', err=unexpected end of JSON input", "malformed_output", true],
+  ["ollama gemma4:e4b invalid tool args 400", "ollama", 400, 'invalid arguments in call to tool "todo": invalid character \'<\' looking for beginning of value repair failed to produce valid JSON arguments', "malformed_output", true],
+  ["ollama gemma4:e4b invalid tool args 500", "ollama", 500, 'invalid arguments in call to tool "todo": invalid character \'<\' looking for beginning of value repair failed to produce valid JSON arguments', "malformed_output", true],
+  ["ollama gemma4:e4b invalid tool args, no status", "ollama", undefined, 'invalid arguments in call to tool "todo": invalid character \'<\' looking for beginning of value repair failed to produce valid JSON arguments', "malformed_output", true],
   ["groq unknown tool", "groq", 400, "groq request failed: Tool call validation failed: tool call validation failed: attempted to call tool 'recall' which was not in request.tools", "malformed_output", true],
   ["groq unknown tool, no status", "groq", undefined, "groq request failed: Tool call validation failed: tool call validation failed: attempted to call tool 'search_web' which was not in request.tools", "malformed_output", true],
   ["groq failed_generation", "groq", 400, "Failed to call a function. Please adjust your prompt. See 'failed_generation' for more details.", "malformed_output", true, "tool_use_failed"],
@@ -130,7 +133,7 @@ describe("recoveryFor — policy per class", () => {
       return recoveryFor(c.errorClass, c.retryable);
     });
     expect(got).toEqual([
-      ...Array<LLMRecovery>(8).fill("resample"),
+      ...Array<LLMRecovery>(11).fill("resample"),
       ...Array<LLMRecovery>(4).fill("shrink"),
       "shrink",
       "backoff",
@@ -284,5 +287,106 @@ describe("mapProviderError — classification reaches the error value", () => {
     const t = new LLMTimeoutError({ message: "x", provider: "openai", timeoutMs: 1 });
     expect(t.errorClass).toBe("timeout");
     expect(t.retryable).toBe(true);
+  });
+});
+
+describe("Ollama invalid tool arguments / JSON repair -> malformed_output", () => {
+  const GEMMA4_ERROR =
+    'invalid arguments in call to tool "todo": invalid character \'<\' looking for beginning of value repair failed to produce valid JSON arguments';
+
+  for (const status of [400, 500, undefined] as const) {
+    it(`classifies exact gemma4:e4b payload with status=${String(status)} as malformed_output -> LLMMalformedOutputError`, () => {
+      const cls = classifyProviderError({ providerId: "ollama", status, message: GEMMA4_ERROR });
+      expect(cls).toEqual({ errorClass: "malformed_output", retryable: true });
+      expect(recoveryFor(cls.errorClass, cls.retryable)).toBe("resample");
+
+      const mapped = mapProviderError(
+        status === undefined ? { message: GEMMA4_ERROR } : { status, message: GEMMA4_ERROR },
+        "ollama",
+        "gemma4:e4b",
+      );
+      expect(mapped._tag).toBe("LLMMalformedOutputError");
+      expect((mapped as { errorClass?: string }).errorClass).toBe("malformed_output");
+      expect((mapped as { retryable?: boolean }).retryable).toBe(true);
+      expect((mapped as { status?: number }).status).toBe(status);
+    });
+  }
+
+  it("classifies invalid arguments in call to tool without repair suffix", () => {
+    const msg = 'invalid arguments in call to tool "search": unexpected end of JSON input';
+    expect(classifyProviderError({ providerId: "ollama", status: 500, message: msg })).toEqual({
+      errorClass: "malformed_output",
+      retryable: true,
+    });
+    expect(classifyProviderError({ providerId: "ollama", status: 400, message: msg })).toEqual({
+      errorClass: "malformed_output",
+      retryable: true,
+    });
+  });
+
+  it("order pin: invalid arguments in call to tool ending in unexpected EOF is malformed_output, not network", () => {
+    const msg = 'invalid arguments in call to tool "todo": unexpected EOF';
+    expect(NETWORK_FAULT.test(msg)).toBe(true);
+    expect(classifyProviderError({ providerId: "ollama", message: msg })).toEqual({
+      errorClass: "malformed_output",
+      retryable: true,
+    });
+  });
+
+  it("classifies standalone repair failed to produce valid JSON arguments", () => {
+    const msg = "repair failed to produce valid JSON arguments";
+    for (const status of [400, 500, undefined] as const) {
+      expect(classifyProviderError({ providerId: "ollama", status, message: msg })).toEqual({
+        errorClass: "malformed_output",
+        retryable: true,
+      });
+    }
+  });
+
+  it("unwraps raw Ollama string-valued JSON error bodies in oneLineReason and maps to LLMMalformedOutputError", () => {
+    const rawJson = JSON.stringify({ error: GEMMA4_ERROR });
+    expect(oneLineReason(rawJson)).toBe(GEMMA4_ERROR);
+    expect(oneLineReason(`400 ${rawJson}`)).toBe(`400 ${GEMMA4_ERROR}`);
+    expect(oneLineReason('500 {"error":"model \\"gemma4:e4b\\" not found"}')).toBe(
+      '500 model "gemma4:e4b" not found',
+    );
+    // Existing nested object and top-level message shapes stay intact.
+    expect(oneLineReason('404 {"error":{"message":"nested reason"}}')).toBe("404 nested reason");
+    expect(oneLineReason('{"message":"top-level reason"}')).toBe("top-level reason");
+
+    const mapped = mapProviderError({ status: 400, message: rawJson }, "ollama", "gemma4:e4b");
+    expect(mapped._tag).toBe("LLMMalformedOutputError");
+    expect(mapped.message).toBe(GEMMA4_ERROR);
+    expect((mapped as { errorClass?: string }).errorClass).toBe("malformed_output");
+    expect((mapped as { retryable?: boolean }).retryable).toBe(true);
+  });
+
+  it("boundary near-misses stay invalid_param or tool_schema_invalid (not malformed_output)", () => {
+    const nearMisses: ReadonlyArray<readonly [string, string, number, LLMErrorClass]> = [
+      ["plain invalid argument param", "ollama", 400, "invalid_param"],
+      ["bare Go JSON unmarshal error on request body", "ollama", 400, "invalid_param"],
+      ["invalid arguments on request field", "openai", 400, "invalid_param"],
+      ["invalid schema for function", "openai", 400, "tool_schema_invalid"],
+      ["anthropic tool input_schema", "anthropic", 400, "tool_schema_invalid"],
+      ["invalid tool definition", "ollama", 400, "tool_schema_invalid"],
+      ["model does not support tools", "ollama", 400, "tool_schema_invalid"],
+    ];
+    const messages = [
+      "invalid argument: temperature must be between 0 and 1",
+      "invalid character '<' looking for beginning of value",
+      "invalid arguments: messages must be a non-empty array",
+      "Invalid schema for function 'todo': invalid arguments definition",
+      "tools.0.input_schema: invalid arguments schema",
+      "invalid tool: todo is missing parameters",
+      "registry.ollama.ai/library/gemma4:e4b does not support tools",
+    ];
+    for (let i = 0; i < nearMisses.length; i++) {
+      const [, provider, status, expected] = nearMisses[i]!;
+      const message = messages[i]!;
+      expect(classifyProviderError({ providerId: provider, status, message })).toEqual({
+        errorClass: expected,
+        retryable: false,
+      });
+    }
   });
 });

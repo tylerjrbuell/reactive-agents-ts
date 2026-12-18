@@ -2,9 +2,12 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { renderComponent } from "../kit/test-render.js";
+import { hydrateTurn } from "$lib/stores/chat-hydrate.js";
+import { COMPACTED_USER_MARKER, compactionRows } from "$lib/chat-compaction.js";
 
 const indicatorFile = join(import.meta.dir, "ChatCompactionIndicator.svelte");
 const transcriptFile = join(import.meta.dir, "..", "ChatTranscript.svelte");
+const threadFile = join(import.meta.dir, "ChatThread.svelte");
 const markup = (html: string): string => html.replace(/<!--[^]*?-->/g, "").trim();
 
 describe("ChatCompactionIndicator", () => {
@@ -13,7 +16,7 @@ describe("ChatCompactionIndicator", () => {
     expect(html).toBe("");
   });
 
-  test("renders animated compacting indicator while compacting", async () => {
+  test("renders full-width centered hairline divider while compacting", async () => {
     const html = markup(
       await renderComponent(indicatorFile, {
         state: { phase: "compacting", count: 4 },
@@ -23,25 +26,30 @@ describe("ChatCompactionIndicator", () => {
     expect(html).toContain('data-phase="compacting"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("Compacting context (4 items)…");
-    expect(html).toContain("compact-sweep");
+    expect(html).toContain("rule-left");
+    expect(html).toContain("rule-right");
+    expect(html).toContain('data-icon="compress"');
+    expect(html).not.toContain("compact-sweep");
   });
 
-  test("renders settled indicator once compaction finishes", async () => {
+  test("renders persistent hairline divider with token savings once settled", async () => {
     const html = markup(
       await renderComponent(indicatorFile, {
-        state: { phase: "done", count: 4 },
+        state: { phase: "done", tokensBefore: 210_700, tokensAfter: 16_800, count: 4 },
       }),
     );
     expect(html).toContain('data-testid="chat-compaction-indicator"');
     expect(html).toContain('data-phase="done"');
     expect(html).toContain('aria-busy="false"');
-    expect(html).toContain("Context compacted · 4 items archived");
-    expect(html).not.toContain("compact-sweep");
+    expect(html).toContain("Context compacted · 210.7k → 16.8k tokens");
+    expect(html).toContain("rule-left");
+    expect(html).toContain("rule-right");
+    expect(html).toContain('data-icon="compress"');
   });
 });
 
 describe("ChatTranscript inline compaction placement", () => {
-  test("renders compaction animation right in front of the last message loading state", async () => {
+  test("renders compaction divider right in front of the last message loading state", async () => {
     const html = markup(
       await renderComponent(transcriptFile, {
         turn: {
@@ -64,7 +72,7 @@ describe("ChatTranscript inline compaction placement", () => {
     expect(compactIdx).toBeLessThan(waitIdx);
   });
 
-  test("renders compaction indicator in front of Thinking indicator when awaitingModelSince is absent", async () => {
+  test("renders compaction divider in front of Thinking indicator when awaitingModelSince is absent", async () => {
     const html = markup(
       await renderComponent(transcriptFile, {
         turn: {
@@ -85,25 +93,127 @@ describe("ChatTranscript inline compaction placement", () => {
     expect(compactIdx).toBeLessThan(thinkingIdx);
   });
 
-  test("transitions cleanly to settled indicator ahead of streamed answer text", async () => {
+  test("splits pre- and post-compaction segments around compaction.iteration inline", async () => {
     const html = markup(
       await renderComponent(transcriptFile, {
         turn: {
           id: 44,
           role: "assistant",
-          content: "",
-          liveText: "Continuing with the compacted context.",
-          tokensUsed: 12,
+          content: "Final synthesized answer.",
+          tokensUsed: 120,
           ts: 1_000,
-          streaming: true,
-          compaction: { phase: "done", count: 2 },
+          streaming: false,
+          reasoningSteps: [
+            { iteration: 1, maxIterations: 10, narration: "Pre-compaction exploration." },
+            { iteration: 3, maxIterations: 10, narration: "Post-compaction follow-up." },
+          ],
+          toolCalls: [
+            { id: "c1", name: "web-search", status: "done", iteration: 1 },
+            { id: "c2", name: "file-read", status: "done", iteration: 3 },
+          ],
+          compaction: { phase: "done", tokensBefore: 210_700, tokensAfter: 16_800, iteration: 3 },
         },
       }),
     );
+    const preIdx = html.indexOf("Pre-compaction exploration.");
     const compactIdx = html.indexOf('data-testid="chat-compaction-indicator"');
-    const textIdx = html.indexOf("Continuing with the compacted context.");
+    const postIdx = html.indexOf("Post-compaction follow-up.");
+    const answerIdx = html.indexOf("Final synthesized answer.");
+    expect(preIdx).toBeGreaterThan(-1);
+    expect(compactIdx).toBeGreaterThan(preIdx);
+    expect(postIdx).toBeGreaterThan(compactIdx);
+    expect(answerIdx).toBeGreaterThan(postIdx);
+    expect(html).toContain("Context compacted · 210.7k → 16.8k tokens");
+  });
+
+  test("hydrateTurn restores persisted compaction metadata as settled done state", () => {
+    const hydrated = hydrateTurn({
+      id: 50,
+      role: "assistant",
+      content: "Done.",
+      tokensUsed: 100,
+      ts: 2_000,
+      trace: {
+        reasoningSteps: [],
+        toolCalls: [],
+        compaction: { tokensBefore: 98_400, tokensAfter: 12_100, count: 5, iteration: 4, reason: "overflow" },
+      },
+    });
+    expect(hydrated.compaction).toEqual({
+      phase: "done",
+      tokensBefore: 98_400,
+      tokensAfter: 12_100,
+      count: 5,
+      iteration: 4,
+      reason: "overflow",
+    });
+  });
+});
+
+describe("ChatThread manual compaction inline placement", () => {
+  const noop = () => {};
+  const baseProps = (turns: unknown[], extra: Record<string, unknown> = {}) => ({
+    sessionId: "s-thread",
+    turns,
+    sending: false,
+    compaction: compactionRows(turns as readonly { role: string; content: string }[]),
+    busy: false,
+    compacting: false,
+    entering: false,
+    provider: "anthropic",
+    model: "claude-sonnet-4-6",
+    planHidden: false,
+    lastAssistantId: undefined,
+    starters: [],
+    onStarter: noop,
+    onSaveSummary: noop,
+    onCopy: noop,
+    strategyLabel: (id: string) => id,
+    onEdit: noop,
+    onRewind: noop,
+    onRerun: noop,
+    onTrace: noop,
+    onFork: noop,
+    ...extra,
+  });
+
+  test("renders persisted hairline divider with token savings on COMPACTED_USER_MARKER row", async () => {
+    const turns = [
+      {
+        id: 1,
+        role: "user",
+        content: COMPACTED_USER_MARKER,
+        tokensUsed: 0,
+        ts: 100,
+        compaction: { phase: "done", tokensBefore: 210_700, tokensAfter: 16_800, count: 6 },
+      },
+      { id: 2, role: "assistant", content: "## Goal\nShip it.", tokensUsed: 50, ts: 101 },
+      { id: 3, role: "user", content: "Next step?", tokensUsed: 0, ts: 200 },
+    ];
+    const html = markup(await renderComponent(threadFile, baseProps(turns)));
+    const compactIdx = html.indexOf('data-testid="chat-compaction-indicator"');
+    const summaryIdx = html.indexOf("View the summary the agent carries forward");
+    const nextIdx = html.indexOf("Next step?");
     expect(compactIdx).toBeGreaterThan(-1);
-    expect(html).toContain('data-phase="done"');
-    expect(textIdx).toBeGreaterThan(compactIdx);
+    expect(html).toContain("Context compacted · 210.7k → 16.8k tokens");
+    expect(summaryIdx).toBeGreaterThan(compactIdx);
+    expect(nextIdx).toBeGreaterThan(summaryIdx);
+  });
+
+  test("positions active compacting divider inline before the kept tail exchanges", async () => {
+    const turns = [
+      { id: 1, role: "user", content: "Old question 1", tokensUsed: 0, ts: 1 },
+      { id: 2, role: "user", content: "Old question 2", tokensUsed: 0, ts: 2 },
+      { id: 3, role: "user", content: "Kept question 3", tokensUsed: 0, ts: 3 },
+      { id: 4, role: "user", content: "Kept question 4", tokensUsed: 0, ts: 4 },
+    ];
+    const html = markup(await renderComponent(threadFile, baseProps(turns, { compacting: true })));
+    const oldIdx = html.indexOf("Old question 2");
+    const compactIdx = html.indexOf('data-testid="chat-compaction-indicator"');
+    const keptIdx = html.indexOf("Kept question 3");
+    expect(oldIdx).toBeGreaterThan(-1);
+    expect(compactIdx).toBeGreaterThan(oldIdx);
+    expect(keptIdx).toBeGreaterThan(compactIdx);
+    expect(html).toContain('data-phase="compacting"');
   });
 });

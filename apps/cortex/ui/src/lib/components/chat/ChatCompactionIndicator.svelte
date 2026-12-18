@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * Inline context compaction indicator rendered right in front of the last message's loading state
-   * (ChatModelWait / Thinking) or at the thread tail during manual `/compact`.
-   * Transitions smoothly from `compacting` (animated sweep + compress pulse) to `done` (quiet settled pill).
+   * Subtle inline horizontal hairline separator for context compaction (both in-turn auto-compaction
+   * and manual `/compact`). Transitions from an animated hairline shimmer (`compacting`) to a quiet,
+   * persistent divider with before/after token savings (`done`).
    */
   import Icon from "$lib/components/kit/Icon.svelte";
   import { compactionLabel, type CompactionState } from "$lib/chat-compaction.js";
@@ -18,7 +18,7 @@
 
 {#if state.phase !== "idle"}
   <div
-    class="compact-row"
+    class="compact-divider"
     class:active
     data-testid="chat-compaction-indicator"
     data-phase={state.phase}
@@ -26,45 +26,70 @@
     aria-live="polite"
     aria-busy={active}
   >
-    <span class="ico" class:pulse={active}>
-      <Icon name={active ? "compress" : "check"} size="sm" />
+    <span class="rule rule-left" aria-hidden="true"></span>
+    <span class="center">
+      <span class="ico" class:pulse={active}>
+        <Icon name="compress" size="sm" />
+      </span>
+      <span class="label">{label}</span>
     </span>
-    <span class="label">{label}</span>
-    {#if active}
-      <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="compact-sweep" aria-hidden="true"></span>
-    {/if}
+    <span class="rule rule-right" aria-hidden="true"></span>
   </div>
 {/if}
 
 <style>
-  .compact-row {
-    position: relative;
-    display: inline-flex;
+  .compact-divider {
+    display: flex;
     align-items: center;
-    gap: 7px;
-    width: fit-content;
-    max-width: 100%;
-    padding: 5px 10px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 0;
     font-family: var(--cortex-font-ui);
     font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-3);
+    transition: color var(--cortex-d-fast);
+  }
+  .compact-divider.active {
     color: var(--cortex-text-2);
+  }
+  .rule {
+    position: relative;
+    flex: 1;
+    max-width: 12rem;
+    min-width: 24px;
+    height: 1px;
     overflow: hidden;
   }
-  .compact-row.active {
-    border-color: color-mix(in srgb, var(--cortex-accent) 42%, var(--cortex-line));
-    background: color-mix(in srgb, var(--cortex-accent-tint) 65%, var(--cortex-surface-1));
-    color: var(--cortex-text);
+  .rule-left {
+    background: linear-gradient(90deg, transparent, var(--cortex-line));
+  }
+  .rule-right {
+    background: linear-gradient(270deg, transparent, var(--cortex-line));
+  }
+  .compact-divider.active .rule::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--cortex-accent), transparent);
+    background-size: 60% 100%;
+    background-repeat: no-repeat;
+    animation: compact-hairline 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  }
+  .center {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
   }
   .ico {
     display: inline-flex;
-    color: var(--cortex-ok);
+    color: var(--cortex-text-3);
     flex-shrink: 0;
+    transition: color var(--cortex-d-fast);
   }
-  .compact-row.active .ico {
+  .compact-divider.active .ico {
     color: var(--cortex-accent);
   }
   .ico.pulse {
@@ -75,38 +100,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .chat-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    color: var(--cortex-accent);
-  }
-  .compact-sweep {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    pointer-events: none;
-    background: linear-gradient(90deg, transparent, var(--cortex-accent), var(--cortex-io), transparent);
-    background-size: 55% 100%;
-    background-repeat: no-repeat;
-    animation: compact-sweep 1.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    font-variant-numeric: tabular-nums;
   }
   @keyframes compact-pulse {
     0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(0.84); opacity: 0.7; }
+    50% { transform: scale(0.86); opacity: 0.65; }
   }
-  @keyframes compact-sweep {
-    0% { background-position: -60% 0; }
-    100% { background-position: 160% 0; }
+  @keyframes compact-hairline {
+    0% { background-position: -70% 0; }
+    100% { background-position: 170% 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ico.pulse, .compact-sweep { animation: none; }
-    .compact-sweep { background-position: 50% 0; opacity: 0.5; }
+    .ico.pulse, .compact-divider.active .rule::after { animation: none; }
+    .compact-divider.active .rule::after { background-position: 50% 0; opacity: 0.5; }
   }
   :global(html[data-motion="reduce"]) .ico.pulse,
-  :global(html[data-motion="reduce"]) .compact-sweep { animation: none; }
-  :global(html[data-motion="reduce"]) .compact-sweep { background-position: 50% 0; opacity: 0.5; }
+  :global(html[data-motion="reduce"]) .compact-divider.active .rule::after { animation: none; }
+  :global(html[data-motion="reduce"]) .compact-divider.active .rule::after { background-position: 50% 0; opacity: 0.5; }
 </style>

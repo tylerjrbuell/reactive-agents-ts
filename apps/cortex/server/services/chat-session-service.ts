@@ -57,7 +57,7 @@ import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { turnSkillPinsOf, turnSkillsOption, withTurnSkills, type SkillActivityLog } from "./chat-turn-skills.js";
 import { detectToolCallShape } from "@reactive-agents/tools";
 import type { AttachmentMeta } from "@reactive-agents/ui-core";
-import { withTurnAttachments } from "./chat-turn-trace.js";
+import { withTurnAttachments, type StoredCompaction } from "./chat-turn-trace.js";
 import { Effect, type Layer } from "effect";
 import { traceDirs } from "./run-trace-file.js";
 import { cortexLog } from "../cortex-log.js";
@@ -65,7 +65,7 @@ import { turnEvidenceOf, type TurnEvidence } from "./chat-turn-evidence.js";
 import { buildCortexAgent, type BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { waitsLive, durableApprovals } from "./durable-approvals.js";
 import { UTILITY_AGENT_PARAMS, utilityOutput, utilityPrompt } from "./utility-agent.js";
-import { compactionContextEstimate, compactionPrompt, structureCompactionSummary } from "./compaction-summary.js";
+import { compactionContextEstimate, compactionPrompt, manualCompactionRecord, structureCompactionSummary } from "./compaction-summary.js";
 import { attachChatIngest, withStartedArgs, type ChatIngestHandle, type ChatIngestSink } from "./chat-ingest.js";
 import type { TurnAssessmentRecorder } from "./turn-assessments.js";
 import { CortexIngestService } from "./ingest-service.js";
@@ -560,7 +560,7 @@ export class ChatSessionService {
   async compact(
     sessionId: string,
     opts: { keepLast?: number } = {},
-  ): Promise<{ collapsed: number; compacted: number; summary: string; context?: StoredContext }> {
+  ): Promise<{ collapsed: number; compacted: number; summary: string; context?: StoredContext; compaction?: StoredCompaction }> {
     const row = getChatSession(this.db, sessionId);
     if (!row) throw new Error(`Chat session ${sessionId} not found`);
     // Default keeps 2 exchanges, but never so many that a short chat has nothing to compact.
@@ -572,14 +572,14 @@ export class ChatSessionService {
     if (raw.length === 0) throw new Error("Compaction failed: the summary run produced no summary. History is unchanged.");
     const summary = structureCompactionSummary(raw);
     // The estimate is read under the guard too: the kept rows must be the ones compacted.
-    const { collapsed, context } = await this.mutateHistory(sessionId, () => {
+    const { collapsed, context, compaction } = await this.mutateHistory(sessionId, () => {
       const window = latestWindowedContext(this.db, sessionId);
       const context = compactionContextEstimate(compactedTranscript(this.db, sessionId, keepLast, summary), window?.windowTokens, window?.windowEstimated === true);
-      // Settled banners belonged to the folded turns; pending ones still need an answer.
+      const compaction = manualCompactionRecord({ beforeTurns: getChatTurns(this.db, sessionId), afterTokens: context.tokensUsed, count: old.length });
       deleteSettledProposals(this.db, sessionId);
-      return { collapsed: compactChatTurns(this.db, sessionId, keepLast, summary, context), context };
+      return { collapsed: compactChatTurns(this.db, sessionId, keepLast, summary, context, compaction), context, compaction };
     });
-    return { collapsed, compacted: old.length, summary, context };
+    return { collapsed, compacted: old.length, summary, context, compaction };
   }
 
   /** Default summariser: a tool-less one-shot agent on the session's own provider/model. */

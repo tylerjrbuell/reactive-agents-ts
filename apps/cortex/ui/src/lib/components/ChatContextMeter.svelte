@@ -3,6 +3,7 @@
   import { formatSessionCost as formatCost } from "$lib/stores/chat-cost.js";
   import { formatTokens, splitTokens } from "@reactive-agents/ui-core";
   import RollingNumber from "$lib/components/RollingNumber.svelte";
+  import Button from "$lib/components/kit/Button.svelte";
   import Meter from "$lib/components/kit/Meter.svelte";
   import { contextMeterView } from "$lib/context-meter-view.js";
 
@@ -26,6 +27,10 @@
     last?: { tokens: number; tokensIn?: number; tokensOut?: number; steps?: number; toolCalls: number } | undefined;
     /** Opens the consolidated inspector on the Context tab. */
     onOpenPanel?: () => void;
+    /** One-click manual `/compact` offered when context is filling up. */
+    onCompact?: () => void;
+    /** Manual `/compact` is currently running. */
+    compacting?: boolean;
   }
   const {
     context,
@@ -41,6 +46,8 @@
     local = false,
     last,
     onOpenPanel,
+    onCompact,
+    compacting = false,
   }: Props = $props();
 
   // Without a known window (a compaction estimate on a fresh session) there is no percentage: tokens only.
@@ -87,7 +94,7 @@
 <svelte:window onclick={() => (pinned = false)} />
 
 <div
-  class="relative"
+  class="relative meter-wrap"
   role="presentation"
   onmouseenter={() => (hover = true)}
   onmouseleave={() => (hover = false)}
@@ -130,6 +137,21 @@
       <span class="cost">{formatCost(sessionCost, costKnown, local)}</span>
     {/if}
   </button>
+  {#if filling && onCompact}
+    <Button
+      size="sm"
+      variant="default"
+      icon="compress"
+      disabled={compacting || streaming}
+      data-testid="context-meter-compact"
+      title="Summarise older messages to free context"
+      onclick={() => {
+        pinned = false;
+        hover = false;
+        onCompact();
+      }}
+    >{compacting ? "Compacting…" : "Compact"}</Button>
+  {/if}
 
   {#if open}
     <div
@@ -149,13 +171,29 @@
         <p class="note">{view.windowNote}</p>
       {/if}
       {#if filling}
-        <p class="filling">Context is filling up. Run /compact to summarise older messages.</p>
+        <p class="filling">Context is filling up. {onCompact ? "Compact older messages to free space." : "Run /compact to summarise older messages."}</p>
+        {#if onCompact}
+          <div class="pop-acts">
+            <Button
+              size="sm"
+              variant="default"
+              icon="compress"
+              disabled={compacting || streaming}
+              onclick={() => {
+                pinned = false;
+                hover = false;
+                onCompact();
+              }}
+            >{compacting ? "Compacting…" : "Compact context"}</Button>
+          </div>
+        {/if}
       {/if}
     </div>
   {/if}
 </div>
 
 <style>
+  .meter-wrap { display: inline-flex; align-items: center; gap: 6px; }
   .trigger {
     display: flex;
     align-items: center;
@@ -198,5 +236,6 @@
   dt { color: var(--cortex-text-2); }
   dd { margin: 0; text-align: right; font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
   .filling { margin: 8px 0 0; color: var(--cortex-warn); }
+  .pop-acts { margin-top: 8px; display: flex; }
   .note { margin: 8px 0 0; color: var(--cortex-text-2); }
 </style>

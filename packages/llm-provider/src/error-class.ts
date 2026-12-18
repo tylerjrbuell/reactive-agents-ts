@@ -21,8 +21,9 @@
  *   - Groq / OpenAI: "Request too large for model `m` ... on tokens per minute
  *     (TPM|ITPM|OTPM): Limit N, Requested M" (413 or 429) -> `token_rate_exceeded`
  *   - Ollama server-side tool-call parser: "XML syntax error on line 1: ...",
- *     "error parsing tool call: ..."; Groq 400 `tool_use_failed` "Tool call
- *     validation failed: ..." -> `malformed_output`
+ *     "error parsing tool call: ...", "invalid arguments in call to tool ...",
+ *     "repair failed to produce valid JSON arguments"; Groq 400
+ *     `tool_use_failed` "Tool call validation failed: ..." -> `malformed_output`
  *   - Billing / prepaid balance: Anthropic 400 "Your credit balance is too low",
  *     Gemini 402 "Your prepayment credits are depleted", OpenAI 429
  *     `insufficient_quota` "You exceeded your current quota", OpenAI
@@ -114,7 +115,7 @@ export const OUTPUT_TOKEN_RATE = /output tokens per min|\bOTPM\b/i;
  * so it MUST be tested before NETWORK_FAULT.
  */
 export const MALFORMED_OUTPUT =
-  /XML syntax error|error parsing tool call|failed to parse tool call|tool call validation failed|tool_use_failed|failed to call a function/i;
+  /XML syntax error|error parsing tool call|failed to parse tool call|invalid arguments in call to tool\b|repair failed to produce valid json arguments|tool call validation failed|tool_use_failed|failed to call a function/i;
 
 /**
  * Deterministically classify a provider failure.

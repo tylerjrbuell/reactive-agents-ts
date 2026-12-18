@@ -338,9 +338,9 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, steering: next })));
   }
 
-  /** Fold in-turn `LedgerEntry` compaction-marker events and settle them when response/tool/end arrives. */
+  /** Fold in-turn `LedgerEntry` compaction-marker events and settle them with before/after token counts. */
   function trackCompaction(event: UiStreamEvent): void {
-    const next = compactionFromStreamEvent(compaction, event);
+    const next = compactionFromStreamEvent(compaction, event, contextPromptTokens > 0 ? contextPromptTokens : undefined);
     if (next === compaction) return;
     compaction = next;
     flushPending();

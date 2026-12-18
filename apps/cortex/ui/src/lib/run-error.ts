@@ -54,3 +54,64 @@ export function runErrorLine(raw: unknown): string | undefined {
   const line = redactSecrets(first);
   return line.length > MAX_CHARS ? `${line.slice(0, MAX_CHARS - 1)}…` : line;
 }
+
+/** Actionable recovery hint paired with a failed run's error line. */
+export interface RunErrorHint {
+  readonly kind: "ollama-auth" | "ollama-tool-json" | "ollama-unreachable" | "ollama-model-missing";
+  readonly message: string;
+  readonly link?: { readonly label: string; readonly href: string };
+}
+
+const SETTINGS_PROVIDERS_LINK = { label: "Open Settings · Providers", href: "/settings#providers" } as const;
+
+/**
+ * Derive an actionable recovery hint for common Ollama failure modes (auth, malformed tool-call
+ * argument JSON, unreachable local daemon, or missing pulled model). Returns `undefined` for
+ * unrelated errors so generic failures stay uncluttered.
+ */
+export function runErrorHint(raw: unknown): RunErrorHint | undefined {
+  if (typeof raw !== "string" || raw.trim() === "") return undefined;
+  if (isOllamaAuthError(raw)) {
+    return { kind: "ollama-auth", message: OLLAMA_AUTH_LINE, link: SETTINGS_PROVIDERS_LINK };
+  }
+  const mentionsOllama = /ollama/i.test(raw) || /:11434\b/.test(raw);
+  if (!mentionsOllama) return undefined;
+
+  if (
+    /(?:error parsing tool call|tool[_ -]?call.*(?:json|parse|invalid character|unmarshal)|(?:invalid character|unexpected token|malformed).*(?:tool|json|argument))/i.test(
+      raw,
+    )
+  ) {
+    return {
+      kind: "ollama-tool-json",
+      message:
+        "The local model emitted malformed JSON for a tool call. Retry the turn, lower temperature, or switch to a model with stronger tool-calling support.",
+    };
+  }
+
+  if (/(?:model\s+['"`]?[^\s'"`]+['"`]?\s+not found|try pulling it first|pull model|no such model)/i.test(raw)) {
+    const match = /model\s+['"`]([^'"`\s]+)['"`]\s+not found/i.exec(raw) ?? /model\s+([^\s'",;]+)\s+not found/i.exec(raw);
+    const model = match?.[1];
+    return {
+      kind: "ollama-model-missing",
+      message: model
+        ? `Model "${model}" is not installed locally. Run \`ollama pull ${model}\` or pick another model.`
+        : "The selected Ollama model is not installed locally. Pull it with `ollama pull <model>` or pick another model.",
+      link: SETTINGS_PROVIDERS_LINK,
+    };
+  }
+
+  if (
+    /(?:econnrefused|connection refused|failed to connect|unable to connect|fetch failed|unreachable|enotfound|etimedout|socket hang up|cannot connect)/i.test(
+      raw,
+    )
+  ) {
+    return {
+      kind: "ollama-unreachable",
+      message: "Could not reach the Ollama server. Start Ollama (`ollama serve`) or verify the endpoint in Settings · Providers.",
+      link: SETTINGS_PROVIDERS_LINK,
+    };
+  }
+
+  return undefined;
+}

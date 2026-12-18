@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { rmDbFiles, tmpDbPath } from "./helpers/tmp-db.js";
 import { openDatabase } from "../db/schema.js";
-import { appendChatTurn, getChatTurns, type StoredContext } from "../db/chat-queries.js";
+import { appendChatTurn, COMPACTED_USER_MARKER, getChatTurns, type StoredContext } from "../db/chat-queries.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { COMPACTION_SECTIONS, UNSTRUCTURED_SUMMARY_HEADING } from "../services/compaction-summary.js";
+import { TurnTraceRecorder } from "../services/chat-turn-trace.js";
 
 const STRUCTURED = COMPACTION_SECTIONS.map((s) => `## ${s}\nNone.`).join("\n\n");
 
@@ -99,5 +100,94 @@ describe("compaction summary structure", () => {
     } finally {
       cleanup();
     }
+  });
+});
+
+describe("compaction token savings persistence", () => {
+  it("persists before/after token counts and count on the COMPACTED_USER_MARKER row for manual /compact", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const id = await seeded(svc, db, 8000);
+      const out = await svc.compact(id, { keepLast: 1 });
+      expect(out.compaction).toBeDefined();
+      expect(out.compaction?.tokensBefore).toBe(4003);
+      expect(out.compaction?.tokensAfter).toBe(out.context?.tokensUsed);
+      expect(out.compaction?.count).toBe(4);
+
+      const turns = getChatTurns(db, id);
+      expect(turns[0]?.content).toBe(COMPACTED_USER_MARKER);
+      expect(turns[0]?.trace?.compaction).toEqual(out.compaction);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("estimates tokensBefore from transcript text when no prior context reading exists", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const id = await seeded(svc, db, undefined);
+      const out = await svc.compact(id, { keepLast: 1 });
+      expect(out.compaction?.tokensBefore).toBeGreaterThan(out.compaction?.tokensAfter ?? 0);
+      expect(out.compaction?.tokensAfter).toBe(out.context?.tokensUsed);
+      expect(getChatTurns(db, id)[0]?.trace?.compaction).toEqual(out.compaction);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("TurnTraceRecorder persists in-turn compaction token savings and reloads via getChatTurns", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const sessionId = await svc.createSession({ agentConfig: { provider: "test", model: "m" }, name: "InTurn" });
+      const rec = new TurnTraceRecorder();
+      rec.record({ _tag: "ContextPressure", tokensUsed: 210_700, tokensAvailable: 45_300, utilizationPct: 82, level: "high" });
+      rec.record({
+        _tag: "LedgerEntry",
+        seq: 12,
+        entry: { kind: "compaction-marker", iteration: 4, droppedRefs: ["r1", "r2", "r3"], reason: "recency-window overflow" },
+      });
+      rec.record({ _tag: "ContextPressure", tokensUsed: 16_800, tokensAvailable: 239_200, utilizationPct: 7, level: "low" });
+      rec.record({ _tag: "TextDelta", text: "Continuing cleanly." });
+      rec.record({ _tag: "StreamCompleted", output: "Continuing cleanly.", metadata: { duration: 100, cost: 0, tokensUsed: 16_900, stepsCount: 4, iterations: 4 } });
+
+      const trace = rec.finish();
+      expect(trace?.compaction).toEqual({
+        tokensBefore: 210_700,
+        tokensAfter: 16_800,
+        count: 3,
+        iteration: 4,
+        reason: "recency-window overflow",
+      });
+
+      appendChatTurn(db, { sessionId, role: "assistant", content: "Continuing cleanly.", tokensUsed: 16_900, ...(trace ? { trace } : {}) });
+      const reloaded = getChatTurns(db, sessionId);
+      expect(reloaded[0]?.trace?.compaction).toEqual({
+        tokensBefore: 210_700,
+        tokensAfter: 16_800,
+        count: 3,
+        iteration: 4,
+        reason: "recency-window overflow",
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("TurnTraceRecorder falls back to TokenUsage.tokensIn when no post-compaction ContextPressure arrives", () => {
+    const rec = new TurnTraceRecorder();
+    rec.record({ _tag: "TokenUsage", callId: "c1", tokensIn: 120_000, tokensOut: 400, tokensTotal: 120_400, estimated: false, model: "m", provider: "p", durationMs: 50 });
+    rec.record({
+      _tag: "LedgerEntry",
+      seq: 20,
+      entry: { kind: "compaction-marker", iteration: 2, droppedRefs: ["r1"] },
+    });
+    rec.record({ _tag: "TokenUsage", callId: "c2", tokensIn: 14_500, tokensOut: 200, tokensTotal: 14_700, estimated: false, model: "m", provider: "p", durationMs: 50 });
+    const trace = rec.finish();
+    expect(trace?.compaction).toEqual({
+      tokensBefore: 120_000,
+      tokensAfter: 14_500,
+      count: 1,
+      iteration: 2,
+    });
   });
 });

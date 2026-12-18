@@ -524,6 +524,11 @@ function createChatStore() {
     controller.abort();
   }
 
+  /** Clear the current session-level error banner. */
+  function clearError(): void {
+    update((s) => (s.error === null ? s : { ...s, error: null }));
+  }
+
   return {
     subscribe,
     loadSessions,
@@ -540,6 +545,7 @@ function createChatStore() {
     rewind,
     rerun,
     clearContext,
+    clearError,
     setTodo,
     /** Attach to a turn the server started (goal segment, schedule fire) when one is running and this page is not streaming. */
     resumeActiveTurn,

@@ -3,6 +3,7 @@ import type { ClaimsFilteredCounts } from "../memory-claims-filtered.js";
 import { restoreSubAgents } from "../sub-agent-view.js";
 import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
 import type { SteeringRow } from "../chat-steering.js";
+import type { CompactionState } from "../chat-compaction.js";
 import type { ChatToolCall, ChatTurn } from "./chat-store.js";
 
 /** Server-persisted thinking + tool-call detail for a finished assistant turn. */
@@ -41,6 +42,8 @@ type PersistedTrace = {
   runNotes?: RunNotes;
   /** Steering messages the kernel applied to the turn's run (absent on older rows and when none). */
   steering?: readonly SteeringRow[];
+  /** Persisted compaction token savings (in-turn auto-compaction or manual `/compact` marker row). */
+  compaction?: Omit<CompactionState, "phase">;
 };
 
 /** Rebuild a ChatTurn from a server row, restoring reasoning steps + tool calls so history is inspectable after reload. */
@@ -83,5 +86,6 @@ export function hydrateTurn(row: ChatTurn & { trace?: PersistedTrace }): ChatTur
     ...(trace.strategyRun ? { strategyRun: trace.strategyRun } : {}),
     ...(trace.runNotes ? { runNotes: trace.runNotes } : {}),
     ...(trace.steering && trace.steering.length > 0 ? { steering: trace.steering } : {}),
+    ...(trace.compaction ? { compaction: { phase: "done" as const, ...trace.compaction } } : {}),
   };
 }
