@@ -90,6 +90,48 @@ describe("buildPulseResponse — loopScore", () => {
   });
 });
 
+describe("buildPulseResponse — kernel action steps", () => {
+  // The kernel records an action as `name({...args})` with the call in
+  // metadata.toolCall (act.ts), not as JSON content.
+  const kernelAction = (name: string, args: Record<string, unknown>) => ({
+    type: "action",
+    content: `${name}(${JSON.stringify(args)})`,
+    metadata: { toolCall: { id: `call-${name}`, name, arguments: args }, toolUsed: name },
+  });
+  const ok = { type: "observation", content: "[]", metadata: { observationResult: { success: true } } };
+
+  it("detects a loop of the same call", () => {
+    const loopSteps = [
+      kernelAction("rag-search", { query: "x" }), ok,
+      kernelAction("rag-search", { query: "x" }), ok,
+      kernelAction("rag-search", { query: "x" }), ok,
+    ];
+    const result = buildPulseResponse({ ...baseInput, steps: loopSteps as any }) as any;
+    expect(result.behavior.loopScore).toBeGreaterThan(0.5);
+    expect(result.behavior.repeatedActions).toEqual(["rag-search"]);
+    expect(result.recommendation.toLowerCase()).toMatch(/repeat|approach|stuck/);
+  });
+
+  it("does not count the same tool with different arguments as a loop", () => {
+    const steps = [
+      kernelAction("rag-search", { query: "x" }), ok,
+      kernelAction("rag-search", { query: "y" }), ok,
+    ];
+    const result = buildPulseResponse({ ...baseInput, steps: steps as any }) as any;
+    expect(result.behavior.loopScore).toBe(0);
+    expect(result.behavior.repeatedActions).toEqual([]);
+  });
+
+  it("counts distinct tools in actionDiversity", () => {
+    const steps = [
+      kernelAction("web-search", { query: "x" }), ok,
+      kernelAction("http-get", { url: "https://example.com" }), ok,
+    ];
+    const result = buildPulseResponse({ ...baseInput, steps: steps as any }) as any;
+    expect(result.behavior.actionDiversity).toBe(1);
+  });
+});
+
 describe("buildPulseResponse — readyToAnswer", () => {
   it("is false when no non-meta tool has been called", () => {
     const result = buildPulseResponse({ ...baseInput, toolsUsed: new Set(), iteration: 0 }) as any;
