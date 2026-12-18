@@ -50,22 +50,32 @@ describe("deriveTaskOutcome", () => {
       // No terminatedBy yet — the run is still paused, not terminal.
       success: true,
       output: "",
-      metadata: { reasoningSteps: [] },
+      metadata: {
+        reasoningSteps: [],
+        // Kernel-graded TerminalOutcome carrying the declared-but-unproduced deliverable.
+        extensions: {
+          terminalOutcome: {
+            status: "partial",
+            terminatedBy: null,
+            provenance: "none",
+            verdict: null,
+            answerSatisfied: null,
+            success: false,
+            deliverables: [{ spec: "produce the file ./report.md", produced: false }],
+            toolCalls: [],
+            interventions: [],
+          },
+        },
+      },
     });
-    // A file-path deliverable literal in the task text (deriveDeliverablePaths,
-    // reasoning/src/kernel/capabilities/verify/derive-conditions.ts) compiles
-    // into a RunContract deliverable that the artifact scan can mark
-    // produced/missing — unlike a bare requiredTools declaration, which only
-    // feeds the RunContract's `requirements` list, not its `deliverables[]`.
     const ctx = {
       task: "Write the results to ./report.md",
       now: 1_700_000_000_000,
     };
 
-    // WITHOUT isPausedRun: ./report.md was declared but the output/steps show
-    // no evidence it was produced (the write tool never ran — gated), so
-    // resolveGoalAchieved reads it as a definitive false — this is the
-    // regression this test guards against.
+    // WITHOUT isPausedRun: ./report.md was declared unproduced on the reconciled
+    // outcome, so goalAchievedFromOutcome reads it as a definitive false — this
+    // is the regression this test guards against.
     const withoutFlag = deriveTaskOutcome(taskResult, ctx);
     expect(withoutFlag.deliverables).toBeDefined();
     expect(withoutFlag.goalAchieved).toBe(false);

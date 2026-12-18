@@ -28,6 +28,8 @@ import { deriveTerminalAuthority, type TerminalAuthority } from "./terminal-auth
 import type { DeliverableDecision, DeliverableProvenance } from "../loop/runner-helpers/deliverable-decision.js";
 import { entriesOfKind, type RunLedger } from "../ledger/run-ledger.js";
 import { isUserStopReason } from "../loop/terminate-reason.js";
+import type { DeliverableReceipt, InterventionReceipt } from "@reactive-agents/core";
+import type { OutputDeliverableCheck, ReceiptToolCall } from "./terminal-receipt-facts.js";
 
 /** Id of the always-present question-answered floor requirement. */
 const ANSWER_REQUIREMENT_ID = "answer";
@@ -99,6 +101,25 @@ export interface TerminalOutcome {
   readonly outstanding: readonly string[];
   /** Provider/stream error class when the run ended in an LLM error (authority `error`); absent otherwise. */
   readonly errorClass?: string;
+  /**
+   * The run's own substantive tool calls, from the run ledger (child entries
+   * excluded; see `terminal-receipt-facts.ts`). Set by the strategy mint.
+   */
+  readonly toolCalls?: readonly ReceiptToolCall[];
+  /** Harness interventions recorded on the run's steps. Set by the strategy mint. */
+  readonly interventions?: readonly InterventionReceipt[];
+  /**
+   * Declared deliverables × produced-status, graded against the contract the
+   * pass ran with. Null: that contract declares none. Absent: the run had no
+   * contract, so the kernel did not grade.
+   */
+  readonly deliverables?: readonly DeliverableReceipt[] | null;
+  /**
+   * Output-matched (`OutputContains`) rows in `deliverables`, so the runtime
+   * fold can re-evaluate them against the shipped output if a post-kernel
+   * stage changed it (e.g. verification `onReject: "block"`). Absent when none.
+   */
+  readonly outputDeliverableChecks?: readonly OutputDeliverableCheck[];
 }
 
 /**

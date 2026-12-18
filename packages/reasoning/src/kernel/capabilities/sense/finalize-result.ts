@@ -52,6 +52,7 @@ import {
   type CompletionEnvelope,
 } from "../../state/completion-envelope.js";
 import { deliverableDecisionEnvelope, deriveTerminalOutcome, userStopEnvelope, type TerminalOutcome, type TerminalOutcomeMeta } from "../../state/terminal-outcome.js";
+import { terminalReceiptFacts } from "../../state/terminal-receipt-facts.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { judgeActionGroundingAtTerminal } from "./action-grounding-gate.js";
 import {
@@ -809,13 +810,22 @@ export function finalizeStrategyResult(
     // terminal decision (the pass's own record was for the pass).
     const strategyAccepted = !abstained && typeof params.extraMetadata?.[ANSWER_ACCEPTED_MARKER] === "string";
     const outcomeArm = authorityArm ?? (strategyAccepted ? STRATEGY_ACCEPTED_AUTHORITY : undefined);
-    const terminalOutcome: TerminalOutcome = deriveTerminalOutcome({
-      status: abstained ? "abstained" : delegationResult.status,
-      meta: outcomeMeta,
-      ledger: params.kernelMeta === undefined ? undefined : params.runLedger,
-      outstanding,
-      ...(outcomeArm !== undefined ? { arm: outcomeArm } : {}),
-    });
+    const terminalOutcome: TerminalOutcome = {
+      ...deriveTerminalOutcome({
+        status: abstained ? "abstained" : delegationResult.status,
+        meta: outcomeMeta,
+        ledger: params.kernelMeta === undefined ? undefined : params.runLedger,
+        outstanding,
+        ...(outcomeArm !== undefined ? { arm: outcomeArm } : {}),
+      }),
+      // Receipt facts, graded against the contract the pass ran with and the shipped output.
+      ...terminalReceiptFacts({
+        ledger: params.runLedger,
+        steps: params.steps,
+        output: String(delegationResult.output ?? ""),
+        contract: params.kernelMeta?.runContract ?? params.delivery?.runContract,
+      }),
+    };
     // Diagnostic (no behavior): `terminal_decision` (runner, pre-finalization)
     // and this final status come from one record; when a finalization arm moved
     // the status, or the two labels disagree on done-vs-failed, say who did it.

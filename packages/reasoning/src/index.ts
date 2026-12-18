@@ -637,3 +637,20 @@ export {
 export type { LoopStopRecord, LoopStopToolDone } from "./kernel/loop/loop-stop.js";
 export { isUserStopReason } from "./kernel/loop/terminate-reason.js";
 export { USER_STOP_CRITERION } from "./kernel/state/terminal-outcome.js";
+// Receipt facts on the terminal outcome (tool calls, interventions, deliverables):
+// the rules the runtime's trust receipt reads instead of rebuilding.
+export {
+  isSubstantiveReceiptTool,
+  outputDeliverableChecks,
+  receiptDeliverables,
+  receiptToolCallsFromLedger,
+  regradeOutputDeliverables,
+  terminalReceiptFacts,
+  toolCallTarget,
+} from "./kernel/state/terminal-receipt-facts.js";
+export type {
+  OutputDeliverableCheck,
+  ReceiptLedgerEntryLike,
+  ReceiptToolCall,
+  TerminalReceiptFacts,
+} from "./kernel/state/terminal-receipt-facts.js";

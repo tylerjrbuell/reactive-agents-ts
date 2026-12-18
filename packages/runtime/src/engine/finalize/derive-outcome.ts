@@ -1,28 +1,29 @@
-import type { TaskResult, TaskContract, RunPosture, TerminatedBy, TrustReceipt, EffectReceiptRecord } from '@reactive-agents/core'
-import { computeTrustReceipt, deriveInterventionsFromSteps } from '@reactive-agents/core'
-import {
-    resolveGoalAchieved,
-    deriveReceiptToolCalls,
-    deriveReceiptDeliverables,
-    deriveReceiptModelId,
-} from '../../builder/helpers.js'
-import type { ReasoningStep } from '@reactive-agents/reasoning'
+import type {
+    TaskResult,
+    TaskContract,
+    RunPosture,
+    TerminatedBy,
+    TrustReceipt,
+    EffectReceiptRecord,
+    DeliverableReceipt,
+} from '@reactive-agents/core'
+import { computeTrustReceipt } from '@reactive-agents/core'
+import { deriveReceiptModelId } from '../../builder/helpers.js'
 import type { RunLedgerEntryShape } from '../../types.js'
 import type { AgentOutcome } from '../../builder/agent-result.js'
 import { ExecutionError } from '../../errors.js'
+import { goalAchievedFromOutcome, readReconciledOutcome } from './terminal-outcome-read.js'
 
 /**
  * Terminal outcome of a completed run — the single computed answer to "what
  * happened" that both `reactive-agent.ts`'s `run()` and
- * `execute-stream.ts`'s `runStream()` surface to callers. Extracted
- * (FM-4 part 1, 2026-08-13) from two independently-obtained `TaskResult`
- * blocks that called the same four helpers in the same sequence but had no
- * shared owner, so the two computations could silently diverge even though
- * the underlying algorithm was identical. See `deriveTaskOutcome`'s JSDoc.
+ * `execute-stream.ts`'s `runStream()` surface to callers. Reads the kernel's
+ * reconciled `TerminalOutcome` (folded once in `run-finalize.ts`) instead of
+ * recompiling the run contract or scanning `reasoningSteps`.
  */
 export interface TaskOutcome {
-    readonly toolCalls: ReturnType<typeof deriveReceiptToolCalls>
-    readonly deliverables: ReturnType<typeof deriveReceiptDeliverables>
+    readonly toolCalls: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string }>
+    readonly deliverables: readonly DeliverableReceipt[] | undefined
     readonly goalAchieved: boolean | null
     readonly receipt: TrustReceipt
 }
@@ -78,14 +79,12 @@ export interface DeriveTaskOutcomeCtx {
 /**
  * Single owner of "what is the terminal outcome" for a completed `TaskResult`.
  *
- * Lifted verbatim (extraction, not a rewrite) from the identical sequence
- * both `reactive-agent.ts:1499-1609` and `execute-stream.ts:646-690`
- * independently ran: `deriveReceiptDeliverables` → `resolveGoalAchieved` →
- * `deriveReceiptToolCalls` → `deriveInterventionsFromSteps` →
- * `computeTrustReceipt`. Both call sites now call this ONE function instead
- * of re-deriving the same four helpers on their own locally-obtained
- * `TaskResult`, so the two paths can no longer silently disagree about
- * whether the run achieved its goal or how the receipt reads.
+ * Reads the kernel's reconciled `TerminalOutcome` (folded once with runtime
+ * authority in `run-finalize.ts`) for `deliverables`, `toolCalls`, and
+ * `interventions`, derives `goalAchieved` via `goalAchievedFromOutcome`, and
+ * assembles the trust receipt via `computeTrustReceipt`. Both `run()` and
+ * `runStream()` call this ONE function, so neither recompiles `RunContract`
+ * nor scans `reasoningSteps`.
  *
  * A paused run (approval-gate / awaiting-interaction) is unfinished, so a
  * receipt belongs to a TERMINAL result only — grading it now would stamp a
@@ -100,54 +99,38 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     const r = taskResult as TaskResult & {
         readonly terminatedBy?: TerminatedBy
         readonly metadata: {
-            readonly reasoningSteps?: readonly ReasoningStep[]
-            readonly runLedger?: ReadonlyArray<RunLedgerEntryShape>
             readonly cacheHit?: boolean
             readonly verifierVerdict?: string
-            readonly receiptToolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean }>
+            readonly extensions?: Readonly<Record<string, unknown>>
         }
     }
     const rawMetadata = r.metadata
 
-    // B2 (meta-loop 4a): declared deliverables × produced-status, computed
-    // from the run's RunContract (recompiled here from the same task inputs)
-    // × the reasoning-step artifact scan. A partial multi-file run names its
-    // missing files on the receipt.
-    //
-    // Forced `undefined` on a paused run (`ctx.isPausedRun`) — a paused
-    // run's artifact scan is incomplete, so the RunContract's declared
-    // deliverables cannot yet be graded produced/missing. This must happen
-    // BEFORE `goalAchieved` below, not just before the receipt is
-    // assembled: computing real deliverables here for a paused run would
-    // let `resolveGoalAchieved` see "declared but not yet produced" and
-    // return a definitive `false` instead of the correct ambiguous `null`
-    // — a paused run isn't a failed one.
+    // Step 2 S3: read the kernel's reconciled TerminalOutcome (folded once in
+    // run-finalize.ts) instead of recompiling RunContract or scanning
+    // reasoningSteps. Paths with no kernel record (semantic-cache hit,
+    // pre-kernel failure, malformed slot) get no tool calls, no deliverables,
+    // no interventions, and `goalAchieved` from `terminatedBy` alone.
+    const reconciled = readReconciledOutcome(r)
+
+    // Forced `undefined` on a paused run (`ctx.isPausedRun`) BEFORE
+    // `goalAchieved`: an unfinished run's deliverables cannot grade as a
+    // definitive `false`.
     const deliverables = ctx.isPausedRun
         ? undefined
-        : deriveReceiptDeliverables({
-              task: ctx.task,
-              ...(ctx.requiredTools ? { requiredTools: ctx.requiredTools } : {}),
-              ...(ctx.taskContract !== undefined ? { taskContract: ctx.taskContract } : {}),
-              ...(ctx.posture === 'plan' ? { posture: ctx.posture } : {}),
-              reasoningSteps: rawMetadata.reasoningSteps,
-              // Wave C1 (task 6) — same forwarded ledger deriveReceiptToolCalls
-              // reads below; a ledger `artifact` entry marks a declared
-              // deliverable produced without re-scanning reasoningSteps.
-              runLedger: rawMetadata.runLedger,
-              output: String(r.output ?? ''),
-          })
+        : reconciled?.deliverables && reconciled.deliverables.length > 0
+          ? reconciled.deliverables
+          : undefined
 
-    const goalAchieved = resolveGoalAchieved(r.terminatedBy, deliverables)
+    const goalAchieved = goalAchievedFromOutcome(r.terminatedBy, deliverables)
 
-    const toolCalls = deriveReceiptToolCalls(rawMetadata)
+    const toolCalls = reconciled?.toolCalls ?? []
+    const interventions = reconciled?.interventions ?? []
 
     const receipt = computeTrustReceipt({
         toolCalls,
         ...(deliverables !== undefined ? { deliverables } : {}),
-        ...((): { interventions?: readonly import('@reactive-agents/core').InterventionReceipt[] } => {
-            const iv = deriveInterventionsFromSteps(rawMetadata.reasoningSteps)
-            return iv.length > 0 ? { interventions: iv } : {}
-        })(),
+        ...(interventions.length > 0 ? { interventions } : {}),
         ...(r.terminatedBy !== undefined ? { terminatedBy: r.terminatedBy } : {}),
         // Result-boundary verification — the verifier reaches EVERY path, so
         // this field has a writer outside the react kernel.
@@ -320,26 +303,23 @@ export function terminalOutcomeFields(
 }
 
 /**
- * `AgentResultMetadata.toolCalls` — single owner for `run()` and
- * `runStream()`. Extracted verbatim (task 4, wire-or-delete hardening wave,
- * 2026-09-14) from `reactive-agent.ts`'s inline `derivedToolCalls`
- * computation so `execute-stream.ts` can compute the identical projection
- * instead of leaving `runStream()`'s `metadata.toolCalls` unset.
+ * `AgentResultMetadata.toolCalls` — single owner for `run()` and `runStream()`.
+ * Reads this run's own `tool-invocation` entries from the run ledger (child-agent
+ * entries stamped `sub-agent:*` excluded) instead of scanning `reasoningSteps`.
  */
 export function deriveMetadataToolCalls(
-    steps: ReadonlyArray<{ readonly type: string; readonly metadata?: Record<string, unknown> }> | undefined,
+    ledger: ReadonlyArray<RunLedgerEntryShape> | undefined,
 ): Array<{ name: string; arguments?: unknown; id?: string }> {
-    return (steps ?? [])
-        .filter((s) => s.type === 'action')
-        .map((s) => {
-            const tc = s.metadata?.toolCall as { name?: string; arguments?: unknown; id?: string } | undefined
-            return tc?.name
-                ? {
-                      name: tc.name,
-                      ...(tc.arguments !== undefined ? { arguments: tc.arguments } : {}),
-                      ...(tc.id !== undefined ? { id: tc.id } : {}),
-                  }
-                : null
+    if (!ledger || ledger.length === 0) return []
+    const out: Array<{ name: string; arguments?: unknown; id?: string }> = []
+    for (const e of ledger) {
+        if (typeof e.pass === 'string' && e.pass.startsWith('sub-agent:')) continue
+        if (e.kind !== 'tool-invocation' || !e.toolName) continue
+        out.push({
+            name: e.toolName,
+            ...(e.args !== undefined ? { arguments: e.args } : {}),
+            ...(e.toolCallId !== undefined ? { id: e.toolCallId } : {}),
         })
-        .filter((x): x is { name: string; arguments?: unknown; id?: string } => x !== null)
+    }
+    return out
 }

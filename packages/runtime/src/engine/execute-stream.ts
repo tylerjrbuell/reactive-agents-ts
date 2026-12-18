@@ -630,8 +630,8 @@ export const makeExecuteStream =
               stepsCount: 0,
             };
           const derivedStreamToolCalls = deriveMetadataToolCalls(
-            (baseMetadata as { reasoningSteps?: ReadonlyArray<{ type: string; metadata?: Record<string, unknown> }> })
-              .reasoningSteps,
+            (baseMetadata as { runLedger?: ReadonlyArray<import("../types.js").RunLedgerEntryShape> })
+              .runLedger,
           );
           const streamMetadata: AgentResultMetadata =
             derivedStreamToolCalls.length > 0 ? { ...baseMetadata, toolCalls: derivedStreamToolCalls } : baseMetadata;

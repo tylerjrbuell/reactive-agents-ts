@@ -32,6 +32,11 @@ const outcome = (over: Record<string, unknown>) => ({
 
 const derive = (terminalOutcome: Record<string, unknown>, runLedger: readonly unknown[] | undefined) => {
   const ctx = makeExecutionContext();
+  const produced = (runLedger?.length ?? 0) > 0;
+  const enrichedOutcome = {
+    deliverables: [{ spec: "produce the file ./output.ts", produced }],
+    ...terminalOutcome,
+  };
   const rr: ExecutionContext["metadata"]["reasoningResult"] = {
     status: "partial",
     output: "We need to write output.ts ...",
@@ -40,7 +45,7 @@ const derive = (terminalOutcome: Record<string, unknown>, runLedger: readonly un
       tokensUsed: 0,
       stepsCount: 0,
       terminatedBy: "max_iterations",
-      extensions: { terminalOutcome },
+      extensions: { terminalOutcome: enrichedOutcome },
       ...(runLedger !== undefined ? { runLedger: runLedger as never } : {}),
     },
   };
