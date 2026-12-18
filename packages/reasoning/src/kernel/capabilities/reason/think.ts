@@ -56,7 +56,7 @@ import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncatio
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
 import { LOOP_DETECTED_DEFAULT, asHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
-import { emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
+import { PLAN_POSTURE_PRESERVED_GUIDANCE_FIELDS, emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
 import { planFindingsLine, planTurnGuidance, planTurnTools, reconEligibleSchemas } from "../../policy/plan-recon.js";
 import { provenanceBySanitizedName } from "./wire-facts.js";
@@ -598,9 +598,10 @@ export function handleThinking(
     // h.on('prompt.guidance', ...))` can inspect, replace, or suppress
     // (return null) whatever the harness is about to tell the model, same
     // as `prompt.system` already does for the user's own base prompt.
-    // Run posture (plan): ONE harness voice. Every pending nudge (act-reminder,
-    // required-tools pressure, checklist reminder, loop/ICS/oracle, env notice)
-    // is derived from the posture instead — they are suppressed at render.
+    // Run posture (plan): ONE harness voice. Execute-oriented pending nudges
+    // (act-reminder, required-tools pressure, checklist reminder, ICS/oracle,
+    // env notice) stay suppressed at render; corrective recovery (errorRecovery,
+    // loopDetected) survives so refused calls or stuck turns still get guidance.
     const planPosture = isPlanPosture(input);
     const postureSignal = yield* registerPostureSignal(state, input.posture);
     if (postureSignal) state = postureSignal.state;
@@ -608,10 +609,17 @@ export function handleThinking(
     const rendered = renderGuidance(shownGuidance, { loopDetectedMessage });
     // The one join (Plan 9 Phase 4 stage D2): guidance renders as text parts.
     const planTurn = planTurnTools(input, { iteration: state.iteration, maxIterations: maxIterationsOf(state.meta), steps: state.steps });
+    const planRecovery = planPosture
+      ? {
+          ...(shownGuidance.errorRecovery ? { errorRecovery: shownGuidance.errorRecovery } : {}),
+          ...(shownGuidance.loopDetected ? { loopDetectedMessage: loopDetectedMessage ?? LOOP_DETECTED_DEFAULT } : {}),
+        }
+      : undefined;
     const guidanceParts = planPosture
       ? planPostureGuidanceParts(
           input.harness?.planToolCatalog === true ? buildPlanProducerContext({ schemas: input.allToolSchemas ?? input.availableToolSchemas, now: new Date(), reconTools: reconEligibleSchemas(input) }).catalogLine : undefined,
           planTurnGuidance(planTurn),
+          planRecovery,
         )
       : rendered.parts;
     const defaultGuidanceText = guidanceParts.length > 0 ? contentText(guidanceParts) : null;
@@ -646,16 +654,22 @@ export function handleThinking(
     // signal whose guidance field actually composed non-empty text. Stamp
     // requires the composed GuidanceContext slice to be non-empty (Review
     // Focus 5); empty-field signals stay "open" (unobserved at run end).
-    // Plan posture suppresses every pending field at render (one posture line
-    // instead) — their signals were NOT rendered, so they must not be stamped.
-    const pendingRefs = planPosture ? [] : (pending?.pendingSignals ?? []);
+    // Plan posture suppresses execute-oriented and env pending fields at render
+    // — only corrective recovery fields (errorRecovery, loopDetected) survive
+    // and may be stamped rendered here.
+    const pendingRefs = planPosture
+      ? (pending?.pendingSignals ?? []).filter((ref) => PLAN_POSTURE_PRESERVED_GUIDANCE_FIELDS.has(ref.field))
+      : (pending?.pendingSignals ?? []);
     // Context attribution (§8): the request's id exists before the render stamps that cite it.
     const llmCallId = newLlmCallId();
     state = yield* stampPostureRendered(state, postureSignal?.signalId, guidanceText, llmCallId);
     if (pendingRefs.length > 0 && guidanceText && guidanceText.trim().length > 0) {
       for (const ref of pendingRefs) {
         // A withheld turn may render other text in a ref's field: stamp only its own text.
-        if (guidanceFieldHasText(shownGuidance, ref.field) && shownGuidance[ref.field] === turnGuidance[ref.field]) {
+        const hasRenderedValue =
+          guidanceFieldHasText(shownGuidance, ref.field) ||
+          (planPosture && ref.field === "loopDetected" && shownGuidance.loopDetected === true);
+        if (hasRenderedValue && shownGuidance[ref.field] === turnGuidance[ref.field]) {
           state = transitionState(state, {
             signalLedger: markRendered(state.signalLedger ?? [], ref.signalId, state.iteration, state.steps.length),
           });

@@ -11,9 +11,11 @@
  *                     Any other call the model names is blocked at the tool-policy
  *                     choke point (`evaluateToolPolicy`) and recorded as a failed
  *                     observation, never executed. Provider thinking is untouched;
- *   - guidance      : the `Guidance:` block is ONE line ({@link PLAN_POSTURE_GUIDANCE});
- *                     act-reminder / checklist reminder / required-tools pressure /
- *                     every other pending nudge are suppressed at render;
+ *   - guidance      : the `Guidance:` block opens with {@link PLAN_POSTURE_GUIDANCE};
+ *                     execute-oriented nudges (act-reminder, checklist reminder,
+ *                     required-tools pressure, env notices) are suppressed at render,
+ *                     while corrective recovery (`errorRecovery`, `loopDetected`)
+ *                     survives so refused calls or stuck turns still get guidance;
  *   - completion    : required tools are cleared at the merge boundary so no
  *                     required-tool gate can fail or force a deliberately
  *                     stopped run — it completes when the model replies with its plan.
@@ -35,7 +37,7 @@ import { emitGuardFired, emitSignalRendered } from "../utils/diagnostics.js";
 import { injectSignal } from "../capabilities/reflect/signal-injection.js";
 import { markRendered } from "../state/signal-ledger.js";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
-import { guidanceBlockParts } from "../state/guidance-channel.js";
+import { guidanceBlockParts, type PendingGuidance } from "../state/guidance-channel.js";
 import type { TextPart } from "@reactive-agents/core";
 
 // Interface merging keeps kernel-state.ts (LOC-pinned) untouched.
@@ -128,15 +130,39 @@ export function postureInputOverrides(posture: RunPosture | undefined): {
   return posture === "plan" ? { posture: "plan", requiredTools: [], requiredToolQuantities: {} } : {};
 }
 
+/** Guidance fields preserved under plan posture (corrective recovery only; execute nudges and env notices stay suppressed). */
+export const PLAN_POSTURE_PRESERVED_GUIDANCE_FIELDS: ReadonlySet<keyof PendingGuidance> = new Set([
+  "errorRecovery",
+  "loopDetected",
+]);
+
+/** Corrective recovery lines that survive plan-posture guidance suppression. */
+export interface PlanPostureRecoveryGuidance {
+  readonly errorRecovery?: string;
+  readonly loopDetectedMessage?: string;
+}
+
 /**
  * The `Guidance:` block rendered under plan posture (the channel's block format,
- * as parts): the one posture line, plus the opt-in tool catalog line when given.
+ * as parts): the one posture line, optional plan-turn and tool catalog lines,
+ * plus any corrective recovery lines (`loopDetected`, `errorRecovery`).
  */
 export const planPostureGuidanceParts = (
   catalogLine?: string,
   turn?: { readonly base?: string; readonly lines: readonly string[] },
-): readonly TextPart[] =>
-  guidanceBlockParts([turn?.base ?? PLAN_POSTURE_GUIDANCE, ...(turn?.lines ?? []), ...(catalogLine === undefined ? [] : [catalogLine])]);
+  recovery?: PlanPostureRecoveryGuidance,
+): readonly TextPart[] => {
+  const recoveryLines = [
+    ...(recovery?.loopDetectedMessage?.trim() ? [recovery.loopDetectedMessage] : []),
+    ...(recovery?.errorRecovery?.trim() ? [recovery.errorRecovery] : []),
+  ];
+  return guidanceBlockParts([
+    turn?.base ?? PLAN_POSTURE_GUIDANCE,
+    ...(turn?.lines ?? []),
+    ...(catalogLine === undefined ? [] : [catalogLine]),
+    ...recoveryLines,
+  ]);
+};
 
 /** Ledger `origin` of the once-per-run posture signal. */
 export const POSTURE_SIGNAL_ORIGIN = "policy/run-posture:posture-applied";

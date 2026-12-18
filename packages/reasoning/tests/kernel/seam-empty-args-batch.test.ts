@@ -17,8 +17,11 @@ import { TestLLMServiceLayer, type TestTurn } from "@reactive-agents/llm-provide
 import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
+import { makeObservableLLM } from "../../src/kernel/observable-llm.js";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { emptyArgsGuidance, emptyArgsRefusals, exampleCallOf } from "../../src/kernel/capabilities/decide/empty-args-batch.js";
+import { priorEmptyArgsTurns, refusalSteps } from "../../src/kernel/capabilities/decide/tool-call-refusals.js";
+import { blockedCallSteps } from "../../src/kernel/utils/observation-helpers.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import type { KernelInput, KernelMessage } from "../../src/kernel/state/kernel-state.js";
 
@@ -37,8 +40,14 @@ const SEARCH: ToolSchema = {
   description: "Search the web",
   parameters: [{ name: "query", type: "string", required: true }],
 };
+const CRYPTO_PRICE: ToolSchema = {
+  name: "crypto-price",
+  description: "Get crypto prices",
+  parameters: [{ name: "coins", type: "array", required: true }],
+};
 
 type GuardEvent = Extract<AgentEvent, { _tag: "GuardFiredEmitted" }>;
+type ExchangeEvent = Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
 
 async function run(input: KernelInput, turns: TestTurn[]) {
   const executed: string[] = [];
@@ -56,10 +65,11 @@ async function run(input: KernelInput, turns: TestTurn[]) {
       yield* bus.subscribe((ev) => Ref.update(log, (xs) => [...xs, ev]));
       const pass = yield* runPass(reactKernel, input, { maxIterations: 6, strategy: "reactive", kernelType: "react", taskId: "empty-args" });
       return { pass, events: yield* Ref.get(log) };
-    }).pipe(Effect.provide(Layer.mergeAll(TestLLMServiceLayer(turns), tools, EventBusLive))),
+    }).pipe(Effect.provide(Layer.mergeAll(makeObservableLLM().pipe(Layer.provide(TestLLMServiceLayer(turns))), tools, EventBusLive))),
   );
   const refusals = events.filter((e): e is GuardEvent => e._tag === "GuardFiredEmitted" && e.guard === "tool-gate");
-  return { pass, executed, refusals };
+  const exchanges = events.filter((e): e is ExchangeEvent => e._tag === "LLMExchangeEmitted");
+  return { pass, executed, refusals, exchanges };
 }
 
 const resultFor = (messages: readonly KernelMessage[], id: string) =>
@@ -80,7 +90,10 @@ describe("empty-argument batch is one model fault", () => {
     expect(executed).toEqual(["shell-execute"]);
     expect(refusals.map((e) => (e.metadata as { kind: string }).kind)).toEqual(["empty-args", "empty-args"]);
     expect(resultFor(pass.messages, "c1")?.content).toContain("shell-execute was not run: it had no arguments (required: command)");
+    expect(resultFor(pass.messages, "c1")?.content).toContain('shell-execute({"command":"<command>"})');
     expect(resultFor(pass.messages, "c2")?.content).toContain("todo was not run: it had no arguments (required: action)");
+    expect(resultFor(pass.messages, "c2")?.content).toContain('todo({"action":"add"})');
+    expect(resultFor(pass.messages, "c2")?.content).toContain("add | start | done | list");
     expect(pass.output).toContain("listed the repo");
   }, 20000);
 
@@ -94,6 +107,30 @@ describe("empty-argument batch is one model fault", () => {
     );
     expect(refusals).toEqual([]);
     expect(executed).toEqual(["shell-execute", "web-search"]);
+  }, 20000);
+
+  it("(c) trace 01MA3A10S64KCF5AV1G3X65RRH / repeated empty-args batches escalate guidance and show non-empty array example", async () => {
+    const { pass, executed, refusals, exchanges } = await run(
+      { task: "Get BTC price", availableToolSchemas: [CRYPTO_PRICE] },
+      [
+        { toolCalls: [{ id: "c1", name: "crypto-price", args: {} }] },
+        // Turn 1 sees single-turn guidance with non-empty array placeholder, still sends empty args.
+        { match: "Your last calls had no arguments", toolCalls: [{ id: "c2", name: "crypto-price", args: {} }] },
+        // Turn 2 must receive escalated repeat-batch guidance before recovering.
+        { match: "2 turns in a row", toolCall: { id: "c3", name: "crypto-price", args: { coins: ["BTC"] } } },
+        { text: "FINAL ANSWER: BTC price fetched." },
+      ],
+    );
+    expect(executed).toEqual(["crypto-price"]);
+    expect(refusals.map((e) => (e.metadata as { kind: string }).kind)).toEqual(["empty-args", "empty-args"]);
+    expect(resultFor(pass.messages, "c1")?.content).toContain('crypto-price({"coins":["<coins>"]})');
+    expect(resultFor(pass.messages, "c1")?.content).not.toContain('{"coins":[]}');
+    const turn1Text = exchanges[1]?.messages.map((m) => m.content).join("\n") ?? "";
+    const turn2Text = exchanges[2]?.messages.map((m) => m.content).join("\n") ?? "";
+    expect(turn1Text).toContain('Your last calls had no arguments, so none ran: call crypto-price with coins, e.g. crypto-price({"coins":["<coins>"]}).');
+    expect(turn2Text).toContain("You have sent empty tool arguments 2 turns in a row");
+    expect(turn2Text).toContain('crypto-price({"coins":["<coins>"]})');
+    expect(pass.output).toContain("BTC price fetched");
   }, 20000);
 });
 
@@ -121,5 +158,39 @@ describe("emptyArgsRefusals / emptyArgsGuidance (unit)", () => {
     );
     expect(emptyArgsGuidance([], [SHELL])).toBeUndefined();
     expect(exampleCallOf(SEARCH)).toBe('web-search({"query":"<query>"})');
+  });
+
+  it("exampleCallOf emits a non-empty placeholder array for required array params and refusals include JSON example + enum hints", () => {
+    expect(exampleCallOf(CRYPTO_PRICE)).toBe('crypto-price({"coins":["<coins>"]})');
+    const [cryptoRefusal] = emptyArgsRefusals([CRYPTO_PRICE], [call("a", "crypto-price", {})]);
+    expect(cryptoRefusal?.reason).toContain('crypto-price({"coins":["<coins>"]})');
+    expect(cryptoRefusal?.reason).not.toContain("[]");
+
+    const [todoRefusal] = emptyArgsRefusals([TODO], [call("b", "todo", {})]);
+    expect(todoRefusal?.reason).toContain("it had no arguments (required: action)");
+    expect(todoRefusal?.reason).toContain('todo({"action":"add"})');
+    expect(todoRefusal?.reason).toContain("add | start | done | list");
+  });
+
+  it("emptyArgsGuidance escalates wording when consecutiveEmptyTurns >= 2", () => {
+    const refused = emptyArgsRefusals([TODO], [call("a", "todo", {})]);
+    const single = emptyArgsGuidance(refused, [TODO], { consecutiveEmptyTurns: 1 });
+    const escalated = emptyArgsGuidance(refused, [TODO], { consecutiveEmptyTurns: 2 });
+    expect(single).toBe('Your last calls had no arguments, so none ran: call todo with action, e.g. todo({"action":"add"}).');
+    expect(escalated).toContain("2 turns in a row");
+    expect(escalated).toContain('todo({"action":"add"})');
+    expect(escalated).toContain("add | start | done | list");
+    expect(escalated).toContain("answer directly");
+  });
+
+  it("priorEmptyArgsTurns groups multi-call turns by iteration and resets on any non-empty-args observation", () => {
+    const turn0 = refusalSteps(emptyArgsRefusals([SHELL, TODO], [call("a", "shell-execute", {}), call("b", "todo", {})]), 0);
+    const turn1 = refusalSteps(emptyArgsRefusals([SHELL], [call("c", "shell-execute", {})]), 1);
+    const normalCall = blockedCallSteps(call("d", "shell-execute", { command: "ls" }), "ok", true);
+    expect(priorEmptyArgsTurns([])).toBe(0);
+    expect(priorEmptyArgsTurns(turn0)).toBe(1);
+    expect(priorEmptyArgsTurns([...turn0, ...turn1])).toBe(2);
+    expect(priorEmptyArgsTurns([...turn0, ...normalCall])).toBe(0);
+    expect(priorEmptyArgsTurns([...turn0, ...normalCall, ...turn1])).toBe(1);
   });
 });

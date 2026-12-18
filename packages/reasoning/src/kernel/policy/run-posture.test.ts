@@ -5,25 +5,30 @@
 //   RED-ON-CUT: drop the surface filter / act-time block / guidance override /
 //   required-tool clearing in run-posture.ts consumers and the pins below fail.
 import { describe, expect, it } from "bun:test";
-import { Effect, Layer, Ref } from "effect";
-import { LLMService, TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
+import { Effect, Layer, Option, Ref, Stream } from "effect";
+import { LLMService, TestLLMServiceLayer, type StreamEvent } from "@reactive-agents/llm-provider";
+import { EventBus, EventBusLive, contentText, type AgentEvent } from "@reactive-agents/core";
+import { NativeFCDriver } from "@reactive-agents/tools";
 import { mockToolServiceLayer } from "../../testing/tool-service-mock.js";
 import { makeObservableLLM } from "../observable-llm.js";
 import { reactKernel } from "../loop/react-kernel.js";
 import { runPass } from "../loop/run-pass.js";
 import { RunEnvelope, buildRunEnvelope, mergeRunEnvelopeIntoKernelInput } from "../envelope/run-envelope.js";
-import type { KernelInput, KernelRunOptions } from "../state/kernel-state.js";
+import { initialKernelState, noopHooks, type KernelContext, type KernelInput, type KernelRunOptions, type KernelState } from "../state/kernel-state.js";
+import { CONTEXT_PROFILES } from "../../context/context-profile.js";
+import { handleThinking } from "../capabilities/reason/think.js";
+import { openSignal } from "../state/signal-ledger.js";
 import { evaluateToolPolicy } from "../capabilities/act/tool-observe.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
 import { FOLLOW_PLAN_GUIDANCE } from "./plan-steps.js";
-import { HARNESS_STATUS_LABEL } from "../state/guidance-channel.js";
+import { HARNESS_STATUS_LABEL, LOOP_DETECTED_DEFAULT } from "../state/guidance-channel.js";
 import { PLAN_TASK_FRAME } from "./plan-task-frame.js";
 import {
   PLAN_POSTURE_GUIDANCE,
   PLAN_POSTURE_TOOLS,
   POSTURE_APPLIED_GUARD,
   blockedPostureCalls,
+  planPostureGuidanceParts,
 } from "./run-posture.js";
 
 // The Guidance block rides inside the turn's one harness-status message (after
@@ -481,6 +486,139 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
     expect(evaluateToolPolicy("checkpoint", {}).blocked).toBe(false);
     expect(evaluateToolPolicy("crypto-price", {}).blocked).toBe(false);
   });
+
+  it("trace 01MA39XPE9FPAM5EY35W61NPBE: plan posture preserves errorRecovery guidance after empty-arg todo({}) so the model recovers", async () => {
+    const todoWithEnum = {
+      name: "todo",
+      description: "checklist",
+      scope: "domain" as const,
+      parameters: [
+        { name: "action", type: "string", required: true, enum: ["add", "start", "done", "list"] },
+        { name: "items", type: "array", required: false },
+      ],
+    };
+    const input = baseInput({
+      availableToolSchemas: [...SCHEMAS.filter((s) => s.name !== "todo"), todoWithEnum],
+      harness: resolveHarnessConfig({ planToolCatalog: false }),
+    });
+    const turns: Turns = [
+      { text: pad(), toolCalls: [{ id: "t1", name: "todo", args: {} }] },
+      // Fires only when plan posture preserved errorRecovery in Guidance: on the recovery turn.
+      {
+        match: "Your last calls had no arguments",
+        text: pad(),
+        toolCalls: [{ id: "t2", name: "todo", args: PLAN_ADD }],
+      },
+      SUMMARY,
+    ];
+    const { pass, events } = await run(turns, "plan", input);
+    expect(pass.state.status).toBe("done");
+    expect(checklistFacts(pass).some((f) => f.origin === "harness-derived")).toBe(false);
+    const exchanges = events.filter((e) => e._tag === "LLMExchangeEmitted") as Extract<
+      AgentEvent,
+      { _tag: "LLMExchangeEmitted" }
+    >[];
+    // Turn 1's Guidance block keeps PLAN_POSTURE_GUIDANCE first AND preserves the errorRecovery line.
+    const turn1Guidance = exchanges[1]?.messages
+      .filter((m) => m.role === "user" && guidanceBlock(m.content) !== "")
+      .map((m) => guidanceBlock(m.content))
+      .join("\n") ?? "";
+    expect(turn1Guidance.startsWith(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}\n- Your last calls had no arguments`)).toBe(true);
+    expect(turn1Guidance).toContain('todo({"action":"add"})');
+    // The tool_result itself also carries the concrete JSON call example + enum options.
+    const toolResult = pass.state.messages.find(
+      (m): m is Extract<KernelState["messages"][number], { role: "tool_result" }> =>
+        m.role === "tool_result" && m.toolCallId === "t1",
+    );
+    expect(toolResult?.content).toContain('todo({"action":"add"})');
+    expect(toolResult?.content).toContain("add | start | done | list");
+  }, 20000);
+
+  it("planPostureGuidanceParts preserves corrective errorRecovery and loopDetectedMessage while keeping default output byte-identical", () => {
+    expect(contentText(planPostureGuidanceParts())).toBe(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}`);
+    expect(contentText(planPostureGuidanceParts(undefined, undefined, {}))).toBe(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}`);
+    expect(
+      contentText(
+        planPostureGuidanceParts(undefined, undefined, {
+          loopDetectedMessage: LOOP_DETECTED_DEFAULT,
+          errorRecovery: 'Your last calls had no arguments, so none ran: call todo with action, e.g. todo({"action":"add"}).',
+        }),
+      ),
+    ).toBe(
+      `Guidance:\n- ${PLAN_POSTURE_GUIDANCE}\n- ${LOOP_DETECTED_DEFAULT}\n- Your last calls had no arguments, so none ran: call todo with action, e.g. todo({"action":"add"}).`,
+    );
+  });
+
+  it("plan posture renders errorRecovery and loopDetected lines and stamps their pendingSignals while keeping env/execute signals suppressed", async () => {
+    const streamEvents: readonly StreamEvent[] = [
+      { type: "text_delta", text: "Plan: 1) fetch price" },
+      { type: "content_complete", content: "Plan: 1) fetch price" },
+      { type: "usage", usage: { inputTokens: 8, outputTokens: 4, totalTokens: 12, estimatedCost: 0 } },
+    ];
+    let capturedReq: unknown;
+    const llm = Layer.succeed(LLMService, {
+      complete: () => Effect.succeed({ content: "ok", stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 }, model: "m" }) as never,
+      stream: (req: unknown) => {
+        capturedReq = req;
+        return Effect.succeed(Stream.fromIterable(streamEvents) as never);
+      },
+      completeStructured: () => Effect.succeed({ ok: true }) as never,
+      embed: () => Effect.succeed([]),
+      countTokens: () => Effect.succeed(0),
+      getModelConfig: () => Effect.succeed({} as never),
+      getStructuredOutputCapabilities: () => Effect.succeed({} as never),
+      capabilities: () => Effect.succeed({} as never),
+    } as never);
+
+    const errOpen = openSignal([], { signalKind: "other", origin: "test:error-recovery", iter: 0, content: "Fix your todo args" });
+    const loopOpen = openSignal(errOpen.ledger, { signalKind: "other", origin: "test:loop-detected", iter: 0, content: LOOP_DETECTED_DEFAULT });
+    const actOpen = openSignal(loopOpen.ledger, { signalKind: "nudge", origin: "test:act-reminder", iter: 0, content: "Execute tools now" });
+
+    const state: KernelState = {
+      ...initialKernelState({ strategy: "reactive", kernelType: "react", maxIterations: 8 }),
+      iteration: 1,
+      messages: [{ role: "user", content: "Plan how to get the BTC price." }],
+      signalLedger: actOpen.ledger,
+      pendingGuidance: {
+        errorRecovery: "Fix your todo args",
+        loopDetected: true,
+        actReminder: "Execute tools now",
+        pendingSignals: [
+          { signalId: errOpen.signalId, field: "errorRecovery" },
+          { signalId: loopOpen.signalId, field: "loopDetected" },
+          { signalId: actOpen.signalId, field: "actReminder" },
+        ],
+      },
+    };
+    const input = mergeRunEnvelopeIntoKernelInput(
+      baseInput({ environmentUpdate: "File x.txt changed since your last turn.", harness: resolveHarnessConfig({ planToolCatalog: false }) }),
+      buildRunEnvelope({ posture: "plan" }),
+    );
+    const context: KernelContext = {
+      input,
+      profile: CONTEXT_PROFILES.local,
+      compression: { budget: 800, previewItems: 5, autoStore: true, codeTransform: true },
+      toolService: Option.none(),
+      hooks: noopHooks,
+      toolCallingDriver: new NativeFCDriver(),
+      memoryService: Option.none(),
+    };
+
+    const out = await Effect.runPromise(handleThinking(state, context).pipe(Effect.provide(llm)));
+    const serialized = JSON.stringify(capturedReq);
+    expect(serialized).toContain(PLAN_POSTURE_GUIDANCE);
+    expect(serialized).toContain("Fix your todo args");
+    expect(serialized).toContain(LOOP_DETECTED_DEFAULT);
+    expect(serialized).not.toContain("Execute tools now");
+    expect(serialized).not.toContain("changed since your last turn");
+
+    const byId = new Map((out.signalLedger ?? []).map((e) => [e.signalId, e]));
+    expect(byId.get(errOpen.signalId)?.state).toBe("rendered");
+    expect(byId.get(loopOpen.signalId)?.state).toBe("rendered");
+    expect(byId.get(actOpen.signalId)?.state).toBe("open");
+    const envEntry = (out.signalLedger ?? []).find((e) => e.signalKind === "environment-update");
+    expect(envEntry?.state).toBe("open");
+  }, 15000);
 });
 
 // Keep the LLMService import honest for layer typing in this file.
