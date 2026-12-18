@@ -14,6 +14,12 @@ export {
   TierEvidenceSchema,
   GateAggregateSchema,
   GateVerdictSchema,
+  LearningRoleSchema,
+  MatchedArmSchema,
+  LearningSplitSchema,
+  LearningSplitReadSchema,
+  LearningEvidenceMissingSchema,
+  LearningEvidenceSchema,
   scoredTokenOverheadPct,
   decideGateExitCode,
 } from "./types.js";
@@ -31,6 +37,12 @@ export type {
   GateAggregate,
   GateVerdict,
   LiftGateOptions,
+  LearningRole,
+  MatchedArm,
+  LearningSplit,
+  LearningSplitRead,
+  LearningEvidenceMissing,
+  LearningEvidence,
 } from "./types.js";
 export {
   parseEvalRunJson,
@@ -40,7 +52,8 @@ export {
   evalRunsToGateReport,
 } from "./adapter.js";
 export { evaluateLiftGate, projectTierEvidence } from "./evaluate.js";
-export { formatGateReceipt, formatGateJson } from "./receipt.js";
+export { evaluateLearningEvidence } from "./learning-evidence.js";
+export { formatGateReceipt, formatGateJson, formatLearningEvidence } from "./receipt.js";
 export {
   GATE_LEDGER_VERSION,
   ImprovementStatusSchema,

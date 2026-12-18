@@ -1,0 +1,23 @@
+{
+  "source": {
+    "path": "wiki/Research/Ablations/2026-08-21-memory-bootstrap-flush-default-on.md",
+    "sha256": "0991293baccc166b17cb3953b348febac63cb36aca1379b95427d7f26498f6bf",
+    "note": "cogito:14b cells (n=4 per arm) from the doc's full raw JSON line; qwen3:14b cells (n=3 per arm) from the doc's per-cell table, because the raw stdout log (qwen3-run.log) was in a session-scoped tmp dir and is gone. correct = all 3 facts recalled in session 2; combinedTokens = session 1 + session 2 tokens (local Ollama tiers: raw = billed)."
+  },
+  "cells": [
+    {"tier":"cogito:14b","arm":"on","run":1,"correct":true,"combinedTokens":6520,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"off","run":1,"correct":false,"combinedTokens":3546,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"on","run":2,"correct":true,"combinedTokens":6611,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"off","run":2,"correct":false,"combinedTokens":3664,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"on","run":3,"correct":true,"combinedTokens":6471,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"off","run":3,"correct":false,"combinedTokens":3672,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"on","run":4,"correct":true,"combinedTokens":6611,"from":"raw-json-line"},
+    {"tier":"cogito:14b","arm":"off","run":4,"correct":false,"combinedTokens":3634,"from":"raw-json-line"},
+    {"tier":"qwen3:14b","arm":"on","run":1,"correct":true,"combinedTokens":9602,"from":"wiki-table"},
+    {"tier":"qwen3:14b","arm":"off","run":1,"correct":false,"combinedTokens":4117,"from":"wiki-table"},
+    {"tier":"qwen3:14b","arm":"on","run":2,"correct":false,"combinedTokens":10915,"from":"wiki-table"},
+    {"tier":"qwen3:14b","arm":"off","run":2,"correct":false,"combinedTokens":4692,"from":"wiki-table"},
+    {"tier":"qwen3:14b","arm":"on","run":3,"correct":true,"combinedTokens":6788,"from":"wiki-table"},
+    {"tier":"qwen3:14b","arm":"off","run":3,"correct":false,"combinedTokens":3554,"from":"wiki-table"}
+  ]
+}

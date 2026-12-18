@@ -5,6 +5,7 @@ import { EvalError, GateLedgerLoadError } from "../errors/errors.js";
 import {
   DEFAULT_LIFT_POLICY,
   GateDecisionSchema,
+  LearningEvidenceSchema,
   scoredTokenOverheadPct,
   type GateDecision,
   type GateVerdict,
@@ -87,6 +88,8 @@ export const ImprovementEntrySchema = Schema.Struct({
   status: ImprovementStatusSchema,
   /** Present only on a gate entry whose status was re-derived after the fact. */
   correction: Schema.optional(GateEntryCorrectionSchema),
+  /** Present only when the gated report carried a learner task partition (`learningSplit`). */
+  learningEvidence: Schema.optional(LearningEvidenceSchema),
 });
 export type ImprovementEntry = typeof ImprovementEntrySchema.Type;
 
@@ -109,7 +112,8 @@ export interface RecordGateOutcomeParams {
   readonly verdict: Pick<
     GateVerdict,
     "decision" | "aggregate" | "rationale" | "baselineVariantId" | "candidateVariantId"
-  >;
+  > &
+    Partial<Pick<GateVerdict, "learningEvidence">>;
   readonly activations?: number;
   readonly tokenLeg?: TokenLeg;
 }
@@ -146,6 +150,10 @@ function pinsBaseline(decision: GateDecision, liftPp: number): boolean {
  * and never pins one either (GH #329: a +1.04pp underpowered result was once
  * booked `rejected` with a pinned baseline).
  *
+ * When the verdict carries `learningEvidence` it is copied onto the entry. An
+ * incomplete learner read (`complete: false`) never pins a regression baseline and
+ * books `"inconclusive"` where the decision would have booked `"adopted"`.
+ *
  * @param ledger - Existing improvement ledger
  * @param params - Gate verdict metadata and outcome
  * @returns Updated ledger with the new entry appended
@@ -154,9 +162,16 @@ export function recordGateOutcome(
   ledger: EvalGateLedger,
   params: RecordGateOutcomeParams,
 ): EvalGateLedger {
-  const { decision, aggregate } = params.verdict;
+  const { decision, aggregate, learningEvidence } = params.verdict;
   const isVoid = params.activations === 0;
-  const pin = !isVoid && pinsBaseline(decision, aggregate.liftPp);
+  const learnerIncomplete = learningEvidence !== undefined && !learningEvidence.complete;
+  const pin = !isVoid && !learnerIncomplete && pinsBaseline(decision, aggregate.liftPp);
+  const decidedStatus = statusForDecision(decision);
+  const status: ImprovementStatus = isVoid
+    ? "void"
+    : learnerIncomplete && decidedStatus === "adopted"
+      ? "inconclusive"
+      : decidedStatus;
   const tokenOverheadPct = scoredTokenOverheadPct(aggregate, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: params.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,
@@ -189,7 +204,8 @@ export function recordGateOutcome(
           },
         }
       : {}),
-    status: isVoid ? "void" : statusForDecision(decision),
+    status,
+    ...(learningEvidence !== undefined ? { learningEvidence } : {}),
   };
 
   return {

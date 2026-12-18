@@ -11,11 +11,13 @@ export {
   type GateDecision,
   type GateVerdict,
   type LiftGateOptions,
+  type LiftGateReport,
   type LiftPolicy,
   type TaskClass,
   type TierEvidence,
 } from "./types.js";
 export { evaluateLiftGate, LONG_HORIZON_TAG, projectTierEvidence } from "./gate.js";
+export { learningEvidenceFor } from "./learning.js";
 export { formatGateReceipt } from "./receipt.js";
 export {
   DEFAULT_ADAPTIVE_POLICY,

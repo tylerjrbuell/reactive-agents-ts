@@ -1,6 +1,23 @@
 // File: src/gate/types.ts
 // Lift-gate verdict types (canonical evaluation system, layer Lg).
-import type { QualityDimension } from "../types.js";
+import type { LearningEvidence, LearningSplit } from "@reactive-agents/eval";
+import type { QualityDimension, SessionReport } from "../types.js";
+
+/**
+ * What the lift gate reads from a report: its cells, plus an optional learner
+ * task partition. A full `SessionReport` is one; so is a hand-built
+ * `{ taskReports, learningSplit }` re-score (`learning-evidence-rescore.ts`).
+ */
+export interface LiftGateReport {
+  readonly taskReports?: SessionReport["taskReports"];
+  /**
+   * Learner task partition (target / related / held-out roles, candidate
+   * budget, matched arm). When present the verdict carries `learningEvidence`,
+   * read by `@reactive-agents/eval`'s `evaluateLearningEvidence`. Never changes
+   * the decision.
+   */
+  readonly learningSplit?: LearningSplit;
+}
 
 /**
  * `underpowered` is NOT a synonym for "no effect". It means the comparison did
@@ -425,6 +442,13 @@ export interface GateVerdict {
    * deliverable; short on the historical token-overhead rule).
    */
   readonly byClass?: readonly ClassVerdict[];
+  /**
+   * Learner evidence (target repair, related-failure transfer, held-out net
+   * change against a matched arm). Present ONLY when the report carried a
+   * `learningSplit`; otherwise omitted, so the verdict is byte-identical.
+   * It reads evidence and never changes `decision`.
+   */
+  readonly learningEvidence?: LearningEvidence;
 }
 
 /**
