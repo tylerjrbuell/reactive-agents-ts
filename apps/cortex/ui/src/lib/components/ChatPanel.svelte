@@ -734,7 +734,7 @@
     onExport={exportConversation}
     onOpenContext={() => setTraceOpen(true, "context")}
     onToggleTrace={() => setTraceOpen(!traceOpen, traceOpen ? undefined : "steps")}
-    {turns}
+    {turns} onCompact={turns.length > 0 && !sending && busyAction === null ? () => void compactChat() : undefined} compacting={$chatStore.compacting}
   />
 
   <div class="relative flex min-h-0 flex-1" bind:clientWidth={rowW}>
@@ -771,7 +771,7 @@
 
   <!-- The slash menu anchors above the composer so its quick-bar chips stay clickable while a picker is open. -->
   <div class="relative flex flex-shrink-0 flex-col px-[var(--cortex-chat-gutter)] pb-5">
-  {#if error}<ChatErrorBanner {error} onRetry={lastSent ? () => void retry() : undefined} />{/if}
+  {#if error}<ChatErrorBanner {error} onRetry={!sending && (lastSent || turns.some((t) => t.role === "user")) ? () => void (lastSent ? retry() : rerunLast()) : undefined} onDismiss={() => chatStore.clearError()} />{/if}
   {#if showJumpToLatest({ atBottom, turnCount: turns.length, menuOpen })}<ChatJumpToLatest onJump={() => thread?.jumpToLatest()} live={sending} />{/if}
   {#if menuOpen}
     <ChatSlashMenu items={menuItems} selected={menuIndex} onHover={(i) => (menuRaw = i)} onDismiss={closeMenu} header={surface.kind === "panel" ? { title: panelTitle(surface.command, settings), alias: `/${surface.command.name}`, onBack: goBack } : undefined} />

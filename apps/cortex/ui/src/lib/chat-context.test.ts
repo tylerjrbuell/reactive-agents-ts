@@ -47,4 +47,18 @@ describe("carryContext", () => {
     const afterCompact = [turn(11, "user"), turn(12, "assistant", { tokensUsed: 900, estimated: true } as ChatContext)];
     expect(latestContext(carryContext([turn(2, "assistant", ctx(80))], afterCompact, { afterCompaction: true }))?.tokensUsed).toBe(900);
   });
+  it("preserves settled in-turn compaction metadata across an ordinary refresh when the server row omits it", () => {
+    const comp = { phase: "done" as const, tokensBefore: 50_000, tokensAfter: 8_000, iteration: 3 };
+    const local = [turn(1, "user"), { ...turn(2, "assistant", ctx(30)), compaction: comp }];
+    const server = [turn(11, "user"), turn(12, "assistant", ctx(30))];
+    expect(carryContext(local, server)[1]?.compaction).toEqual(comp);
+  });
+  it("prefers server-persisted compaction metadata and never carries it across manual compaction", () => {
+    const localComp = { phase: "done" as const, tokensBefore: 50_000, tokensAfter: 8_000 };
+    const serverComp = { phase: "done" as const, tokensBefore: 51_000, tokensAfter: 7_500 };
+    const local = [turn(1, "user"), { ...turn(2, "assistant"), compaction: localComp }];
+    const server = [turn(11, "user"), { ...turn(12, "assistant"), compaction: serverComp }];
+    expect(carryContext(local, server)[1]?.compaction).toEqual(serverComp);
+    expect(carryContext(local, [turn(11, "user"), turn(12, "assistant")], { afterCompaction: true })[1]?.compaction).toBeUndefined();
+  });
 });

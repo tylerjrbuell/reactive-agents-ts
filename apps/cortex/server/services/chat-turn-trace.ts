@@ -131,7 +131,21 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
    * and the terminal authority. Absent on older rows and for a run that reported none.
    */
   readonly runNotes?: RunNotes;
+  /**
+   * Context compaction metadata persisted for in-turn auto-compaction (assistant turn) or manual `/compact`
+   * (`COMPACTED_USER_MARKER` user row), so the inline hairline separator with token savings survives reload.
+   */
+  readonly compaction?: StoredCompaction;
 };
+
+/** Persisted context compaction savings and context (in-turn or manual `/compact`). */
+export interface StoredCompaction {
+  readonly tokensBefore?: number;
+  readonly tokensAfter?: number;
+  readonly count?: number;
+  readonly iteration?: number;
+  readonly reason?: string;
+}
 
 /**
  * One steering message (user input sent to the running turn) the kernel applied: the model call of
@@ -276,6 +290,11 @@ function positiveCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+/** A finite non-negative number worth storing (e.g. token counts or iteration indices). */
+function nonNegCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
+}
+
 /**
  * Accumulates one chat turn's stream into the persisted trace using the SAME
  * fold the live UI renders from (`@reactive-agents/ui-core` turn-trace), so a
@@ -291,6 +310,12 @@ export class TurnTraceRecorder {
   /** The iteration budget the run reported (`IterationProgress.maxIterations`): the "of M" after a reload. */
   private maxIterations: number | undefined;
   private readonly steering: StoredSteering[] = [];
+  /** Latest prompt/context token reading seen before compaction, used to pair before/after token counts. */
+  private lastContextTokens: number | undefined;
+  /** In-turn compaction metadata recorded from `LedgerEntry(compaction-marker)` + surrounding token readings. */
+  private compaction: StoredCompaction | undefined;
+  /** True right after a compaction marker until the first post-compaction context/usage reading lands. */
+  private awaitingPostCompactionTokens = false;
   /** `textOfSteering` looks up what the user sent by the message id (`ChatTurnSteering.textOf`); the stream event carries only the id. */
   constructor(private readonly textOfSteering?: (id: string) => string | undefined) {}
   /** Every non-terminal event folded, so a turn that pauses can hand its first leg to the resumed turn (`chat-paused-leg.ts`). */
@@ -327,6 +352,42 @@ export class TurnTraceRecorder {
       const text = this.textOfSteering?.(event.id);
       this.steering.push({ id: event.id, iteration: event.iteration, ...(text !== undefined ? { text } : {}) });
     }
+    if (event._tag === "ContextPressure") {
+      const used = nonNegCount(event.tokensUsed);
+      if (used !== undefined) {
+        if (this.awaitingPostCompactionTokens && this.compaction) {
+          this.compaction = { ...this.compaction, tokensAfter: used };
+          this.awaitingPostCompactionTokens = false;
+        }
+        this.lastContextTokens = used;
+      }
+    }
+    if (event._tag === "TokenUsage") {
+      const tokensIn = positiveCount(event.tokensIn);
+      if (tokensIn !== undefined) {
+        if (this.awaitingPostCompactionTokens && this.compaction) {
+          this.compaction = { ...this.compaction, tokensAfter: tokensIn };
+          this.awaitingPostCompactionTokens = false;
+        }
+        this.lastContextTokens = tokensIn;
+      }
+    }
+    if (event._tag === "LedgerEntry" && event.entry["kind"] === "compaction-marker") {
+      const dropped = Array.isArray(event.entry["droppedRefs"]) ? positiveCount(event.entry["droppedRefs"].length) : undefined;
+      const iteration = nonNegCount(event.entry["iteration"]);
+      const reason = str(event.entry["reason"]) ? event.entry["reason"].trim() : undefined;
+      const entryBefore = nonNegCount(event.entry["tokensBefore"]);
+      const entryAfter = nonNegCount(event.entry["tokensAfter"]);
+      const tokensBefore = entryBefore ?? this.lastContextTokens;
+      this.compaction = {
+        ...(tokensBefore !== undefined ? { tokensBefore } : {}),
+        ...(entryAfter !== undefined ? { tokensAfter: entryAfter } : {}),
+        ...(dropped !== undefined ? { count: dropped } : {}),
+        ...(iteration !== undefined ? { iteration } : {}),
+        ...(reason ? { reason } : {}),
+      };
+      this.awaitingPostCompactionTokens = entryAfter === undefined;
+    }
     // StepEvent is in the ui-core wire union; the runtime's own event type does not list it.
     if (ui._tag === "StepEvent") {
       const step = strategyStepFromWire(ui.step);
@@ -357,10 +418,11 @@ export class TurnTraceRecorder {
       ...(this.iterations !== undefined && this.maxIterations !== undefined ? { maxIterations: this.maxIterations } : {}),
       ...(this.notes !== undefined ? { runNotes: this.notes } : {}),
       ...(this.steering.length > 0 ? { steering: [...this.steering] } : {}),
+      ...(this.compaction !== undefined ? { compaction: this.compaction } : {}),
     };
-    // A strategy card, the run's notes or a steering row are worth keeping even for a turn with no thinking or tool calls.
+    // A strategy card, the run's notes, compaction, or a steering row are worth keeping even for a turn with no thinking or tool calls.
     if (trace === undefined) {
-      return strategyRun || this.notes || this.steering.length > 0 || this.iterations !== undefined ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
+      return strategyRun || this.notes || this.steering.length > 0 || this.iterations !== undefined || this.compaction !== undefined ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
     }
     const { outcome, ...rest } = trace;
     return { ...rest, ...(outcome?.deliverables ? { deliverables: outcome.deliverables } : {}), ...(strategyRun ? { strategyRun } : {}), ...runNotes };
@@ -370,6 +432,29 @@ export class TurnTraceRecorder {
 /** A user row's trace carrying only the message's attachment metadata. */
 export function withTurnAttachments(attachments: readonly AttachmentMeta[]): StoredTurnTrace {
   return { reasoningSteps: [], toolCalls: [], attachments: [...attachments] };
+}
+
+/** A marker row's trace carrying manual `/compact` token savings metadata. */
+export function withTurnCompaction(compaction: StoredCompaction): StoredTurnTrace {
+  return { reasoningSteps: [], toolCalls: [], compaction };
+}
+
+/** Stored compaction metadata read back from JSON. */
+export function readStoredCompaction(raw: unknown): StoredCompaction | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const o = raw as Readonly<Record<string, unknown>>;
+  const tokensBefore = nonNegCount(o["tokensBefore"]);
+  const tokensAfter = nonNegCount(o["tokensAfter"]);
+  const count = positiveCount(o["count"]);
+  const iteration = nonNegCount(o["iteration"]);
+  const reason = str(o["reason"]) ? o["reason"].trim() : undefined;
+  return {
+    ...(tokensBefore !== undefined ? { tokensBefore } : {}),
+    ...(tokensAfter !== undefined ? { tokensAfter } : {}),
+    ...(count !== undefined ? { count: Math.round(count) } : {}),
+    ...(iteration !== undefined ? { iteration } : {}),
+    ...(reason ? { reason } : {}),
+  };
 }
 
 /** Stored steering rows read back from JSON (well-formed entries only). */

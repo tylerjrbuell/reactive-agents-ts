@@ -1,5 +1,6 @@
 import { contextLevel, estimateTokens } from "@reactive-agents/ui-core";
 import type { StoredContext } from "../db/chat-queries.js";
+import type { StoredCompaction } from "./chat-turn-trace.js";
 import { utilityPrompt } from "./utility-agent.js";
 
 /**
@@ -155,4 +156,31 @@ export function compactionContextEstimate(
   if (windowTokens === undefined || windowTokens <= 0) return { tokensUsed, estimated: true };
   const utilizationPct = Math.round((tokensUsed / windowTokens) * 100);
   return { tokensUsed, windowTokens, utilizationPct, level: contextLevel(utilizationPct), estimated: true, ...(windowEstimated ? { windowEstimated: true } : {}) };
+}
+
+/**
+ * Compute persisted before/after token savings for manual `/compact`.
+ * Uses the newest reported context token reading when it exceeds the raw transcript text estimate,
+ * falling back to the estimated transcript token count when no prior reading exists.
+ */
+export function manualCompactionRecord(opts: {
+  readonly beforeTurns: ReadonlyArray<{ readonly content: string; readonly context?: { readonly tokensUsed: number } }>;
+  readonly afterTokens: number;
+  readonly count: number;
+}): StoredCompaction {
+  let latestReported = 0;
+  for (let i = opts.beforeTurns.length - 1; i >= 0; i--) {
+    const t = opts.beforeTurns[i]?.context?.tokensUsed;
+    if (typeof t === "number" && Number.isFinite(t) && t > 0) {
+      latestReported = Math.round(t);
+      break;
+    }
+  }
+  const beforeEstimate = opts.beforeTurns.reduce((sum, t) => sum + estimateTokens(t.content), 0);
+  const tokensBefore = Math.max(latestReported, beforeEstimate);
+  return {
+    ...(tokensBefore > 0 ? { tokensBefore } : {}),
+    tokensAfter: Math.max(0, Math.round(opts.afterTokens)),
+    ...(opts.count > 0 ? { count: opts.count } : {}),
+  };
 }

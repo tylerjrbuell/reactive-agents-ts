@@ -9,8 +9,11 @@ import {
   compactionReset,
   compactionRows,
   compactionStarted,
+  formatCompactionTokens,
+  manualCompactionBoundaryIndex,
   normalizeSectionHeading,
   parseCompactionSections,
+  splitBodyAtCompaction,
 } from "./chat-compaction.js";
 
 test("marker row and the summary after it are identified", () => {
@@ -136,5 +139,81 @@ describe("compaction state transitions", () => {
     expect(compactionLabel(compactionStarted({ count: 1 }))).toBe("Compacting context (1 item)…");
     expect(compactionLabel(compactionFinished(compactionStarted()))).toBe("Context compacted");
     expect(compactionLabel(compactionFinished(compactionStarted({ count: 2 })))).toBe("Context compacted · 2 items archived");
+    expect(compactionLabel({ phase: "done", tokensBefore: 210_700, tokensAfter: 16_800, count: 4 })).toBe(
+      "Context compacted · 210.7k → 16.8k tokens",
+    );
+    expect(compactionLabel({ phase: "done", tokensBefore: 10_000, tokensAfter: 0 })).toBe(
+      "Context compacted · 10k tokens saved",
+    );
+    expect(compactionLabel({ phase: "done", tokensAfter: 4_500 })).toBe("Context compacted · 4.5k tokens");
+  });
+
+  test("formatCompactionTokens formats integers, k, and M cleanly", () => {
+    expect(formatCompactionTokens(850)).toBe("850");
+    expect(formatCompactionTokens(210_700)).toBe("210.7k");
+    expect(formatCompactionTokens(16_800)).toBe("16.8k");
+    expect(formatCompactionTokens(10_000)).toBe("10k");
+    expect(formatCompactionTokens(1_250_000)).toBe("1.3M");
+    expect(formatCompactionTokens(2_000_000)).toBe("2M");
+  });
+
+  test("compactionFromStreamEvent pairs before/after tokens from ContextPressure and TokenUsage without overwriting", () => {
+    const marker = {
+      _tag: "LedgerEntry",
+      seq: 12,
+      entry: { kind: "compaction-marker", iteration: 4, droppedRefs: ["a", "b"], reason: "overflow" },
+    };
+    const active = compactionFromStreamEvent(EMPTY_COMPACTION, marker, 210_700);
+    expect(active).toEqual({ phase: "compacting", count: 2, iteration: 4, reason: "overflow", tokensBefore: 210_700 });
+
+    const settled = compactionFromStreamEvent(active, { _tag: "ContextPressure", tokensUsed: 16_800 });
+    expect(settled).toEqual({
+      phase: "done",
+      count: 2,
+      iteration: 4,
+      reason: "overflow",
+      tokensBefore: 210_700,
+      tokensAfter: 16_800,
+    });
+
+    // Later ContextPressure readings in the same turn must not overwrite the compaction delta
+    expect(compactionFromStreamEvent(settled, { _tag: "ContextPressure", tokensUsed: 48_000 })).toBe(settled);
+
+    // If TextDelta settles before TokenUsage arrives, TokenUsage.tokensIn still fills tokensAfter once
+    const settledNoAfter = compactionFromStreamEvent(active, { _tag: "TextDelta", text: "ok" });
+    expect(settledNoAfter.phase).toBe("done");
+    expect(settledNoAfter.tokensAfter).toBeUndefined();
+    const withAfter = compactionFromStreamEvent(settledNoAfter, { _tag: "TokenUsage", tokensIn: 15_200, tokensTotal: 15_400 });
+    expect(withAfter.tokensAfter).toBe(15_200);
+    expect(compactionFromStreamEvent(withAfter, { _tag: "TokenUsage", tokensIn: 25_000, tokensTotal: 25_200 })).toBe(withAfter);
+  });
+
+  test("splitBodyAtCompaction splits prose and tool segments around compaction.iteration", () => {
+    const segs = [
+      { kind: "prose" as const, key: "p1", text: "step 1", iteration: 1, step: 1 },
+      { kind: "tools" as const, key: "t1", steps: [{ iterations: [2] }], calls: [{ iteration: 2 }] },
+      { kind: "prose" as const, key: "p3", text: "step 3", iteration: 3, step: 3 },
+      { kind: "tools" as const, key: "t4", steps: [{ iterations: [4] }], calls: [{ iteration: 4 }] },
+    ];
+    const split = splitBodyAtCompaction(segs, { phase: "done", iteration: 3 });
+    expect(split.before.map((s) => s.key)).toEqual(["p1", "t1"]);
+    expect(split.after.map((s) => s.key)).toEqual(["p3", "t4"]);
+
+    // Without iteration or when idle, all segments stay in before
+    expect(splitBodyAtCompaction(segs, { phase: "done" })).toEqual({ before: segs, after: [] });
+    expect(splitBodyAtCompaction(segs, EMPTY_COMPACTION)).toEqual({ before: segs, after: [] });
+  });
+
+  test("manualCompactionBoundaryIndex locates the kept-tail boundary matching server keepLast defaults", () => {
+    const mk = (n: number) =>
+      Array.from({ length: n }, (_, i) => [
+        { role: "user", content: `q${i}` },
+        { role: "assistant", content: `a${i}` },
+      ]).flat();
+
+    expect(manualCompactionBoundaryIndex(mk(4))).toBe(4); // 4 exchanges -> keep last 2 -> boundary at index 4
+    expect(manualCompactionBoundaryIndex(mk(2))).toBe(2); // 2 exchanges -> keep last 1 -> boundary at index 2
+    expect(manualCompactionBoundaryIndex(mk(1))).toBe(2); // 1 exchange -> nothing compactable -> tail
+    expect(manualCompactionBoundaryIndex(mk(4), 0)).toBe(8); // keepLast 0 -> tail
   });
 });

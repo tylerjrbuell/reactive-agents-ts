@@ -944,4 +944,48 @@ describe("chatStore compaction and stale session-switch guards", () => {
     expect(state.activeSessionId).toBe("new-s");
     expect(state.activeTurns.map((t) => t.content)).toEqual(["fresh"]);
   });
+
+  it("captures live before/after compaction token savings across ContextPressure and LedgerEntry events", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "sc-tok", name: "SCTok", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/sc-tok")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/sc-tok/chat/stream")) {
+        return sseStreamResponse([
+          `data: ${JSON.stringify({ _tag: "ContextPressure", tokensUsed: 210_700, tokensAvailable: 45_300, utilizationPct: 82, level: "high" })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "LedgerEntry", seq: 1, entry: { kind: "compaction-marker", iteration: 4, droppedRefs: ["r1", "r2"] } })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "ContextPressure", tokensUsed: 16_800, tokensAvailable: 239_200, utilizationPct: 7, level: "low" })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "TextDelta", text: "Done." })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "StreamCompleted", output: "Done.", metadata: { tokensUsed: 17_000, iterations: 4 } })}\n\n`,
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("sc-tok");
+    await chatStore.sendMessageStream("long chat");
+
+    const assistant = [...get(chatStore).activeTurns].reverse().find((t) => t.role === "assistant");
+    expect(assistant?.compaction).toEqual({
+      phase: "done",
+      tokensBefore: 210_700,
+      tokensAfter: 16_800,
+      count: 2,
+      iteration: 4,
+    });
+  });
+
+  it("clearError dismisses the active session error", async () => {
+    globalThis.fetch = (async (_url: string) =>
+      new Response(JSON.stringify({ error: "Session not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      })) as FetchFn;
+    await chatStore.selectSession("missing-s");
+    expect(get(chatStore).error).toBe("Session not found");
+    chatStore.clearError();
+    expect(get(chatStore).error).toBeNull();
+  });
 });

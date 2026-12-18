@@ -22,7 +22,11 @@
     provider: string;
     model: string;
     /** Context meter inputs (`contextMeterOf`). */
-    meter: Omit<ComponentProps<typeof ChatContextMeter>, "onOpenPanel">;
+    meter: Omit<ComponentProps<typeof ChatContextMeter>, "onOpenPanel" | "onCompact" | "compacting">;
+    /** One-click manual `/compact` offered in the meter when context is filling. */
+    onCompact?: () => void;
+    /** Manual `/compact` is currently running. */
+    compacting?: boolean;
     /** No turns yet: export is disabled. */
     empty: boolean;
     traceOpen: boolean;
@@ -33,7 +37,7 @@
     /** The conversation, for Read aloud. */
     turns: readonly VoiceTurnLike[];
   }
-  const { title, provider, model, meter, empty, traceOpen, onExport, onOpenContext, onToggleTrace, turns }: Props = $props();
+  const { title, provider, model, meter, empty, traceOpen, onExport, onOpenContext, onToggleTrace, onCompact, compacting = false, turns }: Props = $props();
 
   // "Read transcript" speaks the whole conversation; pressing it again stops it.
   const v = voice();
@@ -48,7 +52,7 @@
   {/if}
   <ChatAgentBinding />
   <div class="ctx">
-    <ChatContextMeter {...meter} local={isLocalProviderId(provider)} onOpenPanel={onOpenContext} />
+    <ChatContextMeter {...meter} local={isLocalProviderId(provider)} onOpenPanel={onOpenContext} {onCompact} {compacting} />
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />
     <ChatExportMenu disabled={empty} {onExport} />
     <Button size="sm" icon="trace" aria-pressed={traceOpen} class={traceOpen ? "trace-on" : ""} onclick={onToggleTrace}>Trace</Button>

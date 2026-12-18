@@ -19,13 +19,22 @@ export function carryContext(
   next: readonly ChatTurn[],
   opts: { readonly afterCompaction?: boolean } = {},
 ): ChatTurn[] {
-  if (latestContext(next)) return [...next];
+  let out = [...next];
   // After a compaction the server sends the estimate for the kept transcript. A reading from
-  // before it describes history that no longer exists, so it must not ride along.
-  if (opts.afterCompaction) return [...next];
-  const kept = latestContext(previous);
-  if (!kept) return [...next];
-  const idx = next.map((t) => t.role).lastIndexOf("assistant");
-  if (idx < 0) return [...next];
-  return next.map((t, i) => (i === idx ? { ...t, context: kept } : t));
+  // before it describes history that no longer exists, so nothing from before should ride along.
+  if (opts.afterCompaction) return out;
+  const idx = out.map((t) => t.role).lastIndexOf("assistant");
+  if (idx < 0) return out;
+  if (!latestContext(out)) {
+    const kept = latestContext(previous);
+    if (kept) out = out.map((t, i) => (i === idx ? { ...t, context: kept } : t));
+  }
+  // Preserve settled in-turn compaction metadata across an ordinary post-stream refresh when the
+  // server row did not carry one (e.g. older row or pre-flush), without overwriting server data.
+  const prevIdx = previous.map((t) => t.role).lastIndexOf("assistant");
+  const prevCompaction = prevIdx >= 0 ? previous[prevIdx]?.compaction : undefined;
+  if (prevCompaction && prevCompaction.phase !== "idle" && out[idx]?.compaction === undefined) {
+    out = out.map((t, i) => (i === idx ? { ...t, compaction: { ...prevCompaction, phase: "done" } } : t));
+  }
+  return out;
 }

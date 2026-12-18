@@ -80,9 +80,13 @@ export function compactionRows(turns: readonly { role: string; content: string }
 /** Inline compaction indicator phase for both in-turn auto-compaction and manual `/compact`. */
 export type CompactionPhase = "idle" | "compacting" | "done";
 
-/** State rendered by `ChatCompactionIndicator` right ahead of the assistant loading state. */
+/** State rendered by `ChatCompactionIndicator` inline between pre- and post-compaction content. */
 export interface CompactionState {
   readonly phase: CompactionPhase;
+  /** Context token count before compaction, when known. */
+  readonly tokensBefore?: number;
+  /** Context token count after compaction, when known. */
+  readonly tokensAfter?: number;
   /** Number of items or exchanges compacted, when known. */
   readonly count?: number;
   /** Kernel iteration where in-turn compaction ran, when applicable. */
@@ -94,14 +98,23 @@ export interface CompactionState {
 /** Idle compaction state (renders nothing). */
 export const EMPTY_COMPACTION: CompactionState = { phase: "idle" };
 
+const validTokens = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined;
+
 /** Enter the active `compacting` phase. */
 export function compactionStarted(opts?: {
+  readonly tokensBefore?: number;
+  readonly tokensAfter?: number;
   readonly count?: number;
   readonly iteration?: number;
   readonly reason?: string;
 }): CompactionState {
+  const tokensBefore = validTokens(opts?.tokensBefore);
+  const tokensAfter = validTokens(opts?.tokensAfter);
   return {
     phase: "compacting",
+    ...(tokensBefore !== undefined && tokensBefore > 0 ? { tokensBefore } : {}),
+    ...(tokensAfter !== undefined ? { tokensAfter } : {}),
     ...(opts?.count !== undefined && opts.count > 0 ? { count: opts.count } : {}),
     ...(opts?.iteration !== undefined ? { iteration: opts.iteration } : {}),
     ...(opts?.reason !== undefined && opts.reason.trim() !== "" ? { reason: opts.reason.trim() } : {}),
@@ -109,11 +122,22 @@ export function compactionStarted(opts?: {
 }
 
 /** Transition `compacting` -> `done`; a no-op when already idle. */
-export function compactionFinished(state: CompactionState, opts?: { readonly count?: number }): CompactionState {
+export function compactionFinished(
+  state: CompactionState,
+  opts?: {
+    readonly count?: number;
+    readonly tokensBefore?: number;
+    readonly tokensAfter?: number;
+  },
+): CompactionState {
   if (state.phase !== "compacting") return state;
   const count = opts?.count ?? state.count;
+  const tokensBefore = validTokens(opts?.tokensBefore) ?? state.tokensBefore;
+  const tokensAfter = validTokens(opts?.tokensAfter) ?? state.tokensAfter;
   return {
     phase: "done",
+    ...(tokensBefore !== undefined && tokensBefore > 0 ? { tokensBefore } : {}),
+    ...(tokensAfter !== undefined ? { tokensAfter } : {}),
     ...(count !== undefined && count > 0 ? { count } : {}),
     ...(state.iteration !== undefined ? { iteration: state.iteration } : {}),
     ...(state.reason !== undefined ? { reason: state.reason } : {}),
@@ -138,11 +162,16 @@ const SETTLE_TAGS: ReadonlySet<string> = new Set([
 
 /**
  * Fold a chat SSE event into inline compaction state.
- * A `LedgerEntry` with `entry.kind === "compaction-marker"` starts `compacting`; the first
- * response delta, tool start, usage report, or terminal event settles it to `done` so normal
- * loading/response continues cleanly.
+ * A `LedgerEntry` with `entry.kind === "compaction-marker"` starts `compacting` (capturing
+ * `tokensBefore` from the entry or the latest `contextTokens` reading); the first post-compaction
+ * `ContextPressure` / `TokenUsage` fills `tokensAfter` and settles `compacting` -> `done` without
+ * overwriting once captured.
  */
-export function compactionFromStreamEvent(state: CompactionState, event: unknown): CompactionState {
+export function compactionFromStreamEvent(
+  state: CompactionState,
+  event: unknown,
+  contextTokens?: number,
+): CompactionState {
   if (!isRecord(event)) return state;
   const tag = event["_tag"];
   if (typeof tag !== "string") return state;
@@ -152,16 +181,43 @@ export function compactionFromStreamEvent(state: CompactionState, event: unknown
     const dropped = Array.isArray(entry["droppedRefs"]) ? entry["droppedRefs"].length : undefined;
     const iteration = typeof entry["iteration"] === "number" ? entry["iteration"] : undefined;
     const reason = typeof entry["reason"] === "string" ? entry["reason"] : undefined;
+    const entryBefore = validTokens(entry["tokensBefore"]);
+    const entryAfter = validTokens(entry["tokensAfter"]);
+    const before = entryBefore ?? validTokens(contextTokens);
     return compactionStarted({
+      ...(before !== undefined && before > 0 ? { tokensBefore: before } : {}),
+      ...(entryAfter !== undefined ? { tokensAfter: entryAfter } : {}),
       ...(dropped !== undefined ? { count: dropped } : {}),
       ...(iteration !== undefined ? { iteration } : {}),
       ...(reason !== undefined ? { reason } : {}),
     });
   }
+  if (tag === "ContextPressure") {
+    const used = validTokens(event["tokensUsed"]);
+    if (used === undefined) return state;
+    if (state.phase === "compacting") return compactionFinished(state, { tokensAfter: used });
+    if (state.phase === "done" && state.tokensAfter === undefined) return { ...state, tokensAfter: used };
+    return state;
+  }
+  if (tag === "TokenUsage") {
+    const tokensIn = validTokens(event["tokensIn"]);
+    const after = tokensIn !== undefined && tokensIn > 0 ? tokensIn : undefined;
+    if (state.phase === "compacting") return compactionFinished(state, after !== undefined ? { tokensAfter: after } : undefined);
+    if (state.phase === "done" && state.tokensAfter === undefined && after !== undefined) return { ...state, tokensAfter: after };
+    return state;
+  }
   if (SETTLE_TAGS.has(tag) && state.phase === "compacting") {
     return compactionFinished(state);
   }
   return state;
+}
+
+/** Compact token formatting for the inline compaction divider (`850`, `210.7k`, `10k`, `1.3M`). */
+export function formatCompactionTokens(n: number): string {
+  const v = Math.max(0, Math.round(n));
+  if (v < 1_000) return String(v);
+  if (v < 1_000_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
 /** Concise one-line label for `ChatCompactionIndicator`. */
@@ -172,5 +228,72 @@ export function compactionLabel(state: CompactionState): string {
   if (state.phase === "compacting") {
     return items ? `Compacting context (${items})…` : "Compacting context…";
   }
+  const before = state.tokensBefore;
+  const after = state.tokensAfter;
+  if (before !== undefined && before > 0 && after !== undefined && after > 0) {
+    return `Context compacted · ${formatCompactionTokens(before)} → ${formatCompactionTokens(after)} tokens`;
+  }
+  if (before !== undefined && before > 0 && after === 0) {
+    return `Context compacted · ${formatCompactionTokens(before)} tokens saved`;
+  }
+  if (after !== undefined && after > 0) {
+    return `Context compacted · ${formatCompactionTokens(after)} tokens`;
+  }
   return items ? `Context compacted · ${items} archived` : "Context compacted";
+}
+
+/** Minimal transcript body segment shape needed to place the compaction divider by iteration. */
+export type CompactionSplitSegment =
+  | { readonly kind: "prose"; readonly iteration?: number }
+  | {
+      readonly kind: "tools";
+      readonly steps?: ReadonlyArray<{ readonly iterations?: readonly number[] }>;
+      readonly calls?: ReadonlyArray<{ readonly iteration?: number }>;
+    };
+
+function segmentStartIteration(seg: CompactionSplitSegment): number | undefined {
+  if (seg.kind === "prose") return typeof seg.iteration === "number" ? seg.iteration : undefined;
+  const stepIter = seg.steps?.[0]?.iterations?.[0];
+  if (typeof stepIter === "number") return stepIter;
+  const callIter = seg.calls?.[0]?.iteration;
+  return typeof callIter === "number" ? callIter : undefined;
+}
+
+/**
+ * Partition transcript body segments into those before and after an in-turn compaction boundary.
+ * Segments with start iteration `< compaction.iteration` render above the divider; segments at or
+ * after `compaction.iteration` render below it. Without an iteration, all segments stay in `before`.
+ */
+export function splitBodyAtCompaction<T extends CompactionSplitSegment>(
+  body: readonly T[],
+  compaction: CompactionState | undefined,
+): { readonly before: T[]; readonly after: T[] } {
+  if (!compaction || compaction.phase === "idle" || compaction.iteration === undefined) {
+    return { before: [...body], after: [] };
+  }
+  const cut = compaction.iteration;
+  const before: T[] = [];
+  const after: T[] = [];
+  for (const seg of body) {
+    const iter = segmentStartIteration(seg);
+    if (iter !== undefined && iter >= cut) after.push(seg);
+    else before.push(seg);
+  }
+  return { before, after };
+}
+
+/**
+ * Turn index where manual `/compact` will insert its separator (right before the kept tail exchanges),
+ * mirroring the server's `keepLast` default so the in-progress hairline lands where the settled one stays.
+ */
+export function manualCompactionBoundaryIndex(
+  turns: readonly { readonly role: string; readonly content: string }[],
+  keepLast?: number,
+): number {
+  const userIdx = turns.flatMap((t, i) => (t.role === "user" ? [i] : []));
+  const keep = Math.max(0, keepLast ?? Math.max(1, Math.min(2, userIdx.length - 1)));
+  if (userIdx.length <= keep) return turns.length;
+  const boundary = keep === 0 ? turns.length : userIdx[userIdx.length - keep]!;
+  if (boundary <= 2 && turns[0]?.content === COMPACTED_USER_MARKER) return turns.length;
+  return boundary >= 2 ? boundary : turns.length;
 }

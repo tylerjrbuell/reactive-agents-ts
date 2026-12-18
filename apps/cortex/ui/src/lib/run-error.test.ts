@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isOllamaAuthError, OLLAMA_AUTH_LINE, runErrorLine } from "./run-error.js";
+import { isOllamaAuthError, OLLAMA_AUTH_LINE, runErrorHint, runErrorLine } from "./run-error.js";
 
 describe("code-action refused behind an approval gate", () => {
   it("the framework's mid-run refusal reads as the same plain line the up-front note uses", () => {
@@ -58,5 +58,40 @@ describe("runErrorLine", () => {
     expect(runErrorLine("  \n ")).toBeUndefined();
     expect(runErrorLine(undefined)).toBeUndefined();
     expect(runErrorLine({ message: "x" })).toBeUndefined();
+  });
+});
+
+describe("runErrorHint (actionable Ollama hints)", () => {
+  it("hints on malformed tool-call argument JSON from Ollama", () => {
+    const raw = "LLM stream failed: ollama call failed (ollama:qwen3:8b): 500 error parsing tool call: raw='{bad', err=invalid character 'b'";
+    const hint = runErrorHint(raw);
+    expect(hint?.kind).toBe("ollama-tool-json");
+    expect(hint?.message).toMatch(/malformed JSON|tool call/i);
+  });
+
+  it("hints on unreachable local Ollama server", () => {
+    const raw = "ollama request failed: fetch failed (ECONNREFUSED 127.0.0.1:11434)";
+    const hint = runErrorHint(raw);
+    expect(hint?.kind).toBe("ollama-unreachable");
+    expect(hint?.message).toContain("ollama serve");
+    expect(hint?.link?.href).toBe("/settings#providers");
+  });
+
+  it("hints on missing local Ollama model with pull command", () => {
+    const raw = "ollama call failed: 404 model 'qwen3:8b' not found, try pulling it first";
+    const hint = runErrorHint(raw);
+    expect(hint?.kind).toBe("ollama-model-missing");
+    expect(hint?.message).toContain("ollama pull qwen3:8b");
+  });
+
+  it("hints on Ollama Cloud auth failure with Settings link", () => {
+    const hint = runErrorHint("ollama request failed: 401 unauthorized");
+    expect(hint?.kind).toBe("ollama-auth");
+    expect(hint?.link?.href).toBe("/settings#providers");
+  });
+
+  it("returns undefined for unrelated provider errors", () => {
+    expect(runErrorHint("anthropic request failed: 429 rate limit exceeded")).toBeUndefined();
+    expect(runErrorHint(undefined)).toBeUndefined();
   });
 });
