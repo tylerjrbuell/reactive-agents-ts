@@ -79,6 +79,24 @@ describe("cryptoPriceHandler", () => {
     expect(result.currency).toBe("usd");
   });
 
+  it("defaults currency to usd when it is an empty string", async () => {
+    mockCoinGecko({ bitcoin: { usd: 77000 } });
+
+    const result = await Effect.runPromise(cryptoPriceHandler({ coins: ["BTC"], currency: "" }));
+
+    expect(result.currency).toBe("usd");
+    expect(result.prices[0]?.price).toBe(77000);
+  });
+
+  it("trims whitespace around the currency (' EUR ')", async () => {
+    mockCoinGecko({ bitcoin: { eur: 70000 } });
+
+    const result = await Effect.runPromise(cryptoPriceHandler({ coins: ["BTC"], currency: " EUR " }));
+
+    expect(result.currency).toBe("eur");
+    expect(result.prices[0]?.price).toBe(70000);
+  });
+
   it("includes coin name in each price row", async () => {
     mockCoinGecko({ bitcoin: { usd: 77000 } });
 
