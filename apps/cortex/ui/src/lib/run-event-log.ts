@@ -89,8 +89,11 @@ export function eventPreview(e: LogEvent): string {
       const label = subAgentToolLabel(str(p.toolName), p.args);
       return [label ?? str(p.toolName), args || undefined].filter(Boolean).join(" · ");
     }
-    case "ToolCallCompleted":
-      return `${str(p.toolName) ?? "tool"} ${p.success === false ? "failed" : "ok"}${num(p.durationMs) !== undefined ? ` · ${num(p.durationMs)} ms` : ""}`;
+    case "ToolCallCompleted": {
+      const replaced = str(p.replaced);
+      const outcome = replaced ? `replaced (${replaced})` : p.success === false ? "failed" : "ok";
+      return `${str(p.toolName) ?? "tool"} ${outcome}${num(p.durationMs) !== undefined ? ` · ${num(p.durationMs)} ms` : ""}`;
+    }
     case "EntropyScored": {
       const shape = p.trajectory && typeof p.trajectory === "object" ? str((p.trajectory as { shape?: unknown }).shape) : undefined;
       const c = num(p.composite);

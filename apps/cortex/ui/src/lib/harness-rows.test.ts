@@ -153,4 +153,13 @@ describe("withHarnessRows", () => {
     expect(stop?.harness?.loop).toBe(3);
     expect(out.find((r) => r.id === "6-harness-signal-injected")?.harness).toBeUndefined();
   });
+
+  test("does not emit a failure-streak row for replaced calls (tool-policy / repetition-guard)", () => {
+    const replacedEnd = (seq: number, iter: number): TimelineRow => {
+      const trace = ev({ kind: "tool-call-end", toolName: "todo", ok: false, replaced: "tool-policy", iter, seq, error: "todo was not run: it had no arguments (required: action)." });
+      return { id: `${seq}-tool-call-end`, seq, ts: seq, iteration: iter, category: "tool", kind: "tool-call-end", title: "tool todo", trace };
+    };
+    const out = withHarnessRows([replacedEnd(1, 1), replacedEnd(2, 2), replacedEnd(3, 3)]);
+    expect(out.some((r) => r.kind === "harness-failure-streak")).toBe(false);
+  });
 });

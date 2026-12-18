@@ -108,8 +108,9 @@ export const INSPECTOR_SECTIONS: readonly InspectorSection[] = [
     defaultOpen: false,
     applies: (c) => c.toolRuns.length > 0,
     summary: (c) => {
-      const failed = c.toolRuns.filter((r) => r.ok === false).length;
-      return `${count(c.toolRuns.length, "call")}${failed > 0 ? `, ${failed} failed` : ""}`;
+      const failed = c.toolRuns.filter((r) => r.ok === false && r.replaced === undefined).length;
+      const replaced = c.toolRuns.filter((r) => r.replaced !== undefined).length;
+      return `${count(c.toolRuns.length, "call")}${failed > 0 ? `, ${failed} failed` : ""}${replaced > 0 ? `, ${replaced} replaced` : ""}`;
     },
   },
 ];

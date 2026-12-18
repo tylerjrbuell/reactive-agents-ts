@@ -74,7 +74,11 @@ export function traceTitle(trace: NonNullable<TimelineRow["trace"]>): string {
   switch (trace.kind) {
     case "llm-exchange": { const t = trace as { requestKind: string; model: string; response?: { tokensIn?: number; tokensOut?: number } }; return `LLM ${t.requestKind} · ${t.model} · in ${t.response?.tokensIn ?? "?"} / out ${t.response?.tokensOut ?? "?"}`; }
     case "tool-call-start": return `→ tool ${(trace as { toolName: string }).toolName}`;
-    case "tool-call-end": { const t = trace as { toolName: string; ok?: boolean; durationMs?: number }; return `✓ tool ${t.toolName} ${t.ok === false ? "FAILED" : ""} ${t.durationMs ?? 0}ms`; }
+    case "tool-call-end": {
+      const t = trace as { toolName: string; ok?: boolean; durationMs?: number; replaced?: string };
+      if (typeof t.replaced === "string" && t.replaced !== "") return `⊘ tool ${t.toolName} replaced (${t.replaced}) ${t.durationMs ?? 0}ms`;
+      return `✓ tool ${t.toolName} ${t.ok === false ? "FAILED" : ""} ${t.durationMs ?? 0}ms`;
+    }
     case "strategy-switched": { const t = trace as { from: string; to: string; reason: string }; return `strategy ${t.from} → ${t.to}: ${t.reason}`; }
     case "verifier-verdict": { const t = trace as { verified: boolean; summary: string; severity?: unknown; checks?: unknown }; const r = verdictReadingOf(t); return `verifier ${r === "passed" ? "✓" : r === "warned" ? "verified with warnings:" : "✗"} ${t.summary}`; }
     case "guard-fired": { const t = trace as { guard?: string; outcome?: string; reason?: string; metadata?: unknown }; const budget = planBudgetTitle(t); if (budget) return budget; const todo = checklistGuardTitle(t); if (todo) return todo; return `guard ${t.guard ?? ""} ${t.outcome ?? ""}: ${t.reason ?? ""}`; }

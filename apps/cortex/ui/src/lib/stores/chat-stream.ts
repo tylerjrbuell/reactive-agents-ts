@@ -35,6 +35,7 @@ import { liveApprovalAfter, type LiveApproval } from "../chat-live-approval.js";
 import { liveInteractionAfter, type LiveInteraction } from "../chat-live-interaction.js";
 import { controlFactsOfStreamEvent, onChatControlEvent } from "./chat-control.js";
 import { rowsAfter, steeringSignalOf, type SteeringRow, type SteeringSignal } from "../chat-steering.js";
+import { compactionFinished, compactionFromStreamEvent, EMPTY_COMPACTION, type CompactionState } from "../chat-compaction.js";
 
 /**
  * Single SSE → ChatTurn reduction shared by the desk Chat store and the run-view
@@ -236,6 +237,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   let strategyRun: StrategyRunState = initialStrategyRun;
   // Steering messages the kernel applied to this turn, in order.
   let steeringRows: readonly SteeringRow[] = [];
+  // Inline context compaction state (`LedgerEntry` compaction-marker -> done on next delta/tool/end).
+  let compaction: CompactionState = EMPTY_COMPACTION;
 
   for await (const event of connectRunStream({
     endpoint: opts.endpoint,
@@ -249,6 +252,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     trackLiveInteraction(event);
     trackStrategy(event);
     trackSteering(event);
+    trackCompaction(event);
     reduceEvent(event);
   }
   // Flush any coalesced text deltas before persistence / return.
@@ -279,6 +283,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
       ...(costUsd > 0 ? { costUsd } : {}),
       ...(steps > 0 ? { steps } : {}),
       ...(toolsUsed.length > 0 ? { toolsUsed } : {}),
+      ...(compaction.phase === "compacting" ? { compaction: compactionFinished(compaction) } : {}),
     })),
   );
   return { tokensUsed, costUsd, steps, toolsUsed, ...(streamError !== undefined ? { streamError } : {}) };
@@ -331,6 +336,15 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     steeringRows = next;
     flushPending();
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, steering: next })));
+  }
+
+  /** Fold in-turn `LedgerEntry` compaction-marker events and settle them when response/tool/end arrives. */
+  function trackCompaction(event: UiStreamEvent): void {
+    const next = compactionFromStreamEvent(compaction, event);
+    if (next === compaction) return;
+    compaction = next;
+    flushPending();
+    apply((turns) => patchTurn(turns, id, (t) => ({ ...t, compaction: next })));
   }
 
   /** Set or clear the turn's live approval wait (chat-live-approval.ts). */

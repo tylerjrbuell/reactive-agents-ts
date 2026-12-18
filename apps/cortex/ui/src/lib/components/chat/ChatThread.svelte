@@ -18,6 +18,7 @@
   import ChatEmptyState from "./ChatEmptyState.svelte";
   import ChatUserTurn from "./ChatUserTurn.svelte";
   import ChatAssistantTurn from "./ChatAssistantTurn.svelte";
+  import ChatCompactionIndicator from "./ChatCompactionIndicator.svelte";
   import type { compactionRows } from "$lib/chat-compaction.js";
   import { followAfterScroll, shouldFollow, type FollowState } from "$lib/chat-scroll.js";
   import { executedPlanTurnId, planCardTurnId } from "$lib/chat-mode.js";
@@ -34,6 +35,8 @@
     compaction: ReturnType<typeof compactionRows>;
     /** A history action (rewind, fork, …) is running. */
     busy: boolean;
+    /** Manual `/compact` is currently summarising earlier turns. */
+    compacting?: boolean;
     entering: boolean;
     provider: string;
     model: string;
@@ -58,7 +61,7 @@
     onFork: (turnId: number) => void | Promise<void>;
   }
   let {
-    sessionId, turns, sending, compaction, busy, entering, provider, model, planHidden, lastAssistantId, starters, toolCount = 0,
+    sessionId, turns, sending, compaction, busy, compacting = false, entering, provider, model, planHidden, lastAssistantId, starters, toolCount = 0,
     atBottom = $bindable(true), editingSummaryId = $bindable(null), summaryDraft = $bindable(""),
     onStarter, onSaveSummary, onCopy, strategyLabel, onEdit, onRewind, onRerun, onTrace, onFork,
   }: Props = $props();
@@ -190,6 +193,7 @@
     <ChatInteractionCards {sessionId} />
     <ChatProposals {sessionId} streaming={sending} />
     <ChatBtwAsides {sessionId} />
+    {#if compacting}<ChatCompactionIndicator state={{ phase: "compacting" }} />{/if}
   </div>
 </div>
 

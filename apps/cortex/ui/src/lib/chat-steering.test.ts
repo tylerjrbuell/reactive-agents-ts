@@ -6,14 +6,22 @@ import {
   chipApplied,
   chipLabel,
   chipQueued,
+  clearQueuedMessages,
   EMPTY_STEERING,
+  enqueueTurnMessage,
   followUpPlan,
   followUpText,
+  markQueuedSteering,
+  promoteUnconsumedToQueue,
+  removeQueuedMessage,
   rowsAfter,
   steerAnswerOf,
   steerOrPark,
+  steerQueuedItem,
   steeringAfter,
   steeringSignalOf,
+  takeNextQueued,
+  type QueuedTurnItem,
   type SteerAnswer,
 } from "./chat-steering.js";
 import { hydrateTurn, type ChatTurn } from "./stores/chat-store.js";
@@ -210,5 +218,144 @@ describe("a live turn's steering rows", () => {
     const row = { id: 7, role: "assistant" as const, content: "ok", tokensUsed: 1, ts: 5, trace: { steering: [{ id: "a", iteration: 2, text: "x" }] } };
     expect(hydrateTurn(row).steering).toEqual([{ id: "a", iteration: 2, text: "x" }]);
     expect(hydrateTurn({ ...row, trace: { steering: [] } }).steering).toBeUndefined();
+  });
+});
+
+describe("queued message list (default next-turn pickup + explicit Steer)", () => {
+  it("ignores empty or whitespace-only messages and queues trimmed plain messages as steerable", () => {
+    expect(enqueueTurnMessage(EMPTY_STEERING, "   ").queued).toEqual([]);
+    const s1 = enqueueTurnMessage(EMPTY_STEERING, "  check logs next  ", { id: "q1" });
+    expect(s1.queued).toEqual([{ id: "q1", text: "check logs next", steerable: true }]);
+  });
+
+  it("marks queued slash commands as non-steerable", () => {
+    const s = enqueueTurnMessage(EMPTY_STEERING, "/compact 2", { id: "q1" });
+    expect(s.queued).toEqual([{ id: "q1", text: "/compact 2", steerable: false }]);
+  });
+
+  it("supports multiple queued messages, removing one by id, and clearing all", () => {
+    let s = enqueueTurnMessage(EMPTY_STEERING, "first", { id: "q1" });
+    s = enqueueTurnMessage(s, "second", { id: "q2" });
+    s = enqueueTurnMessage(s, "third", { id: "q3" });
+    expect(s.queued.map((q) => q.text)).toEqual(["first", "second", "third"]);
+
+    s = removeQueuedMessage(s, "q2");
+    expect(s.queued.map((q) => q.text)).toEqual(["first", "third"]);
+    expect(removeQueuedMessage(s, "missing")).toBe(s);
+
+    s = clearQueuedMessages(s);
+    expect(s.queued).toEqual([]);
+  });
+
+  it("pops queued messages in FIFO order on next available turn", () => {
+    let s = enqueueTurnMessage(EMPTY_STEERING, "first", { id: "q1" });
+    s = enqueueTurnMessage(s, "second", { id: "q2" });
+
+    const r1 = takeNextQueued(s);
+    expect(r1.next?.text).toBe("first");
+    expect(r1.state.queued.map((q) => q.text)).toEqual(["second"]);
+
+    const r2 = takeNextQueued(r1.state);
+    expect(r2.next?.text).toBe("second");
+    expect(r2.state.queued).toEqual([]);
+
+    const r3 = takeNextQueued(r2.state);
+    expect(r3.next).toBeNull();
+  });
+
+  it("prioritises unconsumed steering ahead of queued plain messages, but sends a queued slash command alone first", () => {
+    const withPlain = enqueueTurnMessage(
+      steeringAfter(EMPTY_STEERING, { kind: "ended", unconsumed: ["steered-late"] }),
+      "queued-after",
+      { id: "q1" },
+    );
+    const first = takeNextQueued(withPlain);
+    expect(first.next?.text).toBe("steered-late");
+    expect(first.state.unconsumed).toEqual([]);
+    expect(first.state.queued.map((q) => q.text)).toEqual(["queued-after"]);
+
+    const withSlash = enqueueTurnMessage(
+      steeringAfter(EMPTY_STEERING, { kind: "ended", unconsumed: ["steered-late"] }),
+      "/clear",
+      { id: "q1" },
+    );
+    const slashFirst = takeNextQueued(withSlash);
+    expect(slashFirst.next?.text).toBe("/clear");
+    expect(slashFirst.state.unconsumed).toEqual(["steered-late"]);
+    expect(slashFirst.state.queued).toEqual([]);
+  });
+
+  it("promotes unconsumed steering into the visible queue when a run stops or fails", () => {
+    let s = enqueueTurnMessage(EMPTY_STEERING, "queued-next", { id: "q1" });
+    s = steeringAfter(s, { kind: "ended", unconsumed: ["unapplied-steer"] });
+    const promoted = promoteUnconsumedToQueue(s);
+    expect(promoted.unconsumed).toEqual([]);
+    expect(promoted.queued.map((q) => q.text)).toEqual(["unapplied-steer", "queued-next"]);
+  });
+
+  it("tracks per-item steering in-flight flag via markQueuedSteering", () => {
+    const s = enqueueTurnMessage(EMPTY_STEERING, "focus on tests", { id: "q1" });
+    const busy = markQueuedSteering(s, "q1", true);
+    expect(busy.queued[0]?.steering).toBe(true);
+    const idle = markQueuedSteering(busy, "q1", false);
+    expect(idle.queued[0]?.steering).toBe(false);
+  });
+
+  it("steerQueuedItem removes the queued item when immediate steer is accepted", async () => {
+    const log: string[] = [];
+    const item: QueuedTurnItem = { id: "q1", text: "pivot to auth", steerable: true };
+    const answer = await steerQueuedItem(item, {
+      steer: async (t) => {
+        log.push(`steer:${t}`);
+        return { ok: true, id: "s1" };
+      },
+      setSteering: (id, v) => log.push(`busy:${id}:${v}`),
+      remove: (id) => log.push(`remove:${id}`),
+      refuse: (m) => log.push(`refuse:${m}`),
+    });
+    expect(answer).toEqual({ ok: true, id: "s1" });
+    expect(log).toEqual(["busy:q1:true", "steer:pivot to auth", "remove:q1"]);
+  });
+
+  it("steerQueuedItem keeps the item queued and surfaces refusal on queue-full or too-long", async () => {
+    const log: string[] = [];
+    const item: QueuedTurnItem = { id: "q1", text: "huge steer", steerable: true };
+    const answer = await steerQueuedItem(item, {
+      steer: async () => ({ ok: false, reason: "queue-full", message: "Too many" }),
+      setSteering: (id, v) => log.push(`busy:${id}:${v}`),
+      remove: (id) => log.push(`remove:${id}`),
+      refuse: (m) => log.push(`refuse:${m}`),
+    });
+    expect(answer?.ok).toBe(false);
+    expect(log).toEqual(["busy:q1:true", "busy:q1:false", "refuse:Too many"]);
+  });
+
+  it("steerQueuedItem keeps the item queued and invokes onNoLiveRun when run ended mid-click", async () => {
+    const log: string[] = [];
+    const item: QueuedTurnItem = { id: "q1", text: "late steer", steerable: true };
+    await steerQueuedItem(item, {
+      steer: async () => ({ ok: false, reason: "no-live-run", message: "none" }),
+      setSteering: (id, v) => log.push(`busy:${id}:${v}`),
+      remove: (id) => log.push(`remove:${id}`),
+      refuse: (m) => log.push(`refuse:${m}`),
+      onNoLiveRun: (it) => log.push(`no-live:${it.id}`),
+    });
+    expect(log).toEqual(["busy:q1:true", "busy:q1:false", "no-live:q1"]);
+  });
+
+  it("steerQueuedItem is a no-op for non-steerable commands or already-in-flight items", async () => {
+    const log: string[] = [];
+    const ports = {
+      steer: async (t: string): Promise<SteerAnswer> => {
+        log.push(`steer:${t}`);
+        return { ok: true, id: "s1" };
+      },
+      setSteering: () => log.push("busy"),
+      remove: () => log.push("remove"),
+      refuse: () => log.push("refuse"),
+    };
+    expect(await steerQueuedItem({ id: "q1", text: "/compact", steerable: false }, ports)).toBeNull();
+    expect(await steerQueuedItem({ id: "q2", text: "hi", steerable: true, steering: true }, ports)).toBeNull();
+    expect(log).toEqual([]);
   });
 });

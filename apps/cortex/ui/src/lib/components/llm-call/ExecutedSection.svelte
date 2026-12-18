@@ -14,7 +14,7 @@
     <div class="run">
       <div class="top">
         <Badge tone="io" data>{r.name}</Badge>
-        {#if r.ok === false}<Badge tone="bad">failed</Badge>{:else if r.ok === true}<Badge tone="ok">ok</Badge>{/if}
+        {#if r.replaced}<Badge tone="warn">replaced ({r.replaced})</Badge>{:else if r.ok === false}<Badge tone="bad">failed</Badge>{:else if r.ok === true}<Badge tone="ok">ok</Badge>{/if}
         {#if r.durationMs !== undefined}<span class="meta">{r.durationMs} ms</span>{/if}
       </div>
       {#if r.error}<p class="err">{r.error}</p>{/if}

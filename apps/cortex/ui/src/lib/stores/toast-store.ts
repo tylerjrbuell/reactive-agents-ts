@@ -9,12 +9,12 @@
  *   toast.info("Connected to cortex");
  *   toast.prompt({ title, buttons, key });   // sticky, de-duped by key
  */
-import { createToaster } from "@reactive-agents/svelte/components";
+import { createToastQueue } from "@reactive-agents/ui-core";
 
 export type { Toast, ToastButton, ToastKind } from "@reactive-agents/ui-core";
 
-/** The app's toasts. */
-export const toast = createToaster();
+/** The app's toasts (imported from ui-core directly so plain-TS stores/tests never load the Svelte component barrel before SSR loader registration). */
+export const toast = createToastQueue();
 
 /** Key shared by every "Copied" toast, so repeated copies replace one another instead of stacking. */
 export const COPIED_TOAST_KEY = "copied";
