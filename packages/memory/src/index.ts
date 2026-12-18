@@ -184,3 +184,50 @@ export {
   stripSelfCapabilityClaims,
 } from "./self-capability-claim.js";
 export { CAPABILITY_CLAIMS_FILTERED_EVENT } from "./services/recall-event.js";
+/**
+ * Skill write/retrieve guard (P2 spike — unwired, zero-token, learner-immutable).
+ * Pure deterministic evaluation over `SkillRecord` payloads; ready for Step-3+
+ * runtime wiring into skill synthesis, persistence, and bootstrap/activation.
+ */
+export {
+  SKILL_GUARD_RULESET_VERSION,
+  SKILL_GUARD_MAX_INSTRUCTIONS_CHARS,
+  SKILL_GUARD_RULESET,
+  SHELL_SURFACE_TOOLS,
+  NETWORK_SURFACE_TOOLS,
+  PRIVILEGED_SURFACE_TOOLS,
+  SkillGuardPhaseSchema,
+  SkillGuardEvalPhaseSchema,
+  SkillGuardCategorySchema,
+  SkillGuardSeveritySchema,
+  SkillGuardMatchKindSchema,
+  SkillGuardPatternSpecSchema,
+  SkillGuardRuleSchema,
+  SkillGuardRuleSetSchema,
+  SkillGuardProvenanceSchema,
+  SkillGuardFindingSchema,
+  SkillGuardVerdictSchema,
+  SkillGuardTracePayloadSchema,
+  SkillGuardTraceCorrelationSchema,
+  normalizeTextForGuard,
+  computeSkillSha256,
+  evaluateSkillGuard,
+  evaluateSkillGuardEffect,
+  toSkillGuardTraceMetadata,
+} from "./skill-guard/index.js";
+export type {
+  SkillGuardPhase,
+  SkillGuardEvalPhase,
+  SkillGuardCategory,
+  SkillGuardSeverity,
+  SkillGuardMatchKind,
+  SkillGuardPatternSpec,
+  SkillGuardRule,
+  SkillGuardRuleSet,
+  SkillGuardProvenance,
+  SkillGuardFinding,
+  SkillGuardVerdict,
+  SkillGuardTracePayload,
+  SkillGuardTraceCorrelation,
+  SkillGuardInput,
+} from "./skill-guard/index.js";
