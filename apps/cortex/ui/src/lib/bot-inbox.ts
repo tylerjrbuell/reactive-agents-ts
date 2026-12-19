@@ -1,0 +1,348 @@
+/**
+ * Pure UI projection helpers and read-only API readers for the Cortex Bot Inbox
+ * (`/inbox`, Train 4 Slice 5).
+ *
+ * Strictly read-only: only performs `GET /api/bot-inbox` and
+ * `GET /api/bot-inbox/work-items/:workItemId`.
+ */
+import { CORTEX_SERVER_URL } from "./constants.js";
+
+/** Badge tone accepted by `kit/Badge.svelte`. */
+export type InboxBadgeTone = "neutral" | "accent" | "io" | "ok" | "warn" | "bad";
+
+export const WORK_ITEM_STATUSES = [
+  "planned",
+  "in_progress",
+  "waiting",
+  "needs_you",
+  "done",
+  "cancelled",
+] as const;
+export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
+
+export const DECISION_GATE_KINDS = ["approval", "interaction", "decision"] as const;
+export type DecisionGateKind = (typeof DECISION_GATE_KINDS)[number];
+
+export const DECISION_GATE_STATUSES = ["pending", "answered", "cancelled"] as const;
+export type DecisionGateStatus = (typeof DECISION_GATE_STATUSES)[number];
+
+export const STIMULUS_OUTCOMES = [
+  "fired",
+  "deduped",
+  "debounced",
+  "edge_suppressed",
+  "precheck_skipped",
+  "quiet_hours_deferred",
+  "cancelled",
+] as const;
+export type StimulusOutcome = (typeof STIMULUS_OUTCOMES)[number];
+
+export interface BotInboxWarning {
+  readonly dbPath: string;
+  readonly message: string;
+}
+
+export interface BotInboxWorkItem {
+  readonly workItemId: string;
+  readonly agentId: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly status: WorkItemStatus;
+  readonly version: number;
+  readonly runId?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly activeGateId?: string;
+  readonly pendingGateCount: number;
+}
+
+export interface BotInboxWorkItemTransition {
+  readonly workItemId: string;
+  readonly fromStatus: WorkItemStatus | null;
+  readonly toStatus: WorkItemStatus;
+  readonly version: number;
+  readonly reason?: string;
+  readonly runId?: string;
+  readonly actor?: string;
+  readonly timestamp: number;
+}
+
+export interface BotInboxDecisionGate {
+  readonly gateId: string;
+  readonly workItemId: string;
+  readonly kind: DecisionGateKind;
+  readonly prompt: string;
+  readonly options?: readonly string[];
+  readonly status: DecisionGateStatus;
+  readonly runId?: string;
+  readonly approvalGateId?: string;
+  readonly interactionId?: string;
+  readonly decision?: "approved" | "denied";
+  readonly answer?: unknown;
+  readonly decidedBy?: string;
+  readonly reason?: string;
+  readonly createdAt: number;
+  readonly decidedAt?: number;
+}
+
+export interface BotInboxStimulus {
+  readonly evaluationId: string;
+  readonly ruleId: string;
+  readonly entityKey: string;
+  readonly stateHash: string;
+  readonly outcome: StimulusOutcome;
+  readonly reason: string;
+  readonly timestamp: number;
+  readonly workItemId?: string;
+  readonly runId?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface BotInboxSummary {
+  readonly workItemsTotal: number;
+  readonly needsYouCount: number;
+  readonly pendingGatesCount: number;
+  readonly activeWorkItemsCount: number;
+  readonly recentStimuliCount: number;
+  readonly firedCount: number;
+  readonly suppressedCount: number;
+  readonly agents: readonly string[];
+  readonly ledgerCount: number;
+}
+
+export interface BotInboxProjection {
+  readonly summary: BotInboxSummary;
+  readonly workItems: readonly BotInboxWorkItem[];
+  readonly decisionGates: readonly BotInboxDecisionGate[];
+  readonly stimuli: readonly BotInboxStimulus[];
+  readonly warnings: readonly BotInboxWarning[];
+  readonly readOnly: true;
+}
+
+export interface BotInboxWorkItemDetail {
+  readonly workItem: BotInboxWorkItem;
+  readonly transitions: readonly BotInboxWorkItemTransition[];
+  readonly decisionGates: readonly BotInboxDecisionGate[];
+  readonly stimuli: readonly BotInboxStimulus[];
+  readonly warnings: readonly BotInboxWarning[];
+  readonly readOnly: true;
+}
+
+export interface BotInboxFilters {
+  readonly agentId?: string;
+  readonly status?: string;
+  readonly gateStatus?: string;
+  readonly outcome?: string;
+  readonly limit?: number;
+}
+
+export type InboxFetchResult<T> =
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly error: string };
+
+// ─── Status / Outcome Presentation Rules ───
+
+const WORK_ITEM_LABELS: Readonly<Record<WorkItemStatus, string>> = {
+  planned: "Planned",
+  in_progress: "In progress",
+  waiting: "Waiting",
+  needs_you: "Needs you",
+  done: "Done",
+  cancelled: "Cancelled",
+};
+
+const WORK_ITEM_TONES: Readonly<Record<WorkItemStatus, InboxBadgeTone>> = {
+  planned: "neutral",
+  in_progress: "accent",
+  waiting: "io",
+  needs_you: "warn",
+  done: "ok",
+  cancelled: "neutral",
+};
+
+const GATE_STATUS_LABELS: Readonly<Record<DecisionGateStatus, string>> = {
+  pending: "Pending",
+  answered: "Answered",
+  cancelled: "Cancelled",
+};
+
+const GATE_STATUS_TONES: Readonly<Record<DecisionGateStatus, InboxBadgeTone>> = {
+  pending: "warn",
+  answered: "ok",
+  cancelled: "neutral",
+};
+
+const GATE_KIND_LABELS: Readonly<Record<DecisionGateKind, string>> = {
+  approval: "Approval",
+  interaction: "Question",
+  decision: "Decision",
+};
+
+const STIMULUS_OUTCOME_LABELS: Readonly<Record<StimulusOutcome, string>> = {
+  fired: "Fired",
+  deduped: "Deduped",
+  debounced: "Debounced",
+  edge_suppressed: "Edge suppressed",
+  precheck_skipped: "Precheck skipped",
+  quiet_hours_deferred: "Quiet hours",
+  cancelled: "Cancelled",
+};
+
+const STIMULUS_OUTCOME_TONES: Readonly<Record<StimulusOutcome, InboxBadgeTone>> = {
+  fired: "ok",
+  deduped: "neutral",
+  debounced: "neutral",
+  edge_suppressed: "io",
+  precheck_skipped: "neutral",
+  quiet_hours_deferred: "warn",
+  cancelled: "bad",
+};
+
+export function workItemStatusLabel(status: WorkItemStatus): string {
+  return WORK_ITEM_LABELS[status];
+}
+
+export function workItemStatusTone(status: WorkItemStatus): InboxBadgeTone {
+  return WORK_ITEM_TONES[status];
+}
+
+export function gateStatusLabel(status: DecisionGateStatus): string {
+  return GATE_STATUS_LABELS[status];
+}
+
+export function gateStatusTone(status: DecisionGateStatus): InboxBadgeTone {
+  return GATE_STATUS_TONES[status];
+}
+
+export function gateKindLabel(kind: DecisionGateKind): string {
+  return GATE_KIND_LABELS[kind];
+}
+
+export function stimulusOutcomeLabel(outcome: StimulusOutcome): string {
+  return STIMULUS_OUTCOME_LABELS[outcome];
+}
+
+export function stimulusOutcomeTone(outcome: StimulusOutcome): InboxBadgeTone {
+  return STIMULUS_OUTCOME_TONES[outcome];
+}
+
+/** Format a Unix millisecond timestamp as compact relative time (or short UTC date when >7d). */
+export function formatInboxTimestamp(ts: number, now = Date.now()): string {
+  if (!Number.isFinite(ts)) return "—";
+  const diffSec = Math.round((now - ts) / 1000);
+  if (diffSec < 0) return new Date(ts).toISOString().slice(0, 16).replace("T", " ");
+  if (diffSec < 60) return diffSec <= 5 ? "just now" : `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/** Concise one-line summary of a resolved `DecisionGate`'s outcome. */
+export function formatGateResolution(gate: BotInboxDecisionGate): string | undefined {
+  if (gate.status === "pending") return undefined;
+  const parts: string[] = [];
+  if (gate.decision) parts.push(gate.decision === "approved" ? "Approved" : "Denied");
+  if (gate.answer !== undefined) {
+    parts.push(typeof gate.answer === "string" ? gate.answer : JSON.stringify(gate.answer));
+  }
+  if (gate.decidedBy) parts.push(`by ${gate.decidedBy}`);
+  if (gate.reason) parts.push(`— ${gate.reason}`);
+  if (parts.length === 0) return gate.status === "cancelled" ? "Cancelled" : "Resolved";
+  return parts.join(" ");
+}
+
+/** True when no C1 RunLedger facts exist in the projection at all. */
+export function isInboxEmpty(projection: BotInboxProjection): boolean {
+  return (
+    projection.summary.workItemsTotal === 0 &&
+    projection.summary.recentStimuliCount === 0 &&
+    projection.decisionGates.length === 0
+  );
+}
+
+/** True when any filter is currently active. */
+export function hasActiveInboxFilters(filters: BotInboxFilters): boolean {
+  return Boolean(
+    filters.agentId?.trim() ||
+      filters.status?.trim() ||
+      filters.gateStatus?.trim() ||
+      filters.outcome?.trim(),
+  );
+}
+
+/** Build the query string (including leading `?` when non-empty) for `GET /api/bot-inbox`. */
+export function buildBotInboxQueryString(filters: BotInboxFilters): string {
+  const params = new URLSearchParams();
+  if (filters.agentId?.trim()) params.set("agentId", filters.agentId.trim());
+  if (filters.status?.trim()) params.set("status", filters.status.trim());
+  if (filters.gateStatus?.trim()) params.set("gateStatus", filters.gateStatus.trim());
+  if (filters.outcome?.trim()) params.set("outcome", filters.outcome.trim());
+  if (filters.limit !== undefined && Number.isFinite(filters.limit) && filters.limit > 0) {
+    params.set("limit", String(Math.floor(filters.limit)));
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+// ─── Read-Only HTTP Fetchers ───
+
+async function readErrorMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { readonly error?: unknown };
+    if (typeof body.error === "string" && body.error.trim() !== "") return body.error;
+  } catch {
+    // Non-JSON error response
+  }
+  return `Request failed (${res.status})`;
+}
+
+/** Minimal read-only fetch function signature accepted by Bot Inbox readers. */
+export type InboxFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Fetch the read-only Bot Inbox projection (`GET /api/bot-inbox`). */
+export async function fetchBotInbox(
+  filters: BotInboxFilters = {},
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: InboxFetcher = fetch,
+): Promise<InboxFetchResult<BotInboxProjection>> {
+  try {
+    const qs = buildBotInboxQueryString(filters);
+    const res = await fetcher(`${baseUrl}/api/bot-inbox${qs}`, { method: "GET" });
+    if (!res.ok) return { ok: false, error: await readErrorMessage(res) };
+    const data = (await res.json()) as BotInboxProjection;
+    return { ok: true, data };
+  } catch (err) {
+    const message =
+      typeof err === "object" && err !== null && "message" in err && typeof (err as { message?: unknown }).message === "string"
+        ? (err as { message: string }).message
+        : String(err);
+    return { ok: false, error: message };
+  }
+}
+
+/** Fetch a single WorkItem's transition history and linked facts (`GET /api/bot-inbox/work-items/:id`). */
+export async function fetchWorkItemDetail(
+  workItemId: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: InboxFetcher = fetch,
+): Promise<InboxFetchResult<BotInboxWorkItemDetail>> {
+  try {
+    const res = await fetcher(`${baseUrl}/api/bot-inbox/work-items/${encodeURIComponent(workItemId)}`, {
+      method: "GET",
+    });
+    if (!res.ok) return { ok: false, error: await readErrorMessage(res) };
+    const data = (await res.json()) as BotInboxWorkItemDetail;
+    return { ok: true, data };
+  } catch (err) {
+    const message =
+      typeof err === "object" && err !== null && "message" in err && typeof (err as { message?: unknown }).message === "string"
+        ? (err as { message: string }).message
+        : String(err);
+    return { ok: false, error: message };
+  }
+}
