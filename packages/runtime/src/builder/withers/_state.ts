@@ -163,6 +163,7 @@ export interface BuilderState {
   _enableKillSwitch: boolean;
   _enableBehavioralContracts: boolean;
   _behavioralContract?: import("@reactive-agents/guardrails").BehavioralContract;
+  _policy?: import("../../runtime-policy-layer.js").PolicyOptions;
   _strictValidation: boolean;
   _streamDensity?: StreamDensity;
   _telemetryConfig?: TelemetryConfig;
@@ -364,6 +365,7 @@ const _assertBuilderStateViewShape = (
   _enableKillSwitch: self['_enableKillSwitch'],
   _enableBehavioralContracts: self['_enableBehavioralContracts'],
   _behavioralContract: self['_behavioralContract'],
+  _policy: self['_policy'],
   _strictValidation: self['_strictValidation'],
   _streamDensity: self['_streamDensity'],
   _telemetryConfig: self['_telemetryConfig'],

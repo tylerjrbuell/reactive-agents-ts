@@ -46,6 +46,7 @@ export const WITHER_PROOF: Readonly<Record<string, Proof>> = {
   withGuardrails: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withRequiredTools: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
   withApprovalPolicy: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },
+  withPolicy: { status: "PROVEN", test: "tool-policy-runtime.test.ts" },
 
   // ─── PROVEN (pre-existing seam tests) ────────────────────────────────────────
   withPersona: { status: "PROVEN", test: "builder-seam-behavioral.test.ts" },

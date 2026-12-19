@@ -82,6 +82,7 @@ import {
     applyWithStallPolicy,
     applyWithKillSwitch,
     applyWithBehavioralContracts,
+    applyWithPolicy,
 } from './builder/withers/quality-guardrails.js'
 import {
     applyWithLongHorizon,
@@ -508,6 +509,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     private _persona?: AgentPersona
     private _enableKillSwitch: boolean = false
     private _enableBehavioralContracts: boolean = false
+    private _policy?: import('./runtime-policy-layer.js').PolicyOptions
     private _strictValidation: boolean = false
     /**
      * When true, keeps the missing-API-key and unknown-for-provider-model gates
@@ -1016,30 +1018,27 @@ export class ReactiveAgentBuilder<TOut = unknown> {
 
     // ─── Optional Features ───
 
-    /**
-     * Enable guardrails to protect against injection attacks and PII exposure.
-     * Delegates to `applyWithGuardrails` in `builder/withers/quality-guardrails.ts` (#218 decomp) —
-     * full public-contract JSDoc moved verbatim there.
-     */
+    /** Enable guardrails (injection/PII/toxicity). Delegates to `applyWithGuardrails`. */
     withGuardrails(options?: GuardrailsOptions): this {
         applyWithGuardrails(asBuilderState(this), options)
         return this
     }
 
-    /**
-     * Enable semantic verification to assess confidence in agent outputs.
-     * Delegates to `applyWithVerification` in `builder/withers/quality-guardrails.ts` (#218 decomp) —
-     * full public-contract JSDoc moved verbatim there.
-     */
+    /** Configure per-tool policy, budgets, identity authz, and approval escalation. Delegates to `applyWithPolicy`. */
+    withPolicy(policy: import('./runtime-policy-layer.js').PolicyOptions): this {
+        applyWithPolicy(asBuilderState(this), policy)
+        return this
+    }
+
+    /** Enable semantic verification of agent outputs. Delegates to `applyWithVerification`. */
     withVerification(options?: VerificationOptions): this {
         applyWithVerification(asBuilderState(this), options)
         return this
     }
 
     /**
-     * Enable the optional `JudgmentService` (calibrated Choice/Score/Noul.
-     * Delegates to `applyWithJudgment` in `builder/withers/quality-guardrails.ts` (#218 decomp) —
-     * full public-contract JSDoc moved verbatim there.
+     * Enable the optional `JudgmentService` (calibrated Choice/Score/Noul).
+     * Delegates to `applyWithJudgment` in `builder/withers/quality-guardrails.ts` (#218 decomp).
      */
     withJudgment(options?: JudgmentBuilderOptions | import('./judgment-autoshadow.js').JudgmentShadowOptions | false): this {
         applyWithJudgment(asBuilderState(this), options)
@@ -2159,6 +2158,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
         _ollamaTimeoutMs: self._ollamaTimeoutMs,
         _outputValidator: self._outputValidator,
         _outputValidatorOptions: self._outputValidatorOptions,
+        _policy: self._policy,
         _pricingRegistry: self._pricingRegistry,
         _provider: self._provider,
         _providerConfig: self._providerConfig,

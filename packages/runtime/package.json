@@ -20,6 +20,7 @@
     "@reactive-agents/gateway": "0.22.0",
     "@reactive-agents/guardrails": "0.22.0",
     "@reactive-agents/health": "0.22.0",
+    "@reactive-agents/identity": "0.22.0",
     "@reactive-agents/judgment": "0.22.0",
     "@reactive-agents/llm-provider": "0.22.0",
     "@reactive-agents/mcp-server": "0.22.0",
