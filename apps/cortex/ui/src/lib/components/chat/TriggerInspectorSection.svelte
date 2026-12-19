@@ -111,7 +111,7 @@
   {/if}
 
   {#if stimuli.length === 0}
-    <p class="sec-none">No stimulus evaluations recorded.</p>
+    <p class="sec-none">No recorded trigger events yet.</p>
   {:else}
     <ul class="fact-list">
       {#each stimuli as stim (stim.evaluationId)}

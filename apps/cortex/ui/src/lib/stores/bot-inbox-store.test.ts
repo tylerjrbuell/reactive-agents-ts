@@ -116,13 +116,25 @@ describe("bot-inbox-store", () => {
     expect(layout).toContain("WorkbenchShell");
     expect(shell).toContain("ChatSessionList");
     expect(shell).toContain("ChatLedgerInspector");
-    expect(shell).toContain("min-width: 1200px");
+    expect(shell).toContain("min-width: 1280px");
     expect(chatPage).not.toContain("ChatSessionList");
     expect(chatPage).not.toContain("ChatLedgerInspector");
     expect(chatHeader).toContain("chat-inspector-toggle");
     expect(chatHeader).toContain("botInboxStore.toggleInspector()");
     expect(inspector).toContain("sliceInspectorFacts");
     expect(inspector).toContain("botInboxStore");
+    expect(inspector).toContain("onInboxRoute");
+    expect(inspector).toContain("overflow-wrap: anywhere");
+
+    // TriggerInspectorSection must render outside the empty-state guard so Simulate stays accessible.
+    const emptyIdx = inspector.indexOf("No ledger facts yet");
+    const triggerIdx = inspector.indexOf("<TriggerInspectorSection");
+    const elseCloseIdx = inspector.lastIndexOf("{/if}", triggerIdx);
+    expect(emptyIdx).toBeGreaterThan(-1);
+    expect(triggerIdx).toBeGreaterThan(elseCloseIdx);
+
+    const runsTable = readFileSync(resolve(uiRoot, "lib/components/runs/RunsTable.svelte"), "utf8");
+    expect(runsTable).toContain("overflow-x: auto");
   });
 
   test("answerGate refreshes on success, surfaces 409 conflict, and clears errors", async () => {

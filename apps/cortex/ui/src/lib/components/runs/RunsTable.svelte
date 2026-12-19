@@ -112,11 +112,16 @@
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-panel);
     background: var(--cortex-surface-1);
-    overflow: clip;
+    overflow-x: auto;
+    max-width: 100%;
   }
   table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text); }
-  /* Narrow windows: drop Strategy, Steps and Time (the run view has them) so the table fits without clipping. */
-  @media (max-width: 960px) {
+  /* Narrow desktop windows (where the left rail + session list squeeze the main pane):
+     tighten cell padding and drop Strategy, Steps and Time (the run view has them). */
+  @media (max-width: 1280px) {
+    th, td { padding: 8px 8px; }
+  }
+  @media (max-width: 1200px) {
     th:nth-child(5), td:nth-child(5),
     th:nth-child(6), td:nth-child(6),
     th:nth-child(9), td:nth-child(9) { display: none; }
@@ -136,7 +141,7 @@
     position: sticky;
     top: 0;
     z-index: var(--cortex-z-sticky);
-    padding: 9px 12px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--cortex-line);
     background: var(--cortex-surface-1);
     color: var(--cortex-text-3);
@@ -145,7 +150,7 @@
     text-align: left;
     white-space: nowrap;
   }
-  td { padding: 9px 12px; border-bottom: 1px solid var(--cortex-line); vertical-align: middle; }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--cortex-line); vertical-align: middle; }
   tbody tr:last-child td { border-bottom: 0; }
   tbody tr:not(.group) { cursor: pointer; }
   tbody tr:not(.group):hover td { background: var(--cortex-surface-2); }
@@ -157,12 +162,12 @@
   .c-sel { width: 36px; }
   .c-pin { width: 40px; padding: 4px 8px; }
   .c-run { display: grid; gap: 2px; min-width: 0; }
-  .c-run a { color: var(--cortex-text); font-weight: 500; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
+  .c-run a { color: var(--cortex-text); font-weight: 500; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
   .c-run a:hover { text-decoration: underline; text-underline-offset: 2px; }
   .c-run a:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 4px; }
   .sub { display: flex; gap: 8px; color: var(--cortex-text-3); font-size: var(--cortex-t-xs); }
   .sub .data { color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); }
-  .c-model { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-model { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-strat { color: var(--cortex-text-2); white-space: nowrap; }
   .group td { padding: 6px 12px; background: var(--cortex-canvas); color: var(--cortex-text-3); font-size: var(--cortex-t-xs); cursor: default; }
   input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--cortex-accent-fill); cursor: pointer; }

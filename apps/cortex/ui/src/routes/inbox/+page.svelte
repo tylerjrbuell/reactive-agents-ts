@@ -67,17 +67,17 @@
   ]);
 
   const statusOptions: readonly SelectOption[] = [
-    { value: "", label: "All work item states" },
+    { value: "", label: "All states" },
     ...WORK_ITEM_STATUSES.map((s) => ({ value: s, label: workItemStatusLabel(s) })),
   ];
 
   const gateStatusOptions: readonly SelectOption[] = [
-    { value: "", label: "All gate states" },
+    { value: "", label: "All gates" },
     ...DECISION_GATE_STATUSES.map((s) => ({ value: s, label: gateStatusLabel(s) })),
   ];
 
   const outcomeOptions: readonly SelectOption[] = [
-    { value: "", label: "All stimulus outcomes" },
+    { value: "", label: "All outcomes" },
     ...STIMULUS_OUTCOMES.map((o) => ({ value: o, label: stimulusOutcomeLabel(o) })),
   ];
 

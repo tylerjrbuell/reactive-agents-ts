@@ -42,7 +42,7 @@
   }: Props = $props();
 </script>
 
-<FilterBar ariaLabel="Inbox filters" dataTestId="inbox-filter-bar">
+<FilterBar ariaLabel="Inbox filters" dataTestId="inbox-filter-bar" class="inbox-filter-bar">
   <div class="filter-item">
     <label class="filter-label" for="inbox-agent-filter">Agent</label>
     <Select
@@ -103,23 +103,30 @@
 </FilterBar>
 
 <style>
+  :global(.inbox-filter-bar) {
+    padding: 6px 10px;
+    gap: 6px 8px;
+  }
+  :global(.inbox-filter-bar .cx-filter-bar-fields) {
+    gap: 6px 8px;
+  }
   .filter-item {
     display: inline-flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
   }
   .filter-label {
-    font-size: var(--cortex-t-xs);
+    font-size: var(--cortex-t-2xs);
     font-weight: 500;
     color: var(--cortex-text-3);
     white-space: nowrap;
   }
   .filter-item :global(.inbox-select) {
     width: auto;
-    min-width: 148px;
-    max-width: 210px;
+    min-width: 112px;
+    max-width: 152px;
   }
   @media (max-width: 640px) {
     .filter-item {

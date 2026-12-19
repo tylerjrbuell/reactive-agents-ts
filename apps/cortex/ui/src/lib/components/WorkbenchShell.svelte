@@ -47,9 +47,9 @@
       // Server unreachable: leave session list empty without throwing.
     });
 
-    // Keep breakpoints in step with TopBar's `.sidebar-toggle` (1024px) and inspector dock (1200px).
+    // Keep breakpoints in step with TopBar's `.sidebar-toggle` (1024px) and inspector dock (1280px).
     const mq = window.matchMedia("(min-width: 1024px)");
-    const mqIns = window.matchMedia("(min-width: 1200px)");
+    const mqIns = window.matchMedia("(min-width: 1280px)");
     const sync = () => {
       wide = mq.matches;
       wideInspector = mqIns.matches;
@@ -141,7 +141,7 @@
       aria-label={inspectorDrawerOpen ? "RunLedger inspector" : undefined}
       aria-modal={inspectorDrawerOpen ? "true" : undefined}
     >
-      <ChatLedgerInspector onClose={() => botInboxStore.setInspectorOpen(false)} />
+      <ChatLedgerInspector {pathname} onClose={() => botInboxStore.setInspectorOpen(false)} />
     </div>
   {/if}
 </div>

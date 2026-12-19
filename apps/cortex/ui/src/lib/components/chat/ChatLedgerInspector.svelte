@@ -27,10 +27,13 @@
   import { buildPolicyBudgetSummary } from "$lib/policy-budget-summary.js";
 
   interface Props {
+    pathname?: string;
     onClose: () => void;
   }
 
-  let { onClose }: Props = $props();
+  let { pathname = "", onClose }: Props = $props();
+
+  const onInboxRoute = $derived(pathname.startsWith("/inbox"));
 
   const inbox = $derived($botInboxStore);
   const chat = $derived($chatStore);
@@ -82,7 +85,9 @@
 
   <div class="ins-subbar">
     <span class="ins-caption">C1 RunLedger</span>
-    <a class="ins-link" href="/inbox">Full inbox</a>
+    {#if !onInboxRoute}
+      <a class="ins-link" href="/inbox">Full inbox</a>
+    {/if}
   </div>
 
   {#if filtered}
@@ -145,7 +150,9 @@
         message="Pending gates, work items, and stimulus evaluations appear here as agents write to runs.db."
       >
         {#snippet action()}
-          <Button size="sm" icon="inbox" href="/inbox">Open Inbox</Button>
+          {#if !onInboxRoute}
+            <Button size="sm" icon="inbox" href="/inbox">Open Inbox</Button>
+          {/if}
         {/snippet}
       </LedgerEmptyState>
     {:else}
@@ -261,16 +268,16 @@
           {/if}
         {/if}
       </InspectorSection>
-
-      <!-- StimulusPipeline Trigger Inspector -->
-      <TriggerInspectorSection
-        stimuli={slices.recentStimuli}
-        allStimuli={inbox.projection.stimuli}
-        firedCount={slices.firedStimuliCount}
-        skippedCount={slices.skippedStimuliCount}
-        totalCount={slices.stimuliTotal}
-      />
     {/if}
+
+    <!-- StimulusPipeline Trigger Inspector (always visible so Simulate dry-run stays accessible) -->
+    <TriggerInspectorSection
+      stimuli={slices.recentStimuli}
+      allStimuli={inbox.projection?.stimuli ?? []}
+      firedCount={slices.firedStimuliCount}
+      skippedCount={slices.skippedStimuliCount}
+      totalCount={slices.stimuliTotal}
+    />
   </div>
 </aside>
 
@@ -401,19 +408,21 @@
   }
   .pb-grid {
     margin: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
   }
   .pb-stat {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
     min-width: 0;
   }
   .pb-stat dt {
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text-3);
+    flex-shrink: 0;
   }
   .pb-stat dd {
     margin: 0;
@@ -421,9 +430,8 @@
     font-variant-numeric: tabular-nums;
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: right;
+    overflow-wrap: anywhere;
   }
   .pb-policy {
     display: flex;
