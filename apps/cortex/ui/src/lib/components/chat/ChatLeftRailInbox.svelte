@@ -11,13 +11,15 @@
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
+    pathname?: string;
     onNewChat: () => void;
   }
 
-  let { onNewChat }: Props = $props();
+  let { pathname = "", onNewChat }: Props = $props();
 
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
+  const inboxActive = $derived(pathname.startsWith("/inbox"));
 
   onMount(() => {
     void botInboxStore.ensureLoaded();
@@ -28,6 +30,7 @@
   <a
     href="/inbox"
     class="inbox-row"
+    aria-current={inboxActive ? "page" : undefined}
     aria-label={rail.pendingCount > 0 ? `Inbox, ${rail.pendingCount} pending` : "Inbox"}
   >
     <Icon name="inbox" size="sm" />
@@ -98,6 +101,10 @@
   }
   .inbox-row:hover {
     background: var(--cortex-surface-2);
+  }
+  .inbox-row[aria-current="page"] {
+    background: var(--cortex-surface-2);
+    box-shadow: inset 2px 0 0 var(--cortex-accent);
   }
   .inbox-row:focus-visible {
     outline: 2px solid var(--cortex-focus);

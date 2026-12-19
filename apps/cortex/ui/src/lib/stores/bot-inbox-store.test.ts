@@ -91,10 +91,12 @@ describe("bot-inbox-store", () => {
     expect(get(store).inspectorOpen).toBe(false);
   });
 
-  test("Inbox filter bar and Chat right inspector wiring stay compliant", () => {
+  test("Inbox filter bar and app-wide 3-pane workbench wiring stay compliant", () => {
     const uiRoot = resolve(import.meta.dir, "..", "..");
     const filterBar = readFileSync(resolve(uiRoot, "lib/components/bot-inbox/InboxFilterBar.svelte"), "utf8");
     const inboxPage = readFileSync(resolve(uiRoot, "routes/inbox/+page.svelte"), "utf8");
+    const layout = readFileSync(resolve(uiRoot, "routes/+layout.svelte"), "utf8");
+    const shell = readFileSync(resolve(uiRoot, "lib/components/WorkbenchShell.svelte"), "utf8");
     const chatHeader = readFileSync(resolve(uiRoot, "lib/components/chat/ChatHeader.svelte"), "utf8");
     const chatPage = readFileSync(resolve(uiRoot, "routes/chat/+page.svelte"), "utf8");
     const inspector = readFileSync(resolve(uiRoot, "lib/components/chat/ChatLedgerInspector.svelte"), "utf8");
@@ -108,10 +110,14 @@ describe("bot-inbox-store", () => {
     expect(inboxPage).toContain('href="/chat"');
     expect(inboxPage).not.toContain("max-width: 1200px");
 
+    expect(layout).toContain("WorkbenchShell");
+    expect(shell).toContain("ChatSessionList");
+    expect(shell).toContain("ChatLedgerInspector");
+    expect(shell).toContain("min-width: 1200px");
+    expect(chatPage).not.toContain("ChatSessionList");
+    expect(chatPage).not.toContain("ChatLedgerInspector");
     expect(chatHeader).toContain("chat-inspector-toggle");
     expect(chatHeader).toContain("botInboxStore.toggleInspector()");
-    expect(chatPage).toContain("ChatLedgerInspector");
-    expect(chatPage).toContain("min-width: 1200px");
     expect(inspector).toContain("sliceInspectorFacts");
     expect(inspector).toContain("botInboxStore");
   });

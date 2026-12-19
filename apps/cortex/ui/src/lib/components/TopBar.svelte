@@ -18,6 +18,8 @@
   import { busyBarState } from "$lib/chat-busy-bar.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { sliceInspectorFacts } from "$lib/bot-inbox.js";
 
   interface Props {
     /** Current path (`$page.url.pathname`). */
@@ -44,6 +46,8 @@
 
   // The one run indicator: any agent running or a chat reply in flight (Stop / Pause pending reads calm).
   const edgeState = $derived(busyBarState({ sending: running > 0 || $chatStore.sending, busy: false, phase: $interruptPhase }));
+  const inspectorOpen = $derived($botInboxStore.inspectorOpen);
+  const inspectorAttention = $derived(sliceInspectorFacts($botInboxStore.projection).attentionCount);
 
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -51,12 +55,12 @@
 
 <header class="topbar">
   <TopBarEdge state={edgeState} />
-  {#if pathname.startsWith("/chat") && onToggleChatSidebar}
+  {#if onToggleChatSidebar}
     <IconButton
       class="sidebar-toggle"
       id="chat-sidebar-toggle"
       icon={chatSidebarOpen ? "x" : "menu"}
-      label={chatSidebarOpen ? "Close sessions" : "Open sessions"}
+      label={chatSidebarOpen ? "Close sidebar" : "Open sidebar"}
       aria-expanded={chatSidebarOpen}
       aria-controls="chat-sidebar"
       onclick={onToggleChatSidebar}
@@ -87,6 +91,12 @@
       <span class="cmd-text">Search or run a command</span>
       <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
     </button>
+    <IconButton
+      icon="inbox"
+      label={inspectorOpen ? "Hide ledger inspector" : inspectorAttention > 0 ? `Show ledger inspector (${inspectorAttention} pending)` : "Show ledger inspector"}
+      aria-pressed={inspectorOpen}
+      onclick={() => botInboxStore.toggleInspector()}
+    />
     <IconButton icon={isDark ? "sun" : "moon"} label={isDark ? "Switch to light theme" : "Switch to dark theme"} onclick={onToggleTheme} />
     <IconButton icon="settings" label="Settings" href="/settings" />
   </div>

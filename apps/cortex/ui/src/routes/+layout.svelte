@@ -26,6 +26,7 @@
   import { applyMotion } from "$lib/motion.js";
   import { resolveTheme, toggledTheme, type ResolvedTheme } from "$lib/theme.js";
   import TopBar from "$lib/components/TopBar.svelte";
+  import WorkbenchShell from "$lib/components/WorkbenchShell.svelte";
   import { needsYouByRun, runningCount } from "$lib/beacon-board.js";
 
   let { children } = $props();
@@ -241,9 +242,9 @@
     onToggleChatSidebar={() => chatSidebarOpen.update((v) => !v)}
   />
 
-  <main class="flex-1 overflow-hidden min-h-0">
+  <WorkbenchShell pathname={$page.url.pathname}>
     {@render children()}
-  </main>
+  </WorkbenchShell>
 </div>
 
 <CommandPalette />
