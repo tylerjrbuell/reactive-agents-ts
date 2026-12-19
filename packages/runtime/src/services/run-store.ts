@@ -27,6 +27,11 @@ import {
   makeRunLedgerFactsStore,
   type RunLedgerFactsStore,
 } from "./run-ledger-facts.js";
+import {
+  initDurableWaitSchema,
+  makeDurableWaitStore,
+  type DurableWaitStore,
+} from "./wait-service.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
 import type { RunControlKind } from "@reactive-agents/core";
 
@@ -228,7 +233,7 @@ export interface ToolEffectRow {
   readonly committedAt?: number;
 }
 
-export interface RunStore extends RunLedgerFactsStore {
+export interface RunStore extends RunLedgerFactsStore, DurableWaitStore {
   /** Insert (or replace) a run row, status seeded to `running`. */
   readonly createRun: (r: {
     runId: string;
@@ -637,6 +642,7 @@ function openRunStoreDb(dbPath: string): DatabaseLike {
       db.exec("ALTER TABLE run_effects ADD COLUMN interrupt_kind TEXT");
     }
     initRunLedgerFactsSchema(db);
+    initDurableWaitSchema(db);
     return db;
 }
 
@@ -652,6 +658,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
 
     return {
       ...makeRunLedgerFactsStore(db),
+      ...makeDurableWaitStore(db),
       prune: (policy) =>
         Effect.sync(() => {
           try {
