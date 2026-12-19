@@ -1,14 +1,16 @@
 <script lang="ts">
   /**
-   * Collapsible read-only Right Inspector alongside Chat (Train 4.1 A).
+   * Collapsible Right Inspector alongside Chat (Train 4.1 A + UX Slice 3).
    * Projects C1 `RunLedger` facts (`Needs you` / `DecisionGate`s,
    * `Waiting` / `Active` / `Closed` `WorkItem`s, recent `StimulusEvaluated`
-   * fires/skips) from the shared `botInboxStore` with zero extra endpoints.
+   * fires/skips) from the shared `botInboxStore`, with inline Approve / Deny /
+   * Answer actions on pending `DecisionGate` rows.
    */
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import {
     formatInboxTimestamp,
     gateKindLabel,
@@ -30,6 +32,13 @@
   const inbox = $derived($botInboxStore);
   const slices = $derived(sliceInspectorFacts(inbox.projection, { maxClosed: 6, maxStimuli: 8 }));
   const filtered = $derived(hasActiveInboxFilters(inbox.filters));
+  const workItemVersions = $derived.by(() => {
+    const map: Record<string, number> = {};
+    for (const item of inbox.projection?.workItems ?? []) {
+      map[item.workItemId] = item.version;
+    }
+    return map;
+  });
 </script>
 
 <aside
@@ -57,7 +66,7 @@
   </header>
 
   <div class="ins-subbar">
-    <span class="ins-caption">Read-only ledger</span>
+    <span class="ins-caption">C1 RunLedger</span>
     <a class="ins-link" href="/inbox">Full inbox</a>
   </div>
 
@@ -101,13 +110,20 @@
           <ul class="fact-list">
             {#each slices.needsYouGates as gate (gate.gateId)}
               <li>
-                <a class="fact-row fact-warn" href="/inbox">
-                  <div class="fact-top">
-                    <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
-                    <span class="fact-time">{formatInboxTimestamp(gate.createdAt)}</span>
-                  </div>
-                  <p class="fact-text">{gate.prompt}</p>
-                </a>
+                <div class="fact-row fact-warn fact-interactive">
+                  <a class="fact-gate-link" href="/inbox">
+                    <div class="fact-top">
+                      <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
+                      <span class="fact-time">{formatInboxTimestamp(gate.createdAt)}</span>
+                    </div>
+                    <p class="fact-text">{gate.prompt}</p>
+                  </a>
+                  <GateAnswerActions
+                    {gate}
+                    workItemVersion={workItemVersions[gate.workItemId]}
+                    compact
+                  />
+                </div>
               </li>
             {/each}
             {#each slices.needsYouItems as item (item.workItemId)}
@@ -427,6 +443,19 @@
   .fact-warn {
     box-shadow: inset 2px 0 0 var(--cortex-warn);
     padding-left: 8px;
+  }
+  .fact-interactive:hover {
+    background: transparent;
+  }
+  .fact-gate-link {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .fact-gate-link:hover .fact-text {
+    color: var(--cortex-accent);
   }
   .fact-muted {
     opacity: 0.78;

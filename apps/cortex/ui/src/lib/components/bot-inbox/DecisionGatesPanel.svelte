@@ -1,10 +1,12 @@
 <script lang="ts">
   /**
-   * Read-only list of C1 RunLedger `DecisionGate` facts (pending first).
+   * List of C1 RunLedger `DecisionGate` facts (pending first) with inline
+   * Approve / Deny / Answer actions for pending gates.
    */
   import Badge from "$lib/components/kit/Badge.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import GateAnswerActions from "./GateAnswerActions.svelte";
   import {
     formatGateResolution,
     formatInboxTimestamp,
@@ -16,10 +18,11 @@
 
   interface Props {
     gates: readonly BotInboxDecisionGate[];
+    workItemVersions?: Readonly<Record<string, number>>;
     onSelectWorkItem?: (workItemId: string) => void;
   }
 
-  let { gates, onSelectWorkItem }: Props = $props();
+  let { gates, workItemVersions = {}, onSelectWorkItem }: Props = $props();
 </script>
 
 <section class="panel" aria-label="Decision gates">
@@ -50,7 +53,12 @@
 
           <p class="prompt">{gate.prompt}</p>
 
-          {#if gate.options && gate.options.length > 0}
+          {#if gate.status === "pending"}
+            <GateAnswerActions
+              {gate}
+              workItemVersion={workItemVersions[gate.workItemId]}
+            />
+          {:else if gate.options && gate.options.length > 0}
             <div class="options" aria-label="Gate options">
               {#each gate.options as opt (opt)}
                 <span class="opt-pill">{opt}</span>

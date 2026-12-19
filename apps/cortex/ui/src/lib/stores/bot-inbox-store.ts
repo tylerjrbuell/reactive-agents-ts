@@ -1,18 +1,26 @@
 /**
- * Shared read-only Bot Inbox store & Chat Right Inspector toggle state.
+ * Shared Bot Inbox store & Chat Right Inspector toggle state.
  *
- * Reuses `GET /api/bot-inbox` via `fetchBotInbox` so `/inbox` and the
- * collapsible Right Inspector alongside `/chat` share one cache with zero
- * duplicate server endpoints.
+ * Reuses `GET /api/bot-inbox` via `fetchBotInbox` and the single narrow
+ * `POST /api/bot-inbox/gates/:gateId/answer` write endpoint so `/inbox` and
+ * the collapsible Right Inspector share one cache with zero duplicate state.
  */
 import { get, writable, type Readable } from "svelte/store";
 import {
+  answerDecisionGate,
   fetchBotInbox,
+  type AnswerGateInput,
+  type AnswerGateResult,
   type BotInboxFilters,
   type BotInboxProjection,
 } from "$lib/bot-inbox.js";
 
 export const CHAT_INSPECTOR_OPEN_KEY = "cortex.chat.inspector.open";
+
+export interface GateActionError {
+  readonly message: string;
+  readonly conflict: boolean;
+}
 
 export interface BotInboxStoreState {
   readonly projection: BotInboxProjection | null;
@@ -22,16 +30,25 @@ export interface BotInboxStoreState {
   readonly filters: BotInboxFilters;
   readonly lastLoadedAt: number | null;
   readonly inspectorOpen: boolean;
+  readonly gateBusyById: Readonly<Record<string, boolean>>;
+  readonly gateErrorById: Readonly<Record<string, GateActionError>>;
 }
 
 export type BotInboxFetcher = (
   filters?: BotInboxFilters,
 ) => Promise<{ ok: true; data: BotInboxProjection } | { ok: false; error: string }>;
 
+export type BotInboxGateAnswerer = (
+  gateId: string,
+  input: AnswerGateInput,
+) => Promise<AnswerGateResult>;
+
 export interface BotInboxStore extends Readable<BotInboxStoreState> {
   load: (filters?: BotInboxFilters) => Promise<void>;
   refresh: () => Promise<void>;
   ensureLoaded: () => Promise<void>;
+  answerGate: (gateId: string, input: AnswerGateInput) => Promise<AnswerGateResult>;
+  clearGateError: (gateId: string) => void;
   setInspectorOpen: (open: boolean) => void;
   toggleInspector: () => void;
 }
@@ -64,6 +81,7 @@ function writeStoredInspectorOpen(open: boolean): void {
 export function createBotInboxStore(
   fetcher: BotInboxFetcher = (filters) => fetchBotInbox(filters),
   initialInspectorOpen = false,
+  gateAnswerer: BotInboxGateAnswerer = (gateId, input) => answerDecisionGate(gateId, input),
 ): BotInboxStore {
   const state = writable<BotInboxStoreState>({
     projection: null,
@@ -73,6 +91,8 @@ export function createBotInboxStore(
     filters: {},
     lastLoadedAt: null,
     inspectorOpen: initialInspectorOpen,
+    gateBusyById: {},
+    gateErrorById: {},
   });
 
   let requestSeq = 0;
@@ -118,6 +138,57 @@ export function createBotInboxStore(
     await load({});
   }
 
+  function clearGateError(gateId: string): void {
+    state.update((s) => {
+      if (!(gateId in s.gateErrorById)) return s;
+      const next = { ...s.gateErrorById };
+      delete next[gateId];
+      return { ...s, gateErrorById: next };
+    });
+  }
+
+  async function answerGate(gateId: string, input: AnswerGateInput): Promise<AnswerGateResult> {
+    state.update((s) => {
+      const nextErrors = { ...s.gateErrorById };
+      delete nextErrors[gateId];
+      return {
+        ...s,
+        gateBusyById: { ...s.gateBusyById, [gateId]: true },
+        gateErrorById: nextErrors,
+      };
+    });
+
+    const res = await gateAnswerer(gateId, input);
+
+    if (res.ok) {
+      state.update((s) => {
+        const nextBusy = { ...s.gateBusyById };
+        delete nextBusy[gateId];
+        return { ...s, gateBusyById: nextBusy };
+      });
+      await refresh();
+      return res;
+    }
+
+    const message = res.conflict
+      ? res.error || "This gate changed in another view. Refresh to load the latest state."
+      : res.error;
+
+    state.update((s) => {
+      const nextBusy = { ...s.gateBusyById };
+      delete nextBusy[gateId];
+      return {
+        ...s,
+        gateBusyById: nextBusy,
+        gateErrorById: {
+          ...s.gateErrorById,
+          [gateId]: { message, conflict: res.conflict },
+        },
+      };
+    });
+    return res;
+  }
+
   function setInspectorOpen(open: boolean): void {
     state.update((s) => ({ ...s, inspectorOpen: open }));
     writeStoredInspectorOpen(open);
@@ -135,6 +206,8 @@ export function createBotInboxStore(
     load,
     refresh,
     ensureLoaded,
+    answerGate,
+    clearGateError,
     setInspectorOpen,
     toggleInspector,
   };

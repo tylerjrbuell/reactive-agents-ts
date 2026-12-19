@@ -1,13 +1,14 @@
 /**
- * Strictly read-only HTTP routes for the Cortex Bot Inbox projection (Train 4 Slice 5).
+ * HTTP routes for the Cortex Bot Inbox projection (Train 4 Slice 5 + UX Slice 3).
  *
  * - `GET /api/bot-inbox`: projects `WorkItem`, `DecisionGate`, and `StimulusEvaluated`
  *   facts directly from discovered C1 RunLedger `runs.db` files.
  *   Optional query params: `agentId`, `status`, `gateStatus`, `outcome`, `limit`.
  * - `GET /api/bot-inbox/work-items/:workItemId`: returns a single `WorkItem` with its
  *   append-only `WorkItemTransition` history, linked `DecisionGate`s, and `StimulusEvaluated`s.
- *
- * No mutation endpoints (POST/PUT/PATCH/DELETE) exist on this router by design.
+ * - `POST /api/bot-inbox/gates/:gateId/answer`: single narrow write endpoint that answers
+ *   a C1 `DecisionGate` via `RunStoreService.answerDecisionGate` with optional
+ *   `expectedVersion` optimistic concurrency.
  */
 import { Elysia } from "elysia";
 import { Effect } from "effect";
@@ -15,6 +16,7 @@ import {
   DECISION_GATE_STATUSES,
   STIMULUS_OUTCOMES,
   WORK_ITEM_STATUSES,
+  type DecisionGateApprovalChoice,
 } from "@reactive-agents/runtime";
 import {
   clampInboxLimit,
@@ -26,6 +28,10 @@ import {
   type BotInboxOptions,
   type BotInboxQuery,
 } from "../services/bot-inbox.js";
+import {
+  answerBotInboxGate,
+  type AnswerBotInboxGateInput,
+} from "../services/bot-inbox-answer.js";
 
 /** Create the strictly read-only `/api/bot-inbox` Elysia router. */
 export const botInboxRouter = (opts: BotInboxOptions = {}) =>
@@ -67,4 +73,57 @@ export const botInboxRouter = (opts: BotInboxOptions = {}) =>
         return { error: "Work item not found" };
       }
       return detail;
+    })
+    .post("/gates/:gateId/answer", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const raw = body as Readonly<Record<string, unknown>>;
+      if (raw.note !== undefined && typeof raw.note !== "string") {
+        set.status = 400;
+        return { error: "Invalid note. Expected a string.", code: "invalid-note" };
+      }
+      if (raw.decidedBy !== undefined && typeof raw.decidedBy !== "string") {
+        set.status = 400;
+        return { error: "Invalid decidedBy. Expected a string.", code: "invalid-decided-by" };
+      }
+      if (
+        raw.expectedVersion !== undefined &&
+        (typeof raw.expectedVersion !== "number" ||
+          !Number.isInteger(raw.expectedVersion) ||
+          raw.expectedVersion < 1)
+      ) {
+        set.status = 400;
+        return { error: "Invalid expectedVersion. Expected a positive integer.", code: "invalid-expected-version" };
+      }
+      if (raw.decision !== undefined && raw.decision !== "approved" && raw.decision !== "denied") {
+        set.status = 400;
+        return { error: 'Invalid decision. Expected "approved" or "denied".', code: "invalid-decision" };
+      }
+
+      const input: AnswerBotInboxGateInput = {
+        ...(raw.decision !== undefined ? { decision: raw.decision as DecisionGateApprovalChoice } : {}),
+        ...(raw.answer !== undefined ? { answer: raw.answer } : {}),
+        ...(raw.expectedVersion !== undefined ? { expectedVersion: raw.expectedVersion } : {}),
+        ...(raw.note !== undefined ? { note: raw.note } : {}),
+        ...(raw.decidedBy !== undefined ? { decidedBy: raw.decidedBy } : {}),
+      };
+
+      const result = await Effect.runPromise(answerBotInboxGate(params.gateId, input, opts));
+      if (!result.ok) {
+        set.status = result.status;
+        return {
+          error: result.error,
+          code: result.code,
+          ...(result.gate !== undefined ? { gate: result.gate } : {}),
+          ...(result.expectedVersion !== undefined ? { expectedVersion: result.expectedVersion } : {}),
+          ...(result.actualVersion !== undefined ? { actualVersion: result.actualVersion } : {}),
+        };
+      }
+      return {
+        gate: result.gate,
+        idempotent: result.idempotent,
+        ...(result.workItemVersion !== undefined ? { workItemVersion: result.workItemVersion } : {}),
+      };
     });

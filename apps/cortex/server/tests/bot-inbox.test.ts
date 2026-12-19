@@ -420,3 +420,194 @@ describe("bot-inbox HTTP routes (strictly read-only)", () => {
     expect(after).toEqual(before);
   });
 });
+
+describe("POST /api/bot-inbox/gates/:gateId/answer (UX Slice 3)", () => {
+  test("approves pending gate, supports idempotent repeat, and returns 409 on conflict", async () => {
+    const base = tmpDir("bot-inbox-answer-approve");
+    await seedAgentLedger(base, "bot-alpha");
+    const app = botInboxRouter({ runsBaseDir: base });
+
+    const approveRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-1/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          decision: "approved",
+          expectedVersion: 3,
+          note: "Approved in triage",
+        }),
+      }),
+    );
+    expect(approveRes.status).toBe(200);
+    const approveBody = (await approveRes.json()) as {
+      gate: { gateId: string; status: string; decision: string; reason: string };
+      idempotent: boolean;
+      workItemVersion: number;
+    };
+    expect(approveBody.idempotent).toBe(false);
+    expect(approveBody.gate.gateId).toBe("gate-1");
+    expect(approveBody.gate.status).toBe("answered");
+    expect(approveBody.gate.decision).toBe("approved");
+    expect(approveBody.gate.reason).toBe("Approved in triage");
+    expect(approveBody.workItemVersion).toBe(3);
+
+    // Idempotent repeat returns 200 with idempotent: true
+    const replayRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-1/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "approved", expectedVersion: 3 }),
+      }),
+    );
+    expect(replayRes.status).toBe(200);
+    const replayBody = (await replayRes.json()) as { idempotent: boolean; gate: { status: string } };
+    expect(replayBody.idempotent).toBe(true);
+    expect(replayBody.gate.status).toBe("answered");
+
+    // Different decision returns 409 conflict with current gate
+    const conflictRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-1/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "denied", expectedVersion: 3 }),
+      }),
+    );
+    expect(conflictRes.status).toBe(409);
+    const conflictBody = (await conflictRes.json()) as {
+      code: string;
+      gate: { status: string; decision: string };
+    };
+    expect(conflictBody.code).toBe("already-answered-differently");
+    expect(conflictBody.gate.status).toBe("answered");
+    expect(conflictBody.gate.decision).toBe("approved");
+
+    // Projection reflects updated counts
+    const inboxRes = await app.handle(new Request("http://localhost/api/bot-inbox?agentId=bot-alpha"));
+    const inboxBody = (await inboxRes.json()) as { summary: { pendingGatesCount: number } };
+    expect(inboxBody.summary.pendingGatesCount).toBe(0);
+  });
+
+  test("returns 409 on stale expectedVersion without mutating pending gate", async () => {
+    const base = tmpDir("bot-inbox-answer-stale");
+    await seedAgentLedger(base, "bot-alpha");
+    const app = botInboxRouter({ runsBaseDir: base });
+
+    const staleRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-1/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "denied", expectedVersion: 1 }),
+      }),
+    );
+    expect(staleRes.status).toBe(409);
+    const staleBody = (await staleRes.json()) as {
+      code: string;
+      expectedVersion: number;
+      actualVersion: number;
+      gate: { status: string };
+    };
+    expect(staleBody.code).toBe("version-conflict");
+    expect(staleBody.expectedVersion).toBe(1);
+    expect(staleBody.actualVersion).toBe(3);
+    expect(staleBody.gate.status).toBe("pending");
+  });
+
+  test("supports deny and freeform answer, and rejects invalid payload (400) or missing gate (404)", async () => {
+    const base = tmpDir("bot-inbox-answer-misc");
+    const dir = join(base, "bot-gamma");
+    mkdirSync(dir, { recursive: true });
+    const dbPath = join(dir, "runs.db");
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const store = yield* RunStoreService;
+        yield* store.createWorkItem({
+          workItemId: "wi-d1",
+          agentId: "bot-gamma",
+          title: "Deny check",
+          status: "needs_you",
+          timestamp: 1_000,
+        });
+        yield* store.openDecisionGate({
+          gateId: "gate-deny",
+          workItemId: "wi-d1",
+          kind: "approval",
+          prompt: "Delete temp files?",
+          timestamp: 1_100,
+        });
+        yield* store.createWorkItem({
+          workItemId: "wi-q1",
+          agentId: "bot-gamma",
+          title: "Question check",
+          status: "needs_you",
+          timestamp: 1_200,
+        });
+        yield* store.openDecisionGate({
+          gateId: "gate-ask",
+          workItemId: "wi-q1",
+          kind: "interaction",
+          prompt: "Which region?",
+          options: ["us-east", "eu-west"],
+          timestamp: 1_300,
+        });
+      }).pipe(Effect.provide(RunStoreLive(dbPath))),
+    );
+
+    const app = botInboxRouter({ runsBaseDir: base });
+
+    const denyRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-deny/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "denied", expectedVersion: 1 }),
+      }),
+    );
+    expect(denyRes.status).toBe(200);
+    expect(((await denyRes.json()) as { gate: { decision: string } }).gate.decision).toBe("denied");
+
+    const answerRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-ask/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "eu-west", expectedVersion: 1 }),
+      }),
+    );
+    expect(answerRes.status).toBe(200);
+    expect(((await answerRes.json()) as { gate: { answer: string } }).gate.answer).toBe("eu-west");
+
+    const missingRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/no-such-gate/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "approved" }),
+      }),
+    );
+    expect(missingRes.status).toBe(404);
+
+    const emptyRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-ask/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(emptyRes.status).toBe(400);
+
+    const badDecisionRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-ask/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ decision: "maybe" }),
+      }),
+    );
+    expect(badDecisionRes.status).toBe(400);
+
+    const badVersionRes = await app.handle(
+      new Request("http://localhost/api/bot-inbox/gates/gate-ask/answer", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "us-east", expectedVersion: 0 }),
+      }),
+    );
+    expect(badVersionRes.status).toBe(400);
+  });
+});

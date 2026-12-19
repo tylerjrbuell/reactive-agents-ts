@@ -141,6 +141,33 @@ export type InboxFetchResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly error: string };
 
+export interface AnswerGateInput {
+  readonly decision?: "approved" | "denied";
+  readonly answer?: unknown;
+  readonly expectedVersion?: number;
+  readonly note?: string;
+  readonly decidedBy?: string;
+}
+
+export interface AnswerGateSuccess {
+  readonly gate: BotInboxDecisionGate;
+  readonly idempotent: boolean;
+  readonly workItemVersion?: number;
+}
+
+export type AnswerGateResult =
+  | { readonly ok: true; readonly data: AnswerGateSuccess }
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly error: string;
+      readonly code?: string;
+      readonly conflict: boolean;
+      readonly gate?: BotInboxDecisionGate;
+      readonly expectedVersion?: number;
+      readonly actualVersion?: number;
+    };
+
 // ─── Status / Outcome Presentation Rules ───
 
 const WORK_ITEM_LABELS: Readonly<Record<WorkItemStatus, string>> = {
@@ -565,5 +592,61 @@ export async function fetchWorkItemDetail(
         ? (err as { message: string }).message
         : String(err);
     return { ok: false, error: message };
+  }
+}
+
+/** Answer a C1 `DecisionGate` (`POST /api/bot-inbox/gates/:gateId/answer`). */
+export async function answerDecisionGate(
+  gateId: string,
+  input: AnswerGateInput,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: InboxFetcher = fetch,
+): Promise<AnswerGateResult> {
+  try {
+    const res = await fetcher(`${baseUrl}/api/bot-inbox/gates/${encodeURIComponent(gateId)}/answer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) {
+      let body: Readonly<Record<string, unknown>> = {};
+      try {
+        const parsed: unknown = await res.json();
+        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+          body = parsed as Readonly<Record<string, unknown>>;
+        }
+      } catch {
+        // non-JSON response
+      }
+      const message =
+        typeof body.error === "string" && body.error.trim() !== ""
+          ? body.error
+          : `Request failed (${res.status})`;
+      const code = typeof body.code === "string" ? body.code : undefined;
+      const gate =
+        typeof body.gate === "object" && body.gate !== null
+          ? (body.gate as BotInboxDecisionGate)
+          : undefined;
+      const expectedVersion = typeof body.expectedVersion === "number" ? body.expectedVersion : undefined;
+      const actualVersion = typeof body.actualVersion === "number" ? body.actualVersion : undefined;
+      return {
+        ok: false,
+        status: res.status,
+        error: message,
+        conflict: res.status === 409,
+        ...(code !== undefined ? { code } : {}),
+        ...(gate !== undefined ? { gate } : {}),
+        ...(expectedVersion !== undefined ? { expectedVersion } : {}),
+        ...(actualVersion !== undefined ? { actualVersion } : {}),
+      };
+    }
+    const data = (await res.json()) as AnswerGateSuccess;
+    return { ok: true, data };
+  } catch (err) {
+    const message =
+      typeof err === "object" && err !== null && "message" in err && typeof (err as { message?: unknown }).message === "string"
+        ? (err as { message: string }).message
+        : String(err);
+    return { ok: false, status: 0, error: message, conflict: false };
   }
 }

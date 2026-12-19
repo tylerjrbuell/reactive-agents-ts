@@ -53,6 +53,14 @@
   const activeFilters = $derived({ agentId, status, gateStatus, outcome });
   const filtersApplied = $derived(hasActiveInboxFilters(activeFilters));
 
+  const workItemVersions = $derived.by(() => {
+    const map: Record<string, number> = {};
+    for (const item of projection?.workItems ?? []) {
+      map[item.workItemId] = item.version;
+    }
+    return map;
+  });
+
   const agentOptions = $derived<readonly SelectOption[]>([
     { value: "", label: "All agents" },
     ...(projection?.summary.agents ?? []).map((a) => ({ value: a, label: a })),
@@ -135,7 +143,7 @@
     description="Durable work items, decision gates, and wakeup/stimulus outcomes projected from C1 RunLedger."
   >
     {#snippet meta()}
-      <Badge tone="neutral">Read-only · C1 RunLedger</Badge>
+      <Badge tone="neutral">C1 RunLedger</Badge>
     {/snippet}
   </PageHeader>
 
@@ -249,6 +257,7 @@
         {#if activeTab === "all" || activeTab === "gates"}
           <DecisionGatesPanel
             gates={projection.decisionGates}
+            {workItemVersions}
             onSelectWorkItem={focusWorkItem}
           />
         {/if}

@@ -121,4 +121,93 @@ describe("bot-inbox-store", () => {
     expect(inspector).toContain("sliceInspectorFacts");
     expect(inspector).toContain("botInboxStore");
   });
+
+  test("answerGate refreshes on success, surfaces 409 conflict, and clears errors", async () => {
+    let fetchCount = 0;
+    const store = createBotInboxStore(
+      async () => {
+        fetchCount += 1;
+        return { ok: true, data: emptyProjection("bot-1") };
+      },
+      false,
+      async (gateId, input) => {
+        if (gateId === "gate-ok") {
+          return {
+            ok: true,
+            data: {
+              gate: {
+                gateId,
+                workItemId: "wi-1",
+                kind: "approval",
+                prompt: "Deploy?",
+                status: "answered",
+                decision: input.decision,
+                createdAt: 100,
+                decidedAt: 200,
+              },
+              idempotent: false,
+              workItemVersion: 2,
+            },
+          };
+        }
+        if (gateId === "gate-conflict") {
+          return {
+            ok: false,
+            status: 409,
+            conflict: true,
+            code: "version-conflict",
+            error: "Gate changed (expected version 1, actual 2).",
+          };
+        }
+        return {
+          ok: false,
+          status: 500,
+          conflict: false,
+          error: "Server error",
+        };
+      },
+    );
+
+    const okRes = await store.answerGate("gate-ok", { decision: "approved", expectedVersion: 1 });
+    expect(okRes.ok).toBe(true);
+    expect(fetchCount).toBe(1);
+    expect(get(store).gateBusyById["gate-ok"]).toBeUndefined();
+    expect(get(store).gateErrorById["gate-ok"]).toBeUndefined();
+
+    const conflictRes = await store.answerGate("gate-conflict", { decision: "denied", expectedVersion: 1 });
+    expect(conflictRes.ok).toBe(false);
+    expect(get(store).gateBusyById["gate-conflict"]).toBeUndefined();
+    expect(get(store).gateErrorById["gate-conflict"]).toEqual({
+      message: "Gate changed (expected version 1, actual 2).",
+      conflict: true,
+    });
+    expect(fetchCount).toBe(1);
+
+    store.clearGateError("gate-conflict");
+    expect(get(store).gateErrorById["gate-conflict"]).toBeUndefined();
+
+    const errRes = await store.answerGate("gate-err", { answer: "yes" });
+    expect(errRes.ok).toBe(false);
+    expect(get(store).gateErrorById["gate-err"]).toEqual({
+      message: "Server error",
+      conflict: false,
+    });
+  });
+
+  test("GateAnswerActions is wired into both ChatLedgerInspector and DecisionGatesPanel with use:tooltip and no title=", () => {
+    const uiRoot = resolve(import.meta.dir, "..", "..");
+    const gateActions = readFileSync(resolve(uiRoot, "lib/components/bot-inbox/GateAnswerActions.svelte"), "utf8");
+    const gatesPanel = readFileSync(resolve(uiRoot, "lib/components/bot-inbox/DecisionGatesPanel.svelte"), "utf8");
+    const inspector = readFileSync(resolve(uiRoot, "lib/components/chat/ChatLedgerInspector.svelte"), "utf8");
+
+    expect(gateActions).toContain("use:tooltip=");
+    expect(gateActions).not.toContain("title=");
+    expect(gateActions).toContain("Approve");
+    expect(gateActions).toContain("Deny");
+    expect(gateActions).toContain("Answer");
+    expect(gateActions).toContain("Refresh");
+
+    expect(gatesPanel).toContain("GateAnswerActions");
+    expect(inspector).toContain("GateAnswerActions");
+  });
 });
