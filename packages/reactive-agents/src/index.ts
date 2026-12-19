@@ -240,6 +240,57 @@ export { DEFAULT_JUDGE_RANK_CHUNK_CAP } from "@reactive-agents/runtime";
 export { codeActionApprovalConflict } from "@reactive-agents/runtime";
 export type { CodeActionApprovalConflict, CodeActionApprovalConflictInput } from "@reactive-agents/runtime";
 
+// ─── BotHome declarative policy compiler (Train 4) ───
+export {
+  BOT_HOME_SCHEMA_VERSION,
+  BotHomePolicyCompileError,
+  BotHomeToolActionSchema,
+  BotHomeToolScopeSchema,
+  BotHomeToolRuleSchema,
+  BotHomeToolRulesSchema,
+  BotHomeBudgetLimitsSchema,
+  BotHomeCostBudgetSchema,
+  BotHomeToolDefaultsSchema,
+  BotHomeBudgetsSchema,
+  BotHomeQuietHoursSchema,
+  BotHomeWakeSchema,
+  BotHomeIdentitySchema,
+  BotHomeModelRefSchema,
+  BotHomeModelsSchema,
+  BotHomeAutonomySchema,
+  BotHomeManifestSchema,
+  compileBotHomePolicy,
+} from "@reactive-agents/runtime";
+export type {
+  PolicyOptions,
+  RuntimeToolPolicyOptions,
+  ToolPolicyIdentityOptions,
+  ToolPolicyCostOptions,
+  BotHomePolicyCompileErrorReason,
+  BotHomeToolAction,
+  BotHomeToolScope,
+  BotHomeToolRule,
+  BotHomeToolRules,
+  BotHomeBudgetLimits,
+  BotHomeCostBudget,
+  BotHomeToolDefaults,
+  BotHomeBudgets,
+  BotHomeQuietHours,
+  BotHomeWake,
+  BotHomeIdentity,
+  BotHomeModelRef,
+  BotHomeModels,
+  BotHomeAutonomy,
+  BotHomeManifest,
+  CompileBotHomePolicyOptions,
+  CompiledBotHomeIdentity,
+  CompiledBotHomeCost,
+  CompiledBotHomeQuietHours,
+  CompiledBotHomeWake,
+  CompiledBotHomeModels,
+  CompiledBotHomePolicy,
+} from "@reactive-agents/runtime";
+
 // ─── Trust receipt signing (`.withReceiptSigning()`, `result.receipt`) ───
 // A signature certifies "this receipt, this run, untampered"; it never
 // certifies that the answer is correct. `verifyReceipt` checks the receipt
