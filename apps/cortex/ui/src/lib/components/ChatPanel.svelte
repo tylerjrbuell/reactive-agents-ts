@@ -2,43 +2,37 @@
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
   import { toast } from "$lib/stores/toast-store.js"; import { chatSteering, steerQueuedMessage } from "$lib/stores/chat-steering.js"; import { EMPTY_STEERING, type QueuedTurnItem } from "$lib/chat-steering.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
   import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
-  import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
-  import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
-  import ChatGoalBar from "$lib/components/ChatGoalBar.svelte";
-  import ChatHeader from "$lib/components/chat/ChatHeader.svelte"; import ChatQueuedCard from "$lib/components/chat/ChatQueuedCard.svelte";
+  import ChatHeader from "$lib/components/chat/ChatHeader.svelte";
+  import ChatComposerOverlays from "$lib/components/chat/ChatComposerOverlays.svelte";
   import ChatThread from "$lib/components/chat/ChatThread.svelte";
   import ChatComposer from "$lib/components/chat/ChatComposer.svelte";
-  import ChatErrorBanner from "$lib/components/chat/ChatErrorBanner.svelte";
-  import { agentControlEnabled, toggleAgentControlPatch } from "$lib/proposal-view.js";
+  import { executeChatSlashCommand } from "$lib/chat-slash-runner.js";
+  import { CLEAR_CONTEXT_CONFIRM, copyChatText, exportChatConversation, REWIND_CONFIRM } from "$lib/chat-history-actions.js";
   import { chatGoalStore } from "$lib/stores/chat-goal.js";
   import { planHidden } from "$lib/stores/plan-visibility.js";
-  import { parsePlanArg } from "$lib/plan-command.js";
-  import { modeHint } from "$lib/chat-mode.js";
   import { chatMode, setChatMode } from "$lib/stores/chat-mode-store.js";
   import { runGoalSlash } from "$lib/chat-goal-commands.js";
   import { inferredFromChecklist, todoToolEnabled, type TodoItem } from "$lib/todo-dock.js";
   import { confirmAction } from "$lib/stores/confirm-store.js";
-  import ChatTraceDrawer from "$lib/components/ChatTraceDrawer.svelte";
+  import ChatTraceDrawerHost from "$lib/components/chat/ChatTraceDrawerHost.svelte";
   import { readStoredFlag, traceLayout, TRACE_OPEN_KEY, writeStoredFlag } from "$lib/chat-trace-layout.js";
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import { contextMeterOf } from "$lib/chat-token-usage.js";
   import { compactionRows } from "$lib/chat-compaction.js";
   import {
-    commandInsertText, commandWantsArg, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex,
+    commandInsertText, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex,
     removeMention, replaceDraft, restoreDraft,
   } from "@reactive-agents/ui-core";
   import { configAppliedNote, isLiveConfigCommand, slashMenuAllowed, submitRoute } from "$lib/chat-live-config.js";
-  import ChatJumpToLatest from "$lib/components/ChatJumpToLatest.svelte";
   import { showJumpToLatest } from "$lib/chat-scroll.js";
   import { loadProviders, PROVIDER_FALLBACK, type ProviderOption } from "$lib/providers.js";
   import { loadProviderBlocks, providerSwitch, type ProviderBlocks } from "$lib/chat-provider-pick.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
-  import { fetchExport, transcriptText, type ExportFormat } from "$lib/chat-export.js";
-  import { saveTextFile } from "$lib/chat-download.js";
+  import { transcriptText, type ExportFormat } from "$lib/chat-export.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { documentsOf, pinnedSkills, pinSkillsPatch, type DiscoveredSkill } from "$lib/chat-config-patch.js";
   import { fetchSessionSkills } from "$lib/chat-skills.js";
-  import { inlineActivations, inlineTrigger, parseInlineCommands, promptWithoutCommands, removeSkillTokens, triggerIsComplete } from "$lib/chat-inline-commands.js";
+  import { inlineActivations, inlineTrigger, parseInlineCommands, removeSkillTokens, triggerIsComplete } from "$lib/chat-inline-commands.js";
   import { pickSkill, routeComposerInput } from "$lib/chat-composer-input.js";
   import { tick, untrack } from "svelte";
   import { selectedTools, terminalChoice } from "$lib/chat-quickbar.js";
@@ -49,15 +43,12 @@
   import { quickAddMcpToChat } from "$lib/mcp-quick-add.js";
   import { autoDiscoverMcp } from "$lib/mcp-tool-discovery.js";
   import ChatQuickBar from "$lib/components/ChatQuickBar.svelte";
-  import ChatSlashMenu from "$lib/components/ChatSlashMenu.svelte";
   import { panelTitle, settingEntries, surfaceBack, surfaceView } from "$lib/config-menu-nav.js";
   import { closeMenu as closedMenu, createToggleQueue, NO_CHIP_MENU, pickChip as chipPicked, syncChipMenu, type ChipMenu, type MenuUi } from "$lib/chat-menu.js";
   import { commandMenuItems, inlineMenuItems, pickerItems } from "$lib/chat-menu-items.js";
-  import ChatConfigDialogs from "$lib/components/ChatConfigDialogs.svelte";
   import ChatAttachmentBar from "$lib/components/chat/ChatAttachmentBar.svelte";
   import ChatAttachMenu from "$lib/components/chat/ChatAttachMenu.svelte";
   import ChatVoiceControls from "$lib/components/chat/ChatVoiceControls.svelte";
-  import ChatVoiceBar from "$lib/components/chat/ChatVoiceBar.svelte";
   import ChatMentionMenu from "$lib/components/chat/ChatMentionMenu.svelte";
   import { createAttachController } from "$lib/stores/composer-attachments.js";
   import { restoreEdit } from "$lib/chat-edit-restore.js";
@@ -66,13 +57,7 @@
   let providerList = $state<readonly ProviderOption[]>(PROVIDER_FALLBACK);
   let providerBlockList = $state<ProviderBlocks>({});
   $effect(() => { void loadProviders().then((l) => (providerList = l)); void loadProviderBlocks().then((b) => (providerBlockList = b)); });
-  import {
-    parseKeepLast,
-    parseExportFormat,
-    parseSlash,
-    resolveCommand,
-    type ChatCommand,
-  } from "$lib/chat-commands.js";
+  import { parseSlash, resolveCommand, type ChatCommand } from "$lib/chat-commands.js";
 
   interface Props {
     sessionId: string;
@@ -480,39 +465,21 @@
   }
 
   // Menu rows are built in chat-menu-items.ts. `cfg` is a getter: rows read it again when they run.
-  const pickItems = $derived(
-    pickerItems({
-      slash,
-      command: slashCmd,
-      get cfg() { return cfg; },
-      provider, model, models, thinkingChoice, modelThinking, strategy, workspace, shell, toolNames, catalog, pinned, docs,
-      providers: providerList.map((x) => x.id), providerBlocks: providerBlockList,
-      skills: skillList, prompts: $promptStore, pickPrompt: (p) => { setMenu(closedMenu(menuUi(), "picked")); message = ""; requestPromptPick(p); },
-      queuedSkills: draftSkillList,
-      toggleQueuedSkill: pickSkillFromMenu,
-      apply: applyConfig,
-      setProvider,
-      toggle: toggleInPlace,
-      swapDraft,
-      browseWorkspace: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "workspace"; },
-      browseDirectories: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "directories"; },
-      addMcp,
-      info: (title, detail) => void toast.info(title, detail),
-    }),
-  );
-  const commandItems = $derived(
-    commandMenuItems({
-      slash,
-      settings,
-      sending,
-      skills: skillList,
-      queuedSkills: draftSkillList,
-      pinned,
-      runCommand: (cmd) => runSlash(cmd, ""),
-      completeCommand,
-      toggleQueuedSkill: pickSkillFromMenu,
-    }),
-  );
+  const pickItems = $derived(pickerItems({
+    slash, command: slashCmd, get cfg() { return cfg; },
+    provider, model, models, thinkingChoice, modelThinking, strategy, workspace, shell, toolNames, catalog, pinned, docs,
+    providers: providerList.map((x) => x.id), providerBlocks: providerBlockList,
+    skills: skillList, prompts: $promptStore, pickPrompt: (p) => { setMenu(closedMenu(menuUi(), "picked")); message = ""; requestPromptPick(p); },
+    queuedSkills: draftSkillList, toggleQueuedSkill: pickSkillFromMenu,
+    apply: applyConfig, setProvider, toggle: toggleInPlace, swapDraft,
+    browseWorkspace: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "workspace"; },
+    browseDirectories: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "directories"; },
+    addMcp, info: (title, detail) => void toast.info(title, detail),
+  }));
+  const commandItems = $derived(commandMenuItems({
+    slash, settings, sending, skills: skillList, queuedSkills: draftSkillList, pinned,
+    runCommand: (cmd) => runSlash(cmd, ""), completeCommand, toggleQueuedSkill: pickSkillFromMenu,
+  }));
   const inlineItems = $derived(inlineMenuItems({ trigger: inline, skills: skillList, pinned, pick: pickSkillFromMenu }));
   const surface = $derived(surfaceView(slash));
   const menuItems = $derived(slash ? (slash.hasArg ? pickItems : commandItems) : inlineItems);
@@ -543,90 +510,20 @@
     inputEl?.focus();
   }
 
-  async function runSlash(cmd: ChatCommand, arg: string) {
-    if (cmd.needsTurns && turns.length === 0) {
-      toast.error(`Nothing to ${cmd.name} yet`);
-      return;
-    }
-    if (commandWantsArg(cmd) && arg === "") {
-      completeCommand(cmd);
-      return;
-    }
-    message = "";
-    switch (cmd.name) {
-      case "clear": return void (await clearChat());
-      case "compact": return void (await compactChat(parseKeepLast(arg)));
-      case "fork": return void (await forkFrom());
-      case "rerun": return void (await rerunLast());
-      case "copy": return void (await copyAllConversation());
-      case "export": {
-        const format = parseExportFormat(arg);
-        if (!format) return void toast.error("Unknown format", "Use /export md, json or jsonl");
-        return void (await exportConversation(format));
-      }
-      case "help": swapDraft("/"); inputEl?.focus(); return;
-      case "model":
-      case "provider":
-      case "skill":
-      case "skills":
-      case "thinking":
-      case "docs":
-      case "strategy":
-      case "tools":
-      case "terminal":
-      case "workspace":
-      case "directories":
-      case "iterations":
-      case "approvals": case "durable": case "prompt": case "p":
-      case "mcp":
-        return; // second-level picks are executed from the menu rows
-      case "btw":
-        return void (await btwStore.ask(sessionId, arg.trim(), turns));
-      case "goal":
-      case "loop":
-      case "schedule":
-        return void (await runGoalSlash(cmd.name, arg, sessionId, chatGoalStore, {
-          ok: (t, d) => toast.success(t, d),
-          info: (t, d) => toast.info(t, d),
-          err: (t, d) => toast.error(t, d),
-        }));
-      case "agent": {
-        const want = arg.toLowerCase() === "on" ? true : arg.toLowerCase() === "off" ? false : !agentControlEnabled(cfg);
-        if (want === agentControlEnabled(cfg)) return void toast.info(`Agent control already ${want ? "on" : "off"}`);
-        return void (await applyConfig(want ? "Agent may propose changes (you approve each)" : "Agent control off", want ? toggleAgentControlPatch(cfg) : { agentControl: false }));
-      }
-      case "plan": {
-        const plan = parsePlanArg(arg);
-        planHidden.set(plan.kind === "hide");
-        if (plan.kind === "hide") return void toast.info("To-do hidden", "/plan show brings it back");
-        if (plan.kind === "show") return void toast.info(todo.length > 0 ? "To-do shown" : "No to-do list yet");
-        // The same session mode as the composer toggle: every turn is reasoning only until /execute.
-        await setChatMode("plan");
-        if (plan.kind === "mode") return void toast.info("Plan mode", modeHint("plan"));
-        message = "";
-        // Skill tokens in the task (`/plan audit auth /review`) apply as in any message.
-        const segs = parseInlineCommands(plan.task, skillNames);
-        const acts = inlineActivations(segs);
-        const task = promptWithoutCommands(segs) || plan.task;
-        await pinSessionSkills(acts.session);
-        lastSent = task;
-        return void (await sendWith(task, acts.turn));
-      }
-      case "execute":
-      case "go":
-        await setChatMode("execute");
-        if (arg.trim() === "") return void toast.info("Execute mode", modeHint("execute"));
-        message = "";
-        return void (await sendWith((lastSent = arg.trim()), []));
-      case "rename":
-        return void (await runAction("Rename", () => chatStore.renameSession(sessionId, arg), `Renamed to "${arg}"`));
-      case "rewind": {
-        const lastUser = [...turns].reverse().find((t) => t.role === "user");
-        if (lastUser) await editFrom(lastUser.id);
-        return;
-      }
-    }
-  }
+  const runSlash = (cmd: ChatCommand, arg: string) =>
+    executeChatSlashCommand(cmd, arg, {
+      turnCount: turns.length, todoCount: todo.length, cfg, skillNames,
+      clearChat, compactChat, forkFrom, rerunLast, copyAllConversation, exportConversation,
+      openHelp: () => { swapDraft("/"); inputEl?.focus(); },
+      completeCommand, clearMessage: () => { message = ""; },
+      askBtw: (q) => btwStore.ask(sessionId, q, turns),
+      runGoal: (name, goalArg) => runGoalSlash(name, goalArg, sessionId, chatGoalStore, { ok: (t, d) => toast.success(t, d), info: (t, d) => toast.info(t, d), err: (t, d) => toast.error(t, d) }),
+      applyConfig, setPlanHidden: (hidden) => planHidden.set(hidden), setChatMode: async (m) => { await setChatMode(m); }, pinSessionSkills,
+      sendPrompt: (task, turnSkills) => { lastSent = task; return sendWith(task, turnSkills); },
+      renameSession: (name) => runAction("Rename", () => chatStore.renameSession(sessionId, name), `Renamed to "${name}"`),
+      rewindLastUser: async () => { const u = [...turns].reverse().find((t) => t.role === "user"); if (u) await editFrom(u.id); },
+      toast: { info: (t, d) => toast.info(t, d), error: (t, d) => toast.error(t, d) },
+    });
 
   // Key rules (IME, Arrow, Tab, Enter, Escape) are the framework's `composerKeyAction`, run inside the
   // Composer; these are what it asks of this panel.
@@ -665,59 +562,21 @@
   }
 
   const rewindTo = (turnId: number) =>
-    runAction("Rewind", async () => {
-      const ok = await confirmAction({
-        title: "Rewind here?",
-        message: "This message and everything after it is removed from the chat.",
-        confirmLabel: "Rewind",
-      });
-      if (!ok) return;
-      await chatStore.rewind(turnId);
-    });
-
-  /** Edit & resend: rewind to the message, put its text and tag chips back (a draft in the input is set aside, not lost). */
+    runAction("Rewind", async () => { if (await confirmAction(REWIND_CONFIRM)) await chatStore.rewind(turnId); });
   const editFrom = (turnId: number) =>
     runAction("Edit", async () => {
-      const before = turns;
-      restoreEdit(before, turnId, await chatStore.rewind(turnId), swapDraft, (f) => attach.addWorkspaceFile(f));
+      restoreEdit(turns, turnId, await chatStore.rewind(turnId), swapDraft, (f) => attach.addWorkspaceFile(f));
       inputEl?.focus();
     });
-
   const rerunLast = () => runAction("Rerun", () => chatStore.rerun());
   const forkFrom = (turnId?: number) => runAction("Fork", async () => void (await chatStore.fork(turnId)), "Forked into a new chat");
   const clearChat = () =>
-    runAction("Clear", async () => {
-      const ok = await confirmAction({
-        title: "Clear context?",
-        message: "Messages are deleted. The session and its config stay.",
-        confirmLabel: "Clear",
-      });
-      if (!ok) return;
-      await chatStore.clearContext();
-    });
+    runAction("Clear", async () => { if (await confirmAction(CLEAR_CONTEXT_CONFIRM)) await chatStore.clearContext(); });
   const compactChat = (keepLast?: number) =>
-    runAction("Compact", async () => {
-      const compacted = await chatStore.compact(keepLast);
-      toast.success(compacted > 0 ? "Context compacted" : "Nothing to compact yet");
-    });
-
-  async function copyText(text: string, what: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Copied", `${what} copied to clipboard`);
-    } catch {
-      toast.error("Copy failed");
-    }
-  }
-  const copyUserMessage = (content: string) => copyText(content, "Message");
-  const copyAllConversation = () => copyText(transcriptText(turns), "Conversation");
-
-  async function exportConversation(format: ExportFormat) {
-    const out = await fetchExport(CORTEX_SERVER_URL, sessionId, format);
-    if (!out.ok) return void toast.error("Export failed");
-    saveTextFile(out.text, out.filename, out.mime);
-    toast.success("Conversation exported", out.filename);
-  }
+    runAction("Compact", async () => { toast.success((await chatStore.compact(keepLast)) > 0 ? "Context compacted" : "Nothing to compact yet"); });
+  const copyUserMessage = (content: string) => { void copyChatText(content, "Message", toast); };
+  const copyAllConversation = async () => { await copyChatText(transcriptText(turns), "Conversation", toast); };
+  const exportConversation = async (format: ExportFormat) => { await exportChatConversation(CORTEX_SERVER_URL, sessionId, format, toast); };
 
   const strategyName = (id: string) => catalog.strategies.find((s) => s.value === id)?.label ?? id;
 </script>
@@ -770,19 +629,17 @@
 
   <!-- The slash menu anchors above the composer so its quick-bar chips stay clickable while a picker is open. -->
   <div class="relative flex flex-shrink-0 flex-col px-[var(--cortex-chat-gutter)] pb-5">
-  {#if error}<ChatErrorBanner {error} onRetry={!sending && (lastSent || turns.some((t) => t.role === "user")) ? () => void (lastSent ? retry() : rerunLast()) : undefined} onDismiss={() => chatStore.clearError()} />{/if}
-  {#if showJumpToLatest({ atBottom, turnCount: turns.length, menuOpen })}<ChatJumpToLatest onJump={() => thread?.jumpToLatest()} live={sending} />{/if}
-  {#if menuOpen}
-    <ChatSlashMenu items={menuItems} selected={menuIndex} onHover={(i) => (menuRaw = i)} onDismiss={closeMenu} header={surface.kind === "panel" ? { title: panelTitle(surface.command, settings), alias: `/${surface.command.name}`, onBack: goBack } : undefined} />
-  {/if}
-  <ChatConfigDialogs open={configDialog} {cfg} patch={patchConfig} onClose={() => { configDialog = null; inputEl?.focus(); }} />
-  <div class="mx-auto w-full max-w-[var(--cortex-chat-col)]">
-    <ChatDocumentFailures failures={documentFailures} />
-    <ChatGoalBar {sessionId} turnCount={turns.length} />
-    <ChatQueuedCard queued={steerState.queued} chips={steerState.chips} {sending} onSteer={steerQueued} onSendNow={sendQueuedNow} onRemove={(id) => chatSteering.removeQueued(sessionId, id)} onClearAll={clearQueued} />
-    {#if !$planHidden}<ChatTodoDock items={todo} busy={sending} inferred={dockInferred} turnComplete={dockTurnComplete} reconciliation={lastChecklistTurn?.runNotes?.checklist} enabled={todoToolEnabled(cfg)} onChange={(next) => void chatStore.setTodo(next)} />{/if}
-  </div>
-  <ChatVoiceBar />
+  <ChatComposerOverlays
+    {sessionId} columnClass="mx-auto w-full max-w-[var(--cortex-chat-col)]" {error} {sending}
+    onRetry={!sending && (lastSent || turns.some((t) => t.role === "user")) ? () => void (lastSent ? retry() : rerunLast()) : undefined}
+    onDismissError={() => chatStore.clearError()}
+    showJump={showJumpToLatest({ atBottom, turnCount: turns.length, menuOpen })} onJump={() => thread?.jumpToLatest()}
+    menu={{ open: menuOpen, items: menuItems, index: menuIndex, header: surface.kind === "panel" ? { title: panelTitle(surface.command, settings), alias: `/${surface.command.name}`, onBack: goBack } : undefined, onHover: (i) => (menuRaw = i), onDismiss: closeMenu }}
+    {configDialog} {cfg} onPatchConfig={patchConfig} onCloseConfigDialog={() => { configDialog = null; inputEl?.focus(); }}
+    {documentFailures} turnCount={turns.length}
+    queue={{ items: steerState.queued, chips: steerState.chips, onSteer: steerQueued, onSendNow: sendQueuedNow, onRemove: (id) => chatSteering.removeQueued(sessionId, id), onClearAll: clearQueued }}
+    todoDock={{ show: !$planHidden, items: todo, inferred: dockInferred, turnComplete: dockTurnComplete, reconciliation: lastChecklistTurn?.runNotes?.checklist, enabled: todoToolEnabled(cfg), onChange: (next) => void chatStore.setTodo(next) }}
+  />
   <ChatComposer
     bind:message
     bind:caret
@@ -833,25 +690,11 @@
   </ChatComposer>
   </div>
   </div>
-  {#if traceOpen}
-    {#if layout.mode === "overlay"}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="absolute inset-0 z-10 bg-black/40 backdrop-blur-[1px]" onclick={() => setTraceOpen(false)} aria-hidden="true"></div>
-    {/if}
-    <ChatTraceDrawer
-      turn={traceTurn}
-      session={session}
-      totals={totals}
-      turns={turns}
-      sessionId={sessionId}
-      overlay={layout.mode === "overlay"}
-      width={layout.width}
-      initialTab={inspectorInitialTab}
-      onSelectTurn={(id) => { traceTurnId = id; inspectorInitialTab = "steps"; }}
-      onWidth={(w) => (desiredTraceW = w)}
-      onClose={() => setTraceOpen(false)}
-    />
-  {/if}
+  <ChatTraceDrawerHost
+    open={traceOpen} overlay={layout.mode === "overlay"} width={layout.width}
+    turn={traceTurn} {session} {totals} {turns} {sessionId} initialTab={inspectorInitialTab}
+    onSelectTurn={(id) => { traceTurnId = id; inspectorInitialTab = "steps"; }}
+    onWidth={(w) => (desiredTraceW = w)} onClose={() => setTraceOpen(false)}
+  />
   </div>
 </div>

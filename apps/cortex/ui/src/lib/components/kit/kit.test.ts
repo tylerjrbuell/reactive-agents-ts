@@ -305,3 +305,74 @@ describe("CortexDeskShell", () => {
     expect(on).toContain('aria-hidden="true"');
   });
 });
+
+describe("FilterBar", () => {
+  test("renders framed single-row filter region with right-pinned actions slot", async () => {
+    const html = await renderComponent(kit("FilterBar"), {
+      ariaLabel: "Inbox filters",
+      dataTestId: "test-filter-bar",
+      children: kids("Agent select"),
+      actions: htmlSnippet("<button>Refresh</button>"),
+    });
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Inbox filters"');
+    expect(html).toContain('data-testid="test-filter-bar"');
+    expect(html).toContain("cx-filter-bar-framed");
+    expect(text(html)).toBe("Agent select Refresh");
+  });
+
+  test("framed=false omits panel border chrome", async () => {
+    const html = await renderComponent(kit("FilterBar"), { framed: false, children: kids("Search") });
+    expect(html).not.toContain("cx-filter-bar-framed");
+  });
+});
+
+describe("InspectorSection", () => {
+  test("renders collapsible header with count pill and hairline body", async () => {
+    const html = await renderComponent(kit("InspectorSection"), {
+      title: "Needs you",
+      count: 3,
+      countTone: "warn",
+      children: kids("Item row"),
+    });
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-tone="warn"');
+    expect(html).toContain("cx-ins-sec-count-warn");
+    expect(text(html)).toContain("Needs you");
+    expect(text(html)).toContain("3");
+    expect(text(html)).toContain("Item row");
+  });
+
+  test("open=false hides body and reports aria-expanded=false", async () => {
+    const html = await renderComponent(kit("InspectorSection"), {
+      title: "Closed",
+      open: false,
+      children: kids("Hidden row"),
+    });
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("Hidden row");
+  });
+});
+
+describe("LedgerEmptyState", () => {
+  test("renders icon, plain-language message, and optional action", async () => {
+    const html = await renderComponent(kit("LedgerEmptyState"), {
+      icon: "inbox",
+      title: "No facts",
+      message: "Nothing recorded yet.",
+      action: htmlSnippet("<button>Open Chat</button>"),
+    });
+    expect(html).toContain('data-icon="inbox"');
+    expect(html).toContain("No facts");
+    expect(html).toContain("Nothing recorded yet.");
+    expect(text(html)).toContain("Open Chat");
+  });
+
+  test("compact mode uses borderless inspector layout", async () => {
+    const html = await renderComponent(kit("LedgerEmptyState"), {
+      compact: true,
+      message: "No ledger facts yet.",
+    });
+    expect(html).toContain("cx-ledger-empty-compact");
+  });
+});

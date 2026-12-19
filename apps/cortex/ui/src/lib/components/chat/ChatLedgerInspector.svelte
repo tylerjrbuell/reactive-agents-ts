@@ -10,6 +10,8 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import InspectorSection from "$lib/components/kit/InspectorSection.svelte";
+  import LedgerEmptyState from "$lib/components/kit/LedgerEmptyState.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import {
     formatInboxTimestamp,
@@ -137,20 +139,24 @@
     {#if inbox.loading && !inbox.projection}
       <p class="ins-empty-copy">Reading C1 RunLedger…</p>
     {:else if !inbox.projection || slices.totalFacts === 0}
-      <div class="ins-empty">
-        <p class="ins-empty-title">No ledger facts yet</p>
-        <p class="ins-empty-copy">
-          Pending gates, work items, and stimulus evaluations will appear here as agents write to durable runs.db ledgers.
-        </p>
-        <Button size="sm" icon="inbox" href="/inbox">Open Inbox</Button>
-      </div>
+      <LedgerEmptyState
+        compact
+        icon="inbox"
+        title="No ledger facts yet"
+        message="Pending gates, work items, and stimulus evaluations appear here as agents write to runs.db."
+      >
+        {#snippet action()}
+          <Button size="sm" icon="inbox" href="/inbox">Open Inbox</Button>
+        {/snippet}
+      </LedgerEmptyState>
     {:else}
       <!-- Needs you -->
-      <section class="ins-section" aria-label="Needs you">
-        <div class="sec-head">
-          <span class="sec-title">Needs you</span>
-          <span class="sec-count" class:warn={slices.attentionCount > 0}>{slices.attentionCount}</span>
-        </div>
+      <InspectorSection
+        title="Needs you"
+        ariaLabel="Needs you"
+        count={slices.attentionCount}
+        countTone={slices.attentionCount > 0 ? "warn" : "neutral"}
+      >
         {#if slices.needsYouGates.length === 0 && slices.needsYouItems.length === 0}
           <p class="sec-none">Nothing waiting on you.</p>
         {:else}
@@ -187,14 +193,10 @@
             {/each}
           </ul>
         {/if}
-      </section>
+      </InspectorSection>
 
       <!-- Waiting -->
-      <section class="ins-section" aria-label="Waiting work items">
-        <div class="sec-head">
-          <span class="sec-title">Waiting</span>
-          <span class="sec-count">{slices.waitingItems.length}</span>
-        </div>
+      <InspectorSection title="Waiting" ariaLabel="Waiting work items" count={slices.waitingItems.length}>
         {#if slices.waitingItems.length === 0}
           <p class="sec-none">No waiting items.</p>
         {:else}
@@ -213,14 +215,10 @@
             {/each}
           </ul>
         {/if}
-      </section>
+      </InspectorSection>
 
       <!-- Active -->
-      <section class="ins-section" aria-label="Active work items">
-        <div class="sec-head">
-          <span class="sec-title">Active</span>
-          <span class="sec-count">{slices.activeItems.length}</span>
-        </div>
+      <InspectorSection title="Active" ariaLabel="Active work items" count={slices.activeItems.length}>
         {#if slices.activeItems.length === 0}
           <p class="sec-none">No active items.</p>
         {:else}
@@ -239,14 +237,10 @@
             {/each}
           </ul>
         {/if}
-      </section>
+      </InspectorSection>
 
       <!-- Closed -->
-      <section class="ins-section" aria-label="Closed work items">
-        <div class="sec-head">
-          <span class="sec-title">Closed</span>
-          <span class="sec-count">{slices.closedTotal}</span>
-        </div>
+      <InspectorSection title="Closed" ariaLabel="Closed work items" count={slices.closedTotal}>
         {#if slices.closedItems.length === 0}
           <p class="sec-none">No closed items.</p>
         {:else}
@@ -267,14 +261,14 @@
             <a class="sec-more" href="/inbox">View all {slices.closedTotal} closed in Inbox</a>
           {/if}
         {/if}
-      </section>
+      </InspectorSection>
 
       <!-- Recent stimuli -->
-      <section class="ins-section" aria-label="Recent stimulus evaluations">
-        <div class="sec-head">
-          <span class="sec-title">Stimuli</span>
-          <span class="sec-count">{slices.firedStimuliCount} fired, {slices.skippedStimuliCount} skipped</span>
-        </div>
+      <InspectorSection
+        title="Stimuli"
+        ariaLabel="Recent stimulus evaluations"
+        count="{slices.firedStimuliCount} fired, {slices.skippedStimuliCount} skipped"
+      >
         {#if slices.recentStimuli.length === 0}
           <p class="sec-none">No stimulus evaluations recorded.</p>
         {:else}
@@ -296,7 +290,7 @@
             <a class="sec-more" href="/inbox">View all {slices.stimuliTotal} stimuli in Inbox</a>
           {/if}
         {/if}
-      </section>
+      </InspectorSection>
     {/if}
   </div>
 </aside>
@@ -477,55 +471,15 @@
     font-size: var(--cortex-t-2xs);
     line-height: var(--cortex-lh-ui);
   }
-  .ins-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 2px;
-  }
-  .ins-empty-title {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    font-weight: 500;
-    color: var(--cortex-text);
-  }
   .ins-empty-copy {
     margin: 0;
     font-size: var(--cortex-t-xs);
     line-height: var(--cortex-lh-ui);
     color: var(--cortex-text-3);
   }
-  .ins-section {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .sec-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 2px;
-  }
-  .sec-title {
-    font-size: var(--cortex-t-xs);
-    font-weight: 600;
-    color: var(--cortex-text-2);
-  }
-  .sec-count {
-    font-family: var(--cortex-font-data);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .sec-count.warn {
-    color: var(--cortex-warn);
-    font-weight: 600;
-  }
   .sec-none {
     margin: 0;
-    padding: 0 2px;
+    padding: 4px 2px 2px;
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text-3);
   }
@@ -535,7 +489,6 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--cortex-line);
   }
   .fact-row {
     display: flex;

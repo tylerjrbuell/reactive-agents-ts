@@ -3,6 +3,7 @@
    * The Runs toolbar (Bench spec section 8): search, the status segment with a
    * count per status, sort, and the token and cost totals of the runs in view.
    */
+  import FilterBar from "$lib/components/kit/FilterBar.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -23,7 +24,7 @@
   const segments = $derived(RUN_STATUS_FILTERS.filter((f) => f.id === "all" || f.id === status || counts[f.id] > 0));
 </script>
 
-<div class="toolbar">
+<FilterBar class="toolbar" framed={false} ariaLabel="Run filters">
   <div class="search">
     <span class="i"><Icon name="search" size="sm" /></span>
     <input class="cx-control" type="search" bind:value={search} placeholder="Search runs, agents, models" aria-label="Search runs" />
@@ -34,14 +35,15 @@
     {/each}
   </div>
   <Select id="runs-sort" bind:value={sort} options={RUN_SORTS} aria-label="Sort runs" class="sort" />
-  <div class="totals">
-    <span>tokens <b>{formatTokens(totals.tokens)}</b></span>
-    <span use:tooltip={(totals.local && totals.cost <= 0 ? "" : partialCostNote(totals.costComplete)) || undefined}>cost <b>{costText(totals.cost, totals.costComplete, totals.local)}</b></span>
-  </div>
-</div>
+  {#snippet actions()}
+    <div class="totals">
+      <span>tokens <b>{formatTokens(totals.tokens)}</b></span>
+      <span use:tooltip={(totals.local && totals.cost <= 0 ? "" : partialCostNote(totals.costComplete)) || undefined}>cost <b>{costText(totals.cost, totals.costComplete, totals.local)}</b></span>
+    </div>
+  {/snippet}
+</FilterBar>
 
 <style>
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .search { position: relative; flex: 1 1 260px; max-width: 420px; }
   .search .i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--cortex-text-3); pointer-events: none; }
   .search .cx-control { width: 100%; padding-left: 32px; background: var(--cortex-surface-1); }
@@ -63,7 +65,7 @@
   .seg button[aria-pressed="true"] { background: var(--cortex-surface-1); color: var(--cortex-text); box-shadow: 0 0 0 1px var(--cortex-line-strong); }
   .seg button:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
   .n { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
-  .toolbar :global(.sort) { width: auto; }
-  .totals { margin-left: auto; display: flex; gap: 16px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
+  :global(.toolbar .sort) { width: auto; }
+  .totals { display: flex; gap: 16px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .totals b { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); font-weight: 500; color: var(--cortex-text-2); }
 </style>

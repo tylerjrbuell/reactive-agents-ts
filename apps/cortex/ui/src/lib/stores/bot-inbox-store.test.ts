@@ -101,8 +101,11 @@ describe("bot-inbox-store", () => {
     const chatPage = readFileSync(resolve(uiRoot, "routes/chat/+page.svelte"), "utf8");
     const inspector = readFileSync(resolve(uiRoot, "lib/components/chat/ChatLedgerInspector.svelte"), "utf8");
 
-    expect(filterBar).toContain("flex-wrap: wrap");
-    expect(filterBar).toContain("data-testid=\"inbox-filter-bar\"");
+    const kitFilterBar = readFileSync(resolve(uiRoot, "lib/components/kit/FilterBar.svelte"), "utf8");
+    expect(kitFilterBar).toContain("flex-wrap: wrap");
+    expect(kitFilterBar).toContain("data-testid={dataTestId}");
+    expect(filterBar).toContain("FilterBar");
+    expect(filterBar).toContain('dataTestId="inbox-filter-bar"');
     expect(filterBar).toContain("onRefresh");
 
     expect(inboxPage).toContain("InboxFilterBar");

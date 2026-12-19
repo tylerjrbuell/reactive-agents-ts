@@ -9,8 +9,8 @@
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
-  import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import LedgerEmptyState from "$lib/components/kit/LedgerEmptyState.svelte";
   import InboxFilterBar from "$lib/components/bot-inbox/InboxFilterBar.svelte";
   import InboxSummaryStrip from "$lib/components/bot-inbox/InboxSummaryStrip.svelte";
   import DecisionGatesPanel from "$lib/components/bot-inbox/DecisionGatesPanel.svelte";
@@ -188,26 +188,26 @@
     {#if loading && !projection}
       <p class="loading-note">Reading C1 RunLedger…</p>
     {:else if projection && isInboxEmpty(projection) && !filtersApplied}
-      <EmptyState
+      <LedgerEmptyState
         icon="inbox"
         title="No bot inbox facts yet"
-        description="This view reads WorkItem, DecisionGate, and StimulusEvaluated facts directly from durable runs.db ledgers without creating any files or tables."
+        message="Work items, decision gates, and wakeup outcomes will appear here once agents write to durable runs.db ledgers."
       >
-        {#snippet actions()}
+        {#snippet action()}
           <Button variant="primary" icon="chat" href="/chat">Open Chat</Button>
         {/snippet}
-      </EmptyState>
+      </LedgerEmptyState>
     {:else if projection && isFilteredInboxEmpty(projection) && filtersApplied}
-      <EmptyState
+      <LedgerEmptyState
         icon="inbox"
         title="No matching facts"
-        description="No work items, decision gates, or stimulus evaluations match the active filters."
+        message="No work items, decision gates, or stimulus evaluations match the active filters."
       >
-        {#snippet actions()}
+        {#snippet action()}
           <Button icon="x" onclick={clearFilters}>Clear filters</Button>
           <Button variant="primary" icon="chat" href="/chat">Open Chat</Button>
         {/snippet}
-      </EmptyState>
+      </LedgerEmptyState>
     {:else if projection}
       <InboxSummaryStrip summary={projection.summary} />
 
