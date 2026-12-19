@@ -5,6 +5,7 @@
    * the shared `botInboxStore` with zero extra server endpoints.
    */
   import { onMount } from "svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import { summarizeLeftRail } from "$lib/bot-inbox.js";
@@ -60,7 +61,7 @@
             <a
               class="bot-row"
               href="/inbox?agentId={encodeURIComponent(bot.agentId)}"
-              title={bot.agentId}
+              use:tooltip={bot.agentId}
             >
               <Icon name="agents" size="sm" />
               <span class="bot-name">{bot.agentId}</span>
