@@ -434,7 +434,7 @@ function extractTableRowTitles(text: string): string[] {
       const row = lines[j];
       if (!row.includes("|") || TABLE_SEPARATOR_RE.test(row)) break;
       const firstCell = row.split("|").map((c) => c.trim()).find((c) => c.length > 0);
-      if (firstCell) titles.push(firstCell.replace(/\*\*/g, ""));
+      if (firstCell) titles.push(firstCell.replace(/\*\*/g, "").trim());
     }
   }
   return titles;
@@ -457,20 +457,52 @@ function extractBoldListTitles(text: string): string[] {
 }
 
 /**
- * True when a candidate is shaped like a named entity rather than a label.
- * The guard's target is a wholesale-invented NAMED item — an episode title,
- * headline or product line ("Mike and the Forgotten Path"), which is a
- * multi-word phrase. A lone word in a list position ("**Multiplication**",
- * "**Summary**", "| Total |") is the model's own step or section label for
- * organizing its answer; it is not a researched claim and naturally never
- * appears verbatim in tool output (2026-11-17 launch smoke test: a correct
- * arithmetic answer labelled "Multiplication / Division / Addition" was
- * warned as invented). Structural, not a word list. Known recall cost: a
- * list of invented single-word names is no longer flagged — accepted under
- * this guard's precision-over-recall rule (it is warn-only, check 4e).
+ * True when a candidate is shaped like a named entity rather than a label,
+ * prose clause, CLI command, or numeric summary. The guard's target is a
+ * wholesale-invented NAMED item — an episode title, headline or product line
+ * ("Mike and the Forgotten Path"), which is a Title-Case multi-word phrase.
+ * Purely structural (no word lists):
+ * - Excludes single words ("**Multiplication**", "| Total |").
+ * - Excludes inline-code spans (`` `rax diagnose list` ``, `` `cd` does not persist ``).
+ * - Excludes sentence-terminal punctuation ("Durable by design.", "Diagnose the weekly burst.").
+ * - Excludes internal em/en-dash elaborations ("Monolithic — you get everything or nothing").
+ * - Excludes digit/stat-led bullets and percentage claims ("32 countries", "~1,173 pageviews", "Guides carry ~11%").
+ * - Excludes sentence-case labels and prose clauses ("Snapshot table", "ETF flows",
+ *   "I write it out as a markdown file", "Agent files must be valid JSON, not prose").
+ * Known recall cost: invented single-word or all-lowercase names are not
+ * flagged — accepted under this guard's precision-over-recall rule (warn-only, check 4e).
  */
 function isEntityShaped(candidate: string): boolean {
-  return candidate.length >= 4 && /[a-zA-Z]{3,}/.test(candidate) && /\S\s+\S/.test(candidate.trim());
+  const trimmed = candidate.trim();
+  if (trimmed.length < 4 || !/[a-zA-Z]{3,}/.test(trimmed) || !/\S\s+\S/.test(trimmed)) {
+    return false;
+  }
+  if (trimmed.includes("`")) return false;
+  if (/[.!?]$/.test(trimmed)) return false;
+  if (/\s[—–]\s/.test(trimmed)) return false;
+  if (/^[~≈$€£+\-−]?\d/.test(trimmed) || trimmed.includes("%")) return false;
+  if (!/^[A-Z]/.test(trimmed)) return false;
+
+  const alphaWords = trimmed
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, ""))
+    .filter((w) => w.length > 0);
+  const capCount = alphaWords.filter((w) => /^[A-Z]/.test(w)).length;
+  const lowerCount = alphaWords.length - capCount;
+  if (lowerCount > 0 && capCount < 2) return false;
+
+  const longWords = alphaWords.filter((w) => w.length >= 4);
+  if (longWords.length > 0) {
+    const longCapCount = longWords.filter((w) => /^[A-Z]/.test(w)).length;
+    if (longCapCount * 2 < longWords.length) return false;
+  }
+
+  return true;
+}
+
+/** Extract distinctive lowercase alphabetic tokens (>=5 chars), splitting camelCase boundaries. */
+function extractDistinctiveTokens(text: string): string[] {
+  return text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().match(/[a-z]{5,}/g) ?? [];
 }
 
 /**
@@ -496,11 +528,15 @@ function isEntityShaped(candidate: string): boolean {
  *   first-cell, or bolded bullet/numbered-list titles) — free-form prose
  *   claims are not policed here (that would need real NER, an LLM call, which
  *   this file deliberately avoids).
- * - Only counts ENTITY-SHAPED candidates (multi-word, see `isEntityShaped`) and
- *   skips "label: elaboration" items — the model's own step/section labels
+ * - Only counts ENTITY-SHAPED candidates (Title-Case multi-word, see `isEntityShaped`)
+ *   and skips "label: elaboration" items — the model's own step/section labels
  *   are not researched claims.
  * - Requires >=2 candidates before firing at all — a single listed item is
  *   too little signal (could be a legitimate one-row summary).
+ * - Grounds each candidate by exact normalized substring OR when at least half
+ *   of its distinctive content tokens (>=5 chars) appear in the corpus (so
+ *   Title-Case metric labels like "Active Visitors" / "Unique Events" ground
+ *   against JSON keys `"visitors"` / `"events"`).
  * - Fires only when ALL candidates are ungrounded (zero overlap with the
  *   corpus), not just some — a mix of grounded/ungrounded rows is far more
  *   likely to be paraphrasing or formatting drift than fabrication, and this
@@ -518,9 +554,15 @@ export function detectFabricatedListedEntities(
   if (candidates.length < 2) return { ok: true };
 
   const corpusLower = evidence.toLowerCase().replace(/\s+/g, " ");
-  const ungrounded = candidates.filter(
-    (title) => !corpusLower.includes(title.toLowerCase().replace(/\s+/g, " ")),
-  );
+  const corpusTokens = new Set(extractDistinctiveTokens(evidence));
+  const isGrounded = (title: string): boolean => {
+    if (corpusLower.includes(title.toLowerCase().replace(/\s+/g, " "))) return true;
+    const tokens = extractDistinctiveTokens(title);
+    if (tokens.length === 0) return false;
+    const matched = tokens.filter((t) => corpusTokens.has(t)).length;
+    return matched * 2 >= tokens.length;
+  };
+  const ungrounded = candidates.filter((title) => !isGrounded(title));
   if (ungrounded.length < candidates.length) return { ok: true };
 
   return {

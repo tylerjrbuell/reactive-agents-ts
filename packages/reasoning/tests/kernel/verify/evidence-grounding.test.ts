@@ -272,6 +272,97 @@ describe("detectFabricatedListedEntities (2026-08-15 scratch.ts research-task fi
       "2. **The River's Embrace** — a rafting trip goes wrong.";
     expect(detectFabricatedListedEntities(out, "search snippets, no episode list").ok).toBe(false);
   });
+
+  // ── 2026-12-18 200-trace audit: 9 real cortex-chat false positives ──
+  it("does NOT flag prose workflow sentences in bold bullets (trace 01MA5837R58WFDARTGN1RVBY1A)", () => {
+    const out =
+      "- **I write it out as a markdown file** in your workspace.\n" +
+      "- **You tell me where you'd like it delivered** next.";
+    expect(detectFabricatedListedEntities(out, "workspace path: /tmp/out.md").ok).toBe(true);
+  });
+
+  it("does NOT flag sentence-case table labels and digit-led stat bullets (trace 2btvbcx1cuhg0-cont-9b7e6fb2)", () => {
+    const out = `| Dimension | Summary |
+|---|---|
+| ETF flows | Outflows slowed this week |
+| Technical posture | Oversold on daily RSI |
+| Contrarian signals | Funding turned negative |
+| Memecoin behavior | High-beta lag continues |
+
+- **30-day performance is −21.9%** across the basket.`;
+    expect(detectFabricatedListedEntities(out, "prior conversation context only").ok).toBe(true);
+  });
+
+  it("grounds Title-Case metric labels via distinctive corpus tokens and skips stat/sentence-case bullets (trace 01MA4R223RJCSSV189RY0G4TD2)", () => {
+    const out = `| Metric | Count |
+|---|---|
+| Active Visitors | 12 |
+| Unique Events | 90 |
+
+- **32 countries** represented this week
+- **No significant spikes** observed`;
+    const evidence = '{"visitors":{"value":582},"events":{"value":90},"pageviews":{"value":1173}}';
+    expect(detectFabricatedListedEntities(out, evidence).ok).toBe(true);
+  });
+
+  it("does NOT flag sentence-case section labels in bold bullets (trace 01MA3A10S64KCF5AV1G3X65RRH)", () => {
+    const out =
+      "- **Snapshot table** with latest prices\n" +
+      "- **Per-asset sections** covering catalysts";
+    expect(detectFabricatedListedEntities(out, "btc: 62000, eth: 3100").ok).toBe(true);
+  });
+
+  it("does NOT flag prose sentences with punctuation or inline-code-led bullets (trace 01MA15W5QJ1966GR789DX94809)", () => {
+    const out =
+      "- **Agent files must be valid JSON, not prose.**\n" +
+      "- **`cd` does not persist between shell invocations**";
+    expect(detectFabricatedListedEntities(out, "config.json schema verified").ok).toBe(true);
+  });
+
+  it("does NOT flag backtick code-only CLI command tables or sentence-case bold notes (traces 01MA15MYKPMA4KHTMMSP7TKM2F & 01MA15F80TZ7PHKKZ5H8N3TKEH)", () => {
+    const out1 = `| Command | Purpose |
+|---|---|
+| \`cause latest\` | Explain latest failure |
+| \`attribute latest\` | Attribute latest run |
+| \`replay latest\` | Replay latest trace |
+| \`debrief latest\` | Debrief latest run |
+| \`signals latest\` | Show latest signals |
+
+- **The surface guard hid the final-answer tool** on turn 3
+- **Entropy tracking** remained stable`;
+    const out2 = `| Command | Description |
+|---|---|
+| \`rax diagnose list\` | List recorded runs |
+| \`rax diagnose cause latest\` | Diagnose latest run |
+| \`rax diagnose attribute latest\` | Attribute latest run |`;
+    expect(detectFabricatedListedEntities(out1, "trace log output").ok).toBe(true);
+    expect(detectFabricatedListedEntities(out2, "cli help text").ok).toBe(true);
+  });
+
+  it("does NOT flag em-dash elaboration table cells or period-terminated marketing bullets (trace 01MA14A5E3F27R5QWSHXVX1Q1W)", () => {
+    const out = `| Pain Point | Detail |
+|---|---|
+| No type safety — errors surface at runtime, often in production | Hard to refactor |
+| Monolithic — you get everything or nothing | Heavy bundle |
+
+- **Same code on local and frontier models.**
+- **Typed structured output.**
+- **Durable by design.**`;
+    expect(detectFabricatedListedEntities(out, "package.json and README excerpts").ok).toBe(true);
+  });
+
+  it("does NOT flag numeric/stat/percent bullets or period-terminated takeaways (trace 01M9XV19ZAT779K65FA3M8B4D0)", () => {
+    const out =
+      "- **~1,173 pageviews / 582 visits** over the last 7 days\n" +
+      "- **92% of visitors are on laptops**\n" +
+      "- **Guides carry ~11% of pageviews**\n" +
+      "- **zh is 21% of all visitors**\n" +
+      "- **Diagnose the weekly burst.**\n" +
+      "- **SG is 36% of traffic.**\n" +
+      "- **Sessions are one page deep.**\n" +
+      "- **Laptop-only + Chrome-only.**";
+    expect(detectFabricatedListedEntities(out, "analytics raw json dump").ok).toBe(true);
+  });
 });
 
 describe("validateNumericGrounding (tolerant value-match)", () => {

@@ -93,6 +93,29 @@ export interface GatedTurn {
 }
 
 /**
+ * Count prior consecutive turns (ending at the latest observation) whose calls
+ * were refused for empty arguments. Grouped by `intervention.iter` so a
+ * multi-call batch in one turn counts as one turn; any other observation resets
+ * the streak.
+ */
+export function priorEmptyArgsTurns(steps: readonly ReasoningStep[]): number {
+  const iters = new Set<number>();
+  let unindexed = 0;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.type !== "observation") continue;
+    const iv = s.metadata?.intervention;
+    if (iv?.actor === TOOL_GATE_ACTOR && iv.evidence === "empty-args") {
+      if (typeof iv.iter === "number") iters.add(iv.iter);
+      else unindexed++;
+    } else {
+      break;
+    }
+  }
+  return iters.size + unindexed;
+}
+
+/**
  * Calls already spent per capped tool: the run's one count, never below what
  * the pass's ledger shows ran (a resumed run restores its ledger into a fresh
  * run scope). Outside a run scope, the ledger alone (the pass is the run).
@@ -170,7 +193,8 @@ export function gateTurnToolCalls(
       }
     }
     yield* emitRefusals(state.taskId, state.iteration, gate.refused);
-    const guidance = emptyArgsGuidance(gate.refused, surface);
+    const consecutiveEmptyTurns = emptyArgs.length > 0 ? priorEmptyArgsTurns(state.steps) + 1 : 0;
+    const guidance = emptyArgsGuidance(gate.refused, surface, { consecutiveEmptyTurns });
     return { ...gate, refusalSteps: steps, ...(guidance !== undefined ? { guidance } : {}) };
   });
 }

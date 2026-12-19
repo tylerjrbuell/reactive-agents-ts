@@ -530,6 +530,25 @@ describe("defaultVerifier — multi-severity (GH #121)", () => {
       expect(r.severity).not.toBe("reject");
       expect(r.severity).not.toBe("escalate");
     });
+
+    it("skips check 4e when tool evidence corpus is empty (zero-tool follow-up)", () => {
+      const zeroToolTable = `| Episode | Summary |
+|---|---|
+| Mike and the Forgotten Path | Discussed earlier in chat |
+| The River's Embrace | Follow-up summary |`;
+      const r = defaultVerifier.verify({
+        ...baseCtx,
+        terminal: true,
+        content: zeroToolTable,
+        priorSteps: [],
+        toolsUsed: new Set(),
+        fabricationGuard: "block",
+      });
+      expect(r.checks.find((c) => c.name === "output-not-fabricated-listed-entities")).toBeUndefined();
+      expect(r.verified).toBe(true);
+      expect(r.softFail).toBe(false);
+      expect(r.severity).toBe("pass");
+    });
   });
 
   describe("overall severity rollup (max severity wins)", () => {

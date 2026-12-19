@@ -16,6 +16,19 @@ function nextSeq(): number {
   return globalSeq++
 }
 
+// ─── Non-run filter ───
+
+/**
+ * Synthetic task IDs emitted by standalone helper calls outside a tracked run.
+ * Buffering them in the trace recorder produces orphaned JSONL files on
+ * `flushAll()` that lack `run-started` and any terminal event.
+ */
+const SYNTHETIC_NON_RUN_IDS: ReadonlySet<string> = new Set([
+  "structured-output",
+  "llm-direct",
+  "classify-tool-relevance",
+])
+
 // ─── Layer ───
 
 /**
@@ -38,8 +51,16 @@ export const TraceBridgeLayer: Layer.Layer<
 
     const handler = (event: AgentEvent): Effect.Effect<void, never> =>
       Effect.gen(function* () {
+        // Session-level event: never has `run-started`, and the turn's run
+        // trace already records the environment update via
+        // `harness-signal-injected`. Keep `toTraceEvent(EnvironmentChanged)`
+        // intact in normalize.ts for direct callers, but do not record it as a
+        // standalone run file here.
+        if (event._tag === "EnvironmentChanged") {
+          return
+        }
         const traced = toTraceEvent(event, nextSeq())
-        if (traced !== null) {
+        if (traced !== null && !SYNTHETIC_NON_RUN_IDS.has(traced.runId)) {
           yield* recorder.emit(traced)
         }
         // Flush pending events to disk when a run ends. RunCostFinalized can

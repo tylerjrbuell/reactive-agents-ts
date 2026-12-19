@@ -1,5 +1,8 @@
 import { test, expect } from "bun:test"
 import { Effect, Layer } from "effect"
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { EventBus, EventBusLive } from "@reactive-agents/core"
 import { TraceRecorderService, TraceRecorderServiceLive } from "../src/recorder"
 import { TraceBridgeLayer } from "../src/layer"
@@ -136,4 +139,94 @@ test("ignores unknown event types without crashing", async () => {
   )
   const result = await Effect.runPromise(program.pipe(Effect.provide(layers)))
   expect(result).toHaveLength(0)
+})
+
+test("skips EnvironmentChanged events and writes zero orphan JSONL files on flushAll", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-layer-env-"))
+  try {
+    const program = Effect.gen(function* () {
+      const bus = yield* EventBus
+      const recorder = yield* TraceRecorderService
+      yield* bus.publish({
+        _tag: "EnvironmentChanged",
+        sessionId: "session-orphan-1",
+        changes: [{ kind: "tools", summary: "added tool: file-read" }],
+        timestamp: Date.now(),
+      })
+      yield* Effect.sleep("50 millis")
+      yield* recorder.flushAll()
+      return yield* recorder.snapshot("session-orphan-1")
+    })
+
+    const layers = Layer.provideMerge(
+      TraceBridgeLayer,
+      Layer.mergeAll(EventBusLive, TraceRecorderServiceLive({ dir }))
+    )
+    const snapshot = await Effect.runPromise(program.pipe(Effect.provide(layers)))
+    expect(snapshot).toHaveLength(0)
+    expect(readdirSync(dir)).toEqual([])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("skips synthetic non-run IDs on flushAll while normal runs still write <runId>.jsonl", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-layer-synth-"))
+  try {
+    const makeExchange = (taskId: string) => ({
+      _tag: "LLMExchangeEmitted" as const,
+      taskId,
+      iteration: 0,
+      provider: "test",
+      model: "test-model",
+      requestKind: "completeStructured" as const,
+      systemPrompt: undefined,
+      messages: [{ role: "user" as const, content: "ping" }],
+      toolSchemaNames: [],
+      response: { content: "{}" },
+      timestamp: Date.now(),
+    })
+
+    const program = Effect.gen(function* () {
+      const bus = yield* EventBus
+      const recorder = yield* TraceRecorderService
+      yield* bus.publish(makeExchange("structured-output"))
+      yield* bus.publish(makeExchange("llm-direct"))
+      yield* bus.publish(makeExchange("classify-tool-relevance"))
+      yield* bus.publish({
+        _tag: "AgentStarted",
+        taskId: "run-normal-1",
+        agentId: "agent-1",
+        provider: "test",
+        model: "test-model",
+        task: "hello",
+        timestamp: Date.now(),
+      })
+      yield* bus.publish({
+        _tag: "AgentCompleted",
+        taskId: "run-normal-1",
+        agentId: "agent-1",
+        success: true,
+        totalIterations: 1,
+        totalTokens: 10,
+        durationMs: 5,
+      })
+      yield* Effect.sleep("50 millis")
+      yield* recorder.flushAll()
+    })
+
+    const layers = Layer.provideMerge(
+      TraceBridgeLayer,
+      Layer.mergeAll(EventBusLive, TraceRecorderServiceLive({ dir }))
+    )
+    await Effect.runPromise(program.pipe(Effect.provide(layers)))
+
+    const files = readdirSync(dir).sort()
+    expect(files).toEqual(["run-normal-1.jsonl"])
+    const content = readFileSync(join(dir, "run-normal-1.jsonl"), "utf8")
+    expect(content).toContain('"kind":"run-started"')
+    expect(content).toContain('"kind":"run-completed"')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

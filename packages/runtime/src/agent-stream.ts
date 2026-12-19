@@ -56,30 +56,57 @@ function _sseFromAsyncIterable(
   iterable: AsyncIterable<AgentStreamEvent>,
 ): Response {
   const enc = new TextEncoder();
-  const readable = new ReadableStream({
-    async start(controller) {
-      try {
-        for await (const event of iterable) {
-          controller.enqueue(enc.encode(`data: ${JSON.stringify(event)}\n\n`));
-          if (event._tag === "StreamCompleted" || event._tag === "StreamError") {
+  const iterator = iterable[Symbol.asyncIterator]();
+  let closed = false;
+  const readable = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (closed) return;
+        try {
+          const { value, done } = await iterator.next();
+          if (closed) return;
+          if (done) {
+            closed = true;
             controller.close();
             return;
           }
+          controller.enqueue(enc.encode(`data: ${JSON.stringify(value)}\n\n`));
+          if (value._tag === "StreamCompleted" || value._tag === "StreamError") {
+            closed = true;
+            controller.close();
+            try {
+              await iterator.return?.();
+            } catch {
+              // ignore iterator cleanup errors after terminal event
+            }
+          }
+        } catch (e) {
+          if (closed) return;
+          closed = true;
+          try {
+            controller.enqueue(
+              enc.encode(
+                `data: ${JSON.stringify({ _tag: "StreamError", cause: String(e) })}\n\n`,
+              ),
+            );
+            controller.close();
+          } catch {
+            // controller already closed
+          }
         }
-      } catch (e) {
+      },
+      async cancel() {
+        if (closed) return;
+        closed = true;
         try {
-          controller.enqueue(
-            enc.encode(
-              `data: ${JSON.stringify({ _tag: "StreamError", cause: String(e) })}\n\n`,
-            ),
-          );
-          controller.close();
+          await iterator.return?.();
         } catch {
-          // controller already closed
+          // ignore iterator cleanup errors on cancel
         }
-      }
+      },
     },
-  });
+    { highWaterMark: 0 },
+  );
   return new Response(readable, {
     headers: {
       "Content-Type": "text/event-stream",
@@ -195,21 +222,52 @@ export const AgentStream = {
   ): ReadableStream<AgentStreamEvent> {
     if (Symbol.asyncIterator in stream) {
       const iterable = stream as AsyncIterable<AgentStreamEvent>;
-      return new ReadableStream({
-        async start(controller) {
-          try {
-            for await (const event of iterable) {
-              controller.enqueue(event);
-              if (event._tag === "StreamCompleted" || event._tag === "StreamError") {
+      const iterator = iterable[Symbol.asyncIterator]();
+      let closed = false;
+      return new ReadableStream<AgentStreamEvent>(
+        {
+          async pull(controller) {
+            if (closed) return;
+            try {
+              const { value, done } = await iterator.next();
+              if (closed) return;
+              if (done) {
+                closed = true;
                 controller.close();
                 return;
               }
+              controller.enqueue(value);
+              if (value._tag === "StreamCompleted" || value._tag === "StreamError") {
+                closed = true;
+                controller.close();
+                try {
+                  await iterator.return?.();
+                } catch {
+                  // ignore iterator cleanup errors after terminal event
+                }
+              }
+            } catch {
+              if (closed) return;
+              closed = true;
+              try {
+                controller.close();
+              } catch {
+                // controller already closed
+              }
             }
-          } catch {
-            controller.close();
-          }
+          },
+          async cancel() {
+            if (closed) return;
+            closed = true;
+            try {
+              await iterator.return?.();
+            } catch {
+              // ignore iterator cleanup errors on cancel
+            }
+          },
         },
-      });
+        { highWaterMark: 0 },
+      );
     }
     return Stream.toReadableStream(stream as Stream.Stream<AgentStreamEvent, Error>);
   },
