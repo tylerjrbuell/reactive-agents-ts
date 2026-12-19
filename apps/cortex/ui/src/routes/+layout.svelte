@@ -242,7 +242,10 @@
     onToggleChatSidebar={() => chatSidebarOpen.update((v) => !v)}
   />
 
-  <WorkbenchShell pathname={$page.url.pathname}>
+  <WorkbenchShell
+    pathname={$page.url.pathname}
+    running={runningCount($agentStore, needsYouByRun($agentStore, $pendingApprovals, $pendingInteractions))}
+  >
     {@render children()}
   </WorkbenchShell>
 </div>

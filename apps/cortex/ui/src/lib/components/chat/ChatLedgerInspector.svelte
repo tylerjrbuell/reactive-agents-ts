@@ -57,7 +57,7 @@
   </header>
 
   <div class="ins-subbar">
-    <span class="ins-caption">Read-only · C1 RunLedger</span>
+    <span class="ins-caption">Read-only ledger</span>
     <a class="ins-link" href="/inbox">Full inbox</a>
   </div>
 
@@ -210,7 +210,7 @@
       <section class="ins-section" aria-label="Recent stimulus evaluations">
         <div class="sec-head">
           <span class="sec-title">Stimuli</span>
-          <span class="sec-count">{slices.firedStimuliCount} fired · {slices.skippedStimuliCount} skipped</span>
+          <span class="sec-count">{slices.firedStimuliCount} fired, {slices.skippedStimuliCount} skipped</span>
         </div>
         {#if slices.recentStimuli.length === 0}
           <p class="sec-none">No stimulus evaluations recorded.</p>
@@ -257,8 +257,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 53px;
-    padding: 8px 12px 8px 14px;
+    min-height: 44px;
+    padding: 6px 10px 6px 14px;
     border-bottom: 1px solid var(--cortex-line);
     flex-shrink: 0;
   }
@@ -408,26 +408,25 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    border-top: 1px solid var(--cortex-line);
   }
   .fact-row {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 9px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-canvas);
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--cortex-line);
+    background: transparent;
     color: var(--cortex-text);
     text-decoration: none;
-    transition: border-color 120ms ease, background 120ms ease;
+    transition: background var(--cortex-d-fast) ease;
   }
   .fact-row:hover {
-    border-color: var(--cortex-line-strong);
     background: var(--cortex-surface-2);
   }
   .fact-warn {
-    border-color: var(--cortex-warn);
+    box-shadow: inset 2px 0 0 var(--cortex-warn);
+    padding-left: 8px;
   }
   .fact-muted {
     opacity: 0.78;

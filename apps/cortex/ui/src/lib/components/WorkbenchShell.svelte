@@ -9,6 +9,7 @@
   import { onMount } from "svelte";
   import { get } from "svelte/store";
   import { goto } from "$app/navigation";
+  import ActivityRail from "$lib/components/ActivityRail.svelte";
   import ChatSessionList from "$lib/components/ChatSessionList.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
   import { chatStore } from "$lib/stores/chat-store.js";
@@ -17,10 +18,11 @@
 
   interface Props {
     pathname: string;
+    running?: number;
     children: Snippet;
   }
 
-  let { pathname, children }: Props = $props();
+  let { pathname, running = 0, children }: Props = $props();
 
   const chat = $derived($chatStore);
   const isChatRoute = $derived(pathname.startsWith("/chat"));
@@ -86,6 +88,8 @@
 </script>
 
 <div class="relative flex min-h-0 flex-1 overflow-hidden" data-testid="workbench-shell">
+  <ActivityRail {pathname} {running} />
+
   {#if drawerOpen}
     <button
       type="button"
@@ -103,7 +107,7 @@
     role={drawerOpen ? "dialog" : undefined}
     aria-label={drawerOpen ? "Workspace sidebar" : undefined}
     aria-modal={drawerOpen ? "true" : undefined}
-    class="absolute inset-y-0 left-0 z-drawer w-[264px] max-w-[85vw] overflow-hidden transition-transform duration-200 lg:static lg:z-auto lg:max-w-none lg:flex-shrink-0 lg:translate-x-0 {drawerOpen ? 'translate-x-0' : '-translate-x-full'}"
+    class="absolute inset-y-0 left-0 z-drawer w-[256px] max-w-[85vw] overflow-hidden transition-transform duration-200 lg:static lg:z-auto lg:max-w-none lg:flex-shrink-0 lg:translate-x-0 {drawerOpen ? 'translate-x-0' : '-translate-x-full'}"
   >
     <ChatSessionList
       sessions={chat.sessions}

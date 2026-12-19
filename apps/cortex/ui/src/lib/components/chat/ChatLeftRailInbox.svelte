@@ -85,8 +85,8 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 8px;
+    gap: 10px;
+    padding: 8px;
     border-bottom: 1px solid var(--cortex-line);
   }
   .inbox-row {
@@ -95,21 +95,24 @@
     gap: 8px;
     padding: 6px 8px;
     border-radius: var(--cortex-r-ctl);
-    color: var(--cortex-text);
+    color: var(--cortex-text-2);
     text-decoration: none;
     font-size: var(--cortex-t-sm);
     font-weight: 500;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
   .inbox-row:hover {
     background: var(--cortex-surface-2);
+    color: var(--cortex-text);
   }
   .inbox-row[aria-current="page"] {
-    background: var(--cortex-surface-2);
+    background: var(--cortex-accent-tint);
+    color: var(--cortex-text);
     box-shadow: inset 2px 0 0 var(--cortex-accent);
   }
   .inbox-row:focus-visible {
     outline: 2px solid var(--cortex-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
   .inbox-label {
     flex: 1;
@@ -131,20 +134,20 @@
   }
   .bots-title {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--cortex-t-xs);
     font-weight: 500;
     color: var(--cortex-text-3);
   }
   .bots-count {
-    font-family: var(--cortex-font-data);
-    font-size: 11px;
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
   }
   .bots-empty {
     margin: 0;
     padding: 2px 8px 4px;
-    font-size: 12px;
-    line-height: 1.4;
+    font-size: var(--cortex-t-xs);
+    line-height: var(--cortex-lh-ui);
     color: var(--cortex-text-3);
   }
   .bots-empty-link {
@@ -153,7 +156,7 @@
     padding: 0;
     margin-left: 2px;
     font: inherit;
-    color: var(--cortex-accent-text);
+    color: var(--cortex-accent);
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
@@ -184,7 +187,8 @@
     border-radius: var(--cortex-r-ctl);
     color: var(--cortex-text-2);
     text-decoration: none;
-    font-size: 12px;
+    font-size: var(--cortex-t-xs);
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
   .bot-row:hover {
     background: var(--cortex-surface-2);
@@ -192,7 +196,7 @@
   }
   .bot-row:focus-visible {
     outline: 2px solid var(--cortex-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
   .bot-name {
     flex: 1;
@@ -200,13 +204,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: var(--cortex-font-data);
-    font-size: 11px;
+    font-size: var(--cortex-t-xs);
   }
   .bot-meta {
     flex-shrink: 0;
-    font-family: var(--cortex-font-data);
-    font-size: 11px;
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .inbox-row,
+    .bot-row {
+      transition: none;
+    }
   }
 </style>

@@ -39,7 +39,10 @@ export interface BotInboxStore extends Readable<BotInboxStoreState> {
 function readStoredInspectorOpen(): boolean {
   try {
     if (typeof window === "undefined") return false;
-    return window.localStorage.getItem(CHAT_INSPECTOR_OPEN_KEY) === "1";
+    const raw = window.localStorage.getItem(CHAT_INSPECTOR_OPEN_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+    return window.matchMedia("(min-width: 1280px)").matches;
   } catch {
     return false;
   }
