@@ -346,6 +346,21 @@ rax attach <runId> [--db <path>]
 
 Without `--db` it looks for the run in the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`. It polls the RunStore once a second and prints a `status:` line and an `iteration:` line (the latest checkpoint) each time either changes. It exits when the run reaches `completed` or `failed`. `Ctrl-C` detaches and leaves the run going. If the run id is not found in any database after 10 polls (about 10 seconds) it exits with code 1; find ids with `rax ps --all`. This is a poll loop, not a push stream.
 
+### `rax trigger`
+
+Dry-run trigger simulation over recorded RunStore `StimulusEvaluated` history with zero LLM calls, zero timers, and zero writes.
+
+```bash
+rax trigger simulate [--rule <id>] [--since <window>] [--db <path>] [--json]
+```
+
+- `--rule <id>` — only evaluate facts recorded for this rule id.
+- `--since <window>` — only include facts within the trailing duration window (positive number with suffix `ms`, `s`, `m`, `h`, or `d`, e.g. `30m`, `24h`, `7d`).
+- `--db <path>` — scan only this RunStore database and skip glob discovery (exits with code 1 if the file does not exist). Without `--db`, it scans the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`.
+- `--json` — emit machine-readable JSON containing `ruleId`, `since`, `sinceMs`, `dbPaths`, and the simulation totals, breakdowns, and samples.
+- By default it prints totals (`total evaluated`, `fired`, `deduped`, `debounced`, `edge_suppressed`, `precheck_skipped`, `quiet_hours_deferred`, `cancelled`), per-rule and per-entity breakdown tables, and sample fired/suppressed evaluations.
+- `--help` (or `-h`) prints usage and exits `0`.
+
 ### `rax trace`
 
 Read a JSONL trace file written by `.withTracing()`. For forensic analysis of recorded runs use [`rax diagnose`](/reference/cli/diagnose/).

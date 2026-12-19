@@ -509,6 +509,14 @@ export type {
   StimulusEvaluationResult,
   StimulusPipeline,
 } from "./services/stimulus-pipeline.js";
+export { simulateTriggerRule } from "./services/stimulus-simulator.js";
+export type {
+  TriggerSimulationCounts,
+  TriggerSimulationSample,
+  TriggerSimulationBreakdownEntry,
+  SimulateTriggerOptions,
+  TriggerSimulationResult,
+} from "./services/stimulus-simulator.js";
 export {
   DURABLE_WAIT_STATUSES,
   DurableWaitStatusSchema,

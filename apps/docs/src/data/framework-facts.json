@@ -325,6 +325,7 @@
     "keys",
     "ps",
     "attach",
+    "trigger",
     "version",
     "help"
   ]
