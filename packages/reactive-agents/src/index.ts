@@ -291,6 +291,55 @@ export type {
   CompiledBotHomePolicy,
 } from "@reactive-agents/runtime";
 
+// ─── RunLedger durable facts (Train 4 Slice 2) ───
+export {
+  WORK_ITEM_STATUSES,
+  WorkItemStatusSchema,
+  WorkItemSchema,
+  WorkItemTransitionSchema,
+  ALLOWED_WORK_ITEM_TRANSITIONS,
+  isValidWorkItemTransition,
+  DECISION_GATE_KINDS,
+  DecisionGateKindSchema,
+  DECISION_GATE_STATUSES,
+  DecisionGateStatusSchema,
+  DecisionGateApprovalChoiceSchema,
+  DecisionGateSchema,
+  STIMULUS_OUTCOMES,
+  StimulusOutcomeSchema,
+  StimulusEvaluatedSchema,
+  RunLedgerValidationError,
+  WorkItemNotFoundError,
+  WorkItemAlreadyExistsError,
+  WorkItemVersionConflictError,
+  WorkItemInvalidTransitionError,
+  DecisionGateNotFoundError,
+  DecisionGateConflictError,
+} from "@reactive-agents/runtime";
+export type {
+  WorkItemStatus,
+  WorkItem,
+  WorkItemTransition,
+  DecisionGateKind,
+  DecisionGateStatus,
+  DecisionGateApprovalChoice,
+  DecisionGate,
+  StimulusOutcome,
+  StimulusEvaluated,
+  RunLedgerFactEntity,
+  DecisionGateConflictReason,
+  CreateWorkItemInput,
+  ListWorkItemsFilter,
+  TransitionWorkItemInput,
+  OpenDecisionGateInput,
+  ListDecisionGatesFilter,
+  AnswerDecisionGateInput,
+  AnswerDecisionGateResult,
+  RecordStimulusEvaluatedInput,
+  ListStimulusEvaluationsFilter,
+  RunLedgerFactsStore,
+} from "@reactive-agents/runtime";
+
 // ─── Trust receipt signing (`.withReceiptSigning()`, `result.receipt`) ───
 // A signature certifies "this receipt, this run, untampered"; it never
 // certifies that the answer is correct. `verifyReceipt` checks the receipt

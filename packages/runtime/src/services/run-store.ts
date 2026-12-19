@@ -22,6 +22,11 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pruneRunStoreDb, type DurableRetention, type PruneResult } from "./run-store-retention.js";
+import {
+  initRunLedgerFactsSchema,
+  makeRunLedgerFactsStore,
+  type RunLedgerFactsStore,
+} from "./run-ledger-facts.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
 import type { RunControlKind } from "@reactive-agents/core";
 
@@ -223,7 +228,7 @@ export interface ToolEffectRow {
   readonly committedAt?: number;
 }
 
-export interface RunStore {
+export interface RunStore extends RunLedgerFactsStore {
   /** Insert (or replace) a run row, status seeded to `running`. */
   readonly createRun: (r: {
     runId: string;
@@ -631,6 +636,7 @@ function openRunStoreDb(dbPath: string): DatabaseLike {
     if (!effectCols.includes("interrupt_kind")) {
       db.exec("ALTER TABLE run_effects ADD COLUMN interrupt_kind TEXT");
     }
+    initRunLedgerFactsSchema(db);
     return db;
 }
 
@@ -645,6 +651,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
       });
 
     return {
+      ...makeRunLedgerFactsStore(db),
       prune: (policy) =>
         Effect.sync(() => {
           try {
