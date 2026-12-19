@@ -143,6 +143,30 @@ describe("checkpoint meta-tool", () => {
       expect(labels).toContain("c");
     });
 
+    test("re-saving a label makes it the newest entry for eviction", async () => {
+      const storeRef = Ref.unsafeMake(new Map<string, string>());
+      const config: CheckpointConfig = { maxEntries: 2 };
+      const handler = makeCheckpointHandler(storeRef, config);
+
+      await Effect.runPromise(handler({ label: "a", content: "1" }));
+      await Effect.runPromise(handler({ label: "b", content: "2" }));
+      await Effect.runPromise(handler({ label: "a", content: "1-updated" }));
+      await Effect.runPromise(handler({ label: "c", content: "3" }));
+
+      const result = (await Effect.runPromise(handler({}))) as {
+        count: number;
+        entries: Array<{ label: string }>;
+      };
+      // "b" is now the oldest save, so it is evicted instead of "a"
+      expect(result.count).toBe(2);
+      const labels = result.entries.map((e) => e.label);
+      expect(labels).not.toContain("b");
+      expect(labels).toContain("a");
+      expect(labels).toContain("c");
+      const a = await Effect.runPromise(handler({ label: "a" }));
+      expect(a).toMatchObject({ content: "1-updated" });
+    });
+
     test("respects previewLength in list", async () => {
       const storeRef = Ref.unsafeMake(new Map<string, string>());
       const config: CheckpointConfig = { previewLength: 10 };

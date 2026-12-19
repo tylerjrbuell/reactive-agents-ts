@@ -63,6 +63,8 @@ export const makeCheckpointHandler =
       if (label !== undefined && content !== undefined) {
         yield* Ref.update(storeRef, (m) => {
           const next = new Map(m);
+          // Re-insert so a re-saved label counts as the newest entry
+          next.delete(label);
           next.set(label, content);
 
           // Evict oldest entries if over limit
