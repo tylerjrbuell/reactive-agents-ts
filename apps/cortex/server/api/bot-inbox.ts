@@ -9,6 +9,8 @@
  * - `POST /api/bot-inbox/gates/:gateId/answer`: single narrow write endpoint that answers
  *   a C1 `DecisionGate` via `RunStoreService.answerDecisionGate` with optional
  *   `expectedVersion` optimistic concurrency.
+ * - `POST /api/bot-inbox/triggers/simulate`: read-only zero-token dry-run calling
+ *   `simulateTriggerRule` over recorded C1 `StimulusEvaluated` facts.
  */
 import { Elysia } from "elysia";
 import { Effect } from "effect";
@@ -32,6 +34,10 @@ import {
   answerBotInboxGate,
   type AnswerBotInboxGateInput,
 } from "../services/bot-inbox-answer.js";
+import {
+  simulateBotInboxTriggers,
+  type SimulateBotInboxTriggersInput,
+} from "../services/bot-inbox-simulate.js";
 
 /** Create the strictly read-only `/api/bot-inbox` Elysia router. */
 export const botInboxRouter = (opts: BotInboxOptions = {}) =>
@@ -126,4 +132,37 @@ export const botInboxRouter = (opts: BotInboxOptions = {}) =>
         idempotent: result.idempotent,
         ...(result.workItemVersion !== undefined ? { workItemVersion: result.workItemVersion } : {}),
       };
+    })
+    .post("/triggers/simulate", async ({ body, set }) => {
+      if (body !== undefined && (typeof body !== "object" || body === null || Array.isArray(body))) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const raw = (body ?? {}) as Readonly<Record<string, unknown>>;
+      if (raw.ruleId !== undefined && typeof raw.ruleId !== "string") {
+        set.status = 400;
+        return { error: "Invalid ruleId. Expected a string.", code: "invalid-rule-id" };
+      }
+      if (
+        raw.since !== undefined &&
+        (typeof raw.since !== "number" || !Number.isFinite(raw.since) || raw.since < 0)
+      ) {
+        set.status = 400;
+        return { error: "Invalid since. Expected a non-negative timestamp in ms.", code: "invalid-since" };
+      }
+      if (
+        raw.maxSamples !== undefined &&
+        (typeof raw.maxSamples !== "number" || !Number.isInteger(raw.maxSamples) || raw.maxSamples < 1)
+      ) {
+        set.status = 400;
+        return { error: "Invalid maxSamples. Expected a positive integer.", code: "invalid-max-samples" };
+      }
+
+      const input: SimulateBotInboxTriggersInput = {
+        ...(raw.ruleId !== undefined && raw.ruleId.trim() !== "" ? { ruleId: raw.ruleId.trim() } : {}),
+        ...(raw.since !== undefined ? { since: raw.since } : {}),
+        ...(raw.maxSamples !== undefined ? { maxSamples: raw.maxSamples } : {}),
+      };
+
+      return Effect.runPromise(simulateBotInboxTriggers(input, opts));
     });

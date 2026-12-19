@@ -17,6 +17,7 @@
   import WaitingOnYou from "$lib/components/runs/WaitingOnYou.svelte";
   import CrashedRuns from "$lib/components/runs/CrashedRuns.svelte";
   import LoopStoppedRuns from "$lib/components/runs/LoopStoppedRuns.svelte";
+  import RunDiagnoseHintCard from "$lib/components/runs/RunDiagnoseHintCard.svelte";
   import { toast } from "$lib/stores/toast-store.js";
   import { loadCapabilities, strategyOptions } from "$lib/capabilities.js";
   import { createWsClient } from "$lib/stores/ws-client.js";
@@ -191,6 +192,7 @@
         <WaitingOnYou {runs} />
         <CrashedRuns />
         <LoopStoppedRuns onChange={(ids) => (resumableIds = ids)} />
+        <RunDiagnoseHintCard runs={shown} />
 
         <RunsToolbar bind:search bind:status bind:sort {counts} {totals} />
 

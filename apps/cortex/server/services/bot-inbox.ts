@@ -208,7 +208,7 @@ function isValidDecisionGate(v: unknown): v is DecisionGate {
   );
 }
 
-function isValidStimulus(v: unknown): v is StimulusEvaluated {
+export function isValidStimulus(v: unknown): v is StimulusEvaluated {
   if (typeof v !== "object" || v === null) return false;
   const r = v as Record<string, unknown>;
   return (

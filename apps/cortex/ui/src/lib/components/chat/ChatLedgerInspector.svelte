@@ -13,13 +13,12 @@
   import InspectorSection from "$lib/components/kit/InspectorSection.svelte";
   import LedgerEmptyState from "$lib/components/kit/LedgerEmptyState.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
+  import TriggerInspectorSection from "$lib/components/chat/TriggerInspectorSection.svelte";
   import {
     formatInboxTimestamp,
     gateKindLabel,
     hasActiveInboxFilters,
     sliceInspectorFacts,
-    stimulusOutcomeLabel,
-    stimulusOutcomeTone,
     workItemStatusLabel,
     workItemStatusTone,
   } from "$lib/bot-inbox.js";
@@ -263,34 +262,14 @@
         {/if}
       </InspectorSection>
 
-      <!-- Recent stimuli -->
-      <InspectorSection
-        title="Stimuli"
-        ariaLabel="Recent stimulus evaluations"
-        count="{slices.firedStimuliCount} fired, {slices.skippedStimuliCount} skipped"
-      >
-        {#if slices.recentStimuli.length === 0}
-          <p class="sec-none">No stimulus evaluations recorded.</p>
-        {:else}
-          <ul class="fact-list">
-            {#each slices.recentStimuli as stim (stim.evaluationId)}
-              <li>
-                <a class="fact-row" href="/inbox">
-                  <div class="fact-top">
-                    <Badge tone={stimulusOutcomeTone(stim.outcome)}>{stimulusOutcomeLabel(stim.outcome)}</Badge>
-                    <span class="fact-time">{formatInboxTimestamp(stim.timestamp)}</span>
-                  </div>
-                  <p class="fact-text mono">{stim.ruleId}</p>
-                  <span class="fact-meta">{stim.reason}</span>
-                </a>
-              </li>
-            {/each}
-          </ul>
-          {#if slices.stimuliTotal > slices.recentStimuli.length}
-            <a class="sec-more" href="/inbox">View all {slices.stimuliTotal} stimuli in Inbox</a>
-          {/if}
-        {/if}
-      </InspectorSection>
+      <!-- StimulusPipeline Trigger Inspector -->
+      <TriggerInspectorSection
+        stimuli={slices.recentStimuli}
+        allStimuli={inbox.projection.stimuli}
+        firedCount={slices.firedStimuliCount}
+        skippedCount={slices.skippedStimuliCount}
+        totalCount={slices.stimuliTotal}
+      />
     {/if}
   </div>
 </aside>
@@ -547,10 +526,6 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-  .fact-text.mono {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
   }
   .fact-meta {
     font-size: var(--cortex-t-2xs);
