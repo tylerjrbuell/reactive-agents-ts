@@ -462,6 +462,82 @@ export type {
 } from "./services/run-ledger-facts.js";
 export { listDurableRuns } from "./engine/durable-resume.js";
 
+// ─── Stimulus envelope, zero-token StimulusPipeline & WaitService (Train 4 Slice 3) ───
+export {
+  DEFAULT_MAX_STIMULUS_PAYLOAD_CHARS,
+  STIMULUS_CONTENT_TYPES,
+  StimulusContentTypeSchema,
+  STIMULUS_OVERFLOW_POLICIES,
+  StimulusOverflowPolicySchema,
+  StimulusVouchedMetadataSchema,
+  StimulusUntrustedPayloadSchema,
+  StimulusEnvelopeSchema,
+  StimulusEnvelopeError,
+  computeStimulusStateHash,
+  computeStimulusFenceNonce,
+  sanitizeUntrustedStimulusText,
+  createStimulusEnvelope,
+  renderFencedStimulusPrompt,
+} from "./stimulus-envelope.js";
+export type {
+  StimulusContentType,
+  StimulusOverflowPolicy,
+  StimulusVouchedMetadata,
+  StimulusUntrustedPayload,
+  StimulusEnvelope,
+  StimulusEnvelopeErrorReason,
+  CreateStimulusEnvelopeInput,
+  CreateStimulusEnvelopeOptions,
+  RenderFencedStimulusPromptOptions,
+} from "./stimulus-envelope.js";
+export {
+  StimulusPipelineService,
+  isWithinQuietHours,
+  makeStimulusPipeline,
+  StimulusPipelineLive,
+} from "./services/stimulus-pipeline.js";
+export type {
+  StimulusDedupeConfig,
+  StimulusDebounceConfig,
+  StimulusEdgeTriggerConfig,
+  StimulusPrecheckResult,
+  StimulusPrecheckFn,
+  StimulusQuietHoursConfig,
+  StimulusCancelOnConfig,
+  StimulusRuleConfig,
+  DeferredStimulusEntry,
+  StimulusEvaluationResult,
+  StimulusPipeline,
+} from "./services/stimulus-pipeline.js";
+export {
+  DURABLE_WAIT_STATUSES,
+  DurableWaitStatusSchema,
+  DurableWaitSchema,
+  WaitValidationError,
+  WaitNotFoundError,
+  WaitService,
+  initDurableWaitSchema,
+  makeDurableWaitStore,
+  makeWaitService,
+  WaitServiceLive,
+} from "./services/wait-service.js";
+export type {
+  DurableWaitStatus,
+  DurableWait,
+  CreateDurableWaitInput,
+  CreateOrGetDurableWaitResult,
+  ListWaitsFilter,
+  ResolveDurableWaitEventInput,
+  DeliverEventResult,
+  CancelWaitResult,
+  DurableWaitStore,
+  WaitOutcome,
+  AwaitWaitInput,
+  DeliverEventInput,
+  WaitResult,
+  WaitServiceApi,
+} from "./services/wait-service.js";
+
 // ─── Code-action approval rule (audit G6): the check the strategy applies ───
 export {
   codeActionApprovalConflict,
