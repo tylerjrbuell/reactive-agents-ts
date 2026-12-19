@@ -27,7 +27,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { Effect } from "effect";
-import { defaultVerifier } from "@reactive-agents/reasoning";
+import { defaultVerifier, StepId, type ReasoningStep } from "@reactive-agents/reasoning";
 import { EventBus, type AgentEvent } from "@reactive-agents/core";
 import { verifyResultBoundary } from "../src/engine/finalize/result-verification.js";
 import { boundaryRunArgs } from "../src/engine/finalize/run-finalize.js";
@@ -51,6 +51,18 @@ const stamped = (outputHash: string, severity: "pass" | "reject" = "pass") => ({
   outputHash,
 });
 
+// Compressed preview in the step ledger — the full search result (with episode
+// titles) lived in the kernel's scratchpad, which the runtime boundary lacks.
+const LOSSY_STEPS: readonly ReasoningStep[] = [
+  {
+    id: StepId.make("obs-1"),
+    type: "observation",
+    content: "web-search preview: podcast episode guide (3 entries, truncated)",
+    timestamp: new Date(0),
+    metadata: { toolUsed: "web-search" },
+  },
+];
+
 const run = async (extra: Record<string, unknown>) => {
   const published: AgentEvent[] = [];
   const outcome = await Effect.runPromise(
@@ -60,8 +72,8 @@ const run = async (extra: Record<string, unknown>) => {
       task: "List the episodes",
       output: OUTPUT,
       success: true,
-      steps: [],
-      toolsUsed: new Set(),
+      steps: LOSSY_STEPS,
+      toolsUsed: new Set(["web-search"]),
       iteration: 3,
       ...extra,
     }).pipe(
