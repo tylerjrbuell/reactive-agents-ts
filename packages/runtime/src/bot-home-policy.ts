@@ -214,6 +214,8 @@ export type BotHomeManifest = typeof BotHomeManifestSchema.Type;
 export interface CompileBotHomePolicyOptions {
   /** Optional approval callback wired into `compiled.policy.tools.onApprove`. */
   readonly onApprove?: RuntimeToolPolicyOptions["onApprove"];
+  /** Optional escalation callback wired into `compiled.policy.tools.onEscalate`. */
+  readonly onEscalate?: RuntimeToolPolicyOptions["onEscalate"];
 }
 
 /** Compiled principal identity metadata produced by {@link compileBotHomePolicy}. */
@@ -778,6 +780,7 @@ export function compileBotHomePolicy(
         : {}),
       ...(runtimeCostOptions !== undefined ? { cost: runtimeCostOptions } : {}),
       ...(options?.onApprove !== undefined ? { onApprove: options.onApprove } : {}),
+      ...(options?.onEscalate !== undefined ? { onEscalate: options.onEscalate } : {}),
     };
 
     return {

@@ -23,6 +23,12 @@ import {
 } from "@reactive-agents/tools";
 import { IdentityService } from "@reactive-agents/identity";
 import { CostService } from "@reactive-agents/cost";
+import {
+  BotLifecycleHooks,
+  invokeOnEscalateHook,
+  type EscalationContext,
+  type OnEscalateHook,
+} from "./services/bot-lifecycle-hooks.js";
 
 /**
  * Identity authorization options for {@link RuntimeToolPolicyOptions.identity}.
@@ -84,6 +90,13 @@ export interface RuntimeToolPolicyOptions extends ToolPolicyConfig {
     | Effect.Effect<ToolApprovalDecision, never>
     | Promise<ToolApprovalDecision>
     | ToolApprovalDecision;
+  /**
+   * Optional escalation callback invoked whenever tool policy evaluation denies
+   * a call (policy denial, identity denial, cost/call budget exceeded) or when
+   * tool approval is denied. Failures are caught so fail-closed enforcement is
+   * never disrupted.
+   */
+  readonly onEscalate?: OnEscalateHook;
 }
 
 /**
@@ -187,6 +200,21 @@ function extractBudgetExceededMessage(cause: Cause.Cause<unknown>): string | und
     : "Cost budget exceeded.";
 }
 
+function notifyEscalation(
+  onEscalate: OnEscalateHook | undefined,
+  ctx: EscalationContext,
+): Effect.Effect<void, never> {
+  return Effect.gen(function* () {
+    if (onEscalate !== undefined) {
+      yield* invokeOnEscalateHook(onEscalate, ctx);
+    }
+    const hooksOpt = yield* Effect.serviceOption(BotLifecycleHooks);
+    if (Option.isSome(hooksOpt)) {
+      yield* hooksOpt.value.runOnEscalate(ctx);
+    }
+  });
+}
+
 function invokeOnApprove(
   onApprove: NonNullable<RuntimeToolPolicyOptions["onApprove"]>,
   req: ToolApprovalRequest,
@@ -264,7 +292,7 @@ export function buildToolPolicyLayer(
     Effect.gen(function* () {
       const baseGate = yield* makeToolPolicyGate(options);
 
-      const evaluate = (
+      const evaluateRaw = (
         req: ToolPolicyRequest,
       ): Effect.Effect<ToolPolicyDecision, never> =>
         Effect.gen(function* () {
@@ -388,6 +416,28 @@ export function buildToolPolicyLayer(
           return yield* baseGate.evaluate(req);
         });
 
+      const evaluate = (
+        req: ToolPolicyRequest,
+      ): Effect.Effect<ToolPolicyDecision, never> =>
+        evaluateRaw(req).pipe(
+          Effect.tap((decision) => {
+            if (decision.decision !== "deny") return Effect.void;
+            const source =
+              decision.kind === "budget-exceeded"
+                ? "tool-budget-exceeded"
+                : "tool-policy-denied";
+            return notifyEscalation(options.onEscalate, {
+              agentId: req.agentId,
+              ...(req.sessionId !== undefined ? { sessionId: req.sessionId } : {}),
+              source,
+              toolName: req.toolName,
+              reason: decision.reason ?? `Tool "${req.toolName}" denied by policy.`,
+              decisionKind: decision.kind,
+              timestamp: Date.now(),
+            });
+          }),
+        );
+
       return {
         evaluate,
         rollback: baseGate.rollback,
@@ -402,7 +452,26 @@ export function buildToolPolicyLayer(
 
   const onApprove = options.onApprove;
   const approvalLayer = Layer.succeed(ToolApprovalGate, {
-    authorize: (req: ToolApprovalRequest) => invokeOnApprove(onApprove, req),
+    authorize: (req: ToolApprovalRequest) =>
+      invokeOnApprove(onApprove, req).pipe(
+        Effect.tap((decision) =>
+          decision.approved
+            ? Effect.void
+            : notifyEscalation(options.onEscalate, {
+                agentId: req.agentId,
+                ...(req.sessionId !== undefined
+                  ? { sessionId: req.sessionId }
+                  : {}),
+                source: "tool-approval-denied",
+                toolName: req.toolName,
+                reason:
+                  decision.reason ??
+                  `Approval denied for tool "${req.toolName}".`,
+                decisionKind: "approval-denied",
+                timestamp: Date.now(),
+              }),
+        ),
+      ),
   });
 
   return Layer.merge(policyLayer, approvalLayer);

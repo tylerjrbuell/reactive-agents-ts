@@ -16,6 +16,7 @@ import type {
 } from '@reactive-agents/llm-provider'
 import type * as ObserveModule from '@reactive-agents/observe'
 import { ExecutionError } from '../../errors.js'
+import type { OnQuotaExhaustedHook } from '../../services/bot-lifecycle-hooks.js'
 import type { BuilderState } from './_state.js'
 
 type ObserveLoader = () => Promise<typeof ObserveModule>
@@ -156,6 +157,8 @@ export interface FallbackBuilderPolicyOptions {
     readonly onFallback?: (
         transition: ProviderFallbackTransition,
     ) => Effect.Effect<void, never> | void
+    /** Optional lifecycle hook invoked when a provider or the entire fallback chain exhausts quota/providers. */
+    readonly onQuotaExhausted?: OnQuotaExhaustedHook
 }
 
 /**
@@ -214,6 +217,7 @@ export const applyWithFallbacks = (
         ...(cfg.failoverOnAllErrors !== undefined ? { failoverOnAllErrors: cfg.failoverOnAllErrors } : {}),
         ...(cfg.shouldFailover !== undefined ? { shouldFailover: cfg.shouldFailover } : {}),
         ...(cfg.onFallback !== undefined ? { onFallback: cfg.onFallback } : {}),
+        ...(cfg.onQuotaExhausted !== undefined ? { onQuotaExhausted: cfg.onQuotaExhausted } : {}),
     }
 }
 

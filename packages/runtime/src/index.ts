@@ -503,3 +503,79 @@ export type {
   FallbackBuilderConfig,
   FallbackBuilderPolicyOptions,
 } from "./builder/withers/model-reliability.js";
+
+// ─── Persistent Bot Mode: Wakeup Boundary, Lifecycle Hooks & Single-Hop bot:send (Train 4 Slice 4) ───
+export {
+  DEFAULT_MAX_WAKEUP_PAYLOAD_LENGTH,
+  AGENT_MESSAGE_KINDS,
+  AgentMessageKindSchema,
+  AGENT_MESSAGE_TRUST_LEVELS,
+  AgentMessageTrustSchema,
+  AgentMessageSchema,
+  WakeupBoundaryError,
+  validateAgentMessage,
+  translateAgentMessageToLLMMessage,
+  isSafeWakeupLLMMessage,
+} from "./services/wakeup-boundary.js";
+export type {
+  AgentMessageKind,
+  AgentMessageTrust,
+  AgentMessage,
+  WakeupBoundaryErrorReason,
+  WakeupBoundaryOptions,
+  WakeupLLMMessage,
+} from "./services/wakeup-boundary.js";
+
+export {
+  BotLifecycleHooks,
+  makeBotLifecycleHooks,
+  BotLifecycleHooksLive,
+  evaluateBotWakeup,
+  invokeOnEscalateHook,
+  invokeOnQuotaExhaustedHook,
+  createDecisionGateEscalationHook,
+} from "./services/bot-lifecycle-hooks.js";
+export type {
+  HookReturn,
+  PreWakeContext,
+  PreWakeDecision,
+  PreWakeHook,
+  BotWakeupEvaluation,
+  StuckReason,
+  StuckContext,
+  StuckOutcome,
+  OnStuckHook,
+  QuotaExhaustedContext,
+  QuotaExhaustedOutcome,
+  OnQuotaExhaustedHook,
+  EscalationSource,
+  EscalationContext,
+  EscalationOutcome,
+  OnEscalateHook,
+  BotLifecycleHooksConfig,
+  BotLifecycleHooksService,
+  DecisionGateEscalationHookOptions,
+} from "./services/bot-lifecycle-hooks.js";
+
+export {
+  MAX_BOT_SEND_HOPS,
+  BOT_SEND_KINDS,
+  BotSendKindSchema,
+  BotSendRequestSchema,
+  BotSendError,
+  BotSendService,
+  makeBotSendService,
+  BotSendServiceLive,
+} from "./services/bot-send.js";
+export type {
+  BotSendKind,
+  BotSendRequest,
+  BotSendErrorReason,
+  BotSendWakePayload,
+  BotSendDeliveryRecord,
+  BotSendResult,
+  BotSendServiceOptions,
+  BotSendServiceShape,
+} from "./services/bot-send.js";
+
+export { withQuotaExhaustedHook } from "./runtime-llm-fallback.js";
