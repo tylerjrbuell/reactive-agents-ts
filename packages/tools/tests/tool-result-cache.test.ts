@@ -172,6 +172,28 @@ describe("ToolResultCache", () => {
     expect(result.third).not.toBeNull();
   });
 
+  it("re-storing a cached key at capacity does not evict another entry", async () => {
+    const result = await runWithCache(
+      Effect.gen(function* () {
+        const cache = yield* ToolResultCache;
+        yield* cache.store("t", { i: 1 }, "first", true);
+        yield* Effect.sleep("5 millis");
+        yield* cache.store("t", { i: 2 }, "second", true);
+        yield* Effect.sleep("5 millis");
+        yield* cache.store("t", { i: 2 }, "second again", true); // same key, cache full
+        const first = yield* cache.check("t", { i: 1 });
+        const second = yield* cache.check("t", { i: 2 });
+        const stats = yield* cache.getStats();
+        return { first, second, entries: stats.entries };
+      }),
+      { maxEntries: 2 },
+    );
+    expect(result.first).not.toBeNull();
+    expect(result.first!.result).toBe("first");
+    expect(result.second!.result).toBe("second again");
+    expect(result.entries).toBe(2);
+  });
+
   it("caches failed results too (success: false)", async () => {
     const result = await runWithCache(
       Effect.gen(function* () {

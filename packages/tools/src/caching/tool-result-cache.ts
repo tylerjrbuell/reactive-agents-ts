@@ -217,8 +217,9 @@ export const ToolResultCacheLive = (config?: ToolResultCacheConfig) =>
             yield* Ref.update(cacheRef, (cache) => {
               evictExpired(cache);
 
-              // Evict least-recently-used if at capacity
-              if (cache.size >= maxEntries) {
+              // Evict the oldest entry if at capacity. Re-storing a key that is
+              // already cached replaces it in place, so nothing else goes.
+              if (!cache.has(key) && cache.size >= maxEntries) {
                 let oldestKey: string | null = null;
                 let oldestTime = Infinity;
                 for (const [k, v] of cache) {
