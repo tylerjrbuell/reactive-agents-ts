@@ -155,6 +155,7 @@ export interface BuilderRuntimeStateView {
   readonly _enableKillSwitch: boolean;
   readonly _enableBehavioralContracts: boolean;
   readonly _behavioralContract?: import("@reactive-agents/guardrails").BehavioralContract;
+  readonly _policy?: import("../../runtime-policy-layer.js").PolicyOptions;
   readonly _enableSelfImprovement: boolean;
   readonly _testScenario?: TestTurn[];
   readonly _extraLayers?: Layer.Layer<never, unknown, unknown>;
@@ -495,6 +496,7 @@ export const buildBaseRuntimeAndEngine = (
       enableKillSwitch: state._enableKillSwitch,
       enableBehavioralContracts: state._enableBehavioralContracts,
       behavioralContract: state._behavioralContract,
+      toolPolicy: state._policy?.tools,
       enableSelfImprovement: state._enableSelfImprovement,
       testScenario: state._testScenario,
       extraLayers: composedExtraLayers,

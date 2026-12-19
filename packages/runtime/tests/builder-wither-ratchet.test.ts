@@ -50,7 +50,12 @@ import { ReactiveAgents } from "../src/index.js";
 // independent of memory", and `.withMemory({ debrief })` cannot turn it on
 // without turning memory on. CEILING raised to 88; the parent may instead
 // ratify folding it into an existing wither's options.
-const WITHER_CEILING = 88;
+// 2026-12-19: `.withPolicy()` added on the owner's explicit directive (mission
+// `arc2-slice3-tool-policy-runtime-wiring`, Arc 2 Slice 3): per-tool policy,
+// call/cost budgets, identity authorization, and approval escalation compose
+// across tools/identity/cost at the runtime boundary and have no single
+// existing wither home. CEILING raised to 89.
+const WITHER_CEILING = 89;
 
 function witherNames(): string[] {
   const proto = Object.getPrototypeOf(ReactiveAgents.create());

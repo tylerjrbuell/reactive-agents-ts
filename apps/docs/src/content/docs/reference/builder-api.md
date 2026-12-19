@@ -125,6 +125,7 @@ reference](/reference/configuration/) for the declarative field list.
 | `withOutputSchema` | `outputSchema`, `outputSchemaOptions` | config | Typed structured output (Effect, Standard or JSON Schema; saved as JSON Schema). |
 | `withOutputValidator` | _overlay — carries a validator function (folds into withVerification)_ | overlay | Custom output validator. |
 | `withPersona` | `persona` | config | Role/tone/instructions persona. |
+| `withPolicy` | _overlay — code-only_ | overlay | Configure policy. |
 | `withProfile` | `profile` | config | Preset baseline capability profile. |
 | `withPrompts` | `features.prompts` | config | Register custom prompt templates. |
 | `withProvider` | `provider` | config | LLM provider. |

@@ -950,6 +950,8 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * `metadata.runId`/`metadata.tracePath`.
    */
   traceDir?: string | null;
+  /** Opt-in per-tool policy, budget, identity, and approval configuration. */
+  readonly toolPolicy?: import("./runtime-policy-layer.js").RuntimeToolPolicyOptions;
 }
 
 /**
@@ -1052,12 +1054,10 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   /** Parent's evidence-grounding config — the child's claims are grounded too. */
   grounding?: import("./builder/types.js").GroundingOptions;
   /**
-   * Parent's approval policy. `createLightRuntime` COERCES this to `mode:"block"`
-   * unconditionally — a light runtime has no durable store, so `detach` (which
-   * pauses + checkpoints) would strand the child (a pause sentinel with no
-   * resume path). Block mode decides in process and denies by default, so a
-   * sub-agent inherits approval SAFELY: it gates or refuses a `requiresApproval`
-   * tool, never executes one unattended, and never pauses.
+   * Parent's approval policy. `createLightRuntime` coerces this to `mode:"block"`
+   * (no durable store), deciding in-process and denying by default.
    */
   approvalPolicy?: import("./builder/types.js").ApprovalPolicyConfig;
+  /** Opt-in per-tool policy, budget, identity, and approval configuration. */
+  readonly toolPolicy?: import("./runtime-policy-layer.js").RuntimeToolPolicyOptions;
 }

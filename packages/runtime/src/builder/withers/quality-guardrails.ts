@@ -7,6 +7,7 @@
  */
 import type { GuardrailsOptions, VerificationOptions, JudgmentBuilderOptions } from '../types.js'
 import type { JudgmentShadowOptions } from '../../judgment-autoshadow.js'
+import type { PolicyOptions } from '../../runtime-policy-layer.js'
 import type { BuilderState } from './_state.js'
 
 /**
@@ -288,4 +289,19 @@ export const applyWithKillSwitch = (state: BuilderState, ) => {
 export const applyWithBehavioralContracts = (state: BuilderState,     contract: import('@reactive-agents/guardrails').BehavioralContract) => {
     state._enableBehavioralContracts = true
     state._behavioralContract = contract
+}
+
+/**
+ * Configure per-tool policy enforcement, call/cost budgets, identity
+ * authorization, and approval escalation at the runtime composition boundary.
+ *
+ * Opt-in: unconfigured agents do not provide `ToolPolicyGate` and incur zero
+ * overhead. When configured, `ToolService.execute` evaluates the policy gate
+ * fail-closed on every tool invocation.
+ *
+ * @param policy - Policy options (`{ tools?: RuntimeToolPolicyOptions }`)
+ * @returns `this` for chaining
+ */
+export const applyWithPolicy = (state: BuilderState, policy: PolicyOptions) => {
+    state._policy = policy
 }

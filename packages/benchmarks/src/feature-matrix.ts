@@ -88,6 +88,7 @@ export const FEATURE_MATRIX: Readonly<Record<string, FeatureEntry>> = {
   withOutputSchema: { featureClass: "capability", gapReason: "typed structured output; no schema task in the bench corpus" },
   withOutputValidator: { featureClass: "capability", gapReason: "structured-output repair; no schema task" },
   withoutMemory: { featureClass: "capability", gapReason: "negative wither; memory is default-off, so this is a no-op arm" },
+  withPolicy: { featureClass: "capability", gapReason: "per-tool policy/budget/identity gate; unmeasured in bench" },
   withPrompts: { featureClass: "capability", gapReason: "prompt-pack override unmeasured" },
   withRemoteAgent: { featureClass: "capability", gapReason: "remote delegation; needs a second process" },
   withRetryPolicy: { featureClass: "capability", gapReason: "retry/backoff unmeasured" },
@@ -171,7 +172,10 @@ export const FEATURE_MATRIX: Readonly<Record<string, FeatureEntry>> = {
 // layer plan, Task 8) added; its shadow sites need real production shadow
 // traffic before an ablation arm is meaningful — genuinely uncovered, not a
 // regression to fix.
-export const UNCOVERED_CAPABILITY_CEILING = 37;
+// 2026-12-19: 37 → 38. New builder wither `withPolicy` (Arc 2 slice 3: per-tool
+// policy/budget/identity gate) added; bench tasks do not declare tool policies,
+// so no wiring path exists — genuinely uncovered, not a regression to fix.
+export const UNCOVERED_CAPABILITY_CEILING = 38;
 
 /** Capability features that must have a `builder.<name>(` call in runner.ts. */
 export function coveredCapabilityFeatures(): readonly string[] {

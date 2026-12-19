@@ -93,6 +93,13 @@ export { ExecutionEngine, ExecutionEngineLive, checkAllowedToolsMismatch } from 
 // ─── Runtime ───
 export { createRuntime, createLightRuntime } from "./runtime.js";
 export type { RuntimeOptions, MCPServerConfig, LightRuntimeOptions } from "./runtime.js";
+export { buildToolPolicyLayer } from "./runtime-policy-layer.js";
+export type {
+  PolicyOptions,
+  RuntimeToolPolicyOptions,
+  ToolPolicyIdentityOptions,
+  ToolPolicyCostOptions,
+} from "./runtime-policy-layer.js";
 
 export { resolveSynthesisConfigForStrategy, withoutStrategyIcsOverrides } from "./synthesis-resolve.js";
 export type { ReasoningSynthesisResolutionInput } from "./reasoning-synthesis-fields.js";

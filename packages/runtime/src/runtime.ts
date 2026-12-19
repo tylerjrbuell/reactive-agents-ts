@@ -3,6 +3,7 @@ import { observabilityEngineFields } from "./observability-engine-fields.js";
 import { contextProfileEngineField } from "./context-profile-engine-field.js";
 import { applyRetryToLlmService } from "./llm-retry.js";
 import { buildToolsLayer } from "./runtime-tools-layer.js";
+import { buildToolPolicyLayer } from "./runtime-policy-layer.js";
 import { buildEffectiveLlmLayer } from "./runtime-llm-fallback.js";
 import { buildMemoryLayer, buildDebriefStoreLayer, selfNamesOverride } from "./runtime-memory-layer.js";
 import { buildLoggerTapLayer } from "./runtime-logger-tap-layer.js";
@@ -601,6 +602,7 @@ export const createRuntime = (options: RuntimeOptions) => {
   const toolResultCacheOptLayer = shouldEnableTools
     ? ToolResultCacheLive()
     : Layer.empty;
+  const toolPolicyOptLayer = buildToolPolicyLayer(options.toolPolicy);
 
   // ── Experience learning layer (requires MemoryDatabase from memoryLayer) ──
   const experienceLearningOptLayer = options.enableExperienceLearning
@@ -774,6 +776,7 @@ export const createRuntime = (options: RuntimeOptions) => {
       costTrackingOptLayer,
       toolsLayer ?? Layer.empty,
       toolResultCacheOptLayer,
+      toolPolicyOptLayer,
       experienceLearningOptLayer,
       memoryConsolidationOptLayer,
       sessionStoreOptLayer,
@@ -989,6 +992,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
   const lightToolResultCacheOptLayer = options.enableTools
     ? ToolResultCacheLive()
     : Layer.empty;
+  const lightToolPolicyOptLayer = buildToolPolicyLayer(options.toolPolicy);
 
   // ── Optional reasoning layer ──
   // Move 1: ALWAYS build (see the main-runtime site above). The light runtime is
@@ -1083,6 +1087,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
       // Optional (default Layer.empty when feature disabled)
       toolsLayer ?? Layer.empty,
       lightToolResultCacheOptLayer,
+      lightToolPolicyOptLayer,
       lightReasoningOptLayer,
       lightGuardrailsOptLayer,
       lightJudgmentOptLayer,
@@ -1092,9 +1097,4 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
   );
 };
 
-// A2A serving moved off the layer-construction path — see
-// `ReactiveAgent.serveA2A()` in `reactive-agent.ts`. The layer this file used
-// to build here (`A2aExtraLayer`, removed) ran at `createRuntime()` time,
-// before the agent existed and before there was any executor to hand it, so
-// it could never bind a real port or reach a real run() — confirmed dead via
-// research, deleted rather than fixed in place (A2A repair plan, Task 2).
+// A2A serving moved off layer-construction to `ReactiveAgent.serveA2A()` (A2A repair plan, Task 2).
