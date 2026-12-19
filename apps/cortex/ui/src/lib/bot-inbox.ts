@@ -265,6 +265,112 @@ export function isInboxEmpty(projection: BotInboxProjection): boolean {
   );
 }
 
+/** True when the current filtered projection returned zero visible rows across all three sections. */
+export function isFilteredInboxEmpty(projection: BotInboxProjection): boolean {
+  return (
+    projection.workItems.length === 0 &&
+    projection.decisionGates.length === 0 &&
+    projection.stimuli.length === 0
+  );
+}
+
+/** Grouped read-only RunLedger slices projected in the collapsible Chat Right Inspector. */
+export interface BotInboxInspectorSlices {
+  readonly needsYouGates: readonly BotInboxDecisionGate[];
+  readonly needsYouItems: readonly BotInboxWorkItem[];
+  readonly waitingItems: readonly BotInboxWorkItem[];
+  readonly activeItems: readonly BotInboxWorkItem[];
+  readonly closedItems: readonly BotInboxWorkItem[];
+  readonly closedTotal: number;
+  readonly recentStimuli: readonly BotInboxStimulus[];
+  readonly stimuliTotal: number;
+  readonly firedStimuliCount: number;
+  readonly skippedStimuliCount: number;
+  readonly attentionCount: number;
+  readonly totalFacts: number;
+}
+
+export interface SliceInspectorOptions {
+  readonly maxClosed?: number;
+  readonly maxStimuli?: number;
+}
+
+/**
+ * Partition a read-only `BotInboxProjection` into compact inspector groups:
+ * - `Needs you`: pending `DecisionGate`s + `needs_you` `WorkItem`s
+ * - `Waiting` / `Active` (`in_progress` + `planned`) / `Closed` (`done` + `cancelled`) `WorkItem`s
+ * - Recent `StimulusEvaluated` fires and skips/suppressions
+ */
+export function sliceInspectorFacts(
+  projection: BotInboxProjection | null,
+  options: SliceInspectorOptions = {},
+): BotInboxInspectorSlices {
+  if (!projection) {
+    return {
+      needsYouGates: [],
+      needsYouItems: [],
+      waitingItems: [],
+      activeItems: [],
+      closedItems: [],
+      closedTotal: 0,
+      recentStimuli: [],
+      stimuliTotal: 0,
+      firedStimuliCount: 0,
+      skippedStimuliCount: 0,
+      attentionCount: 0,
+      totalFacts: 0,
+    };
+  }
+
+  const maxClosed = options.maxClosed ?? 6;
+  const maxStimuli = options.maxStimuli ?? 8;
+
+  const needsYouGates = projection.decisionGates.filter((g) => g.status === "pending");
+  const needsYouItems: BotInboxWorkItem[] = [];
+  const waitingItems: BotInboxWorkItem[] = [];
+  const activeItems: BotInboxWorkItem[] = [];
+  const allClosedItems: BotInboxWorkItem[] = [];
+
+  for (const item of projection.workItems) {
+    if (item.status === "needs_you") {
+      needsYouItems.push(item);
+    } else if (item.status === "waiting") {
+      waitingItems.push(item);
+    } else if (item.status === "in_progress" || item.status === "planned") {
+      activeItems.push(item);
+    } else {
+      allClosedItems.push(item);
+    }
+  }
+
+  let firedStimuliCount = 0;
+  let skippedStimuliCount = 0;
+  for (const stim of projection.stimuli) {
+    if (stim.outcome === "fired") firedStimuliCount += 1;
+    else skippedStimuliCount += 1;
+  }
+
+  // Deduplicate attention count when a `needs_you` WorkItem already has a pending gate in view
+  const gatedWorkItemIds = new Set(needsYouGates.map((g) => g.workItemId));
+  const ungatedNeedsYouCount = needsYouItems.filter((i) => !gatedWorkItemIds.has(i.workItemId)).length;
+  const attentionCount = needsYouGates.length + ungatedNeedsYouCount;
+
+  return {
+    needsYouGates,
+    needsYouItems,
+    waitingItems,
+    activeItems,
+    closedItems: allClosedItems.slice(0, Math.max(0, maxClosed)),
+    closedTotal: allClosedItems.length,
+    recentStimuli: projection.stimuli.slice(0, Math.max(0, maxStimuli)),
+    stimuliTotal: projection.stimuli.length,
+    firedStimuliCount,
+    skippedStimuliCount,
+    attentionCount,
+    totalFacts: projection.workItems.length + projection.decisionGates.length + projection.stimuli.length,
+  };
+}
+
 /** True when any filter is currently active. */
 export function hasActiveInboxFilters(filters: BotInboxFilters): boolean {
   return Boolean(

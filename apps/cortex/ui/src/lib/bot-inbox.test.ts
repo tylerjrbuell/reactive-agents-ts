@@ -11,7 +11,9 @@ import {
   gateStatusLabel,
   gateStatusTone,
   hasActiveInboxFilters,
+  isFilteredInboxEmpty,
   isInboxEmpty,
+  sliceInspectorFacts,
   STIMULUS_OUTCOMES,
   stimulusOutcomeLabel,
   stimulusOutcomeTone,
@@ -20,6 +22,8 @@ import {
   workItemStatusTone,
   type BotInboxDecisionGate,
   type BotInboxProjection,
+  type BotInboxStimulus,
+  type BotInboxWorkItem,
 } from "./bot-inbox.js";
 
 describe("bot-inbox UI helpers", () => {
@@ -145,5 +149,136 @@ describe("bot-inbox UI helpers", () => {
       new Response(JSON.stringify({ error: "Work item not found" }), { status: 404 });
     const r3 = await fetchWorkItemDetail("missing", "http://cortex.test", errFetcher);
     expect(r3).toEqual({ ok: false, error: "Work item not found" });
+  });
+
+  test("isFilteredInboxEmpty detects zero visible rows across all three sections", () => {
+    const base: BotInboxProjection = {
+      summary: {
+        workItemsTotal: 3,
+        needsYouCount: 1,
+        pendingGatesCount: 1,
+        activeWorkItemsCount: 1,
+        recentStimuliCount: 1,
+        firedCount: 1,
+        suppressedCount: 0,
+        agents: ["bot-a"],
+        ledgerCount: 1,
+      },
+      workItems: [],
+      decisionGates: [],
+      stimuli: [],
+      warnings: [],
+      readOnly: true,
+    };
+    expect(isFilteredInboxEmpty(base)).toBe(true);
+    expect(isInboxEmpty(base)).toBe(false);
+
+    const workItem: BotInboxWorkItem = {
+      workItemId: "w-1",
+      agentId: "bot-a",
+      title: "Triage PR",
+      status: "planned",
+      version: 1,
+      createdAt: 1000,
+      updatedAt: 2000,
+      pendingGateCount: 0,
+    };
+    expect(isFilteredInboxEmpty({ ...base, workItems: [workItem] })).toBe(false);
+  });
+
+  test("sliceInspectorFacts partitions RunLedger facts and deduplicates attention count", () => {
+    expect(sliceInspectorFacts(null)).toEqual({
+      needsYouGates: [],
+      needsYouItems: [],
+      waitingItems: [],
+      activeItems: [],
+      closedItems: [],
+      closedTotal: 0,
+      recentStimuli: [],
+      stimuliTotal: 0,
+      firedStimuliCount: 0,
+      skippedStimuliCount: 0,
+      attentionCount: 0,
+      totalFacts: 0,
+    });
+
+    const mkItem = (id: string, status: BotInboxWorkItem["status"]): BotInboxWorkItem => ({
+      workItemId: id,
+      agentId: "bot-alpha",
+      title: `Item ${id}`,
+      status,
+      version: 1,
+      createdAt: 1000,
+      updatedAt: 2000,
+      pendingGateCount: 0,
+    });
+    const mkGate = (id: string, workItemId: string, status: BotInboxDecisionGate["status"]): BotInboxDecisionGate => ({
+      gateId: id,
+      workItemId,
+      kind: "approval",
+      prompt: `Gate ${id}`,
+      status,
+      createdAt: 1500,
+    });
+    const mkStim = (id: string, outcome: BotInboxStimulus["outcome"]): BotInboxStimulus => ({
+      evaluationId: id,
+      ruleId: `rule-${id}`,
+      entityKey: `ent-${id}`,
+      stateHash: `hash-${id}`,
+      outcome,
+      reason: `reason-${id}`,
+      timestamp: 3000,
+    });
+
+    const projection: BotInboxProjection = {
+      summary: {
+        workItemsTotal: 8,
+        needsYouCount: 2,
+        pendingGatesCount: 1,
+        activeWorkItemsCount: 2,
+        recentStimuliCount: 4,
+        firedCount: 2,
+        suppressedCount: 2,
+        agents: ["bot-alpha"],
+        ledgerCount: 1,
+      },
+      decisionGates: [
+        mkGate("g-1", "w-needs-gated", "pending"),
+        mkGate("g-2", "w-done-1", "answered"),
+      ],
+      workItems: [
+        mkItem("w-needs-gated", "needs_you"),
+        mkItem("w-needs-ungated", "needs_you"),
+        mkItem("w-wait", "waiting"),
+        mkItem("w-prog", "in_progress"),
+        mkItem("w-plan", "planned"),
+        mkItem("w-done-1", "done"),
+        mkItem("w-done-2", "done"),
+        mkItem("w-cancel", "cancelled"),
+      ],
+      stimuli: [
+        mkStim("s-1", "fired"),
+        mkStim("s-2", "deduped"),
+        mkStim("s-3", "fired"),
+        mkStim("s-4", "quiet_hours_deferred"),
+      ],
+      warnings: [],
+      readOnly: true,
+    };
+
+    const slices = sliceInspectorFacts(projection, { maxClosed: 2, maxStimuli: 3 });
+    expect(slices.needsYouGates.map((g) => g.gateId)).toEqual(["g-1"]);
+    expect(slices.needsYouItems.map((i) => i.workItemId)).toEqual(["w-needs-gated", "w-needs-ungated"]);
+    expect(slices.waitingItems.map((i) => i.workItemId)).toEqual(["w-wait"]);
+    expect(slices.activeItems.map((i) => i.workItemId)).toEqual(["w-prog", "w-plan"]);
+    expect(slices.closedItems.map((i) => i.workItemId)).toEqual(["w-done-1", "w-done-2"]);
+    expect(slices.closedTotal).toBe(3);
+    expect(slices.recentStimuli.map((s) => s.evaluationId)).toEqual(["s-1", "s-2", "s-3"]);
+    expect(slices.stimuliTotal).toBe(4);
+    expect(slices.firedStimuliCount).toBe(2);
+    expect(slices.skippedStimuliCount).toBe(2);
+    // 1 pending gate (covers w-needs-gated) + 1 ungated needs_you item (w-needs-ungated)
+    expect(slices.attentionCount).toBe(2);
+    expect(slices.totalFacts).toBe(14);
   });
 });

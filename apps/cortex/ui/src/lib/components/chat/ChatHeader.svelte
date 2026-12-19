@@ -15,6 +15,8 @@
   import { isLocalProviderId } from "$lib/local-cost.js";
   import type { VoiceTurnLike } from "$lib/voice/voice-text.js";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import { sliceInspectorFacts } from "$lib/bot-inbox.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
     /** The chat's name. */
@@ -43,6 +45,8 @@
   const v = voice();
   const readerState = v.readerState;
   const readingAll = $derived($readerState.sourceId === "transcript" && $readerState.status !== "idle" && $readerState.status !== "error");
+  const inbox = $derived($botInboxStore);
+  const inspectorAttention = $derived(sliceInspectorFacts(inbox.projection).attentionCount);
 </script>
 
 <header class="convo-h">
@@ -56,6 +60,17 @@
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />
     <ChatExportMenu disabled={empty} {onExport} />
     <Button size="sm" icon="trace" aria-pressed={traceOpen} class={traceOpen ? "trace-on" : ""} onclick={onToggleTrace}>Trace</Button>
+    <Button
+      size="sm"
+      icon="inbox"
+      aria-pressed={inbox.inspectorOpen}
+      aria-label={inspectorAttention > 0 ? `Toggle RunLedger inspector (${inspectorAttention} needing attention)` : "Toggle RunLedger inspector"}
+      class={inbox.inspectorOpen ? "trace-on" : ""}
+      data-testid="chat-inspector-toggle"
+      onclick={() => botInboxStore.toggleInspector()}
+    >
+      Ledger{#if inspectorAttention > 0}<span class="ledger-badge">{inspectorAttention}</span>{/if}
+    </Button>
   </div>
 </header>
 
@@ -99,4 +114,20 @@
     .convo-h { padding-inline: 12px; }
   }
   .ctx :global(.trace-on) { background: var(--cortex-surface-3); border-color: var(--cortex-line-strong); }
+  .ledger-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--cortex-warn-tint);
+    color: var(--cortex-warn);
+    font-family: var(--cortex-font-data);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--cortex-t-2xs);
+    font-weight: 600;
+    line-height: 1;
+  }
 </style>

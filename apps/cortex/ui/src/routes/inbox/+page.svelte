@@ -11,7 +11,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
-  import Select from "$lib/components/kit/Select.svelte";
+  import InboxFilterBar from "$lib/components/bot-inbox/InboxFilterBar.svelte";
   import InboxSummaryStrip from "$lib/components/bot-inbox/InboxSummaryStrip.svelte";
   import DecisionGatesPanel from "$lib/components/bot-inbox/DecisionGatesPanel.svelte";
   import WorkItemsPanel from "$lib/components/bot-inbox/WorkItemsPanel.svelte";
@@ -19,24 +19,25 @@
   import type { SelectOption } from "$lib/select.js";
   import {
     DECISION_GATE_STATUSES,
-    fetchBotInbox,
     fetchWorkItemDetail,
     gateStatusLabel,
     hasActiveInboxFilters,
+    isFilteredInboxEmpty,
     isInboxEmpty,
     STIMULUS_OUTCOMES,
     stimulusOutcomeLabel,
     WORK_ITEM_STATUSES,
     workItemStatusLabel,
-    type BotInboxProjection,
     type BotInboxWorkItemDetail,
   } from "$lib/bot-inbox.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   type SectionTab = "all" | "gates" | "work-items" | "stimuli";
 
-  let projection = $state<BotInboxProjection | null>(null);
-  let loading = $state(true);
-  let error = $state("");
+  const inbox = $derived($botInboxStore);
+  const projection = $derived(inbox.projection);
+  const loading = $derived(inbox.loading);
+  const error = $derived(inbox.error);
 
   let agentId = $state("");
   let status = $state("");
@@ -73,20 +74,12 @@
   ];
 
   async function loadInbox(): Promise<void> {
-    loading = true;
-    error = "";
-    const res = await fetchBotInbox({
+    await botInboxStore.load({
       ...(agentId ? { agentId } : {}),
       ...(status ? { status } : {}),
       ...(gateStatus ? { gateStatus } : {}),
       ...(outcome ? { outcome } : {}),
     });
-    if (res.ok) {
-      projection = res.data;
-    } else {
-      error = res.error;
-    }
-    loading = false;
   }
 
   async function toggleWorkItem(workItemId: string): Promise<void> {
@@ -142,47 +135,24 @@
     {#snippet meta()}
       <Badge tone="neutral">Read-only · C1 RunLedger</Badge>
     {/snippet}
-    {#snippet actions()}
-      <Button icon="retry" onclick={() => void loadInbox()} disabled={loading}>
-        {loading ? "Refreshing…" : "Refresh"}
-      </Button>
-    {/snippet}
   </PageHeader>
 
   <div class="inbox-body">
-    <div class="filters" role="region" aria-label="Inbox filters">
-      <Select
-        id="inbox-agent-filter"
-        aria-label="Filter by agent"
-        bind:value={agentId}
-        options={agentOptions}
-        onchange={() => void loadInbox()}
-      />
-      <Select
-        id="inbox-status-filter"
-        aria-label="Filter by work item status"
-        bind:value={status}
-        options={statusOptions}
-        onchange={() => void loadInbox()}
-      />
-      <Select
-        id="inbox-gate-filter"
-        aria-label="Filter by decision gate status"
-        bind:value={gateStatus}
-        options={gateStatusOptions}
-        onchange={() => void loadInbox()}
-      />
-      <Select
-        id="inbox-outcome-filter"
-        aria-label="Filter by stimulus outcome"
-        bind:value={outcome}
-        options={outcomeOptions}
-        onchange={() => void loadInbox()}
-      />
-      {#if filtersApplied}
-        <Button variant="ghost" size="sm" icon="x" onclick={clearFilters}>Clear filters</Button>
-      {/if}
-    </div>
+    <InboxFilterBar
+      bind:agentId
+      bind:status
+      bind:gateStatus
+      bind:outcome
+      {agentOptions}
+      {statusOptions}
+      {gateStatusOptions}
+      {outcomeOptions}
+      {filtersApplied}
+      {loading}
+      onFilterChange={() => void loadInbox()}
+      onClear={clearFilters}
+      onRefresh={() => void loadInbox()}
+    />
 
     {#if error}
       <div class="banner banner-err" role="alert">
@@ -212,7 +182,22 @@
         icon="inbox"
         title="No bot inbox facts yet"
         description="This view reads WorkItem, DecisionGate, and StimulusEvaluated facts directly from durable runs.db ledgers without creating any files or tables."
-      />
+      >
+        {#snippet actions()}
+          <Button variant="primary" icon="chat" href="/chat">Open Chat</Button>
+        {/snippet}
+      </EmptyState>
+    {:else if projection && isFilteredInboxEmpty(projection) && filtersApplied}
+      <EmptyState
+        icon="inbox"
+        title="No matching facts"
+        description="No work items, decision gates, or stimulus evaluations match the active filters."
+      >
+        {#snippet actions()}
+          <Button icon="x" onclick={clearFilters}>Clear filters</Button>
+          <Button variant="primary" icon="chat" href="/chat">Open Chat</Button>
+        {/snippet}
+      </EmptyState>
     {:else if projection}
       <InboxSummaryStrip summary={projection.summary} />
 
@@ -292,17 +277,10 @@
   .inbox-body {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    padding: 0 32px 40px;
-    max-width: 1200px;
+    gap: 14px;
+    padding: 0 24px 32px;
     width: 100%;
     box-sizing: border-box;
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
   }
   .banner {
     display: flex;

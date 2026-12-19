@@ -4,12 +4,14 @@
   import { chatStore } from "$lib/stores/chat-store.js";
   import ChatSessionList from "$lib/components/ChatSessionList.svelte";
   import ChatPanel from "$lib/components/ChatPanel.svelte";
+  import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import { freshChatPayload } from "$lib/chat-defaults.js";
   import { settings } from "$lib/stores/settings.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { chatSidebarOpen } from "$lib/stores/chat-sidebar.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { setApprovalView } from "$lib/stores/approval-watcher.js";
 
   const chat = $derived($chatStore);
@@ -70,24 +72,42 @@
 
   let drawerEl = $state<HTMLDivElement | null>(null);
   let wide = $state(true);
+  let wideInspector = $state(true);
   const drawerOpen = $derived($chatSidebarOpen && !wide);
+  const inspectorOpen = $derived($botInboxStore.inspectorOpen);
+  const inspectorDrawerOpen = $derived(inspectorOpen && !wideInspector);
 
   onMount(() => {
     // Below 1024px the rail is a drawer: at 768 a fixed 264px rail left the transcript ~500px.
     // Keep in step with the lg: classes below and TopBar's `.sidebar-toggle` media query.
     const mq = window.matchMedia("(min-width: 1024px)");
+    const mqIns = window.matchMedia("(min-width: 1200px)");
     const sync = () => {
       wide = mq.matches;
+      wideInspector = mqIns.matches;
       if (wide) chatSidebarOpen.set(false);
     };
     sync();
+    if (get(botInboxStore).inspectorOpen) {
+      if (wideInspector) {
+        void botInboxStore.ensureLoaded();
+      } else {
+        // Collapse cleanly on narrow viewports without mutating the desktop preference.
+        botInboxStore.setInspectorOpen(false);
+      }
+    }
     mq.addEventListener("change", sync);
+    mqIns.addEventListener("change", sync);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && get(chatSidebarOpen)) chatSidebarOpen.set(false);
+      if (e.key === "Escape") {
+        if (get(chatSidebarOpen)) chatSidebarOpen.set(false);
+        else if (!wideInspector && get(botInboxStore).inspectorOpen) botInboxStore.setInspectorOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       mq.removeEventListener("change", sync);
+      mqIns.removeEventListener("change", sync);
       window.removeEventListener("keydown", onKey);
       chatSidebarOpen.set(false);
     };
@@ -160,5 +180,27 @@
         />
       {/if}
     </div>
+
+    {#if inspectorDrawerOpen}
+      <button
+        type="button"
+        class="absolute inset-0 z-20 cursor-default border-0 bg-black/40"
+        aria-label="Close ledger inspector"
+        tabindex="-1"
+        onclick={() => botInboxStore.setInspectorOpen(false)}
+      ></button>
+    {/if}
+    {#if inspectorOpen}
+      <div
+        class={wideInspector
+          ? "h-full min-h-0 flex-shrink-0"
+          : "absolute inset-y-0 right-0 z-drawer h-full min-h-0 max-w-[88vw] shadow-xl"}
+        role={inspectorDrawerOpen ? "dialog" : undefined}
+        aria-label={inspectorDrawerOpen ? "RunLedger inspector" : undefined}
+        aria-modal={inspectorDrawerOpen ? "true" : undefined}
+      >
+        <ChatLedgerInspector onClose={() => botInboxStore.setInspectorOpen(false)} />
+      </div>
+    {/if}
   </div>
 </CortexDeskShell>
