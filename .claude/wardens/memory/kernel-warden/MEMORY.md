@@ -1,8 +1,18 @@
 # kernel-warden memory
 
 Durable lessons for kernel-warden missions. Loaded by `bun run warden memory load kernel-warden`.
-Seeded 2026-12-16 from this warden's denies and dispatch rejections in `.wardens/ledger.jsonl` (2026-11-17 to 2026-12-16).
+Seeded 2026-12-16 from `.wardens/ledger.jsonl`; enriched 2026-12-18 with verified domain invariants from recent PRs.
 Changes land only through PR review (`bun run warden memory promote`); never edit this file from a mission.
+
+## Domain invariants & anchors
+
+- **Sole output writer**: `commitDeliverable()` in `packages/reasoning/src/kernel/loop/runner-helpers/deliverable.ts` is the only non-null writer of `KernelState.output` (source-scan pinned).
+- **Single max-iterations accessor**: read caps via `maxIterationsOf()` in `packages/reasoning/src/kernel/state/max-iterations.ts`; never copy fallback defaults (source-scan pinned).
+- **Terminal outcome & metadata**: build receipt facts in `packages/reasoning/src/kernel/state/terminal-receipt-facts.ts`; type extra meta as `TerminalExtraMeta` (forbids `terminatedBy`); declare any new strategy-emitted key on `ReasoningMetadataSchema` and pin against `RESERVED_RELAY_KEYS`; classify every `KernelMeta` key as run-carried or per-pass.
+- **Background work**: register fire-and-forget async work on `BackgroundWork` (`packages/core/src/services/background-work.ts`) so layers join before closing (`tests/kernel/iterate-learn-seam-background-work.test.ts`).
+- **Tool-observe & gate events**: early returns in `tool-observe.ts` and think-phase tool-gate refusals must still emit `ToolCallStarted`/`ToolCallCompleted` (`replaced: "tool-policy"` on gate refusals).
+- **Input-prefetch exclusion**: cue-word matching must ignore matches inside paths, URLs, and hyphen/slash-joined tokens.
+- **Comment ceiling**: `kernel/loop/` is guarded by `check-comment-ceilings`; keep comments minimal and run `bun run repo verify packages/reasoning` before reporting.
 
 ## Lessons
 
