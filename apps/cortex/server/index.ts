@@ -65,6 +65,7 @@ import { dirname, resolve as resolvePath, sep } from "node:path";
 import { capabilitiesRouter } from "./api/capabilities.js";
 import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
+import { botInboxRouter } from "./api/bot-inbox.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
@@ -298,8 +299,13 @@ export async function startCortexServer(
     // One `.use` for both: the root chain is at the type-instantiation depth limit (TS2589).
     .use(new Elysia().use(promptRouter(runtime.rawDb)).use(toolsetRouter(runtime.rawDb)).use(variablesRouter(runtime.rawDb)))
     .use(templateResolveRouter())
-    // One `.use` for two routers (type-depth limit). Saved eval cases (`api/evals.ts`).
-    .use(new Elysia().use(workspaceRouter(runtime.rawDb)).use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer)))
+    // One `.use` for three routers (type-depth limit). Saved eval cases (`api/evals.ts`) + read-only Bot Inbox (`api/bot-inbox.ts`).
+    .use(
+      new Elysia()
+        .use(workspaceRouter(runtime.rawDb))
+        .use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer))
+        .use(botInboxRouter({ db: runtime.rawDb, env: env.raw })),
+    )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,
       open() {
