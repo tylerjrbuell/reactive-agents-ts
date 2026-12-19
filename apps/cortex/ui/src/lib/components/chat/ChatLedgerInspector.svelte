@@ -22,6 +22,8 @@
     workItemStatusTone,
   } from "$lib/bot-inbox.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { chatStore } from "$lib/stores/chat-store.js";
+  import { buildPolicyBudgetSummary } from "$lib/policy-budget-summary.js";
 
   interface Props {
     onClose: () => void;
@@ -30,7 +32,19 @@
   let { onClose }: Props = $props();
 
   const inbox = $derived($botInboxStore);
+  const chat = $derived($chatStore);
+  const activeSession = $derived(
+    chat.activeSessionId ? chat.sessions.find((s) => s.sessionId === chat.activeSessionId) : undefined,
+  );
   const slices = $derived(sliceInspectorFacts(inbox.projection, { maxClosed: 6, maxStimuli: 8 }));
+  const policyBudget = $derived(
+    buildPolicyBudgetSummary({
+      session: activeSession,
+      turns: chat.activeTurns,
+      totals: chat.activeTotals,
+      pendingGatesCount: slices.needsYouGates.length,
+    }),
+  );
   const filtered = $derived(hasActiveInboxFilters(inbox.filters));
   const workItemVersions = $derived.by(() => {
     const map: Record<string, number> = {};
@@ -80,6 +94,39 @@
   {/if}
 
   <div class="ins-scroll">
+    {#if policyBudget.show}
+      <section class="pb-card" aria-label="Policy and budget" data-testid="ledger-policy-budget">
+        <div class="pb-head">
+          <span class="pb-title">Policy &amp; Budget</span>
+          {#if policyBudget.activeRun}
+            <span class="pb-live">live</span>
+          {/if}
+        </div>
+        <dl class="pb-grid">
+          <div class="pb-stat">
+            <dt>Calls</dt>
+            <dd>{policyBudget.callsLabel}</dd>
+          </div>
+          <div class="pb-stat">
+            <dt>Tokens</dt>
+            <dd>{policyBudget.tokensLabel}</dd>
+          </div>
+          <div class="pb-stat">
+            <dt>Cost</dt>
+            <dd>{policyBudget.costLabel}</dd>
+          </div>
+        </dl>
+        {#if policyBudget.policy.show}
+          <div class="pb-policy" data-testid="ledger-policy-status">
+            <Badge tone={policyBudget.policy.tone}>{policyBudget.policy.label}</Badge>
+            {#if policyBudget.policy.detail}
+              <span class="pb-detail">{policyBudget.policy.detail}</span>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {/if}
+
     {#if inbox.error}
       <div class="ins-error" role="alert">
         <Icon name="alert" size="sm" />
@@ -353,6 +400,70 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .pb-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-0, var(--cortex-canvas));
+  }
+  .pb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pb-title {
+    font-size: var(--cortex-t-xs);
+    font-weight: 600;
+    color: var(--cortex-text-2);
+  }
+  .pb-live {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-accent);
+  }
+  .pb-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pb-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .pb-stat dt {
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+  }
+  .pb-stat dd {
+    margin: 0;
+    font-family: var(--cortex-font-data);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pb-policy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--cortex-line);
+  }
+  .pb-detail {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
   }
   .ins-error {
     display: flex;

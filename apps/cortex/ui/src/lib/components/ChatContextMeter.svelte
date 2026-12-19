@@ -1,11 +1,13 @@
 <script lang="ts">
-  import type { ChatContext } from "$lib/stores/chat-store.js";
+  import { chatStore, type ChatContext, type ChatTurn } from "$lib/stores/chat-store.js";
   import { formatSessionCost as formatCost } from "$lib/stores/chat-cost.js";
   import { formatTokens, splitTokens } from "@reactive-agents/ui-core";
   import RollingNumber from "$lib/components/RollingNumber.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Meter from "$lib/components/kit/Meter.svelte";
   import { contextMeterView } from "$lib/context-meter-view.js";
+  import { buildContextBreakdown, type MeasuredContextBreakdown } from "$lib/context-breakdown.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   interface Props {
     /** Latest context-window reading; absent until a run reports one. */
@@ -25,6 +27,12 @@
     local?: boolean;
     /** The most recent assistant turn, for the "last turn" rows. */
     last?: { tokens: number; tokensIn?: number; tokensOut?: number; steps?: number; toolCalls: number } | undefined;
+    /** Conversation turns used to compute the honest breakdown popover. Falls back to `chatStore`. */
+    turns?: readonly ChatTurn[];
+    /** Active session agentConfig (for `systemPrompt` / active tool count). Falls back to `chatStore`. */
+    agentConfig?: Readonly<Record<string, unknown>>;
+    /** Optional exact per-slice token measurements when provided by a caller or server event. */
+    measuredBreakdown?: MeasuredContextBreakdown;
     /** Opens the consolidated inspector on the Context tab. */
     onOpenPanel?: () => void;
     /** One-click manual `/compact` offered when context is filling up. */
@@ -45,20 +53,47 @@
     costKnown = true,
     local = false,
     last,
+    turns: turnsProp,
+    agentConfig: agentConfigProp,
+    measuredBreakdown,
     onOpenPanel,
     onCompact,
     compacting = false,
   }: Props = $props();
+
+  const storeState = $derived($chatStore);
+  const activeSession = $derived(
+    storeState.activeSessionId
+      ? storeState.sessions.find((s) => s.sessionId === storeState.activeSessionId)
+      : undefined,
+  );
+  const breakdown = $derived(
+    buildContextBreakdown({
+      context,
+      turns: turnsProp ?? storeState.activeTurns,
+      agentConfig: agentConfigProp ?? activeSession?.agentConfig,
+      measured: measuredBreakdown,
+    }),
+  );
 
   // Without a known window (a compaction estimate on a fresh session) there is no percentage: tokens only.
   // A reading on the framework's guessed window reads as an estimate and never alarms (context-meter-view.ts).
   const view = $derived(contextMeterView(context));
   const filling = $derived(view.filling);
 
-  // Opens on hover/focus for a quick peek and stays open on click.
+  // Opens on hover/focus for a quick peek and toggles pinned on click; Escape or outside click dismisses.
   let hover = $state(false);
   let pinned = $state(false);
   const open = $derived(hover || pinned);
+
+  function closePopover() {
+    pinned = false;
+    hover = false;
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && open) closePopover();
+  }
 
   const lastSplit = $derived(last ? splitTokens(last.tokensIn, last.tokensOut, last.tokens) : null);
 
@@ -91,7 +126,7 @@
   ] as [string, string][]);
 </script>
 
-<svelte:window onclick={() => (pinned = false)} />
+<svelte:window onclick={() => (pinned = false)} onkeydown={handleWindowKeydown} />
 
 <div
   class="relative meter-wrap"
@@ -102,14 +137,10 @@
 >
   <button
     type="button"
+    data-testid="context-meter-trigger"
     onclick={() => {
-      if (onOpenPanel) {
-        pinned = false;
-        hover = false;
-        onOpenPanel();
-      } else {
-        pinned = !pinned;
-      }
+      pinned = !pinned;
+      if (!pinned) hover = false;
     }}
     onfocus={() => (hover = true)}
     onblur={() => (hover = false)}
@@ -126,7 +157,7 @@
         live={streaming}
         tone={view.tone}
       />
-      <!-- No native title: hovering opens the details popover, which carries the unconfirmed-window note. -->
+      <!-- No native title: hovering/clicking opens the details popover, which carries the unconfirmed-window note. -->
       <span class="ctx-data">
         <span>{view.head}</span>
         {#if view.tokens !== undefined && context}<span>{view.tokens}</span>{:else if sessionTokens > 0}<span><RollingNumber value={sessionTokens} format={formatTokens} /> tok</span>{/if}
@@ -146,8 +177,7 @@
       data-testid="context-meter-compact"
       title="Summarise older messages to free context"
       onclick={() => {
-        pinned = false;
-        hover = false;
+        closePopover();
         onCompact();
       }}
     >{compacting ? "Compacting…" : "Compact"}</Button>
@@ -157,9 +187,49 @@
     <div
       role="dialog"
       aria-label="Context and usage"
+      data-testid="context-meter-popover"
       class="chat-menu-in pop"
     >
-      <dl>
+      {#if breakdown.hasData}
+        <section class="bd-section" aria-label="Where tokens went">
+          <div class="bd-head">
+            <span class="bd-title">Token breakdown</span>
+            <span
+              class="bd-tag"
+              use:tooltip={breakdown.source === "measured" ? "Exact counts reported for this reading" : "Estimated from client-side text where available"}
+            >{breakdown.source === "measured" ? "measured" : "estimated"}</span>
+          </div>
+          <ul class="bd-list">
+            {#each breakdown.slices as slice (slice.id)}
+              <li class="bd-item">
+                <div class="bd-row">
+                  <span class="bd-label">{slice.label}</span>
+                  <span class="bd-val">
+                    {#if slice.tokens === null}
+                      —
+                    {:else}
+                      {slice.source === "estimated" && slice.tokens > 0 ? "~" : ""}{formatTokens(slice.tokens)}
+                    {/if}
+                  </span>
+                </div>
+                {#if slice.pct !== null && slice.tokens !== null && slice.tokens > 0}
+                  <div class="bd-track" aria-hidden="true">
+                    <span class="bd-fill" class:bd-fill-est={slice.source === "estimated"} style="width: {Math.max(2, slice.pct)}%"></span>
+                  </div>
+                {/if}
+                {#if slice.detail}
+                  <span class="bd-detail">{slice.detail}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if breakdown.footnote}
+            <p class="bd-note">{breakdown.footnote}</p>
+          {/if}
+        </section>
+      {/if}
+
+      <dl class:with-bd={breakdown.hasData}>
         {#each rows as [label, value] (label)}
           <div class="pop-row">
             <dt>{label}</dt>
@@ -172,21 +242,33 @@
       {/if}
       {#if filling}
         <p class="filling">Context is filling up. {onCompact ? "Compact older messages to free space." : "Run /compact to summarise older messages."}</p>
-        {#if onCompact}
-          <div class="pop-acts">
+      {/if}
+      {#if (filling && onCompact) || onOpenPanel}
+        <div class="pop-acts">
+          {#if filling && onCompact}
             <Button
               size="sm"
               variant="default"
               icon="compress"
               disabled={compacting || streaming}
               onclick={() => {
-                pinned = false;
-                hover = false;
+                closePopover();
                 onCompact();
               }}
             >{compacting ? "Compacting…" : "Compact context"}</Button>
-          </div>
-        {/if}
+          {/if}
+          {#if onOpenPanel}
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="context-meter-open-panel"
+              onclick={() => {
+                closePopover();
+                onOpenPanel();
+              }}
+            >Context tab</Button>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -223,19 +305,90 @@
     right: 0;
     top: calc(100% + 8px);
     z-index: var(--cortex-z-drawer);
-    width: 18rem;
+    width: 19rem;
     padding: 12px;
+    border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-ctl);
     background: var(--cortex-surface-1);
     box-shadow: var(--cortex-shadow-pop);
     font-size: var(--cortex-t-xs);
     transform-origin: top right;
   }
+  .bd-section {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--cortex-line);
+  }
+  .bd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .bd-title {
+    font-size: var(--cortex-t-xs);
+    font-weight: 600;
+    color: var(--cortex-text);
+  }
+  .bd-tag {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+    padding: 1px 6px;
+    border-radius: var(--cortex-r-chip);
+    background: var(--cortex-surface-2);
+  }
+  .bd-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+  }
+  .bd-item { display: grid; gap: 2px; }
+  .bd-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .bd-label { color: var(--cortex-text-2); }
+  .bd-val {
+    font-family: var(--cortex-font-data);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text);
+  }
+  .bd-track {
+    height: 3px;
+    border-radius: 999px;
+    background: var(--cortex-surface-2);
+    overflow: hidden;
+  }
+  .bd-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--cortex-accent);
+  }
+  .bd-fill-est {
+    opacity: 0.72;
+  }
+  .bd-detail {
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+  }
+  .bd-note {
+    margin: 8px 0 0;
+    font-size: var(--cortex-t-2xs);
+    line-height: 1.35;
+    color: var(--cortex-text-3);
+  }
   dl { display: grid; gap: 6px; margin: 0; }
+  dl.with-bd { margin-top: 10px; }
   .pop-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   dt { color: var(--cortex-text-2); }
   dd { margin: 0; text-align: right; font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
   .filling { margin: 8px 0 0; color: var(--cortex-warn); }
-  .pop-acts { margin-top: 8px; display: flex; }
+  .pop-acts { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .note { margin: 8px 0 0; color: var(--cortex-text-2); }
 </style>
