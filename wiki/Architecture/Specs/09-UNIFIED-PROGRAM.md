@@ -494,7 +494,18 @@ batch approval atomicity, fail-closed approval and policy hooks, and compaction 
 while approval is pending; the bring-your-own `rax eval gate` leg of its milestone gate
 landed in #341. 08 §5's milestone gate also names a green policy enforcement test matrix
 (deny, approve, budget-exceed at `execute()`) and a recorded honesty-default-on ablation
-decision. Neither is shown closed here: UNVERIFIED. Arc 3 stays behind C5; its A2A v1
+decision. Re-verified 2026-12-18 (owner-approved, item 65): the policy enforcement matrix
+is **PARTIAL** (`deny` and `approve` green at `ToolService.execute()` in
+`tool-approval-gate.test.ts`, `arc2-boundary-hardening.test.ts`, and
+`batch-approval-atomicity.test.ts`; `budget-exceed` green at `ExecutionEngine.execute()`
+in `budget-enforcement.test.ts` and `seam-run-stream-outcome-parity.test.ts`; per-tool
+budget, `withPolicy`, and `IdentityService` enforcement inside `ToolService.execute()`
+are unimplemented Arc 2 slice 2+ work), and the `honesty-default-on` ablation is **SPLIT**
+(`RA_POST_CONDITIONS` has a recorded pre-H3 ablation in
+`postconditions-ablation-2026-05-31.md` and shipped unconditional in `82f53cca4`;
+`GuardrailService.checkOutput` is wired opt-in in `execute-output-screens.ts` /
+`guardrail-output-screen.test.ts` with no default-on ablation decision or custom-detector
+registration API). Arc 3 stays behind C5; its A2A v1
 alignment half of #328 is deferred there (PR #367).
 
 ### 7.1 Re-ranked next work (owner-approved 2026-12-16, item 31)
