@@ -84,8 +84,8 @@ BUN_SQLITE_BASELINE=49
 # (new giants are forbidden at birth). Keep NO '#' characters inside the array literal: the
 # self-test patches this block by regex.
 SIZE_LEDGER=(
-  "server/services/chat-session-service.ts:1407"
-  "ui/src/lib/components/ChatPanel.svelte:858"
+  "server/services/chat-session-service.ts:1406"
+  "ui/src/lib/components/ChatPanel.svelte:857"
 )
 
 FAIL=0

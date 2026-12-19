@@ -3,6 +3,7 @@ import {
   COMPACTED_USER_MARKER,
   COMPACTION_SECTIONS,
   EMPTY_COMPACTION,
+  compactingAnchorIndex,
   compactionFinished,
   compactionFromStreamEvent,
   compactionLabel,
@@ -10,6 +11,7 @@ import {
   compactionRows,
   compactionStarted,
   formatCompactionTokens,
+  lastRealUserIndex,
   manualCompactionBoundaryIndex,
   normalizeSectionHeading,
   parseCompactionSections,
@@ -25,6 +27,34 @@ test("marker row and the summary after it are identified", () => {
   ]);
   expect([...markers]).toEqual([0]);
   expect([...summaries]).toEqual([1]);
+});
+
+describe("compaction at the tail", () => {
+  const tail = [
+    { role: "user", content: COMPACTED_USER_MARKER },
+    { role: "assistant", content: "summary" },
+  ];
+  test("after compacting everything, marker and summary are the final rows (also after a reload)", () => {
+    const { markers, summaries } = compactionRows(tail);
+    expect([...markers]).toEqual([tail.length - 2]);
+    expect([...summaries]).toEqual([tail.length - 1]);
+    // A reload re-reads the same stored rows, so the result is identical.
+    expect(compactionRows(tail.map((t) => ({ ...t })))).toEqual({ markers, summaries });
+  });
+  test("the active animation anchors after the last turn only while compacting", () => {
+    const turns = [
+      { role: "user", content: "q" },
+      { role: "assistant", content: "a" },
+    ];
+    expect(compactingAnchorIndex(turns, true)).toBe(2);
+    expect(compactingAnchorIndex(turns, false)).toBeNull();
+    expect(compactingAnchorIndex([], true)).toBeNull();
+  });
+  test("the last real user turn skips the compaction marker", () => {
+    expect(lastRealUserIndex([{ role: "user", content: "q" }, ...tail])).toBe(0);
+    expect(lastRealUserIndex(tail)).toBe(-1);
+    expect(lastRealUserIndex([...tail, { role: "user", content: "next" }])).toBe(2);
+  });
 });
 
 describe("parseCompactionSections", () => {
@@ -204,16 +234,17 @@ describe("compaction state transitions", () => {
     expect(splitBodyAtCompaction(segs, EMPTY_COMPACTION)).toEqual({ before: segs, after: [] });
   });
 
-  test("manualCompactionBoundaryIndex locates the kept-tail boundary matching server keepLast defaults", () => {
+  test("manualCompactionBoundaryIndex anchors at the tail by default and locates kept-tail boundary for explicit keepLast", () => {
     const mk = (n: number) =>
       Array.from({ length: n }, (_, i) => [
         { role: "user", content: `q${i}` },
         { role: "assistant", content: `a${i}` },
       ]).flat();
 
-    expect(manualCompactionBoundaryIndex(mk(4))).toBe(4); // 4 exchanges -> keep last 2 -> boundary at index 4
-    expect(manualCompactionBoundaryIndex(mk(2))).toBe(2); // 2 exchanges -> keep last 1 -> boundary at index 2
-    expect(manualCompactionBoundaryIndex(mk(1))).toBe(2); // 1 exchange -> nothing compactable -> tail
-    expect(manualCompactionBoundaryIndex(mk(4), 0)).toBe(8); // keepLast 0 -> tail
+    expect(manualCompactionBoundaryIndex(mk(4))).toBe(8); // default keepLast 0 -> tail after last message
+    expect(manualCompactionBoundaryIndex(mk(1))).toBe(2); // 1 exchange -> tail
+    expect(manualCompactionBoundaryIndex(mk(4), 2)).toBe(4); // explicit keepLast 2 -> boundary at index 4
+    expect(manualCompactionBoundaryIndex(mk(2), 1)).toBe(2); // explicit keepLast 1 -> boundary at index 2
+    expect(manualCompactionBoundaryIndex(mk(4), 0)).toBe(8); // explicit keepLast 0 -> tail
   });
 });

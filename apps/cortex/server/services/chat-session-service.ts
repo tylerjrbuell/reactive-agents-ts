@@ -31,7 +31,6 @@ import {
   compactChatTurns,
   compactedTranscript,
   latestWindowedContext,
-  countChatExchanges,
   rotateStableAgentId,
   getChatTodo,
   setChatTodo,
@@ -554,7 +553,7 @@ export class ChatSessionService {
   }
 
   /**
-   * Compact: summarise everything before the last `keepLast` exchanges into one
+   * Compact: summarise everything before the last `keepLast` exchanges (default 0: all of it) into one
    * summary exchange, shrinking the context every later turn carries.
    */
   async compact(
@@ -563,8 +562,8 @@ export class ChatSessionService {
   ): Promise<{ collapsed: number; compacted: number; summary: string; context?: StoredContext; compaction?: StoredCompaction }> {
     const row = getChatSession(this.db, sessionId);
     if (!row) throw new Error(`Chat session ${sessionId} not found`);
-    // Default keeps 2 exchanges, but never so many that a short chat has nothing to compact.
-    const keepLast = Math.max(0, opts.keepLast ?? Math.max(1, Math.min(2, countChatExchanges(this.db, sessionId) - 1)));
+    // Default compacts everything, so the divider and summary are the final rows; an explicit keepLast keeps that many exchanges.
+    const keepLast = Math.max(0, opts.keepLast ?? 0);
     const old = compactableTurns(this.db, sessionId, keepLast);
     if (old.length === 0) return { collapsed: 0, compacted: 0, summary: "" };
     // Summarise outside the guard (slow, no history change), then apply under it.

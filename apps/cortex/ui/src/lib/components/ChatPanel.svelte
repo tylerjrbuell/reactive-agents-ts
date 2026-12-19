@@ -739,7 +739,6 @@
 
   <div class="relative flex min-h-0 flex-1" bind:clientWidth={rowW}>
   <div class="flex min-h-0 min-w-0 md:min-w-[420px] flex-1 flex-col">
-
   <ChatThread
     bind:this={thread}
     bind:atBottom

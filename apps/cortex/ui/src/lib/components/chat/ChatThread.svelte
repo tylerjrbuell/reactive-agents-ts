@@ -34,7 +34,7 @@
     compaction: ReturnType<typeof compactionRows>;
     /** A history action (rewind, fork, …) is running. */
     busy: boolean;
-    /** Manual `/compact` is currently summarising earlier turns. */
+    /** Manual `/compact` is currently summarising turns (anchored after the last turn by default). */
     compacting?: boolean;
     entering: boolean;
     provider: string;
@@ -182,6 +182,9 @@
           <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onTrace} {onFork} />
         {/if}
       {/each}
+      {#if compacting && compactBoundary >= turns.length && turns.length > 0}
+        <div class="chat-turn-in"><ChatCompactionIndicator state={{ phase: "compacting" }} /></div>
+      {/if}
     {/if}
     <ChatApprovalCards {sessionId} />
     <ChatContinueCard {sessionId} onRetry={() => void onRerun()} />
@@ -194,7 +197,6 @@
     <ChatInteractionCards {sessionId} />
     <ChatProposals {sessionId} streaming={sending} />
     <ChatBtwAsides {sessionId} />
-    {#if compacting && compactBoundary >= turns.length}<ChatCompactionIndicator state={{ phase: "compacting" }} />{/if}
   </div>
 </div>
 
