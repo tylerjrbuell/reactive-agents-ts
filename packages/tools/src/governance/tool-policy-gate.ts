@@ -1,0 +1,527 @@
+/**
+ * governance/tool-policy-gate.ts — service-layer per-tool policy & budget choke.
+ *
+ * Optional Effect service (`ToolPolicyGate`) consulted inside `ToolService.execute`
+ * before `ToolApprovalGate` and before tool handler execution. Resolved via
+ * `Effect.serviceOption(ToolPolicyGate)` so:
+ *   - unprovided → zero change to existing behavior (opt-in);
+ *   - provided   → every execute path (kernel + direct) enforces per-tool
+ *     allow / deny / require-approval rules and atomic call / cost budgets,
+ *     failing closed on policy denial, budget exhaustion, crash, defect,
+ *     timeout, or malformed decision.
+ */
+import { Cause, Context, Effect, Layer, Ref } from "effect";
+
+/** Action a tool policy rule or gate evaluation can return. */
+export type ToolPolicyAction = "allow" | "deny" | "require-approval";
+
+/** Budget accounting scope for a tool policy rule. */
+export type ToolPolicyScope = "session" | "agent" | "global";
+
+/** Request passed to {@link ToolPolicyGate.evaluate} and {@link ToolPolicyGate.rollback}. */
+export interface ToolPolicyRequest {
+  readonly toolName: string;
+  readonly riskLevel: string | undefined;
+  readonly requiresApproval: boolean;
+  readonly arguments: Record<string, unknown>;
+  readonly agentId: string;
+  readonly sessionId: string;
+}
+
+/** Decision returned by {@link ToolPolicyGate.evaluate}. */
+export interface ToolPolicyDecision {
+  readonly decision: ToolPolicyAction;
+  /** Structured denial kind surfaced as `ToolAuthorizationError.reason`. */
+  readonly kind?: "policy-denied" | "budget-exceeded";
+  /** Human-readable explanation surfaced in `ToolAuthorizationError.message`. */
+  readonly reason?: string;
+}
+
+/** Per-tool policy and budget rule configuration. */
+export interface ToolPolicyRule {
+  /** Action taken when this rule matches. Defaults to `"allow"`. */
+  readonly action?: ToolPolicyAction;
+  /** Optional denial message when `action === "deny"`. */
+  readonly reason?: string;
+  /** Maximum permitted invocations within `scope` (must be finite and >= 0). */
+  readonly maxCalls?: number;
+  /** Maximum permitted cumulative cost within `scope` (must be finite and >= 0). */
+  readonly maxCost?: number;
+  /**
+   * Cost charged per invocation (must be finite and >= 0).
+   * Defaults to `1` when `maxCost` is configured and `costPerCall` is omitted;
+   * otherwise defaults to `0`.
+   */
+  readonly costPerCall?: number;
+  /** Accounting scope for `maxCalls` and `maxCost`. Defaults to `"session"`. */
+  readonly scope?: ToolPolicyScope;
+}
+
+/** Configuration for {@link makeToolPolicyGate} and {@link makeToolPolicyGateLayer}. */
+export interface ToolPolicyConfig {
+  /**
+   * Per-tool rules keyed by exact tool name or wildcard glob pattern (supporting `*`).
+   * Exact matches take precedence over wildcard matches; among wildcards, the
+   * most specific pattern (longest non-wildcard literal length, then longest
+   * pattern length) wins deterministically.
+   */
+  readonly rules?: Readonly<Record<string, ToolPolicyRule>>;
+  /** Action when no rule matches a tool name. Defaults to `"allow"`. */
+  readonly defaultAction?: "allow" | "deny";
+  /** Optional denial reason used when `defaultAction === "deny"`. */
+  readonly defaultReason?: string;
+  /** Default budget accounting scope for rules omitting `scope`. Defaults to `"session"`. */
+  readonly defaultScope?: ToolPolicyScope;
+  /** Optional timeout in milliseconds for `evaluate`. Exceeding it fails closed. */
+  readonly timeoutMs?: number;
+}
+
+/** Recorded usage counters for a single tool budget bucket. */
+export interface ToolUsageRecord {
+  readonly calls: number;
+  readonly cost: number;
+}
+
+/** Lookup key for {@link ToolPolicyGateHandle.getUsage}. */
+export interface ToolUsageKey {
+  readonly toolName: string;
+  readonly agentId: string;
+  readonly sessionId: string;
+}
+
+/** Filter for {@link ToolPolicyGateHandle.reset}. Omit all fields to reset all usage. */
+export interface ToolPolicyResetFilter {
+  readonly agentId?: string;
+  readonly sessionId?: string;
+  readonly toolName?: string;
+}
+
+/**
+ * Optional per-tool policy and budget enforcement service.
+ *
+ * When provided to the `ToolService` layer, `ToolService.execute` consults it
+ * before `ToolApprovalGate` and before handler execution, failing closed with
+ * `ToolAuthorizationError` on deny, budget exhaustion, crash, defect, timeout,
+ * or invalid decision shape.
+ */
+export class ToolPolicyGate extends Context.Tag("ToolPolicyGate")<
+  ToolPolicyGate,
+  {
+    readonly evaluate: (
+      req: ToolPolicyRequest,
+    ) => Effect.Effect<ToolPolicyDecision, never>;
+    /**
+     * Optional rollback hook invoked by `ToolService.execute` when a policy
+     * allowed or escalated a call (`"allow"` / `"require-approval"`), reserving
+     * budget, and `ToolApprovalGate` subsequently denied or was absent.
+     */
+    readonly rollback?: (req: ToolPolicyRequest) => Effect.Effect<void, never>;
+    /**
+     * Optional timeout in milliseconds for `evaluate`. When exceeded,
+     * `evaluateToolPolicyGate` denies execution (fail-closed).
+     */
+    readonly timeoutMs?: number;
+  }
+>() {}
+
+/**
+ * Concrete handle returned by {@link makeToolPolicyGate}, extending the
+ * {@link ToolPolicyGate} service shape with usage inspection and reset controls.
+ */
+export interface ToolPolicyGateHandle
+  extends Context.Tag.Service<typeof ToolPolicyGate> {
+  readonly rollback: (req: ToolPolicyRequest) => Effect.Effect<void, never>;
+  /** Reset recorded usage counters matching the optional filter (or all counters if omitted). */
+  readonly reset: (filter?: ToolPolicyResetFilter) => Effect.Effect<void, never>;
+  /** Inspect recorded usage counters for a given `(toolName, agentId, sessionId)` key. */
+  readonly getUsage: (key: ToolUsageKey) => Effect.Effect<ToolUsageRecord, never>;
+}
+
+/**
+ * Match a tool name against a policy pattern supporting `*` wildcard segments.
+ *
+ * @param pattern - Exact tool name or glob pattern containing `*`
+ * @param toolName - Concrete tool name to test
+ * @returns `true` if `toolName` matches `pattern`
+ */
+export function matchToolPolicyPattern(
+  pattern: string,
+  toolName: string,
+): boolean {
+  if (pattern === toolName) return true;
+  if (!pattern.includes("*")) return false;
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`^${escaped.replace(/\*/g, ".*")}$`);
+  return regex.test(toolName);
+}
+
+interface MatchedRule {
+  readonly pattern: string;
+  readonly rule: ToolPolicyRule;
+}
+
+/**
+ * Resolve the highest-precedence rule for `toolName`:
+ * exact match > wildcard with most non-`*` characters > longest pattern > lexicographical order.
+ */
+function resolvePolicyRule(
+  rules: Readonly<Record<string, ToolPolicyRule>> | undefined,
+  toolName: string,
+): MatchedRule | undefined {
+  if (!rules) return undefined;
+  if (Object.prototype.hasOwnProperty.call(rules, toolName)) {
+    const exact = rules[toolName];
+    if (exact !== undefined) {
+      return { pattern: toolName, rule: exact };
+    }
+  }
+
+  let best: MatchedRule | undefined;
+  let bestLiteralLen = -1;
+
+  for (const [pattern, rule] of Object.entries(rules)) {
+    if (!pattern.includes("*")) continue;
+    if (!matchToolPolicyPattern(pattern, toolName)) continue;
+
+    const literalLen = pattern.replace(/\*/g, "").length;
+    if (
+      best === undefined ||
+      literalLen > bestLiteralLen ||
+      (literalLen === bestLiteralLen && pattern.length > best.pattern.length) ||
+      (literalLen === bestLiteralLen &&
+        pattern.length === best.pattern.length &&
+        pattern < best.pattern)
+    ) {
+      best = { pattern, rule };
+      bestLiteralLen = literalLen;
+    }
+  }
+
+  return best;
+}
+
+/** Validate and normalize a raw policy decision at runtime (fail-closed on malformed shape). */
+function normalizePolicyDecision(raw: unknown): ToolPolicyDecision {
+  if (typeof raw !== "object" || raw === null) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: "Tool policy gate returned invalid decision — denied (fail-closed)",
+    };
+  }
+  const decisionVal = (raw as { decision?: unknown }).decision;
+  if (
+    decisionVal !== "allow" &&
+    decisionVal !== "deny" &&
+    decisionVal !== "require-approval"
+  ) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Tool policy gate returned invalid decision "${String(decisionVal)}" — denied (fail-closed)`,
+    };
+  }
+  const rawKind = (raw as { kind?: unknown }).kind;
+  const kind: "policy-denied" | "budget-exceeded" | undefined =
+    rawKind === "policy-denied" || rawKind === "budget-exceeded"
+      ? rawKind
+      : undefined;
+  const rawReason = (raw as { reason?: unknown }).reason;
+  const reason = typeof rawReason === "string" ? rawReason : undefined;
+
+  return {
+    decision: decisionVal,
+    ...(kind !== undefined ? { kind } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+  };
+}
+
+/**
+ * Evaluate a {@link ToolPolicyGate} with fail-closed semantics:
+ * a synchronous throw, defect, failure, `timeoutMs` expiry, or malformed
+ * decision always resolves to `{ decision: "deny", kind: "policy-denied", reason }`
+ * rather than crashing or allowing execution. Fiber interruption is preserved.
+ *
+ * @param gate - The resolved ToolPolicyGate service implementation
+ * @param req - The tool policy request to evaluate
+ * @returns Effect yielding a validated ToolPolicyDecision (never fails)
+ */
+export function evaluateToolPolicyGate(
+  gate: Context.Tag.Service<typeof ToolPolicyGate>,
+  req: ToolPolicyRequest,
+): Effect.Effect<ToolPolicyDecision, never> {
+  const base = Effect.suspend(() => gate.evaluate(req));
+  const bounded =
+    gate.timeoutMs !== undefined &&
+    Number.isFinite(gate.timeoutMs) &&
+    gate.timeoutMs > 0
+      ? base.pipe(
+          Effect.timeoutTo({
+            duration: gate.timeoutMs,
+            onSuccess: (decision) => decision,
+            onTimeout: (): ToolPolicyDecision => ({
+              decision: "deny",
+              kind: "policy-denied",
+              reason: `Tool policy gate timed out after ${gate.timeoutMs}ms — denied (fail-closed)`,
+            }),
+          }),
+        )
+      : base;
+
+  return bounded.pipe(
+    Effect.map(normalizePolicyDecision),
+    Effect.catchAllCause((cause) =>
+      Cause.isInterruptedOnly(cause)
+        ? Effect.failCause(cause)
+        : Effect.succeed<ToolPolicyDecision>({
+            decision: "deny",
+            kind: "policy-denied",
+            reason: `Tool policy gate failed (${Cause.pretty(cause)}) — denied (fail-closed)`,
+          }),
+    ),
+  );
+}
+
+/** Round accumulated cost to 12 significant digits to avoid IEEE-754 drift (e.g. 0.1 + 0.2 > 0.3). */
+function normalizeCost(value: number): number {
+  if (value === 0) return 0;
+  return Number(value.toPrecision(12));
+}
+
+function isInvalidNonNegativeLimit(value: number | undefined): boolean {
+  return value !== undefined && (!Number.isFinite(value) || value < 0);
+}
+
+interface StoredUsageEntry {
+  readonly scope: ToolPolicyScope;
+  readonly agentId: string | undefined;
+  readonly sessionId: string | undefined;
+  readonly toolName: string;
+  readonly calls: number;
+  readonly cost: number;
+}
+
+function makeBucketKey(
+  scope: ToolPolicyScope,
+  agentId: string,
+  sessionId: string,
+  toolName: string,
+): string {
+  switch (scope) {
+    case "global":
+      return `global\0\0\0${toolName}`;
+    case "agent":
+      return `agent\0${agentId}\0\0${toolName}`;
+    case "session":
+      return `session\0${agentId}\0${sessionId}\0${toolName}`;
+  }
+}
+
+function effectiveCostPerCall(rule: ToolPolicyRule | undefined): number {
+  if (rule?.costPerCall !== undefined) return rule.costPerCall;
+  if (rule?.maxCost !== undefined) return 1;
+  return 0;
+}
+
+/**
+ * Create a `Ref`-backed atomic {@link ToolPolicyGateHandle} enforcing per-tool
+ * allow/deny/require-approval rules and call/cost budgets across `session`,
+ * `agent`, or `global` scopes.
+ *
+ * Budget checks and reservations execute atomically inside `Ref.modify` so
+ * concurrent tool invocations cannot race past `maxCalls` or `maxCost`.
+ * Invalid numeric limits (`NaN`, `Infinity`, negative values) fail closed.
+ *
+ * @param config - Per-tool rules, defaults, and optional timeout
+ * @returns Effect producing a {@link ToolPolicyGateHandle}
+ */
+export function makeToolPolicyGate(
+  config: ToolPolicyConfig = {},
+): Effect.Effect<ToolPolicyGateHandle, never> {
+  return Effect.gen(function* () {
+    const usageRef = yield* Ref.make(new Map<string, StoredUsageEntry>());
+    const defaultAction = config.defaultAction ?? "allow";
+    const defaultScope: ToolPolicyScope = config.defaultScope ?? "session";
+
+    const evaluate = (
+      req: ToolPolicyRequest,
+    ): Effect.Effect<ToolPolicyDecision, never> => {
+      const matched = resolvePolicyRule(config.rules, req.toolName);
+      const rule = matched?.rule;
+      const action: ToolPolicyAction = rule?.action ?? (matched ? "allow" : defaultAction);
+
+      if (action === "deny") {
+        const reason =
+          rule?.reason ??
+          (matched
+            ? `Tool "${req.toolName}" denied by policy rule "${matched.pattern}".`
+            : config.defaultReason ??
+              `Tool "${req.toolName}" denied by default tool policy.`);
+        return Effect.succeed<ToolPolicyDecision>({
+          decision: "deny",
+          kind: "policy-denied",
+          reason,
+        });
+      }
+
+      if (
+        isInvalidNonNegativeLimit(rule?.maxCalls) ||
+        isInvalidNonNegativeLimit(rule?.maxCost) ||
+        isInvalidNonNegativeLimit(rule?.costPerCall)
+      ) {
+        return Effect.succeed<ToolPolicyDecision>({
+          decision: "deny",
+          kind: "policy-denied",
+          reason: `Tool "${req.toolName}" has an invalid policy budget limit — denied (fail-closed).`,
+        });
+      }
+
+      const scope: ToolPolicyScope = rule?.scope ?? defaultScope;
+      const key = makeBucketKey(scope, req.agentId, req.sessionId, req.toolName);
+      const costStep = effectiveCostPerCall(rule);
+
+      return Ref.modify(usageRef, (currentMap): [ToolPolicyDecision, Map<string, StoredUsageEntry>] => {
+        const existing = currentMap.get(key);
+        const currentCalls = existing?.calls ?? 0;
+        const currentCost = existing?.cost ?? 0;
+        const nextCalls = currentCalls + 1;
+        const nextCost = normalizeCost(currentCost + costStep);
+
+        if (rule?.maxCalls !== undefined && nextCalls > rule.maxCalls) {
+          return [
+            {
+              decision: "deny",
+              kind: "budget-exceeded",
+              reason: `Tool "${req.toolName}" exceeded maxCalls budget (${rule.maxCalls}) for ${scope} scope.`,
+            },
+            currentMap,
+          ];
+        }
+
+        if (rule?.maxCost !== undefined && nextCost > rule.maxCost) {
+          return [
+            {
+              decision: "deny",
+              kind: "budget-exceeded",
+              reason: `Tool "${req.toolName}" exceeded maxCost budget (${rule.maxCost}) for ${scope} scope.`,
+            },
+            currentMap,
+          ];
+        }
+
+        const nextMap = new Map(currentMap);
+        nextMap.set(key, {
+          scope,
+          agentId: scope === "global" ? undefined : req.agentId,
+          sessionId: scope === "session" ? req.sessionId : undefined,
+          toolName: req.toolName,
+          calls: nextCalls,
+          cost: nextCost,
+        });
+
+        return [
+          {
+            decision: action,
+            ...(rule?.reason !== undefined ? { reason: rule.reason } : {}),
+          },
+          nextMap,
+        ];
+      });
+    };
+
+    const rollback = (req: ToolPolicyRequest): Effect.Effect<void, never> => {
+      const matched = resolvePolicyRule(config.rules, req.toolName);
+      const rule = matched?.rule;
+      const scope: ToolPolicyScope = rule?.scope ?? defaultScope;
+      const key = makeBucketKey(scope, req.agentId, req.sessionId, req.toolName);
+      const costStep = effectiveCostPerCall(rule);
+
+      return Ref.update(usageRef, (currentMap) => {
+        const existing = currentMap.get(key);
+        if (!existing) return currentMap;
+        const nextCalls = Math.max(0, existing.calls - 1);
+        const nextCost = normalizeCost(Math.max(0, existing.cost - costStep));
+        const nextMap = new Map(currentMap);
+        if (nextCalls === 0 && nextCost === 0) {
+          nextMap.delete(key);
+        } else {
+          nextMap.set(key, {
+            ...existing,
+            calls: nextCalls,
+            cost: nextCost,
+          });
+        }
+        return nextMap;
+      });
+    };
+
+    const reset = (
+      filter?: ToolPolicyResetFilter,
+    ): Effect.Effect<void, never> =>
+      Ref.update(usageRef, (currentMap) => {
+        if (
+          !filter ||
+          (filter.agentId === undefined &&
+            filter.sessionId === undefined &&
+            filter.toolName === undefined)
+        ) {
+          return new Map<string, StoredUsageEntry>();
+        }
+        const nextMap = new Map<string, StoredUsageEntry>();
+        for (const [k, entry] of currentMap.entries()) {
+          const matchesTool =
+            filter.toolName === undefined || entry.toolName === filter.toolName;
+          const matchesAgent =
+            filter.agentId === undefined || entry.agentId === filter.agentId;
+          const matchesSession =
+            filter.sessionId === undefined || entry.sessionId === filter.sessionId;
+          if (!(matchesTool && matchesAgent && matchesSession)) {
+            nextMap.set(k, entry);
+          }
+        }
+        return nextMap;
+      });
+
+    const getUsage = (
+      usageKey: ToolUsageKey,
+    ): Effect.Effect<ToolUsageRecord, never> => {
+      const matched = resolvePolicyRule(config.rules, usageKey.toolName);
+      const scope: ToolPolicyScope = matched?.rule.scope ?? defaultScope;
+      const key = makeBucketKey(
+        scope,
+        usageKey.agentId,
+        usageKey.sessionId,
+        usageKey.toolName,
+      );
+      return Ref.get(usageRef).pipe(
+        Effect.map((m) => {
+          const entry = m.get(key);
+          return entry
+            ? { calls: entry.calls, cost: entry.cost }
+            : { calls: 0, cost: 0 };
+        }),
+      );
+    };
+
+    return {
+      evaluate,
+      rollback,
+      ...(config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {}),
+      reset,
+      getUsage,
+    };
+  });
+}
+
+/**
+ * Build an Effect Layer providing {@link ToolPolicyGate} backed by
+ * {@link makeToolPolicyGate}.
+ *
+ * @param config - Per-tool rules, defaults, and optional timeout
+ * @returns Layer providing `ToolPolicyGate`
+ */
+export function makeToolPolicyGateLayer(
+  config: ToolPolicyConfig = {},
+): Layer.Layer<ToolPolicyGate> {
+  return Layer.effect(ToolPolicyGate, makeToolPolicyGate(config));
+}

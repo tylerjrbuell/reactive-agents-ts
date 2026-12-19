@@ -1,4 +1,4 @@
-import { Effect, Context, Layer, Option } from "effect";
+import { Cause, Effect, Context, Layer, Option } from "effect";
 
 import type {
   ToolInput,
@@ -27,6 +27,10 @@ import {
   definitionRequiresApproval,
   evaluateToolApprovalGate,
 } from "./governance/tool-approval-gate.js";
+import {
+  ToolPolicyGate,
+  evaluateToolPolicyGate,
+} from "./governance/tool-policy-gate.js";
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
@@ -402,14 +406,73 @@ export const ToolServiceLive = Layer.effect(
         const args = yield* normalizeToolArguments(tool.definition, input.arguments);
         const validatedArgs = yield* validateToolInput(tool.definition, args);
 
+        // Step 2.3: Policy & budget gate (opt-in — ToolPolicyGate may not be
+        // provided). Evaluates per-tool allow/deny/require-approval rules and
+        // call/cost budgets before approval or handler execution.
+        const policyGateOpt = yield* Effect.serviceOption(ToolPolicyGate);
+        const policyRequest = {
+          toolName,
+          riskLevel: tool.definition.riskLevel,
+          requiresApproval: definitionRequiresApproval(tool.definition),
+          arguments: validatedArgs,
+          agentId: input.agentId,
+          sessionId: input.sessionId,
+        };
+        let policyRequiresApproval = false;
+        if (Option.isSome(policyGateOpt)) {
+          const policyDecision = yield* evaluateToolPolicyGate(
+            policyGateOpt.value,
+            policyRequest,
+          );
+          if (policyDecision.decision === "deny") {
+            const denialKind = policyDecision.kind ?? "policy-denied";
+            return yield* Effect.fail(
+              new ToolAuthorizationError({
+                message:
+                  policyDecision.reason ??
+                  `Tool "${toolName}" was denied by tool policy (${denialKind}).`,
+                toolName,
+                agentId: input.agentId,
+                reason: denialKind,
+              }),
+            );
+          }
+          if (policyDecision.decision === "require-approval") {
+            policyRequiresApproval = true;
+          }
+        }
+
+        const rollbackPolicyIfPresent =
+          Option.isSome(policyGateOpt) && policyGateOpt.value.rollback !== undefined
+            ? Effect.suspend(() => policyGateOpt.value.rollback!(policyRequest)).pipe(
+                Effect.catchAllCause((cause) =>
+                  Cause.isInterruptedOnly(cause) ? Effect.failCause(cause) : Effect.void,
+                ),
+              )
+            : Effect.void;
+
         // Step 2.4: Authorization gate (hotfix 0.5-3, opt-in — ToolApprovalGate
         // may not be provided). Fail closed for requiresApproval tools when a
-        // gate is wired; unprovided = today's behavior (no regression). This is
-        // the service-layer choke every execute path shares, closing the
-        // direct-caller bypass the kernel HITL gate never covered.
-        if (definitionRequiresApproval(tool.definition)) {
+        // gate is wired; unprovided = today's behavior (no regression) unless
+        // ToolPolicyGate explicitly escalated with "require-approval" (which
+        // fails closed if ToolApprovalGate is absent).
+        const needsApproval =
+          definitionRequiresApproval(tool.definition) || policyRequiresApproval;
+        if (needsApproval) {
           const gateOpt = yield* Effect.serviceOption(ToolApprovalGate);
-          if (Option.isSome(gateOpt)) {
+          if (Option.isNone(gateOpt)) {
+            if (policyRequiresApproval) {
+              yield* rollbackPolicyIfPresent;
+              return yield* Effect.fail(
+                new ToolAuthorizationError({
+                  message: `Tool "${toolName}" requires approval by policy, but no ToolApprovalGate is provided — denied (fail-closed).`,
+                  toolName,
+                  agentId: input.agentId,
+                  reason: "approval-denied",
+                }),
+              );
+            }
+          } else {
             const decision = yield* evaluateToolApprovalGate(gateOpt.value, {
               toolName,
               riskLevel: tool.definition.riskLevel,
@@ -419,6 +482,7 @@ export const ToolServiceLive = Layer.effect(
               sessionId: input.sessionId,
             });
             if (!decision.approved) {
+              yield* rollbackPolicyIfPresent;
               return yield* Effect.fail(
                 new ToolAuthorizationError({
                   message:
@@ -426,6 +490,7 @@ export const ToolServiceLive = Layer.effect(
                     `Tool "${toolName}" requires approval and was not authorized.`,
                   toolName,
                   agentId: input.agentId,
+                  reason: "approval-denied",
                 }),
               );
             }

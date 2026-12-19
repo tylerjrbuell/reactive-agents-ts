@@ -40,6 +40,7 @@ export {
   MCPConnectionError,
   type MCPConnectionFailureReason,
   ToolAuthorizationError,
+  type ToolAuthorizationDenialReason,
   toToolError,
 } from "./errors.js";
 
@@ -367,6 +368,23 @@ export {
   type ToolApprovalRequest,
   type ToolApprovalDecision,
 } from "./governance/tool-approval-gate.js";
+export {
+  ToolPolicyGate,
+  evaluateToolPolicyGate,
+  makeToolPolicyGate,
+  makeToolPolicyGateLayer,
+  matchToolPolicyPattern,
+  type ToolPolicyAction,
+  type ToolPolicyScope,
+  type ToolPolicyRequest,
+  type ToolPolicyDecision,
+  type ToolPolicyRule,
+  type ToolPolicyConfig,
+  type ToolUsageRecord,
+  type ToolUsageKey,
+  type ToolPolicyResetFilter,
+  type ToolPolicyGateHandle,
+} from "./governance/tool-policy-gate.js";
 export { ToolResultCache, ToolResultCacheLive } from "./caching/index.js";
 export type { ToolResultCacheConfig, ToolCacheStats } from "./caching/index.js";
 

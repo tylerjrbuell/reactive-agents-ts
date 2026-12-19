@@ -136,10 +136,23 @@ export class WebSearchExhaustedError extends Data.TaggedError(
   readonly cause?: unknown;
 }> {}
 
+/**
+ * Structured reason for a {@link ToolAuthorizationError}.
+ *
+ * - `"approval-denied"`: a `ToolApprovalGate` denied execution (or was absent when required by policy)
+ * - `"policy-denied"`: a `ToolPolicyGate` rule denied execution or failed closed
+ * - `"budget-exceeded"`: a `ToolPolicyGate` call-count or cost budget was exceeded
+ */
+export type ToolAuthorizationDenialReason =
+  | "approval-denied"
+  | "policy-denied"
+  | "budget-exceeded";
+
 export class ToolAuthorizationError extends Data.TaggedError(
   "ToolAuthorizationError",
 )<{
   readonly message: string;
   readonly toolName: string;
   readonly agentId: string;
+  readonly reason?: ToolAuthorizationDenialReason;
 }> {}
