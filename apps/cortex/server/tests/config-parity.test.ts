@@ -289,7 +289,8 @@ const NOT_APPLICABLE = new Set([
   "withLearning", "withLlmTimeout", "withLogging", "withLongHorizon", "withMCP",
   "withMaxIterations", "withMemoryConsolidation", "withModel", "withModelPricing",
   "withName", "withOpenInference", "withOutputValidator",
-  "withPersona", "withProfile", "withPrompts", "withRateLimiting",
+  // withPolicy: programmatic runtime policy/identity/approval overlay, not yet exposed in Cortex desk.
+  "withPersona", "withPolicy", "withProfile", "withPrompts", "withRateLimiting",
   "withReactiveIntelligence", "withReceiptSigning", "withReplayLLM", "withRequiredTools",
   "withRetryPolicy", "withSelfImprovement", "withSkillPersistence", "withStallPolicy",
   "withStrictValidation", "withSystemPrompt", "withThinking", "withTimeout",
