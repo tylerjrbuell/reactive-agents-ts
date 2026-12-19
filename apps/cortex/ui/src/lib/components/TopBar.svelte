@@ -37,7 +37,6 @@
   const NAV: readonly { readonly label: string; readonly href: string; readonly icon: IconName }[] = [
     { label: "Beacon", href: "/", icon: "beacon" },
     { label: "Chat", href: "/chat", icon: "chat" },
-    { label: "Inbox", href: "/inbox", icon: "inbox" },
     { label: "Runs", href: "/runs", icon: "runs" },
     { label: "Lab", href: "/lab", icon: "lab" },
     { label: "Evals", href: "/evals", icon: "checklist" },

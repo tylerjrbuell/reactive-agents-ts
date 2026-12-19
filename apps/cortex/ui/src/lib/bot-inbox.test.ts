@@ -14,6 +14,7 @@ import {
   isFilteredInboxEmpty,
   isInboxEmpty,
   sliceInspectorFacts,
+  summarizeLeftRail,
   STIMULUS_OUTCOMES,
   stimulusOutcomeLabel,
   stimulusOutcomeTone,
@@ -280,5 +281,105 @@ describe("bot-inbox UI helpers", () => {
     // 1 pending gate (covers w-needs-gated) + 1 ungated needs_you item (w-needs-ungated)
     expect(slices.attentionCount).toBe(2);
     expect(slices.totalFacts).toBe(14);
+  });
+
+  test("summarizeLeftRail derives pending badge count and sorted distinct Bots summaries", () => {
+    expect(summarizeLeftRail(null)).toEqual({ pendingCount: 0, bots: [] });
+
+    const mkItem = (
+      id: string,
+      agentId: string,
+      status: BotInboxWorkItem["status"],
+      updatedAt: number,
+    ): BotInboxWorkItem => ({
+      workItemId: id,
+      agentId,
+      title: `Item ${id}`,
+      status,
+      version: 1,
+      createdAt: 1000,
+      updatedAt,
+      pendingGateCount: 0,
+    });
+    const mkGate = (
+      id: string,
+      workItemId: string,
+      status: BotInboxDecisionGate["status"],
+    ): BotInboxDecisionGate => ({
+      gateId: id,
+      workItemId,
+      kind: "approval",
+      prompt: `Gate ${id}`,
+      status,
+      createdAt: 1500,
+    });
+
+    const projection: BotInboxProjection = {
+      summary: {
+        workItemsTotal: 5,
+        needsYouCount: 2,
+        pendingGatesCount: 2,
+        activeWorkItemsCount: 2,
+        recentStimuliCount: 0,
+        firedCount: 0,
+        suppressedCount: 0,
+        agents: ["bot-quiet", "bot-alpha"],
+        ledgerCount: 2,
+      },
+      workItems: [
+        mkItem("w-a1", "bot-alpha", "in_progress", 3000),
+        mkItem("w-a2", "bot-alpha", "done", 2000),
+        mkItem("w-b1", "bot-beta", "needs_you", 4000),
+        mkItem("w-b2", "bot-beta", "needs_you", 5000),
+        mkItem("w-c1", "bot-gamma", "planned", 6000),
+      ],
+      decisionGates: [
+        // covers w-b1 (deduplicated against needs_you)
+        mkGate("g-b1", "w-b1", "pending"),
+        // orphan pending gate not tied to a visible work item still counts in global badge
+        mkGate("g-orphan", "w-missing", "pending"),
+        // resolved gate should not count
+        mkGate("g-done", "w-a2", "answered"),
+      ],
+      stimuli: [],
+      warnings: [],
+      readOnly: true,
+    };
+
+    const summary = summarizeLeftRail(projection);
+    // Matches sliceInspectorFacts: 2 pending gates + 1 ungated needs_you item (w-b2)
+    expect(summary.pendingCount).toBe(sliceInspectorFacts(projection).attentionCount);
+    expect(summary.pendingCount).toBe(3);
+    // Ordered by attention desc, active desc, lastUpdatedAt desc, agentId asc
+    expect(summary.bots).toEqual([
+      {
+        agentId: "bot-beta",
+        workItemCount: 2,
+        attentionCount: 2,
+        activeCount: 0,
+        lastUpdatedAt: 5000,
+      },
+      {
+        agentId: "bot-gamma",
+        workItemCount: 1,
+        attentionCount: 0,
+        activeCount: 1,
+        lastUpdatedAt: 6000,
+      },
+      {
+        agentId: "bot-alpha",
+        workItemCount: 2,
+        attentionCount: 0,
+        activeCount: 1,
+        lastUpdatedAt: 3000,
+      },
+      {
+        agentId: "bot-quiet",
+        workItemCount: 0,
+        attentionCount: 0,
+        activeCount: 0,
+        lastUpdatedAt: null,
+      },
+    ]);
   });
 });

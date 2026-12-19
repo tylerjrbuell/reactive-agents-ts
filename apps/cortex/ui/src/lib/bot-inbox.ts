@@ -371,6 +371,121 @@ export function sliceInspectorFacts(
   };
 }
 
+/** Per-bot rollup shown in the Chat left rail `Bots` section. */
+export interface BotInboxBotSummary {
+  readonly agentId: string;
+  readonly workItemCount: number;
+  readonly attentionCount: number;
+  readonly activeCount: number;
+  readonly lastUpdatedAt: number | null;
+}
+
+/** Derived left-rail triage badge count and distinct `Bots` list from `botInboxStore`. */
+export interface BotInboxLeftRailSummary {
+  readonly pendingCount: number;
+  readonly bots: readonly BotInboxBotSummary[];
+}
+
+/**
+ * Derive the Chat left rail's live `Inbox` badge count and distinct `Bots`
+ * list strictly from a read-only `BotInboxProjection` (zero extra endpoints).
+ *
+ * `pendingCount` matches `sliceInspectorFacts(projection).attentionCount` so
+ * the left rail and right inspector always agree. Bots are discovered from both
+ * `summary.agents` and `workItems[].agentId`, with per-bot attention counts
+ * deduplicating pending `DecisionGate`s against their parent `needs_you` items.
+ */
+export function summarizeLeftRail(
+  projection: BotInboxProjection | null,
+): BotInboxLeftRailSummary {
+  if (!projection) {
+    return { pendingCount: 0, bots: [] };
+  }
+
+  const pendingCount = sliceInspectorFacts(projection).attentionCount;
+  const itemById = new Map<string, BotInboxWorkItem>();
+  const buckets = new Map<
+    string,
+    {
+      workItemCount: number;
+      pendingGateCount: number;
+      ungatedNeedsYouCount: number;
+      activeCount: number;
+      lastUpdatedAt: number | null;
+    }
+  >();
+
+  const ensureBucket = (rawAgentId: string) => {
+    const agentId = rawAgentId.trim();
+    if (!agentId) return null;
+    let bucket = buckets.get(agentId);
+    if (!bucket) {
+      bucket = {
+        workItemCount: 0,
+        pendingGateCount: 0,
+        ungatedNeedsYouCount: 0,
+        activeCount: 0,
+        lastUpdatedAt: null,
+      };
+      buckets.set(agentId, bucket);
+    }
+    return bucket;
+  };
+
+  for (const agentId of projection.summary.agents) {
+    ensureBucket(agentId);
+  }
+
+  for (const item of projection.workItems) {
+    itemById.set(item.workItemId, item);
+    const bucket = ensureBucket(item.agentId);
+    if (!bucket) continue;
+    bucket.workItemCount += 1;
+    if (item.status === "in_progress" || item.status === "planned") {
+      bucket.activeCount += 1;
+    }
+    if (Number.isFinite(item.updatedAt)) {
+      bucket.lastUpdatedAt =
+        bucket.lastUpdatedAt === null ? item.updatedAt : Math.max(bucket.lastUpdatedAt, item.updatedAt);
+    }
+  }
+
+  const gatedWorkItemIds = new Set<string>();
+  for (const gate of projection.decisionGates) {
+    if (gate.status !== "pending") continue;
+    gatedWorkItemIds.add(gate.workItemId);
+    const owner = itemById.get(gate.workItemId);
+    if (!owner) continue;
+    const bucket = ensureBucket(owner.agentId);
+    if (bucket) bucket.pendingGateCount += 1;
+  }
+
+  for (const item of projection.workItems) {
+    if (item.status !== "needs_you" || gatedWorkItemIds.has(item.workItemId)) continue;
+    const bucket = ensureBucket(item.agentId);
+    if (bucket) bucket.ungatedNeedsYouCount += 1;
+  }
+
+  const bots: BotInboxBotSummary[] = [...buckets.entries()]
+    .map(([agentId, b]) => ({
+      agentId,
+      workItemCount: b.workItemCount,
+      attentionCount: b.pendingGateCount + b.ungatedNeedsYouCount,
+      activeCount: b.activeCount,
+      lastUpdatedAt: b.lastUpdatedAt,
+    }))
+    .sort((a, b) => {
+      if (b.attentionCount !== a.attentionCount) return b.attentionCount - a.attentionCount;
+      if (b.activeCount !== a.activeCount) return b.activeCount - a.activeCount;
+      const aTs = a.lastUpdatedAt ?? 0;
+      const bTs = b.lastUpdatedAt ?? 0;
+      if (bTs !== aTs) return bTs - aTs;
+      return a.agentId.localeCompare(b.agentId);
+    });
+
+  return { pendingCount, bots };
+}
+
 /** True when any filter is currently active. */
 export function hasActiveInboxFilters(filters: BotInboxFilters): boolean {
   return Boolean(

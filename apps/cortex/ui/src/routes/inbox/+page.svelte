@@ -123,6 +123,8 @@
   }
 
   onMount(() => {
+    const queryAgent = new URLSearchParams(window.location.search).get("agentId")?.trim();
+    if (queryAgent) agentId = queryAgent;
     void loadInbox();
   });
 </script>

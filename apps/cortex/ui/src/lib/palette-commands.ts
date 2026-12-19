@@ -43,6 +43,7 @@ export function paletteCommands(deps: PaletteDeps): Command[] {
   return [
     { id: "go-beacon", group: "Navigate", label: "Beacon", description: "Running agents and the prompt bar", icon: "beacon", keywords: ["home", "agents", "launch", "board", "field"], action: go("/") },
     { id: "go-chat", group: "Navigate", label: "Chat", description: "Conversations with an agent", icon: "chat", keywords: ["conversation", "session", "messages", "new"], action: go("/chat") },
+    { id: "go-inbox", group: "Navigate", label: "Inbox", description: "Durable work items, decision gates, and stimuli", icon: "inbox", keywords: ["inbox", "bots", "gates", "needs you", "ledger", "work items"], action: go("/inbox") },
     { id: "go-runs", group: "Navigate", label: "Runs", description: "Run history and traces", icon: "runs", keywords: ["history", "trace", "log"], action: go("/runs") },
     { id: "go-lab", group: "Navigate", label: "Lab", description: "Build, save and inspect agents", icon: "lab", keywords: ["builder", "configure"], action: go("/lab") },
     { id: "go-evals", group: "Navigate", label: "Evals", description: "Saved eval cases and regression runs", icon: "checklist", keywords: ["test", "regression", "cases", "expectations", "pass rate"], action: go("/evals") },
