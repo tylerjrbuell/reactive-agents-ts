@@ -1,12 +1,22 @@
-import { Layer } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import type { EventBus } from "@reactive-agents/core";
 import {
   LLMService,
+  findProviderFallbackExhaustedError,
+  isQuotaExhaustedError,
   withProviderFallback,
+  type LLMErrors,
   type ProviderFallbackOptions,
   type ProviderFallbackTarget,
+  type ProviderFallbackTransition,
   type ProviderModelParams,
 } from "@reactive-agents/llm-provider";
+import {
+  BotLifecycleHooks,
+  invokeOnQuotaExhaustedHook,
+  type OnQuotaExhaustedHook,
+  type QuotaExhaustedContext,
+} from "./services/bot-lifecycle-hooks.js";
 import type { RuntimeOptions } from "./runtime-types.js";
 
 const isSamePrimaryEntry = (
@@ -23,6 +33,96 @@ const isSamePrimaryEntry = (
   entry.apiKey === undefined &&
   entry.baseUrl === undefined &&
   entry.headers === undefined;
+
+function notifyQuotaExhausted(
+  handler: OnQuotaExhaustedHook | undefined,
+  ctx: QuotaExhaustedContext,
+): Effect.Effect<void, never> {
+  return Effect.gen(function* () {
+    if (handler !== undefined) {
+      yield* invokeOnQuotaExhaustedHook(handler, ctx);
+    }
+    const hooksOpt = yield* Effect.serviceOption(BotLifecycleHooks);
+    if (Option.isSome(hooksOpt)) {
+      yield* hooksOpt.value.runOnQuotaExhausted(ctx);
+    }
+  });
+}
+
+function buildExhaustionContext(
+  error: LLMErrors,
+): QuotaExhaustedContext | undefined {
+  const exhausted = findProviderFallbackExhaustedError(error);
+  if (exhausted !== undefined) {
+    return {
+      provider: exhausted.provider,
+      allProvidersExhausted: true,
+      quotaExhausted: exhausted.quotaExhausted,
+      attempts: exhausted.attempts.length,
+      reason: exhausted.message,
+      timestamp: Date.now(),
+    };
+  }
+  if (isQuotaExhaustedError(error)) {
+    const provider =
+      "provider" in error && typeof error.provider === "string"
+        ? error.provider
+        : "unknown";
+    return {
+      provider,
+      allProvidersExhausted: true,
+      quotaExhausted: true,
+      attempts: 1,
+      reason: error.message,
+      timestamp: Date.now(),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Wrap an `LLMService` layer so that any `LLMProviderFallbackExhaustedError` or
+ * quota-exhausted `LLMErrors` across `complete`, `stream`, `completeStructured`,
+ * and `embed` notifies `handler` (if provided) and ambient `BotLifecycleHooks`
+ * before re-failing with the original error unchanged.
+ *
+ * @param llmLayer - Underlying `LLMService` layer to wrap
+ * @param handler - Optional standalone {@link OnQuotaExhaustedHook}
+ * @returns Wrapped `LLMService` layer
+ */
+export function withQuotaExhaustedHook(
+  llmLayer: Layer.Layer<LLMService>,
+  handler?: OnQuotaExhaustedHook,
+): Layer.Layer<LLMService> {
+  return Layer.effect(
+    LLMService,
+    Effect.gen(function* () {
+      const inner = yield* LLMService;
+
+      const observeError = (error: LLMErrors): Effect.Effect<void, never> => {
+        const ctx = buildExhaustionContext(error);
+        return ctx !== undefined
+          ? notifyQuotaExhausted(handler, ctx)
+          : Effect.void;
+      };
+
+      return {
+        ...inner,
+        complete: (request) =>
+          inner.complete(request).pipe(Effect.tapError(observeError)),
+        stream: (request) =>
+          inner.stream(request).pipe(
+            Effect.tapError(observeError),
+            Effect.map((s) => s.pipe(Stream.tapError(observeError))),
+          ),
+        completeStructured: (request) =>
+          inner.completeStructured(request).pipe(Effect.tapError(observeError)),
+        embed: (texts, model) =>
+          inner.embed(texts, model).pipe(Effect.tapError(observeError)),
+      };
+    }),
+  ).pipe(Layer.provide(llmLayer));
+}
 
 /**
  * Build `effectiveLlmLayer`: when `options.fallbackConfig` declares either a
@@ -67,7 +167,9 @@ export function buildEffectiveLlmLayer(
       const first = cfg.chain[0]!;
       if (isSamePrimaryEntry(first, primaryProvider, primaryModel)) {
         if (cfg.chain.length <= 1) {
-          return llmLayer;
+          return cfg.onQuotaExhausted !== undefined
+            ? withQuotaExhaustedHook(llmLayer, cfg.onQuotaExhausted)
+            : llmLayer;
         }
         targets = [
           {
@@ -101,8 +203,35 @@ export function buildEffectiveLlmLayer(
       ...fallbackProviders.map((provider): ProviderFallbackTarget => ({ provider })),
     ];
   } else {
-    return llmLayer;
+    return cfg.onQuotaExhausted !== undefined
+      ? withQuotaExhaustedHook(llmLayer, cfg.onQuotaExhausted)
+      : llmLayer;
   }
+
+  const composedOnFallback = (
+    transition: ProviderFallbackTransition,
+  ): Effect.Effect<void, never> =>
+    Effect.gen(function* () {
+      if (transition.quotaExhausted) {
+        yield* notifyQuotaExhausted(cfg.onQuotaExhausted, {
+          provider: transition.fromProvider,
+          ...(transition.fromModel !== undefined
+            ? { model: transition.fromModel }
+            : {}),
+          allProvidersExhausted: false,
+          quotaExhausted: true,
+          attempts: transition.attemptNumber,
+          reason: transition.reason,
+          timestamp: Date.now(),
+        });
+      }
+      if (cfg.onFallback !== undefined) {
+        const res = cfg.onFallback(transition);
+        if (Effect.isEffect(res)) {
+          yield* res;
+        }
+      }
+    });
 
   const fallbackOptions: ProviderFallbackOptions = {
     ...(cfg.failoverOnAuth !== undefined ? { failoverOnAuth: cfg.failoverOnAuth } : {}),
@@ -110,7 +239,7 @@ export function buildEffectiveLlmLayer(
       ? { failoverOnAllErrors: cfg.failoverOnAllErrors }
       : {}),
     ...(cfg.shouldFailover !== undefined ? { shouldFailover: cfg.shouldFailover } : {}),
-    ...(cfg.onFallback !== undefined ? { onFallback: cfg.onFallback } : {}),
+    onFallback: composedOnFallback,
     circuitBreaker: options.circuitBreakerConfig,
     pricingRegistry: options.pricingRegistry,
     defaults: sharedDefaults,
@@ -122,5 +251,8 @@ export function buildEffectiveLlmLayer(
       ? fallbackLayer.pipe(Layer.provide(eventBusLayer))
       : fallbackLayer;
 
-  return wiredLayer as Layer.Layer<LLMService>;
+  return withQuotaExhaustedHook(
+    wiredLayer as Layer.Layer<LLMService>,
+    cfg.onQuotaExhausted,
+  );
 }

@@ -17,6 +17,10 @@ import type { ObservableLoggerService } from "@reactive-agents/observability";
 import type { EbLike } from "./runtime-context.js";
 import { publishAbortedRunCost } from "./finalize/run-cost.js";
 import { withInFlightLlmTracking } from "./llm-in-flight.js";
+import {
+  BotLifecycleHooks,
+  type StuckReason,
+} from "../services/bot-lifecycle-hooks.js";
 
 const ERROR_CAP = 200;
 
@@ -59,6 +63,15 @@ export function classifyAbortReason(
   return undefined;
 }
 
+function classifyStuckReason(cause: Cause.Cause<unknown>): StuckReason {
+  const desc = describeAbort(cause) ?? "";
+  if (/loop/i.test(desc)) return "loop-detected";
+  if (/max[\s_-]?iterations?|iteration limit/i.test(desc)) return "max-iterations";
+  if (/repeated.*tool|tool.*error/i.test(desc)) return "repeated-tool-error";
+  if (/stall/i.test(desc)) return "execution-stall";
+  return "execution-failure";
+}
+
 export interface RunExitDeps {
   readonly logger: ObservableLoggerService;
   readonly eb: EbLike | null;
@@ -98,11 +111,32 @@ const observeExit = <A, E, R>(deps: RunExitDeps, self: Effect.Effect<A, E, R>): 
         }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/execution-engine.ts:4172", tag: errorTag(err) })));
       }),
       Effect.onExit((exit) => {
-        if (Exit.isSuccess(exit) || deps.eb === null) return Effect.void;
+        if (Exit.isSuccess(exit)) return Effect.void;
         const rc = deps.task.metadata?.context?.["runContext"] as
           | { runId?: string; rootRunId?: string; parentRunId?: string; depth?: number }
           | undefined;
         const error = describeAbort(exit.cause);
+        const notifyStuck: Effect.Effect<void, never> = Cause.isInterruptedOnly(exit.cause)
+          ? Effect.void
+          : Effect.serviceOption(BotLifecycleHooks).pipe(
+              Effect.flatMap((hooksOpt) =>
+                Option.isNone(hooksOpt)
+                  ? Effect.void
+                  : hooksOpt.value
+                      .runOnStuck({
+                        botId: deps.agentId,
+                        agentId: deps.agentId,
+                        ...(rc?.runId ? { runId: rc.runId } : {}),
+                        reason: classifyStuckReason(exit.cause),
+                        ...(error !== undefined ? { lastError: error } : {}),
+                        summary: error ?? "Run failed abnormally",
+                        timestamp: Date.now(),
+                      })
+                      .pipe(Effect.asVoid),
+              ),
+              Effect.catchAllCause(() => Effect.void),
+            );
+        if (deps.eb === null) return notifyStuck;
         const durationMs = Date.now() - deps.executionStartMs;
         const reason = classifyAbortReason(exit.cause, { ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}), durationMs });
         return deps.eb.publish({
@@ -127,6 +161,7 @@ const observeExit = <A, E, R>(deps: RunExitDeps, self: Effect.Effect<A, E, R>): 
               ...(rc?.runId ? { runId: rc.runId } : {}),
             }),
           ),
+          Effect.zipRight(notifyStuck),
         );
       }),
     );
