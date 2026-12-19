@@ -200,20 +200,18 @@ describe("ChatThread manual compaction inline placement", () => {
     expect(nextIdx).toBeGreaterThan(summaryIdx);
   });
 
-  test("positions active compacting divider inline before the kept tail exchanges", async () => {
+  test("positions active compacting divider at the tail after the last message by default", async () => {
     const turns = [
       { id: 1, role: "user", content: "Old question 1", tokensUsed: 0, ts: 1 },
       { id: 2, role: "user", content: "Old question 2", tokensUsed: 0, ts: 2 },
-      { id: 3, role: "user", content: "Kept question 3", tokensUsed: 0, ts: 3 },
-      { id: 4, role: "user", content: "Kept question 4", tokensUsed: 0, ts: 4 },
+      { id: 3, role: "user", content: "Question 3", tokensUsed: 0, ts: 3 },
+      { id: 4, role: "user", content: "Question 4", tokensUsed: 0, ts: 4 },
     ];
     const html = markup(await renderComponent(threadFile, baseProps(turns, { compacting: true })));
-    const oldIdx = html.indexOf("Old question 2");
+    const lastIdx = html.indexOf("Question 4");
     const compactIdx = html.indexOf('data-testid="chat-compaction-indicator"');
-    const keptIdx = html.indexOf("Kept question 3");
-    expect(oldIdx).toBeGreaterThan(-1);
-    expect(compactIdx).toBeGreaterThan(oldIdx);
-    expect(keptIdx).toBeGreaterThan(compactIdx);
+    expect(lastIdx).toBeGreaterThan(-1);
+    expect(compactIdx).toBeGreaterThan(lastIdx);
     expect(html).toContain('data-phase="compacting"');
   });
 });

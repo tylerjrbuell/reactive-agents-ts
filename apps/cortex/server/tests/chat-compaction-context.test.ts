@@ -27,6 +27,62 @@ async function seeded(svc: ChatSessionService, db: ReturnType<typeof openDatabas
   return sessionId;
 }
 
+describe("default compaction anchors after the last message", () => {
+  it("collapses a 1-exchange chat: marker + summary are the only rows, estimate stored", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const id = await svc.createSession({ agentConfig: { provider: "test", model: "m" }, name: "One" });
+      appendChatTurn(db, { sessionId: id, role: "user", content: "q " + "p".repeat(300), tokensUsed: 0 });
+      appendChatTurn(db, { sessionId: id, role: "assistant", content: "a " + "a".repeat(300), tokensUsed: 3, context: { tokensUsed: 5000, windowTokens: 8000, utilizationPct: 62, level: "high" } });
+      const out = await svc.compact(id);
+      expect(out.compacted).toBe(2);
+      const turns = getChatTurns(db, id);
+      expect(turns.map((t) => t.content)).toEqual([COMPACTED_USER_MARKER, STRUCTURED]);
+      expect(turns[1]?.context).toEqual(out.context);
+      expect(out.context?.estimated).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("collapses a 3-exchange chat entirely: the last rows are the marker and the summary", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const id = await seeded(svc, db, 8000);
+      await svc.compact(id);
+      expect(getChatTurns(db, id).map((t) => t.content)).toEqual([COMPACTED_USER_MARKER, STRUCTURED]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("still honours an explicit keepLast", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const id = await seeded(svc, db, 8000);
+      await svc.compact(id, { keepLast: 1 });
+      expect(getChatTurns(db, id).map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("is a no-op on an empty session and on an already-compacted one", async () => {
+    const { db, svc, cleanup } = setup(STRUCTURED);
+    try {
+      const empty = await svc.createSession({ agentConfig: { provider: "test", model: "m" }, name: "Empty" });
+      expect((await svc.compact(empty)).compacted).toBe(0);
+      const id = await seeded(svc, db, 8000);
+      await svc.compact(id);
+      const again = await svc.compact(id);
+      expect(again).toEqual({ collapsed: 0, compacted: 0, summary: "" });
+      expect(getChatTurns(db, id).length).toBe(2);
+    } finally {
+      cleanup();
+    }
+  });
+});
+
 describe("compaction carries a fresh context estimate", () => {
   it("returns the estimate and persists it on the summary row, with stale readings cleared from kept rows", async () => {
     const { db, svc, cleanup } = setup(STRUCTURED);

@@ -64,6 +64,24 @@ export function parseCompactionSections(text: string): CompactionSection[] | nul
   return out.length > 0 ? out : null;
 }
 
+/**
+ * Where the active "Compacting…" row renders: the index after the last turn (the settled
+ * divider and summary replace the history there), or `null` when no compaction runs or the
+ * thread is empty.
+ */
+export function compactingAnchorIndex(turns: readonly { role: string }[], compacting: boolean): number | null {
+  return compacting && turns.length > 0 ? turns.length : null;
+}
+
+/** Index of the last user row that is a real message (not the compaction marker), or -1. */
+export function lastRealUserIndex(turns: readonly { role: string; content: string }[]): number {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i]!;
+    if (t.role === "user" && t.content !== COMPACTED_USER_MARKER) return i;
+  }
+  return -1;
+}
+
 /** Indices of compaction marker rows and of the summary row that follows each. */
 export function compactionRows(turns: readonly { role: string; content: string }[]): { markers: ReadonlySet<number>; summaries: ReadonlySet<number> } {
   const markers = new Set<number>();
@@ -283,17 +301,18 @@ export function splitBodyAtCompaction<T extends CompactionSplitSegment>(
 }
 
 /**
- * Turn index where manual `/compact` will insert its separator (right before the kept tail exchanges),
- * mirroring the server's `keepLast` default so the in-progress hairline lands where the settled one stays.
+ * Turn index where manual `/compact` will insert its separator (after the last turn by default,
+ * or right before the kept tail exchanges when `keepLast > 0`), mirroring the server's `keepLast`
+ * default (`0`) so the in-progress hairline lands where the settled one stays.
  */
 export function manualCompactionBoundaryIndex(
   turns: readonly { readonly role: string; readonly content: string }[],
-  keepLast?: number,
+  keepLast = 0,
 ): number {
   const userIdx = turns.flatMap((t, i) => (t.role === "user" ? [i] : []));
-  const keep = Math.max(0, keepLast ?? Math.max(1, Math.min(2, userIdx.length - 1)));
-  if (userIdx.length <= keep) return turns.length;
-  const boundary = keep === 0 ? turns.length : userIdx[userIdx.length - keep]!;
+  const keep = Math.max(0, keepLast);
+  if (keep === 0 || userIdx.length <= keep) return turns.length;
+  const boundary = userIdx[userIdx.length - keep]!;
   if (boundary <= 2 && turns[0]?.content === COMPACTED_USER_MARKER) return turns.length;
   return boundary >= 2 ? boundary : turns.length;
 }

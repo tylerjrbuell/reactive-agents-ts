@@ -134,16 +134,16 @@ describe("chat utilities", () => {
     }
   });
 
-  it("default compact works on a 2-exchange chat (keeps the last exchange, summarises the first)", async () => {
+  it("default compact summarises every exchange, so the marker and summary are the final rows", async () => {
     const { svc, db, cleanup } = setup();
     try {
       const id = await seeded(svc, db, 2);
       const out = await svc.compact(id);
-      expect(out.compacted).toBe(2);
-      expect(contents(db, id)).toEqual([COMPACTED_USER_MARKER, SUMMARY, "q2", "a2"]);
-      // a single exchange has nothing to compact
+      expect(out.compacted).toBe(4);
+      expect(contents(db, id)).toEqual([COMPACTED_USER_MARKER, SUMMARY]);
+      // a single exchange compacts too
       const one = await seeded(svc, db, 1);
-      expect((await svc.compact(one)).compacted).toBe(0);
+      expect((await svc.compact(one)).compacted).toBe(2);
     } finally {
       cleanup();
     }

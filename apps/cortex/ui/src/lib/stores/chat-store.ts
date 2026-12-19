@@ -1,6 +1,7 @@
 import { get, writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { carryContext } from "../chat-context.js";
+import { lastRealUserIndex } from "../chat-compaction.js";
 import { hydrateTurn } from "./chat-hydrate.js";
 import { chatSteering } from "./chat-steering.js";
 import { failTurn, requestTurnStopAnswer, streamAssistantTurn } from "./chat-stream.js";
@@ -232,7 +233,9 @@ function createChatStore() {
 
   /** Regenerate the last answer: rewind the last exchange and resend its prompt. */
   async function rerun(): Promise<void> {
-    const lastUser = [...get({ subscribe }).activeTurns].reverse().find((t) => t.role === "user");
+    // A compaction marker is a stand-in user row, never a message to resend.
+    const active = get({ subscribe }).activeTurns;
+    const lastUser = active[lastRealUserIndex(active)];
     if (!lastUser) return;
     const text = await rewind(lastUser.id);
     if (text) await sendMessageStream(text, { attachments: taggedDraftsOf(lastUser) });
