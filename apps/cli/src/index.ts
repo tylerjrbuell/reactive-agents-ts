@@ -3,6 +3,7 @@
 import "./node-preflight.js";
 import { psCommand } from "./commands/ps.js";
 import { attachCommand } from "./commands/attach.js";
+import { runTrigger } from "./commands/trigger.js";
 import { runInit, DEFAULT_TEMPLATE } from "./commands/init.js";
 import { runCreateAgent } from "./commands/create-agent.js";
 import { runDev } from "./commands/dev.js";
@@ -80,6 +81,8 @@ export const HELP = `
     keys list | keys remove <provider>                Show saved keys (masked) / delete one
     ps [--db <path>] [--all]                          List durable runs (process model)
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
+    trigger simulate [--rule <id>] [--since <w>] [--db <path>] [--json]
+                                                      Dry-run trigger simulation over RunStore history
     help                                              Show this help
     version                                           Show version
 `.trimEnd();
@@ -189,6 +192,10 @@ export function main(argv: string[] = process.argv.slice(2)) {
 
     case "attach":
       runAsync(attachCommand(argv.slice(1)));
+      break;
+
+    case "trigger":
+      runAsync(runTrigger(argv.slice(1)));
       break;
 
     case "version":
