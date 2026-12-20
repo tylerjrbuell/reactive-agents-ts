@@ -80,6 +80,7 @@ import {
   failedOutcome,
   historyContentOf,
   interruptedOutcome,
+  isInterruptedOutcome,
   turnDeliverablesOf,
   turnOutcomeOf,
   withRunError,
@@ -852,10 +853,9 @@ let tokensUsed = 0;
             }
             const out = typeof event.output === "string" ? event.output.trim() : "";
             producedFiles = (turnDeliverablesOf(event) ?? []).some((d) => d.produced);
-            // A run that did not succeed ships `output: ""` (or a partial draft), and a run whose
-            // answer is a file can succeed with `output: ""`: the streamed text was narration,
-            // never the answer, so it is not stored as one.
-            if (out.length > 0 || outcome !== undefined || producedFiles) replyText = out;
+            // Non-success/file runs drop narration, except stop/pause/interrupt with empty output.
+            if (out.length > 0) replyText = out;
+            else if ((outcome !== undefined && !isInterruptedOutcome(outcome)) || producedFiles) replyText = "";
           }
           yield* recorder.recordSteps(entry.strategySteps?.drain() ?? []); // phases so far go out (and into the stored card) before the event, the terminal one included
           yield withRunError(event, outcome);
@@ -884,7 +884,7 @@ let tokensUsed = 0;
           this.persistTurn(sessionId, message, replyText, tokensUsed, toolsUsed, trace, producedBy(cfg), completedTurnCostOf(done?.metadata, trace), streamRunId, context, {
             inputTokens: streamInputTokens,
             outputTokens: streamOutputTokens,
-          });
+          }, isInterruptedOutcome(outcome));
           // The to-do list belongs to the conversation: keep the engine's latest list for the next turn / restart.
           persistSessionPlan(this.db, sessionId, entry.session);
         } else if (!completed) {

@@ -988,4 +988,87 @@ describe("chatStore compaction and stale session-switch guards", () => {
     chatStore.clearError();
     expect(get(chatStore).error).toBeNull();
   });
+
+  it("preserves accumulated streamed text when StreamCompleted arrives for a user-stopped turn with empty output", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "s-stop-partial", name: "StopPartial", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/s-stop-partial")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/s-stop-partial/chat/stream")) {
+        return sseStreamResponse([
+          `data: ${JSON.stringify({ _tag: "TextDelta", text: "First half " })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "TextDelta", text: "of the reply" })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "StreamCompleted", output: "", success: false, stop: { kind: "user-stopped" }, metadata: { tokensUsed: 20, iterations: 1 } })}\n\n`,
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s-stop-partial");
+    await chatStore.sendMessageStream("write a reply");
+
+    const assistant = [...get(chatStore).activeTurns].reverse().find((t) => t.role === "assistant");
+    expect(assistant?.content).toBe("First half of the reply");
+    expect(assistant?.liveText).toBeUndefined();
+    expect(assistant?.cancelled).toBe(true);
+    expect(assistant?.incomplete).toBe(true);
+    expect(assistant?.runFailed?.ending).toBe("partial");
+    expect(assistant?.runFailed?.interruptedBy).toBe("user");
+  });
+
+  it("preserves accumulated streamed text when StreamCompleted arrives for a user-paused turn with empty output", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "s-pause-partial", name: "PausePartial", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/s-pause-partial")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/s-pause-partial/chat/stream")) {
+        return sseStreamResponse([
+          `data: ${JSON.stringify({ _tag: "TextDelta", text: "Paused mid-sentence" })}\n\n`,
+          `data: ${JSON.stringify({ _tag: "StreamCompleted", output: "", success: false, stop: { kind: "user-paused" }, metadata: { tokensUsed: 12, iterations: 1 } })}\n\n`,
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s-pause-partial");
+    await chatStore.sendMessageStream("pause me");
+
+    const assistant = [...get(chatStore).activeTurns].reverse().find((t) => t.role === "assistant");
+    expect(assistant?.content).toBe("Paused mid-sentence");
+    expect(assistant?.liveText).toBeUndefined();
+    expect(assistant?.cancelled).toBe(true);
+    expect(assistant?.incomplete).toBe(true);
+    expect(assistant?.runFailed?.ending).toBe("partial");
+    expect(assistant?.runFailed?.interruptedBy).toBe("user");
+    expect(assistant?.runFailed?.userInterrupt).toBe("pause");
+  });
+
+  it("keeps empty content when StreamCancelled arrives before any text delta", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "s-empty-stop", name: "EmptyStop", agentConfig: {}, createdAt: 1, lastUsedAt: 1 };
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/s-empty-stop")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/s-empty-stop/chat/stream")) {
+        return sseStreamResponse([
+          `data: ${JSON.stringify({ _tag: "StreamCancelled", reason: "user", iterationsCompleted: 0 })}\n\n`,
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s-empty-stop");
+    await chatStore.sendMessageStream("stop immediately");
+
+    const assistant = [...get(chatStore).activeTurns].reverse().find((t) => t.role === "assistant");
+    expect(assistant?.content).toBe("");
+    expect(assistant?.liveText).toBeUndefined();
+    expect(assistant?.cancelled).toBe(true);
+    expect(assistant?.incomplete).toBe(true);
+  });
 });

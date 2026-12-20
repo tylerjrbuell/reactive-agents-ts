@@ -98,4 +98,95 @@ describe("aborted chat turn persistence", () => {
       cleanup();
     }
   });
+
+  it("preserves streamed text and marks incomplete when StreamCompleted arrives for a user-stopped turn with empty output", async () => {
+    const { db, svc, cleanup } = setup();
+    try {
+      const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+      await svc.chat(id, "warm");
+
+      (svc as unknown as Internal).sessions.get(id)!.session.runStream = async function* (): AsyncGenerator<FakeEvent> {
+        yield { _tag: "TextDelta", text: "First half " };
+        yield { _tag: "TextDelta", text: "of the reply" };
+        yield {
+          _tag: "StreamCompleted",
+          output: "",
+          success: false,
+          stop: { kind: "user-stopped" },
+          metadata: { tokensUsed: 42, iterations: 1 },
+        };
+      };
+
+      for await (const _ of svc.chatStream(id, "go")) void _;
+
+      const last = getChatTurns(db, id).filter((t) => t.role === "assistant").at(-1)!;
+      expect(last.content).toBe("First half of the reply");
+      expect(last.incomplete).toBe(true);
+      expect(last.trace?.outcome).toMatchObject({ ending: "partial", interruptedBy: "user" });
+
+      await svc.disposeAll();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("preserves streamed text and marks incomplete when StreamCompleted arrives for a user-paused turn with empty output", async () => {
+    const { db, svc, cleanup } = setup();
+    try {
+      const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+      await svc.chat(id, "warm");
+
+      (svc as unknown as Internal).sessions.get(id)!.session.runStream = async function* (): AsyncGenerator<FakeEvent> {
+        yield { _tag: "TextDelta", text: "Paused mid-sentence" };
+        yield {
+          _tag: "StreamCompleted",
+          output: "",
+          success: false,
+          stop: { kind: "user-paused" },
+          metadata: { tokensUsed: 21, iterations: 1 },
+        };
+      };
+
+      for await (const _ of svc.chatStream(id, "go")) void _;
+
+      const last = getChatTurns(db, id).filter((t) => t.role === "assistant").at(-1)!;
+      expect(last.content).toBe("Paused mid-sentence");
+      expect(last.incomplete).toBe(true);
+      expect(last.trace?.outcome).toMatchObject({ ending: "partial", interruptedBy: "user", userInterrupt: "pause" });
+
+      await svc.disposeAll();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("persists empty content when a user-stopped StreamCompleted arrives before any text delta", async () => {
+    const { db, svc, cleanup } = setup();
+    try {
+      const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+      await svc.chat(id, "warm");
+
+      (svc as unknown as Internal).sessions.get(id)!.session.runStream = async function* (): AsyncGenerator<FakeEvent> {
+        yield {
+          _tag: "StreamCompleted",
+          output: "",
+          success: false,
+          stop: { kind: "user-stopped" },
+          metadata: { tokensUsed: 10, iterations: 0 },
+        };
+      };
+
+      for await (const _ of svc.chatStream(id, "go")) void _;
+
+      const turns = getChatTurns(db, id);
+      const last = turns.filter((t) => t.role === "assistant").at(-1)!;
+      expect(last.content).toBe("");
+      expect(last.incomplete).toBe(true);
+      expect(turnsToChatMessages(turns).some((m) => m.role === "assistant" && m.content === "")).toBe(false);
+
+      await svc.disposeAll();
+    } finally {
+      cleanup();
+    }
+  });
 });

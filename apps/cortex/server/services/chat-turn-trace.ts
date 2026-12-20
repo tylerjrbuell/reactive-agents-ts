@@ -79,6 +79,10 @@ export function interruptedOutcome(by: InterruptedBy, how?: UserInterrupt): Stor
   };
 }
 
+/** True when a stored outcome came from a stop, pause, or interruption (partial output stays preserved). */
+export const isInterruptedOutcome = (outcome: StoredTurnOutcome | undefined): boolean =>
+  outcome?.ending === "interrupted" || outcome?.interruptedBy === "user";
+
 /**
  * The `StreamCompleted` a chat client gets for a turn that failed before the run
  * reported one (same shape as the runtime's failed completion: `output: ""`,

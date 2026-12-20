@@ -610,16 +610,21 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         const finalSteps = projectSteps(trace);
         // Failed / partial / abstained runs and file-only answers: `output` is the whole
         // answer (often ""), the live text was narration (turn-ending.ts).
+        // User-stopped/paused or interrupted runs with empty output keep the accumulated streamed text.
         const ended = completionEnding(event);
         const runNotes = runNotesOf(event);
-        const outputIsFinal = ended.runFailed !== undefined || (ended.deliverables?.some((d) => d.produced) ?? false);
+        const userStopped = ended.runFailed?.interruptedBy === "user";
+        const isInterrupted = userStopped || ended.runFailed?.ending === "interrupted";
+        const outputIsFinal = (ended.runFailed !== undefined && !isInterrupted) || (ended.deliverables?.some((d) => d.produced) ?? false);
         apply((turns) =>
           patchTurn(turns, id, (t) => ({
             ...t,
             ...(t.reasoningSteps !== undefined ? { reasoningSteps: finalSteps } : {}),
-            // Prefer authoritative output; fall back to the live preview text
-            content: output?.trim() || outputIsFinal ? (output ?? "") : (t.liveText ?? t.content),
+            // Prefer authoritative output; fall back to the live preview text on stop/pause/interrupt or normal completion
+            content: output?.trim() ? output : outputIsFinal ? (output ?? "") : (t.liveText ?? t.content),
             liveText: undefined,
+            ...(userStopped ? { cancelled: true } : {}),
+            ...(isInterrupted ? { incomplete: true } : {}),
             ...(trace.strategy !== undefined ? { strategy: trace.strategy } : {}),
             // Live turn: `ts` is the send time, so it ends at ts + the run's reported duration.
             ...(trace.durationMs !== undefined ? { durationMs: trace.durationMs, finishedAt: t.ts + trace.durationMs } : {}),
