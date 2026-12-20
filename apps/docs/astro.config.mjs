@@ -334,6 +334,7 @@ export default defineConfig({
                                     link: 'features/local-model-performance/',
                                 },
                                 { label: 'Model Reliability Matrix', link: 'guides/model-reliability-matrix/' },
+                                { label: 'Third-Party Benchmarks (BFCL v4)', link: 'guides/third-party-benchmarks/' },
                             ],
                         },
                         { label: 'Prompts', link: 'features/prompts/' },
