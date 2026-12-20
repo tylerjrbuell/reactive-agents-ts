@@ -188,7 +188,7 @@ describe("run-end promotion", () => {
 describe("run-end rollback", () => {
   it("a refined candidate that regresses over 3 uses rolls back to v1 and SkillRolledBack publishes", async () => {
     const dbPath = join(BASE, "rollback.db");
-    await seed(dbPath, "ag", skill("ag", { useCount: 4, successRate: 1, confidence: "trusted" }));
+    await seed(dbPath, "ag", skill("ag", { useCount: 5, successRate: 1, confidence: "trusted" }));
 
     // Refine once with a scripted LLM: v2 becomes the candidate at rate 1.
     const llm: MemoryLLM = {

@@ -272,8 +272,8 @@ export function skillScanPaths(
  *
  * With `workspace: false`, tiers 1 and 3 are skipped (tiers 2 and 4 unchanged).
  *
- * Learned (SQLite) skills are merged later by the resolver and still win over
- * every filesystem source.
+ * Installed filesystem skills take precedence over learned (SQLite) skills on
+ * a name collision when merged by the resolver.
  */
 export function discoverSkills(
   root: string,

@@ -6,6 +6,7 @@ import type {
   SkillFragmentConfig,
 } from "@reactive-agents/core";
 import { MemoryError } from "../errors.js";
+import { evaluateSkillGuard } from "../skill-guard/evaluator.js";
 
 const METADATA_FENCE_RE = /```json\s*\n([\s\S]*?)\n```/;
 
@@ -142,7 +143,7 @@ export const importSkillFromMarkdown = (
 
   const agentId = overrides.agentId ?? metadata.agentId;
 
-  return {
+  const record: SkillRecord = {
     id,
     name: metadata.name,
     description: metadata.description,
@@ -174,4 +175,20 @@ export const importSkillFromMarkdown = (
       condensed: condensedBody,
     },
   };
+
+  const verdict = evaluateSkillGuard({
+    phase: "write",
+    skill: record,
+    provenance: {
+      origin: "import",
+      sourceRunId: record.id,
+    },
+  });
+  if (verdict.action === "block") {
+    throw new MemoryError({
+      message: `skill-guard blocked import of '${record.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+    });
+  }
+
+  return record;
 };

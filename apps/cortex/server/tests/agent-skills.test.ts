@@ -76,7 +76,7 @@ const seedSkill = (name: string): SkillRecord => {
     versionHistory: [],
     config: CONFIG,
     evolutionMode: "auto",
-    confidence: "trusted",
+    confidence: "tentative",
     successRate: 0.75,
     useCount: 4,
     refinementCount: 1,
@@ -133,7 +133,7 @@ describe("GET /api/agent-skills/:agentId", () => {
     expect(body.available).toBe(true);
     expect(body.refineWith).toBeNull();
     const s = body.skills.find((x) => x.name === "deploy-notes")!;
-    expect(s).toMatchObject({ confidence: "trusted", evolutionMode: "auto", version: 2, useCount: 4, successRate: 0.75 });
+    expect(s).toMatchObject({ confidence: "tentative", evolutionMode: "auto", version: 2, useCount: 4, successRate: 0.75 });
     expect(s.lastActivatedAt).toBe("2026-11-01T00:00:00.000Z");
     expect(s.versions.map((v) => [v.version, v.status])).toEqual([
       [1, "active"],
