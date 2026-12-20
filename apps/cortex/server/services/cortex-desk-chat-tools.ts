@@ -32,6 +32,8 @@ import {
   type DeskSkillPackName,
 } from "./cortex-desk-skills.js";
 import { makeSettingsChatTools } from "./cortex-settings-chat-tools.js";
+import { makeLabChatTools, type LabChatToolsDeps } from "./cortex-lab-chat-tools.js";
+import type { CortexResourceName } from "./resource-events.js";
 import type { McpServerTester } from "./mcp-server-test.js";
 import type { ModelCalibrationReader } from "./model-calibration.js";
 import type { ProviderKeyStore } from "./provider-key-store.js";
@@ -71,6 +73,11 @@ export interface DeskChatToolsDeps {
   readonly defaultProvider?: string | undefined;
   readonly defaultModel?: string | undefined;
   readonly onMutated?: ((pack: DeskSkillPackName, action: string, id: string) => void) | undefined;
+  readonly onResourceMutated?: ((resource: CortexResourceName, action: string, id?: string) => void) | undefined;
+  readonly stopAgentProcess?: LabChatToolsDeps["stopAgentProcess"];
+  readonly agentRemoved?: LabChatToolsDeps["agentRemoved"];
+  readonly setAgentSkillMode?: LabChatToolsDeps["setAgentSkillMode"];
+  readonly runEvalCase?: LabChatToolsDeps["runEvalCase"];
 }
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -530,6 +537,7 @@ export function makeDeskChatTools(
     else if (pack === "cortex-inbox") out.push(...makeInboxTools(deps));
     else if (pack === "cortex-mcp") out.push(...makeMcpTools(deps));
     else if (pack === "cortex-settings") out.push(...makeSettingsChatTools(deps));
+    else if (pack === "cortex-lab") out.push(...makeLabChatTools(deps));
   }
   return out;
 }
@@ -543,6 +551,8 @@ const PACK_SYSTEM_LINES: Readonly<Record<DeskSkillPackName, string>> = {
     "Cortex MCP tools are active (list_mcp_servers, set_mcp_server_enabled, test_mcp_server, delete_mcp_server). Never expose secrets; mutating tools require user approval.",
   "cortex-settings":
     "Cortex Settings tools are active (get_cortex_settings_summary, get_model_calibration, update_cortex_preference, update_budget_limit). Never accept or expose secrets; report key state as booleans only; update_budget_limit requires user approval.",
+  "cortex-lab":
+    "Cortex Lab tools are active (list_lab_agents, save_lab_agent, delete_lab_agent, list_skills, delete_skill, set_agent_skill_mode, list_eval_cases, run_eval_case). Read first; never expose secrets; all mutating tools require user approval.",
 };
 
 /** Compose tools and system prompt lines ONLY for active desk skill packs. */

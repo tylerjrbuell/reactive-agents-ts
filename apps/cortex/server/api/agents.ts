@@ -14,6 +14,7 @@ import { migrateLegacyCliToolsInConfig } from "../services/legacy-cli-tools.js";
 import { parseCortexChannels } from "../services/channel-config.js";
 import { strategyConflictBodyOf } from "../services/strategy-conflict-guard.js";
 import { installedChannelCredentials } from "../services/channel-credentials.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** The `PATCH /:agentId` body: every field optional, an absent key leaves the stored value alone. */
 interface AgentPatchBody {
@@ -105,9 +106,12 @@ export const agentsRouter = (db: Database, gateway: GatewayProcessManager) =>
             set.status = 500;
             return { error: result.error, created: true, agentId };
           }
+          emitResourceChanged("lab", "create", agentId);
+          emitResourceChanged("runs", "start", result.runId);
           return { agentId, created: true, runId: result.runId };
         }
 
+        emitResourceChanged("lab", "create", agentId);
         return { agentId, created: true };
       } catch (e) {
         set.status = 500;
@@ -151,6 +155,7 @@ export const agentsRouter = (db: Database, gateway: GatewayProcessManager) =>
           gateway.stopProcess(params.agentId);
         }
       }
+      emitResourceChanged("lab", "update", params.agentId);
       return { updated: true };
     })
 
@@ -164,6 +169,7 @@ export const agentsRouter = (db: Database, gateway: GatewayProcessManager) =>
       const deleted = deleteGatewayAgent(db, params.agentId);
       if (!deleted) { set.status = 404; return { error: "Not found" }; }
       gateway.agentRemoved(params.agentId);
+      emitResourceChanged("lab", "delete", params.agentId);
       return { deleted: true };
     })
 
@@ -180,6 +186,8 @@ export const agentsRouter = (db: Database, gateway: GatewayProcessManager) =>
             : 500;
         return { error: result.error };
       }
+      emitResourceChanged("lab", "trigger", params.agentId);
+      emitResourceChanged("runs", "start", result.runId);
       return { triggered: true, runId: result.runId, agentId: result.agentId };
     }, {
       body: t.Optional(

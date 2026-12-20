@@ -77,6 +77,8 @@ import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
+import { EvalRunService } from "./services/eval-runner.js";
+import { getCase } from "./db/eval-queries.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
 import { ChatGoalService } from "./services/chat-goal-service.js";
@@ -93,6 +95,12 @@ import {
 } from "./ws/live.js";
 import type { ElysiaWS } from "elysia/ws";
 import { CortexEventBridge } from "./services/event-bridge.js";
+import {
+  createBridgeResourceEmitter,
+  emitResourceChanged,
+  installResourceEventEmitter,
+  packToResource,
+} from "./services/resource-events.js";
 import type { CortexConfig } from "./types.js";
 import { defaultCortexConfig } from "./types.js";
 import { cortexBanner, cortexLog } from "./cortex-log.js";
@@ -186,6 +194,7 @@ export async function startCortexServer(
   const bridgeSvc = await Effect.runPromise(
     CortexEventBridge.pipe(Effect.provide(runtime.bridgeLayer)),
   );
+  installResourceEventEmitter(createBridgeResourceEmitter(bridgeSvc));
 
   // The channel hub hosts every messaging channel (`CORTEX_CHANNEL_HUB=off` hands them back to the
   // per-agent host). `start()` imports per-agent config synchronously, so it must run before `hydrate`:
@@ -234,6 +243,14 @@ export async function startCortexServer(
 
   // Memory studio: one `agent.memory()` handle per inspected agent, disposed on exit.
   const memoryInspector = new MemoryInspector();
+  const agentSkillsService = new AgentSkillsService(memoryInspector, defaultRefineAgent, (agentId, events) =>
+    recordSkillControlEvents(runtime.rawDb, agentId, events),
+  );
+  const evalRunService = new EvalRunService({
+    db: runtime.rawDb,
+    storeLayer: runtime.storeLayer,
+    runnerLayer: runtime.runnerLayer,
+  });
 
   // Cached chat agents can hold MCP docker containers; tear them down on exit.
   let speechSupervisorRef: { stop: () => void } | undefined;
@@ -273,9 +290,42 @@ export async function startCortexServer(
     db: runtime.rawDb,
     gateway: runtime.gateway,
     inboxOpts: { db: runtime.rawDb, env: env.raw },
+    onMutated: (ev) => {
+      emitResourceChanged("autonomics", ev.action, ev.id);
+    },
     desk: {
       db: runtime.rawDb,
       inboxOpts: { db: runtime.rawDb, env: env.raw },
+      onMutated: (pack, action, id) => {
+        emitResourceChanged(packToResource(pack), action, id);
+      },
+      onResourceMutated: (resource, action, id) => {
+        emitResourceChanged(resource, action, id);
+      },
+      stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),
+      agentRemoved: (agentId) => runtime.gateway.agentRemoved(agentId),
+      setAgentSkillMode: async (agentId, skillName, mode) => {
+        const res = await agentSkillsService.setMode(agentId, skillName, mode);
+        if (!res.ok) return { ok: false as const, error: res.error };
+        return { ok: true as const, agentId, name: skillName, mode };
+      },
+      runEvalCase: async (caseId, overrides) => {
+        const evalCase = getCase(runtime.rawDb, caseId);
+        if (!evalCase) return { ok: false as const, error: `eval case "${caseId}" not found.` };
+        const started = evalRunService.startBatch({
+          kind: "case",
+          setId: evalCase.setId,
+          caseIds: [caseId],
+          changes: {
+            ...(overrides?.provider ? { provider: overrides.provider } : {}),
+            ...(overrides?.model ? { model: overrides.model } : {}),
+            ...(overrides?.strategy ? { strategy: overrides.strategy } : {}),
+            ...(overrides?.maxIterations !== undefined ? { maxIterations: overrides.maxIterations } : {}),
+          },
+          concurrency: 1,
+        });
+        return { ok: true as const, batchId: started.batchId };
+      },
       diagnoseRun: (runId) => Effect.runPromise(runCauseReader.causeOf(runId)),
       cancelRun: async (runId) => {
         try {
@@ -379,9 +429,7 @@ export async function startCortexServer(
     .use(memoryRouter(memoryInspector, runtime.rawDb))
     .use(
       agentSkillsRouter(
-        new AgentSkillsService(memoryInspector, defaultRefineAgent, (agentId, events) =>
-          recordSkillControlEvents(runtime.rawDb, agentId, events),
-        ),
+        agentSkillsService,
         runtime.rawDb,
       ),
     )

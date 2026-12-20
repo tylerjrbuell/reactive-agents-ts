@@ -28,6 +28,7 @@ import {
 } from "../services/mcp-secrets.js";
 import { makeMcpServerTester, type McpServerTester } from "../services/mcp-server-test.js";
 import { defaultMcpProbeDeps, probeMcpServer, type McpProbeDeps } from "../services/mcp-probe.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** `input_schema_json` text back to the schema object (null when absent or not an object). */
 const parseSchema = (json: string | null): Record<string, unknown> | undefined => {
@@ -102,6 +103,7 @@ export const mcpServersRouter = (
           set.status = out.status;
           return { error: out.error };
         }
+        emitResourceChanged("mcp", "import");
         return { ok: true as const, count: out.count, created: out.created };
       },
       { body: t.Object({ json: t.String() }) },
@@ -116,6 +118,7 @@ export const mcpServersRouter = (
         }
         const serverId = randomUUID();
         insertMcpServer(db, serverId, cfg);
+        emitResourceChanged("mcp", "create", cfg.name);
         return { serverId, name: cfg.name };
       },
       { body: t.Record(t.String(), t.Unknown()) },
@@ -137,6 +140,7 @@ export const mcpServersRouter = (
           set.status = 404;
           return { error: "MCP server not found" };
         }
+        emitResourceChanged("mcp", "update", cfg.name);
         return { ok: true as const, name: cfg.name };
       },
       { params: t.Object({ serverId: t.String() }), body: t.Record(t.String(), t.Unknown()) },
@@ -157,6 +161,7 @@ export const mcpServersRouter = (
         // Switching off also releases a transport a past run or probe left open.
         if (!body.enabled) probeDeps.cleanup(row.name);
         cortexLog("info", "mcp", `${body.enabled ? "enable" : "disable"} "${row.name}"`);
+        emitResourceChanged("mcp", body.enabled ? "enable" : "disable", row.name);
         return { ok: true as const, enabled: body.enabled };
       },
       { params: t.Object({ serverId: t.String() }), body: t.Object({ enabled: t.Boolean() }) },
@@ -183,6 +188,7 @@ export const mcpServersRouter = (
           set.status = 404;
           return { error: "MCP server not found" };
         }
+        emitResourceChanged("mcp", "secrets", row.name);
         return { ok: true as const, env: Object.keys(next.env ?? {}), headers: Object.keys(next.headers ?? {}) };
       },
       { params: t.Object({ serverId: t.String() }), body: t.Object({ env: secretEdit, headers: secretEdit }) },
@@ -203,6 +209,7 @@ export const mcpServersRouter = (
           return { error: "MCP server not found" };
         }
         cortexLog("info", "mcp", `delete "${row.name}" (${params.serverId}) removed and transport cleaned up`);
+        emitResourceChanged("mcp", "delete", row.name);
         return { ok: true as const };
       },
       { params: t.Object({ serverId: t.String() }) },
@@ -233,6 +240,7 @@ export const mcpServersRouter = (
           set.status = 404;
           return { error: "MCP server not found" };
         }
+        emitResourceChanged("mcp", "test", params.serverId);
         // `authRequired`: the server refused for lack of a login; the UI offers Sign in (api/mcp-oauth.ts).
         if (!out.ok) return { ok: false as const, error: out.error, checkedAt: out.checkedAt, ...(out.authRequired ? { authRequired: true as const } : {}) };
         return {
@@ -269,6 +277,7 @@ export const mcpServersRouter = (
         replaceMcpCachedTools(db, params.serverId, result.tools);
         recordMcpCheck(db, params.serverId, { status: "ok" });
         cortexLog("info", "mcp", `refresh-tools "${cfg.name}" stored ${result.tools.length} tool(s) in DB`);
+        emitResourceChanged("mcp", "refresh-tools", cfg.name);
         return { ok: true as const, tools: result.tools };
       },
       { params: t.Object({ serverId: t.String() }) },

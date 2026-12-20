@@ -17,6 +17,7 @@ import type { Database } from "bun:sqlite";
 import { lastRunModelOf, librarySkillRow, skillLifecycleRows } from "../db/skill-lifecycle-queries.js";
 import { isSkillEvolutionMode, type AgentSkillsService, type SkillResult } from "../services/agent-skills.js";
 import { checkWorkspaceDir } from "../services/workspace-dir.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 const STATUS: Record<"missing" | "invalid" | "conflict" | "error", number> = {
   missing: 404,
@@ -59,16 +60,24 @@ export const agentSkillsRouter = (skills: AgentSkillsService, db: Database) =>
           set.status = 400;
           return { error: "No model known for this agent: it has no recorded run. Pass a provider." };
         }
-        return send(await skills.refine(params.agentId, model), set);
+        const r = await skills.refine(params.agentId, model);
+        if (r.ok) emitResourceChanged("skills", "refine", params.agentId);
+        return send(r, set);
       },
       { body: t.Object({ provider: t.Optional(t.String()), model: t.Optional(t.String()) }) },
     )
-    .post("/:agentId/skills/:name/rollback", async ({ params, set }) =>
-      send(await skills.rollback(params.agentId, params.name), set),
-    )
+    .post("/:agentId/skills/:name/rollback", async ({ params, set }) => {
+      const r = await skills.rollback(params.agentId, params.name);
+      if (r.ok) emitResourceChanged("skills", "rollback", params.agentId);
+      return send(r, set);
+    })
     .post(
       "/:agentId/skills/:name/mode",
-      async ({ params, body, set }) => send(await skills.setMode(params.agentId, params.name, body.mode), set),
+      async ({ params, body, set }) => {
+        const r = await skills.setMode(params.agentId, params.name, body.mode);
+        if (r.ok) emitResourceChanged("skills", "mode", params.agentId);
+        return send(r, set);
+      },
       { body: t.Object({ mode: t.String() }) },
     )
     .post(
@@ -79,7 +88,9 @@ export const agentSkillsRouter = (skills: AgentSkillsService, db: Database) =>
           set.status = 400;
           return { error: root.error };
         }
-        return send(await skills.exportToWorkspace(params.agentId, params.name, root.path), set);
+        const r = await skills.exportToWorkspace(params.agentId, params.name, root.path);
+        if (r.ok) emitResourceChanged("skills", "export", params.agentId);
+        return send(r, set);
       },
       { body: t.Object({ root: t.String({ minLength: 1 }) }) },
     )

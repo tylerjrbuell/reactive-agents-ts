@@ -38,6 +38,7 @@ import {
   simulateBotInboxTriggers,
   type SimulateBotInboxTriggersInput,
 } from "../services/bot-inbox-simulate.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** Create the strictly read-only `/api/bot-inbox` Elysia router. */
 export const botInboxRouter = (opts: BotInboxOptions = {}) =>
@@ -127,6 +128,7 @@ export const botInboxRouter = (opts: BotInboxOptions = {}) =>
           ...(result.actualVersion !== undefined ? { actualVersion: result.actualVersion } : {}),
         };
       }
+      emitResourceChanged("inbox", "answer", result.gate.gateId);
       return {
         gate: result.gate,
         idempotent: result.idempotent,

@@ -15,12 +15,13 @@ import type { CortexSkillsConfig } from "./cortex-agent-config.js";
 import { estimateTokens } from "./cortex-orchestration-skill.js";
 import { getCortexAppRoot } from "./skill-directories.js";
 
-/** Canonical names of the 4 progressive-disclosure Cortex Desk skill packs. */
+/** Canonical names of the 5 progressive-disclosure Cortex Desk skill packs. */
 export const DESK_SKILL_PACK_NAMES = [
   "cortex-runs",
   "cortex-inbox",
   "cortex-mcp",
   "cortex-settings",
+  "cortex-lab",
 ] as const;
 
 /** Union type of bundled Cortex Desk skill pack names. */
@@ -43,6 +44,9 @@ export const DESK_SAFE_TOOL_NAMES = [
   "get_cortex_settings_summary",
   "get_model_calibration",
   "update_cortex_preference",
+  "list_lab_agents",
+  "list_skills",
+  "list_eval_cases",
 ] as const;
 
 /** Mutating or high-impact desk tools that are always approval-gated in `auto` mode. */
@@ -55,6 +59,11 @@ export const DESK_APPROVAL_GATED_TOOL_NAMES = [
   "test_mcp_server",
   "delete_mcp_server",
   "update_budget_limit",
+  "save_lab_agent",
+  "delete_lab_agent",
+  "delete_skill",
+  "set_agent_skill_mode",
+  "run_eval_case",
 ] as const;
 
 /** Flat tool names owned by each desk skill pack. */
@@ -67,6 +76,16 @@ export const DESK_SKILL_TOOL_NAMES: Readonly<Record<DeskSkillPackName, readonly 
     "get_model_calibration",
     "update_cortex_preference",
     "update_budget_limit",
+  ],
+  "cortex-lab": [
+    "list_lab_agents",
+    "save_lab_agent",
+    "delete_lab_agent",
+    "list_skills",
+    "delete_skill",
+    "set_agent_skill_mode",
+    "list_eval_cases",
+    "run_eval_case",
   ],
 };
 
@@ -139,8 +158,13 @@ const SETTINGS_DIRECT_RE =
 const SETTINGS_RE =
   /\bcortex\s+settings\b|\bsettings\s+summary\b|\bpreferences?\b|\b(?:which|what|configured)\s+providers?\b|\bdefault\s+(?:provider|model)\b|\bollama\s+(?:models?|endpoint)\b|\bbudget\s+(?:spend|utilization|status|limit|cap)s?\b|\bspend\s+(?:limit|cap)s?\b|\bmodel\s+calibration\b|\bcalibration\s+(?:for|stats|summary)\b|\b(?:voice|web\s*search)\s+(?:enabled|status|settings|flags?|rate|speed|language|mic|auto[- ]?speak|barge[- ]?in)\b|\b(?:light|dark|system)\s+(?:mode|theme)\b|\bswitch\s+(?:to\s+)?(?:light|dark)\b|\breduce(?:d)?\s+motion\b|\bnotification(?:s|\s+level)?\b|\bdebug\s+mode\b|\bhover\s+tooltips?\b|\btooltips?\b|\brun\s+retention\b|\bretention\s+days\b/i;
 
+const LAB_DIRECT_RE =
+  /\b(?:list_lab_agents|save_lab_agent|delete_lab_agent|list_skills|delete_skill|set_agent_skill_mode|list_eval_cases|run_eval_case|cortex-lab)\b/i;
+const LAB_RE =
+  /\blab\s+agents?\b|\bsaved\s+agents?\b|\b(?:save|create|update|delete|remove|list|show)\s+(?:a\s+|new\s+|my\s+)?lab\s+agent\b|\b(?:list|show|delete|remove)\s+(?:my\s+|saved\s+|library\s+)?skills?\b|\b(?:agent|living)\s+skill\s+mode\b|\beval\s+(?:cases?|sets?|suite)\b|\b(?:list|show|run)\s+(?:an?\s+|my\s+)?eval\s+(?:case|set)\b/i;
+
 /**
- * Deterministic, zero-LLM intent matcher for the 4 Cortex Desk skill packs.
+ * Deterministic, zero-LLM intent matcher for the 5 Cortex Desk skill packs.
  * Casual chat turns return `[]` so they never incur extra tool schemas.
  */
 export function matchDeskSkillPacks(message: string): readonly DeskSkillPackName[] {
@@ -158,6 +182,9 @@ export function matchDeskSkillPacks(message: string): readonly DeskSkillPackName
   }
   if (SETTINGS_DIRECT_RE.test(text) || SETTINGS_RE.test(text)) {
     matched.push("cortex-settings");
+  }
+  if (LAB_DIRECT_RE.test(text) || LAB_RE.test(text)) {
+    matched.push("cortex-lab");
   }
   return matched;
 }

@@ -15,6 +15,9 @@
   import { pendingInteractions, startInteractionWatcher } from "$lib/stores/interaction-watcher.js";
   import { notifyRunEnd, setNotificationNavigator, startDesktopNotifier } from "$lib/stores/desktop-notifier.js";
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
+  import { autonomicsStore } from "$lib/stores/autonomics-store.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { createResourceSyncHandler } from "$lib/resource-sync.js";
   import { startBudgets } from "$lib/stores/budget-start.js";
   import { refreshBudgets } from "$lib/stores/budget-watcher.js";
   import { BUDGET_ALERT_TYPE } from "$lib/budgets.js";
@@ -126,7 +129,23 @@
     window.addEventListener("online", refreshAgentsSoon);
     document.addEventListener("visibilitychange", refreshAgentsSoon);
 
+    const resourceSync = createResourceSyncHandler({
+      debounceMs: 120,
+      handlers: {
+        settings: () => void settings.syncFromServer(),
+        runs: () => refreshAgentsSoon(),
+        inbox: () => void botInboxStore.refresh(),
+        autonomics: () => void autonomicsStore.refresh(),
+      },
+      onEvent: (event) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("cortex:resource-changed", { detail: event }));
+        }
+      },
+    });
+
     wsUnsub = wsClient.onMessage((raw) => {
+      if (resourceSync.handle(raw)) return;
       const msg = raw as {
         agentId?: string;
         runId?: string;
@@ -213,6 +232,7 @@
       document.removeEventListener("visibilitychange", refreshAgentsSoon);
       wsUnsub?.();
       wsUnsub = null;
+      resourceSync.dispose();
       stopApprovalWatcher?.();
       stopApprovalWatcher = null;
       stopInteractionWatcher?.();

@@ -21,6 +21,7 @@ import {
   type CreateAutonomicInput,
   type UpdateAutonomicInput,
 } from "../services/autonomics.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** Create the `/api/autonomics` Elysia router. */
 export const autonomicsRouter = (
@@ -41,6 +42,7 @@ export const autonomicsRouter = (
         return { error: res.error, code: res.code };
       }
       set.status = 201;
+      emitResourceChanged("autonomics", "create", res.entry.id);
       return { autonomic: res.entry };
     })
     .patch("/:id", async ({ params, body, set }) => {
@@ -53,6 +55,7 @@ export const autonomicsRouter = (
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      emitResourceChanged("autonomics", "update", res.entry.id);
       return { autonomic: res.entry };
     })
     .delete("/:id", ({ params, set }) => {
@@ -61,6 +64,7 @@ export const autonomicsRouter = (
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      emitResourceChanged("autonomics", "delete", res.id);
       return { deleted: true, id: res.id };
     })
     .post("/:id/run", async ({ params, body, set }) => {
@@ -82,5 +86,7 @@ export const autonomicsRouter = (
             : 500;
         return { error: result.error };
       }
+      emitResourceChanged("autonomics", "run", params.id);
+      emitResourceChanged("runs", "start", result.runId);
       return { triggered: true, runId: result.runId, agentId: result.agentId };
     });

@@ -24,6 +24,7 @@ import { strategyConflictBodyOf } from "../services/strategy-conflict-guard.js";
 import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
 import { runReceiptRouter } from "./run-receipt-routes.js";
 import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
@@ -211,6 +212,7 @@ export const runsRouter = (
         const requestedAt = Date.now();
         const live = (yield* runner.getActive()).has(params.runId);
         const outcome = yield* runner.pause(params.runId as RunId);
+        emitResourceChanged("runs", "pause", params.runId);
         return runControlAck("pause", params.runId, live, outcome, requestedAt);
       });
       try {
@@ -226,6 +228,7 @@ export const runsRouter = (
         const requestedAt = Date.now();
         const live = (yield* runner.getActive()).has(params.runId);
         const outcome = yield* runner.stop(params.runId as RunId);
+        emitResourceChanged("runs", "stop", params.runId);
         return runControlAck("stop", params.runId, live, outcome, requestedAt);
       });
       try {
@@ -239,6 +242,7 @@ export const runsRouter = (
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;
         yield* runner.resume(params.runId as RunId);
+        emitResourceChanged("runs", "resume", params.runId);
         return { ok: true as const };
       });
       try {
@@ -254,6 +258,7 @@ export const runsRouter = (
         const requestedAt = Date.now();
         const live = (yield* runner.getActive()).has(params.runId);
         yield* runner.terminate(params.runId as RunId);
+        emitResourceChanged("runs", "terminate", params.runId);
         return runControlAck("terminate", params.runId, live, "not-live", requestedAt);
       });
       try {
@@ -366,6 +371,7 @@ export const runsRouter = (
           set.status = 404;
           return { error: "Run not found" };
         }
+        emitResourceChanged("runs", "delete", params.runId);
         return { ok: true as const, deleted: 1 as const };
       });
       try {

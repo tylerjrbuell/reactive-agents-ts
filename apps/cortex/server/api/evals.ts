@@ -28,6 +28,7 @@ import {
   insertCase, insertSet, latestResultsOfSet, listCases, listResults, listSets, setTrend, updateCase, updateSet, type EvalCaseRow,
 } from "../db/eval-queries.js";
 import type { CortexDb } from "../db/toolset-queries.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 const newId = (prefix: string): string => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const text = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() !== "" && v.length <= max ? v.trim() : undefined);
@@ -164,6 +165,7 @@ export const evalsRouter = (
       }
       const id = newId("es");
       insertSet(db, { id, name, description });
+      emitResourceChanged("evals", "create-set", id);
       return { id };
     }, { body: t.Object({ name: t.String(), description: t.Optional(t.String()) }) })
     .get("/sets/:id", ({ params, set }) => {
@@ -195,6 +197,7 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Case set not found" };
       }
+      emitResourceChanged("evals", "update-set", params.id);
       return { ok: true };
     }, { body: t.Object({ name: t.Optional(t.String()), description: t.Optional(t.String()) }) })
     .delete("/sets/:id", ({ params, set }) => {
@@ -202,6 +205,7 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Case set not found" };
       }
+      emitResourceChanged("evals", "delete-set", params.id);
       return { ok: true };
     })
     .get("/sets/:id/export", ({ params, set }) => {
@@ -281,6 +285,7 @@ export const evalsRouter = (
       const name = text(body.name, MAX_NAME) ?? caseNameOf(snap.task);
       const id = newId("ec");
       insertCase(db, { id, setId: row.id, name, task: snap.task, launch: snap.launch, expectations: redactExpectations(exp.expectations), ...(sourceRunId ? { sourceRunId } : {}) });
+      emitResourceChanged("evals", "create-case", id);
       return { id, dropped: snap.dropped, ...(notes.length > 0 ? { notes } : {}) };
     }, {
       body: t.Object({
@@ -321,6 +326,7 @@ export const evalsRouter = (
         return { error: `A case needs a name (at most ${MAX_NAME} characters).` };
       }
       updateCase(db, cur.id, { ...(name ? { name } : {}), ...(task !== undefined ? { task } : {}), ...(launch ? { launch } : {}), ...(expectations ? { expectations } : {}) });
+      emitResourceChanged("evals", "update-case", cur.id);
       return { ok: true };
     }, { body: t.Object({ name: t.Optional(t.String()), task: t.Optional(t.String()), expectations: t.Optional(t.Unknown()) }) })
     .delete("/cases/:id", ({ params, set }) => {
@@ -328,6 +334,7 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Case not found" };
       }
+      emitResourceChanged("evals", "delete-case", params.id);
       return { ok: true };
     })
     .get("/cases/:id/results", ({ params, query, set }) => {
@@ -344,7 +351,9 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Case not found" };
       }
-      return startRun("case", c.setId, [c.id], body, set);
+      const res = startRun("case", c.setId, [c.id], body, set);
+      if ("batchId" in res) emitResourceChanged("evals", "run-case", c.id);
+      return res;
     }, { body: t.Optional(t.Unknown()) })
     .post("/sets/:id/run", ({ params, body, set }) => {
       const row = getSet(db, params.id);
@@ -352,7 +361,9 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Case set not found" };
       }
-      return startRun("set", row.id, runs.caseIdsOf(row.id), body, set);
+      const res = startRun("set", row.id, runs.caseIdsOf(row.id), body, set);
+      if ("batchId" in res) emitResourceChanged("evals", "run-set", row.id);
+      return res;
     }, { body: t.Optional(t.Unknown()) })
     .get("/batches/:id", ({ params, set }) => {
       const state = runs.getBatch(params.id);
@@ -368,6 +379,7 @@ export const evalsRouter = (
         set.status = 404;
         return { error: "Batch not found" };
       }
+      emitResourceChanged("evals", "cancel-batch", params.id);
       return { ok: true };
     });
 };

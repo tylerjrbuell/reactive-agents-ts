@@ -15,12 +15,13 @@ import {
 } from "../services/cortex-desk-skills.js";
 
 describe("cortex desk skill packs (Layer 1 & 2)", () => {
-  it("bundles all 4 SKILL.md files with compact catalog entries", () => {
+  it("bundles all 5 SKILL.md files with compact catalog entries", () => {
     expect(DESK_SKILL_PACK_NAMES).toEqual([
       "cortex-runs",
       "cortex-inbox",
       "cortex-mcp",
       "cortex-settings",
+      "cortex-lab",
     ]);
     for (const name of DESK_SKILL_PACK_NAMES) {
       const catalog = loadDeskSkillCatalog(name);

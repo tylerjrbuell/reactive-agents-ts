@@ -11,6 +11,7 @@ import {
   listFilesystemSkillSummaries,
   resolveFilesystemSkillMd,
 } from "../services/skill-filesystem.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** JSON shape returned to Cortex UI (serializable {@link InstalledSkill}). */
 type SkillDetailJson = {
@@ -191,6 +192,7 @@ export const skillsRouter = (
           const insertedId = result.lastInsertRowid;
 
           set.status = 201;
+          emitResourceChanged("skills", "create", String(insertedId));
           return {
             id: insertedId,
             name: name.trim(),
@@ -228,6 +230,7 @@ export const skillsRouter = (
           // Delete the skill
           db.prepare("DELETE FROM skills WHERE id = ?").run(id);
 
+          emitResourceChanged("skills", "delete", id);
           set.status = 200;
           return { ok: true, message: `Skill deleted` };
         } catch (e) {

@@ -17,6 +17,7 @@ import {
   resetPreferences,
   validatePreferencesPatch,
 } from "../services/preferences.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 
 /** Build the `/api/preferences` Elysia router over the shared SQLite DB. */
 export function preferencesRouter(db: CortexDb) {
@@ -38,10 +39,12 @@ export function preferencesRouter(db: CortexDb) {
       }
       const updatedKeys = Object.keys(checked.right);
       const preferences = await Effect.runPromise(patchPreferences(db, checked.right));
+      emitResourceChanged("settings", "preference", updatedKeys[0]);
       return { preferences, updatedKeys };
     })
     .post("/reset", async () => {
       const preferences = await Effect.runPromise(resetPreferences(db));
+      emitResourceChanged("settings", "reset");
       return { preferences };
     });
 }
