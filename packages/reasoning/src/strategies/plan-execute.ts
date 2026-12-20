@@ -419,10 +419,9 @@ export const executePlanExecute = (
         // Cumulative run budget (2026-10): the kernel-side Arbitrator guard is
         // per-kernel-invocation, so the strategy consults CUMULATIVE spend
         // here. Once the run limit is crossed, no new step wave launches.
-        const spentAtWaveStart = { tokens: run.spend().tokens, cost: run.spend().cost };
-        // Issue #234 — the gate consults the SHARED run meter (maxed over the
-        // strategy's local figure) so it and the Arbitrator agree on the
-        // boundary. The local figure still feeds `withSpentBudget` below.
+        // Issue #234 / Phase 7A.3 — BOTH the wave gate and the sub-kernel
+        // remaining budget read the SHARED run meter (maxed over local spend)
+        // so outer-loop gates and the Arbitrator agree on one boundary.
         const runSpendAtWaveStart = yield* run.runSpend();
         if (isBudgetExhausted(input.budgetLimits, runSpendAtWaveStart)) {
           budgetStopped = true;
@@ -434,12 +433,11 @@ export const executePlanExecute = (
           );
           break;
         }
-        // Every step kernel in this wave gets the REMAINING budget, not a
-        // fresh full pool (withSpentBudget: shared helper, see
-        // ./budget/remaining-budget.ts for the accounting boundary).
+        // Every step kernel in this wave gets the REMAINING budget derived
+        // from the unified RunScope spend, not a stale local snapshot.
         const waveInput: StepExecutorInput = {
           ...stepExecutorInput,
-          budgetLimits: withSpentBudget(input.budgetLimits, spentAtWaveStart),
+          budgetLimits: withSpentBudget(input.budgetLimits, runSpendAtWaveStart),
         };
 
         // D9 P7: the plan is the checklist — rows added/advanced live, no `todo` call.

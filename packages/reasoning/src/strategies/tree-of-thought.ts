@@ -36,6 +36,7 @@ import { resolveExecutableToolCapabilities } from "../kernel/capabilities/act/to
 import { emitKernelStateSnapshot } from "../kernel/utils/diagnostics.js";
 import { withEnvContext } from "../context/context-engine.js";
 import { resolveStrategyIterationCap } from "./budget/iteration-cap.js";
+import { scoreOuterPass, type OuterEntropyEntry } from "./substrate/outer-ri-observer.js";
 import { totNodeData, publishTotSelection } from "./structured-steps.js";
 import { classifyTaskComplexity } from "../kernel/capabilities/comprehend/task-complexity.js";
 import type { TaskClassification } from "../kernel/capabilities/comprehend/task-classification.js";
@@ -358,6 +359,7 @@ export const executeTreeOfThought = (
       interventionsFiredThisRun: 0,
       tokensSpentOnInterventions: 0,
     };
+    let perStrategyEntropyHistory: readonly OuterEntropyEntry[] = [];
 
     // ── BFS expansion ──
     let bestScorePerDepth: number[] = [];
@@ -573,91 +575,34 @@ export const executeTreeOfThought = (
         .sort((a, b) => b.score - a.score)
         .slice(0, breadth);
 
-      // ── W5 FIX-5: dispatcher early-stop check at end of depth ──
-      // Score the best thought of this depth via entropySensor, evaluate
-      // decisions through the reactive controller, dispatch any patches.
-      // Watch for early-stop. Mirrors plan-execute.ts:605,716,741.
-      if (
-        services.reactiveController._tag === "Some" &&
-        services.dispatcher._tag === "Some" &&
-        services.entropySensor._tag === "Some" &&
-        frontier.length > 0
-      ) {
+      // ── W5 FIX-5 / Phase 7A.3: shared outer-loop RI observer at end of depth ──
+      // Delegates to `scoreOuterPass` so ToT shares plan-execute's real
+      // ModelCalibration lookup, cumulative entropyHistory, and EventBus
+      // EntropyScored/InterventionDispatched/InterventionSuppressed emissions.
+      if (frontier.length > 0) {
         const bestNode = frontier[0]!;
-        const syntheticState = {
+        const depthRi = yield* scoreOuterPass({
+          services,
           taskId: input.taskId ?? "tree-of-thought",
+          taskDescription: input.taskDescription ?? "",
           strategy: "tree-of-thought",
           kernelType: "tree-of-thought",
-          steps: run.steps().map((rs) => ({
-            type: rs.type,
-            ...(rs.content != null ? { content: rs.content } : {}),
-          })),
-          toolsUsed: new Set<string>(),
+          modelId: input.modelId ?? "unknown",
+          temperature: input.temperature ?? 0,
+          harnessPipeline: input.harnessPipeline,
+          steps: run.steps(),
           iteration: d,
-          tokens: run.spend().tokens,
-          status: "observing",
-          output: null,
-          error: null,
-          meta: {} as Record<string, unknown>,
-        };
-        const scoreResult = yield* services.entropySensor.value
-          .score({
-            thought: bestNode.content,
-            taskDescription: input.taskDescription ?? "",
-            strategy: "tree-of-thought",
-            iteration: d,
-            maxIterations: effectiveDepth,
-            modelId: input.modelId ?? "unknown",
-            temperature: input.temperature ?? 0,
-            kernelState: syntheticState,
-          })
-          .pipe(Effect.catchAll(() => Effect.succeed(null))); // substrate-ok: entropy scoring, no run.pass inside
-        if (scoreResult !== null) {
-          const sources = (scoreResult as Record<string, unknown>)["sources"] as Record<string, number> | undefined;
-          const decisions = yield* services.reactiveController.value
-            .evaluate({
-              entropyHistory: [{
-                composite: scoreResult.composite,
-                trajectory: scoreResult.trajectory,
-              }],
-              iteration: d,
-              maxIterations: effectiveDepth,
-              strategy: "tree-of-thought",
-              calibration: { highEntropyThreshold: 0.8, convergenceThreshold: 0.4, calibrated: false, sampleCount: 0 },
-              config: { earlyStop: true, strategySwitch: false },
-              behavioralLoopScore: sources?.["behavioral"] ?? 0,
-            })
-            .pipe(Effect.catchAll(() => Effect.succeed([]))); // substrate-ok: controller evaluation, no run.pass inside
-          if (decisions.length > 0) {
-            const dispatchContext = {
-              iteration: d,
-              entropyScore: {
-                composite: scoreResult.composite,
-                token: 0,
-                structural: sources?.["structural"] ?? 0,
-                semantic: sources?.["semantic"] ?? 0,
-                behavioral: sources?.["behavioral"] ?? 0,
-                contextPressure: sources?.["contextPressure"] ?? 0,
-              },
-              recentDecisions: decisions as readonly { readonly decision: string; readonly reason: string }[],
-              budget: {
-                interventionsFiredThisRun: perStrategyRiBudget.interventionsFiredThisRun,
-                tokensSpentOnInterventions: perStrategyRiBudget.tokensSpentOnInterventions,
-              },
-              // GH #127 — bridge applied RI decisions into Compose tags on
-              // ToT's BFS exploration loop. No-op when absent.
-              harnessPipeline: input.harnessPipeline,
-            };
-            const dispatchResult = yield* services.dispatcher.value
-              .dispatch(decisions as readonly { readonly decision: string; readonly reason: string }[], {}, dispatchContext)
-              .pipe(Effect.catchAll(() => Effect.succeed({ appliedPatches: [], skipped: [], totalCost: { tokens: 0, latencyMs: 0 } }))); // substrate-ok: dispatcher, no run.pass inside
-            perStrategyRiBudget.interventionsFiredThisRun += dispatchResult.appliedPatches.length;
-            perStrategyRiBudget.tokensSpentOnInterventions += dispatchResult.totalCost.tokens;
-            for (const { patch } of dispatchResult.appliedPatches) {
-              if (patch.kind === "early-stop") perStrategyEarlyStop = true;
-            }
-          }
-        }
+          maxIterations: effectiveDepth,
+          totalTokens: run.spend().tokens,
+          thought: bestNode.content,
+          entropyHistory: perStrategyEntropyHistory,
+          riBudget: perStrategyRiBudget,
+          errorSite: "reasoning/src/strategies/tree-of-thought.ts",
+          accumulateHistory: false,
+          publishEvents: false,
+        });
+        perStrategyEntropyHistory = depthRi.entropyHistory;
+        if (depthRi.earlyStop) perStrategyEarlyStop = true;
       }
 
       if (perStrategyEarlyStop) {
