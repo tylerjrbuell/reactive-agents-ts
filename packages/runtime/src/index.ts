@@ -97,6 +97,7 @@ export { buildToolPolicyLayer } from "./runtime-policy-layer.js";
 export type {
   PolicyOptions,
   RuntimeToolPolicyOptions,
+  NetworkEgressPolicyOptions,
   ToolPolicyIdentityOptions,
   ToolPolicyCostOptions,
 } from "./runtime-policy-layer.js";

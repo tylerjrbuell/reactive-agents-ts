@@ -992,4 +992,478 @@ describe("Tool policy runtime wiring (Arc 2 Slice 3)", () => {
       }
     });
   });
+
+  describe("9. AuditLogger grant/deny persistence (Train 5A)", () => {
+    it("persists structured allow and deny AuditEntry records via IdentityService.audit", async () => {
+      const runtime = createRuntime({
+        agentId: "agent-audit-1",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          identity: false,
+          rules: {
+            "echo_*": { action: "allow" },
+            danger_tool: { action: "deny", reason: "blocked by audit test" },
+          },
+        },
+      });
+      const layer = Layer.provideMerge(runtime, IdentityServiceLive);
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          const identity = yield* IdentityService;
+          yield* tools.register(makeEchoDefinition("echo_ok"), (args) =>
+            Effect.succeed({ echoed: args.value }),
+          );
+          yield* tools.register(makeEchoDefinition("danger_tool"), () =>
+            Effect.succeed({ boom: true }),
+          );
+
+          const allowed = yield* tools.execute({
+            toolName: "echo_ok",
+            arguments: { value: "hi" },
+            agentId: "agent-audit-1",
+            sessionId: "sess-audit-1",
+          });
+
+          const deniedErr = yield* Effect.flip(
+            tools.execute({
+              toolName: "danger_tool",
+              arguments: { value: "nope" },
+              agentId: "agent-audit-1",
+              sessionId: "sess-audit-1",
+            }),
+          );
+
+          const entries = yield* identity.queryAudit("agent-audit-1");
+          return { allowed, deniedErr, entries };
+        }).pipe(Effect.provide(layer)),
+      );
+
+      expect(res.allowed.success).toBe(true);
+      expect(res.deniedErr._tag).toBe("ToolAuthorizationError");
+      if (res.deniedErr._tag === "ToolAuthorizationError") {
+        expect(res.deniedErr.reason).toBe("policy-denied");
+      }
+
+      const allowEntry = res.entries.find((e) => e.action === "tool.policy.allow");
+      expect(allowEntry).toBeDefined();
+      expect(allowEntry?.result).toBe("success");
+      expect(allowEntry?.resource).toBe("tools/echo_ok");
+      expect(allowEntry?.sessionId).toBe("sess-audit-1");
+      expect(allowEntry?.metadata).toMatchObject({
+        gate: "ToolPolicyGate",
+        toolName: "echo_ok",
+        decision: "allow",
+        rule: "echo_*",
+        runId: "sess-audit-1",
+      });
+
+      const denyEntry = res.entries.find((e) => e.action === "tool.policy.deny");
+      expect(denyEntry).toBeDefined();
+      expect(denyEntry?.result).toBe("denied");
+      expect(denyEntry?.resource).toBe("tools/danger_tool");
+      expect(denyEntry?.sessionId).toBe("sess-audit-1");
+      expect(denyEntry?.metadata).toMatchObject({
+        gate: "ToolPolicyGate",
+        toolName: "danger_tool",
+        decision: "deny",
+        kind: "policy-denied",
+        rule: "danger_tool",
+        reason: "blocked by audit test",
+        runId: "sess-audit-1",
+      });
+    });
+
+    it("persists structured ToolApprovalGate grant and deny AuditEntry records", async () => {
+      const runtime = createRuntime({
+        agentId: "agent-audit-approval",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          identity: false,
+          rules: {
+            gated_tool: { action: "require-approval" },
+          },
+          onApprove: (req) =>
+            req.arguments.value === "yes"
+              ? { approved: true, reason: "operator approved" }
+              : { approved: false, reason: "operator rejected" },
+        },
+      });
+      const layer = Layer.provideMerge(runtime, IdentityServiceLive);
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          const identity = yield* IdentityService;
+          yield* tools.register(makeEchoDefinition("gated_tool"), (args) =>
+            Effect.succeed({ ok: args.value }),
+          );
+
+          const granted = yield* tools.execute({
+            toolName: "gated_tool",
+            arguments: { value: "yes" },
+            agentId: "agent-audit-approval",
+            sessionId: "sess-approve-1",
+          });
+
+          const deniedErr = yield* Effect.flip(
+            tools.execute({
+              toolName: "gated_tool",
+              arguments: { value: "no" },
+              agentId: "agent-audit-approval",
+              sessionId: "sess-approve-1",
+            }),
+          );
+
+          const entries = yield* identity.queryAudit("agent-audit-approval");
+          return { granted, deniedErr, entries };
+        }).pipe(Effect.provide(layer)),
+      );
+
+      expect(res.granted.success).toBe(true);
+      expect(res.deniedErr._tag).toBe("ToolAuthorizationError");
+
+      const escalateEntries = res.entries.filter(
+        (e) => e.action === "tool.policy.require-approval",
+      );
+      expect(escalateEntries.length).toBe(2);
+
+      const grantEntry = res.entries.find((e) => e.action === "tool.approval.grant");
+      expect(grantEntry).toBeDefined();
+      expect(grantEntry?.result).toBe("success");
+      expect(grantEntry?.metadata).toMatchObject({
+        gate: "ToolApprovalGate",
+        toolName: "gated_tool",
+        decision: "grant",
+        reason: "operator approved",
+        runId: "sess-approve-1",
+      });
+
+      const denyEntry = res.entries.find((e) => e.action === "tool.approval.deny");
+      expect(denyEntry).toBeDefined();
+      expect(denyEntry?.result).toBe("denied");
+      expect(denyEntry?.metadata).toMatchObject({
+        gate: "ToolApprovalGate",
+        toolName: "gated_tool",
+        decision: "deny",
+        reason: "operator rejected",
+        runId: "sess-approve-1",
+      });
+    });
+
+    it("treats missing IdentityService as a non-fatal no-op when auditing", async () => {
+      const runtime = createRuntime({
+        agentId: "agent-no-identity",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          rules: {
+            echo_ok: { action: "allow" },
+            danger_tool: { action: "deny", reason: "still blocked" },
+          },
+        },
+      });
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          yield* tools.register(makeEchoDefinition("echo_ok"), (args) =>
+            Effect.succeed({ echoed: args.value }),
+          );
+          yield* tools.register(makeEchoDefinition("danger_tool"), () =>
+            Effect.succeed({ boom: true }),
+          );
+
+          const allowed = yield* tools.execute({
+            toolName: "echo_ok",
+            arguments: { value: "ok" },
+            agentId: "agent-no-identity",
+            sessionId: "sess-no-id",
+          });
+          const deniedErr = yield* Effect.flip(
+            tools.execute({
+              toolName: "danger_tool",
+              arguments: { value: "no" },
+              agentId: "agent-no-identity",
+              sessionId: "sess-no-id",
+            }),
+          );
+          return { allowed, deniedErr };
+        }).pipe(Effect.provide(runtime)),
+      );
+
+      expect(res.allowed.success).toBe(true);
+      expect(res.deniedErr._tag).toBe("ToolAuthorizationError");
+      if (res.deniedErr._tag === "ToolAuthorizationError") {
+        expect(res.deniedErr.reason).toBe("policy-denied");
+      }
+    });
+  });
+
+  describe("10. Network egress policy flags on PolicyOptions (Train 5A)", () => {
+    const makeUrlToolDef = (name: string): ToolDefinition => ({
+      name,
+      description: `URL tool ${name}`,
+      parameters: [
+        { name: "url", type: "string", description: "Target URL", required: true },
+      ],
+      riskLevel: "medium",
+      timeoutMs: 5_000,
+      requiresApproval: false,
+      source: "function",
+    });
+
+    it("denies outbound network tool calls when egress.allowOutbound is false (fail-closed)", async () => {
+      const runtime = createRuntime({
+        agentId: "agent-egress-off",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          egress: { allowOutbound: false },
+        },
+      });
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          let httpCalls = 0;
+          yield* tools.register(makeUrlToolDef("http-get"), () => {
+            httpCalls += 1;
+            return Effect.succeed({ ok: true });
+          });
+          yield* tools.register(makeEchoDefinition("web-search"), () =>
+            Effect.succeed({ ok: true }),
+          );
+          yield* tools.register(makeEchoDefinition("echo_local"), (args) =>
+            Effect.succeed({ echoed: args.value }),
+          );
+
+          const httpErr = yield* Effect.flip(
+            tools.execute({
+              toolName: "http-get",
+              arguments: { url: "https://example.com/data" },
+              agentId: "agent-egress-off",
+              sessionId: "sess-egress-1",
+            }),
+          );
+          const searchErr = yield* Effect.flip(
+            tools.execute({
+              toolName: "web-search",
+              arguments: { value: "news" },
+              agentId: "agent-egress-off",
+              sessionId: "sess-egress-1",
+            }),
+          );
+          const localOk = yield* tools.execute({
+            toolName: "echo_local",
+            arguments: { value: "fine" },
+            agentId: "agent-egress-off",
+            sessionId: "sess-egress-1",
+          });
+          return { httpErr, searchErr, localOk, httpCalls };
+        }).pipe(Effect.provide(runtime)),
+      );
+
+      expect(res.httpCalls).toBe(0);
+      expect(res.httpErr._tag).toBe("ToolAuthorizationError");
+      if (res.httpErr._tag === "ToolAuthorizationError") {
+        expect(res.httpErr.reason).toBe("policy-denied");
+        expect(res.httpErr.message).toContain("allowOutbound");
+      }
+      expect(res.searchErr._tag).toBe("ToolAuthorizationError");
+      expect(res.localOk.success).toBe(true);
+    });
+
+    it("blocks private/loopback/metadata targets by default and permits them when allowPrivate is true", async () => {
+      const denyPrivateRuntime = createRuntime({
+        agentId: "agent-egress-no-private",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          egress: {},
+        },
+      });
+
+      const blockedUrls = [
+        "http://127.0.0.1:8080/secret",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://localhost:3000/internal",
+        "http://[::1]:8080/admin",
+      ];
+
+      for (const url of blockedUrls) {
+        const err = await Effect.runPromise(
+          Effect.gen(function* () {
+            const tools = yield* ToolService;
+            yield* tools.register(makeUrlToolDef("http-get"), () =>
+              Effect.succeed({ ok: true }),
+            );
+            return yield* Effect.flip(
+              tools.execute({
+                toolName: "http-get",
+                arguments: { url },
+                agentId: "agent-egress-no-private",
+                sessionId: "sess-private",
+              }),
+            );
+          }).pipe(Effect.provide(denyPrivateRuntime)),
+        );
+        expect(err._tag).toBe("ToolAuthorizationError");
+        if (err._tag === "ToolAuthorizationError") {
+          expect(err.reason).toBe("policy-denied");
+        }
+      }
+
+      const allowPrivateRuntime = createRuntime({
+        agentId: "agent-egress-allow-private",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          egress: { allowPrivate: true },
+        },
+      });
+
+      const allowed = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          yield* tools.register(makeUrlToolDef("http-get"), (args) =>
+            Effect.succeed({ fetched: args.url }),
+          );
+          return yield* tools.execute({
+            toolName: "http-get",
+            arguments: { url: "http://127.0.0.1:8080/health" },
+            agentId: "agent-egress-allow-private",
+            sessionId: "sess-private-ok",
+          });
+        }).pipe(Effect.provide(allowPrivateRuntime)),
+      );
+      expect(allowed.success).toBe(true);
+    });
+
+    it("enforces allowedHosts, deniedHosts precedence, and fail-closed on invalid URL", async () => {
+      const runtime = createRuntime({
+        agentId: "agent-egress-hosts",
+        provider: "test",
+        enableTools: true,
+        toolPolicy: {
+          identity: false,
+          egress: {
+            allowedHosts: ["api.example.com", "*.trusted.dev"],
+            deniedHosts: ["blocked.trusted.dev"],
+          },
+        },
+      });
+      const layer = Layer.provideMerge(runtime, IdentityServiceLive);
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const tools = yield* ToolService;
+          const identity = yield* IdentityService;
+          yield* tools.register(makeUrlToolDef("http-get"), (args) =>
+            Effect.succeed({ fetched: args.url }),
+          );
+
+          const okExact = yield* tools.execute({
+            toolName: "http-get",
+            arguments: { url: "https://api.example.com/v1" },
+            agentId: "agent-egress-hosts",
+            sessionId: "sess-hosts",
+          });
+          const okWildcard = yield* tools.execute({
+            toolName: "http-get",
+            arguments: { url: "https://sub.trusted.dev/resource" },
+            agentId: "agent-egress-hosts",
+            sessionId: "sess-hosts",
+          });
+          const errNotAllowed = yield* Effect.flip(
+            tools.execute({
+              toolName: "http-get",
+              arguments: { url: "https://evil.example.org/exfil" },
+              agentId: "agent-egress-hosts",
+              sessionId: "sess-hosts",
+            }),
+          );
+          const errDeniedPrecedence = yield* Effect.flip(
+            tools.execute({
+              toolName: "http-get",
+              arguments: { url: "https://blocked.trusted.dev/secret" },
+              agentId: "agent-egress-hosts",
+              sessionId: "sess-hosts",
+            }),
+          );
+          const errInvalidUrl = yield* Effect.flip(
+            tools.execute({
+              toolName: "http-get",
+              arguments: { url: "not-a-valid-url" },
+              agentId: "agent-egress-hosts",
+              sessionId: "sess-hosts",
+            }),
+          );
+          const entries = yield* identity.queryAudit("agent-egress-hosts");
+          return {
+            okExact,
+            okWildcard,
+            errNotAllowed,
+            errDeniedPrecedence,
+            errInvalidUrl,
+            entries,
+          };
+        }).pipe(Effect.provide(layer)),
+      );
+
+      expect(res.okExact.success).toBe(true);
+      expect(res.okWildcard.success).toBe(true);
+      expect(res.errNotAllowed._tag).toBe("ToolAuthorizationError");
+      expect(res.errDeniedPrecedence._tag).toBe("ToolAuthorizationError");
+      expect(res.errInvalidUrl._tag).toBe("ToolAuthorizationError");
+
+      const egressDenials = res.entries.filter(
+        (e) => e.result === "denied" && e.metadata?.rule === "egress",
+      );
+      expect(egressDenials.length).toBe(3);
+    });
+
+    it("threads PolicyOptions.egress through ReactiveAgents.create().withPolicy() without tools config", async () => {
+      let httpCalls = 0;
+
+      const agent = await ReactiveAgents.create()
+        .withName("egress-e2e")
+        .withProvider("test")
+        .withModel("test-model")
+        .withTools({
+          tools: [
+            {
+              definition: makeUrlToolDef("http-get"),
+              handler: () => {
+                httpCalls += 1;
+                return Effect.succeed({ ok: true });
+              },
+            },
+          ],
+        })
+        .withPolicy({
+          egress: { allowOutbound: false },
+        })
+        .withTestScenario([
+          {
+            toolCalls: [
+              { name: "http-get", args: { url: "https://example.com" } },
+            ],
+          },
+          { text: "FINAL ANSWER: egress-blocked" },
+        ])
+        .build();
+
+      try {
+        const result = await agent.run("Fetch example.com");
+        expect(result.output).toContain("egress-blocked");
+        expect(httpCalls).toBe(0);
+      } finally {
+        await agent.dispose();
+      }
+    });
+  });
 });

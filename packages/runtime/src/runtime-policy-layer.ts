@@ -24,6 +24,10 @@ import {
 import { IdentityService } from "@reactive-agents/identity";
 import { CostService } from "@reactive-agents/cost";
 import {
+  isMetadataOrLinkLocalIp,
+  isPrivateOrReservedIp,
+} from "@reactive-agents/runtime-shim";
+import {
   BotLifecycleHooks,
   invokeOnEscalateHook,
   type EscalationContext,
@@ -60,9 +64,45 @@ export interface ToolPolicyCostOptions {
 }
 
 /**
+ * Declarative network/egress policy flags for {@link PolicyOptions.egress} and
+ * {@link RuntimeToolPolicyOptions.egress}.
+ *
+ * When omitted, no extra gate check runs beyond each tool's built-in SSRF guard.
+ * When provided, `buildToolPolicyLayer` enforces these flags fail-closed at the
+ * `ToolPolicyGate` boundary before call/cost budgets are incremented or any
+ * handler executes.
+ */
+export interface NetworkEgressPolicyOptions {
+  /**
+   * Whether outbound network tool calls are permitted.
+   * Defaults to `true` when omitted. Set to `false` to block all outbound
+   * network/HTTP tool calls fail-closed.
+   */
+  readonly allowOutbound?: boolean;
+  /**
+   * Whether private, loopback, link-local, or reserved IP/host targets are
+   * permitted for URL-bearing network tool calls.
+   * Defaults to `false` (fail-closed; aligns with `RA_HTTP_ALLOW_PRIVATE`).
+   */
+  readonly allowPrivate?: boolean;
+  /**
+   * Optional allowlist of permitted target hostnames (exact or `*.domain`
+   * wildcard, case-insensitive). When provided, any target host not matching
+   * is denied fail-closed.
+   */
+  readonly allowedHosts?: readonly string[];
+  /**
+   * Optional denylist of blocked target hostnames (exact or `*.domain`
+   * wildcard, case-insensitive). Checked before `allowedHosts`.
+   */
+  readonly deniedHosts?: readonly string[];
+}
+
+/**
  * Runtime-level tool policy configuration extending {@link ToolPolicyConfig}
  * with optional `IdentityService` authorization, `CostService` budget checks,
- * and an inline approval callback backing `ToolApprovalGate`.
+ * declarative network egress policy flags, and an inline approval callback
+ * backing `ToolApprovalGate`.
  */
 export interface RuntimeToolPolicyOptions extends ToolPolicyConfig {
   /**
@@ -79,6 +119,11 @@ export interface RuntimeToolPolicyOptions extends ToolPolicyConfig {
    * - `undefined`: consult `CostService` automatically when present in the runtime context.
    */
   readonly cost?: boolean | ToolPolicyCostOptions;
+  /**
+   * Declarative network/egress policy flags enforced fail-closed at the
+   * `ToolPolicyGate` boundary for network/HTTP tool calls.
+   */
+  readonly egress?: NetworkEgressPolicyOptions;
   /**
    * Optional approval callback backing `ToolApprovalGate` for tools requiring
    * approval (either via tool definition or a `"require-approval"` policy rule).
@@ -105,6 +150,8 @@ export interface RuntimeToolPolicyOptions extends ToolPolicyConfig {
 export interface PolicyOptions {
   /** Per-tool policy, budget, identity, cost, and approval configuration. */
   readonly tools?: RuntimeToolPolicyOptions;
+  /** Declarative network/egress policy flags enforced fail-closed at the policy gate boundary. */
+  readonly egress?: NetworkEgressPolicyOptions;
 }
 
 interface MatchedPolicyRule {
@@ -198,6 +245,163 @@ function extractBudgetExceededMessage(cause: Cause.Cause<unknown>): string | und
   return typeof record.message === "string" && record.message.length > 0
     ? record.message
     : "Cost budget exceeded.";
+}
+
+const NETWORK_TOOL_NAMES = new Set(["http-get", "web-search"]);
+
+function normalizeHostname(rawHost: string): string {
+  const lower = rawHost.toLowerCase();
+  return lower.startsWith("[") && lower.endsWith("]")
+    ? lower.slice(1, -1)
+    : lower;
+}
+
+function matchHostPattern(pattern: string, hostname: string): boolean {
+  const p = normalizeHostname(pattern.trim());
+  const h = normalizeHostname(hostname);
+  if (p.length === 0) return false;
+  if (p === h) return true;
+  if (p.startsWith("*.")) {
+    const suffix = p.slice(2);
+    return suffix.length > 0 && h.endsWith(`.${suffix}`);
+  }
+  return false;
+}
+
+function extractNetworkUrl(
+  toolName: string,
+  args: Record<string, unknown>,
+): string | undefined {
+  const rawUrl =
+    typeof args.url === "string"
+      ? args.url
+      : typeof args.endpoint === "string"
+        ? args.endpoint
+        : undefined;
+  if (rawUrl === undefined) return undefined;
+  if (NETWORK_TOOL_NAMES.has(toolName)) return rawUrl;
+  return /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+}
+
+/**
+ * Evaluate declarative {@link NetworkEgressPolicyOptions} against a tool
+ * request. Returns a deny decision when egress is blocked, or `null` when
+ * permitted (fail-closed on invalid URLs, disallowed schemes, private/reserved
+ * addresses, denied hosts, or hosts outside `allowedHosts`).
+ */
+function evaluateNetworkEgress(
+  egress: NetworkEgressPolicyOptions,
+  req: ToolPolicyRequest,
+): ToolPolicyDecision | null {
+  const targetUrl = extractNetworkUrl(req.toolName, req.arguments);
+  const isNetworkTool =
+    NETWORK_TOOL_NAMES.has(req.toolName) || targetUrl !== undefined;
+  if (!isNetworkTool) return null;
+
+  if (egress.allowOutbound === false) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied by policy for tool "${req.toolName}" (allowOutbound is false).`,
+    };
+  }
+
+  if (targetUrl === undefined) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied for tool "${req.toolName}": invalid URL "${targetUrl}" (fail-closed).`,
+    };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied for tool "${req.toolName}": unsupported protocol "${parsed.protocol}" (fail-closed).`,
+    };
+  }
+
+  const hostname = normalizeHostname(parsed.hostname);
+  if (hostname.length === 0) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied for tool "${req.toolName}": empty target hostname (fail-closed).`,
+    };
+  }
+
+  if (egress.allowPrivate !== true) {
+    if (
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") ||
+      isMetadataOrLinkLocalIp(hostname) ||
+      isPrivateOrReservedIp(hostname)
+    ) {
+      return {
+        decision: "deny",
+        kind: "policy-denied",
+        reason: `Network egress denied for tool "${req.toolName}": private or reserved target "${hostname}" (allowPrivate is false).`,
+      };
+    }
+  }
+
+  if (
+    egress.deniedHosts !== undefined &&
+    egress.deniedHosts.some((pattern) => matchHostPattern(pattern, hostname))
+  ) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied for tool "${req.toolName}": host "${hostname}" is in deniedHosts.`,
+    };
+  }
+
+  if (
+    egress.allowedHosts !== undefined &&
+    !egress.allowedHosts.some((pattern) => matchHostPattern(pattern, hostname))
+  ) {
+    return {
+      decision: "deny",
+      kind: "policy-denied",
+      reason: `Network egress denied for tool "${req.toolName}": host "${hostname}" is not in allowedHosts.`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Persist a structured grant/deny record through the existing
+ * `IdentityService.audit` (`AuditLogger`) seam when `IdentityService` is
+ * present in context. Absent service or audit failure is a non-fatal no-op so
+ * enforcement remains uninterrupted; fiber interruption is preserved.
+ */
+function persistAuditEntry(entry: {
+  readonly agentId: string;
+  readonly sessionId: string;
+  readonly action: string;
+  readonly resource: string;
+  readonly result: "success" | "failure" | "denied";
+  readonly metadata: Record<string, unknown>;
+}): Effect.Effect<void, never> {
+  return Effect.gen(function* () {
+    const identityOpt = yield* Effect.serviceOption(IdentityService);
+    if (Option.isNone(identityOpt)) return;
+    yield* Effect.suspend(() => identityOpt.value.audit(entry)).pipe(
+      Effect.catchAllCause((cause) =>
+        Cause.isInterruptedOnly(cause)
+          ? Effect.failCause(cause as Cause.Cause<never>)
+          : Effect.void,
+      ),
+    );
+  });
 }
 
 function notifyEscalation(
@@ -294,7 +498,10 @@ export function buildToolPolicyLayer(
 
       const evaluateRaw = (
         req: ToolPolicyRequest,
-      ): Effect.Effect<ToolPolicyDecision, never> =>
+      ): Effect.Effect<
+        { readonly decision: ToolPolicyDecision; readonly rule?: string },
+        never
+      > =>
         Effect.gen(function* () {
           // 1. Identity authorization check (before base gate increments budget)
           if (!identityDisabled) {
@@ -302,10 +509,13 @@ export function buildToolPolicyLayer(
             if (Option.isNone(identityOpt)) {
               if (identityRequired) {
                 return {
-                  decision: "deny",
-                  kind: "policy-denied",
-                  reason:
-                    "Identity authorization enabled by tool policy, but IdentityService is not provided — denied (fail-closed).",
+                  rule: "identity",
+                  decision: {
+                    decision: "deny",
+                    kind: "policy-denied",
+                    reason:
+                      "Identity authorization enabled by tool policy, but IdentityService is not provided — denied (fail-closed).",
+                  },
                 };
               }
             } else {
@@ -314,17 +524,23 @@ export function buildToolPolicyLayer(
               ).pipe(Effect.either);
               if (Either.isLeft(resourceResult)) {
                 return {
-                  decision: "deny",
-                  kind: "policy-denied",
-                  reason: `Tool policy resourceForTool mapper failed for "${req.toolName}" — denied (fail-closed).`,
+                  rule: "identity",
+                  decision: {
+                    decision: "deny",
+                    kind: "policy-denied",
+                    reason: `Tool policy resourceForTool mapper failed for "${req.toolName}" — denied (fail-closed).`,
+                  },
                 };
               }
               const resource = resourceResult.right;
               if (typeof resource !== "string" || resource.length === 0) {
                 return {
-                  decision: "deny",
-                  kind: "policy-denied",
-                  reason: `Tool policy resourceForTool returned an invalid resource for "${req.toolName}" — denied (fail-closed).`,
+                  rule: "identity",
+                  decision: {
+                    decision: "deny",
+                    kind: "policy-denied",
+                    reason: `Tool policy resourceForTool returned an invalid resource for "${req.toolName}" — denied (fail-closed).`,
+                  },
                 };
               }
               const authzDenial = yield* Effect.suspend(() =>
@@ -356,7 +572,7 @@ export function buildToolPolicyLayer(
                 ),
               );
               if (authzDenial !== null) {
-                return authzDenial;
+                return { rule: "identity", decision: authzDenial };
               }
             }
           }
@@ -367,10 +583,13 @@ export function buildToolPolicyLayer(
             if (Option.isNone(costOpt)) {
               if (costRequired) {
                 return {
-                  decision: "deny",
-                  kind: "policy-denied",
-                  reason:
-                    "Cost budget check enabled by tool policy, but CostService is not provided — denied (fail-closed).",
+                  rule: "cost",
+                  decision: {
+                    decision: "deny",
+                    kind: "policy-denied",
+                    reason:
+                      "Cost budget check enabled by tool policy, but CostService is not provided — denied (fail-closed).",
+                  },
                 };
               }
             } else {
@@ -378,9 +597,12 @@ export function buildToolPolicyLayer(
               const estimatedCost = matched?.rule.costPerCall ?? defaultEstimatedCost;
               if (!Number.isFinite(estimatedCost) || estimatedCost < 0) {
                 return {
-                  decision: "deny",
-                  kind: "policy-denied",
-                  reason: `Tool "${req.toolName}" has an invalid estimated cost (${String(estimatedCost)}) — denied (fail-closed).`,
+                  rule: "cost",
+                  decision: {
+                    decision: "deny",
+                    kind: "policy-denied",
+                    reason: `Tool "${req.toolName}" has an invalid estimated cost (${String(estimatedCost)}) — denied (fail-closed).`,
+                  },
                 };
               }
               const costDenial = yield* Effect.suspend(() =>
@@ -407,20 +629,51 @@ export function buildToolPolicyLayer(
                 }),
               );
               if (costDenial !== null) {
-                return costDenial;
+                return { rule: "cost", decision: costDenial };
               }
             }
           }
 
+          // 2.5. Declarative network egress check (before base gate increments budget)
+          if (options.egress !== undefined) {
+            const egressDenial = evaluateNetworkEgress(options.egress, req);
+            if (egressDenial !== null) {
+              return { rule: "egress", decision: egressDenial };
+            }
+          }
+
           // 3. Base per-tool policy rules and atomic call/cost budgets
-          return yield* baseGate.evaluate(req);
+          const matchedRule = resolvePolicyRule(options.rules, req.toolName);
+          const baseDecision = yield* baseGate.evaluate(req);
+          return {
+            rule: matchedRule?.pattern ?? "default",
+            decision: baseDecision,
+          };
         });
 
       const evaluate = (
         req: ToolPolicyRequest,
       ): Effect.Effect<ToolPolicyDecision, never> =>
         evaluateRaw(req).pipe(
-          Effect.tap((decision) => {
+          Effect.tap(({ decision, rule }) =>
+            persistAuditEntry({
+              agentId: req.agentId,
+              sessionId: req.sessionId,
+              action: `tool.policy.${decision.decision}`,
+              resource: `tools/${req.toolName}`,
+              result: decision.decision === "deny" ? "denied" : "success",
+              metadata: {
+                gate: "ToolPolicyGate",
+                toolName: req.toolName,
+                decision: decision.decision,
+                runId: req.sessionId,
+                ...(rule !== undefined ? { rule } : {}),
+                ...(decision.kind !== undefined ? { kind: decision.kind } : {}),
+                ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+              },
+            }),
+          ),
+          Effect.tap(({ decision }) => {
             if (decision.decision !== "deny") return Effect.void;
             const source =
               decision.kind === "budget-exceeded"
@@ -436,6 +689,7 @@ export function buildToolPolicyLayer(
               timestamp: Date.now(),
             });
           }),
+          Effect.map(({ decision }) => decision),
         );
 
       return {
@@ -454,6 +708,24 @@ export function buildToolPolicyLayer(
   const approvalLayer = Layer.succeed(ToolApprovalGate, {
     authorize: (req: ToolApprovalRequest) =>
       invokeOnApprove(onApprove, req).pipe(
+        Effect.tap((decision) =>
+          persistAuditEntry({
+            agentId: req.agentId,
+            sessionId: req.sessionId,
+            action: decision.approved
+              ? "tool.approval.grant"
+              : "tool.approval.deny",
+            resource: `tools/${req.toolName}`,
+            result: decision.approved ? "success" : "denied",
+            metadata: {
+              gate: "ToolApprovalGate",
+              toolName: req.toolName,
+              decision: decision.approved ? "grant" : "deny",
+              runId: req.sessionId,
+              ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+            },
+          }),
+        ),
         Effect.tap((decision) =>
           decision.approved
             ? Effect.void

@@ -496,7 +496,10 @@ export const buildBaseRuntimeAndEngine = (
       enableKillSwitch: state._enableKillSwitch,
       enableBehavioralContracts: state._enableBehavioralContracts,
       behavioralContract: state._behavioralContract,
-      toolPolicy: state._policy?.tools,
+      toolPolicy:
+        state._policy?.egress !== undefined
+          ? { ...state._policy.tools, egress: state._policy.egress }
+          : state._policy?.tools,
       enableSelfImprovement: state._enableSelfImprovement,
       testScenario: state._testScenario,
       extraLayers: composedExtraLayers,
