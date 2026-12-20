@@ -5,29 +5,89 @@ import { cortexRunsPostBody } from "./cortex-runs-post-body.js";
 import { mergeCortexAllowedTools, type CortexMetaToolsConfig } from "../../../server/services/cortex-agent-config.js";
 
 describe("freshChatPayload", () => {
-  test("uses the user's default provider and model, memory off, nothing the chat API would reject", async () => {
-    const p = await freshChatPayload({ defaultProvider: "ollama", defaultModel: "qwen3:8b", ollamaEndpoint: "" });
-    expect(p).toMatchObject({ provider: "ollama", model: "qwen3:8b", autoName: true, streamReasoningSteps: false });
+  test("uses the user's default provider and model, toolPosture auto, memory off, nothing the chat API would reject", async () => {
+    const p = await freshChatPayload(
+      { defaultProvider: "ollama", defaultModel: "qwen3:8b", ollamaEndpoint: "" },
+      {
+        loadBlocks: async () => ({}),
+        loadProviderList: async () => [{ id: "ollama", label: "Ollama", local: true }],
+      },
+    );
+    expect(p).toMatchObject({ provider: "ollama", model: "qwen3:8b", toolPosture: "auto", autoName: true, streamReasoningSteps: false });
     expect(typeof p.enableTools).toBe("boolean"); // same default as the New session modal
     expect(p.memory).toEqual({ working: false, episodic: false, semantic: false });
     expect("prompt" in p).toBe(false);
   });
 
   test("falls back to the provider's own default when no model is set", async () => {
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = Object.assign(
-      async () =>
-        new Response(JSON.stringify({ models: [{ name: "m1", label: "M1" }, { name: "m2", label: "M2" }], default: "m2" }), {
-          headers: { "content-type": "application/json" },
-        }),
-      { preconnect: (): void => {} },
+    const p = await freshChatPayload(
+      { defaultProvider: "anthropic", defaultModel: "  ", ollamaEndpoint: "" },
+      {
+        loadBlocks: async () => ({}),
+        loadProviderList: async () => [{ id: "anthropic", label: "Anthropic", local: false }],
+        fetchModels: async () => ({ options: [{ value: "m1", label: "M1" }, { value: "m2", label: "M2" }], default: "m2" }),
+      },
     );
-    try {
-      const p = await freshChatPayload({ defaultProvider: "anthropic", defaultModel: "  ", ollamaEndpoint: "" });
-      expect(p.model).toBe("m2");
-    } finally {
-      globalThis.fetch = realFetch;
-    }
+    expect(p.provider).toBe("anthropic");
+    expect(p.model).toBe("m2");
+    expect(p.toolPosture).toBe("auto");
+  });
+
+  test("falls back to the first configured available non-test provider and its model when default provider is unavailable", async () => {
+    const requestedProviders: string[] = [];
+    const p = await freshChatPayload(
+      { defaultProvider: "anthropic", defaultModel: "claude-old", ollamaEndpoint: "http://localhost:11434" },
+      {
+        loadBlocks: async () => ({ anthropic: "no API key configured (ANTHROPIC_API_KEY)", openai: "no API key configured (OPENAI_API_KEY)" }),
+        loadProviderList: async () => [
+          { id: "anthropic", label: "Anthropic", local: false },
+          { id: "openai", label: "OpenAI", local: false },
+          { id: "ollama", label: "Ollama", local: true },
+          { id: "test", label: "Test", local: true },
+        ],
+        fetchModels: async (provider, endpoint) => {
+          requestedProviders.push(`${provider}@${endpoint ?? ""}`);
+          return { options: [{ value: "qwen3:8b", label: "qwen3:8b" }], default: "qwen3:8b" };
+        },
+      },
+    );
+    expect(p.provider).toBe("ollama");
+    expect(p.model).toBe("qwen3:8b");
+    expect(p.toolPosture).toBe("auto");
+    expect(requestedProviders).toEqual(["ollama@http://localhost:11434"]);
+  });
+
+  test("keeps the saved default provider when all real providers are blocked (never silently falls back to test)", async () => {
+    const p = await freshChatPayload(
+      { defaultProvider: "anthropic", defaultModel: "", ollamaEndpoint: "" },
+      {
+        loadBlocks: async () => ({ anthropic: "no API key", ollama: "Ollama not reachable" }),
+        loadProviderList: async () => [
+          { id: "anthropic", label: "Anthropic", local: false },
+          { id: "ollama", label: "Ollama", local: true },
+          { id: "test", label: "Test", local: true },
+        ],
+        fetchModels: async () => ({ options: [] }),
+      },
+    );
+    expect(p.provider).toBe("anthropic");
+    expect(p.model).toBeUndefined();
+    expect(p.toolPosture).toBe("auto");
+  });
+
+  test("keeps the saved default provider when provider availability lookup fails", async () => {
+    const p = await freshChatPayload(
+      { defaultProvider: "openai", defaultModel: "gpt-4o", ollamaEndpoint: "" },
+      {
+        loadBlocks: async () => {
+          throw new Error("network down");
+        },
+        loadProviderList: async () => [{ id: "openai", label: "OpenAI", local: false }],
+      },
+    );
+    expect(p.provider).toBe("openai");
+    expect(p.model).toBe("gpt-4o");
+    expect(p.toolPosture).toBe("auto");
   });
 });
 

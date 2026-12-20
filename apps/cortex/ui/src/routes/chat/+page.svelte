@@ -25,8 +25,24 @@
 
   let loaded = $state(false);
   let loadError = $state<string | null>(null);
-  let starting = false;
+  let starting = $state(false);
   let startFailed = false;
+
+  async function startFreshChat() {
+    if (starting) return;
+    starting = true;
+    settings.init();
+    try {
+      const payload = await freshChatPayload(settings.get());
+      await chatStore.createSession(payload);
+      startFailed = false;
+    } catch (e) {
+      startFailed = true;
+      toast.error("Couldn't start a chat", e instanceof Error ? e.message : String(e));
+    } finally {
+      starting = false;
+    }
+  }
 
   async function loadChatSessions() {
     loadError = null;
@@ -56,17 +72,7 @@
   // always somewhere to type. A failed start is not retried in a loop.
   $effect(() => {
     if (!loaded || chat.sessions.length > 0 || starting || startFailed) return;
-    starting = true;
-    settings.init();
-    void freshChatPayload(settings.get())
-      .then((payload) => chatStore.createSession(payload))
-      .catch((e) => {
-        startFailed = true;
-        toast.error("Couldn't start a chat", e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => {
-        starting = false;
-      });
+    void startFreshChat();
   });
 
 </script>
@@ -92,7 +98,21 @@
       {:else if !chat.activeSessionId}
         <div class="grid h-full w-full place-items-center">
           <h1 class="sr-only">Chat</h1>
-          <EmptyState icon="chat" title="No chat open" description="Pick a chat on the left, or start a new one there." />
+          <EmptyState icon="chat" title="No chat open" description="Pick a chat on the left, or start a new one right away.">
+            {#snippet actions()}
+              <Button variant="primary" icon="plus" data-testid="empty-new-chat-btn" disabled={starting} onclick={() => void startFreshChat()}>
+                {starting ? "Creating…" : "New chat"}
+              </Button>
+              <Button
+                variant="default"
+                icon="settings"
+                data-testid="empty-configure-chat-btn"
+                onclick={() => window.dispatchEvent(new CustomEvent("cortex:open-new-chat-config"))}
+              >
+                Configure
+              </Button>
+            {/snippet}
+          </EmptyState>
         </div>
       {:else if chat.loadingSession}
         <div class="mx-auto flex h-full w-full max-w-[var(--cortex-chat-col)] flex-col gap-8 px-[var(--cortex-chat-gutter)] py-6" role="status" aria-label="Loading chat">

@@ -225,6 +225,7 @@ export type ChatSessionConfigInput = {
   temperature?: number;
   maxTokens?: number;
   tools?: string[];
+  toolPosture?: "auto" | "read-only" | "explicit";
   runId?: string;
   enableTools?: boolean;
   streamReasoningSteps?: boolean;

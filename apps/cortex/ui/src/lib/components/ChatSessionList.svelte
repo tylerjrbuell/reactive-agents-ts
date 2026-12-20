@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import IconButton from "$lib/components/kit/IconButton.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import ChatSessionRow from "$lib/components/chat/ChatSessionRow.svelte";
   import { sessionRailGroups } from "$lib/chat-session-rail.js";
@@ -16,7 +17,7 @@
   import { hydrateAgentConfig } from "$lib/types/agent-config.js";
   import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
   import { effectiveToolsEnabled } from "$lib/tool-selection.js";
-  import { chatDefaultConfig } from "$lib/chat-defaults.js";
+  import { chatDefaultConfig, freshChatPayload } from "$lib/chat-defaults.js";
 
   interface Props {
     sessions: ChatSession[];
@@ -119,6 +120,8 @@
     settings.init();
     const s: CortexSettings = settings.get();
     sessionAgentConfig = { ...sessionAgentConfig, provider: s.defaultProvider, model: s.defaultModel };
+    const onOpenConfig = () => openCreateModal();
+    window.addEventListener("cortex:open-new-chat-config", onOpenConfig);
     void (async () => {
       try {
         const res = await fetch(`${CORTEX_SERVER_URL}/api/runs`);
@@ -136,6 +139,7 @@
         runs = [];
       }
     })();
+    return () => window.removeEventListener("cortex:open-new-chat-config", onOpenConfig);
   });
 
   async function onRunChange(runId: string) {
@@ -154,6 +158,20 @@
       sessionAgentConfig = { ...sessionAgentConfig, provider, model };
     } catch {
       /* ignore */
+    }
+  }
+
+  /** Immediately create and open a new chat session using sensible defaults. */
+  async function createDefault() {
+    if (creating) return;
+    creating = true;
+    try {
+      const payload = await freshChatPayload(settings.get());
+      await chatStore.createSession(payload);
+    } catch (e) {
+      toast.error("Couldn't start a chat", e instanceof Error ? e.message : String(e));
+    } finally {
+      creating = false;
     }
   }
 
@@ -264,7 +282,27 @@
 <aside class="relative z-10 flex h-full flex-col border-r border-[color:var(--cortex-line)] bg-[var(--cortex-canvas)]" aria-label="Chats" data-testid="chat-sidebar-list">
   <div class="flex flex-shrink-0 items-center gap-2 py-3 pl-4 pr-3">
     <h2 class="m-0 text-[13px] font-semibold text-[var(--cortex-text)]">Chats</h2>
-    <Button size="sm" variant="primary" icon="plus" class="ml-auto" onclick={openCreateModal}>New chat</Button>
+    <div class="ml-auto flex items-center gap-1">
+      <Button
+        size="sm"
+        variant="primary"
+        icon="plus"
+        data-testid="new-chat-btn"
+        disabled={creating}
+        onclick={() => void createDefault()}
+      >
+        {creating ? "Creating…" : "New chat"}
+      </Button>
+      <IconButton
+        size="sm"
+        icon="settings"
+        class="!h-[26px] !w-[26px] border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-1)]"
+        label="Configure new chat"
+        tip="New chat with custom config"
+        data-testid="configure-new-chat-btn"
+        onclick={openCreateModal}
+      />
+    </div>
   </div>
 
   <div class="relative mx-3 mb-2 flex-shrink-0">
