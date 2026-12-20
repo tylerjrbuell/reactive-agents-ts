@@ -10,10 +10,15 @@
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
+  import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import { AUTONOMICS_LABEL, AUTONOMIC_SINGULAR } from "$lib/activity-rail.js";
   import {
     formatInboxTimestamp,
+    formatWaitDeadline,
+    gateKindLabel,
     summarizeLeftRail,
+    waitStatusLabel,
+    waitStatusTone,
     workItemStatusLabel,
     workItemStatusTone,
   } from "$lib/bot-inbox.js";
@@ -25,10 +30,34 @@
   const visibleBots = $derived(
     selectedAgentId ? rail.bots.filter((b) => b.agentId === selectedAgentId) : rail.bots,
   );
+  const workItemAgentById = $derived.by(() => {
+    const map = new Map<string, string>();
+    for (const item of inbox.projection?.workItems ?? []) {
+      map.set(item.workItemId, item.agentId);
+    }
+    return map;
+  });
+  const workItemVersions = $derived.by(() => {
+    const map: Record<string, number> = {};
+    for (const item of inbox.projection?.workItems ?? []) {
+      map[item.workItemId] = item.version;
+    }
+    return map;
+  });
   const agentItems = $derived.by(() => {
     const items = inbox.projection?.workItems ?? [];
     if (!selectedAgentId) return [];
     return items.filter((i) => i.agentId === selectedAgentId);
+  });
+  const visiblePendingWaits = $derived.by(() => {
+    const waits = (inbox.projection?.waits ?? []).filter((w) => w.status === "pending");
+    if (!selectedAgentId) return waits;
+    return waits.filter((w) => (w.workItemId ? workItemAgentById.get(w.workItemId) === selectedAgentId : false));
+  });
+  const visiblePendingGates = $derived.by(() => {
+    const gates = (inbox.projection?.decisionGates ?? []).filter((g) => g.status === "pending");
+    if (!selectedAgentId) return gates;
+    return gates.filter((g) => workItemAgentById.get(g.workItemId) === selectedAgentId);
   });
 
   onMount(() => {
@@ -82,57 +111,179 @@
         {/snippet}
       </EmptyState>
     {:else if selectedAgentId}
-      <section class="thread-section" aria-label="Threads">
-        <div class="sec-head">
-          <h2 class="sec-title">Threads</h2>
-          <span class="sec-count">{agentItems.length}</span>
-        </div>
-        {#if agentItems.length === 0}
-          <p class="muted-copy">No work items recorded for {selectedAgentId} yet.</p>
-        {:else}
-          <ul class="thread-list">
-            {#each agentItems as item (item.workItemId)}
-              <li>
-                <a class="thread-row" href="/inbox?agentId={encodeURIComponent(item.agentId)}">
+      <div class="detail-stack">
+        {#if visiblePendingGates.length > 0}
+          <section class="thread-section" aria-label="Pending decision gates" data-testid="autonomics-gates-section">
+            <div class="sec-head">
+              <h2 class="sec-title">Pending decision gates</h2>
+              <span class="sec-count">{visiblePendingGates.length}</span>
+            </div>
+            <ul class="thread-list">
+              {#each visiblePendingGates as gate (gate.gateId)}
+                <li class="gate-row">
                   <div class="thread-top">
-                    <Badge tone={workItemStatusTone(item.status)}>{workItemStatusLabel(item.status)}</Badge>
-                    <span class="thread-time">{formatInboxTimestamp(item.updatedAt)}</span>
+                    <div class="row-badges">
+                      <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
+                      <span class="thread-mono">{gate.gateId}</span>
+                    </div>
+                    <span class="thread-time">{formatInboxTimestamp(gate.createdAt)}</span>
                   </div>
-                  <p class="thread-title">{item.title}</p>
-                  {#if item.description}
-                    <p class="thread-desc">{item.description}</p>
-                  {/if}
-                </a>
-              </li>
-            {/each}
-          </ul>
+                  <p class="thread-title">{gate.prompt}</p>
+                  <GateAnswerActions {gate} workItemVersion={workItemVersions[gate.workItemId]} compact />
+                </li>
+              {/each}
+            </ul>
+          </section>
         {/if}
-      </section>
+
+        {#if visiblePendingWaits.length > 0}
+          <section class="thread-section" aria-label="Active waits" data-testid="autonomics-waits-section">
+            <div class="sec-head">
+              <h2 class="sec-title">Active waits</h2>
+              <span class="sec-count">{visiblePendingWaits.length}</span>
+            </div>
+            <ul class="thread-list">
+              {#each visiblePendingWaits as wait (wait.waitId)}
+                <li class="wait-row">
+                  <div class="thread-top">
+                    <div class="row-badges">
+                      <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
+                      <span class="thread-mono">{wait.eventName}</span>
+                    </div>
+                    <span class="thread-time">{formatWaitDeadline(wait.deadlineAt)}</span>
+                  </div>
+                  <div class="wait-meta">
+                    {#if wait.workItemId}
+                      <span class="thread-mono">Work item {wait.workItemId}</span>
+                    {/if}
+                    {#if wait.runId}
+                      <a class="inline-link" href="/run/{encodeURIComponent(wait.runId)}">Run {wait.runId}</a>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        <section class="thread-section" aria-label="Threads">
+          <div class="sec-head">
+            <h2 class="sec-title">Work items</h2>
+            <span class="sec-count">{agentItems.length}</span>
+          </div>
+          {#if agentItems.length === 0}
+            <p class="muted-copy">No work items recorded for {selectedAgentId} yet.</p>
+          {:else}
+            <ul class="thread-list">
+              {#each agentItems as item (item.workItemId)}
+                <li>
+                  <a class="thread-row" href="/inbox?agentId={encodeURIComponent(item.agentId)}">
+                    <div class="thread-top">
+                      <div class="row-badges">
+                        <Badge tone={workItemStatusTone(item.status)}>{workItemStatusLabel(item.status)}</Badge>
+                        {#if item.pendingGateCount > 0}
+                          <Badge tone="warn" data>{item.pendingGateCount} gate</Badge>
+                        {/if}
+                        <span class="thread-mono">v{item.version}</span>
+                      </div>
+                      <span class="thread-time">{formatInboxTimestamp(item.updatedAt)}</span>
+                    </div>
+                    <p class="thread-title">{item.title}</p>
+                    {#if item.description}
+                      <p class="thread-desc">{item.description}</p>
+                    {/if}
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      </div>
     {:else}
-      <div class="daemon-grid">
-        {#each visibleBots as bot (bot.agentId)}
-          <a class="daemon-card" href="/autonomics?agentId={encodeURIComponent(bot.agentId)}">
-            <div class="card-head">
-              <div class="card-id">
-                <Icon name="daemon" size="sm" />
-                <span class="card-name">{bot.agentId}</span>
+      <div class="overview-stack">
+        <div class="daemon-grid">
+          {#each visibleBots as bot (bot.agentId)}
+            <a class="daemon-card" href="/autonomics?agentId={encodeURIComponent(bot.agentId)}">
+              <div class="card-head">
+                <div class="card-id">
+                  <Icon name="daemon" size="sm" />
+                  <span class="card-name">{bot.agentId}</span>
+                </div>
+                {#if bot.attentionCount > 0}
+                  <Badge tone="warn">{bot.attentionCount} pending</Badge>
+                {:else if bot.pendingWaitCount > 0}
+                  <Badge tone="io">{bot.pendingWaitCount} waiting</Badge>
+                {:else if bot.activeCount > 0}
+                  <Badge tone="accent">{bot.activeCount} active</Badge>
+                {:else}
+                  <Badge tone="neutral">idle</Badge>
+                {/if}
               </div>
-              {#if bot.attentionCount > 0}
-                <Badge tone="warn">{bot.attentionCount} pending</Badge>
-              {:else if bot.activeCount > 0}
-                <Badge tone="accent">{bot.activeCount} active</Badge>
-              {:else}
-                <Badge tone="neutral">idle</Badge>
-              {/if}
+              <div class="card-meta">
+                <span>
+                  {bot.workItemCount} {bot.workItemCount === 1 ? "thread" : "threads"}{#if bot.pendingWaitCount > 0} · {bot.pendingWaitCount} {bot.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
+                </span>
+                {#if bot.lastUpdatedAt !== null}
+                  <span>Updated {formatInboxTimestamp(bot.lastUpdatedAt)}</span>
+                {/if}
+              </div>
+            </a>
+          {/each}
+        </div>
+
+        {#if visiblePendingGates.length > 0}
+          <section class="thread-section" aria-label="Pending decision gates" data-testid="autonomics-gates-section">
+            <div class="sec-head">
+              <h2 class="sec-title">Pending decision gates</h2>
+              <span class="sec-count">{visiblePendingGates.length}</span>
             </div>
-            <div class="card-meta">
-              <span>{bot.workItemCount} {bot.workItemCount === 1 ? "thread" : "threads"}</span>
-              {#if bot.lastUpdatedAt !== null}
-                <span>Updated {formatInboxTimestamp(bot.lastUpdatedAt)}</span>
-              {/if}
+            <ul class="thread-list">
+              {#each visiblePendingGates as gate (gate.gateId)}
+                <li class="gate-row">
+                  <div class="thread-top">
+                    <div class="row-badges">
+                      <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
+                      <span class="thread-mono">{gate.gateId}</span>
+                    </div>
+                    <span class="thread-time">{formatInboxTimestamp(gate.createdAt)}</span>
+                  </div>
+                  <p class="thread-title">{gate.prompt}</p>
+                  <GateAnswerActions {gate} workItemVersion={workItemVersions[gate.workItemId]} compact />
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        {#if visiblePendingWaits.length > 0}
+          <section class="thread-section" aria-label="Active waits" data-testid="autonomics-waits-section">
+            <div class="sec-head">
+              <h2 class="sec-title">Active waits</h2>
+              <span class="sec-count">{visiblePendingWaits.length}</span>
             </div>
-          </a>
-        {/each}
+            <ul class="thread-list">
+              {#each visiblePendingWaits as wait (wait.waitId)}
+                <li class="wait-row">
+                  <div class="thread-top">
+                    <div class="row-badges">
+                      <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
+                      <span class="thread-mono">{wait.eventName}</span>
+                    </div>
+                    <span class="thread-time">{formatWaitDeadline(wait.deadlineAt)}</span>
+                  </div>
+                  <div class="wait-meta">
+                    {#if wait.workItemId}
+                      <span class="thread-mono">Work item {wait.workItemId}</span>
+                    {/if}
+                    {#if wait.runId}
+                      <a class="inline-link" href="/run/{encodeURIComponent(wait.runId)}">Run {wait.runId}</a>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
       </div>
     {/if}
   </div>
@@ -289,5 +440,51 @@
     margin: 0;
     font-size: var(--cortex-t-xs);
     color: var(--cortex-text-2);
+  }
+  .detail-stack,
+  .overview-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .row-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .thread-mono {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+  }
+  .gate-row,
+  .wait-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-1);
+  }
+  .gate-row {
+    border-left: 3px solid var(--cortex-warn);
+  }
+  .wait-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .inline-link {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-accent);
+    text-decoration: none;
+  }
+  .inline-link:hover {
+    text-decoration: underline;
   }
 </style>

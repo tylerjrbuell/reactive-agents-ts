@@ -92,6 +92,8 @@
               <span class="daemon-name">{bot.agentId}</span>
               {#if bot.attentionCount > 0}
                 <Badge tone="warn">{bot.attentionCount}</Badge>
+              {:else if bot.pendingWaitCount > 0}
+                <span class="daemon-meta">{bot.pendingWaitCount} wait</span>
               {:else if bot.activeCount > 0}
                 <span class="daemon-meta">{bot.activeCount} active</span>
               {:else if bot.workItemCount > 0}

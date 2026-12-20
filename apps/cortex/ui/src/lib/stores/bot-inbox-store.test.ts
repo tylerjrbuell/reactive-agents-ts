@@ -224,5 +224,17 @@ describe("bot-inbox-store", () => {
 
     expect(gatesPanel).toContain("GateAnswerActions");
     expect(inspector).toContain("GateAnswerActions");
+    expect(inspector).toContain("slices.pendingWaits");
+
+    const autonomicsPage = readFileSync(resolve(uiRoot, "routes/autonomics/+page.svelte"), "utf8");
+    const autonomicsSidebar = readFileSync(
+      resolve(uiRoot, "lib/components/autonomics/AutonomicsSidebarList.svelte"),
+      "utf8",
+    );
+    expect(autonomicsPage).toContain("GateAnswerActions");
+    expect(autonomicsPage).toContain("autonomics-waits-section");
+    expect(autonomicsPage).not.toMatch(/<(?:a|button|div|span|li|p|input|section|h[1-6])[^>]*\stitle=/);
+    expect(autonomicsSidebar).toContain("pendingWaitCount");
+    expect(autonomicsSidebar).not.toMatch(/<(?:a|button|div|span|li|p|input|aside|h[1-6])[^>]*\stitle=/);
   });
 });

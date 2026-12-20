@@ -37,6 +37,29 @@ export const STIMULUS_OUTCOMES = [
 ] as const;
 export type StimulusOutcome = (typeof STIMULUS_OUTCOMES)[number];
 
+export const DURABLE_WAIT_STATUSES = [
+  "pending",
+  "resolved_event",
+  "resolved_deadline",
+  "cancelled",
+] as const;
+export type DurableWaitStatus = (typeof DURABLE_WAIT_STATUSES)[number];
+
+export interface BotInboxWait {
+  readonly waitId: string;
+  readonly dedupKey: string;
+  readonly eventName: string;
+  readonly entityKey?: string;
+  readonly workItemId?: string;
+  readonly runId?: string;
+  readonly deadlineAt: number;
+  readonly status: DurableWaitStatus;
+  readonly payload?: unknown;
+  readonly wakeupId?: string;
+  readonly createdAt: number;
+  readonly resolvedAt?: number;
+}
+
 export interface BotInboxWarning {
   readonly dbPath: string;
   readonly message: string;
@@ -103,6 +126,7 @@ export interface BotInboxSummary {
   readonly workItemsTotal: number;
   readonly needsYouCount: number;
   readonly pendingGatesCount: number;
+  readonly pendingWaitsCount?: number;
   readonly activeWorkItemsCount: number;
   readonly recentStimuliCount: number;
   readonly firedCount: number;
@@ -116,6 +140,7 @@ export interface BotInboxProjection {
   readonly workItems: readonly BotInboxWorkItem[];
   readonly decisionGates: readonly BotInboxDecisionGate[];
   readonly stimuli: readonly BotInboxStimulus[];
+  readonly waits?: readonly BotInboxWait[];
   readonly warnings: readonly BotInboxWarning[];
   readonly readOnly: true;
 }
@@ -125,6 +150,7 @@ export interface BotInboxWorkItemDetail {
   readonly transitions: readonly BotInboxWorkItemTransition[];
   readonly decisionGates: readonly BotInboxDecisionGate[];
   readonly stimuli: readonly BotInboxStimulus[];
+  readonly waits?: readonly BotInboxWait[];
   readonly warnings: readonly BotInboxWarning[];
   readonly readOnly: true;
 }
@@ -254,6 +280,45 @@ export function stimulusOutcomeTone(outcome: StimulusOutcome): InboxBadgeTone {
   return STIMULUS_OUTCOME_TONES[outcome];
 }
 
+const WAIT_STATUS_LABELS: Readonly<Record<DurableWaitStatus, string>> = {
+  pending: "Waiting",
+  resolved_event: "Event received",
+  resolved_deadline: "Deadline reached",
+  cancelled: "Cancelled",
+};
+
+const WAIT_STATUS_TONES: Readonly<Record<DurableWaitStatus, InboxBadgeTone>> = {
+  pending: "io",
+  resolved_event: "ok",
+  resolved_deadline: "warn",
+  cancelled: "neutral",
+};
+
+export function waitStatusLabel(status: DurableWaitStatus): string {
+  return WAIT_STATUS_LABELS[status];
+}
+
+export function waitStatusTone(status: DurableWaitStatus): InboxBadgeTone {
+  return WAIT_STATUS_TONES[status];
+}
+
+/** Format a durable wait deadline relative to `now` (e.g. `in 12m`, `overdue 3m`). */
+export function formatWaitDeadline(deadlineAt: number, now = Date.now()): string {
+  if (!Number.isFinite(deadlineAt)) return "—";
+  const diffSec = Math.round((deadlineAt - now) / 1000);
+  const absSec = Math.abs(diffSec);
+  const unit =
+    absSec < 60
+      ? `${absSec}s`
+      : absSec < 3600
+        ? `${Math.floor(absSec / 60)}m`
+        : absSec < 86_400
+          ? `${Math.floor(absSec / 3600)}h`
+          : `${Math.floor(absSec / 86_400)}d`;
+  if (absSec <= 5) return "due now";
+  return diffSec > 0 ? `in ${unit}` : `overdue ${unit}`;
+}
+
 /** Format a Unix millisecond timestamp as compact relative time (or short UTC date when >7d). */
 export function formatInboxTimestamp(ts: number, now = Date.now()): string {
   if (!Number.isFinite(ts)) return "—";
@@ -306,6 +371,8 @@ export interface BotInboxInspectorSlices {
   readonly needsYouGates: readonly BotInboxDecisionGate[];
   readonly needsYouItems: readonly BotInboxWorkItem[];
   readonly waitingItems: readonly BotInboxWorkItem[];
+  readonly pendingWaits: readonly BotInboxWait[];
+  readonly pendingWaitsCount: number;
   readonly activeItems: readonly BotInboxWorkItem[];
   readonly closedItems: readonly BotInboxWorkItem[];
   readonly closedTotal: number;
@@ -337,6 +404,8 @@ export function sliceInspectorFacts(
       needsYouGates: [],
       needsYouItems: [],
       waitingItems: [],
+      pendingWaits: [],
+      pendingWaitsCount: 0,
       activeItems: [],
       closedItems: [],
       closedTotal: 0,
@@ -377,6 +446,8 @@ export function sliceInspectorFacts(
     else skippedStimuliCount += 1;
   }
 
+  const pendingWaits = (projection.waits ?? []).filter((w) => w.status === "pending");
+
   // Deduplicate attention count when a `needs_you` WorkItem already has a pending gate in view
   const gatedWorkItemIds = new Set(needsYouGates.map((g) => g.workItemId));
   const ungatedNeedsYouCount = needsYouItems.filter((i) => !gatedWorkItemIds.has(i.workItemId)).length;
@@ -386,6 +457,8 @@ export function sliceInspectorFacts(
     needsYouGates,
     needsYouItems,
     waitingItems,
+    pendingWaits,
+    pendingWaitsCount: pendingWaits.length,
     activeItems,
     closedItems: allClosedItems.slice(0, Math.max(0, maxClosed)),
     closedTotal: allClosedItems.length,
@@ -394,7 +467,11 @@ export function sliceInspectorFacts(
     firedStimuliCount,
     skippedStimuliCount,
     attentionCount,
-    totalFacts: projection.workItems.length + projection.decisionGates.length + projection.stimuli.length,
+    totalFacts:
+      projection.workItems.length +
+      projection.decisionGates.length +
+      projection.stimuli.length +
+      pendingWaits.length,
   };
 }
 
@@ -404,6 +481,7 @@ export interface BotInboxBotSummary {
   readonly workItemCount: number;
   readonly attentionCount: number;
   readonly activeCount: number;
+  readonly pendingWaitCount: number;
   readonly lastUpdatedAt: number | null;
 }
 
@@ -438,6 +516,7 @@ export function summarizeLeftRail(
       pendingGateCount: number;
       ungatedNeedsYouCount: number;
       activeCount: number;
+      pendingWaitCount: number;
       lastUpdatedAt: number | null;
     }
   >();
@@ -452,6 +531,7 @@ export function summarizeLeftRail(
         pendingGateCount: 0,
         ungatedNeedsYouCount: 0,
         activeCount: 0,
+        pendingWaitCount: 0,
         lastUpdatedAt: null,
       };
       buckets.set(agentId, bucket);
@@ -493,12 +573,21 @@ export function summarizeLeftRail(
     if (bucket) bucket.ungatedNeedsYouCount += 1;
   }
 
+  for (const wait of projection.waits ?? []) {
+    if (wait.status !== "pending" || !wait.workItemId) continue;
+    const owner = itemById.get(wait.workItemId);
+    if (!owner) continue;
+    const bucket = ensureBucket(owner.agentId);
+    if (bucket) bucket.pendingWaitCount += 1;
+  }
+
   const bots: BotInboxBotSummary[] = [...buckets.entries()]
     .map(([agentId, b]) => ({
       agentId,
       workItemCount: b.workItemCount,
       attentionCount: b.pendingGateCount + b.ungatedNeedsYouCount,
       activeCount: b.activeCount,
+      pendingWaitCount: b.pendingWaitCount,
       lastUpdatedAt: b.lastUpdatedAt,
     }))
     .sort((a, b) => {

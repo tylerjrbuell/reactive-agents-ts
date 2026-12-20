@@ -182,6 +182,7 @@ describe("bot-inbox service", () => {
       workItemsTotal: 0,
       needsYouCount: 0,
       pendingGatesCount: 0,
+      pendingWaitsCount: 0,
       activeWorkItemsCount: 0,
       recentStimuliCount: 0,
       firedCount: 0,
@@ -209,6 +210,7 @@ describe("bot-inbox service", () => {
       workItemsTotal: 3,
       needsYouCount: 1,
       pendingGatesCount: 2,
+      pendingWaitsCount: 0,
       activeWorkItemsCount: 2,
       recentStimuliCount: 4,
       firedCount: 1,
@@ -418,6 +420,65 @@ describe("bot-inbox HTTP routes (strictly read-only)", () => {
 
     const after = countRows();
     expect(after).toEqual(before);
+  });
+
+  test("projects durable_waits sorted pending-first by deadlineAt and filters by agentId", async () => {
+    const base = tmpDir("bot-inbox-waits");
+    const dir = join(base, "bot-wait");
+    mkdirSync(dir, { recursive: true });
+    const dbPath = join(dir, "runs.db");
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const store = yield* RunStoreService;
+        yield* store.createWorkItem({
+          workItemId: "wi-wait-1",
+          agentId: "bot-wait",
+          title: "Deploy release",
+          status: "waiting",
+          timestamp: 1_000,
+        });
+        yield* store.createOrGetDurableWait({
+          waitId: "wait-late",
+          dedupKey: "dk-late",
+          eventName: "canary.ok",
+          workItemId: "wi-wait-1",
+          deadlineAt: 90_000,
+          createdAt: 1_100,
+        });
+        yield* store.createOrGetDurableWait({
+          waitId: "wait-soon",
+          dedupKey: "dk-soon",
+          eventName: "ci.green",
+          workItemId: "wi-wait-1",
+          deadlineAt: 50_000,
+          createdAt: 1_200,
+        });
+        yield* store.createOrGetDurableWait({
+          waitId: "wait-done",
+          dedupKey: "dk-done",
+          eventName: "pr.merged",
+          workItemId: "wi-wait-1",
+          deadlineAt: 10_000,
+          createdAt: 1_000,
+        });
+        yield* store.resolveDurableWaitEvent({
+          waitId: "wait-done",
+          resolvedAt: 2_000,
+        });
+      }).pipe(Effect.provide(RunStoreLive(dbPath))),
+    );
+
+    const projection = await Effect.runPromise(projectBotInbox({ runsBaseDir: base }, { agentId: "bot-wait" }));
+    expect(projection.summary.pendingWaitsCount).toBe(2);
+    expect(projection.waits.map((w) => w.waitId)).toEqual(["wait-soon", "wait-late", "wait-done"]);
+
+    const detail = await Effect.runPromise(getBotInboxWorkItemDetail("wi-wait-1", { runsBaseDir: base }));
+    expect(detail?.waits.map((w) => w.waitId)).toEqual(["wait-soon", "wait-late", "wait-done"]);
+
+    const other = await Effect.runPromise(projectBotInbox({ runsBaseDir: base }, { agentId: "bot-other" }));
+    expect(other.summary.pendingWaitsCount).toBe(0);
+    expect(other.waits).toEqual([]);
   });
 });
 

@@ -16,9 +16,12 @@
   import TriggerInspectorSection from "$lib/components/chat/TriggerInspectorSection.svelte";
   import {
     formatInboxTimestamp,
+    formatWaitDeadline,
     gateKindLabel,
     hasActiveInboxFilters,
     sliceInspectorFacts,
+    waitStatusLabel,
+    waitStatusTone,
     workItemStatusLabel,
     workItemStatusTone,
   } from "$lib/bot-inbox.js";
@@ -174,11 +177,29 @@
       </InspectorSection>
 
       <!-- Waiting -->
-      <InspectorSection title="Waiting" ariaLabel="Waiting work items" count={slices.waitingItems.length}>
-        {#if slices.waitingItems.length === 0}
-          <p class="sec-none">No waiting items.</p>
+      <InspectorSection
+        title="Waiting"
+        ariaLabel="Waiting work items and durable waits"
+        count={slices.waitingItems.length + slices.pendingWaitsCount}
+      >
+        {#if slices.waitingItems.length === 0 && slices.pendingWaits.length === 0}
+          <p class="sec-none">No waiting items or durable waits.</p>
         {:else}
           <ul class="fact-list">
+            {#each slices.pendingWaits as wait (wait.waitId)}
+              <li>
+                <a class="fact-row" href="/autonomics">
+                  <div class="fact-top">
+                    <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
+                    <span class="fact-time">{formatWaitDeadline(wait.deadlineAt)}</span>
+                  </div>
+                  <p class="fact-text fact-mono">{wait.eventName}</p>
+                  <span class="fact-meta">
+                    {wait.workItemId ? `Work item ${wait.workItemId}` : "Event or deadline"}
+                  </span>
+                </a>
+              </li>
+            {/each}
             {#each slices.waitingItems as item (item.workItemId)}
               <li>
                 <a class="fact-row" href="/inbox">
@@ -573,6 +594,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .fact-mono {
+    font-family: var(--cortex-font-data);
   }
   .sec-more {
     padding: 2px 2px 0;

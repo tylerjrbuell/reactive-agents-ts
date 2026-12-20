@@ -20,6 +20,7 @@ import { Effect } from "effect";
 import {
   DECISION_GATE_KINDS,
   DECISION_GATE_STATUSES,
+  DURABLE_WAIT_STATUSES,
   RunStoreLive,
   RunStoreService,
   STIMULUS_OUTCOMES,
@@ -27,6 +28,8 @@ import {
   type DecisionGate,
   type DecisionGateKind,
   type DecisionGateStatus,
+  type DurableWait,
+  type DurableWaitStatus,
   type StimulusEvaluated,
   type StimulusOutcome,
   type WorkItem,
@@ -54,6 +57,7 @@ export interface BotInboxSummary {
   readonly workItemsTotal: number;
   readonly needsYouCount: number;
   readonly pendingGatesCount: number;
+  readonly pendingWaitsCount: number;
   readonly activeWorkItemsCount: number;
   readonly recentStimuliCount: number;
   readonly firedCount: number;
@@ -68,6 +72,7 @@ export interface BotInboxProjection {
   readonly workItems: readonly BotInboxWorkItem[];
   readonly decisionGates: readonly DecisionGate[];
   readonly stimuli: readonly StimulusEvaluated[];
+  readonly waits: readonly DurableWait[];
   readonly warnings: readonly BotInboxWarning[];
   readonly readOnly: true;
 }
@@ -78,6 +83,7 @@ export interface BotInboxWorkItemDetail {
   readonly transitions: readonly WorkItemTransition[];
   readonly decisionGates: readonly DecisionGate[];
   readonly stimuli: readonly StimulusEvaluated[];
+  readonly waits: readonly DurableWait[];
   readonly warnings: readonly BotInboxWarning[];
   readonly readOnly: true;
 }
@@ -111,6 +117,7 @@ const WORK_ITEM_STATUS_SET: ReadonlySet<string> = new Set(WORK_ITEM_STATUSES);
 const DECISION_GATE_KIND_SET: ReadonlySet<string> = new Set(DECISION_GATE_KINDS);
 const DECISION_GATE_STATUS_SET: ReadonlySet<string> = new Set(DECISION_GATE_STATUSES);
 const STIMULUS_OUTCOME_SET: ReadonlySet<string> = new Set(STIMULUS_OUTCOMES);
+const DURABLE_WAIT_STATUS_SET: ReadonlySet<string> = new Set(DURABLE_WAIT_STATUSES);
 const ACTIVE_WORK_ITEM_STATUSES: ReadonlySet<WorkItemStatus> = new Set([
   "planned",
   "in_progress",
@@ -136,6 +143,11 @@ export function isDecisionGateStatus(value: string): value is DecisionGateStatus
 /** Type guard for {@link StimulusOutcome}. */
 export function isStimulusOutcome(value: string): value is StimulusOutcome {
   return STIMULUS_OUTCOME_SET.has(value);
+}
+
+/** Type guard for {@link DurableWaitStatus}. */
+export function isDurableWaitStatus(value: string): value is DurableWaitStatus {
+  return DURABLE_WAIT_STATUS_SET.has(value);
 }
 
 /** Clamp a query `limit` into `[1, 500]`, falling back to `fallback` (default 100). */
@@ -220,6 +232,20 @@ export function isValidStimulus(v: unknown): v is StimulusEvaluated {
     isStimulusOutcome(r.outcome) &&
     typeof r.reason === "string" &&
     isFiniteNumber(r.timestamp)
+  );
+}
+
+function isValidDurableWait(v: unknown): v is DurableWait {
+  if (typeof v !== "object" || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    isNonEmptyString(r.waitId) &&
+    isNonEmptyString(r.dedupKey) &&
+    isNonEmptyString(r.eventName) &&
+    typeof r.status === "string" &&
+    isDurableWaitStatus(r.status) &&
+    isFiniteNumber(r.deadlineAt) &&
+    isFiniteNumber(r.createdAt)
   );
 }
 
@@ -326,12 +352,13 @@ interface LedgerSnapshot {
   readonly workItems: readonly WorkItem[];
   readonly decisionGates: readonly DecisionGate[];
   readonly stimuli: readonly StimulusEvaluated[];
+  readonly waits: readonly DurableWait[];
   readonly warnings: readonly BotInboxWarning[];
 }
 
 function readSingleLedger(dbPath: string): Effect.Effect<LedgerSnapshot, never> {
   if (!isExistingFile(dbPath)) {
-    return Effect.succeed({ workItems: [], decisionGates: [], stimuli: [], warnings: [] });
+    return Effect.succeed({ workItems: [], decisionGates: [], stimuli: [], waits: [], warnings: [] });
   }
 
   const warnings: BotInboxWarning[] = [];
@@ -368,7 +395,8 @@ function readSingleLedger(dbPath: string): Effect.Effect<LedgerSnapshot, never> 
     const workItems = yield* safeQuery("work_items", store.listWorkItems(), isValidWorkItem);
     const decisionGates = yield* safeQuery("decision_gates", store.listDecisionGates(), isValidDecisionGate);
     const stimuli = yield* safeQuery("stimulus_evaluations", store.listStimulusEvaluations(), isValidStimulus);
-    return { workItems, decisionGates, stimuli, warnings } satisfies LedgerSnapshot;
+    const waits = yield* safeQuery("durable_waits", store.listDurableWaits(), isValidDurableWait);
+    return { workItems, decisionGates, stimuli, waits, warnings } satisfies LedgerSnapshot;
   }).pipe(
     Effect.provide(RunStoreLive(dbPath)),
     Effect.catchAllDefect((defect) =>
@@ -376,6 +404,7 @@ function readSingleLedger(dbPath: string): Effect.Effect<LedgerSnapshot, never> 
         workItems: [],
         decisionGates: [],
         stimuli: [],
+        waits: [],
         warnings: [{ dbPath, message: `failed to open ledger: ${errorMessageOf(defect)}` }],
       }),
     ),
@@ -384,6 +413,7 @@ function readSingleLedger(dbPath: string): Effect.Effect<LedgerSnapshot, never> 
         workItems: [],
         decisionGates: [],
         stimuli: [],
+        waits: [],
         warnings: [{ dbPath, message: `failed to read ledger: ${errorMessageOf(err)}` }],
       }),
     ),
@@ -397,12 +427,13 @@ interface SingleWorkItemRead {
   readonly transitions: readonly WorkItemTransition[];
   readonly decisionGates: readonly DecisionGate[];
   readonly stimuli: readonly StimulusEvaluated[];
+  readonly waits: readonly DurableWait[];
   readonly warnings: readonly BotInboxWarning[];
 }
 
 function readWorkItemFromLedger(dbPath: string, workItemId: string): Effect.Effect<SingleWorkItemRead, never> {
   if (!isExistingFile(dbPath)) {
-    return Effect.succeed({ workItem: undefined, transitions: [], decisionGates: [], stimuli: [], warnings: [] });
+    return Effect.succeed({ workItem: undefined, transitions: [], decisionGates: [], stimuli: [], waits: [], warnings: [] });
   }
 
   const warnings: BotInboxWarning[] = [];
@@ -428,7 +459,7 @@ function readWorkItemFromLedger(dbPath: string, workItemId: string): Effect.Effe
     );
 
     if (!rawItem) {
-      return { workItem: undefined, transitions: [], decisionGates: [], stimuli: [], warnings };
+      return { workItem: undefined, transitions: [], decisionGates: [], stimuli: [], waits: [], warnings };
     }
 
     const transitions = yield* store.listWorkItemTransitions(workItemId).pipe(
@@ -464,7 +495,18 @@ function readWorkItemFromLedger(dbPath: string, workItemId: string): Effect.Effe
       }),
     );
 
-    return { workItem: rawItem, transitions, decisionGates, stimuli, warnings };
+    const waits = yield* store.listDurableWaits({ workItemId }).pipe(
+      Effect.catchAllDefect((defect) => Effect.fail(defect)),
+      Effect.match({
+        onFailure: (err) => {
+          warnings.push({ dbPath, message: `durable_waits: ${errorMessageOf(err)}` });
+          return [] as readonly DurableWait[];
+        },
+        onSuccess: (rows) => rows.filter(isValidDurableWait),
+      }),
+    );
+
+    return { workItem: rawItem, transitions, decisionGates, stimuli, waits, warnings };
   }).pipe(
     Effect.provide(RunStoreLive(dbPath)),
     Effect.catchAllDefect((defect) =>
@@ -473,6 +515,7 @@ function readWorkItemFromLedger(dbPath: string, workItemId: string): Effect.Effe
         transitions: [],
         decisionGates: [],
         stimuli: [],
+        waits: [],
         warnings: [{ dbPath, message: `failed to open ledger: ${errorMessageOf(defect)}` }],
       }),
     ),
@@ -482,6 +525,7 @@ function readWorkItemFromLedger(dbPath: string, workItemId: string): Effect.Effe
         transitions: [],
         decisionGates: [],
         stimuli: [],
+        waits: [],
         warnings: [{ dbPath, message: `failed to read ledger: ${errorMessageOf(err)}` }],
       }),
     ),
@@ -507,6 +551,16 @@ function sortDecisionGates(gates: readonly DecisionGate[]): DecisionGate[] {
 
 function sortStimuli(stimuli: readonly StimulusEvaluated[]): StimulusEvaluated[] {
   return [...stimuli].sort((a, b) => b.timestamp - a.timestamp || a.evaluationId.localeCompare(b.evaluationId));
+}
+
+function sortWaits(waits: readonly DurableWait[]): DurableWait[] {
+  return [...waits].sort((a, b) => {
+    const aPending = a.status === "pending" ? 0 : 1;
+    const bPending = b.status === "pending" ? 0 : 1;
+    if (aPending !== bPending) return aPending - bPending;
+    if (aPending === 0) return a.deadlineAt - b.deadlineAt || a.waitId.localeCompare(b.waitId);
+    return (b.resolvedAt ?? b.createdAt) - (a.resolvedAt ?? a.createdAt) || a.waitId.localeCompare(b.waitId);
+  });
 }
 
 function enrichWorkItem(item: WorkItem, gates: readonly DecisionGate[]): BotInboxWorkItem {
@@ -544,6 +598,7 @@ export const projectBotInbox = (
     const workItemMap = new Map<string, WorkItem>();
     const gateMap = new Map<string, DecisionGate>();
     const stimulusMap = new Map<string, StimulusEvaluated>();
+    const waitMap = new Map<string, DurableWait>();
     const warnings: BotInboxWarning[] = [];
 
     for (const dbPath of dbPaths) {
@@ -567,11 +622,22 @@ export const projectBotInbox = (
           stimulusMap.set(stimulus.evaluationId, stimulus);
         }
       }
+      for (const wait of snap.waits) {
+        const existing = waitMap.get(wait.waitId);
+        if (
+          !existing ||
+          (existing.status === "pending" && wait.status !== "pending") ||
+          (wait.resolvedAt ?? wait.createdAt) > (existing.resolvedAt ?? existing.createdAt)
+        ) {
+          waitMap.set(wait.waitId, wait);
+        }
+      }
     }
 
     const allWorkItems = [...workItemMap.values()];
     const allGates = [...gateMap.values()];
     const allStimuli = [...stimulusMap.values()];
+    const allWaits = [...waitMap.values()];
 
     const workItemAgentById = new Map<string, string>();
     const agentSet = new Set<string>();
@@ -591,6 +657,9 @@ export const projectBotInbox = (
     const agentStimuli = agentFilter
       ? allStimuli.filter((s) => stimulusAgentId(s, workItemAgentById) === agentFilter)
       : allStimuli;
+    const agentWaits = agentFilter
+      ? allWaits.filter((w) => (w.workItemId ? workItemAgentById.get(w.workItemId) === agentFilter : false))
+      : allWaits;
 
     const filteredWorkItems = query.status
       ? agentWorkItems.filter((w) => w.status === query.status)
@@ -605,6 +674,7 @@ export const projectBotInbox = (
     const enrichedWorkItems = sortWorkItems(filteredWorkItems.map((w) => enrichWorkItem(w, allGates))).slice(0, limit);
     const orderedGates = sortDecisionGates(filteredGates).slice(0, limit);
     const orderedStimuli = sortStimuli(filteredStimuli).slice(0, limit);
+    const orderedWaits = sortWaits(agentWaits).slice(0, limit);
 
     const firedCount = agentStimuli.filter((s) => s.outcome === "fired").length;
 
@@ -612,6 +682,7 @@ export const projectBotInbox = (
       workItemsTotal: agentWorkItems.length,
       needsYouCount: agentWorkItems.filter((w) => w.status === "needs_you").length,
       pendingGatesCount: agentGates.filter((g) => g.status === "pending").length,
+      pendingWaitsCount: agentWaits.filter((w) => w.status === "pending").length,
       activeWorkItemsCount: agentWorkItems.filter((w) => ACTIVE_WORK_ITEM_STATUSES.has(w.status)).length,
       recentStimuliCount: agentStimuli.length,
       firedCount,
@@ -625,6 +696,7 @@ export const projectBotInbox = (
       workItems: enrichedWorkItems,
       decisionGates: orderedGates,
       stimuli: orderedStimuli,
+      waits: orderedWaits,
       warnings,
       readOnly: true,
     } satisfies BotInboxProjection;
@@ -665,12 +737,14 @@ export const getBotInboxWorkItemDetail = (
     const orderedGates = sortDecisionGates(best.decisionGates);
     const orderedTransitions = [...best.transitions].sort((a, b) => a.version - b.version || a.timestamp - b.timestamp);
     const orderedStimuli = sortStimuli(best.stimuli);
+    const orderedWaits = sortWaits(best.waits);
 
     return {
       workItem: enrichWorkItem(best.workItem, orderedGates),
       transitions: orderedTransitions,
       decisionGates: orderedGates,
       stimuli: orderedStimuli,
+      waits: orderedWaits,
       warnings,
       readOnly: true,
     } satisfies BotInboxWorkItemDetail;

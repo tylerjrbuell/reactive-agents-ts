@@ -7,6 +7,7 @@ import {
   fetchWorkItemDetail,
   formatGateResolution,
   formatInboxTimestamp,
+  formatWaitDeadline,
   gateKindLabel,
   gateStatusLabel,
   gateStatusTone,
@@ -18,12 +19,15 @@ import {
   STIMULUS_OUTCOMES,
   stimulusOutcomeLabel,
   stimulusOutcomeTone,
+  waitStatusLabel,
+  waitStatusTone,
   WORK_ITEM_STATUSES,
   workItemStatusLabel,
   workItemStatusTone,
   type BotInboxDecisionGate,
   type BotInboxProjection,
   type BotInboxStimulus,
+  type BotInboxWait,
   type BotInboxWorkItem,
 } from "./bot-inbox.js";
 
@@ -192,6 +196,8 @@ describe("bot-inbox UI helpers", () => {
       needsYouGates: [],
       needsYouItems: [],
       waitingItems: [],
+      pendingWaits: [],
+      pendingWaitsCount: 0,
       activeItems: [],
       closedItems: [],
       closedTotal: 0,
@@ -357,6 +363,7 @@ describe("bot-inbox UI helpers", () => {
         workItemCount: 2,
         attentionCount: 2,
         activeCount: 0,
+        pendingWaitCount: 0,
         lastUpdatedAt: 5000,
       },
       {
@@ -364,6 +371,7 @@ describe("bot-inbox UI helpers", () => {
         workItemCount: 1,
         attentionCount: 0,
         activeCount: 1,
+        pendingWaitCount: 0,
         lastUpdatedAt: 6000,
       },
       {
@@ -371,6 +379,7 @@ describe("bot-inbox UI helpers", () => {
         workItemCount: 2,
         attentionCount: 0,
         activeCount: 1,
+        pendingWaitCount: 0,
         lastUpdatedAt: 3000,
       },
       {
@@ -378,7 +387,96 @@ describe("bot-inbox UI helpers", () => {
         workItemCount: 0,
         attentionCount: 0,
         activeCount: 0,
+        pendingWaitCount: 0,
         lastUpdatedAt: null,
+      },
+    ]);
+  });
+
+  test("wait presentation helpers and WaitService slicing/rollup work accurately", () => {
+    expect(waitStatusLabel("pending")).toBe("Waiting");
+    expect(waitStatusTone("pending")).toBe("io");
+    expect(waitStatusLabel("resolved_event")).toBe("Event received");
+    expect(waitStatusTone("resolved_event")).toBe("ok");
+    expect(waitStatusLabel("resolved_deadline")).toBe("Deadline reached");
+    expect(waitStatusTone("resolved_deadline")).toBe("warn");
+    expect(waitStatusLabel("cancelled")).toBe("Cancelled");
+    expect(waitStatusTone("cancelled")).toBe("neutral");
+
+    const now = 1_000_000;
+    expect(formatWaitDeadline(now + 2_000, now)).toBe("due now");
+    expect(formatWaitDeadline(now + 45_000, now)).toBe("in 45s");
+    expect(formatWaitDeadline(now + 12 * 60_000, now)).toBe("in 12m");
+    expect(formatWaitDeadline(now - 3 * 60_000, now)).toBe("overdue 3m");
+    expect(formatWaitDeadline(Number.NaN, now)).toBe("—");
+
+    const waits: readonly BotInboxWait[] = [
+      {
+        waitId: "wait-1",
+        dedupKey: "dk-1",
+        eventName: "deploy.approved",
+        workItemId: "w-1",
+        deadlineAt: now + 600_000,
+        status: "pending",
+        createdAt: now - 10_000,
+      },
+      {
+        waitId: "wait-2",
+        dedupKey: "dk-2",
+        eventName: "build.done",
+        workItemId: "w-1",
+        deadlineAt: now - 60_000,
+        status: "resolved_event",
+        createdAt: now - 20_000,
+        resolvedAt: now - 5_000,
+      },
+    ];
+    const projection: BotInboxProjection = {
+      summary: {
+        workItemsTotal: 1,
+        needsYouCount: 0,
+        pendingGatesCount: 0,
+        pendingWaitsCount: 1,
+        activeWorkItemsCount: 1,
+        recentStimuliCount: 0,
+        firedCount: 0,
+        suppressedCount: 0,
+        agents: ["bot-waiter"],
+        ledgerCount: 1,
+      },
+      workItems: [
+        {
+          workItemId: "w-1",
+          agentId: "bot-waiter",
+          title: "Wait for deploy",
+          status: "waiting",
+          version: 1,
+          createdAt: now - 20_000,
+          updatedAt: now - 5_000,
+          pendingGateCount: 0,
+        },
+      ],
+      decisionGates: [],
+      stimuli: [],
+      waits,
+      warnings: [],
+      readOnly: true,
+    };
+
+    const slices = sliceInspectorFacts(projection);
+    expect(slices.pendingWaits.map((w) => w.waitId)).toEqual(["wait-1"]);
+    expect(slices.pendingWaitsCount).toBe(1);
+    expect(slices.totalFacts).toBe(2);
+
+    const rail = summarizeLeftRail(projection);
+    expect(rail.bots).toEqual([
+      {
+        agentId: "bot-waiter",
+        workItemCount: 1,
+        attentionCount: 0,
+        activeCount: 0,
+        pendingWaitCount: 1,
+        lastUpdatedAt: now - 5_000,
       },
     ]);
   });
