@@ -1,0 +1,86 @@
+/**
+ * HTTP routes for managing Cortex Autonomics (`BotHome` manifests backed by
+ * `cortex_agents`, validated via `compileBotHomePolicy`, merged with live
+ * `runs.db` summaries from `projectBotInbox`).
+ *
+ * - `GET /api/autonomics`: list all autonomics with live `runs.db` summaries.
+ * - `POST /api/autonomics`: validate and persist a new autonomic manifest.
+ * - `PATCH /api/autonomics/:id`: update / enable / pause an autonomic.
+ * - `DELETE /api/autonomics/:id`: stop and delete an autonomic.
+ * - `POST /api/autonomics/:id/run`: trigger a manual one-shot run (`origin: "gateway"`).
+ */
+import { Elysia } from "elysia";
+import type { BotInboxOptions } from "../services/bot-inbox.js";
+import {
+  createAutonomic,
+  deleteAutonomic,
+  listAutonomics,
+  updateAutonomic,
+  type AutonomicsDb,
+  type AutonomicsGateway,
+  type CreateAutonomicInput,
+  type UpdateAutonomicInput,
+} from "../services/autonomics.js";
+
+/** Create the `/api/autonomics` Elysia router. */
+export const autonomicsRouter = (
+  db: AutonomicsDb,
+  gateway: AutonomicsGateway,
+  inboxOpts: BotInboxOptions = {},
+) =>
+  new Elysia({ prefix: "/api/autonomics" })
+    .get("/", async () => listAutonomics(db, gateway, inboxOpts))
+    .post("/", async ({ body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = await createAutonomic(db, gateway, body as CreateAutonomicInput);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      set.status = 201;
+      return { autonomic: res.entry };
+    })
+    .patch("/:id", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = await updateAutonomic(db, gateway, params.id, body as UpdateAutonomicInput);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return { autonomic: res.entry };
+    })
+    .delete("/:id", ({ params, set }) => {
+      const res = deleteAutonomic(db, gateway, params.id);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return { deleted: true, id: res.id };
+    })
+    .post("/:id/run", async ({ params, body, set }) => {
+      const raw = typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+      const variableValues: Record<string, string | number> = {};
+      if (typeof raw.variableValues === "object" && raw.variableValues !== null && !Array.isArray(raw.variableValues)) {
+        for (const [k, v] of Object.entries(raw.variableValues)) {
+          if (typeof v === "string" || typeof v === "number") variableValues[k] = v;
+        }
+      }
+      const result = await gateway.triggerNow(params.id, variableValues);
+      if ("error" in result) {
+        set.status = result.error.includes("not found in DB")
+          ? 404
+          : result.error.includes("Unresolved template variable")
+            ? 400
+            : 500;
+        return { error: result.error };
+      }
+      return { triggered: true, runId: result.runId, agentId: result.agentId };
+    });

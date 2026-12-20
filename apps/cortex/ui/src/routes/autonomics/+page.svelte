@@ -1,9 +1,11 @@
 <script lang="ts">
   /**
-   * Dedicated `/autonomics` view listing registered persistent bot (`BotHome`)
-   * manifests and their C1 `RunLedger` threads/status.
+   * Dedicated `/autonomics` view for creating, configuring, launching, and
+   * monitoring persistent `BotHome` autonomics merged with C1 `RunLedger`
+   * threads, decision gates, and durable waits.
    */
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
   import { page } from "$app/stores";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -11,7 +13,14 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
+  import CreateAutonomicModal from "$lib/components/autonomics/CreateAutonomicModal.svelte";
   import { AUTONOMICS_LABEL, AUTONOMIC_SINGULAR } from "$lib/activity-rail.js";
+  import {
+    autonomicStatusBadge,
+    formatTriggerSummary,
+    postureLabel,
+    type AutonomicEntry,
+  } from "$lib/autonomics.js";
   import {
     formatInboxTimestamp,
     formatWaitDeadline,
@@ -22,14 +31,61 @@
     workItemStatusLabel,
     workItemStatusTone,
   } from "$lib/bot-inbox.js";
+  import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
+  const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
   const selectedAgentId = $derived($page.url.searchParams.get("agentId")?.trim() || null);
-  const visibleBots = $derived(
-    selectedAgentId ? rail.bots.filter((b) => b.agentId === selectedAgentId) : rail.bots,
+
+  let actionNotice = $state<{ tone: "ok" | "bad"; text: string } | null>(null);
+  let confirmingDeleteId = $state<string | null>(null);
+
+  const mergedEntries = $derived.by((): readonly AutonomicEntry[] => {
+    const out: AutonomicEntry[] = [...auto.items];
+    const seen = new Set(out.map((e) => e.id));
+    for (const bot of rail.bots) {
+      if (seen.has(bot.agentId)) continue;
+      out.push({
+        id: bot.agentId,
+        name: bot.agentId,
+        configured: false,
+        status: "external",
+        manifest: null,
+        policySummary: null,
+        provider: null,
+        model: null,
+        systemPrompt: null,
+        prompt: null,
+        trigger: null,
+        schedule: null,
+        processRunning: false,
+        lastFiredAt: null,
+        lastRunAt: bot.lastUpdatedAt,
+        runCount: 0,
+        createdAt: null,
+        updatedAt: bot.lastUpdatedAt,
+        summary: {
+          workItemCount: bot.workItemCount,
+          pendingGateCount: 0,
+          pendingWaitCount: bot.pendingWaitCount,
+          activeCount: bot.activeCount,
+          needsYouCount: bot.attentionCount,
+          lastStimulusAt: null,
+          lastStimulusOutcome: null,
+          lastUpdatedAt: bot.lastUpdatedAt,
+        },
+      });
+    }
+    return out;
+  });
+
+  const visibleEntries = $derived(
+    selectedAgentId ? mergedEntries.filter((e) => e.id === selectedAgentId) : mergedEntries,
   );
+  const selectedEntry = $derived(selectedAgentId ? (visibleEntries[0] ?? null) : null);
+
   const workItemAgentById = $derived.by(() => {
     const map = new Map<string, string>();
     for (const item of inbox.projection?.workItems ?? []) {
@@ -60,7 +116,53 @@
     return gates.filter((g) => workItemAgentById.get(g.workItemId) === selectedAgentId);
   });
 
+  function refreshAll(): void {
+    void autonomicsStore.refresh();
+    void botInboxStore.refresh();
+  }
+
+  async function handleTogglePause(entry: AutonomicEntry): Promise<void> {
+    actionNotice = null;
+    const enable = entry.status === "paused";
+    const res = await autonomicsStore.update(entry.id, { enabled: enable });
+    if (!res.ok) {
+      actionNotice = { tone: "bad", text: res.error };
+      return;
+    }
+    actionNotice = {
+      tone: "ok",
+      text: enable ? `${entry.id} enabled.` : `${entry.id} paused.`,
+    };
+  }
+
+  async function handleRunNow(entry: AutonomicEntry): Promise<void> {
+    actionNotice = null;
+    const res = await autonomicsStore.runNow(entry.id);
+    if (!res.ok) {
+      actionNotice = { tone: "bad", text: res.error };
+      return;
+    }
+    actionNotice = { tone: "ok", text: `Started run ${res.data.runId} for ${entry.id}.` };
+    void botInboxStore.refresh();
+  }
+
+  async function handleDelete(entry: AutonomicEntry): Promise<void> {
+    actionNotice = null;
+    const res = await autonomicsStore.remove(entry.id);
+    confirmingDeleteId = null;
+    if (!res.ok) {
+      actionNotice = { tone: "bad", text: res.error };
+      return;
+    }
+    actionNotice = { tone: "ok", text: `Deleted ${entry.id}.` };
+    if (selectedAgentId === entry.id) {
+      await goto("/autonomics");
+    }
+    void botInboxStore.refresh();
+  }
+
   onMount(() => {
+    void autonomicsStore.ensureLoaded();
     void botInboxStore.ensureLoaded();
   });
 </script>
@@ -68,50 +170,149 @@
 <div class="daemons-page" data-testid="autonomics-page">
   <PageHeader
     title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
-    description="Persistent agents and their RunLedger threads."
+    description={selectedEntry?.description || "Persistent BotHome agents, schedules, and RunLedger threads."}
   >
     {#snippet actions()}
       {#if selectedAgentId}
         <Button size="sm" variant="ghost" href="/autonomics">All {AUTONOMICS_LABEL.toLowerCase()}</Button>
+        {#if selectedEntry?.configured}
+          <Button
+            size="sm"
+            variant="default"
+            icon="play"
+            disabled={Boolean(auto.busyById[selectedEntry.id])}
+            onclick={() => void handleRunNow(selectedEntry)}
+          >
+            Run now
+          </Button>
+          <Button
+            size="sm"
+            variant="default"
+            icon={selectedEntry.status === "paused" ? "play" : "pause"}
+            disabled={Boolean(auto.busyById[selectedEntry.id])}
+            onclick={() => void handleTogglePause(selectedEntry)}
+          >
+            {selectedEntry.status === "paused" ? "Enable" : "Pause"}
+          </Button>
+          <Button size="sm" variant="default" icon="edit" onclick={() => autonomicsStore.openEdit(selectedEntry)}>
+            Edit
+          </Button>
+          {#if confirmingDeleteId === selectedEntry.id}
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={Boolean(auto.busyById[selectedEntry.id])}
+              onclick={() => void handleDelete(selectedEntry)}
+            >
+              Confirm delete
+            </Button>
+            <Button size="sm" variant="ghost" onclick={() => { confirmingDeleteId = null; }}>
+              Cancel
+            </Button>
+          {:else}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="trash"
+              onclick={() => { confirmingDeleteId = selectedEntry.id; }}
+            >
+              Delete
+            </Button>
+          {/if}
+        {/if}
         <Button size="sm" variant="primary" icon="inbox" href="/inbox?agentId={encodeURIComponent(selectedAgentId)}">
           Open in Inbox
         </Button>
       {:else}
-        <Button size="sm" variant="ghost" icon="retry" disabled={inbox.loading} onclick={() => void botInboxStore.refresh()}>
-          {inbox.loading ? "Refreshing…" : "Refresh"}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="retry"
+          disabled={auto.loading || inbox.loading}
+          onclick={refreshAll}
+        >
+          {auto.loading || inbox.loading ? "Refreshing…" : "Refresh"}
         </Button>
-        <Button size="sm" variant="primary" icon="plus" href="/lab">New in Lab</Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon="plus"
+          onclick={() => autonomicsStore.openCreate()}
+          data-testid="new-autonomic-btn"
+        >
+          New autonomic
+        </Button>
       {/if}
     {/snippet}
   </PageHeader>
 
   <div class="daemons-scroll">
-    {#if inbox.error}
-      <div class="err-banner" role="alert">
-        <Icon name="alert" size="sm" />
-        <span>{inbox.error}</span>
+    {#if actionNotice}
+      <div class="notice-banner" class:bad={actionNotice.tone === "bad"} role="status">
+        <Icon name={actionNotice.tone === "bad" ? "alert" : "check-circle"} size="sm" />
+        <span>{actionNotice.text}</span>
       </div>
     {/if}
 
-    {#if inbox.loading && !inbox.projection}
+    {#if auto.error || inbox.error}
+      <div class="err-banner" role="alert">
+        <Icon name="alert" size="sm" />
+        <span>{auto.error || inbox.error}</span>
+      </div>
+    {/if}
+
+    {#if (auto.loading || inbox.loading) && mergedEntries.length === 0}
       <p class="muted-copy">Loading registered {AUTONOMICS_LABEL.toLowerCase()}…</p>
-    {:else if visibleBots.length === 0}
+    {:else if visibleEntries.length === 0}
       <EmptyState
         icon="daemon"
         title={selectedAgentId ? `${selectedAgentId} not found` : `No ${AUTONOMICS_LABEL.toLowerCase()} registered yet`}
         description={selectedAgentId
-          ? `This ${AUTONOMIC_SINGULAR.toLowerCase()} has no recorded RunLedger entries yet.`
-          : "Persistent BotHome agents appear here once they write to runs.db. Configure an agent in Lab or start a chat."}
+          ? `This ${AUTONOMIC_SINGULAR.toLowerCase()} has no saved manifest or recorded RunLedger entries yet.`
+          : "Create a persistent BotHome autonomic with a policy posture and trigger rule to run on demand, on a cron schedule, or from events."}
       >
         {#snippet actions()}
           <div class="empty-actions">
-            <Button size="sm" variant="primary" icon="lab" href="/lab">Open Lab</Button>
-            <Button size="sm" variant="ghost" icon="chat" href="/chat">Start a chat</Button>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="plus"
+              onclick={() => autonomicsStore.openCreate()}
+              data-testid="empty-new-autonomic-btn"
+            >
+              New autonomic
+            </Button>
+            <Button size="sm" variant="ghost" icon="lab" href="/lab">Open Lab</Button>
           </div>
         {/snippet}
       </EmptyState>
-    {:else if selectedAgentId}
+    {:else if selectedAgentId && selectedEntry}
       <div class="detail-stack">
+        {#if selectedEntry.configured}
+          <section class="config-strip" aria-label="Configuration">
+            <div class="config-cell">
+              <span class="config-label">Status</span>
+              <Badge tone={autonomicStatusBadge(selectedEntry).tone}>
+                {autonomicStatusBadge(selectedEntry).label}
+              </Badge>
+            </div>
+            <div class="config-cell">
+              <span class="config-label">Trigger</span>
+              <span class="config-val">{formatTriggerSummary(selectedEntry.trigger, selectedEntry.schedule)}</span>
+            </div>
+            <div class="config-cell">
+              <span class="config-label">Policy</span>
+              <span class="config-val">{postureLabel(selectedEntry.policySummary)}</span>
+            </div>
+            <div class="config-cell">
+              <span class="config-label">Model</span>
+              <span class="config-val">
+                {selectedEntry.provider ?? "default"}{selectedEntry.model ? ` / ${selectedEntry.model}` : ""}
+              </span>
+            </div>
+          </section>
+        {/if}
+
         {#if visiblePendingGates.length > 0}
           <section class="thread-section" aria-label="Pending decision gates" data-testid="autonomics-gates-section">
             <div class="sec-head">
@@ -202,32 +403,64 @@
     {:else}
       <div class="overview-stack">
         <div class="daemon-grid">
-          {#each visibleBots as bot (bot.agentId)}
-            <a class="daemon-card" href="/autonomics?agentId={encodeURIComponent(bot.agentId)}">
-              <div class="card-head">
-                <div class="card-id">
-                  <Icon name="daemon" size="sm" />
-                  <span class="card-name">{bot.agentId}</span>
+          {#each visibleEntries as entry (entry.id)}
+            {@const badge = autonomicStatusBadge(entry)}
+            {@const busy = Boolean(auto.busyById[entry.id])}
+            <div class="daemon-card" data-testid="autonomic-card-{entry.id}">
+              <a class="card-link" href="/autonomics?agentId={encodeURIComponent(entry.id)}">
+                <div class="card-head">
+                  <div class="card-id">
+                    <Icon name="daemon" size="sm" />
+                    <span class="card-name">{entry.name || entry.id}</span>
+                  </div>
+                  <Badge tone={badge.tone}>{badge.label}</Badge>
                 </div>
-                {#if bot.attentionCount > 0}
-                  <Badge tone="warn">{bot.attentionCount} pending</Badge>
-                {:else if bot.pendingWaitCount > 0}
-                  <Badge tone="io">{bot.pendingWaitCount} waiting</Badge>
-                {:else if bot.activeCount > 0}
-                  <Badge tone="accent">{bot.activeCount} active</Badge>
-                {:else}
-                  <Badge tone="neutral">idle</Badge>
-                {/if}
-              </div>
-              <div class="card-meta">
-                <span>
-                  {bot.workItemCount} {bot.workItemCount === 1 ? "thread" : "threads"}{#if bot.pendingWaitCount > 0} · {bot.pendingWaitCount} {bot.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
-                </span>
-                {#if bot.lastUpdatedAt !== null}
-                  <span>Updated {formatInboxTimestamp(bot.lastUpdatedAt)}</span>
-                {/if}
-              </div>
-            </a>
+                <div class="card-sub">
+                  <span class="thread-mono">{entry.id}</span>
+                  <span class="dot-sep">·</span>
+                  <span>{formatTriggerSummary(entry.trigger, entry.schedule)}</span>
+                </div>
+                <div class="card-meta">
+                  <span>
+                    {postureLabel(entry.policySummary)} · {entry.summary.workItemCount} {entry.summary.workItemCount === 1 ? "thread" : "threads"}{#if entry.summary.pendingWaitCount > 0} · {entry.summary.pendingWaitCount} {entry.summary.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
+                  </span>
+                  {#if entry.summary.lastUpdatedAt !== null}
+                    <span>{formatInboxTimestamp(entry.summary.lastUpdatedAt)}</span>
+                  {/if}
+                </div>
+              </a>
+
+              {#if entry.configured}
+                <div class="card-actions">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    icon="play"
+                    disabled={busy}
+                    onclick={() => void handleRunNow(entry)}
+                  >
+                    Run now
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={entry.status === "paused" ? "play" : "pause"}
+                    disabled={busy}
+                    onclick={() => void handleTogglePause(entry)}
+                  >
+                    {entry.status === "paused" ? "Enable" : "Pause"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="edit"
+                    onclick={() => autonomicsStore.openEdit(entry)}
+                  >
+                    Edit
+                  </Button>
+                </div>
+              {/if}
+            </div>
           {/each}
         </div>
 
@@ -289,6 +522,15 @@
   </div>
 </div>
 
+<CreateAutonomicModal
+  open={auto.createModalOpen}
+  editing={auto.editingItem}
+  onclose={() => autonomicsStore.closeModal()}
+  onsaved={(saved) => {
+    actionNotice = { tone: "ok", text: `Saved ${saved.id}.` };
+  }}
+/>
+
 <style>
   .daemons-page {
     display: flex;
@@ -304,17 +546,26 @@
     overflow-y: auto;
     padding: 16px 24px 32px;
   }
+  .notice-banner,
   .err-banner {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 12px;
     margin-bottom: 14px;
-    border: 1px solid var(--cortex-bad);
     border-radius: var(--cortex-r-ctl);
+    font-size: var(--cortex-t-xs);
+  }
+  .notice-banner {
+    border: 1px solid var(--cortex-line-strong);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .notice-banner.bad,
+  .err-banner {
+    border: 1px solid var(--cortex-bad);
     background: var(--cortex-bad-tint);
     color: var(--cortex-bad);
-    font-size: var(--cortex-t-xs);
   }
   .muted-copy {
     margin: 0;
@@ -328,7 +579,7 @@
   }
   .daemon-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 12px;
   }
   .daemon-card {
@@ -339,13 +590,17 @@
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-card, 10px);
     background: var(--cortex-surface-1);
-    color: inherit;
-    text-decoration: none;
     transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
   }
   .daemon-card:hover {
     border-color: var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
+  }
+  .card-link {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: inherit;
+    text-decoration: none;
   }
   .card-head {
     display: flex;
@@ -361,12 +616,24 @@
     min-width: 0;
   }
   .card-name {
-    font-family: var(--cortex-font-data);
     font-size: var(--cortex-t-sm);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .card-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-2);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .dot-sep {
+    color: var(--cortex-text-3);
   }
   .card-meta {
     display: flex;
@@ -375,6 +642,42 @@
     gap: 8px;
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text-3);
+  }
+  .card-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--cortex-line);
+    flex-wrap: wrap;
+  }
+  .config-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-1);
+    max-width: 820px;
+  }
+  .config-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .config-label {
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+  }
+  .config-val {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .thread-section {
     display: flex;

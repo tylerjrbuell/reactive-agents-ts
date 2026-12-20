@@ -66,6 +66,7 @@ import { capabilitiesRouter } from "./api/capabilities.js";
 import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
+import { autonomicsRouter } from "./api/autonomics.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
@@ -304,7 +305,8 @@ export async function startCortexServer(
       new Elysia()
         .use(workspaceRouter(runtime.rawDb))
         .use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer))
-        .use(botInboxRouter({ db: runtime.rawDb, env: env.raw })),
+        .use(botInboxRouter({ db: runtime.rawDb, env: env.raw }))
+        .use(autonomicsRouter(runtime.rawDb, runtime.gateway, { db: runtime.rawDb, env: env.raw })),
     )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,

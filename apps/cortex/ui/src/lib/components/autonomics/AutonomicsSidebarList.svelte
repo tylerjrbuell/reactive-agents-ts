@@ -1,15 +1,18 @@
 <script lang="ts">
   /**
-   * Route-scoped left sidebar for `/autonomics`: shows ONLY registered persistent
-   * bot (`BotHome`) entries derived from `botInboxStore` plus a concise empty
-   * state with a link to start one.
+   * Route-scoped left sidebar for `/autonomics`: shows configured `BotHome`
+   * autonomics from `autonomicsStore` merged with live `botInboxStore`
+   * `runs.db` counts, plus a primary `+ New autonomic` action.
    */
   import { onMount } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import IconButton from "$lib/components/kit/IconButton.svelte";
   import { AUTONOMICS_LABEL } from "$lib/activity-rail.js";
   import { summarizeLeftRail } from "$lib/bot-inbox.js";
+  import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
@@ -20,15 +23,63 @@
   let { selectedAgentId = null, onSelect }: Props = $props();
 
   let query = $state("");
+  const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
+
+  const mergedRows = $derived.by(() => {
+    const inboxById = new Map(rail.bots.map((b) => [b.agentId, b]));
+    const rows: Array<{
+      id: string;
+      name: string;
+      status: "active" | "paused" | "external";
+      attentionCount: number;
+      pendingWaitCount: number;
+      activeCount: number;
+      workItemCount: number;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const item of auto.items) {
+      seen.add(item.id);
+      const live = inboxById.get(item.id);
+      rows.push({
+        id: item.id,
+        name: item.name || item.id,
+        status: item.status,
+        attentionCount: live?.attentionCount ?? item.summary.pendingGateCount + item.summary.needsYouCount,
+        pendingWaitCount: live?.pendingWaitCount ?? item.summary.pendingWaitCount,
+        activeCount: live?.activeCount ?? item.summary.activeCount,
+        workItemCount: live?.workItemCount ?? item.summary.workItemCount,
+      });
+    }
+
+    for (const bot of rail.bots) {
+      if (seen.has(bot.agentId)) continue;
+      rows.push({
+        id: bot.agentId,
+        name: bot.agentId,
+        status: "external",
+        attentionCount: bot.attentionCount,
+        pendingWaitCount: bot.pendingWaitCount,
+        activeCount: bot.activeCount,
+        workItemCount: bot.workItemCount,
+      });
+    }
+
+    return rows;
+  });
+
   const filtered = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return rail.bots;
-    return rail.bots.filter((b) => b.agentId.toLowerCase().includes(q));
+    if (!q) return mergedRows;
+    return mergedRows.filter(
+      (b) => b.id.toLowerCase().includes(q) || b.name.toLowerCase().includes(q),
+    );
   });
 
   onMount(() => {
+    void autonomicsStore.ensureLoaded();
     void botInboxStore.ensureLoaded();
   });
 </script>
@@ -38,14 +89,23 @@
   aria-label={AUTONOMICS_LABEL}
   data-testid="autonomics-sidebar"
 >
-  <div class="flex flex-shrink-0 items-center justify-between gap-2 py-3 pl-4 pr-3">
-    <h2 class="m-0 text-[13px] font-semibold text-[var(--cortex-text)]">{AUTONOMICS_LABEL}</h2>
-    {#if rail.bots.length > 0}
-      <span class="text-[11px] tabular-nums text-[var(--cortex-text-3)]">{rail.bots.length}</span>
-    {/if}
+  <div class="flex flex-shrink-0 items-center justify-between gap-2 py-3 pl-4 pr-2">
+    <div class="flex min-w-0 items-center gap-2">
+      <h2 class="m-0 text-[13px] font-semibold text-[var(--cortex-text)]">{AUTONOMICS_LABEL}</h2>
+      {#if mergedRows.length > 0}
+        <span class="text-[11px] tabular-nums text-[var(--cortex-text-3)]">{mergedRows.length}</span>
+      {/if}
+    </div>
+    <IconButton
+      icon="plus"
+      label="New autonomic"
+      size="sm"
+      onclick={() => autonomicsStore.openCreate()}
+      data-testid="sidebar-new-autonomic-btn"
+    />
   </div>
 
-  {#if rail.bots.length > 0}
+  {#if mergedRows.length > 0}
     <div class="relative mx-3 mb-2 flex-shrink-0">
       <span class="pointer-events-none absolute left-2.5 top-[9px] text-[var(--cortex-text-3)]">
         <Icon name="search" size="sm" />
@@ -62,38 +122,38 @@
   {/if}
 
   <div class="flex-1 overflow-y-auto px-2 pb-3">
-    {#if inbox.loading && !inbox.projection}
+    {#if (auto.loading || inbox.loading) && mergedRows.length === 0}
       <p class="px-2 py-3 text-[12px] text-[var(--cortex-text-3)]">Loading {AUTONOMICS_LABEL.toLowerCase()}…</p>
-    {:else if rail.bots.length === 0}
-      <div class="px-2 py-3 text-[12px] leading-relaxed text-[var(--cortex-text-3)]">
+    {:else if mergedRows.length === 0}
+      <div class="flex flex-col items-start gap-2 px-2 py-3 text-[12px] leading-relaxed text-[var(--cortex-text-3)]">
         <p class="m-0">No registered {AUTONOMICS_LABEL.toLowerCase()} yet.</p>
-        <a
-          href="/lab"
-          class="mt-1 inline-block text-[var(--cortex-accent)] underline underline-offset-2 hover:text-[var(--cortex-text)]"
-        >
-          Configure one in Lab
-        </a>
+        <Button size="sm" variant="primary" icon="plus" onclick={() => autonomicsStore.openCreate()}>
+          New autonomic
+        </Button>
       </div>
     {:else if filtered.length === 0}
       <p class="px-2 py-3 text-[12px] text-[var(--cortex-text-3)]">No match for “{query.trim()}”.</p>
     {:else}
       <ul class="m-0 flex list-none flex-col gap-1 p-0">
-        {#each filtered as bot (bot.agentId)}
-          {@const active = selectedAgentId === bot.agentId}
+        {#each filtered as bot (bot.id)}
+          {@const active = selectedAgentId === bot.id}
           <li>
             <a
               class="daemon-row"
               class:active
-              href="/autonomics?agentId={encodeURIComponent(bot.agentId)}"
-              use:tooltip={bot.agentId}
-              onclick={() => onSelect?.(bot.agentId)}
+              class:paused={bot.status === "paused"}
+              href="/autonomics?agentId={encodeURIComponent(bot.id)}"
+              use:tooltip={bot.name !== bot.id ? `${bot.name} (${bot.id})` : bot.id}
+              onclick={() => onSelect?.(bot.id)}
             >
               <Icon name="daemon" size="sm" />
-              <span class="daemon-name">{bot.agentId}</span>
+              <span class="daemon-name">{bot.id}</span>
               {#if bot.attentionCount > 0}
                 <Badge tone="warn">{bot.attentionCount}</Badge>
               {:else if bot.pendingWaitCount > 0}
                 <span class="daemon-meta">{bot.pendingWaitCount} wait</span>
+              {:else if bot.status === "paused"}
+                <span class="daemon-meta">paused</span>
               {:else if bot.activeCount > 0}
                 <span class="daemon-meta">{bot.activeCount} active</span>
               {:else if bot.workItemCount > 0}
@@ -118,6 +178,9 @@
     text-decoration: none;
     font-size: var(--cortex-t-xs);
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .daemon-row.paused {
+    opacity: 0.72;
   }
   .daemon-row:hover {
     background: var(--cortex-surface-2);

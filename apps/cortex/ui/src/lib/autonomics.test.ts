@@ -1,0 +1,142 @@
+import { describe, expect, it } from "bun:test";
+import {
+  autonomicStatusBadge,
+  formatTriggerSummary,
+  policySummaryToPosture,
+  postureLabel,
+  postureToAutonomy,
+  slugifyAutonomicId,
+  validateAutonomicDraft,
+  type AutonomicEntry,
+} from "./autonomics.js";
+
+function baseEntry(overrides: Partial<AutonomicEntry> = {}): AutonomicEntry {
+  return {
+    id: "pr-triage",
+    name: "PR Triage",
+    configured: true,
+    status: "active",
+    manifest: null,
+    policySummary: {
+      defaultAction: "deny",
+      toolRuleCount: 3,
+      allowedTools: ["file-read"],
+      deniedTools: ["shell-execute"],
+      requireApprovalTools: ["file-write"],
+    },
+    provider: "ollama",
+    model: "qwen3:8b",
+    systemPrompt: "Check diffs",
+    prompt: "Run checks",
+    trigger: { mode: "manual" },
+    schedule: null,
+    processRunning: false,
+    lastFiredAt: null,
+    lastRunAt: null,
+    runCount: 0,
+    createdAt: 1,
+    updatedAt: 1,
+    summary: {
+      workItemCount: 0,
+      pendingGateCount: 0,
+      pendingWaitCount: 0,
+      activeCount: 0,
+      needsYouCount: 0,
+      lastStimulusAt: null,
+      lastStimulusOutcome: null,
+      lastUpdatedAt: null,
+    },
+    ...overrides,
+  };
+}
+
+describe("autonomics UI helpers", () => {
+  it("slugifies names into valid BotHome IDs", () => {
+    expect(slugifyAutonomicId("PR Triage Bot!")).toBe("pr-triage-bot");
+    expect(slugifyAutonomicId("  __Deploy_Watcher 2  ")).toBe("deploy_watcher-2");
+    expect(slugifyAutonomicId("")).toBe("");
+  });
+
+  it("maps posture presets to BotHome autonomy config and back", () => {
+    const readOnly = postureToAutonomy("read-only");
+    expect(readOnly.defaultAction).toBe("deny");
+    expect(readOnly.tools?.deny).toContain("shell-execute");
+
+    const approval = postureToAutonomy("approval-required");
+    expect(approval.tools?.requireApproval).toContain("shell-execute");
+
+    expect(
+      policySummaryToPosture({
+        defaultAction: "deny",
+        toolRuleCount: 2,
+        allowedTools: ["file-read"],
+        deniedTools: [],
+        requireApprovalTools: ["shell-execute"],
+      }),
+    ).toBe("approval-required");
+    expect(postureLabel(null)).toBe("External ledger");
+  });
+
+  it("formats trigger summaries and status badges", () => {
+    expect(formatTriggerSummary({ mode: "manual" }, null)).toBe("Manual");
+    expect(formatTriggerSummary({ mode: "schedule", schedule: "0 9 * * *" }, null)).toBe("Cron: 0 9 * * *");
+    expect(formatTriggerSummary({ mode: "event", event: "github.pr.opened" }, null)).toBe("Event: github.pr.opened");
+
+    expect(autonomicStatusBadge(baseEntry()).label).toBe("Active");
+    expect(autonomicStatusBadge(baseEntry({ status: "paused" })).label).toBe("Paused");
+    expect(autonomicStatusBadge(baseEntry({ processRunning: true })).tone).toBe("accent");
+    expect(
+      autonomicStatusBadge(
+        baseEntry({
+          summary: {
+            ...baseEntry().summary,
+            pendingGateCount: 2,
+          },
+        }),
+      ),
+    ).toEqual({ label: "2 pending", tone: "warn" });
+  });
+
+  it("validates create/edit drafts", () => {
+    expect(
+      validateAutonomicDraft({
+        id: "ok-id",
+        name: "OK Bot",
+        triggerMode: "manual",
+        schedule: "",
+        eventName: "",
+        editing: false,
+      }),
+    ).toBeNull();
+    expect(
+      validateAutonomicDraft({
+        id: "Bad ID",
+        name: "Bad",
+        triggerMode: "manual",
+        schedule: "",
+        eventName: "",
+        editing: false,
+      }),
+    ).toContain("ID must be");
+    expect(
+      validateAutonomicDraft({
+        id: "ok-id",
+        name: "Cron",
+        triggerMode: "schedule",
+        schedule: "",
+        eventName: "",
+        editing: false,
+      }),
+    ).toContain("cron");
+    expect(
+      validateAutonomicDraft({
+        id: "ok-id",
+        name: "Evt",
+        triggerMode: "event",
+        schedule: "",
+        eventName: "   ",
+        editing: false,
+      }),
+    ).toContain("event name");
+  });
+});
