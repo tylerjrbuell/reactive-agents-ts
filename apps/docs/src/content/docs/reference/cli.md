@@ -50,9 +50,9 @@ rax init my-agent --template with-tools
 rax init --template=streaming --provider=openai my-agent
 ```
 
-**Project name:** the name becomes the project directory and the `name` in the generated `package.json`, so it follows the npm package-name rules: lowercase letters, digits, `-`, `_` and `.`; it starts with a letter or digit; no spaces and no path separators. An invalid name exits with code 1 and a message that states the rule.
+**Project name:** used as the directory name and `package.json` `name`; must use lowercase letters, digits, `-`, `_`, and `.`, starting with a letter or digit (no spaces or path separators).
 
-**Provider:** `--provider` picks the provider the project is written for. Without it, `rax init` reads your API-key environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, in that order) and falls back to `ollama`. `gemini` is accepted as another name for `google`. `test` and `litellm` are rejected: other `rax` commands run them, but no project template is written for them. The `cloudflare-worker` template always uses `openai`.
+**Provider:** defaults to the first set key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`/`GEMINI_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`), falling back to `ollama`. `gemini` aliases `google`. `test` and `litellm` are rejected. `cloudflare-worker` always uses `openai`.
 
 **Templates:**
 
@@ -68,11 +68,9 @@ rax init --template=streaming --provider=openai my-agent
 | `with-memory`             | Cross-session memory (SQLite) - the agent remembers across runs             |
 | `cloudflare-worker`       | Deployable Cloudflare Worker (edge) agent on OpenAI, with wrangler config   |
 
-Any other token that starts with `-` is an unknown option, never the project name: `rax init --typo my-agent` exits with code 1, prints `Unknown option: --typo` and the usage line, and creates nothing. An unknown template or provider value, a flag with no value, and a second project name are rejected the same way.
+Unknown flags (e.g. `rax init --typo my-agent`), invalid values, missing flag values, or extra positional arguments exit `1` without creating files.
 
-Generated `src/index.ts` imports from `"reactive-agents"` and is runnable after you install dependencies (`bun install` or `npm install`) and copy `.env.example` to `.env`.
-
-Every template also writes an `AGENTS.md` for coding agents (Claude Code, Cursor, Codex): it points them at the current docs (`llms.txt`, `.md` pages, `npx skills add https://docs.reactiveagents.dev`) instead of training data. A `.mcp.json` registers the `reactive-agents-docs` [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server) (`npx -y @reactive-agents/docs-mcp@<range>`, pinned to the project's `reactive-agents` range), so the agent can search the docs, skills and examples for that version without network calls. See [What gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded).
+Generated `src/index.ts` imports `"reactive-agents"`. Run `bun install` (or `npm install`) and copy `.env.example` to `.env`. Each template also writes `AGENTS.md` (pointing coding agents to `llms.txt` and `.md` docs) and `.mcp.json` (registering the pinned [`reactive-agents-docs` MCP server](/guides/agent-skills/#use-the-docs-mcp-server)). See [What gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded).
 
 ### `rax create agent`
 
@@ -94,24 +92,10 @@ rax create agent <name> --interactive
 
 The toolset is set in the generated file as `.withTools({ builtins: "research" })` or `.withTools({ builtins: "read" })`. The `coder` recipe cannot write files; change it to `builtins: "file"` to let the agent write and edit files too.
 
-**Interactive mode:**
-
-The `--interactive` flag launches a readline-based wizard (TTY only) that prompts for:
-
-1. **Agent name** — defaults to the first positional argument if you pass one (e.g. `rax create agent my-agent --interactive`).
-2. **Provider** — one of `anthropic`, `openai`, `gemini`, `groq`, `xai`, or `ollama` (same set the wizard validates today).
-3. **Recipe** — `basic`, `researcher`, `coder`, or `orchestrator`.
-4. **Features** — comma-separated list; default `reasoning,tools`. This is collected for the session; the **generated file is determined only by the recipe** (templates live in `apps/cli/src/generators/agent-generator.ts`). Adjust `.withProvider()`, `.withModel()`, and builder flags in the generated source after scaffolding if you need a different stack.
+**Interactive mode:** `--interactive` launches a TTY wizard prompting for agent name, provider (`anthropic`, `openai`, `gemini`, `groq`, `xai`, `ollama`), recipe, and features (collected for the session; generated code depends only on the recipe in `apps/cli/src/generators/agent-generator.ts`).
 
 ```bash
 $ rax create agent my-agent --interactive
-
-Create Agent (Interactive)
-? Agent name: my-research-agent
-? Provider [anthropic/openai/gemini/groq/xai/ollama]: anthropic
-? Recipe [basic/researcher/coder/orchestrator]: researcher
-? Features (comma-separated) (reasoning,tools): reasoning,tools
-
 ✔ Created: src/agents/my-research-agent.ts
 ```
 
@@ -348,18 +332,35 @@ Without `--db` it looks for the run in the same databases as [`rax ps`](#rax-ps)
 
 ### `rax trigger`
 
-Dry-run trigger simulation over recorded RunStore `StimulusEvaluated` history with zero LLM calls, zero timers, and zero writes.
+Dry-run trigger simulation over `StimulusEvaluated` history (zero LLM calls, timers, or writes).
 
 ```bash
-rax trigger simulate [--rule <id>] [--since <window>] [--db <path>] [--json]
+rax trigger simulate [--rule <id>] [--rule-config <path>] [--since <window>] [--db <path>] [--json]
 ```
 
-- `--rule <id>` — only evaluate facts recorded for this rule id.
-- `--since <window>` — only include facts within the trailing duration window (positive number with suffix `ms`, `s`, `m`, `h`, or `d`, e.g. `30m`, `24h`, `7d`).
-- `--db <path>` — scan only this RunStore database and skip glob discovery (exits with code 1 if the file does not exist). Without `--db`, it scans the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`.
-- `--json` — emit machine-readable JSON containing `ruleId`, `since`, `sinceMs`, `dbPaths`, and the simulation totals, breakdowns, and samples.
-- By default it prints totals (`total evaluated`, `fired`, `deduped`, `debounced`, `edge_suppressed`, `precheck_skipped`, `quiet_hours_deferred`, `cancelled`), per-rule and per-entity breakdown tables, and sample fired/suppressed evaluations.
-- `--help` (or `-h`) prints usage and exits `0`.
+- `--rule <id>` — filter facts by rule id.
+- `--rule-config <path>` — JSON file with `StimulusRuleConfig` combinators (`dedupe`, `debounce`, `edgeTrigger`, `quietHours`). Function-valued fields (`precheck`, `cancelOn`, `dedupe.key`, `debounce.key`, `edgeTrigger.stateHash`) are rejected.
+- `--since <window>` — trailing duration (`ms`, `s`, `m`, `h`, `d`; e.g. `30m`, `24h`, `7d`).
+- `--db <path>` — scan one RunStore database instead of [`rax ps`](#rax-ps) discovery.
+- `--json` — emit JSON with `ruleId`, `since`, `sinceMs`, `dbPaths` (plus `ruleConfigPath` and `ruleConfig` with `--rule-config`), totals, breakdowns, and samples.
+- `--help` (`-h`) prints usage and exits `0`.
+
+### `rax bot`
+
+Inspect and manage durable `WorkItem` records, `DecisionGate` approvals, `StimulusEvaluated` facts, and `BotHome` policy manifests.
+
+```bash
+rax bot inbox [--agent <id>] [--status <status>] [--gate-status <status>] [--outcome <outcome>] [--limit <n>] [--db <path>] [--json]
+rax bot show <workItemId> [--db <path>] [--json]
+rax bot answer <gateId> [--decision approved|denied] [--answer <text>] [--note <text>] [--by <actor>] [--db <path>] [--json]
+rax bot validate <manifest-path> [--json]
+```
+
+- `inbox` — read-only list of work items, decision gates, and recent stimuli (no LLM calls); `--limit` defaults to `20` (max `200`).
+- `show <workItemId>` — display a `WorkItem` with transitions, linked `DecisionGate` records, and stimuli.
+- `answer <gateId>` — record a decision/answer for a pending `DecisionGate` (requires `--decision` or `--answer`; `--note` maps to `reason`, `--by` to `decidedBy`).
+- `validate <manifest-path>` — validate and compile a `BotHome` manifest JSON file (no DB or LLM calls).
+- Without `--db`, `inbox`, `show`, and `answer` use [`rax ps`](#rax-ps) discovery. All subcommands support `--json` and `--help` (`-h`).
 
 ### `rax trace`
 
