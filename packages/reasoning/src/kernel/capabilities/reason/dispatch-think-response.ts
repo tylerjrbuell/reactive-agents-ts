@@ -26,7 +26,7 @@ import {
   guardQualityCheck,
   guardEvidenceGrounding,
 } from "./think-guards.js";
-import { gateTurnToolCalls, recordRefusedTurn } from "../decide/tool-call-refusals.js";
+import { gateTurnToolCalls, recordOrAbortRefusedTurn, recordRefusedTurn } from "../decide/tool-call-refusals.js";
 import { missingRequired } from "../verify/requirement-state.js";
 import { disposeModelExit } from "../decide/model-exit-proposal.js";
 import { hasFinalAnswer, extractFinalAnswer, stripPreamble } from "../../utils/tool-parsing.js";
@@ -197,8 +197,8 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
               },
             }), handled: true };
           }
-          // Parsed calls all gated out: the model sees why, as on the native branch.
-          return { state: recordRefusedTurn(refusedOnlyTurn(), thought, gated), handled: true };
+          // Parsed calls all gated out: fast-fail on repeated empty-arg loop, else let the model see why.
+          return { state: recordOrAbortRefusedTurn(refusedOnlyTurn(), thought, thinking, gated), handled: true };
         } else if (markerPresent && taughtShape !== undefined) {
           // act mode + markup + zero parsed: NEVER silent. Deterministic,
           // observation-shaped message back into the loop (same house
@@ -335,8 +335,8 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
             },
           }), handled: true };
         }
-        // Gated to zero: the model sees why each call was refused on its next turn.
-        if (gated.refused.length > 0) return { state: recordRefusedTurn(refusedOnlyTurn(), thought, gated), handled: true };
+        // Gated to zero: fast-fail on repeated empty-arg loop, else let the model see why each call was refused.
+        if (gated.refused.length > 0) return { state: recordOrAbortRefusedTurn(refusedOnlyTurn(), thought, thinking, gated), handled: true };
       }
 
       if (resolverResult._tag === "final_answer") {

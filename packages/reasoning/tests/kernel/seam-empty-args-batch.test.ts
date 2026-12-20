@@ -19,7 +19,13 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { makeObservableLLM } from "../../src/kernel/observable-llm.js";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
-import { emptyArgsGuidance, emptyArgsRefusals, exampleCallOf } from "../../src/kernel/capabilities/decide/empty-args-batch.js";
+import {
+  MAX_CONSECUTIVE_EMPTY_ARGS_TURNS,
+  emptyArgsAbort,
+  emptyArgsGuidance,
+  emptyArgsRefusals,
+  exampleCallOf,
+} from "../../src/kernel/capabilities/decide/empty-args-batch.js";
 import { priorEmptyArgsTurns, refusalSteps } from "../../src/kernel/capabilities/decide/tool-call-refusals.js";
 import { blockedCallSteps } from "../../src/kernel/utils/observation-helpers.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
@@ -49,7 +55,7 @@ const CRYPTO_PRICE: ToolSchema = {
 type GuardEvent = Extract<AgentEvent, { _tag: "GuardFiredEmitted" }>;
 type ExchangeEvent = Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
 
-async function run(input: KernelInput, turns: TestTurn[]) {
+async function run(input: KernelInput, turns: TestTurn[], maxIterations = 6) {
   const executed: string[] = [];
   const tools = mockToolServiceLayer({
     execute: (req) =>
@@ -63,7 +69,7 @@ async function run(input: KernelInput, turns: TestTurn[]) {
       const log = yield* Ref.make<AgentEvent[]>([]);
       const bus = yield* EventBus;
       yield* bus.subscribe((ev) => Ref.update(log, (xs) => [...xs, ev]));
-      const pass = yield* runPass(reactKernel, input, { maxIterations: 6, strategy: "reactive", kernelType: "react", taskId: "empty-args" });
+      const pass = yield* runPass(reactKernel, input, { maxIterations, strategy: "reactive", kernelType: "react", taskId: "empty-args" });
       return { pass, events: yield* Ref.get(log) };
     }).pipe(Effect.provide(Layer.mergeAll(makeObservableLLM().pipe(Layer.provide(TestLLMServiceLayer(turns))), tools, EventBusLive))),
   );
@@ -132,6 +138,48 @@ describe("empty-argument batch is one model fault", () => {
     expect(turn2Text).toContain('crypto-price({"coins":["<coins>"]})');
     expect(pass.output).toContain("BTC price fetched");
   }, 20000);
+
+  it("(d) 3 consecutive empty-arg-only refusal turns fast-fail cleanly instead of burning maxIterations", async () => {
+    const { pass, executed, refusals, exchanges } = await run(
+      { task: "Get BTC price", availableToolSchemas: [CRYPTO_PRICE] },
+      [
+        { toolCalls: [{ id: "c1", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c2", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c3", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c4", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c5", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c6", name: "crypto-price", args: {} }] },
+      ],
+    );
+    expect(executed).toEqual([]);
+    expect(refusals).toHaveLength(3);
+    expect(exchanges).toHaveLength(3);
+    expect(pass.state.status).toBe("failed");
+    expect(pass.state.error).toContain("crypto-price");
+    expect(pass.state.error).toContain("3 consecutive turns");
+    expect(resultFor(pass.messages, "c3")?.content).toContain("crypto-price was not run: it had no arguments");
+  }, 20000);
+
+  it("(e) progress (a real tool call) resets the empty-arg streak so later recovery still succeeds", async () => {
+    const { pass, executed, refusals } = await run(
+      { task: "Check repo then price", availableToolSchemas: [SHELL, CRYPTO_PRICE] },
+      [
+        { toolCalls: [{ id: "c1", name: "crypto-price", args: {} }] },
+        { toolCalls: [{ id: "c2", name: "crypto-price", args: {} }] },
+        // Progress: a valid tool call resets the consecutive empty-arg streak.
+        { toolCall: { id: "c3", name: "shell-execute", args: { command: "ls" } } },
+        // Must NOT abort here: streak restarted at 1 after shell-execute ran.
+        { toolCalls: [{ id: "c4", name: "crypto-price", args: {} }] },
+        { match: "Your last calls had no arguments", toolCall: { id: "c5", name: "crypto-price", args: { coins: ["BTC"] } } },
+        { text: "FINAL ANSWER: done after reset." },
+      ],
+      8,
+    );
+    expect(executed).toEqual(["shell-execute", "crypto-price"]);
+    expect(refusals).toHaveLength(3);
+    expect(pass.state.status).toBe("done");
+    expect(pass.output).toContain("done after reset");
+  }, 20000);
 });
 
 describe("emptyArgsRefusals / emptyArgsGuidance (unit)", () => {
@@ -192,5 +240,20 @@ describe("emptyArgsRefusals / emptyArgsGuidance (unit)", () => {
     expect(priorEmptyArgsTurns([...turn0, ...turn1])).toBe(2);
     expect(priorEmptyArgsTurns([...turn0, ...normalCall])).toBe(0);
     expect(priorEmptyArgsTurns([...turn0, ...normalCall, ...turn1])).toBe(1);
+  });
+
+  it("emptyArgsAbort triggers only at >= MAX_CONSECUTIVE_EMPTY_ARGS_TURNS and names distinct tools + streak", () => {
+    const refused = emptyArgsRefusals([SHELL, TODO], [call("a", "shell-execute", {}), call("b", "todo", {}), call("c", "shell-execute", {})]);
+    expect(MAX_CONSECUTIVE_EMPTY_ARGS_TURNS).toBe(3);
+    expect(emptyArgsAbort(refused, 0)).toBeUndefined();
+    expect(emptyArgsAbort(refused, 1)).toBeUndefined();
+    expect(emptyArgsAbort(refused, 2)).toBeUndefined();
+    expect(emptyArgsAbort([], 3)).toBeUndefined();
+    const abort = emptyArgsAbort(refused, 3);
+    expect(abort).toEqual({
+      tools: ["shell-execute", "todo"],
+      consecutiveEmptyTurns: 3,
+      message: "Repeated empty tool arguments: shell-execute, todo received no arguments for 3 consecutive turns with no progress; aborting to avoid looping.",
+    });
   });
 });

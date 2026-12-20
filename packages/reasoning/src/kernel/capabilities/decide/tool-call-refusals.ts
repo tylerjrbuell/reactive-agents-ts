@@ -33,7 +33,7 @@ import { callNotReadyReason, recallFromStartActive, type OfferState } from "../r
 import { recallKeyVisibleInWindow } from "../reason/think-guards.js";
 import { gateNativeToolCallsForRequiredTools, type GateRefusal, type QuotaBudgetConflict } from "./tool-gating.js";
 import { chargeToolCall, runToolCallCounts, type ToolCallCounts } from "./run-tool-call-counts.js";
-import { emptyArgsGuidance, emptyArgsRefusals } from "./empty-args-batch.js";
+import { emptyArgsAbort, emptyArgsGuidance, emptyArgsRefusals, type EmptyArgsAbort } from "./empty-args-batch.js";
 import { contributeGuidance, textSignal } from "../../state/guidance-channel.js";
 
 /** The intervention actor and guard-fired name of a gate refusal. */
@@ -90,6 +90,8 @@ export interface GatedTurn {
   readonly refusalSteps: readonly ReasoningStep[];
   /** One corrective line for the next turn (an all-empty-arguments batch); rides `errorRecovery`. */
   readonly guidance?: string;
+  /** Set once consecutive empty-argument refusal turns reach {@link MAX_CONSECUTIVE_EMPTY_ARGS_TURNS}. */
+  readonly emptyArgsAbort?: EmptyArgsAbort;
 }
 
 /**
@@ -195,7 +197,13 @@ export function gateTurnToolCalls(
     yield* emitRefusals(state.taskId, state.iteration, gate.refused);
     const consecutiveEmptyTurns = emptyArgs.length > 0 ? priorEmptyArgsTurns(state.steps) + 1 : 0;
     const guidance = emptyArgsGuidance(gate.refused, surface, { consecutiveEmptyTurns });
-    return { ...gate, refusalSteps: steps, ...(guidance !== undefined ? { guidance } : {}) };
+    const abort = emptyArgsAbort(gate.refused, consecutiveEmptyTurns);
+    return {
+      ...gate,
+      refusalSteps: steps,
+      ...(guidance !== undefined ? { guidance } : {}),
+      ...(abort !== undefined ? { emptyArgsAbort: abort } : {}),
+    };
   });
 }
 
@@ -303,4 +311,23 @@ export function recordRefusedTurn(next: KernelState, thought: string, gated: Gat
   if (refused.length === 0) return transitionState(next, { steps, ...guided });
   const assistant: KernelMessage = { role: "assistant", content: thought, toolCalls: refused.map((r) => r.call) };
   return transitionState(next, { steps, messages: [...next.messages, assistant, ...refusalResults(refused)], ...guided });
+}
+
+/**
+ * Record a refused-only turn, or fail it cleanly when `gated.emptyArgsAbort`
+ * is set (consecutive empty-argument refusal turns reached the limit).
+ */
+export function recordOrAbortRefusedTurn(
+  next: KernelState,
+  thought: string,
+  thinking: string | null,
+  gated: GatedTurn,
+): KernelState {
+  if (gated.emptyArgsAbort === undefined) return recordRefusedTurn(next, thought, gated);
+  const failed = transitionState(next, {
+    status: "failed",
+    error: gated.emptyArgsAbort.message,
+    meta: { ...next.meta, lastThought: thought, lastThinking: thinking },
+  });
+  return recordRefusedTurn(failed, thought, gated);
 }
