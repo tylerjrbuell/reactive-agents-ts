@@ -52,3 +52,67 @@ export const isHeldOutSeedBase = (seedBase: number | undefined): boolean =>
 
 /** The gate task list: the frozen suite (rw-7b in place of rw-7). Pilots join only when promoted. */
 export const H3_GATE_TASK_IDS: readonly string[] = H3_TASKS.map((t) => t.id)
+
+/** Options for {@link rotateHeldOutSplit}. */
+export interface HeldOutRotationOptions {
+  /** Rotation seed. When omitted, the pool is returned unrotated with an empty held-out set. */
+  readonly seed?: number
+  /** Exact number of items to place in `heldOut` (clamped to `[0, pool.length]`). */
+  readonly heldOutCount?: number
+  /** Fraction of the pool to place in `heldOut` when `heldOutCount` is omitted (default 0.2). */
+  readonly heldOutFraction?: number
+}
+
+/** Disjoint dev / held-out partition returned by {@link rotateHeldOutSplit}. */
+export interface HeldOutSplit<T> {
+  readonly seed: number | undefined
+  readonly dev: readonly T[]
+  readonly heldOut: readonly T[]
+}
+
+/** Mulberry32 deterministic 32-bit PRNG returning values in `[0, 1)`. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * Pure, deterministic held-out seed rotation over a task pool.
+ *
+ * - Does not mutate `pool` or any frozen default constant.
+ * - When `options.seed` is `undefined`, returns `{ seed: undefined, dev: [...pool], heldOut: [] }`
+ *   so existing frozen default behavior is untouched.
+ * - With a seed, performs a Fisher-Yates shuffle driven by a deterministic PRNG
+ *   and splits into disjoint `heldOut` and `dev` arrays covering every element once.
+ */
+export function rotateHeldOutSplit<T>(
+  pool: readonly T[],
+  options: HeldOutRotationOptions = {},
+): HeldOutSplit<T> {
+  if (options.seed === undefined) {
+    return { seed: undefined, dev: [...pool], heldOut: [] }
+  }
+  const rawCount =
+    options.heldOutCount !== undefined
+      ? options.heldOutCount
+      : Math.round(pool.length * (options.heldOutFraction ?? 0.2))
+  const count = Math.min(pool.length, Math.max(0, Math.floor(rawCount)))
+  const shuffled = [...pool]
+  const nextRand = mulberry32(options.seed)
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1))
+    const tmp = shuffled[i]!
+    shuffled[i] = shuffled[j]!
+    shuffled[j] = tmp
+  }
+  return {
+    seed: options.seed,
+    heldOut: shuffled.slice(0, count),
+    dev: shuffled.slice(count),
+  }
+}

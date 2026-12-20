@@ -71,7 +71,7 @@ import { describePaired, pairedRead, taskKeyOf, type PairedRead } from "./paired
 import type { H3Cell } from "./run-h3.js"
 import { readH3Results } from "./results-paths.js"
 import { warnMixedSha } from "../bench-checkout.js"
-import { wilson } from "./stats.js"
+import { computeBtps, wilson } from "./stats.js"
 import { liftCells } from "./task-sets.js"
 
 /** Label used for a measured cell with no trace on disk (timeout, pruned trace). */
@@ -85,6 +85,8 @@ export interface ArmSummary {
   readonly ci: { readonly lo: number; readonly hi: number }
   /** Mean billed tokens over measured cells with a token figure, timed-out cells included (recovered from their trace); null when none has one. */
   readonly meanBilledTokens: number | null
+  /** Billed tokens per solved task (`totalBilledTokens / solved`); null when `solved === 0` or no cell has a token figure. */
+  readonly btps: number | null
   /** Measured cells that ended in an execution timeout. */
   readonly timeouts: number
   /** Measured cells with no token figure at all (excluded from the mean, so the mean is NOT cost-complete when > 0). */
@@ -196,6 +198,7 @@ function summarize(cells: readonly H3Cell[], reasonOf: (c: H3Cell) => string): A
     rate: measured.length ? solved / measured.length : 0,
     ci: wilson(solved, measured.length),
     meanBilledTokens: billed.length ? billed.reduce((a, b) => a + b, 0) / billed.length : null,
+    btps: computeBtps(measured),
     timeouts: measured.filter((c) => c.error === "execution-timeout").length,
     tokenUnknown: measured.length - billed.length,
     reasons,
@@ -328,7 +331,9 @@ export function compareTargeted(
 
   const timeoutNote = a.timeouts + b.timeouts > 0 ? `; timeouts ${b.timeouts}→${a.timeouts}` : ""
   const unknownNote = a.tokenUnknown + b.tokenUnknown > 0 ? `; tokens unknown for ${b.tokenUnknown}+${a.tokenUnknown} cells (mean not cost-complete)` : ""
-  const rate = `pass ${b.solved}/${b.n} → ${a.solved}/${a.n} (pooled ${passRateDeltaPp >= 0 ? "+" : ""}${passRateDeltaPp.toFixed(0)}pp; ${describePaired(paired)})${timeoutNote}${unknownNote}`
+  const fmtBtps = (x: number | null): string => (x === null ? "n/a" : String(Math.round(x)))
+  const btpsNote = b.btps !== null || a.btps !== null ? `; BTpS ${fmtBtps(b.btps)}→${fmtBtps(a.btps)}` : ""
+  const rate = `pass ${b.solved}/${b.n} → ${a.solved}/${a.n} (pooled ${passRateDeltaPp >= 0 ? "+" : ""}${passRateDeltaPp.toFixed(0)}pp; ${describePaired(paired)})${btpsNote}${timeoutNote}${unknownNote}`
   const extra = regressedNew
     ? `; new harness reasons: ${Object.entries(newHarnessReasons).map(([r, v]) => `${r} ${v.before}→${v.after}`).join(", ")}`
     : ""

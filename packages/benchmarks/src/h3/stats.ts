@@ -31,3 +31,32 @@ export function passHatK(n: number, c: number, k: number): number | undefined {
 export function intervalsDisjoint(a: { lo: number; hi: number }, b: { lo: number; hi: number }): boolean {
   return a.hi < b.lo || b.hi < a.lo
 }
+
+/** Minimal cell shape needed to compute BTpS (billed tokens per solved task). */
+export interface BtpsInput {
+  readonly solved: boolean
+  readonly billedTokens?: number | null
+  readonly tokens?: number
+}
+
+/**
+ * Billed tokens per solved task (BTpS): `totalBilledTokens / solvedCount`.
+ * Uses `billedTokens` when reported, falling back to positive raw `tokens`.
+ * Returns `null` when `solvedCount === 0` or no result carries a finite token
+ * figure — never fabricates 0, NaN, or Infinity.
+ */
+export function computeBtps(results: readonly BtpsInput[]): number | null {
+  const solvedCount = results.filter((r) => r.solved).length
+  if (solvedCount === 0) return null
+  let total = 0
+  let seen = 0
+  for (const r of results) {
+    const t = r.billedTokens ?? (r.tokens !== undefined && r.tokens > 0 ? r.tokens : null)
+    if (t !== null && Number.isFinite(t) && t >= 0) {
+      total += t
+      seen += 1
+    }
+  }
+  if (seen === 0) return null
+  return total / solvedCount
+}
