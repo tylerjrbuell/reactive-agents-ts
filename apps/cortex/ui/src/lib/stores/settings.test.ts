@@ -20,6 +20,11 @@ describe("CortexSettings", () => {
     expect(DEFAULTS.tooltipsEnabled).toBe(true);
   });
 
+  it("DEFAULTS marks onboarding unseen and lastSeenVersion null", () => {
+    expect(DEFAULTS.seenOnboarding).toBe(false);
+    expect(DEFAULTS.lastSeenVersion).toBeNull();
+  });
+
   it("mergeSettings validates and clamps untrusted preference payloads", () => {
     const merged = mergeSettings(DEFAULTS, {
       theme: "light",
@@ -31,6 +36,8 @@ describe("CortexSettings", () => {
       runRetentionDays: 999,
       debugMode: true,
       tooltipsEnabled: false,
+      seenOnboarding: true,
+      lastSeenVersion: "0.22.0",
     });
     expect(merged.theme).toBe("light");
     expect(merged.motion).toBe("reduce");
@@ -41,6 +48,12 @@ describe("CortexSettings", () => {
     expect(merged.runRetentionDays).toBe(90);
     expect(merged.debugMode).toBe(true);
     expect(merged.tooltipsEnabled).toBe(false);
+    expect(merged.seenOnboarding).toBe(true);
+    expect(merged.lastSeenVersion).toBe("0.22.0");
+
+    // Explicit null clears lastSeenVersion
+    const cleared = mergeSettings(merged, { lastSeenVersion: null });
+    expect(cleared.lastSeenVersion).toBeNull();
 
     // Unknown theme / level / bad types safely keep base values
     const fallback = mergeSettings(merged, { theme: "purple", notificationLevel: "loud", debugMode: "yes" });

@@ -26,6 +26,10 @@ export interface CortexSettings {
   tooltipsEnabled: boolean;
   /** Settings · Motion: follow the OS setting, or reduce motion regardless (`lib/motion.ts`). */
   motion: MotionSetting;
+  /** Whether the first-run onboarding walkthrough has been completed or skipped. */
+  seenOnboarding: boolean;
+  /** Last Cortex version whose "What's New" modal the user acknowledged (null = never). */
+  lastSeenVersion: string | null;
 }
 
 export const DEFAULTS: CortexSettings = {
@@ -41,6 +45,8 @@ export const DEFAULTS: CortexSettings = {
   ollamaEndpoint: "",
   tooltipsEnabled: true,
   motion: "system",
+  seenOnboarding: false,
+  lastSeenVersion: null,
 };
 
 const STORAGE_KEY = "cortex-settings";
@@ -74,6 +80,13 @@ export function mergeSettings(base: CortexSettings, raw: unknown): CortexSetting
     ollamaEndpoint: typeof o.ollamaEndpoint === "string" ? o.ollamaEndpoint : base.ollamaEndpoint,
     tooltipsEnabled: typeof o.tooltipsEnabled === "boolean" ? o.tooltipsEnabled : base.tooltipsEnabled,
     motion: o.motion !== undefined ? parseMotion(o.motion) : base.motion,
+    seenOnboarding: typeof o.seenOnboarding === "boolean" ? o.seenOnboarding : base.seenOnboarding,
+    lastSeenVersion:
+      o.lastSeenVersion === null
+        ? null
+        : typeof o.lastSeenVersion === "string" && o.lastSeenVersion.trim()
+          ? o.lastSeenVersion.trim()
+          : base.lastSeenVersion,
   };
 }
 

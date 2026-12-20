@@ -73,4 +73,11 @@ describe("paletteCommands", () => {
       "event cortex:focus-input",
     ]);
   });
+
+  test("Replay onboarding and What's new dispatch modal events", async () => {
+    const h = harness();
+    await h.run("replay-onboarding");
+    await h.run("whats-new");
+    expect(h.calls).toEqual(["event cortex:open-onboarding", "event cortex:open-whats-new"]);
+  });
 });

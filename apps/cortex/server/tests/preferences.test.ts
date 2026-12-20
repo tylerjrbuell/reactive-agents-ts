@@ -30,8 +30,12 @@ describe("cortex preferences service & API", () => {
     expect(prefs.notificationLevel).toBe("completions");
     expect(prefs.runRetentionDays).toBe(30);
     expect(prefs.tooltipsEnabled).toBe(true);
+    expect(prefs.seenOnboarding).toBe(false);
+    expect(prefs.lastSeenVersion).toBeNull();
     expect(PREFERENCE_KEYS).toContain("theme");
     expect(PREFERENCE_KEYS).toContain("voiceRate");
+    expect(PREFERENCE_KEYS).toContain("seenOnboarding");
+    expect(PREFERENCE_KEYS).toContain("lastSeenVersion");
   });
 
   it("patches and persists non-secret preferences across reads", async () => {
@@ -49,6 +53,8 @@ describe("cortex preferences service & API", () => {
         tooltipsEnabled: false,
         voiceRate: 1.25,
         voiceMicMode: "push-to-talk",
+        seenOnboarding: true,
+        lastSeenVersion: "0.22.0",
       }),
     );
     expect(updated.theme).toBe("light");
@@ -62,6 +68,8 @@ describe("cortex preferences service & API", () => {
     expect(updated.tooltipsEnabled).toBe(false);
     expect(updated.voiceRate).toBe(1.25);
     expect(updated.voiceMicMode).toBe("push-to-talk");
+    expect(updated.seenOnboarding).toBe(true);
+    expect(updated.lastSeenVersion).toBe("0.22.0");
 
     const reloaded = await Effect.runPromise(getPreferences(db));
     expect(reloaded).toEqual(updated);
@@ -102,6 +110,15 @@ describe("cortex preferences service & API", () => {
 
     const goodNum = parsePreferenceEntry("runRetentionDays", "45");
     expect(goodNum).toEqual({ ok: true, key: "runRetentionDays", value: 45 });
+
+    const goodOnboarding = parsePreferenceEntry("seenOnboarding", "true");
+    expect(goodOnboarding).toEqual({ ok: true, key: "seenOnboarding", value: true });
+
+    const goodVersion = parsePreferenceEntry("lastSeenVersion", "0.22.0");
+    expect(goodVersion).toEqual({ ok: true, key: "lastSeenVersion", value: "0.22.0" });
+
+    const clearVersion = parsePreferenceEntry("lastSeenVersion", "null");
+    expect(clearVersion).toEqual({ ok: true, key: "lastSeenVersion", value: null });
   });
 
   it("serves GET/PATCH /api/preferences using the shared service", async () => {

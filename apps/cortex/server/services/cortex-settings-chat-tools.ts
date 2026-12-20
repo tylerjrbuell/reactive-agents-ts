@@ -207,7 +207,7 @@ export function makeSettingsChatTools(deps: SettingsChatToolsDeps): readonly Def
       handler: async (args) => {
         const parsed = parsePreferenceEntry(args.key, args.value);
         if (!parsed.ok) return `error: ${parsed.error}`;
-        let valueToSave: string | number | boolean = parsed.value;
+        let valueToSave: string | number | boolean | null = parsed.value;
         if (parsed.key === "ollamaEndpoint" && typeof parsed.value === "string" && parsed.value.trim() !== "") {
           const normalized = normalizeOllamaEndpoint(parsed.value);
           if (!normalized) {

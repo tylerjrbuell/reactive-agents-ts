@@ -435,6 +435,24 @@
                   {/if}
                 </dl>
               {/if}
+              <div class="st-about-actions">
+                <Button
+                  size="sm"
+                  icon="beacon"
+                  onclick={() => window.dispatchEvent(new CustomEvent("cortex:open-onboarding"))}
+                  data-testid="settings-replay-onboarding"
+                >
+                  Replay onboarding
+                </Button>
+                <Button
+                  size="sm"
+                  icon="info"
+                  onclick={() => window.dispatchEvent(new CustomEvent("cortex:open-whats-new"))}
+                  data-testid="settings-whats-new"
+                >
+                  What's new
+                </Button>
+              </div>
             </div>
           </div>
         </SettingsGroup>
@@ -482,6 +500,7 @@
   .st-versions dt { color: var(--cortex-text-2); }
   .st-versions dd { margin: 0; font-family: var(--cortex-font-data); color: var(--cortex-text); }
   .st-commit { color: var(--cortex-text-2); }
+  .st-about-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   @media (max-width: 860px) {
     .st-wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 16px 40px; }
     .st-nav { position: static; display: flex; flex-wrap: wrap; }

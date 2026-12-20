@@ -45,10 +45,19 @@ describe("settings page", () => {
     expect(keyEnvOf("ollama")).toBeUndefined();
   });
 
-  test("Save never writes Appearance (theme, motion apply at once)", () => {
-    const patch = savePatchOf({ ...DEFAULTS, theme: "light", motion: "reduce", defaultModel: "m" });
+  test("Save never writes immediate-apply keys (theme, motion, seenOnboarding, lastSeenVersion)", () => {
+    const patch = savePatchOf({
+      ...DEFAULTS,
+      theme: "light",
+      motion: "reduce",
+      seenOnboarding: true,
+      lastSeenVersion: "0.22.0",
+      defaultModel: "m",
+    });
     expect("theme" in patch).toBe(false);
     expect("motion" in patch).toBe(false);
+    expect("seenOnboarding" in patch).toBe(false);
+    expect("lastSeenVersion" in patch).toBe(false);
     expect(patch.defaultModel).toBe("m");
   });
 });

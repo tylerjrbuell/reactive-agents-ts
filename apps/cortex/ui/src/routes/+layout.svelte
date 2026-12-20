@@ -7,6 +7,17 @@
   import ToastContainer from "$lib/components/ToastContainer.svelte";
   import ConfirmHost from "$lib/components/ConfirmHost.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import OnboardingModal from "$lib/components/OnboardingModal.svelte";
+  import WhatsNewModal from "$lib/components/WhatsNewModal.svelte";
+  import { CORTEX_SERVER_URL } from "$lib/constants.js";
+  import { aboutVersionsOf } from "$lib/settings-page.js";
+  import {
+    normalizeVersion,
+    onboardingCompletePatch,
+    resolveFirstRunModal,
+    whatsNewDismissPatch,
+    type FirstRunModalKind,
+  } from "$lib/first-run.js";
   import { chatSidebarOpen } from "$lib/stores/chat-sidebar.js";
   import { commandPalette } from "$lib/stores/command-palette.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -54,6 +65,31 @@
   const wsStatus = wsClient.status;
 
   let isDark = $state(true);
+  let currentVersion = $state<string | null>(null);
+  let activeFirstRunModal = $state<FirstRunModalKind>(null);
+
+  function openOnboardingModal() {
+    activeFirstRunModal = "onboarding";
+  }
+
+  function openWhatsNewModal() {
+    activeFirstRunModal = "whats-new";
+  }
+
+  function completeOnboarding() {
+    activeFirstRunModal = null;
+    settings.save(onboardingCompletePatch(currentVersion));
+  }
+
+  function startChatFromOnboarding() {
+    completeOnboarding();
+    void goto("/chat");
+  }
+
+  function dismissWhatsNew() {
+    activeFirstRunModal = null;
+    settings.save(whatsNewDismissPatch(currentVersion));
+  }
 
   /** Paint a resolved theme: `html.dark` switches the token layer in app.css. */
   function applyTheme(theme: ResolvedTheme) {
@@ -103,7 +139,24 @@
 
   onMount(() => {
     settings.init(); // warm up from localStorage before any submitPrompt call
-    void settings.syncFromServer(); // hydrate/migrate from canonical /api/preferences
+    // Hydrate preferences from /api/preferences and real version from /api/health before deciding first-run modal.
+    void Promise.all([
+      settings.syncFromServer(),
+      fetch(`${CORTEX_SERVER_URL}/api/health`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body) => normalizeVersion(aboutVersionsOf(body).cortex))
+        .catch(() => null),
+    ]).then(([synced, version]) => {
+      currentVersion = version;
+      if (activeFirstRunModal === null) {
+        activeFirstRunModal = resolveFirstRunModal({
+          seenOnboarding: synced.seenOnboarding,
+          lastSeenVersion: synced.lastSeenVersion,
+          currentVersion: version,
+          hydrated: true,
+        });
+      }
+    });
 
     // Settings · Appearance: keep the theme and html[data-motion] in step with
     // the saved choices; "Follow the system setting" also tracks OS changes.
@@ -126,6 +179,8 @@
     stopDesktopNotifier = startDesktopNotifier();
     window.addEventListener("keydown", handleGlobalKeydown);
     window.addEventListener("cortex:toggle-theme", toggleTheme as EventListener);
+    window.addEventListener("cortex:open-onboarding", openOnboardingModal as EventListener);
+    window.addEventListener("cortex:open-whats-new", openWhatsNewModal as EventListener);
     window.addEventListener("focus", refreshAgentsSoon);
     window.addEventListener("online", refreshAgentsSoon);
     document.addEventListener("visibilitychange", refreshAgentsSoon);
@@ -228,6 +283,8 @@
       darkQuery.removeEventListener("change", paintTheme);
       window.removeEventListener("keydown", handleGlobalKeydown);
       window.removeEventListener("cortex:toggle-theme", toggleTheme as EventListener);
+      window.removeEventListener("cortex:open-onboarding", openOnboardingModal as EventListener);
+      window.removeEventListener("cortex:open-whats-new", openWhatsNewModal as EventListener);
       window.removeEventListener("focus", refreshAgentsSoon);
       window.removeEventListener("online", refreshAgentsSoon);
       document.removeEventListener("visibilitychange", refreshAgentsSoon);
@@ -275,5 +332,10 @@
 </div>
 
 <CommandPalette />
+{#if activeFirstRunModal === "onboarding"}
+  <OnboardingModal onComplete={completeOnboarding} onStartChat={startChatFromOnboarding} />
+{:else if activeFirstRunModal === "whats-new"}
+  <WhatsNewModal version={currentVersion} onDismiss={dismissWhatsNew} />
+{/if}
 <ToastContainer />
 <ConfirmHost />

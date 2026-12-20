@@ -84,15 +84,21 @@ export function aboutVersionsOf(health: unknown): AboutVersions {
   };
 }
 
-/** Settings · Appearance keys: they apply at once, so Save never writes them. */
-export type AppearanceKey = "theme" | "motion";
+/** Settings keys that apply immediately and must never be overwritten by a stale form Save. */
+export type AppearanceKey = "theme" | "motion" | "seenOnboarding" | "lastSeenVersion";
 
 /**
- * What Save writes: the form without the Appearance keys. Theme and Motion are
- * saved the moment they change (and the top-bar switch writes the theme too),
+ * What Save writes: the form without the immediate-apply keys (`theme`, `motion`,
+ * `seenOnboarding`, `lastSeenVersion`). Those are persisted the moment they change,
  * so a form opened earlier must not write a stale copy back over them.
  */
 export function savePatchOf(form: CortexSettings): Omit<CortexSettings, AppearanceKey> {
-  const { theme: _theme, motion: _motion, ...rest } = form;
+  const {
+    theme: _theme,
+    motion: _motion,
+    seenOnboarding: _seenOnboarding,
+    lastSeenVersion: _lastSeenVersion,
+    ...rest
+  } = form;
   return rest;
 }

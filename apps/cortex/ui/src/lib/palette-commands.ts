@@ -117,5 +117,23 @@ export function paletteCommands(deps: PaletteDeps): Command[] {
       keywords: ["env", "url", "copy", "cortex_url"],
       action: () => deps.copy(`CORTEX_URL=${deps.serverUrl}`),
     },
+    {
+      id: "replay-onboarding",
+      group: "Actions",
+      label: "Replay onboarding",
+      description: "Open the 5-step Cortex walkthrough",
+      icon: "beacon",
+      keywords: ["onboarding", "tour", "walkthrough", "welcome", "guide", "help"],
+      action: () => deps.dispatch("cortex:open-onboarding"),
+    },
+    {
+      id: "whats-new",
+      group: "Actions",
+      label: "What's new",
+      description: "View release highlights for this Cortex version",
+      icon: "info",
+      keywords: ["whats new", "release", "notes", "changelog", "version", "updates"],
+      action: () => deps.dispatch("cortex:open-whats-new"),
+    },
   ];
 }

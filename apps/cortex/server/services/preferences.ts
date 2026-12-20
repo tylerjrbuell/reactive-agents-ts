@@ -31,6 +31,9 @@ export const CortexPreferencesSchema = Schema.Struct({
   // Developer
   debugMode: Schema.Boolean,
   tooltipsEnabled: Schema.Boolean,
+  // First-run UX (non-secret onboarding & release-notes gating)
+  seenOnboarding: Schema.Boolean,
+  lastSeenVersion: Schema.NullOr(Schema.String.pipe(Schema.maxLength(64))),
   // Voice (non-secret browser/UX toggles; server endpoint API keys stay in ProviderKeyStore)
   voiceLanguage: Schema.String.pipe(
     Schema.filter((s) => s === "" || BCP47_RE.test(s), {
@@ -70,6 +73,8 @@ export const DEFAULT_CORTEX_PREFERENCES: CortexPreferences = {
   runRetentionDays: 30,
   debugMode: false,
   tooltipsEnabled: true,
+  seenOnboarding: false,
+  lastSeenVersion: null,
   voiceLanguage: "",
   voiceMicMode: "toggle",
   voiceAutoSend: false,
@@ -89,9 +94,14 @@ const BOOLEAN_KEYS: ReadonlySet<CortexPreferenceKey> = new Set([
   "notificationsEnabled",
   "debugMode",
   "tooltipsEnabled",
+  "seenOnboarding",
   "voiceAutoSend",
   "voiceAutoSpeak",
   "voiceBargeIn",
+]);
+
+const NULLABLE_STRING_KEYS: ReadonlySet<CortexPreferenceKey> = new Set([
+  "lastSeenVersion",
 ]);
 
 const NUMBER_KEYS: ReadonlySet<CortexPreferenceKey> = new Set([
@@ -185,7 +195,7 @@ export function parsePreferenceEntry(
   key: string,
   rawValue: string,
 ):
-  | { readonly ok: true; readonly key: CortexPreferenceKey; readonly value: string | number | boolean }
+  | { readonly ok: true; readonly key: CortexPreferenceKey; readonly value: string | number | boolean | null }
   | { readonly ok: false; readonly error: string } {
   const trimmedKey = key.trim();
   if (isSecretPreferenceKey(trimmedKey)) {
@@ -198,7 +208,7 @@ export function parsePreferenceEntry(
     };
   }
   const typedKey = trimmedKey as CortexPreferenceKey;
-  let parsed: string | number | boolean;
+  let parsed: string | number | boolean | null;
   if (BOOLEAN_KEYS.has(typedKey)) {
     const lower = rawValue.trim().toLowerCase();
     if (lower === "true" || lower === "1" || lower === "yes" || lower === "on") parsed = true;
@@ -210,6 +220,9 @@ export function parsePreferenceEntry(
       return { ok: false, error: `preference "${typedKey}" expects a finite number.` };
     }
     parsed = num;
+  } else if (NULLABLE_STRING_KEYS.has(typedKey)) {
+    const trimmed = rawValue.trim();
+    parsed = trimmed === "" || trimmed.toLowerCase() === "null" ? null : trimmed;
   } else {
     parsed = rawValue.trim();
   }
