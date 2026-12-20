@@ -5,6 +5,8 @@ import { psCommand } from "./commands/ps.js";
 import { attachCommand } from "./commands/attach.js";
 import { runTrigger } from "./commands/trigger.js";
 import { runBot } from "./commands/bot.js";
+import { runAutonomic } from "./commands/autonomic.js";
+import { runAgentContext } from "./commands/agent-context.js";
 import { runInit, DEFAULT_TEMPLATE } from "./commands/init.js";
 import { runCreateAgent } from "./commands/create-agent.js";
 import { runDev } from "./commands/dev.js";
@@ -84,6 +86,12 @@ export const HELP = `
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
     trigger simulate [--rule <id>] [--rule-config <path>] [--since <w>] [--db <path>] [--json]
                                                       Dry-run trigger simulation over RunStore history
+    autonomic <trigger-options|create|list|runs> [options]
+                                                      Manage Autonomics triggers and inspect evaluations/waits
+    agent-context [--command <name>] [--json]         Machine-readable CLI schema summary for chat/autonomic sessions
+    bot create <id> [options] [--propose] [--json]    Scaffold & validate a BotHome manifest (or open a DecisionGate)
+    bot list [--dir <dir>] [--json]                   List and validate BotHome manifests
+    bot item <add|set|done> [options]                 Manage WorkItems with expectedVersion optimistic concurrency
     bot inbox [--agent <id>] [--status <s>] [--gate-status <s>] [--outcome <o>] [--limit <n>] [--db <path>] [--json]
                                                       List work items, decision gates, and recent stimuli
     bot show <workItemId> [--db <path>] [--json]      Show a work item with transitions, gates, and stimuli
@@ -207,6 +215,14 @@ export function main(argv: string[] = process.argv.slice(2)) {
 
     case "bot":
       runAsync(runBot(argv.slice(1)));
+      break;
+
+    case "autonomic":
+      runAsync(runAutonomic(argv.slice(1)));
+      break;
+
+    case "agent-context":
+      runAsync(runAgentContext(argv.slice(1)));
       break;
 
     case "version":

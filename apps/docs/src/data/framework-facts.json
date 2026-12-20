@@ -327,6 +327,8 @@
     "attach",
     "trigger",
     "bot",
+    "autonomic",
+    "agent-context",
     "version",
     "help"
   ]
