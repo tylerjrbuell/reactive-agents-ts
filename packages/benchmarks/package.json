@@ -11,6 +11,7 @@
     "test": "bun test --reporter=dots",
     "bench": "bun run src/run.ts",
     "bench:matrix": "bun run src/reliability-matrix/cli.ts",
+    "bench:bfcl": "bun run src/bfcl/cli.ts",
     "bench:drive": "bun run src/driver/cli.ts",
     "bench:t0": "bun test tests/t0-deterministic.test.ts",
     "bench:replay": "bun run src/replay-lane-cli.ts",

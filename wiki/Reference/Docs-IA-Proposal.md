@@ -333,6 +333,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/messaging-channels/webhook/` | new | self | Build > Connect > Messaging Channels | WebhookChannelAdapter, fail-closed signing |
 | `/guides/migrating-from-langchain/` | keep | self | Compare and migrate | add dated corrections-welcome footer |
 | `/guides/model-reliability-matrix/` | new | self | Build > Models | generated from packages/benchmarks receipt (#316) |
+| `/guides/third-party-benchmarks/` | new | self | Build > Models | BFCL v4 receipt from packages/benchmarks/results/bfcl-receipt.json (#316) |
 | `/guides/multimodal/` | keep | self | Build > Capabilities |  |
 | `/guides/ollama-tool-calling-not-working/` | new | self | Build > Models | how-to for the search "Ollama tool calling not working" (2026-12-08); links rax diagnose and the local-models guide |
 | `/guides/plan-then-execute/` | rename | self | Build > Capabilities | not in the sidebar today; retitle "Plan review: plan first, then execute" to end the name clash with the plan-execute-reflect strategy |

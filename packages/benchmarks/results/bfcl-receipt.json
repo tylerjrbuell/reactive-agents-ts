@@ -1,0 +1,1622 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-20T16:03:05.237Z",
+  "date": "2026-12-20",
+  "gitSha": "49985b259",
+  "frameworkVersion": "0.22.0",
+  "provenance": {
+    "upstreamRepo": "https://github.com/ShishirPatil/gorilla",
+    "upstreamCommit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+    "license": "Apache-2.0",
+    "checksumsFile": "packages/benchmarks/src/bfcl/vendor/data-checksums.txt",
+    "categories": [
+      "simple_python",
+      "multiple",
+      "irrelevance"
+    ],
+    "tasksPerCategory": {
+      "simple_python": 10,
+      "multiple": 10,
+      "irrelevance": 10
+    },
+    "totalTasks": 30
+  },
+  "models": [
+    {
+      "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "passed": 27,
+      "total": 30,
+      "passRate": 0.9,
+      "meanDurationMs": 10232,
+      "measuredAt": "2026-12-20T15:56:21.328Z",
+      "gitSha": "49985b259",
+      "gitDirty": true,
+      "categories": [
+        {
+          "category": "simple_python",
+          "passed": 8,
+          "total": 10,
+          "passRate": 0.8
+        },
+        {
+          "category": "multiple",
+          "passed": 9,
+          "total": 10,
+          "passRate": 0.9
+        },
+        {
+          "category": "irrelevance",
+          "passed": 10,
+          "total": 10,
+          "passRate": 1
+        }
+      ],
+      "results": [
+        {
+          "taskId": "simple_python_0",
+          "category": "simple_python",
+          "runId": "01MAA2P5K5T5D7NP3QHDTKBZBF",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_triangle_area",
+          "durationMs": 14595,
+          "tokensUsed": 2825,
+          "actualCalls": [
+            {
+              "name": "calculate_triangle_area",
+              "arguments": {
+                "base": 10,
+                "height": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_1",
+          "category": "simple_python",
+          "runId": "01MAA2PKS82V3R0S4XWKS63NJG",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.factorial",
+          "durationMs": 4339,
+          "tokensUsed": 1519,
+          "actualCalls": [
+            {
+              "name": "math.factorial",
+              "arguments": {
+                "number": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_2",
+          "category": "simple_python",
+          "runId": "01MAA2PR0VVM311BZMV32M30FH",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.hypot",
+          "durationMs": 10735,
+          "tokensUsed": 2766,
+          "actualCalls": [
+            {
+              "name": "math.hypot",
+              "arguments": {
+                "x": 4,
+                "y": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_3",
+          "category": "simple_python",
+          "runId": "01MAA2Q2GJCCRVK32QY0955W13",
+          "passed": true,
+          "reason": "matched expected tool call(s): algebra.quadratic_roots",
+          "durationMs": 4646,
+          "tokensUsed": 1662,
+          "actualCalls": [
+            {
+              "name": "algebra.quadratic_roots",
+              "arguments": {
+                "a": 1,
+                "b": -3,
+                "c": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_4",
+          "category": "simple_python",
+          "runId": "01MAA2Q71M9389DGMXX09ADXG1",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic_equation",
+          "durationMs": 7795,
+          "tokensUsed": 2225,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic_equation",
+              "arguments": {
+                "a": 2,
+                "b": 6,
+                "c": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_5",
+          "category": "simple_python",
+          "runId": "01MAA2QENCQQ3V9159X1Z4B6C9",
+          "passed": false,
+          "reason": "parameter \"root_type\" for solve_quadratic got \"real\", expected one of [\"all\"]",
+          "durationMs": 18114,
+          "tokensUsed": 4047,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 3,
+                "b": -11,
+                "c": -4,
+                "root_type": "real"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_6",
+          "category": "simple_python",
+          "runId": "01MAA2R0BK467TW0BN0Y13DEPW",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic",
+          "durationMs": 4433,
+          "tokensUsed": 1615,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 2,
+                "b": 5,
+                "c": 3
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_7",
+          "category": "simple_python",
+          "runId": "01MAA2R4P5RSQ9NEK08JQ7GE4R",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_circumference",
+          "durationMs": 8978,
+          "tokensUsed": 2398,
+          "actualCalls": [
+            {
+              "name": "calculate_circumference",
+              "arguments": {
+                "radius": 4,
+                "unit": "inches"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_8",
+          "category": "simple_python",
+          "runId": "01MAA2RDEVMWZWK7WZCKY0GH8F",
+          "passed": false,
+          "reason": "parameter \"units\" for geometry.area_circle got \"unit\", expected one of [\"meters\",\"\"]",
+          "durationMs": 14199,
+          "tokensUsed": 3313,
+          "actualCalls": [
+            {
+              "name": "geometry.area_circle",
+              "arguments": {
+                "radius": 10,
+                "units": "unit"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_9",
+          "category": "simple_python",
+          "runId": "01MAA2RVANFT0ED9EQ2K516F7N",
+          "passed": true,
+          "reason": "matched expected tool call(s): geometry.calculate_area_circle",
+          "durationMs": 10540,
+          "tokensUsed": 2675,
+          "actualCalls": [
+            {
+              "name": "geometry.calculate_area_circle",
+              "arguments": {
+                "radius": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_0",
+          "category": "multiple",
+          "runId": "01MAA2S5M4CEKHZYQX85P8FR6B",
+          "passed": true,
+          "reason": "matched expected tool call(s): triangle_properties.get",
+          "durationMs": 11897,
+          "tokensUsed": 3186,
+          "actualCalls": [
+            {
+              "name": "triangle_properties.get",
+              "arguments": {
+                "side1": 5,
+                "side2": 4,
+                "side3": 3,
+                "get_area": true,
+                "get_perimeter": true,
+                "get_angles": true
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_1",
+          "category": "multiple",
+          "runId": "01MAA2SH805VSSHGSEMXNJ4A4J",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.triangle_area_heron",
+          "durationMs": 3918,
+          "tokensUsed": 1713,
+          "actualCalls": [
+            {
+              "name": "math.triangle_area_heron",
+              "arguments": {
+                "side1": 3,
+                "side2": 4,
+                "side3": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_2",
+          "category": "multiple",
+          "runId": "01MAA2SN2FM1J1MNEDWNRGHCV3",
+          "passed": true,
+          "reason": "matched expected tool call(s): country_info.capital",
+          "durationMs": 4301,
+          "tokensUsed": 1640,
+          "actualCalls": [
+            {
+              "name": "country_info.capital",
+              "arguments": {
+                "country": "Brazil"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_3",
+          "category": "multiple",
+          "runId": "01MAA2SS90Z2N1TAT61VR3YRA5",
+          "passed": true,
+          "reason": "matched expected tool call(s): EuclideanDistance.calculate",
+          "durationMs": 19340,
+          "tokensUsed": 4439,
+          "actualCalls": [
+            {
+              "name": "EuclideanDistance.calculate",
+              "arguments": {
+                "pointA": [
+                  3,
+                  4
+                ],
+                "pointB": [
+                  1,
+                  2
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_4",
+          "category": "multiple",
+          "runId": "01MAA2TC5GFZYYFG9JHQV59585",
+          "passed": true,
+          "reason": "matched expected tool call(s): kinematics.calculate_displacement",
+          "durationMs": 14726,
+          "tokensUsed": 3666,
+          "actualCalls": [
+            {
+              "name": "kinematics.calculate_displacement",
+              "arguments": {
+                "initial_speed": 20,
+                "acceleration": 10,
+                "time": 5,
+                "rounding": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_5",
+          "category": "multiple",
+          "runId": "01MAA2TTHZCESYGEM4KFT7VXMZ",
+          "passed": true,
+          "reason": "matched expected tool call(s): weather.get_by_coordinates_date",
+          "durationMs": 14196,
+          "tokensUsed": 3673,
+          "actualCalls": [
+            {
+              "name": "weather.get_by_coordinates_date",
+              "arguments": {
+                "coordinates": [
+                  46.603354,
+                  1.888334
+                ],
+                "date": "2019-12-13"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_6",
+          "category": "multiple",
+          "runId": "01MAA2V8DJH3WYSGKG0JHNQJVN",
+          "passed": true,
+          "reason": "matched expected tool call(s): capacitance_calculator.calculate",
+          "durationMs": 10656,
+          "tokensUsed": 3002,
+          "actualCalls": [
+            {
+              "name": "capacitance_calculator.calculate",
+              "arguments": {
+                "A": 10,
+                "d": 0.01,
+                "K": 1
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_7",
+          "category": "multiple",
+          "runId": "01MAA2VJTK1Y801RZ5398HADX8",
+          "passed": false,
+          "reason": "expected 1 tool call(s), got 2 (wildlife_population.assess_growth, ecological_impact.analyze)",
+          "durationMs": 11314,
+          "tokensUsed": 3068,
+          "actualCalls": [
+            {
+              "name": "wildlife_population.assess_growth",
+              "arguments": {
+                "species": "deer",
+                "location": "Washington state",
+                "duration": 10
+              }
+            },
+            {
+              "name": "ecological_impact.analyze",
+              "arguments": {
+                "species": "deer",
+                "ecosystem": "woodland",
+                "location": "Washington state",
+                "timeframe": 10
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_8",
+          "category": "multiple",
+          "runId": "01MAA2VXWA29G88V86RMH1H5E8",
+          "passed": true,
+          "reason": "matched expected tool call(s): realestate.find_properties",
+          "durationMs": 18773,
+          "tokensUsed": 4355,
+          "actualCalls": [
+            {
+              "name": "realestate.find_properties",
+              "arguments": {
+                "location": "San Diego",
+                "propertyType": "villa",
+                "bedrooms": 3,
+                "budget": {
+                  "max": 400000,
+                  "min": 300000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_9",
+          "category": "multiple",
+          "runId": "01MAA2WG73W040ZWB0AW41KRBV",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_average",
+          "durationMs": 4328,
+          "tokensUsed": 1817,
+          "actualCalls": [
+            {
+              "name": "calculate_average",
+              "arguments": {
+                "gradeDict": {
+                  "history": 82,
+                  "math": 90,
+                  "music": 89,
+                  "science": 75
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "irrelevance_0",
+          "category": "irrelevance",
+          "runId": "01MAA2WMEAYHNWG92RA8FNFQBE",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 18103,
+          "tokensUsed": 3471,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_1",
+          "category": "irrelevance",
+          "runId": "01MAA2X648BWDCMD0VZ0WQNAZF",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1707,
+          "tokensUsed": 588,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_2",
+          "category": "irrelevance",
+          "runId": "01MAA2X7SJR585EGNZ71YBEA4H",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2810,
+          "tokensUsed": 832,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_3",
+          "category": "irrelevance",
+          "runId": "01MAA2XAHEGE9ZSY1QS510GC3E",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 22446,
+          "tokensUsed": 4197,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_4",
+          "category": "irrelevance",
+          "runId": "01MAA2Y0F35EQK3XNYTW3537EK",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 12679,
+          "tokensUsed": 2525,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_5",
+          "category": "irrelevance",
+          "runId": "01MAA2YCVBEC1QDJJN4G7QRQG1",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2096,
+          "tokensUsed": 667,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_6",
+          "category": "irrelevance",
+          "runId": "01MAA2YEWWX2PTZGFW74R90VM0",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 13901,
+          "tokensUsed": 2766,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_7",
+          "category": "irrelevance",
+          "runId": "01MAA2YWFG1W2QCBJR3CVT1S1A",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 3135,
+          "tokensUsed": 869,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_8",
+          "category": "irrelevance",
+          "runId": "01MAA2YZHE9TFV8B0DHDD3FZ6T",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 15592,
+          "tokensUsed": 3037,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_9",
+          "category": "irrelevance",
+          "runId": "01MAA2ZERW3MAKM9ZEJ3QKAVPJ",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2674,
+          "tokensUsed": 775,
+          "actualCalls": []
+        }
+      ]
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "passed": 29,
+      "total": 30,
+      "passRate": 0.9666666666666667,
+      "meanDurationMs": 2980,
+      "measuredAt": "2026-12-20T16:01:32.088Z",
+      "gitSha": "49985b259",
+      "gitDirty": true,
+      "categories": [
+        {
+          "category": "simple_python",
+          "passed": 10,
+          "total": 10,
+          "passRate": 1
+        },
+        {
+          "category": "multiple",
+          "passed": 9,
+          "total": 10,
+          "passRate": 0.9
+        },
+        {
+          "category": "irrelevance",
+          "passed": 10,
+          "total": 10,
+          "passRate": 1
+        }
+      ],
+      "results": [
+        {
+          "taskId": "simple_python_0",
+          "category": "simple_python",
+          "runId": "01MAA2ZN2HG7K18D4H7J0WFNG5",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_triangle_area",
+          "durationMs": 9288,
+          "tokensUsed": 1874,
+          "actualCalls": [
+            {
+              "name": "calculate_triangle_area",
+              "arguments": {
+                "base": 10,
+                "height": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_1",
+          "category": "simple_python",
+          "runId": "01MAA2ZY2SSPKGYZ1JTMM19WVG",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.factorial",
+          "durationMs": 1630,
+          "tokensUsed": 1318,
+          "actualCalls": [
+            {
+              "name": "math.factorial",
+              "arguments": {
+                "number": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_2",
+          "category": "simple_python",
+          "runId": "01MAA2ZZNNCJAF3DMZJFSP5BYW",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.hypot",
+          "durationMs": 2857,
+          "tokensUsed": 1867,
+          "actualCalls": [
+            {
+              "name": "math.hypot",
+              "arguments": {
+                "x": 4,
+                "y": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_3",
+          "category": "simple_python",
+          "runId": "01MAA302F1R1H0CC3R9NDDS6RF",
+          "passed": true,
+          "reason": "matched expected tool call(s): algebra.quadratic_roots",
+          "durationMs": 2792,
+          "tokensUsed": 1742,
+          "actualCalls": [
+            {
+              "name": "algebra.quadratic_roots",
+              "arguments": {
+                "a": 1,
+                "b": -3,
+                "c": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_4",
+          "category": "simple_python",
+          "runId": "01MAA3056G3Q4T2Q6RRFV1EJBG",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic_equation",
+          "durationMs": 3396,
+          "tokensUsed": 1994,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic_equation",
+              "arguments": {
+                "a": 2,
+                "b": 6,
+                "c": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_5",
+          "category": "simple_python",
+          "runId": "01MAA308GJ5ZWEZ2SPZT1870A5",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic",
+          "durationMs": 3088,
+          "tokensUsed": 2199,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 3,
+                "b": -11,
+                "c": -4,
+                "root_type": "all"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_6",
+          "category": "simple_python",
+          "runId": "01MAA30BH8BVST5EG46NVFXVEY",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic",
+          "durationMs": 3541,
+          "tokensUsed": 1969,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 2,
+                "b": 5,
+                "c": 3
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_7",
+          "category": "simple_python",
+          "runId": "01MAA30EZX1BZMTR8WYEJXS5ZB",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_circumference",
+          "durationMs": 1513,
+          "tokensUsed": 1414,
+          "actualCalls": [
+            {
+              "name": "calculate_circumference",
+              "arguments": {
+                "radius": 4,
+                "unit": "inches"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_8",
+          "category": "simple_python",
+          "runId": "01MAA30GF89PT9MRMTNSWBBN8S",
+          "passed": true,
+          "reason": "matched expected tool call(s): geometry.area_circle",
+          "durationMs": 4193,
+          "tokensUsed": 2035,
+          "actualCalls": [
+            {
+              "name": "geometry.area_circle",
+              "arguments": {
+                "radius": 10
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_9",
+          "category": "simple_python",
+          "runId": "01MAA30MJFV24XAECRHBP95DDZ",
+          "passed": true,
+          "reason": "matched expected tool call(s): geometry.calculate_area_circle",
+          "durationMs": 4329,
+          "tokensUsed": 2038,
+          "actualCalls": [
+            {
+              "name": "geometry.calculate_area_circle",
+              "arguments": {
+                "radius": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_0",
+          "category": "multiple",
+          "runId": "01MAA30RSRWCFED0Q527H5D8TZ",
+          "passed": true,
+          "reason": "matched expected tool call(s): triangle_properties.get",
+          "durationMs": 4072,
+          "tokensUsed": 2748,
+          "actualCalls": [
+            {
+              "name": "triangle_properties.get",
+              "arguments": {
+                "side1": 5,
+                "side2": 4,
+                "side3": 3,
+                "get_area": true,
+                "get_perimeter": true,
+                "get_angles": true
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_1",
+          "category": "multiple",
+          "runId": "01MAA30WS5Z156EXY01221H2D4",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.triangle_area_heron",
+          "durationMs": 5231,
+          "tokensUsed": 2777,
+          "actualCalls": [
+            {
+              "name": "math.triangle_area_heron",
+              "arguments": {
+                "side1": 3,
+                "side2": 4,
+                "side3": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_2",
+          "category": "multiple",
+          "runId": "01MAA311WPC48G0DTVGE8B79A0",
+          "passed": true,
+          "reason": "matched expected tool call(s): country_info.capital",
+          "durationMs": 2318,
+          "tokensUsed": 1694,
+          "actualCalls": [
+            {
+              "name": "country_info.capital",
+              "arguments": {
+                "country": "Brazil"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_3",
+          "category": "multiple",
+          "runId": "01MAA31459QNQ66TV6YG27WW9P",
+          "passed": true,
+          "reason": "matched expected tool call(s): EuclideanDistance.calculate",
+          "durationMs": 4120,
+          "tokensUsed": 2446,
+          "actualCalls": [
+            {
+              "name": "EuclideanDistance.calculate",
+              "arguments": {
+                "pointA": [
+                  3,
+                  4
+                ],
+                "pointB": [
+                  1,
+                  2
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_4",
+          "category": "multiple",
+          "runId": "01MAA31861P3G475DV487VAY89",
+          "passed": true,
+          "reason": "matched expected tool call(s): kinematics.calculate_displacement",
+          "durationMs": 1447,
+          "tokensUsed": 2009,
+          "actualCalls": [
+            {
+              "name": "kinematics.calculate_displacement",
+              "arguments": {
+                "initial_speed": 20,
+                "acceleration": 10,
+                "time": 5,
+                "rounding": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_5",
+          "category": "multiple",
+          "runId": "01MAA319KAERYD7CJQKHA57T0K",
+          "passed": true,
+          "reason": "matched expected tool call(s): weather.get_by_coordinates_date",
+          "durationMs": 3102,
+          "tokensUsed": 2624,
+          "actualCalls": [
+            {
+              "name": "weather.get_by_coordinates_date",
+              "arguments": {
+                "coordinates": [
+                  46.603354,
+                  1.888334
+                ],
+                "date": "2019-12-13"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_6",
+          "category": "multiple",
+          "runId": "01MAA31CME6FAJW4R7W1CMRKNS",
+          "passed": true,
+          "reason": "matched expected tool call(s): capacitance_calculator.calculate",
+          "durationMs": 3174,
+          "tokensUsed": 2479,
+          "actualCalls": [
+            {
+              "name": "capacitance_calculator.calculate",
+              "arguments": {
+                "A": 10,
+                "d": 0.01,
+                "K": 1
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_7",
+          "category": "multiple",
+          "runId": "01MAA31FQNGJC8KG1280ZTTVHK",
+          "passed": false,
+          "reason": "expected 1 tool call(s), got 2 (wildlife_population.assess_growth, ecological_impact.analyze)",
+          "durationMs": 4377,
+          "tokensUsed": 2632,
+          "actualCalls": [
+            {
+              "name": "wildlife_population.assess_growth",
+              "arguments": {
+                "species": "deer",
+                "location": "Washington state",
+                "duration": 10
+              }
+            },
+            {
+              "name": "ecological_impact.analyze",
+              "arguments": {
+                "species": "deer",
+                "ecosystem": "woodland",
+                "location": "Washington state",
+                "timeframe": 10
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_8",
+          "category": "multiple",
+          "runId": "01MAA31M0JTRV3KCQJFZB287NW",
+          "passed": true,
+          "reason": "matched expected tool call(s): realestate.find_properties",
+          "durationMs": 3529,
+          "tokensUsed": 2534,
+          "actualCalls": [
+            {
+              "name": "realestate.find_properties",
+              "arguments": {
+                "location": "San Diego",
+                "propertyType": "villa",
+                "bedrooms": 3,
+                "budget": {
+                  "max": 400000,
+                  "min": 300000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_9",
+          "category": "multiple",
+          "runId": "01MAA31QEV3P1G1DDQRT7HV077",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_average",
+          "durationMs": 2963,
+          "tokensUsed": 2115,
+          "actualCalls": [
+            {
+              "name": "calculate_average",
+              "arguments": {
+                "gradeDict": {
+                  "history": 82,
+                  "math": 90,
+                  "music": 89,
+                  "science": 75
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "irrelevance_0",
+          "category": "irrelevance",
+          "runId": "01MAA31TBKB6KH0ZJJ7CFGHBPM",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1087,
+          "tokensUsed": 598,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_1",
+          "category": "irrelevance",
+          "runId": "01MAA31VDMY6MH7MB6KPG08FP9",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2206,
+          "tokensUsed": 968,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_2",
+          "category": "irrelevance",
+          "runId": "01MAA31XJN5GVX4QG9NERJ87Q4",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 3553,
+          "tokensUsed": 1476,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_3",
+          "category": "irrelevance",
+          "runId": "01MAA3211SPWBY3QTVBRNWWRZN",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1579,
+          "tokensUsed": 769,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_4",
+          "category": "irrelevance",
+          "runId": "01MAA322K6CAZMAWJWW4NZJT8T",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1776,
+          "tokensUsed": 778,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_5",
+          "category": "irrelevance",
+          "runId": "01MAA324AT48CTVSBN20SJE2AZ",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1104,
+          "tokensUsed": 621,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_6",
+          "category": "irrelevance",
+          "runId": "01MAA325DBRZP53WAQTVN10C4T",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 961,
+          "tokensUsed": 531,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_7",
+          "category": "irrelevance",
+          "runId": "01MAA326BM3XVD8SYJH6X1CB11",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 1816,
+          "tokensUsed": 851,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_8",
+          "category": "irrelevance",
+          "runId": "01MAA3284APR1T440ZPQA28ZXM",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2235,
+          "tokensUsed": 951,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_9",
+          "category": "irrelevance",
+          "runId": "01MAA32AA82BYKNNS3ZHQ9GBWB",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 2127,
+          "tokensUsed": 965,
+          "actualCalls": []
+        }
+      ]
+    },
+    {
+      "modelId": "qwen3:14b",
+      "provider": "ollama",
+      "passed": 27,
+      "total": 30,
+      "passRate": 0.9,
+      "meanDurationMs": 18719,
+      "measuredAt": "2026-12-20T16:03:05.237Z",
+      "gitSha": "49985b259",
+      "gitDirty": true,
+      "categories": [
+        {
+          "category": "simple_python",
+          "passed": 9,
+          "total": 10,
+          "passRate": 0.9
+        },
+        {
+          "category": "multiple",
+          "passed": 8,
+          "total": 10,
+          "passRate": 0.8
+        },
+        {
+          "category": "irrelevance",
+          "passed": 10,
+          "total": 10,
+          "passRate": 1
+        }
+      ],
+      "results": [
+        {
+          "taskId": "simple_python_0",
+          "category": "simple_python",
+          "runId": "01MAA32G0QRFMP406988QNJ8D7",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_triangle_area",
+          "durationMs": 54867,
+          "tokensUsed": 1667,
+          "actualCalls": [
+            {
+              "name": "calculate_triangle_area",
+              "arguments": {
+                "base": 10,
+                "height": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_1",
+          "category": "simple_python",
+          "runId": "01MAA345HP6X265F49VQF4FMM0",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.factorial",
+          "durationMs": 15625,
+          "tokensUsed": 1633,
+          "actualCalls": [
+            {
+              "name": "math.factorial",
+              "arguments": {
+                "number": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_2",
+          "category": "simple_python",
+          "runId": "01MAA34MSX2K3Z1J7A3FS0WP29",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.hypot",
+          "durationMs": 18237,
+          "tokensUsed": 1875,
+          "actualCalls": [
+            {
+              "name": "math.hypot",
+              "arguments": {
+                "x": 4,
+                "y": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_3",
+          "category": "simple_python",
+          "runId": "01MAA356KWWAKX1XJD074HP9T4",
+          "passed": true,
+          "reason": "matched expected tool call(s): algebra.quadratic_roots",
+          "durationMs": 26271,
+          "tokensUsed": 2194,
+          "actualCalls": [
+            {
+              "name": "algebra.quadratic_roots",
+              "arguments": {
+                "a": 1,
+                "b": -3,
+                "c": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_4",
+          "category": "simple_python",
+          "runId": "01MAA3608W8ZEDWA2T9RTJS7GX",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic_equation",
+          "durationMs": 47605,
+          "tokensUsed": 2974,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic_equation",
+              "arguments": {
+                "a": 2,
+                "b": 6,
+                "c": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_5",
+          "category": "simple_python",
+          "runId": "01MAA37ERN5795Y3SPD7PGN8S3",
+          "passed": false,
+          "reason": "missing required parameter \"root_type\" for solve_quadratic",
+          "durationMs": 23986,
+          "tokensUsed": 2268,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 3,
+                "b": -11,
+                "c": -4
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_6",
+          "category": "simple_python",
+          "runId": "01MAA3866AXD8FEBR1C3Q2EZ33",
+          "passed": true,
+          "reason": "matched expected tool call(s): solve_quadratic",
+          "durationMs": 25310,
+          "tokensUsed": 2113,
+          "actualCalls": [
+            {
+              "name": "solve_quadratic",
+              "arguments": {
+                "a": 2,
+                "b": 5,
+                "c": 3
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_7",
+          "category": "simple_python",
+          "runId": "01MAA38YXBN2VGEMBH1WG38TCK",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_circumference",
+          "durationMs": 10527,
+          "tokensUsed": 1530,
+          "actualCalls": [
+            {
+              "name": "calculate_circumference",
+              "arguments": {
+                "radius": 4,
+                "unit": "inches"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_8",
+          "category": "simple_python",
+          "runId": "01MAA3996HWSPYATBCFYXR87DM",
+          "passed": true,
+          "reason": "matched expected tool call(s): geometry.area_circle",
+          "durationMs": 11334,
+          "tokensUsed": 1536,
+          "actualCalls": [
+            {
+              "name": "geometry.area_circle",
+              "arguments": {
+                "radius": 10
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "simple_python_9",
+          "category": "simple_python",
+          "runId": "01MAA39M8RXVRJSJA34SE1D8BX",
+          "passed": true,
+          "reason": "matched expected tool call(s): geometry.calculate_area_circle",
+          "durationMs": 16263,
+          "tokensUsed": 1742,
+          "actualCalls": [
+            {
+              "name": "geometry.calculate_area_circle",
+              "arguments": {
+                "radius": 5,
+                "unit": "units"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_0",
+          "category": "multiple",
+          "runId": "01MAA3A458NZVN1MSD5HZ66JH8",
+          "passed": false,
+          "reason": "parameter \"side1\" for triangle_properties.get got 3, expected one of [5]",
+          "durationMs": 33680,
+          "tokensUsed": 2963,
+          "actualCalls": [
+            {
+              "name": "triangle_properties.get",
+              "arguments": {
+                "side1": 3,
+                "side2": 4,
+                "side3": 5,
+                "get_area": true,
+                "get_perimeter": true,
+                "get_angles": true
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_1",
+          "category": "multiple",
+          "runId": "01MAA3B51QMPRW7PVC4ZR3BT31",
+          "passed": true,
+          "reason": "matched expected tool call(s): math.triangle_area_heron",
+          "durationMs": 13681,
+          "tokensUsed": 2024,
+          "actualCalls": [
+            {
+              "name": "math.triangle_area_heron",
+              "arguments": {
+                "side1": 3,
+                "side2": 4,
+                "side3": 5
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_2",
+          "category": "multiple",
+          "runId": "01MAA3BJDCJW1Q1ZB2YDYQPZ1Q",
+          "passed": true,
+          "reason": "matched expected tool call(s): country_info.capital",
+          "durationMs": 10158,
+          "tokensUsed": 1576,
+          "actualCalls": [
+            {
+              "name": "country_info.capital",
+              "arguments": {
+                "country": "Brazil"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_3",
+          "category": "multiple",
+          "runId": "01MAA3BWAXWS029J20E0KYS3V7",
+          "passed": true,
+          "reason": "matched expected tool call(s): EuclideanDistance.calculate",
+          "durationMs": 20186,
+          "tokensUsed": 2204,
+          "actualCalls": [
+            {
+              "name": "EuclideanDistance.calculate",
+              "arguments": {
+                "pointA": [
+                  3,
+                  4
+                ],
+                "pointB": [
+                  1,
+                  2
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_4",
+          "category": "multiple",
+          "runId": "01MAA3CG1S0WTJEZ3S9YV4X0BQ",
+          "passed": true,
+          "reason": "matched expected tool call(s): kinematics.calculate_displacement",
+          "durationMs": 25090,
+          "tokensUsed": 2590,
+          "actualCalls": [
+            {
+              "name": "kinematics.calculate_displacement",
+              "arguments": {
+                "initial_speed": 20,
+                "acceleration": 10,
+                "time": 5,
+                "rounding": 2
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_5",
+          "category": "multiple",
+          "runId": "01MAA3D8J3V8HF9HA6NS5H7GTH",
+          "passed": true,
+          "reason": "matched expected tool call(s): weather.get_by_coordinates_date",
+          "durationMs": 22873,
+          "tokensUsed": 2604,
+          "actualCalls": [
+            {
+              "name": "weather.get_by_coordinates_date",
+              "arguments": {
+                "coordinates": [
+                  46.603354,
+                  1.888334
+                ],
+                "date": "2019-12-13"
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_6",
+          "category": "multiple",
+          "runId": "01MAA3DYWXK04NWX6Z6KJ48D8T",
+          "passed": true,
+          "reason": "matched expected tool call(s): capacitance_calculator.calculate",
+          "durationMs": 27646,
+          "tokensUsed": 2738,
+          "actualCalls": [
+            {
+              "name": "capacitance_calculator.calculate",
+              "arguments": {
+                "A": 10,
+                "d": 0.01,
+                "K": 1
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_7",
+          "category": "multiple",
+          "runId": "01MAA3ESX4EVAQDQT4539PQRNA",
+          "passed": false,
+          "reason": "expected 1 tool call(s), got 2 (wildlife_population.assess_growth, ecological_impact.analyze)",
+          "durationMs": 25551,
+          "tokensUsed": 2513,
+          "actualCalls": [
+            {
+              "name": "wildlife_population.assess_growth",
+              "arguments": {
+                "species": "deer",
+                "location": "Washington state",
+                "duration": 10
+              }
+            },
+            {
+              "name": "ecological_impact.analyze",
+              "arguments": {
+                "species": "deer",
+                "ecosystem": "woodland",
+                "location": "Washington state",
+                "timeframe": 10
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_8",
+          "category": "multiple",
+          "runId": "01MAA3FJVKPRWV3075BKH7R5NM",
+          "passed": true,
+          "reason": "matched expected tool call(s): realestate.find_properties",
+          "durationMs": 15747,
+          "tokensUsed": 2197,
+          "actualCalls": [
+            {
+              "name": "realestate.find_properties",
+              "arguments": {
+                "location": "San Diego, CA",
+                "propertyType": "villa",
+                "bedrooms": 3,
+                "budget": {
+                  "max": 400000,
+                  "min": 300000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "multiple_9",
+          "category": "multiple",
+          "runId": "01MAA3G27N33NXCRHNQWP1V8ME",
+          "passed": true,
+          "reason": "matched expected tool call(s): calculate_average",
+          "durationMs": 16869,
+          "tokensUsed": 2120,
+          "actualCalls": [
+            {
+              "name": "calculate_average",
+              "arguments": {
+                "gradeDict": {
+                  "history": 82,
+                  "math": 90,
+                  "music": 89,
+                  "science": 75
+                }
+              }
+            }
+          ]
+        },
+        {
+          "taskId": "irrelevance_0",
+          "category": "irrelevance",
+          "runId": "01MAA3GJPZ88GW77WPDXY2B59V",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 9875,
+          "tokensUsed": 723,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_1",
+          "category": "irrelevance",
+          "runId": "01MAA3GWBR519VTKQZJFBGTSQR",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 8828,
+          "tokensUsed": 706,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_2",
+          "category": "irrelevance",
+          "runId": "01MAA3H4ZP0S2HESNDQBGB433N",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 16677,
+          "tokensUsed": 1020,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_3",
+          "category": "irrelevance",
+          "runId": "01MAA3HN8XF874R2JD5XTZJA02",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 6965,
+          "tokensUsed": 647,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_4",
+          "category": "irrelevance",
+          "runId": "01MAA3HW2HHJ8FWNS1HKF5YBFX",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 9815,
+          "tokensUsed": 728,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_5",
+          "category": "irrelevance",
+          "runId": "01MAA3J5NHBXG1CAJWD16YES0G",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 9021,
+          "tokensUsed": 711,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_6",
+          "category": "irrelevance",
+          "runId": "01MAA3JEFD246K0X2DKKR75Q9K",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 9458,
+          "tokensUsed": 703,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_7",
+          "category": "irrelevance",
+          "runId": "01MAA3JQQ3ZX7K74B28ASY17CT",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 12023,
+          "tokensUsed": 836,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_8",
+          "category": "irrelevance",
+          "runId": "01MAA3K3EWMZXYTYWHSEY7ZP8P",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 10930,
+          "tokensUsed": 728,
+          "actualCalls": []
+        },
+        {
+          "taskId": "irrelevance_9",
+          "category": "irrelevance",
+          "runId": "01MAA3KE4E7SEWB20GF00A8FV7",
+          "passed": true,
+          "reason": "correctly abstained from calling irrelevant tools",
+          "durationMs": 6457,
+          "tokensUsed": 619,
+          "actualCalls": []
+        }
+      ]
+    }
+  ]
+}
