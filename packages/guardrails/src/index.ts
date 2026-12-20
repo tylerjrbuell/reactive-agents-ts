@@ -2,7 +2,10 @@
 export type {
   ViolationType,
   Severity,
+  GuardrailViolation,
   GuardrailResult,
+  CustomDetectorScope,
+  CustomDetector,
   AgentContract,
   GuardrailConfig,
 } from "./types.js";
@@ -10,7 +13,9 @@ export type {
 export {
   ViolationType as ViolationTypeSchema,
   Severity as SeveritySchema,
+  GuardrailViolationSchema,
   GuardrailResultSchema,
+  CustomDetectorScope as CustomDetectorScopeSchema,
   AgentContractSchema,
   GuardrailConfigSchema,
   defaultGuardrailConfig,
