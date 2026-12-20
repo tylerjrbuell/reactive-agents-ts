@@ -37,7 +37,16 @@
   let openCase = $state<EvalCase | null>(null);
   let runDrawer = $state<{ readonly scope: "case" | "set"; readonly caseId?: string } | null>(null);
   let newName = $state("");
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let followToken = 0;
+
+  function stopFollow(): void {
+    followToken += 1;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  }
 
   async function loadSets(): Promise<void> {
     const r = await fetchSets();
@@ -64,34 +73,60 @@
     await loadSets();
     if (!selectedId && sets[0]) await goto(`/evals?set=${encodeURIComponent(sets[0].id)}`, { replaceState: true });
   });
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => stopFollow());
 
   $effect(() => {
     const id = selectedId;
     batch = null;
-    clearInterval(timer);
+    stopFollow();
     detail = null;
     if (id) void loadDetail(id);
   });
 
-  /** Follow a started batch until it ends, then reload the set and say how it went. */
+  const POLL_BASE_MS = 1000;
+  const POLL_MAX_MS = 16_000;
+  const POLL_MAX_FAILURES = 10;
+
+  /** Follow a started batch until it ends, with exponential backoff on errors and a retry cap. */
   function follow(started: BatchState): void {
     batch = started;
-    clearInterval(timer);
-    timer = setInterval(async () => {
-      const r = await fetchBatch(started.batchId);
-      if (!r.ok) return;
-      if (r.data.batch) batch = r.data.batch;
-      if (r.data.batch && r.data.batch.status === "running") return;
-      clearInterval(timer);
-      const total = r.data.results.length;
-      const passed = r.data.results.filter((x) => x.verdict === "pass").length;
-      if (needsAttention(r.data.results)) toast.error("Eval run finished", `${passed} of ${total} passed. Open a case to see which expectation did not hold.`);
-      else toast.success("Eval run finished", `${passed} of ${total} passed.`);
-      if (selectedId) await loadDetail(selectedId);
-      await loadSets();
-      batch = null;
-    }, 1000);
+    stopFollow();
+    const token = followToken;
+    let failures = 0;
+
+    const schedule = (delayMs: number): void => {
+      timer = setTimeout(async () => {
+        if (token !== followToken) return;
+        const r = await fetchBatch(started.batchId);
+        if (token !== followToken) return;
+        if (!r.ok) {
+          failures += 1;
+          if (failures >= POLL_MAX_FAILURES) {
+            stopFollow();
+            toast.error("Lost connection to eval run", "Reload the page to check its latest status.");
+            return;
+          }
+          schedule(Math.min(POLL_MAX_MS, POLL_BASE_MS * 2 ** failures));
+          return;
+        }
+        failures = 0;
+        if (r.data.batch) batch = r.data.batch;
+        if (r.data.batch && r.data.batch.status === "running") {
+          schedule(POLL_BASE_MS);
+          return;
+        }
+        stopFollow();
+        const total = r.data.results.length;
+        const passed = r.data.results.filter((x) => x.verdict === "pass").length;
+        if (needsAttention(r.data.results)) toast.error("Eval run finished", `${passed} of ${total} passed. Open a case to see which expectation did not hold.`);
+        else toast.success("Eval run finished", `${passed} of ${total} passed.`);
+        if (selectedId) await loadDetail(selectedId);
+        await loadSets();
+        batch = null;
+      }, delayMs);
+    };
+
+    schedule(POLL_BASE_MS);
   }
 
   async function start(scope: "case" | "set", caseId: string | undefined, changes: RunChanges, concurrency: number): Promise<void> {

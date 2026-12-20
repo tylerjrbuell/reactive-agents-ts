@@ -19,12 +19,15 @@
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
+  import type { WsStatus } from "$lib/stores/ws-client.js";
 
   interface Props {
     /** Current path (`$page.url.pathname`). */
     pathname: string;
     /** Agents working now (live cognitive states). */
     running: number;
+    /** Live broadcast socket status (`wsClient.status`). */
+    wsStatus?: WsStatus;
     isDark: boolean;
     onToggleTheme: () => void;
     onOpenPalette: () => void;
@@ -33,7 +36,7 @@
     onToggleChatSidebar?: () => void;
   }
 
-  let { pathname, running, isDark, onToggleTheme, onOpenPalette, chatSidebarOpen = false, onToggleChatSidebar }: Props = $props();
+  let { pathname, running, wsStatus = "connected", isDark, onToggleTheme, onOpenPalette, chatSidebarOpen = false, onToggleChatSidebar }: Props = $props();
 
   // The one run indicator: any agent running or a chat reply in flight (Stop / Pause pending reads calm).
   const edgeState = $derived(busyBarState({ sending: running > 0 || $chatStore.sending, busy: false, phase: $interruptPhase }));
@@ -70,6 +73,18 @@
   </div>
 
   <div class="right">
+    {#if wsStatus === "reconnecting" || wsStatus === "disconnected"}
+      <span
+        class="ws-pill"
+        class:ws-offline={wsStatus === "disconnected"}
+        role="status"
+        aria-live="polite"
+        data-testid="ws-status-pill"
+      >
+        <span class="ws-dot" aria-hidden="true"></span>
+        {wsStatus === "disconnected" ? "Offline" : "Reconnecting…"}
+      </span>
+    {/if}
     <BudgetBadge />
     {#if running > 0}
       <span class="live-pill"><Status tone="running" label="Running" dotOnly />{running} {running === 1 ? "agent" : "agents"} running</span>
@@ -158,6 +173,29 @@
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text-2);
     white-space: nowrap;
+  }
+  .ws-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 6px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--cortex-warn) 45%, transparent);
+    background: var(--cortex-warn-tint);
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-warn);
+    white-space: nowrap;
+  }
+  .ws-pill.ws-offline {
+    border-color: color-mix(in srgb, var(--cortex-bad) 45%, transparent);
+    background: var(--cortex-bad-tint);
+    color: var(--cortex-bad);
+  }
+  .ws-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: currentColor;
   }
   .cmd {
     display: inline-flex;

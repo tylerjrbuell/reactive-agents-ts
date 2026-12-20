@@ -74,7 +74,7 @@
   .cx-btn-field { height: var(--cortex-control-h); padding: 0 12px; font-size: var(--cortex-t-sm); }
   .cx-btn-sm { height: 26px; padding: 0 8px; font-size: var(--cortex-t-xs); }
   .cx-btn:hover { background: var(--cortex-surface-2); }
-  .cx-btn-primary { background: var(--cortex-accent-fill); border-color: transparent; color: #fff; }
+  .cx-btn-primary { background: var(--cortex-accent-fill); border-color: transparent; color: var(--ra-accent-fg); }
   .cx-btn-primary:hover { background: var(--cortex-accent-fill); filter: brightness(1.08); }
   .cx-btn-ghost { background: transparent; border-color: transparent; color: var(--cortex-text-2); }
   .cx-btn-ghost:hover { color: var(--cortex-text); }

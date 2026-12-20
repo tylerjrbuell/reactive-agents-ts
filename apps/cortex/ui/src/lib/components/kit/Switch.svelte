@@ -68,7 +68,7 @@
     transition: transform var(--cortex-d-fast) var(--cortex-ease-out);
   }
   .cx-switch[aria-checked="true"] { background: var(--cortex-accent-fill); border-color: transparent; }
-  .cx-switch[aria-checked="true"] .cx-switch-thumb { transform: translateX(12px); background: #fff; }
+  .cx-switch[aria-checked="true"] .cx-switch-thumb { transform: translateX(12px); background: var(--ra-accent-fg); }
   .cx-switch:disabled { opacity: 0.45; cursor: not-allowed; }
   .cx-switch:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
   .cx-switch-text { display: grid; gap: 2px; }

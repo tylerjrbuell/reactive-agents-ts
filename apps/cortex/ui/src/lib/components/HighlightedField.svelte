@@ -146,7 +146,7 @@
   }
   .hl-backdrop :global(.hl-secret) {
     border-radius: 3px;
-    background: color-mix(in oklab, #ef4444 20%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in oklab, #ef4444 38%, transparent);
+    background: color-mix(in oklab, var(--cortex-bad) 20%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--cortex-bad) 38%, transparent);
   }
 </style>

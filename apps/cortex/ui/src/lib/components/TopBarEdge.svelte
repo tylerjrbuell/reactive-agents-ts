@@ -30,7 +30,7 @@
     height: 2px;
     overflow: hidden;
     pointer-events: none;
-    background: linear-gradient(90deg, #8b5cf6, #22d3ee);
+    background: var(--cortex-signal);
     --edge-dur: 2.7s;
     --edge-peak: 1;
   }
@@ -48,7 +48,7 @@
     bottom: 0;
     left: 0;
     width: 28%;
-    background: linear-gradient(90deg, transparent, #8b5cf6 30%, #22d3ee 70%, transparent);
+    background: linear-gradient(90deg, transparent, var(--ra-violet) 30%, var(--cortex-io) 70%, transparent);
     opacity: var(--edge-peak);
     transform: translateX(-100%);
     will-change: transform;

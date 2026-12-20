@@ -19,7 +19,7 @@
 {#if href}
   <Tooltip text={model ? `Open ${provider}/${model}` : `Open ${provider} models`}><a
     {href}
-    class="no-underline text-inherit hover:underline hover:decoration-dotted underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ra-cyan,#22d3ee)] rounded-sm {className}"
+    class="no-underline text-inherit hover:underline hover:decoration-dotted underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cortex-io)] rounded-sm {className}"
     onclick={(e) => e.stopPropagation()}
   >{text}</a></Tooltip>
 {:else}

@@ -47,6 +47,7 @@
   // creation, and children are created before this layout's onMount runs. This layout is client-only (ssr = false).
   const stopBudgets = startBudgets();
   const wsClient = createWsClient("/ws/live/cortex-broadcast");
+  const wsStatus = wsClient.status;
 
   let isDark = $state(true);
 
@@ -235,6 +236,7 @@
   <TopBar
     pathname={$page.url.pathname}
     running={runningCount($agentStore, needsYouByRun($agentStore, $pendingApprovals, $pendingInteractions))}
+    wsStatus={$wsStatus}
     {isDark}
     onToggleTheme={toggleTheme}
     onOpenPalette={() => commandPalette.open()}

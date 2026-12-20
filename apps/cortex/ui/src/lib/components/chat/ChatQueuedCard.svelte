@@ -216,12 +216,12 @@
   .btn.steer:hover:not(:disabled) {
     background: var(--cortex-accent-fill);
     border-color: var(--cortex-accent-fill);
-    color: #fff;
+    color: var(--ra-accent-fg);
   }
   .btn.send-now {
     border: 1px solid var(--cortex-accent-fill);
     background: var(--cortex-accent-fill);
-    color: #fff;
+    color: var(--ra-accent-fg);
   }
   .btn.send-now:hover { filter: brightness(1.08); }
   .btn:disabled { opacity: 0.55; cursor: default; }

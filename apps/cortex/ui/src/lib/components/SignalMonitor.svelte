@@ -66,8 +66,9 @@
     const defs = s.append("defs");
     const grad = defs.append("linearGradient").attr("id", GRAD_ID).attr("x1", "0%").attr("x2", "100%");
     // The signal gradient (spec section 6): violet to cyan, the agent's own signal.
-    grad.append("stop").attr("offset", "0%").attr("stop-color", "#8b5cf6");
-    grad.append("stop").attr("offset", "100%").attr("stop-color", "#22d3ee");
+    const violet = getComputedStyle(document.documentElement).getPropertyValue("--ra-violet").trim() || c.accent;
+    grad.append("stop").attr("offset", "0%").attr("stop-color", violet);
+    grad.append("stop").attr("offset", "100%").attr("stop-color", c.io);
 
     const text = (g: d3.Selection<SVGGElement, unknown, null, undefined>, tx: number, ty: number, str: string, anchor = "start") =>
       g.append("text").attr("x", tx).attr("y", ty).attr("fill", c.label).attr("font-family", font).attr("font-size", "11px").attr("text-anchor", anchor).text(str);
@@ -87,7 +88,7 @@
         } else if (data.entropy.length === 1) {
           // One sample is still a reading (B7): a dot at its value.
           const p = data.entropy[0]!;
-          tg.append("circle").attr("cx", TRACK_W / 2).attr("cy", y(p.value)).attr("r", 3.5).attr("fill", "#22d3ee");
+          tg.append("circle").attr("cx", TRACK_W / 2).attr("cy", y(p.value)).attr("r", 3.5).attr("fill", c.io);
           text(tg, TRACK_W / 2 + 8, y(p.value) + 4, `η ${p.value.toFixed(2)}`);
         } else {
           const area = d3.area<(typeof data.entropy)[0]>().x((d) => x(d.ts)).y0(h).y1((d) => y(d.value)).curve(d3.curveMonotoneX);
