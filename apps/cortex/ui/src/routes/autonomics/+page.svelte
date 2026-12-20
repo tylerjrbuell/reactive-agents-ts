@@ -301,7 +301,7 @@
             </div>
             <div class="config-cell">
               <span class="config-label">Policy</span>
-              <span class="config-val">{postureLabel(selectedEntry.policySummary)}</span>
+              <span class="config-val">{postureLabel(selectedEntry.policySummary, selectedEntry.toolPosture)}</span>
             </div>
             <div class="config-cell">
               <span class="config-label">Model</span>

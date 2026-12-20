@@ -81,7 +81,7 @@ describe("chat turn cost persistence", () => {
   it("the direct path persists reply cost; a reply without cost is flagged costKnown:false", async () => {
     const { db, svc, cleanup } = setup();
     try {
-      const id = await svc.createSession({ agentConfig: cfg });
+      const id = await svc.createSession({ agentConfig: { ...cfg, enableTools: false, toolPosture: "explicit" } });
       await svc.chat(id, "warm");
       const internal = svc as unknown as Internal;
       internal.sessions.get(id)!.session.chat = async () => ({ message: "a", tokens: 5, cost: 0.002, toolsUsed: [] });
@@ -104,7 +104,7 @@ describe("chat turn cost persistence", () => {
   it("the streamed direct path's StreamCompleted carries costComplete:false for an unpriced or partial reply", async () => {
     const { svc, cleanup } = setup();
     try {
-      const id = await svc.createSession({ agentConfig: cfg });
+      const id = await svc.createSession({ agentConfig: { ...cfg, enableTools: false, toolPosture: "explicit" } });
       await svc.chat(id, "warm");
       const internal = svc as unknown as Internal;
       const completedOf = async (): Promise<Record<string, unknown> | undefined> => {

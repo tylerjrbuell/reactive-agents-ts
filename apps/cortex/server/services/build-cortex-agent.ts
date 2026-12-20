@@ -14,6 +14,7 @@ import type { DefinedTool } from "@reactive-agents/tools";
 import {
   agentConfigToBuilder,
   type MCPServerConfig,
+  type PolicyOptions,
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
 
@@ -210,6 +211,11 @@ export interface BuildCortexAgentParams {
    */
   readonly approvalPolicy?: CortexApprovalPolicy;
   /**
+   * Optional fail-closed `ToolPolicyGate` policy (`.withPolicy()`), applied by
+   * the shared 3-mode Tool Posture (`auto` | `read-only` | `explicit`).
+   */
+  readonly toolPolicy?: PolicyOptions;
+  /**
    * Judgment backend (`.withJudgment()`): present only when a desk user turned it on. An
    * overlay, not an AgentConfig field (the framework has no config form for it).
    */
@@ -321,6 +327,8 @@ export async function cortexAgentBuilder(
   // The output schema (JSON Schema, `outputSchemaOptions`) and the agentic-UI
   // interaction rail (`userInteraction`) ride the AgentConfig
   // (cortexParamsToAgentConfig); they are not overlays.
+
+  if (params.toolPolicy) b = b.withPolicy(params.toolPolicy);
 
   return b;
 }

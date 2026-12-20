@@ -28,6 +28,18 @@ import {
 } from "../db/queries.js";
 import { runTotalsByAgent, shownRunTotals, type AgentRunTotals } from "../db/agent-run-totals.js";
 import { projectBotInbox, type BotInboxOptions, type BotInboxProjection } from "./bot-inbox.js";
+import {
+  buildAutonomicRunSummaryMap,
+  EMPTY_AUTONOMIC_SUMMARY,
+  type AutonomicRunSummary,
+} from "./autonomics-summary.js";
+export type { AutonomicRunSummary } from "./autonomics-summary.js";
+import {
+  autonomicAutonomyForPosture,
+  parseToolPosture,
+  postureFromAutonomicPolicy,
+  type ToolPosture,
+} from "./tool-posture.js";
 
 /** SQLite database handle matching the existing `db/queries.ts` functions (avoids adding new `bun:sqlite` imports). */
 export type AutonomicsDb = Parameters<typeof getGatewayAgents>[0];
@@ -55,17 +67,7 @@ export interface AutonomicPolicySummary {
   readonly wakeMode?: "event-driven" | "scheduled" | "hybrid";
 }
 
-/** Live `runs.db` rollup merged onto an Autonomic entry. */
-export interface AutonomicRunSummary {
-  readonly workItemCount: number;
-  readonly pendingGateCount: number;
-  readonly pendingWaitCount: number;
-  readonly activeCount: number;
-  readonly needsYouCount: number;
-  readonly lastStimulusAt: number | null;
-  readonly lastStimulusOutcome: string | null;
-  readonly lastUpdatedAt: number | null;
-}
+/** Live `runs.db` rollup merged onto an Autonomic entry (re-exported from `autonomics-summary.ts`). */
 
 /** Unified Autonomic record returned by `/api/autonomics`. */
 export interface AutonomicEntry {
@@ -76,6 +78,8 @@ export interface AutonomicEntry {
   readonly status: "active" | "paused" | "external";
   readonly manifest: BotHomeManifest | null;
   readonly policySummary: AutonomicPolicySummary | null;
+  /** Resolved 3-mode Tool Posture (`auto` | `read-only` | `explicit`). */
+  readonly toolPosture: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
   readonly systemPrompt: string | null;
@@ -137,6 +141,7 @@ export interface CreateAutonomicInput {
   readonly provider?: unknown;
   readonly model?: unknown;
   readonly enabled?: unknown;
+  readonly toolPosture?: unknown;
   readonly autonomy?: unknown;
   readonly manifest?: unknown;
   readonly trigger?: unknown;
@@ -152,6 +157,7 @@ export interface UpdateAutonomicInput {
   readonly model?: unknown;
   readonly enabled?: unknown;
   readonly status?: unknown;
+  readonly toolPosture?: unknown;
   readonly autonomy?: unknown;
   readonly manifest?: unknown;
   readonly trigger?: unknown;
@@ -159,17 +165,6 @@ export interface UpdateAutonomicInput {
 
 const AUTONOMIC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const VALID_TRIGGER_MODES: ReadonlySet<string> = new Set(["manual", "schedule", "event"]);
-
-const EMPTY_SUMMARY: AutonomicRunSummary = {
-  workItemCount: 0,
-  pendingGateCount: 0,
-  pendingWaitCount: 0,
-  activeCount: 0,
-  needsYouCount: 0,
-  lastStimulusAt: null,
-  lastStimulusOutcome: null,
-  lastUpdatedAt: null,
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -405,81 +400,6 @@ function compileManifestOrError(
   );
 }
 
-function buildRunSummaryMap(projection: BotInboxProjection): Map<string, AutonomicRunSummary> {
-  const workItemAgentById = new Map<string, string>();
-  const map = new Map<string, {
-    workItemCount: number;
-    pendingGateCount: number;
-    pendingWaitCount: number;
-    activeCount: number;
-    needsYouCount: number;
-    lastStimulusAt: number | null;
-    lastStimulusOutcome: string | null;
-    lastUpdatedAt: number | null;
-  }>();
-
-  const ensure = (agentId: string) => {
-    let b = map.get(agentId);
-    if (!b) {
-      b = {
-        workItemCount: 0,
-        pendingGateCount: 0,
-        pendingWaitCount: 0,
-        activeCount: 0,
-        needsYouCount: 0,
-        lastStimulusAt: null,
-        lastStimulusOutcome: null,
-        lastUpdatedAt: null,
-      };
-      map.set(agentId, b);
-    }
-    return b;
-  };
-
-  for (const agentId of projection.summary.agents) {
-    ensure(agentId);
-  }
-
-  for (const item of projection.workItems) {
-    workItemAgentById.set(item.workItemId, item.agentId);
-    const b = ensure(item.agentId);
-    b.workItemCount += 1;
-    if (item.status === "in_progress" || item.status === "planned") b.activeCount += 1;
-    if (item.status === "needs_you") b.needsYouCount += 1;
-    if (Number.isFinite(item.updatedAt)) {
-      b.lastUpdatedAt = b.lastUpdatedAt === null ? item.updatedAt : Math.max(b.lastUpdatedAt, item.updatedAt);
-    }
-  }
-
-  for (const gate of projection.decisionGates) {
-    if (gate.status !== "pending") continue;
-    const agentId = workItemAgentById.get(gate.workItemId);
-    if (!agentId) continue;
-    ensure(agentId).pendingGateCount += 1;
-  }
-
-  for (const wait of projection.waits) {
-    if (wait.status !== "pending" || !wait.workItemId) continue;
-    const agentId = workItemAgentById.get(wait.workItemId);
-    if (!agentId) continue;
-    ensure(agentId).pendingWaitCount += 1;
-  }
-
-  for (const stim of projection.stimuli) {
-    const agentId =
-      (stim.workItemId ? workItemAgentById.get(stim.workItemId) : undefined) ??
-      (typeof stim.metadata?.agentId === "string" ? stim.metadata.agentId.trim() : undefined);
-    if (!agentId) continue;
-    const b = ensure(agentId);
-    if (b.lastStimulusAt === null || stim.timestamp > b.lastStimulusAt) {
-      b.lastStimulusAt = stim.timestamp;
-      b.lastStimulusOutcome = stim.outcome;
-    }
-  }
-
-  return map;
-}
-
 async function rowToAutonomicEntry(
   row: GatewayAgentRow,
   totals: AgentRunTotals | undefined,
@@ -492,6 +412,7 @@ async function rowToAutonomicEntry(
 
   const compiledRes = await Effect.runPromise(compileManifestOrError(block.manifest));
   const policySummary = compiledRes.ok ? summarizePolicy(compiledRes.compiled) : null;
+  const toolPosture = parseToolPosture(config.toolPosture) ?? postureFromAutonomicPolicy(policySummary);
   const shown = shownRunTotals(row, totals);
   const description = asOptionalString(block.manifest.description);
 
@@ -503,6 +424,7 @@ async function rowToAutonomicEntry(
     status: row.status === "paused" ? "paused" : "active",
     manifest: block.manifest,
     policySummary,
+    toolPosture,
     provider: asOptionalString(config.provider) ?? null,
     model: asOptionalString(config.model) ?? null,
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
@@ -530,7 +452,7 @@ export async function listAutonomics(
   inboxOpts: BotInboxOptions = {},
 ): Promise<{ readonly autonomics: readonly AutonomicEntry[]; readonly warnings: BotInboxProjection["warnings"] }> {
   const projection = await Effect.runPromise(projectBotInbox({ db, ...inboxOpts }));
-  const summaryMap = buildRunSummaryMap(projection);
+  const summaryMap = buildAutonomicRunSummaryMap(projection);
   const totalsMap = runTotalsByAgent(db);
   const procsMap = new Map(gateway.listProcesses().map((p) => [p.agentId, p]));
 
@@ -538,7 +460,7 @@ export async function listAutonomics(
   const seenIds = new Set<string>();
 
   for (const row of getGatewayAgents(db)) {
-    const summary = summaryMap.get(row.agent_id) ?? EMPTY_SUMMARY;
+    const summary = summaryMap.get(row.agent_id) ?? EMPTY_AUTONOMIC_SUMMARY;
     const entry = await rowToAutonomicEntry(row, totalsMap.get(row.agent_id), procsMap.get(row.agent_id), summary);
     if (!entry) continue;
     seenIds.add(entry.id);
@@ -554,6 +476,7 @@ export async function listAutonomics(
       status: "external",
       manifest: null,
       policySummary: null,
+      toolPosture: "explicit",
       provider: null,
       model: null,
       systemPrompt: null,
@@ -619,13 +542,21 @@ export async function createAutonomic(
   if (!triggerRes.ok) return triggerRes;
   const trigger = triggerRes.trigger;
 
+  const requestedPosture = parseToolPosture(input.toolPosture);
+  const autonomyInput =
+    input.autonomy !== undefined
+      ? input.autonomy
+      : requestedPosture !== undefined
+        ? autonomicAutonomyForPosture(requestedPosture)
+        : undefined;
+
   const candidateManifest = buildCandidateManifest(
     id,
     name,
     description,
     provider,
     model,
-    input.autonomy,
+    autonomyInput,
     input.manifest,
     trigger,
   );
@@ -634,8 +565,10 @@ export async function createAutonomic(
 
   const schedule = trigger.mode === "schedule" ? (trigger.schedule ?? null) : null;
   const manifest = compiledRes.compiled.manifest;
+  const effectivePosture = requestedPosture ?? postureFromAutonomicPolicy(summarizePolicy(compiledRes.compiled));
   const config: Record<string, unknown> = {
     provider,
+    toolPosture: effectivePosture,
     ...(model !== undefined ? { model } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
@@ -653,7 +586,7 @@ export async function createAutonomic(
   if (!row) {
     return { ok: false, status: 404, code: "not-found", error: `Autonomic "${id}" could not be loaded after creation.` };
   }
-  const entry = await rowToAutonomicEntry(row, undefined, undefined, EMPTY_SUMMARY);
+  const entry = await rowToAutonomicEntry(row, undefined, undefined, EMPTY_AUTONOMIC_SUMMARY);
   if (!entry) {
     return { ok: false, status: 400, code: "invalid-manifest", error: "Failed to persist autonomic manifest." };
   }
@@ -710,7 +643,13 @@ export async function updateAutonomic(
     nextTrigger = triggerRes.trigger;
   }
 
-  const autonomySource = input.autonomy !== undefined ? input.autonomy : currentBlock.manifest.autonomy;
+  const requestedPosture = parseToolPosture(input.toolPosture);
+  const autonomySource =
+    input.autonomy !== undefined
+      ? input.autonomy
+      : requestedPosture !== undefined
+        ? autonomicAutonomyForPosture(requestedPosture)
+        : currentBlock.manifest.autonomy;
   const candidateManifest = buildCandidateManifest(
     id,
     nextName,
@@ -725,9 +664,14 @@ export async function updateAutonomic(
   if (!compiledRes.ok) return compiledRes;
 
   const schedule = nextTrigger.mode === "schedule" ? (nextTrigger.schedule ?? null) : null;
+  const effectivePosture =
+    requestedPosture ??
+    parseToolPosture(currentConfig.toolPosture) ??
+    postureFromAutonomicPolicy(summarizePolicy(compiledRes.compiled));
   const nextConfig: Record<string, unknown> = {
     ...currentConfig,
     provider: nextProvider,
+    toolPosture: effectivePosture,
     ...(nextModel !== undefined ? { model: nextModel } : {}),
     ...(nextSystemPrompt !== undefined ? { systemPrompt: nextSystemPrompt } : {}),
     ...(nextPrompt !== undefined ? { prompt: nextPrompt } : {}),
@@ -755,7 +699,7 @@ export async function updateAutonomic(
     return { ok: false, status: 404, code: "not-found", error: `Autonomic "${id}" not found.` };
   }
   const proc = gateway.listProcesses().find((p) => p.agentId === id);
-  const entry = await rowToAutonomicEntry(updatedRow, runTotalsByAgent(db).get(id), proc, EMPTY_SUMMARY);
+  const entry = await rowToAutonomicEntry(updatedRow, runTotalsByAgent(db).get(id), proc, EMPTY_AUTONOMIC_SUMMARY);
   if (!entry) {
     return { ok: false, status: 400, code: "invalid-manifest", error: "Failed to reload updated autonomic." };
   }

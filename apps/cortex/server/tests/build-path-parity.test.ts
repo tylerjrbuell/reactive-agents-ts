@@ -46,7 +46,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   auditRationale: true, memory: true, contextSynthesis: true, guardrails: true, persona: true,
   testScenario: true, streaming: true, outputSchema: true, outputSchemaOnParseFail: true,
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
-  rawConfig: true, durableRuns: true, approvalPolicy: true, judgment: true,
+  rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, judgment: true,
   gateway: true, channelAdapters: true,
 };
 
@@ -82,6 +82,10 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   channelAdapters: {
     paths: [],
     why: "live adapters are built by the channel host from the saved channels and credentials (channel-adapters.ts); not part of the shared config",
+  },
+  toolPolicy: {
+    paths: [],
+    why: "derived from the session's 3-mode Tool Posture (`auto` | `read-only` | `explicit`); legacy maximal fixture omits toolPosture and resolves to explicit",
   },
 };
 

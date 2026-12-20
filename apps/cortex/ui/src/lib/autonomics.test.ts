@@ -63,12 +63,25 @@ describe("autonomics UI helpers", () => {
 
   it("maps posture presets to BotHome autonomy config and back", () => {
     const readOnly = postureToAutonomy("read-only");
-    expect(readOnly.defaultAction).toBe("deny");
+    expect(readOnly.defaultAction).toBe("allow");
     expect(readOnly.tools?.deny).toContain("shell-execute");
 
-    const approval = postureToAutonomy("approval-required");
-    expect(approval.tools?.requireApproval).toContain("shell-execute");
+    const auto = postureToAutonomy("auto");
+    expect(auto.defaultAction).toBe("allow");
+    expect(auto.tools?.requireApproval).toContain("shell-execute");
 
+    const explicit = postureToAutonomy("explicit");
+    expect(explicit.defaultAction).toBe("deny");
+
+    expect(
+      policySummaryToPosture({
+        defaultAction: "allow",
+        toolRuleCount: 2,
+        allowedTools: [],
+        deniedTools: [],
+        requireApprovalTools: ["shell-execute"],
+      }),
+    ).toBe("auto");
     expect(
       policySummaryToPosture({
         defaultAction: "deny",
@@ -77,7 +90,7 @@ describe("autonomics UI helpers", () => {
         deniedTools: [],
         requireApprovalTools: ["shell-execute"],
       }),
-    ).toBe("approval-required");
+    ).toBe("explicit");
     expect(postureLabel(null)).toBe("External ledger");
   });
 

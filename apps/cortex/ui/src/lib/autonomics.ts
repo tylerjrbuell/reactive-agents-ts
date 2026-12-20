@@ -5,13 +5,15 @@
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
 import { cronProblem } from "./gateway-schedules.js";
+import { TOOL_POSTURE_OPTIONS, type ToolPosture } from "./tool-posture.js";
+export type { ToolPosture } from "./tool-posture.js";
 export type { SimulateTriggerResponse as TriggerSimulationResponse } from "./trigger-simulation.js";
 
 /** Supported trigger modes for an Autonomic. */
 export type AutonomicTriggerMode = "manual" | "schedule" | "event";
 
-/** Supported simplified policy postures mapped to `BotHomeManifest.autonomy`. */
-export type AutonomicPosture = "read-only" | "scoped" | "approval-required";
+/** Unified 3-mode Tool Posture reused across Cortex Chat and Autonomics. */
+export type AutonomicPosture = ToolPosture;
 
 /** Trigger config stored alongside the `BotHomeManifest`. */
 export interface AutonomicTriggerConfig {
@@ -68,6 +70,7 @@ export interface AutonomicEntry {
   readonly status: "active" | "paused" | "external";
   readonly manifest: Readonly<Record<string, unknown>> | null;
   readonly policySummary: AutonomicPolicySummary | null;
+  readonly toolPosture?: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
   readonly systemPrompt: string | null;
@@ -93,6 +96,7 @@ export interface AutonomicMutationPayload {
   readonly provider?: string;
   readonly model?: string;
   readonly enabled?: boolean;
+  readonly toolPosture?: ToolPosture;
   readonly autonomy?: AutonomicAutonomyConfig;
   readonly trigger?: AutonomicTriggerConfig;
 }
@@ -103,23 +107,7 @@ export type AutonomicApiResult<T> =
 
 export const AUTONOMIC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
-export const POSTURE_OPTIONS = [
-  {
-    value: "read-only",
-    label: "Read-only",
-    description: "Deny by default; allow inspection tools only",
-  },
-  {
-    value: "scoped",
-    label: "Scoped tools",
-    description: "Allow read and search tools; ask before writes",
-  },
-  {
-    value: "approval-required",
-    label: "Approval required",
-    description: "Require human approval for write, edit, and shell tools",
-  },
-] as const;
+export const POSTURE_OPTIONS = TOOL_POSTURE_OPTIONS;
 
 export const TRIGGER_MODE_OPTIONS = [
   {
@@ -231,24 +219,21 @@ export function slugifyAutonomicId(name: string): string {
     .slice(0, 64);
 }
 
-/** Map a simplified posture preset to a `BotHomeAutonomy` block. */
+/** Map a unified 3-mode {@link ToolPosture} to a `BotHomeAutonomy` block. */
 export function postureToAutonomy(posture: AutonomicPosture): AutonomicAutonomyConfig {
-  if (posture === "read-only") {
+  if (posture === "auto") {
     return {
-      defaultAction: "deny",
+      defaultAction: "allow",
       tools: {
-        allow: [...READ_ONLY_TOOLS],
-        deny: [...STRICT_APPROVAL_TOOLS],
+        requireApproval: [...STRICT_APPROVAL_TOOLS],
       },
     };
   }
-  if (posture === "scoped") {
+  if (posture === "read-only") {
     return {
-      defaultAction: "deny",
+      defaultAction: "allow",
       tools: {
-        allow: [...READ_ONLY_TOOLS],
-        requireApproval: [...SCOPED_APPROVAL_TOOLS],
-        deny: ["shell-execute"],
+        deny: [...STRICT_APPROVAL_TOOLS],
       },
     };
   }
@@ -256,26 +241,27 @@ export function postureToAutonomy(posture: AutonomicPosture): AutonomicAutonomyC
     defaultAction: "deny",
     tools: {
       allow: [...READ_ONLY_TOOLS],
-      requireApproval: [...STRICT_APPROVAL_TOOLS],
+      requireApproval: [...SCOPED_APPROVAL_TOOLS],
     },
   };
 }
 
-/** Infer the closest UI posture preset from a stored `AutonomicPolicySummary`. */
+/** Infer the unified 3-mode posture from a stored `AutonomicPolicySummary` (backwards compat). */
 export function policySummaryToPosture(summary: AutonomicPolicySummary | null): AutonomicPosture {
-  if (!summary) return "read-only";
-  if (summary.requireApprovalTools.includes("shell-execute")) return "approval-required";
-  if (summary.requireApprovalTools.length > 0) return "scoped";
+  if (!summary) return "explicit";
+  if (summary.defaultAction === "allow" && summary.requireApprovalTools.length > 0) return "auto";
+  if (summary.deniedTools.length > 0 && summary.requireApprovalTools.length === 0) return "read-only";
+  if (summary.requireApprovalTools.length > 0) return "explicit";
   return "read-only";
 }
 
 /** Human-readable label for a posture preset. */
-export function postureLabel(summary: AutonomicPolicySummary | null): string {
-  if (!summary) return "External ledger";
-  const posture = policySummaryToPosture(summary);
-  if (posture === "approval-required") return "Approval required";
-  if (posture === "scoped") return "Scoped tools";
-  return "Read-only";
+export function postureLabel(summary: AutonomicPolicySummary | null, explicitPosture?: ToolPosture): string {
+  if (!summary && !explicitPosture) return "External ledger";
+  const posture = explicitPosture ?? policySummaryToPosture(summary);
+  if (posture === "auto") return "Auto";
+  if (posture === "read-only") return "Read-only";
+  return "Explicit";
 }
 
 /** Human-readable trigger summary shown on cards and detail headers. */

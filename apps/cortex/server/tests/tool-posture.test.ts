@@ -1,0 +1,320 @@
+import { describe, expect, it } from "bun:test";
+import { Database } from "bun:sqlite";
+import { Effect } from "effect";
+import { Schema } from "effect";
+import {
+  ToolPostureSchema,
+  applyDefaultChatPosture,
+  buildToolCatalogSummary,
+  buildToolPosturePolicy,
+  isMutatingToolName,
+  parseToolPosture,
+  postureFromAutonomicPolicy,
+  resolveToolPosture,
+  autonomicAutonomyForPosture,
+} from "../services/tool-posture.js";
+import { makeToolPolicyGate } from "@reactive-agents/tools";
+import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
+import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
+import { chatPostureParams, resolveEnableTools } from "../services/chat-tool-params.js";
+import { applySchema } from "../db/schema.js";
+import { insertMcpServer, replaceMcpCachedTools, setMcpServerEnabled } from "../db/mcp-queries.js";
+import { insertLabCustomTool } from "../db/lab-custom-tools-queries.js";
+import { createAutonomic, listAutonomics, updateAutonomic, type AutonomicsGateway } from "../services/autonomics.js";
+import { ChatSessionService } from "../services/chat-session-service.js";
+import { normalizeCortexAgentConfig } from "../services/cortex-agent-config.js";
+
+function makeDb(): Database {
+  const db = new Database(":memory:");
+  applySchema(db);
+  return db;
+}
+
+function makeGateway(): AutonomicsGateway {
+  return {
+    listProcesses: () => [],
+    startProcess: () => {},
+    stopProcess: () => {},
+    agentRemoved: () => {},
+    triggerNow: async () => ({ runId: "run-1", agentId: "a" }),
+  };
+}
+
+describe("tool-posture schema & parsing", () => {
+  it("accepts only auto, read-only, explicit", () => {
+    const decode = Schema.decodeUnknownSync(ToolPostureSchema);
+    expect(decode("auto")).toBe("auto");
+    expect(decode("read-only")).toBe("read-only");
+    expect(decode("explicit")).toBe("explicit");
+    expect(() => decode("yolo")).toThrow();
+
+    expect(parseToolPosture("auto")).toBe("auto");
+    expect(parseToolPosture("read-only")).toBe("read-only");
+    expect(parseToolPosture("explicit")).toBe("explicit");
+    expect(parseToolPosture("invalid")).toBeUndefined();
+    expect(parseToolPosture(undefined)).toBeUndefined();
+  });
+
+  it("defaults new Cortex chats to auto while preserving legacy configs", () => {
+    expect(applyDefaultChatPosture({ provider: "test" })).toMatchObject({
+      provider: "test",
+      toolPosture: "auto",
+    });
+
+    // Already explicitly set posture is preserved
+    expect(applyDefaultChatPosture({ provider: "test", toolPosture: "read-only" }).toolPosture).toBe("read-only");
+    expect(applyDefaultChatPosture({ provider: "test", toolPosture: "explicit" }).toolPosture).toBe("explicit");
+
+    // Legacy configs with explicit enableTools:false or explicit tool selections stay explicit
+    expect(applyDefaultChatPosture({ provider: "test", enableTools: false }).toolPosture).toBe("explicit");
+    expect(applyDefaultChatPosture({ provider: "test", tools: ["file-read"] }).toolPosture).toBe("explicit");
+    expect(applyDefaultChatPosture({ provider: "test", terminalTools: true }).toolPosture).toBe("explicit");
+    expect(applyDefaultChatPosture({ provider: "test", mcpServerIds: ["srv-1"] }).toolPosture).toBe("explicit");
+
+    // Existing saved records without toolPosture resolve gracefully to explicit
+    expect(resolveToolPosture({ provider: "test" })).toBe("explicit");
+    expect(resolveToolPosture({ provider: "test", tools: ["file-read"] })).toBe("explicit");
+    expect(resolveToolPosture({ provider: "test", toolPosture: "auto" })).toBe("auto");
+    expect(resolveToolPosture({ provider: "test", toolPosture: "read-only" })).toBe("read-only");
+  });
+
+  it("preserves toolPosture through normalizeCortexAgentConfig", () => {
+    expect(normalizeCortexAgentConfig({ provider: "test", toolPosture: "auto" }).toolPosture).toBe("auto");
+    expect(normalizeCortexAgentConfig({ provider: "test", toolPosture: "read-only" }).toolPosture).toBe("read-only");
+    expect(normalizeCortexAgentConfig({ provider: "test", toolPosture: "explicit" }).toolPosture).toBe("explicit");
+    expect(normalizeCortexAgentConfig({ provider: "test", toolPosture: "bogus" }).toolPosture).toBeUndefined();
+  });
+});
+
+describe("mutation classification & ToolPolicyGate enforcement", () => {
+  it("classifies read vs mutating tools accurately", () => {
+    expect(isMutatingToolName("file-read")).toBe(false);
+    expect(isMutatingToolName("web-search")).toBe(false);
+    expect(isMutatingToolName("http-get")).toBe(false);
+    expect(isMutatingToolName("find")).toBe(false);
+    expect(isMutatingToolName("grep")).toBe(false);
+    expect(isMutatingToolName("discover-tools")).toBe(false);
+    expect(isMutatingToolName("activate-skill")).toBe(false);
+
+    expect(isMutatingToolName("file-write")).toBe(true);
+    expect(isMutatingToolName("file-edit")).toBe(true);
+    expect(isMutatingToolName("shell-execute")).toBe(true);
+    expect(isMutatingToolName("code-execute")).toBe(true);
+    expect(isMutatingToolName("docker-execute")).toBe(true);
+    expect(isMutatingToolName("delete_record")).toBe(true);
+    expect(isMutatingToolName("github__delete_issue")).toBe(true);
+    expect(isMutatingToolName("write_file")).toBe(true);
+    expect(isMutatingToolName("custom-safe-tool", true)).toBe(true);
+  });
+
+  it("read-only denies mutations fail-closed with non-looping feedback via ToolPolicyGate", async () => {
+    const policy = buildToolPosturePolicy("read-only");
+    expect(policy?.tools).toBeDefined();
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy!.tools!));
+
+    const readRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "file-read", riskLevel: "low", requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(readRes.decision).toBe("allow");
+
+    const writeRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "file-write", riskLevel: "high", requiresApproval: true, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(writeRes.decision).toBe("deny");
+    expect(writeRes.reason).toContain("read-only");
+    expect(writeRes.reason?.toLowerCase()).toContain("do not retry");
+
+    const shellRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "shell-execute", riskLevel: "high", requiresApproval: true, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(shellRes.decision).toBe("deny");
+
+    const mcpDelete = await Effect.runPromise(
+      gate.evaluate({ toolName: "mcp__delete_issue", riskLevel: undefined, requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(mcpDelete.decision).toBe("deny");
+  });
+
+  it("auto allows reads and gates mutations with require-approval fail-closed", async () => {
+    const policy = buildToolPosturePolicy("auto");
+    expect(policy?.tools).toBeDefined();
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy!.tools!));
+
+    const readRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "web-search", riskLevel: "low", requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(readRes.decision).toBe("allow");
+
+    const discoverRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "discover-tools", riskLevel: "low", requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(discoverRes.decision).toBe("allow");
+
+    const writeRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "file-write", riskLevel: "high", requiresApproval: true, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(writeRes.decision).toBe("require-approval");
+
+    const deleteRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "delete_user", riskLevel: undefined, requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(deleteRes.decision).toBe("require-approval");
+  });
+
+  it("explicit returns undefined ToolPolicyGate so today's approvalPolicy behavior is untouched", () => {
+    expect(buildToolPosturePolicy("explicit")).toBeUndefined();
+  });
+});
+
+describe("chat posture resolution & progressive disclosure", () => {
+  it("resolveEnableTools returns true for auto and read-only even with empty tools[]", () => {
+    expect(resolveEnableTools({ toolPosture: "auto" })).toBe(true);
+    expect(resolveEnableTools({ toolPosture: "read-only" })).toBe(true);
+    expect(resolveEnableTools({ toolPosture: "explicit" })).toBe(false);
+    expect(resolveEnableTools({ toolPosture: "explicit", tools: ["file-read"] })).toBe(true);
+    expect(resolveEnableTools({})).toBe(false);
+  });
+
+  it("auto and read-only use compact catalog disclosure ('discover') and never dump full schemas", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-docs", {
+      name: "docs",
+      transport: "stdio",
+      command: "echo",
+      args: [],
+    });
+    replaceMcpCachedTools(db, "srv-docs", [
+      { toolName: "docs/search", description: "Search docs" },
+      { toolName: "docs/delete_page", description: "Delete page" },
+    ]);
+
+    const autoParams = chatPostureParams({ provider: "test", toolPosture: "auto" }, db);
+    expect(autoParams.posture).toBe("auto");
+    expect(autoParams.disclosure).toBe("discover");
+    expect(autoParams.toolPolicy?.tools).toBeDefined();
+    expect(autoParams.mergedTools).toContain("file-read");
+    expect(autoParams.mergedTools).toContain("discover-tools");
+    expect(autoParams.mergedTools).toContain("activate-skill");
+    expect(autoParams.mcpConfigs.length).toBe(1);
+    expect(autoParams.approvalPolicy).toEqual({ mode: "detach" });
+
+    const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
+    expect(roParams.posture).toBe("read-only");
+    expect(roParams.disclosure).toBe("discover");
+    expect(roParams.toolPolicy?.tools).toBeDefined();
+    expect(roParams.mergedTools).toContain("file-read");
+    expect(roParams.mergedTools).not.toContain("file-write");
+    expect(roParams.mergedTools).not.toContain("file-edit");
+    expect(roParams.mergedTools).not.toContain("shell-execute");
+    expect(roParams.mergedTools).not.toContain("docs/delete_page");
+  });
+
+  it("explicit preserves exact checked allowlist parity", () => {
+    const db = makeDb();
+    const expParams = chatPostureParams(
+      { provider: "test", toolPosture: "explicit", tools: ["file-read", "web-search"] },
+      db,
+    );
+    expect(expParams.posture).toBe("explicit");
+    expect(expParams.disclosure).toBeUndefined();
+    expect(expParams.toolPolicy).toBeUndefined();
+    expect(expParams.mergedTools).toEqual(["file-read", "web-search"]);
+  });
+
+  it("new ChatSessionService session defaults to auto posture and builds with discover disclosure", async () => {
+    const db = makeDb();
+    const svc = new ChatSessionService(db);
+    const sid = await svc.createSession({ agentConfig: { provider: "test", model: "test-model" } });
+    const cfg = svc.sessionConfig(sid);
+    expect(cfg?.toolPosture).toBe("auto");
+
+    const builderAccess = svc as unknown as {
+      buildChatAgentParams(
+        sessionId: string,
+        agentConfig: Record<string, unknown>,
+        stableAgentId: string | undefined,
+      ): ReturnType<typeof cortexParamsToAgentConfig> extends never ? never : import("../services/build-cortex-agent.js").BuildCortexAgentParams;
+    };
+    const params = builderAccess.buildChatAgentParams(sid, normalizeCortexAgentConfig(cfg!), undefined);
+    expect(params.toolPolicy?.tools).toBeDefined();
+    expect(params.rawConfig).toMatchObject({ tools: { disclosure: "discover" } });
+    const agentConfig = cortexParamsToAgentConfig(params);
+    expect(agentConfig.tools?.disclosure).toBe("discover");
+
+    const builder = await cortexAgentBuilder(params);
+    expect(builder).toBeDefined();
+  });
+});
+
+describe("buildToolCatalogSummary", () => {
+  it("reports real live reachable, read-only, mutating, MCP, and custom counts", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-1", {
+      name: "srv1",
+      transport: "stdio",
+      command: "echo",
+      args: [],
+    });
+    insertMcpServer(db, "srv-off", {
+      name: "off",
+      transport: "stdio",
+      command: "echo",
+      args: [],
+    });
+    setMcpServerEnabled(db, "srv-off", false);
+    replaceMcpCachedTools(db, "srv-1", [
+      { toolName: "srv1/list_items", description: "List items" },
+      { toolName: "srv1/delete_item", description: "Delete item" },
+    ]);
+    replaceMcpCachedTools(db, "srv-off", [
+      { toolName: "off/hidden", description: "Disabled" },
+    ]);
+    insertLabCustomTool(db, { name: "custom-inspect", description: "Read only", parametersJson: "[]" });
+
+    const summary = buildToolCatalogSummary(db);
+    expect(summary.mcpServers).toBe(1);
+    expect(summary.mcpTools).toBe(2);
+    expect(summary.reachableTools).toBe(summary.readOnlyTools + summary.mutatingTools);
+    expect(summary.reachableTools).toBeGreaterThan(5);
+    expect(summary.readOnlyTools).toBeGreaterThan(0);
+    expect(summary.mutatingTools).toBeGreaterThan(0);
+    expect(summary.disclosure).toBe("discover");
+  });
+});
+
+describe("autonomics toolPosture integration", () => {
+  it("maps toolPosture cleanly to BotHomeAutonomy and persists on create/update", async () => {
+    const db = makeDb();
+    const gw = makeGateway();
+
+    const autoAutonomy = autonomicAutonomyForPosture("auto");
+    expect(autoAutonomy.defaultAction).toBe("allow");
+    expect(autoAutonomy.tools?.requireApproval).toContain("file-write");
+
+    const roAutonomy = autonomicAutonomyForPosture("read-only");
+    expect(roAutonomy.defaultAction).toBe("allow");
+    expect(roAutonomy.tools?.deny).toContain("file-write");
+    expect(roAutonomy.tools?.deny).toContain("shell-execute");
+
+    const created = await createAutonomic(db, gw, {
+      id: "triage-bot",
+      name: "Triage Bot",
+      provider: "test",
+      toolPosture: "auto",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.entry.toolPosture).toBe("auto");
+
+    const updated = await updateAutonomic(db, gw, "triage-bot", { toolPosture: "read-only" });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.entry.toolPosture).toBe("read-only");
+    expect(updated.entry.policySummary?.deniedTools).toContain("file-write");
+
+    const listed = await listAutonomics(db, gw);
+    expect(listed.autonomics[0]?.toolPosture).toBe("read-only");
+
+    expect(postureFromAutonomicPolicy(updated.entry.policySummary)).toBe("read-only");
+  });
+});

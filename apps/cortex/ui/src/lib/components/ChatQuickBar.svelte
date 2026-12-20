@@ -12,6 +12,9 @@
   import type { QuickBarChip } from "$lib/chat-quickbar-chips.js";
   import { toolsOn } from "$lib/chat-quickbar.js";
   import StrategyConflictLive from "$lib/components/strategy/StrategyConflictLive.svelte";
+  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
+  import { normalizeToolPosture, type ToolPosture } from "$lib/tool-posture.js";
+  import { selectedTools } from "$lib/chat-quickbar.js";
 
   interface Props {
     queuedSkills: string[];
@@ -30,11 +33,29 @@
     onPatch?: (what: string, patch: Record<string, unknown>) => void;
   }
   let { queuedSkills, chips, hidden = 0, config = false, open = false, onRemoveSkill, onPick, cfg = {}, onPatch }: Props = $props();
+  const activePosture: ToolPosture = $derived(normalizeToolPosture(cfg.toolPosture, "explicit"));
+  const explicitToolCount = $derived(selectedTools(cfg).length);
+  function setPosture(next: ToolPosture): void {
+    onPatch?.("Tool posture", {
+      toolPosture: next,
+      ...(next !== "explicit" ? { enableTools: true } : {}),
+    });
+  }
 </script>
 
 <!-- data-slash-menu-keep: a chip click switches pickers itself, so the slash menu's click-outside ignores the bar. -->
 <div data-slash-menu-keep class="quick" role="toolbar" aria-label="Chat settings">
   <StrategyConflictLive {cfg} toolsEnabled={toolsOn(cfg)} onResolve={(r) => onPatch?.(r.label, { ...r.patch })} />
+  {#if config}
+    <ToolPosturePicker
+      variant="compact"
+      value={activePosture}
+      explicitCount={explicitToolCount}
+      onchange={setPosture}
+      onPickExplicitTools={() => onPick("/tools ")}
+      testId="chat-tool-posture"
+    />
+  {/if}
   {#each queuedSkills as name (name)}
     <button type="button" class="skill" use:tooltip={"Active for your next message only. Click to remove."} aria-label="Remove {name} from the next message" onclick={() => onRemoveSkill(name)}>
       <Icon name="bolt" size="sm" />{name}<Icon name="x" size="sm" />

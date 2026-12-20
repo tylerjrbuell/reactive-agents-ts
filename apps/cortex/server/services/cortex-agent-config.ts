@@ -12,6 +12,7 @@ import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { parseCortexPersona } from "./cortex-persona.js";
 import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 import { CAPABILITY_GROUP_IDS } from "./session-capabilities.js";
+import { parseToolPosture } from "./tool-posture.js";
 
 function asFiniteNumber(v: unknown): number | undefined {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -148,6 +149,13 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
   n("maxIterations");
   n("minIterations");
   n("timeout");
+
+  // Preserve valid 3-mode Tool Posture (`auto` | `read-only` | `explicit`); drop invalid values.
+  if (raw.toolPosture !== undefined) {
+    const posture = parseToolPosture(raw.toolPosture);
+    if (posture !== undefined) out.toolPosture = posture;
+    else delete out.toolPosture;
+  }
 
   const prov = asNonEmptyString(raw.provider);
   if (prov !== undefined) out.provider = prov;

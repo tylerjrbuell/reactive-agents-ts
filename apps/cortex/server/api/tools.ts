@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { Effect, Layer } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { approvalRequiredToolNames, buildToolCatalog, type CortexToolCatalogEntry } from "../services/tool-catalog.js";
+import { buildToolCatalogSummary, type ToolCatalogSummary } from "../services/tool-posture.js";
 import { invokeCatalogTool } from "../services/tool-playground-invoke.js";
 import {
   insertLabCustomTool,
@@ -40,6 +41,7 @@ export const toolsRouter =(storeLayer: Layer.Layer<CortexStoreService>, db: Data
       return Effect.runPromise(program.pipe(Effect.provide(storeLayer)));
     })
     .get("/catalog", (): CortexToolCatalogEntry[] => buildToolCatalog(db))
+    .get("/catalog/summary", (): ToolCatalogSummary => buildToolCatalogSummary(db))
     // Framework built-in toolset shortcuts (`builtins: ["research"]` etc.) so the UI never hand-copies them.
     .get("/toolsets", (): Record<string, readonly string[]> => ({ ...BUILTIN_TOOLSET_ALIASES }))
     // Shell toolsets (`git`, `workspace`) → the programs their scoped shell-execute runs, so pickers

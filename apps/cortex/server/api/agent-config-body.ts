@@ -191,4 +191,6 @@ export const AgentConfigBodyFields = {
   approvalPolicy: t.Optional(ApprovalPolicyBody),
   /** Cortex asks before risky tools (file-write, code-execute, shell...) unless this is `false`. */
   askBeforeRiskyTools: t.Optional(t.Boolean()),
+  /** 3-mode Tool Posture shared across Chat and Autonomics (`auto` | `read-only` | `explicit`). */
+  toolPosture: t.Optional(t.Union([t.Literal("auto"), t.Literal("read-only"), t.Literal("explicit")])),
 };

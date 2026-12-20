@@ -8,7 +8,6 @@
    */
   import { untrack } from "svelte";
   import {
-    POSTURE_OPTIONS,
     SCHEDULE_PRESETS,
     TRIGGER_MODE_OPTIONS,
     cronForPreset,
@@ -23,6 +22,7 @@
     type AutonomicTriggerMode,
     type SchedulePresetId,
   } from "$lib/autonomics.js";
+  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import {
     simulateTriggers,
     suppressedCountOf,
@@ -140,7 +140,7 @@
         provider = initialProvider;
         model = target.model ?? "";
         hasExistingModel = Boolean(model.trim());
-        posture = policySummaryToPosture(target.policySummary);
+        posture = target.toolPosture ?? policySummaryToPosture(target.policySummary);
         triggerMode = target.trigger?.mode ?? "manual";
         const savedCron = target.trigger?.schedule ?? target.schedule ?? "0 9 * * 1-5";
         schedulePreset = schedulePresetForCron(savedCron);
@@ -245,6 +245,7 @@
       provider,
       ...(model.trim() ? { model: model.trim() } : {}),
       enabled,
+      toolPosture: posture,
       autonomy: postureToAutonomy(posture),
       trigger,
     };
@@ -369,26 +370,24 @@
       </Field>
     </div>
 
-    <div class="two-col">
-      <Field id="autonomic-posture" label="Policy posture">
-        <Select
-          id="autonomic-posture"
-          bind:value={posture}
-          options={POSTURE_OPTIONS}
-          onchange={(v) => { posture = v as AutonomicPosture; }}
-        />
-      </Field>
+    <Field id="autonomic-posture" label="Tool posture">
+      <ToolPosturePicker
+        variant="inline"
+        value={posture}
+        onchange={(v) => { posture = v; }}
+        testId="autonomic-tool-posture"
+      />
+    </Field>
 
-      <Field id="autonomic-trigger-mode" label="Trigger rule">
-        <Select
-          id="autonomic-trigger-mode"
-          bind:value={triggerMode}
-          options={TRIGGER_MODE_OPTIONS}
-          onchange={(v) => { triggerMode = v as AutonomicTriggerMode; }}
-          data-testid="autonomic-trigger-mode-select"
-        />
-      </Field>
-    </div>
+    <Field id="autonomic-trigger-mode" label="Trigger rule">
+      <Select
+        id="autonomic-trigger-mode"
+        bind:value={triggerMode}
+        options={TRIGGER_MODE_OPTIONS}
+        onchange={(v) => { triggerMode = v as AutonomicTriggerMode; }}
+        data-testid="autonomic-trigger-mode-select"
+      />
+    </Field>
 
     {#if triggerMode === "schedule"}
       <div class="schedule-box">

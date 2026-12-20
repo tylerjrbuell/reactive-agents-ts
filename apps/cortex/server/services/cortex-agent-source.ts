@@ -63,6 +63,7 @@ export const CORTEX_OVERLAY_CALLS: readonly string[] = [
   "withTracing",
   "withJudgment",
   "withChannels",
+  "withPolicy",
 ];
 
 const list = (xs: readonly string[]): string => xs.join(", ");

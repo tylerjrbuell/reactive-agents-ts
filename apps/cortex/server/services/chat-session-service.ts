@@ -70,8 +70,7 @@ import type { TurnAssessmentRecorder } from "./turn-assessments.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { buildRunTaskContext } from "./chat-run-context.js";
 import { storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
-import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
-import { chatToolParams, resolveEnableTools, templateChatParams } from "./chat-tool-params.js";
+import { applyDefaultChatPosture, chatPostureParams, chatToolParams, resolveEnableTools, templateChatParams } from "./chat-tool-params.js";
 import { DEFAULT_CHAT_NAME, cleanChatTitle, fallbackChatTitle } from "./chat-title.js";
 import { addUsageCost, completedTurnCostOf, directReplyMetadata, reportedTurnCostOf, type TurnCost } from "./chat-turn-cost.js";
 import {
@@ -94,7 +93,6 @@ import { AutonomicsTurnState, composeChatControlExtensions, resolveChatOrchestra
 import { composeAutonomicsTurnSkills } from "./cortex-orchestration-skill.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
-import { effectiveApprovalPolicy } from "./approval-policy.js";
 import { effectiveDurableRuns } from "./durable-default.js";
 import { ChatResume, chatDurableSource, type ResumableAgent } from "./chat-resume.js";
 import { ChatPlanRun, todoWithStatuses, type PlanRunnableAgent } from "./chat-plan-run.js";
@@ -404,7 +402,7 @@ export class ChatSessionService {
     seedTurns?: Array<{ role: "user" | "assistant"; content: string }>;
   }): Promise<string> {
     const stableAgentId = generateTaskId();
-    const normalizedAgentConfig = normalizeCortexAgentConfig(opts.agentConfig);
+    const normalizedAgentConfig = applyDefaultChatPosture(normalizeCortexAgentConfig(opts.agentConfig));
     const sessionId = await createChatSession(this.db, { ...opts, agentConfig: normalizedAgentConfig, stableAgentId });
     if (opts.seedTurns?.length) {
       for (const turn of opts.seedTurns) {
@@ -1174,10 +1172,8 @@ let tokensUsed = 0;
     const userCtx = coerceTaskContextRecord(agentConfig.taskContext);
     if (userCtx) Object.assign(taskContext, userCtx);
 
-    const toolPick = Array.isArray(agentConfig.tools)
-      ? (agentConfig.tools as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0)
-      : [];
-    const mergedTools = enableTools ? mergeCortexAllowedTools(toolPick, undefined, {}) : [];
+    const posture = chatPostureParams(agentConfig, this.db);
+    const mergedTools = enableTools ? mergeCortexAllowedTools(posture.mergedTools, undefined, {}) : [];
 
     const addl =
       typeof agentConfig.terminalShellAdditionalCommands === "string"
@@ -1192,11 +1188,7 @@ let tokensUsed = 0;
     const customTestScenario =
       Array.isArray(rawScenario) && rawScenario.length > 0 ? (rawScenario as TestTurn[]) : undefined;
 
-    const mcpServerIds = Array.isArray(agentConfig.mcpServerIds)
-      ? (agentConfig.mcpServerIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0)
-      : [];
-    const mcpConfigs = enableTools ? getEnabledMcpConfigsByIds(this.db, mcpServerIds) : [];
-    const toolParams = chatToolParams(agentConfig, enableTools, mcpConfigs);
+    const toolParams = chatToolParams(agentConfig, enableTools, posture.mcpConfigs);
 
     // Chat history already carries the conversation, and recalled cross-run memory
     // can override fresh tool use with stale conclusions — so memory is opt-in per chat.
@@ -1308,7 +1300,8 @@ let tokensUsed = 0;
     // leave a run Continue can resume. A tools-off chat has no tool calls to resume, so it builds none.
     const durableRuns = effectiveDurableRuns(agentConfig, { eligible: enableTools });
     // The approval gate guards tool calls: a tools-off chat calls none, so it gets none.
-    const approvalPolicy = enableTools ? effectiveApprovalPolicy(agentConfig) : undefined;
+    const approvalPolicy = posture.approvalPolicy;
+    const toolPolicy = posture.toolPolicy;
     // Workspace, extra directories and shell options are tool-layer settings: none for a tools-off chat.
     const toolLayer = chatToolLayerParams(agentConfig, enableTools);
 
@@ -1377,9 +1370,16 @@ let tokensUsed = 0;
       // A chat is interactive: the agent may ask a question mid-turn and the turn waits for the
       // answer inline (live `request_user_input`). Cortex default; `rawConfig.userInteraction: false`
       // (Lab Execution · "Ask me questions") turns it off, `{ timeoutMs }` bounds the wait.
-      rawConfig: { userInteraction: true, ...rawConfig },
+      rawConfig: {
+        userInteraction: true,
+        ...rawConfig,
+        ...(posture.disclosure
+          ? { tools: { ...(rawConfig?.tools && typeof rawConfig.tools === "object" ? (rawConfig.tools as Record<string, unknown>) : {}), disclosure: posture.disclosure } }
+          : {}),
+      },
       ...(durableRuns ? { durableRuns } : {}),
       ...(approvalPolicy ? { approvalPolicy } : {}),
+      ...(toolPolicy ? { toolPolicy } : {}),
       ...toolLayer,
       ...(typeof agentConfig.minIterations === "number" && agentConfig.minIterations > 0
         ? { minIterations: agentConfig.minIterations }
