@@ -103,6 +103,15 @@ describe("chunkBySentences", () => {
     expect(chunks.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps trailing text that has no sentence terminator", () => {
+    const content = "First sentence. Second sentence. And a trailing fragment";
+    const chunks = chunkBySentences(content, 1000, 0);
+    expect(chunks.join(" ")).toContain("And a trailing fragment");
+
+    const viaDocument = chunkDocument(content, { maxChunkSize: 20, chunkOverlap: 0, strategy: "sentence" });
+    expect(viaDocument[viaDocument.length - 1]).toBe("And a trailing fragment");
+  });
+
   it("should respect overlap", () => {
     const content = "Sentence one. Sentence two. Sentence three. Sentence four. Sentence five.";
     const chunks = chunkBySentences(content, 40, 20);
