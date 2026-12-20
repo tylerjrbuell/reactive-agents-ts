@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# pre-push hook: run the local CI mirror (`bun run repo ci`) on each commit being pushed.
+# pre-push hook: run fast checks (`bun run repo check --all`) on dev and feature-branch pushes,
+# and the full local CI mirror (`bun run repo ci`) on `refs/heads/main`, `refs/tags/v*`, or when
+# `RA_FULL_PREPUSH_CI=1` is set.
 #
 # `repo ci` reads .github/workflows/ci.yml and runs its steps on a fresh `git clone --local` of the
-# commit with a CI-like env (no .env, no API keys, CI=true, temp HOME, Ollama unreachable), so a push
-# that is green here is green on the runner. A full run takes several minutes; a commit that already
-# passed a full `bun run repo ci` (recorded in .repo-logs/ci-verified.jsonl) is not run again, so
-# running `bun run repo ci` first and then `git push` costs no second run. A commit whose changes
-# since a verified ancestor touch only wiki/**, .agents/** or root *.md is not run either
-# (tools/repo/src/lib/docs-only-push.ts); it runs `bun run repo check --all` instead, which blocks
-# the push on a failing check. A commit pushed under a tag ref always runs the mirror.
+# commit with a CI-like env (no .env, no API keys, CI=true, temp HOME, Ollama unreachable). A full
+# run takes several minutes; a commit that already passed a full `bun run repo ci` (recorded in
+# .repo-logs/ci-verified.jsonl) is not run again. On dev and feature branches, GitHub Actions runs
+# the full suite on push, so this hook runs `bun run repo check --all` (once per push) instead of
+# blocking every push on the local mirror; a failing check blocks the push, and a check-tool error
+# (exit 2+) falls back to the full mirror.
 #
-# Exit: a failing CI step blocks the push. A crash of the tool itself (exit 2/3) allows it (hooks
-# fail open) and says so. Skip: `git push --no-verify`; git does not run this hook then, so the
-# reference-transaction hook logs the skipped push to .repo-logs/push-skips.jsonl instead.
+# Exit: a failing check or CI step blocks the push. A crash of `repo ci` itself (exit 2/3) allows
+# it (hooks fail open) and says so. Skip: `git push --no-verify`; git does not run this hook then,
+# so the reference-transaction hook logs the skipped push to .repo-logs/push-skips.jsonl instead.
 # Every run is logged to .repo-logs/pre-push.jsonl.
 
 set -uo pipefail
@@ -27,11 +28,13 @@ log() { # sha rc seconds note
 }
 
 shas=()
-tagged=" "   # commits pushed under a tag ref: never docs-only skipped
+full_ci=" "   # commits pushed to main or under a v* tag ref: always run full CI mirror
 while read -r _lref lsha rref _rsha; do
   [[ -z "${lsha:-}" || "$lsha" =~ ^0+$ ]] && continue   # branch delete
   c=$(git rev-parse --verify --quiet "$lsha^{commit}") || continue   # tag of a non-commit
-  [[ "${rref:-}" == refs/tags/* ]] && tagged+="$c "
+  case "${rref:-}" in
+    refs/heads/main|refs/tags/v*) full_ci+="$c " ;;
+  esac
   [[ " ${shas[*]-} " == *" $c "* ]] || shas+=("$c")
 done
 
@@ -48,27 +51,25 @@ for sha in "${shas[@]-}"; do
     log "$sha" 0 0 "already-verified"
     continue
   fi
-  # Docs-only skip: a mirror-verified ancestor exists and every path changed since is wiki/**,
-  # .agents/** or a root *.md. Tag pushes always run. A decision error runs the mirror.
-  # The gates still read docs (AGENTS.md size, skills-valid, docs-sync), so the skip runs
-  # `bun run repo check --all` (on the working tree, once per push) in place of the mirror:
-  # a failing check blocks the push; a check-tool error (exit 2+) runs the full mirror.
-  if [[ "$tagged" != *" $sha "* ]] && why=$(bun tools/repo/src/lib/docs-only-push.ts "$sha" 2>/dev/null); then
+  # Run fast checks (`bun run repo check --all`, once per push) on dev and feature branches unless
+  # RA_FULL_PREPUSH_CI=1 or the commit is pushed to main / a v* tag. A failing check blocks the
+  # push; a check-tool error (exit 2+) falls back to the full CI mirror.
+  if [[ "${RA_FULL_PREPUSH_CI:-}" != "1" && "$full_ci" != *" $sha "* ]]; then
     if [[ -z "${checks_rc:-}" ]]; then
-      echo "pre-push: $short is docs-only ($why); running bun run repo check --all in place of the CI mirror" >&2
+      echo "pre-push: running bun run repo check --all for $short" >&2
       start=$SECONDS
       checks_rc=0
       checks_out=$(bun tools/repo/src/cli.ts check --all 2>&1) || checks_rc=$?
       checks_secs=$((SECONDS - start))
     fi
     if [[ $checks_rc -eq 0 ]]; then
-      echo "pre-push: CI mirror skipped for $short: $why; check --all passed" >&2
-      log "$sha" 0 "$checks_secs" "docs-only"
+      echo "pre-push: check --all passed for $short; local CI mirror skipped (GitHub Actions runs it on push; set RA_FULL_PREPUSH_CI=1 to run locally)" >&2
+      log "$sha" 0 "$checks_secs" "fast-check"
       continue
     elif [[ $checks_rc -eq 1 ]]; then
-      echo "pre-push: check --all FAILED for docs-only $short; push blocked" >&2
+      echo "pre-push: check --all FAILED for $short; push blocked" >&2
       printf '%s\n' "$checks_out" | grep -E '^(failed:|checks:|next:)' >&2 || printf '%s\n' "$checks_out" | tail -n 5 >&2
-      log "$sha" 1 "$checks_secs" "docs-only-check-fail"
+      log "$sha" 1 "$checks_secs" "fast-check-fail"
       exit 1
     fi
     echo "pre-push: check --all errored (exit $checks_rc); running the full CI mirror for $short" >&2

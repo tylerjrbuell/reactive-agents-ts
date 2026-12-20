@@ -103,9 +103,8 @@ describe("docsSkipFor on a real git history", () => {
   })
 })
 
-describe("pre-push hook on the docs-only path (fake bun on PATH)", () => {
-  // The fake bun answers the docs-only decision with FAKE_DOCS (0 skip, 1 run), `check --all` with
-  // FAKE_CHECK, and `ci` with 0; each call is appended to calls.log.
+describe("pre-push hook routing (fake bun on PATH)", () => {
+  // The fake bun answers `check --all` with FAKE_CHECK and `ci` with 0; each call is appended to calls.log.
   const dir = mkdtempSync(join(tmpdir(), "pre-push-hook-"))
   const bin = join(dir, "bin")
   const work = join(dir, "work")
@@ -119,7 +118,6 @@ describe("pre-push hook on the docs-only path (fake bun on PATH)", () => {
       "#!/bin/bash",
       `echo "$*" >> "${join(dir, "calls.log")}"`,
       'case "$*" in',
-      '  *docs-only-push.ts*) echo "docs-only since mirror-verified abc"; exit "${FAKE_DOCS:-0}" ;;',
       '  *"check --all"*) if [[ "${FAKE_CHECK:-0}" == 1 ]]; then echo "checks: 37 pass, 1 fail"; echo "failed: agents-md-size"; echo "next: shrink AGENTS.md"; fi; exit "${FAKE_CHECK:-0}" ;;',
       "  *) exit 0 ;;",
       "esac",
@@ -132,9 +130,17 @@ describe("pre-push hook on the docs-only path (fake bun on PATH)", () => {
   g("init", "-q")
   g("commit", "-q", "--allow-empty", "-m", "c")
   const sha = g("rev-parse", "HEAD")
-  const push = (ref: string, env: Record<string, string>): { status: number | null; err: string; calls: string[]; log: string } => {
+  const push = (
+    ref: string,
+    env: Record<string, string>,
+    opts?: { verified?: boolean },
+  ): { status: number | null; err: string; calls: string[]; log: string } => {
     rmSync(join(dir, "calls.log"), { force: true })
     rmSync(join(work, ".repo-logs"), { recursive: true, force: true })
+    if (opts?.verified) {
+      mkdirSync(join(work, ".repo-logs"), { recursive: true })
+      writeFileSync(join(work, ".repo-logs/ci-verified.jsonl"), `{"sha":"${sha}","ts":"t","seconds":1}\n`)
+    }
     const r = spawnSync("bash", [join(REPO, ".githooks/pre-push")], {
       cwd: work,
       input: `${ref} ${sha} ${ref} ${"0".repeat(40)}\n`,
@@ -151,38 +157,65 @@ describe("pre-push hook on the docs-only path (fake bun on PATH)", () => {
     return { status: r.status, err: r.stderr, calls: read(join(dir, "calls.log")).split("\n").filter(Boolean), log: read(join(work, ".repo-logs/pre-push.jsonl")) }
   }
 
-  test("docs-only + check --all passes: mirror skipped, logged docs-only", () => {
+  test("dev push + check --all passes: mirror skipped with note", () => {
     const r = push("refs/heads/dev", {})
     expect(r.status).toBe(0)
     expect(r.calls.some((c) => c.includes("check --all"))).toBe(true)
     expect(r.calls.some((c) => c.includes(" ci "))).toBe(false)
-    expect(r.err).toContain("CI mirror skipped for")
-    expect(r.err).toContain("check --all passed")
-    expect(r.log).toContain('"note":"docs-only"')
+    expect(r.err).toContain("local CI mirror skipped")
+    expect(r.err).toContain("GitHub Actions")
+    expect(r.err).toContain("RA_FULL_PREPUSH_CI=1")
+    expect(r.log).toContain('"note":"fast-check"')
   })
-  test("docs-only + check --all fails: push blocked naming the check, never logged docs-only", () => {
+  test("feature branch push + check --all passes: mirror skipped with note", () => {
+    const r = push("refs/heads/feat/fast-prepush", {})
+    expect(r.status).toBe(0)
+    expect(r.calls.some((c) => c.includes("check --all"))).toBe(true)
+    expect(r.calls.some((c) => c.includes(" ci "))).toBe(false)
+    expect(r.err).toContain("local CI mirror skipped")
+    expect(r.err).toContain("RA_FULL_PREPUSH_CI=1")
+    expect(r.log).toContain('"note":"fast-check"')
+  })
+  test("dev push + check --all fails: push blocked naming the check", () => {
     const r = push("refs/heads/dev", { FAKE_CHECK: "1" })
     expect(r.status).toBe(1)
     expect(r.err).toContain("push blocked")
     expect(r.err).toContain("failed: agents-md-size")
     expect(r.calls.some((c) => c.includes(" ci "))).toBe(false)
-    expect(r.log).not.toContain('"note":"docs-only"')
-    expect(r.log).toContain('"note":"docs-only-check-fail"')
+    expect(r.log).not.toContain('"note":"fast-check"')
+    expect(r.log).toContain('"note":"fast-check-fail"')
   })
-  test("check --all tool error: full mirror runs", () => {
+  test("check --all tool error: falls back to full mirror", () => {
     const r = push("refs/heads/dev", { FAKE_CHECK: "3" })
     expect(r.status).toBe(0)
     expect(r.calls.some((c) => c.includes(`ci --rev ${sha}`))).toBe(true)
     expect(r.log).toContain('"note":"pass"')
   })
-  test("not docs-only: full mirror, no check --all", () => {
-    const r = push("refs/heads/dev", { FAKE_DOCS: "1" })
+  test("main push: runs full mirror without check --all", () => {
+    const r = push("refs/heads/main", {})
+    expect(r.status).toBe(0)
     expect(r.calls.some((c) => c.includes("check --all"))).toBe(false)
     expect(r.calls.some((c) => c.includes(`ci --rev ${sha}`))).toBe(true)
+    expect(r.log).toContain('"note":"pass"')
   })
-  test("tag push: never docs-only, full mirror", () => {
+  test("v* tag push: runs full mirror without check --all", () => {
     const r = push("refs/tags/v9.9.9", {})
-    expect(r.calls.some((c) => c.includes("docs-only-push.ts"))).toBe(false)
+    expect(r.status).toBe(0)
+    expect(r.calls.some((c) => c.includes("check --all"))).toBe(false)
     expect(r.calls.some((c) => c.includes(`ci --rev ${sha}`))).toBe(true)
+    expect(r.log).toContain('"note":"pass"')
+  })
+  test("RA_FULL_PREPUSH_CI=1 on dev: runs full mirror without check --all", () => {
+    const r = push("refs/heads/dev", { RA_FULL_PREPUSH_CI: "1" })
+    expect(r.status).toBe(0)
+    expect(r.calls.some((c) => c.includes("check --all"))).toBe(false)
+    expect(r.calls.some((c) => c.includes(`ci --rev ${sha}`))).toBe(true)
+    expect(r.log).toContain('"note":"pass"')
+  })
+  test("already-verified commit: neither check --all nor ci runs", () => {
+    const r = push("refs/heads/main", {}, { verified: true })
+    expect(r.status).toBe(0)
+    expect(r.calls).toEqual([])
+    expect(r.log).toContain('"note":"already-verified"')
   })
 })
