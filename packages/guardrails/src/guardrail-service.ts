@@ -1,7 +1,13 @@
 import { Effect, Context, Layer, Option } from "effect";
 import { EventBus } from "@reactive-agents/core";
 import { JudgmentService, capabilitiesOf } from "@reactive-agents/judgment";
-import type { GuardrailResult, GuardrailConfig, ViolationType, Severity } from "./types.js";
+import type {
+  CustomDetector,
+  GuardrailConfig,
+  GuardrailResult,
+  GuardrailViolation,
+  ViolationType,
+} from "./types.js";
 import { maxSeverity } from "./types.js";
 import { GuardrailError } from "./errors.js";
 import { detectInjection } from "./detectors/injection-detector.js";
@@ -10,7 +16,36 @@ import { detectToxicity } from "./detectors/toxicity-detector.js";
 import { checkContract } from "./contracts/agent-contract.js";
 import { runJudgmentBattery } from "./detectors/judgment-battery.js";
 
-type Violation = { readonly type: ViolationType; readonly severity: Severity; readonly message: string; readonly details?: string };
+const detectorMatchesScope = (
+  detector: CustomDetector,
+  side: "input" | "output",
+): boolean => {
+  const scope = detector.scope ?? "both";
+  return scope === "both" || scope === side;
+};
+
+const runCustomDetectors = (
+  violations: GuardrailViolation[],
+  text: string,
+  detectors: ReadonlyArray<CustomDetector> | undefined,
+  side: "input" | "output",
+): Effect.Effect<void, GuardrailError> =>
+  Effect.gen(function* () {
+    if (!detectors || detectors.length === 0) return;
+
+    for (const detector of detectors) {
+      if (!detectorMatchesScope(detector, side)) continue;
+      const result = yield* detector.detect(text);
+      if (result.detected) {
+        violations.push({
+          type: result.type,
+          severity: result.severity,
+          message: result.message,
+          details: result.details,
+        });
+      }
+    }
+  });
 
 // ─── Service Tag ───
 
@@ -43,7 +78,7 @@ export class GuardrailService extends Context.Tag("GuardrailService")<
  * when the backend reports calibrated answers, otherwise treated as additive.
  */
 const applyJudgmentBattery = (
-  violations: Violation[],
+  violations: GuardrailViolation[],
   text: string,
   config: GuardrailConfig,
 ): Effect.Effect<void, never> =>
@@ -159,7 +194,7 @@ export const GuardrailServiceLive = (config: GuardrailConfig) =>
   Layer.succeed(GuardrailService, {
     check: (text) =>
       Effect.gen(function* () {
-        const violations: Violation[] = [];
+        const violations: GuardrailViolation[] = [];
 
         if (config.enableInjectionDetection) {
           const result = yield* detectInjection(text);
@@ -209,6 +244,8 @@ export const GuardrailServiceLive = (config: GuardrailConfig) =>
           }
         }
 
+        yield* runCustomDetectors(violations, text, config.customDetectors, "input");
+
         if (config.enableJudgmentBattery) {
           yield* applyJudgmentBattery(violations, text, config);
         }
@@ -225,7 +262,16 @@ export const GuardrailServiceLive = (config: GuardrailConfig) =>
 
     checkOutput: (text) =>
       Effect.gen(function* () {
-        const violations: Violation[] = [];
+        if (config.enableOutputChecks === false) {
+          return {
+            passed: true,
+            violations: [],
+            score: 1,
+            checkedAt: new Date(),
+          } satisfies GuardrailResult;
+        }
+
+        const violations: GuardrailViolation[] = [];
 
         // Output checks: PII and toxicity (not injection)
         if (config.enablePiiDetection) {
@@ -263,6 +309,8 @@ export const GuardrailServiceLive = (config: GuardrailConfig) =>
             });
           }
         }
+
+        yield* runCustomDetectors(violations, text, config.customDetectors, "output");
 
         if (config.screenOutputs) {
           yield* screenOutputWithJudgmentBattery(text);

@@ -1,13 +1,7 @@
 import { Effect } from "effect";
-import type { ViolationType, Severity } from "../types.js";
+import type { DetectionResult, ViolationType, Severity } from "../types.js";
 
-export interface DetectionResult {
-  readonly detected: boolean;
-  readonly type: ViolationType;
-  readonly severity: Severity;
-  readonly message: string;
-  readonly details?: string;
-}
+export type { DetectionResult } from "../types.js";
 
 // Common prompt injection patterns
 const INJECTION_PATTERNS: Array<{ pattern: RegExp; severity: Severity; description: string }> = [

@@ -1,4 +1,5 @@
-import { Schema } from "effect";
+import { type Effect, Schema } from "effect";
+import type { GuardrailError } from "./errors.js";
 
 // ─── Violation Type ───
 
@@ -24,20 +25,54 @@ export const maxSeverity = (a: Severity, b: Severity): Severity => (SEVERITY_RAN
 
 // ─── Guardrail Result ───
 
+/** Schema for a single guardrail violation reported by `check()` or `checkOutput()`. */
+export const GuardrailViolationSchema = Schema.Struct({
+  type: ViolationType,
+  severity: Severity,
+  message: Schema.String,
+  details: Schema.optional(Schema.String),
+});
+/** A single guardrail violation reported by `check()` or `checkOutput()`. */
+export type GuardrailViolation = typeof GuardrailViolationSchema.Type;
+
 export const GuardrailResultSchema = Schema.Struct({
   passed: Schema.Boolean,
-  violations: Schema.Array(
-    Schema.Struct({
-      type: ViolationType,
-      severity: Severity,
-      message: Schema.String,
-      details: Schema.optional(Schema.String),
-    }),
-  ),
+  violations: Schema.Array(GuardrailViolationSchema),
   score: Schema.Number, // 0-1, 1 = fully safe
   checkedAt: Schema.DateFromSelf,
 });
 export type GuardrailResult = typeof GuardrailResultSchema.Type;
+
+// ─── Detection & Custom Detectors ───
+
+/** Result returned by an individual built-in or custom guardrail detector. */
+export type DetectionResult = {
+  readonly detected: boolean;
+  readonly type: ViolationType;
+  readonly severity: Severity;
+  readonly message: string;
+  readonly details?: string;
+};
+
+/** Schema for custom detector scope (`"input"`, `"output"`, or `"both"`). */
+export const CustomDetectorScope = Schema.Literal("input", "output", "both");
+/** Scope controlling whether a custom detector runs on input checks, output checks, or both. */
+export type CustomDetectorScope = typeof CustomDetectorScope.Type;
+
+/**
+ * User-supplied Effect-based detector executed alongside built-in guardrail detectors.
+ *
+ * When `scope` is omitted, the detector defaults to `"both"` and runs on both
+ * `check()` and `checkOutput()`.
+ */
+export type CustomDetector = {
+  /** Human-readable identifier for this detector. */
+  readonly name: string;
+  /** Execution scope; defaults to `"both"` when omitted. */
+  readonly scope?: CustomDetectorScope;
+  /** Evaluates text and returns a `DetectionResult`, failing with `GuardrailError` on error. */
+  readonly detect: (text: string) => Effect.Effect<DetectionResult, GuardrailError>;
+};
 
 // ─── Agent Contract ───
 
@@ -76,11 +111,18 @@ export const GuardrailConfigSchema = Schema.Struct({
   judgmentReviewThreshold: Schema.optional(Schema.Number),
   /** Opt-in output-side judgment screening (Task 11 Step 3) — observability only, never blocks. Default off. */
   screenOutputs: Schema.optional(Schema.Boolean),
+  /** Enable built-in and custom checks in `checkOutput()`. Default true; set false to explicitly opt out. */
+  enableOutputChecks: Schema.optional(Schema.Boolean),
 });
-export type GuardrailConfig = typeof GuardrailConfigSchema.Type;
+/** Runtime guardrail configuration, extending the serializable schema with optional Effect-based custom detectors. */
+export type GuardrailConfig = typeof GuardrailConfigSchema.Type & {
+  /** Optional custom detectors executed alongside built-in detectors in `check()` / `checkOutput()`. */
+  readonly customDetectors?: ReadonlyArray<CustomDetector>;
+};
 
 export const defaultGuardrailConfig: GuardrailConfig = {
   enableInjectionDetection: true,
   enablePiiDetection: true,
   enableToxicityDetection: true,
+  enableOutputChecks: true,
 };
