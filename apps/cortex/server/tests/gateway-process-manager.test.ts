@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applySchema } from "../db/schema.js";
 import { createGatewayAgent, upsertRun } from "../db/queries.js";
-import { GatewayProcessManager } from "../services/gateway-process-manager.js";
+import { GatewayProcessManager, gatewayConfigToBuildParams } from "../services/gateway-process-manager.js";
+import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { CortexEventBridge, CortexEventBridgeLive } from "../services/event-bridge.js";
 import { CortexIngestServiceLive } from "../services/ingest-service.js";
 
@@ -368,4 +369,69 @@ describe("GatewayProcessManager — triggerNow", () => {
       gpm.destroy();
     }
   }, 20_000);
+});
+
+describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
+  it("disables userInteraction (request_user_input) by default for headless gateway/autonomic runs", () => {
+    const params = gatewayConfigToBuildParams({
+      agentId: "crypto-bot",
+      name: "crypto-bot",
+      config: {
+        provider: "ollama",
+        model: "cogito:14b",
+        prompt: "Find the price of xrp.",
+        durableRuns: { enabled: true },
+        autonomic: {
+          manifest: {
+            schemaVersion: 1,
+            id: "crypto-bot",
+            name: "crypto-bot",
+            autonomy: {
+              defaultAction: "allow",
+              tools: { allow: ["web-search", "mcp/*"] },
+              wake: { enabled: true, mode: "scheduled" },
+            },
+          },
+          trigger: { mode: "schedule", schedule: "0 */5 * * *" },
+        },
+      },
+      mcpConfigs: [],
+    });
+
+    const agentCfg = cortexParamsToAgentConfig(params);
+    expect(agentCfg.userInteraction).toBe(false);
+    // Concrete allowed tools from the BotHome manifest flow through when config.tools is absent; wildcards are skipped.
+    expect(params.tools).toEqual(["web-search"]);
+  });
+
+  it("preserves explicit rawConfig.userInteraction and explicit config.tools", () => {
+    const params = gatewayConfigToBuildParams({
+      agentId: "interactive-gw",
+      name: "interactive-gw",
+      config: {
+        provider: "ollama",
+        model: "cogito:14b",
+        tools: ["crypto-price"],
+        durableRuns: { enabled: true },
+        rawConfig: { userInteraction: true },
+        autonomic: {
+          manifest: {
+            schemaVersion: 1,
+            id: "interactive-gw",
+            name: "interactive-gw",
+            autonomy: {
+              defaultAction: "deny",
+              tools: { allow: ["web-search"] },
+            },
+          },
+          trigger: { mode: "manual" },
+        },
+      },
+      mcpConfigs: [],
+    });
+
+    const agentCfg = cortexParamsToAgentConfig(params);
+    expect(agentCfg.userInteraction).toBe(true);
+    expect(params.tools).toEqual(["crypto-price"]);
+  });
 });

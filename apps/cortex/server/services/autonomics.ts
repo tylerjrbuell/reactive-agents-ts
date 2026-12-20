@@ -165,6 +165,50 @@ export interface UpdateAutonomicInput {
 
 const AUTONOMIC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const VALID_TRIGGER_MODES: ReadonlySet<string> = new Set(["manual", "schedule", "event"]);
+const OLLAMA_TAG_RE = /^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$/i;
+
+/**
+ * Best-effort provider inference for unambiguous model IDs so changing `model`
+ * without `provider` never leaves a broken mismatched default (e.g. `anthropic` + `qwen3:8b`).
+ */
+export function inferProviderForModel(model: string | undefined): string | undefined {
+  const m = model?.trim();
+  if (!m) return undefined;
+  const lower = m.toLowerCase();
+  if (lower.startsWith("claude-")) return "anthropic";
+  if (lower.startsWith("gemini-")) return "gemini";
+  if (
+    lower.startsWith("gpt-") ||
+    lower.startsWith("chatgpt-") ||
+    /^o[134](?:-|$)/.test(lower)
+  ) {
+    return "openai";
+  }
+  if (!m.includes("/") && !lower.startsWith("anthropic.") && !lower.startsWith("amazon.") && !lower.startsWith("meta.") && OLLAMA_TAG_RE.test(m)) {
+    return "ollama";
+  }
+  return undefined;
+}
+
+function resolveProviderForModel(
+  explicitProvider: string | undefined,
+  model: string | undefined,
+  fallbackProvider: string,
+): { ok: true; provider: string } | AutonomicMutationError {
+  const inferred = inferProviderForModel(model);
+  if (explicitProvider !== undefined) {
+    if (inferred !== undefined && inferred !== explicitProvider) {
+      return {
+        ok: false,
+        status: 400,
+        code: "provider-model-mismatch",
+        error: `Model "${model}" belongs to provider "${inferred}", not "${explicitProvider}". Pass provider "${inferred}" or choose a ${explicitProvider} model.`,
+      };
+    }
+    return { ok: true, provider: explicitProvider };
+  }
+  return { ok: true, provider: inferred ?? fallbackProvider };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -531,8 +575,11 @@ export async function createAutonomic(
     return { ok: false, status: 400, code: "invalid-name", error: 'Field "name" must be a non-empty string.' };
   }
 
-  const provider = asOptionalString(input.provider) ?? "anthropic";
+  const explicitProvider = asOptionalString(input.provider);
   const model = asOptionalString(input.model);
+  const providerRes = resolveProviderForModel(explicitProvider, model, "anthropic");
+  if (!providerRes.ok) return providerRes;
+  const provider = providerRes.provider;
   const description = asOptionalString(input.description);
   const systemPrompt = asOptionalString(input.systemPrompt);
   const prompt = asOptionalString(input.prompt);
@@ -617,10 +664,13 @@ export async function updateAutonomic(
 
   const nextDescription =
     input.description !== undefined ? asOptionalString(input.description) : asOptionalString(currentBlock.manifest.description);
-  const nextProvider =
-    input.provider !== undefined ? (asOptionalString(input.provider) ?? "anthropic") : (asOptionalString(currentConfig.provider) ?? "anthropic");
+  const explicitProvider = input.provider !== undefined ? asOptionalString(input.provider) : undefined;
+  const currentProvider = asOptionalString(currentConfig.provider) ?? "anthropic";
   const nextModel =
     input.model !== undefined ? asOptionalString(input.model) : asOptionalString(currentConfig.model);
+  const providerRes = resolveProviderForModel(explicitProvider, nextModel, currentProvider);
+  if (!providerRes.ok) return providerRes;
+  const nextProvider = providerRes.provider;
   const nextSystemPrompt =
     input.systemPrompt !== undefined ? asOptionalString(input.systemPrompt) : asOptionalString(currentConfig.systemPrompt);
   const nextPrompt =

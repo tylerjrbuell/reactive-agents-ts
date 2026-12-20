@@ -69,6 +69,10 @@ export interface AutonomicsChatToolsDeps {
   readonly gateway: AutonomicsGateway;
   readonly inboxOpts?: BotInboxOptions;
   readonly onMutated?: (event: AutonomicChatMutationEvent) => void;
+  /** Active chat session provider inherited when `create_autonomic` omits `provider`. */
+  readonly defaultProvider?: string | undefined;
+  /** Active chat session model inherited when `create_autonomic` omits both `provider` and `model`. */
+  readonly defaultModel?: string | undefined;
 }
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -83,7 +87,7 @@ const CreateInput = Schema.Struct({
   description: optStr("Optional short description."),
   systemPrompt: optStr("Optional system instructions for the autonomic."),
   prompt: optStr("Optional task prompt executed on each run."),
-  provider: optStr("LLM provider id (e.g. anthropic, ollama, openai). Defaults to anthropic."),
+  provider: optStr("LLM provider id (e.g. ollama, anthropic, openai). Defaults to the active chat provider."),
   model: optStr("Optional model id for the chosen provider."),
   enabled: optBool("Start active (true, default) or paused (false)."),
   policyPosture: Schema.optional(
@@ -107,7 +111,7 @@ const UpdateInput = Schema.Struct({
   description: optStr("New description."),
   systemPrompt: optStr("New system instructions."),
   prompt: optStr("New task prompt."),
-  provider: optStr("New LLM provider id."),
+  provider: optStr("New LLM provider id. Pass provider when switching model across providers."),
   model: optStr("New model id."),
   enabled: optBool("Set true to enable/resume or false to pause."),
   status: Schema.optional(
@@ -233,7 +237,7 @@ function compactAutonomic(entry: Awaited<ReturnType<typeof listAutonomics>>["aut
 
 /** Build the 6 `Effect.Schema`-validated Cortex Chat tools for Autonomics orchestration. */
 export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly DefinedTool[] {
-  const { db, gateway, inboxOpts, onMutated } = deps;
+  const { db, gateway, inboxOpts, onMutated, defaultProvider } = deps;
 
   const listTool = defineTool({
     name: "list_autonomics",
@@ -267,7 +271,11 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
         ...(args.description !== undefined ? { description: args.description } : {}),
         ...(args.systemPrompt !== undefined ? { systemPrompt: args.systemPrompt } : {}),
         ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
-        ...(args.provider !== undefined ? { provider: args.provider } : {}),
+        ...(args.provider !== undefined
+          ? { provider: args.provider }
+          : defaultProvider !== undefined
+            ? { provider: defaultProvider }
+            : {}),
         ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
         ...(autonomy !== undefined ? { autonomy } : {}),
@@ -403,6 +411,8 @@ export function composeChatControlExtensions(params: {
   readonly autonomicsOnDemand?: boolean;
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
+  readonly defaultProvider?: string | undefined;
+  readonly defaultModel?: string | undefined;
   readonly lazyMcp?: {
     readonly db: ChatTurnsDb;
     readonly state: McpLazyTurnState;
@@ -417,7 +427,12 @@ export function composeChatControlExtensions(params: {
     systemLines.push(SESSION_CONTROL_SYSTEM_LINE);
   }
   if (params.autonomicsControl && (params.agentControl || params.autonomicsOnDemand === true)) {
-    extraTools.push(...makeAutonomicsChatTools(params.autonomicsControl));
+    const mergedDeps: AutonomicsChatToolsDeps = {
+      ...params.autonomicsControl,
+      ...(params.defaultProvider !== undefined ? { defaultProvider: params.defaultProvider } : {}),
+      ...(params.defaultModel !== undefined ? { defaultModel: params.defaultModel } : {}),
+    };
+    extraTools.push(...makeAutonomicsChatTools(mergedDeps));
     systemLines.push(AUTONOMICS_SYSTEM_LINE);
   }
   if (params.lazyMcp) {

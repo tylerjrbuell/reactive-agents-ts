@@ -81,7 +81,21 @@ export function gatewayConfigToBuildParams(input: {
   const durableRuns = effectiveDurableRuns(config);
   // Headless: nobody watches a gateway agent, so the default gate refuses instead of waiting.
   const approvalPolicy = effectiveApprovalPolicy(config, { headless: true });
-  const rawConfig = obj(config.rawConfig);
+  const rawConfigBase = obj(config.rawConfig);
+  // Headless: nobody watches a scheduled/gateway run to answer `request_user_input`,
+  // so disable userInteraction unless the config explicitly opted in.
+  const rawConfig: Record<string, unknown> =
+    rawConfigBase?.userInteraction !== undefined
+      ? rawConfigBase
+      : { ...(rawConfigBase ?? {}), userInteraction: false };
+  const explicitTools = Array.isArray(config.tools) ? (config.tools as string[]) : undefined;
+  const autonomicManifestAllow = (() => {
+    const allow = obj(obj(obj(obj(config.autonomic)?.manifest)?.autonomy)?.tools)?.allow;
+    if (!Array.isArray(allow)) return undefined;
+    const concrete = allow.filter((t): t is string => typeof t === "string" && t.trim() !== "" && !t.includes("*"));
+    return concrete.length > 0 ? concrete : undefined;
+  })();
+  const resolvedTools = explicitTools && explicitTools.length > 0 ? explicitTools : autonomicManifestAllow ?? explicitTools;
   const taskContext = coerceTaskContextRecord(config.taskContext);
   const skills = parseCortexSkillsConfig(config.skills);
   const documents = parseDocumentSpecs(config.documents);
@@ -120,7 +134,7 @@ export function gatewayConfigToBuildParams(input: {
     healthCheck: config.healthCheck === true,
     ...(skills ? { skills } : {}),
     mcpConfigs: [...input.mcpConfigs],
-    ...(Array.isArray(config.tools) ? { tools: config.tools as string[] } : {}),
+    ...(resolvedTools !== undefined ? { tools: resolvedTools } : {}),
     ...(additionalToolNames ? { additionalToolNames } : {}),
     ...(Array.isArray(config.agentTools) ? { agentTools: config.agentTools as CortexAgentToolEntry[] } : {}),
     ...(obj(config.dynamicSubAgents) ? { dynamicSubAgents: config.dynamicSubAgents as CortexDynamicSubAgentsConfig } : {}),

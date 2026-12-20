@@ -1092,7 +1092,7 @@ let tokensUsed = 0;
   ): BuildCortexAgentParams {
     const provider = (agentConfig.provider as string | undefined) ?? "test";
     const autonomicsOnDemand = this.autonomicsTurn.has(sessionId, this.db);
-    const control = composeChatControlExtensions({ sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl, lazyMcp: { db: this.db, state: this.mcpLazy, agentConfig, onLoaded: () => { this.evictAfterTurn.add(sessionId); } } });
+    const control = composeChatControlExtensions({ sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl, ...(typeof agentConfig.provider === "string" && agentConfig.provider.trim() ? { defaultProvider: agentConfig.provider.trim() } : {}), ...(typeof agentConfig.model === "string" && agentConfig.model.trim() ? { defaultModel: agentConfig.model.trim() } : {}), lazyMcp: { db: this.db, state: this.mcpLazy, agentConfig, onLoaded: () => { this.evictAfterTurn.add(sessionId); } } });
     const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
 
     const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";

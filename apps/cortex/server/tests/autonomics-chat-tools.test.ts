@@ -505,5 +505,74 @@ describe("autonomics chat orchestration tools", () => {
         await svc.disposeAll();
       }
     }, 30_000);
+
+    it("inherits active chat session provider when create_autonomic omits provider and keeps provider/model coherent on update", async () => {
+      const chatTools = makeAutonomicsChatTools({
+        ...deps,
+        defaultProvider: "ollama",
+        defaultModel: "mimo-v2.6:latest",
+      });
+      const invoke = async (name: string, args: Record<string, unknown>) => {
+        const tool = chatTools.find((t) => t.definition.name === name);
+        if (!tool) throw new Error(`Missing tool: ${name}`);
+        return (await Effect.runPromise(tool.handler(args))) as string;
+      };
+
+      const createdRaw = await invoke("create_autonomic", {
+        id: "crypto-bot-test",
+        name: "crypto-bot-test",
+        prompt: "Find the price of xrp.",
+        triggerMode: "schedule",
+        schedule: "0 */5 * * *",
+        policyPosture: "allow",
+        allowedTools: ["web-search"],
+      });
+      const created = JSON.parse(createdRaw) as {
+        ok: boolean;
+        autonomic: { provider: string; model: string | null };
+      };
+      expect(created.ok).toBe(true);
+      expect(created.autonomic.provider).toBe("ollama");
+
+      const updatedRaw = await invoke("update_autonomic", {
+        id: "crypto-bot-test",
+        model: "qwen3:8b",
+      });
+      const updated = JSON.parse(updatedRaw) as {
+        ok: boolean;
+        autonomic: { provider: string; model: string };
+      };
+      expect(updated.ok).toBe(true);
+      expect(updated.autonomic.provider).toBe("ollama");
+      expect(updated.autonomic.model).toBe("qwen3:8b");
+
+      // Even if a pre-existing row had stale provider="anthropic", changing model to qwen3:8b without provider fixes it.
+      const staleCreated = JSON.parse(
+        await call("create_autonomic", {
+          id: "stale-anthropic-bot",
+          name: "Stale Bot",
+        }),
+      ) as { autonomic: { provider: string } };
+      expect(staleCreated.autonomic.provider).toBe("anthropic");
+      const healed = JSON.parse(
+        await call("update_autonomic", {
+          id: "stale-anthropic-bot",
+          model: "qwen3:8b",
+        }),
+      ) as { ok: boolean; autonomic: { provider: string; model: string } };
+      expect(healed.ok).toBe(true);
+      expect(healed.autonomic.provider).toBe("ollama");
+      expect(healed.autonomic.model).toBe("qwen3:8b");
+
+      // Explicit mismatched provider+model is rejected clearly instead of silently saved broken.
+      const mismatch = await invoke("create_autonomic", {
+        id: "mismatch-bot",
+        name: "Mismatch Bot",
+        provider: "anthropic",
+        model: "qwen3:8b",
+      });
+      expect(mismatch).toContain("provider-model-mismatch");
+      expect(getGatewayAgent(db, "mismatch-bot")).toBeNull();
+    });
   });
 });
