@@ -2,7 +2,7 @@ import { Effect, Context, Layer, Option } from "effect";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 import type { SkillRecord } from "@reactive-agents/core";
-import { SkillStoreService } from "@reactive-agents/memory";
+import { SkillStoreService, evaluateSkillGuard } from "@reactive-agents/memory";
 import { discoverSkills } from "./skill-registry.js";
 import type { InstalledSkill } from "./skill-registry.js";
 
@@ -77,7 +77,8 @@ export class SkillResolverService extends Context.Tag("SkillResolverService")<
   {
     /**
      * Resolve all available skills for a task. Combines SQLite + filesystem, applies precedence
-     * (learned wins over every filesystem source; filesystem order per `discoverSkills`).
+     * (installed filesystem skills take precedence over learned SQLite skills; filesystem order
+     * per `discoverSkills`), and filters out any skill blocked by `evaluateSkillGuard`.
      * `root` is the run's file root (falls back to config `projectRoot`, then cwd);
      * `includeGlobal` overrides config `includeGlobal`.
      */
@@ -162,23 +163,27 @@ function toActivatable(record: SkillRecord, installed: InstalledSkill | undefine
 
 /**
  * The run's skill catalog and the skills `activate-skill` may load, from one
- * list, so the two can never disagree. Learned (store) skills win a name
- * collision over discovered ones; a winning learned skill carries no directory
- * (its body is not the file on disk). Filesystem skills carry the directory and
- * resources discovery found. `catalog` is confidence-sorted (expert first).
+ * list, so the two can never disagree. Installed (filesystem, locked) skills
+ * take precedence over learned (SQLite) skills on name collision so a
+ * synthesized or refined skill can never shadow a reviewed workspace skill.
+ * Filesystem skills carry the directory and resources discovery found; learned
+ * skills carry none. `catalog` is confidence-sorted (expert first).
  */
 export function buildSkillCatalog(
   learned: readonly SkillRecord[],
   installed: readonly InstalledSkill[],
 ): { readonly catalog: SkillRecord[]; readonly activatable: ReadonlyMap<string, ActivatableSkill> } {
   const byName = new Map<string, { record: SkillRecord; installed?: InstalledSkill }>();
-  // Discovery already resolved filesystem precedence (earliest wins); keep its choice.
+  // Discovery already resolved filesystem precedence (workspace > custom > global; earliest wins).
   for (const skill of installed) {
     if (!byName.has(skill.name)) byName.set(skill.name, { record: toSkillRecord(skill), installed: skill });
   }
   for (const skill of learned) {
-    if (byName.get(skill.name)?.installed !== undefined) {
-      console.warn(`[SkillResolver] Collision on '${skill.name}': learned skill overrides installed`);
+    if (byName.has(skill.name)) {
+      if (byName.get(skill.name)?.installed !== undefined) {
+        console.warn(`[SkillResolver] Collision on '${skill.name}': installed skill takes precedence over learned`);
+      }
+      continue;
     }
     byName.set(skill.name, { record: skill });
   }
@@ -399,10 +404,38 @@ export const makeSkillResolverService = (config: SkillResolverConfig) =>
               },
             );
 
-            // 3. Merge (learned wins on name collision), sort (expert first,
+            // 3. Merge (installed wins on name collision), sort (expert first,
             // then trusted, then tentative; within tier by score), and pair
             // every catalog skill with what `activate-skill` needs to load it.
-            const { catalog: sorted, activatable } = buildSkillCatalog(learnedSkills, discovery.skills);
+            const { catalog: merged, activatable: mergedActivatable } = buildSkillCatalog(
+              learnedSkills,
+              discovery.skills,
+            );
+
+            // 3b. Enforce zero-token SkillGuard at the retrieve boundary after
+            // collision resolution so a blocked installed skill is excluded and
+            // never falls back to a same-name learned shadow.
+            const sorted: SkillRecord[] = [];
+            const activatable = new Map<string, ActivatableSkill>();
+            for (const record of merged) {
+              const entry = mergedActivatable.get(record.name);
+              const verdict = evaluateSkillGuard({
+                phase: "retrieve",
+                skill: record,
+                provenance: {
+                  origin: record.source === "installed" ? "filesystem" : "skill-store",
+                  ...(entry?.sha256 !== undefined ? { sha256: entry.sha256 } : {}),
+                },
+              });
+              if (verdict.action === "block") {
+                console.warn(
+                  `[SkillResolver] skill-guard blocked retrieve of '${record.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+                );
+                continue;
+              }
+              sorted.push(record);
+              if (entry !== undefined) activatable.set(record.name, entry);
+            }
 
             // 4. Classify what to ACTIVATE (inject full instructions at
             // bootstrap), so the agent has the procedure before it acts rather

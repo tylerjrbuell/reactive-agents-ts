@@ -60,11 +60,11 @@ const makeSkill = (overrides: Partial<SkillRecord> = {}): SkillRecord => ({
 // Fixture: 10 skills across 5 task categories
 const fixtureSkills = (agentId = "research-agent"): SkillRecord[] => [
   makeSkill({ id: "s-web-1", name: "web-search-deep", agentId, taskCategories: ["web-search", "research"], successRate: 0.92, useCount: 50 }),
-  makeSkill({ id: "s-web-2", name: "web-search-fast", agentId, taskCategories: ["web-search"], successRate: 0.75, useCount: 30 }),
+  makeSkill({ id: "s-web-2", name: "web-search-fast", agentId, taskCategories: ["web-search"], successRate: 0.75, useCount: 30, confidence: "tentative" }),
   makeSkill({ id: "s-code-1", name: "code-edit-careful", agentId, taskCategories: ["code-editing", "refactor"], successRate: 0.88, useCount: 40 }),
   makeSkill({ id: "s-code-2", name: "code-debug", agentId, taskCategories: ["code-editing", "debugging"], successRate: 0.82, useCount: 25 }),
   makeSkill({ id: "s-math-1", name: "math-verify", agentId, taskCategories: ["math", "verification"], successRate: 0.95, useCount: 60 }),
-  makeSkill({ id: "s-plan-1", name: "task-planning", agentId, taskCategories: ["planning"], successRate: 0.78, useCount: 35 }),
+  makeSkill({ id: "s-plan-1", name: "task-planning", agentId, taskCategories: ["planning"], successRate: 0.78, useCount: 35, confidence: "tentative" }),
   makeSkill({ id: "s-summ-1", name: "summarization", agentId, taskCategories: ["summarization", "compression"], successRate: 0.85, useCount: 45 }),
   makeSkill({ id: "s-data-1", name: "data-extract", agentId, taskCategories: ["data-extraction", "parsing"], successRate: 0.90, useCount: 55 }),
   makeSkill({ id: "s-tool-1", name: "tool-orchestration", agentId, taskCategories: ["tool-use", "orchestration"], successRate: 0.86, useCount: 38 }),

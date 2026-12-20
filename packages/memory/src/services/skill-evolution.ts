@@ -2,6 +2,7 @@ import { Effect, Context, Layer } from "effect";
 import type { SkillRecord, SkillVersion, SkillConfidence } from "@reactive-agents/core";
 import type { MemoryLLM, DailyLogEntry } from "../types.js";
 import { DatabaseError } from "../errors.js";
+import { evaluateSkillGuard } from "../skill-guard/evaluator.js";
 import { SkillStoreService, useCountAtRefinementOf } from "./skill-store.js";
 
 // ─── Service Tag ───
@@ -220,6 +221,28 @@ export const makeSkillEvolutionService = (llm?: MemoryLLM, options: SkillEvoluti
             }
 
             const newInstructions = newInstructionsResult.value.content.trim();
+
+            const candidate: SkillRecord = {
+              ...skill,
+              version: skill.version + 1,
+              instructions: newInstructions,
+            };
+            const verdict = evaluateSkillGuard({
+              phase: "write",
+              skill: candidate,
+              provenance: {
+                origin: "evolution",
+                sourceRunId: skill.id,
+              },
+            });
+            if (verdict.action === "block") {
+              return yield* Effect.fail(
+                new DatabaseError({
+                  message: `skill-guard blocked refine of '${skill.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+                  operation: "write",
+                }),
+              );
+            }
 
             // Record the current version as "active" history before adding the
             // candidate. store.rollback restores version N-1 from skill_versions,

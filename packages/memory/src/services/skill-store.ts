@@ -10,6 +10,7 @@ import type {
 import { DatabaseError, MemoryNotFoundError } from "../errors.js";
 import { MemoryDatabase } from "../database.js";
 import { safeJsonParse } from "../json-utils.js";
+import { evaluateSkillGuard } from "../skill-guard/evaluator.js";
 
 // ─── Stored version shape ───
 
@@ -185,6 +186,23 @@ export const SkillStoreServiceLive = Layer.effect(
       // created_at is kept on update.
       store: (record: SkillRecord) =>
         Effect.gen(function* () {
+          const verdict = evaluateSkillGuard({
+            phase: "write",
+            skill: record,
+            provenance: {
+              origin: record.source === "installed" ? "filesystem" : "skill-store",
+              sourceRunId: record.id,
+            },
+          });
+          if (verdict.action === "block") {
+            return yield* Effect.fail(
+              new DatabaseError({
+                message: `skill-guard blocked write of '${record.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+                operation: "write",
+              }),
+            );
+          }
+
           yield* db.exec(
             `INSERT INTO skills (
               id, name, description, agent_id, source, instructions, version, config,
@@ -318,6 +336,42 @@ export const SkillStoreServiceLive = Layer.effect(
         | "convergenceSpeedTrend" | "conflictsWith"
       >>) =>
         Effect.gen(function* () {
+          const needsGuard =
+            partial.instructions !== undefined ||
+            partial.evolutionMode !== undefined ||
+            partial.version !== undefined ||
+            partial.config !== undefined ||
+            partial.confidence !== undefined ||
+            partial.successRate !== undefined ||
+            partial.useCount !== undefined ||
+            partial.refinementCount !== undefined;
+          if (needsGuard) {
+            const existingRows = yield* db.query<Record<string, unknown>>(
+              `SELECT * FROM skills WHERE id = ?`,
+              [id],
+            );
+            if (existingRows.length > 0) {
+              const existing = rowToRecord(existingRows[0]!, []);
+              const candidate: SkillRecord = { ...existing, ...partial };
+              const verdict = evaluateSkillGuard({
+                phase: "write",
+                skill: candidate,
+                provenance: {
+                  origin: candidate.source === "installed" ? "filesystem" : "skill-store",
+                  sourceRunId: candidate.id,
+                },
+              });
+              if (verdict.action === "block") {
+                return yield* Effect.fail(
+                  new DatabaseError({
+                    message: `skill-guard blocked write of '${candidate.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+                    operation: "write",
+                  }),
+                );
+              }
+            }
+          }
+
           const setClauses: string[] = [];
           const params: unknown[] = [];
 
