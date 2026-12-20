@@ -746,10 +746,13 @@ export function executeNativeToolCall(
         const childEnvelopes = subAgentChildEnvelopes(r.result);
         // The child ledger crossed on `r.result`, but the MODEL must not see it
         // (large, noise); serialize the display-trimmed result instead.
+        const rawError = "error" in r && typeof r.error === "string" && r.error.length > 0 ? r.error : undefined;
         const stringified: ReturnType<typeof stringifyToolResultSafe> =
-          typeof r.result === "string"
-            ? { content: r.result, ok: true }
-            : stringifyToolResultSafe(toolCall.name, r.result, r.success === false);
+          r.success === false && rawError !== undefined && (r.result === null || r.result === undefined)
+            ? { content: rawError, ok: false }
+            : typeof r.result === "string"
+              ? { content: r.result, ok: true }
+              : stringifyToolResultSafe(toolCall.name, r.result, r.success === false);
         let content = stringified.content;
         if (config?.preprocess) content = config.preprocess(content);
         const success =

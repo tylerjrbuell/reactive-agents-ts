@@ -11,10 +11,8 @@ import { Effect, Option, Runtime } from "effect";
 import type { ReasoningStep } from "../types/index.js";
 import { ExecutionError } from "../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { ToolService } from "@reactive-agents/tools";
-import { EventBus } from "@reactive-agents/core";
 import type { ToolSchema } from "../kernel/capabilities/attend/tool-formatting.js";
-import type { EventBusInstance, KernelMessage } from "../kernel/state/kernel-state.js";
+import type { KernelMessage } from "../kernel/state/kernel-state.js";
 import type { ReasoningConfig } from "../types/config.js";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import type { ContextProfile } from "../context/context-profile.js";
@@ -22,9 +20,9 @@ import type { KernelMetaToolsConfig } from "../types/kernel-meta-tools.js";
 import { makeStep } from "../kernel/capabilities/sense/step-utils.js";
 import type { JudgedReasoningResult } from "../kernel/capabilities/sense/finalize-result.js";
 import { RunEnvelope } from "../kernel/envelope/run-envelope.js";
-import { makeObservationResult, NOT_EXECUTED_OUTCOME, TOOL_POLICY_OUTCOME } from "../kernel/utils/observation-helpers.js";
+import { makeObservationResult, NOT_EXECUTED_OUTCOME } from "../kernel/utils/observation-helpers.js";
 import { sandboxCallEvents } from "./code-action/sandbox-tool-events.js";
-import { emitToCompose } from "@reactive-agents/core";
+import { emitToCompose, type KernelStateLike } from "@reactive-agents/core";
 import { noopVerifier } from "../kernel/capabilities/verify/noop-verifier.js";
 import type { Verifier } from "../kernel/capabilities/verify/verifier.js";
 import { buildToolParamNames, generateToolBindings } from "./code-action/tool-binding.js";
@@ -42,7 +40,7 @@ import { formatObservationMessage } from "./code-action/code-action-observe.js";
 import { isRepeatedSandboxFailure, shouldTerminate } from "./code-action/code-action-reflect.js";
 import type { VerifierVerdict } from "./code-action/code-action-reflect.js";
 import { withEnvContext } from "../context/context-engine.js";
-import { evaluateToolPolicy, forbiddenToolsFromContract } from "../kernel/capabilities/act/tool-observe.js";
+import { executeToolAndObserve, forbiddenToolsFromContract } from "../kernel/capabilities/act/tool-observe.js";
 import { subAgentResultForDisplay, subAgentChildLedgerEntries, subAgentChildEnvelopes } from "@reactive-agents/tools";
 import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 import { emitPhaseEnd, publishReasoningStep, resolveStrategyServices } from "../kernel/utils/service-utils.js";
@@ -52,7 +50,7 @@ import { runStrategy } from "./substrate/strategy-run.js";
 import { resolveStrategyIterationCap } from "./budget/iteration-cap.js";
 import { codeActionData } from "./structured-steps.js";
 import type { ReasoningStepData } from "@reactive-agents/core";
-import { emitBudgetRefusal } from "../kernel/capabilities/decide/tool-call-budget.js";
+import { ulid } from "ulid";
 
 /**
  * The child ledger(s) off a sub-agent tool result (Wave C.2), narrowed to a
@@ -173,18 +171,11 @@ export const executeCodeAction = (
       );
     }
     const start = run.start;
-    const toolServiceOpt = yield* Effect.serviceOption(ToolService);
-    // Wave C.2 slice 3b-ii — the bus the run ledger announces its growth on.
-    // Narrowed to the kernel's structural EventBusInstance (its `publish` takes
-    // `unknown`, not `AgentEvent`) — same narrowing `resolveStrategyServices`
-    // applies (service-utils.ts).
-    const ebOpt = (yield* Effect.serviceOption(EventBus).pipe(
-      Effect.catchAll(() => Effect.succeed(Option.none())), // substrate-ok: service lookup, no run.pass inside
-    )) as unknown as Option.Option<EventBusInstance>;
+    const { toolService: toolServiceOpt, eventBus: ebOpt } = yield* resolveStrategyServices;
 
     // D9: the run contract, compiled once by the shared strategy primitive; finalize judges delivery against it.
     const runContract = yield* openStrategyContract({ task: extractGoalText(input.taskDescription), taskId: input.taskId ?? "code-action",
-      requiredTools: input.requiredTools ?? [], toolSchemas: input.availableToolSchemas, toolService: (yield* resolveStrategyServices).toolService });
+      requiredTools: input.requiredTools ?? [], toolSchemas: input.availableToolSchemas, toolService: toolServiceOpt });
 
     const maxIterations = resolveStrategyIterationCap(input.config, {
       strategyDefault: input.config.strategies.reactive.maxIterations ?? 3,
@@ -241,8 +232,6 @@ export const executeCodeAction = (
       forbiddenTools: forbiddenToolList,
     };
     const toolHandlers = new Map<string, (args: unknown) => Promise<unknown>>();
-    // Budget refusals made inside the sandbox; announced (guard-fired) once it returns.
-    const budgetRefusals: { toolName: string; reason: string }[] = [];
     // Tool calls the code made this iteration and the last failure, reset per
     // iteration; the sandbox records only the calls that succeeded.
     const toolAttempts = { attempted: 0, lastFailure: undefined as string | undefined };
@@ -250,6 +239,13 @@ export const executeCodeAction = (
     // the sandbox later throws: the repair prompt shows their real shapes and
     // the false-empty check reads them. `iterationStart` marks this attempt's first.
     const succeededCalls: SucceededToolCall[] = [];
+    // Delegation metadata (childRunLedger / childEnvelopes) captured from
+    // `executeToolAndObserve`'s obsStep per successful call in exact order, so
+    // the sandbox never leaks raw child ledgers while the parent merges them.
+    const delegationMetaByCall: Array<{
+      readonly subAgentLedger?: RunLedger;
+      readonly childEnvelopes?: readonly import("@reactive-agents/tools").SubAgentChildEnvelope[];
+    }> = [];
     let iterationStart = 0;
     // The one throw site: every refused or failed call surfaces to the code as a thrown error.
     const failCall = (message: string): never => {
@@ -257,12 +253,11 @@ export const executeCodeAction = (
       throw new Error(message);
     };
     if (Option.isSome(toolServiceOpt)) {
-      const toolSvc = toolServiceOpt.value;
       // The sandbox calls tools from a Worker message listener, off the run's
       // fiber. Captured here, on the fiber, so each call runs with the run's
-      // fiber refs (its run scope: file root, additional roots, ...); a bare
-      // Effect.runPromise starts a fresh fiber that sees process.cwd() and no roots.
-      const runOnRunFiber = Runtime.runPromise(yield* Effect.runtime<never>());
+      // fiber refs (RunEnvelope, ToolPolicyGate, file roots, ...); a bare
+      // Effect.runPromise starts a fresh fiber that sees none of them.
+      const runOnRunFiber = Runtime.runPromise(yield* Effect.runtime<LLMService>());
       // The identifiers the model calls tools by (index-aligned, same derivation the sandbox binds).
       const fnNames = buildToolParamNames(callableSchemas.map((s) => s.name));
       callableSchemas.forEach((schema, i) => {
@@ -270,50 +265,78 @@ export const executeCodeAction = (
         const fnName = fnNames[i] ?? toolName;
         toolHandlers.set(toolName, async (args: unknown) => {
           toolAttempts.attempted++;
-          // Every sandbox call publishes ToolCallStarted / ToolCallCompleted
-          // through the shared builder, refused calls included (notExecuted).
-          const call = sandboxCallEvents(ebOpt, { taskId: input.taskId ?? "code-action", iteration }, toolName, args);
-          await runOnRunFiber(call.started());
-          // P0-4 safety gate — code-action executes tools inside the sandbox
-          // Worker (not the kernel act phase), so this closure is its ONLY
-          // dispatch choke point. A blocked tool surfaces to the generated code
-          // as a thrown error carrying the same policy message the kernel path
-          // emits, and is recorded as a failed tool call — never executed.
-          const decision = evaluateToolPolicy(toolName, toolPolicy);
           // `fn()` / `fn(null)` dispatch as `{}`; a non-object argument throws
           // a message naming the call shape and spends no budget.
           const shaped = shapeSandboxToolArgs(args, fnName, schema.parameters[0]?.name);
-          // maxCallsPerTool: reserved after the policy gate, so a blocked call spends
-          // no budget. A refused call throws into the generated code like a block.
-          const refusal = decision.blocked ? decision.message : shaped.error ?? run.toolCallBudget.reserve(toolName);
-          if (refusal !== undefined) {
-            if (!decision.blocked && shaped.error === undefined) budgetRefusals.push({ toolName, reason: refusal });
-            await runOnRunFiber(call.completed(false, refusal, decision.blocked ? TOOL_POLICY_OUTCOME : NOT_EXECUTED_OUTCOME));
-            return failCall(refusal);
+          if (shaped.error !== undefined) {
+            const call = sandboxCallEvents(ebOpt, { taskId: input.taskId ?? "code-action", iteration }, toolName, args);
+            await runOnRunFiber(call.started());
+            await runOnRunFiber(call.completed(false, shaped.error, NOT_EXECUTED_OUTCOME));
+            return failCall(shaped.error);
           }
-          const output = await runOnRunFiber(
-            toolSvc.execute({
-              toolName,
-              arguments: shaped.args,
-              agentId: input.agentId ?? "code-action-agent",
-              sessionId: input.sessionId ?? "code-action-session",
-            }),
-          ).catch(async (cause: unknown) => {
-            const message = typeof cause === "object" && cause !== null && "message" in cause ? String(cause.message) : String(cause);
-            await runOnRunFiber(call.completed(false, message));
-            return failCall(message);
-          });
-          // A failed ToolOutput throws into the code like any other failure;
-          // it never resolves as a value (trace 01M7T338WQJ4TV6Z6M6T3SNHHP).
-          if (output.success === false) {
-            const message = `${toolName} failed: ${output.error ?? JSON.stringify(output.result) ?? "no error message"}`;
-            await runOnRunFiber(call.completed(false, message, output.failureKind !== undefined ? { failureKind: output.failureKind } : undefined));
-            return failCall(message);
+          const syntheticState: KernelStateLike = {
+            taskId: input.taskId ?? "code-action",
+            strategy: "code-action",
+            kernelType: "react",
+            steps: run.steps().map((s) => ({ type: s.type })),
+            toolsUsed: new Set(succeededCalls.map((c) => c.toolName)),
+            iteration,
+            tokens: run.spend().tokens,
+            status: "acting",
+            output: null,
+            error: null,
+            meta: {},
+          };
+          // Single execution boundary (Phase 7A.4): every valid-shape sandbox
+          // call runs through `executeToolAndObserve`, inheriting tool policy,
+          // `callBudget`, `ToolPolicyGate` (via ToolService), approval gate,
+          // EventBus `ToolCallStarted`/`ToolCallCompleted`, and compose tags.
+          const observe = await runOnRunFiber(
+            executeToolAndObserve(
+              toolServiceOpt,
+              { toolName, args: shaped.args },
+              {
+                iteration,
+                phase: "act",
+                strategy: "code-action",
+                state: syntheticState,
+                callId: ulid(),
+                schemas: callableSchemas,
+              },
+              {
+                ...(input.resultCompression ? { compression: input.resultCompression } : {}),
+                ...(input.harnessPipeline ? { pipeline: input.harnessPipeline } : {}),
+                ...(toolPolicy.allowedTools !== undefined ? { allowedTools: toolPolicy.allowedTools } : {}),
+                forbiddenTools: toolPolicy.forbiddenTools,
+                callBudget: run.toolCallBudget,
+                emitToolCallEvents: true,
+                eventBus: ebOpt,
+                taskId: input.taskId ?? "code-action",
+                kernelPass: `code-action:execute:${iteration}`,
+                agentId: input.agentId ?? "code-action-agent",
+                sessionId: input.sessionId ?? "code-action-session",
+                emitLog,
+              },
+            ),
+          );
+          if (!observe.success) {
+            return failCall(observe.content);
           }
-          await runOnRunFiber(call.completed(true, output.result));
           // JSON text (how MCP tools return data) arrives decoded.
-          const decoded = decodeSandboxToolResult(output.result);
+          const decoded = decodeSandboxToolResult(observe.fullResult ?? observe.content);
+          const obsMeta = observe.obsStep.metadata as {
+            readonly subAgentLedger?: RunLedger;
+            readonly observationResult?: {
+              readonly childEnvelopes?: readonly import("@reactive-agents/tools").SubAgentChildEnvelope[];
+            };
+          } | undefined;
           succeededCalls.push({ fnName, toolName, args: shaped.args, result: decoded });
+          delegationMetaByCall.push({
+            ...(obsMeta?.subAgentLedger ? { subAgentLedger: obsMeta.subAgentLedger } : {}),
+            ...(obsMeta?.observationResult?.childEnvelopes?.length
+              ? { childEnvelopes: obsMeta.observationResult.childEnvelopes }
+              : {}),
+          });
           return decoded;
         });
       });
@@ -387,11 +410,6 @@ export const executeCodeAction = (
       toolAttempts.lastFailure = undefined;
       iterationStart = succeededCalls.length;
       const sandboxExit = yield* Effect.either(runInSandbox(generatedCode, toolHandlers)); // substrate-ok: sandbox run is 0-LLM, no run.pass inside
-      yield* Effect.forEach(
-        budgetRefusals.splice(0),
-        (r) => emitBudgetRefusal({ taskId: input.taskId ?? "code-action", iteration, toolName: r.toolName, reason: r.reason }),
-        { discard: true },
-      );
 
       if (sandboxExit._tag === "Left") {
         const previousSandboxError = lastSandboxError;
@@ -497,7 +515,9 @@ export const executeCodeAction = (
       {
         let callIdx = 0;
         for (const tc of sandboxResult.toolCalls) {
-          const callId = `code-action-${iteration}-${callIdx++}`;
+          const idx = callIdx++;
+          const callId = `code-action-${iteration}-${idx}`;
+          const captured = delegationMetaByCall[iterationStart + idx];
           // Root cause #7 (2026-07-29 systems audit): strip a spawn-agent
           // result's carried childRunLedger before it hits model-visible
           // text — code-action was the one delegation path Wave C.2 never
@@ -507,11 +527,14 @@ export const executeCodeAction = (
               ? tc.result
               : JSON.stringify(subAgentResultForDisplay(tc.result)) ?? "";
           const obsContent = `[${tc.name} result]\n${resultText}`;
-          const subAgentLedger = childRunLedgerOf(tc.result);
+          const subAgentLedger = captured?.subAgentLedger ?? childRunLedgerOf(tc.result);
           // Wave 5.3 review fix: the sandbox dispatch path stamps child
           // envelopes like every other delegation route (same extractor the
           // kernel primitive uses) so the terminal join sees them.
-          const childEnvelopes = subAgentChildEnvelopes(tc.result);
+          const childEnvelopes =
+            captured?.childEnvelopes && captured.childEnvelopes.length > 0
+              ? captured.childEnvelopes
+              : subAgentChildEnvelopes(tc.result);
           yield* appendStep(
             makeStep("action", `[CODE-ACTION] ${tc.name}`, {
               toolCall: {
