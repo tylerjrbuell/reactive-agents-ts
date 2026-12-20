@@ -108,6 +108,25 @@ const WELL_FORMED: { readonly [K in TraceEvent["kind"]]: TraceEvent & { readonly
     ...b(37), kind: "eval-graded", score: 1, passed: true, threshold: 1, checks: [{ name: "c", passed: true }],
     grader: "regex", taskId: "t1", source: "bench",
   },
+  "bot-home-fact": {
+    ...b(38), kind: "bot-home-fact", agentId: "bot-1", action: "compiled", schemaVersion: 1, reason: "ok", metadata: { k: "v" },
+  },
+  "work-item-fact": {
+    ...b(39), kind: "work-item-fact", agentId: "bot-1", workItemId: "wi-1", action: "transitioned",
+    fromStatus: "planned", toStatus: "waiting", version: 2, actor: "bot-1", reason: "awaiting", metadata: { k: "v" },
+  },
+  "wakeup-boundary-fact": {
+    ...b(40), kind: "wakeup-boundary-fact", agentId: "bot-1", messageId: "m1", senderId: "u1", wakeupKind: "direct",
+    outcome: "started", hopCount: 1, trust: "trusted", origin: "gateway", reason: "ok", field: "f", metadata: { k: "v" },
+  },
+  "decision-gate-fact": {
+    ...b(41), kind: "decision-gate-fact", agentId: "bot-1", gateId: "g1", workItemId: "wi-1", gateKind: "approval",
+    action: "answered", decision: "approved", decidedBy: "u1", reason: "ok", metadata: { k: "v" },
+  },
+  "wait-service-fact": {
+    ...b(42), kind: "wait-service-fact", agentId: "bot-1", waitId: "w1", dedupKey: "dk", eventName: "ci.ok",
+    workItemId: "wi-1", action: "registered", deadlineAt: 1000, wakeupId: "wu1", reason: "ok", metadata: { k: "v" },
+  },
 }
 
 const jsonl = (events: readonly unknown[]): string => events.map((e) => JSON.stringify(e)).join("\n")

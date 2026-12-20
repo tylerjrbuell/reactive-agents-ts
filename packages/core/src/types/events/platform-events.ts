@@ -508,6 +508,135 @@ export type PlatformAgentEvent =
       readonly sessionId: string;
       readonly timestamp: number;
     }
+  // ─── Persistent bot fact events ───
+  | {
+      /** A persistent bot home manifest or state operation occurred. */
+      readonly _tag: "BotHomeFact";
+      /** Run identifier associated with this fact, when emitted inside a run. */
+      readonly runId?: string;
+      /** Agent identifier that owns the bot home. */
+      readonly agentId: string;
+      /** Bot home operation that occurred. */
+      readonly action: "compiled" | "resolved" | "loaded" | "written" | "rejected";
+      /** Schema version of the bot home artifact, when applicable. */
+      readonly schemaVersion?: number;
+      /** Reason for rejection or additional context, when present. */
+      readonly reason?: string;
+      /** Unix timestamp in milliseconds when the fact was recorded. */
+      readonly timestamp: number;
+      /** Additional structured metadata for diagnostics and tracing. */
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    }
+  | {
+      /** A persistent work item lifecycle event occurred. */
+      readonly _tag: "WorkItemFact";
+      /** Run identifier associated with this fact, when emitted inside a run. */
+      readonly runId?: string;
+      /** Agent identifier that owns the work item. */
+      readonly agentId: string;
+      /** Unique identifier of the work item. */
+      readonly workItemId: string;
+      /** Work item lifecycle action that occurred. */
+      readonly action: "created" | "transitioned" | "completed" | "cancelled";
+      /** Previous status before the transition, or null/absent on creation. */
+      readonly fromStatus?: string | null;
+      /** Resulting status after the action. */
+      readonly toStatus: string;
+      /** Monotonic version or revision of the work item, when tracked. */
+      readonly version?: number;
+      /** Reason for the transition, completion, or cancellation, when present. */
+      readonly reason?: string;
+      /** Identifier of the actor that performed the action, when known. */
+      readonly actor?: string;
+      /** Unix timestamp in milliseconds when the fact was recorded. */
+      readonly timestamp: number;
+      /** Additional structured metadata for diagnostics and tracing. */
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    }
+  | {
+      /** A wakeup boundary admission or completion event occurred. */
+      readonly _tag: "WakeupBoundaryFact";
+      /** Run identifier associated with this wakeup, when emitted inside a run. */
+      readonly runId?: string;
+      /** Agent identifier targeted by the wakeup, when known. */
+      readonly agentId?: string;
+      /** Identifier of the wakeup message, when present. */
+      readonly messageId?: string;
+      /** Identifier of the sender that triggered the wakeup, when known. */
+      readonly senderId?: string;
+      /** Classification or kind of wakeup message, when present. */
+      readonly kind?: string;
+      /** Outcome of processing the wakeup at the boundary. */
+      readonly outcome: "started" | "completed" | "deduped" | "budgeted" | "rejected";
+      /** Hop count of the wakeup chain, when tracked. */
+      readonly hopCount?: number;
+      /** Trust level assigned to the wakeup source, when evaluated. */
+      readonly trust?: string;
+      /** Origin system or transport of the wakeup, when known. */
+      readonly origin?: string;
+      /** Reason for deduplication, budgeting, or rejection, when present. */
+      readonly reason?: string;
+      /** Field name associated with a validation rejection, when applicable. */
+      readonly field?: string;
+      /** Unix timestamp in milliseconds when the fact was recorded. */
+      readonly timestamp: number;
+      /** Additional structured metadata for diagnostics and tracing. */
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    }
+  | {
+      /** A persistent decision gate lifecycle event occurred. */
+      readonly _tag: "DecisionGateFact";
+      /** Run identifier associated with this gate event, when emitted inside a run. */
+      readonly runId?: string;
+      /** Agent identifier associated with this gate event, when known. */
+      readonly agentId?: string;
+      /** Unique identifier of the decision gate. */
+      readonly gateId: string;
+      /** Identifier of the work item blocked or governed by this gate. */
+      readonly workItemId: string;
+      /** Kind of decision gate. */
+      readonly kind: "approval" | "interaction" | "decision";
+      /** Lifecycle action performed on the decision gate. */
+      readonly action: "opened" | "answered" | "cancelled" | "expired";
+      /** Decision recorded when the gate is answered, when applicable. */
+      readonly decision?: "approved" | "denied";
+      /** Identifier of the actor that decided or closed the gate, when known. */
+      readonly decidedBy?: string;
+      /** Reason accompanying the decision, cancellation, or expiration, when present. */
+      readonly reason?: string;
+      /** Unix timestamp in milliseconds when the fact was recorded. */
+      readonly timestamp: number;
+      /** Additional structured metadata for diagnostics and tracing. */
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    }
+  | {
+      /** A persistent wait service registration or wakeup event occurred. */
+      readonly _tag: "WaitServiceFact";
+      /** Run identifier associated with this wait event, when emitted inside a run. */
+      readonly runId?: string;
+      /** Agent identifier associated with this wait event, when known. */
+      readonly agentId?: string;
+      /** Unique identifier of the wait record. */
+      readonly waitId: string;
+      /** Deduplication key for coalescing duplicate waits, when set. */
+      readonly dedupKey?: string;
+      /** Event name being awaited, when waiting on an event. */
+      readonly eventName?: string;
+      /** Identifier of the work item associated with this wait, when linked. */
+      readonly workItemId?: string;
+      /** Lifecycle action performed on the wait record. */
+      readonly action: "registered" | "woken" | "deduped" | "expired" | "cancelled";
+      /** Unix timestamp in milliseconds when the wait expires, when bounded. */
+      readonly deadlineAt?: number;
+      /** Identifier of the wakeup triggered by this wait, when woken. */
+      readonly wakeupId?: string;
+      /** Reason for deduplication, expiration, or cancellation, when present. */
+      readonly reason?: string;
+      /** Unix timestamp in milliseconds when the fact was recorded. */
+      readonly timestamp: number;
+      /** Additional structured metadata for diagnostics and tracing. */
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    }
   // ─── Custom/extension events ───
   | {
       /**

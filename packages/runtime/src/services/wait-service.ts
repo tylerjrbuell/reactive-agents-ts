@@ -21,6 +21,7 @@ import {
 } from "effect";
 import { randomUUID } from "node:crypto";
 import type { DatabaseLike } from "@reactive-agents/runtime-shim";
+import { emitBotFact } from "./bot-fact-emitter.js";
 import { RunStoreService } from "./run-store.js";
 
 // ─── Schemas ───
@@ -536,6 +537,27 @@ export function makeDurableWaitStore(db: DatabaseLike): DurableWaitStore {
 
 // ─── WaitService Factory & Live Layer ───
 
+function emitWaitFact(
+  wait: DurableWait,
+  action: "registered" | "woken" | "deduped" | "expired" | "cancelled",
+  timestamp: number,
+  reason?: string,
+): Effect.Effect<void, never, never> {
+  return emitBotFact({
+    _tag: "WaitServiceFact",
+    ...(wait.runId !== undefined ? { runId: wait.runId } : {}),
+    waitId: wait.waitId,
+    dedupKey: wait.dedupKey,
+    eventName: wait.eventName,
+    ...(wait.workItemId !== undefined ? { workItemId: wait.workItemId } : {}),
+    action,
+    deadlineAt: wait.deadlineAt,
+    ...(wait.wakeupId !== undefined ? { wakeupId: wait.wakeupId } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    timestamp,
+  });
+}
+
 /**
  * Construct a unified {@link WaitServiceApi} backed by the supplied
  * {@link DurableWaitStore} (typically the C1 {@link RunStore}).
@@ -603,6 +625,12 @@ export function makeWaitService(store: DurableWaitStore): WaitServiceApi {
         deadlineAt,
         createdAt: now,
       });
+      yield* emitWaitFact(
+        result.wait,
+        result.created ? "registered" : "deduped",
+        now,
+        result.created ? undefined : "dedup-key-reused",
+      );
       return { result, now };
     });
 
@@ -625,6 +653,9 @@ export function makeWaitService(store: DurableWaitStore): WaitServiceApi {
         const remainingMs = wait.deadlineAt - now;
         if (remainingMs <= 0) {
           const settled = yield* store.resolveDurableWaitDeadline(wait.waitId, now);
+          if (settled.status === "resolved_deadline") {
+            yield* emitWaitFact(settled, "expired", now, "deadline-elapsed");
+          }
           return toWaitResult(settled);
         }
 
@@ -655,7 +686,15 @@ export function makeWaitService(store: DurableWaitStore): WaitServiceApi {
 
         const deadlineEffect = Effect.sleep(Duration.millis(remainingMs)).pipe(
           Effect.flatMap(() => Clock.currentTimeMillis),
-          Effect.flatMap((ts) => store.resolveDurableWaitDeadline(wait.waitId, ts)),
+          Effect.flatMap((ts) =>
+            store.resolveDurableWaitDeadline(wait.waitId, ts).pipe(
+              Effect.tap((settled) =>
+                settled.status === "resolved_deadline"
+                  ? emitWaitFact(settled, "expired", ts, "deadline-elapsed")
+                  : Effect.void,
+              ),
+            ),
+          ),
         );
 
         const winner = yield* Effect.race(
@@ -677,7 +716,10 @@ export function makeWaitService(store: DurableWaitStore): WaitServiceApi {
           resolvedAt: now,
         });
         if (result.delivered) {
+          yield* emitWaitFact(result.wait, "woken", now);
           yield* notifyWaiters(result.wait);
+        } else if (result.alreadyResolved) {
+          yield* emitWaitFact(result.wait, "deduped", now, "already-resolved");
         }
         return result;
       }),
@@ -687,6 +729,7 @@ export function makeWaitService(store: DurableWaitStore): WaitServiceApi {
         const now = yield* Clock.currentTimeMillis;
         const result = yield* store.cancelDurableWait(waitId, now);
         if (result.cancelled) {
+          yield* emitWaitFact(result.wait, "cancelled", now);
           yield* notifyWaiters(result.wait);
         }
         return result;

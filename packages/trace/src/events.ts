@@ -65,6 +65,12 @@ export type TraceEvent =
   | StructuredOutputReportedTraceEvent
   // ─── Final billed run cost (2026-11-19 — core RunCostFinalized, appended late) ───
   | RunCostFinalizedEvent
+  // ─── Persistent bot fact events (Train 4.2C) ───
+  | BotHomeFactEvent
+  | WorkItemFactEvent
+  | WakeupBoundaryFactEvent
+  | DecisionGateFactEvent
+  | WaitServiceFactEvent
 
 export interface TraceEventBase {
   readonly runId: string
@@ -843,6 +849,77 @@ export interface EvalGradedEvent extends TraceEventBase {
   readonly suiteHash?: string
   /** `bench` = graded live by the runner; `trace-regrade` = re-graded from a stored trace. */
   readonly source?: "bench" | "trace-regrade"
+}
+
+// ─── Persistent bot fact events (Train 4.2C) ──────────────────────────────────
+
+/** Persistent bot home manifest or state operation recorded on the trace stream. */
+export interface BotHomeFactEvent extends TraceEventBase {
+  readonly kind: "bot-home-fact"
+  readonly agentId: string
+  readonly action: "compiled" | "resolved" | "loaded" | "written" | "rejected"
+  readonly schemaVersion?: number
+  readonly reason?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+/** Persistent work item lifecycle event recorded on the trace stream. */
+export interface WorkItemFactEvent extends TraceEventBase {
+  readonly kind: "work-item-fact"
+  readonly agentId: string
+  readonly workItemId: string
+  readonly action: "created" | "transitioned" | "completed" | "cancelled"
+  readonly fromStatus?: string | null
+  readonly toStatus: string
+  readonly version?: number
+  readonly reason?: string
+  readonly actor?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+/** Wakeup boundary admission or completion event recorded on the trace stream. */
+export interface WakeupBoundaryFactEvent extends TraceEventBase {
+  readonly kind: "wakeup-boundary-fact"
+  readonly agentId?: string
+  readonly messageId?: string
+  readonly senderId?: string
+  readonly wakeupKind?: string
+  readonly outcome: "started" | "completed" | "deduped" | "budgeted" | "rejected"
+  readonly hopCount?: number
+  readonly trust?: string
+  readonly origin?: string
+  readonly reason?: string
+  readonly field?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+/** Persistent decision gate lifecycle event recorded on the trace stream. */
+export interface DecisionGateFactEvent extends TraceEventBase {
+  readonly kind: "decision-gate-fact"
+  readonly agentId?: string
+  readonly gateId: string
+  readonly workItemId: string
+  readonly gateKind: "approval" | "interaction" | "decision"
+  readonly action: "opened" | "answered" | "cancelled" | "expired"
+  readonly decision?: "approved" | "denied"
+  readonly decidedBy?: string
+  readonly reason?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+}
+
+/** Persistent wait service registration or wakeup event recorded on the trace stream. */
+export interface WaitServiceFactEvent extends TraceEventBase {
+  readonly kind: "wait-service-fact"
+  readonly agentId?: string
+  readonly waitId: string
+  readonly dedupKey?: string
+  readonly eventName?: string
+  readonly workItemId?: string
+  readonly action: "registered" | "woken" | "deduped" | "expired" | "cancelled"
+  readonly deadlineAt?: number
+  readonly wakeupId?: string
+  readonly reason?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
 }
 
 // The load-time check (one schema per kind, pinned to the types above) lives
