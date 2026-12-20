@@ -29,6 +29,7 @@ import {
   mapAnthropicResponse,
   type AnthropicRawResponse,
 } from "./anthropic-response.js";
+import { resolveAnthropicCacheTtl } from "./anthropic.js";
 import { makeEventStreamDecoder } from "./bedrock-eventstream.js";
 import { bedrockException, makeBedrockTransport } from "./bedrock-transport.js";
 import {
@@ -91,6 +92,7 @@ export const BedrockProviderLive = Layer.effect(
         return Effect.gen(function* () {
           const model = modelOf(request, config.defaultModel);
           if (!isBedrockClaudeId(model)) return yield* Effect.fail(unsupportedModel(model));
+          const cacheTtl = resolveAnthropicCacheTtl(request.model, config);
           const built = buildBedrockBody({
             model,
             messages: request.messages,
@@ -102,6 +104,7 @@ export const BedrockProviderLive = Layer.effect(
             toolChoiceRequest: request,
             thinking: anthropicThinkingPreference(request),
             stableMessageCount: request.stableMessageCount,
+            cacheTtl,
             config,
           });
           yield* emitContentDegradations("bedrock", model, built.degraded);
@@ -117,7 +120,7 @@ export const BedrockProviderLive = Layer.effect(
             catch: (error) => mapProviderError(error, "bedrock", model),
           })) as AnthropicRawResponse;
 
-          const mapped = mapAnthropicResponse(raw, model, config.pricingRegistry, undefined, "bedrock", built.adapterModel);
+          const mapped = mapAnthropicResponse(raw, model, config.pricingRegistry, cacheTtl, "bedrock", built.adapterModel);
           const hasContent = (mapped.content?.length ?? 0) > 0 || (mapped.toolCalls?.length ?? 0) > 0;
           if ((raw.stop_reason === "max_tokens" || raw.stop_reason === "refusal") && !hasContent) {
             return yield* Effect.fail(
@@ -144,6 +147,7 @@ export const BedrockProviderLive = Layer.effect(
         Effect.gen(function* () {
           const model = modelOf(request, config.defaultModel);
           if (!isBedrockClaudeId(model)) return yield* Effect.fail(unsupportedModel(model));
+          const cacheTtl = resolveAnthropicCacheTtl(request.model, config);
           // Tools go on the stream body too: dropping them from stream() is a
           // silent tool-call loss (provider-streaming skill).
           const built = buildBedrockBody({
@@ -156,6 +160,7 @@ export const BedrockProviderLive = Layer.effect(
             toolChoiceRequest: request,
             thinking: anthropicThinkingPreference(request),
             stableMessageCount: request.stableMessageCount,
+            cacheTtl,
             config,
           });
           yield* emitContentDegradations("bedrock", model, built.degraded);
@@ -213,7 +218,7 @@ export const BedrockProviderLive = Layer.effect(
                   content,
                   ...(built.thinkEnabled && state.thinking.length > 0 ? { thinking: state.thinking } : {}),
                 });
-                emit.single({ type: "usage", usage: buildAnthropicTokenUsage(msg.usage, model, config.pricingRegistry, undefined, "bedrock") });
+                emit.single({ type: "usage", usage: buildAnthropicTokenUsage(msg.usage, model, config.pricingRegistry, cacheTtl, "bedrock") });
                 emit.end();
               };
 
@@ -265,6 +270,7 @@ export const BedrockProviderLive = Layer.effect(
           const schemaStr = JSON.stringify(jsonSchema, null, 2);
           const model = modelOf(request, config.defaultModel);
           if (!isBedrockClaudeId(model)) return yield* Effect.fail(unsupportedModel(model));
+          const cacheTtl = resolveAnthropicCacheTtl(request.model, config);
           // Same schema enforcement as the Anthropic adapter: a forced call to
           // one tool whose input_schema is the target schema; extended thinking
           // rejects a forced tool_choice, so a thinking call uses the prompt +
@@ -309,6 +315,7 @@ export const BedrockProviderLive = Layer.effect(
                   temperature: request.temperature,
                   thinking: request.thinking,
                   stableMessageCount: request.stableMessageCount,
+                  cacheTtl,
                   extra: forcedTool ? anthropicStructuredToolFields(forcedTool) : undefined,
                   wireMessages: forcedTool ? undefined : (wire) => [...wire, { role: "assistant" as const, content: "{" }],
                   config,
@@ -323,7 +330,7 @@ export const BedrockProviderLive = Layer.effect(
                   try: () => sent.response.json(),
                   catch: (error) => mapProviderError(error, "bedrock", model),
                 })) as AnthropicRawResponse;
-                const response = mapAnthropicResponse(raw, model, config.pricingRegistry, undefined, "bedrock", built.adapterModel);
+                const response = mapAnthropicResponse(raw, model, config.pricingRegistry, cacheTtl, "bedrock", built.adapterModel);
                 const stopReason = reportedStopReason(raw.stop_reason, "anthropic");
                 const thinkingChars = anthropicThinkingChars(raw);
                 return {
