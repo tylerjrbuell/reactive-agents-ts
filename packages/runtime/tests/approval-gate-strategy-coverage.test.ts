@@ -31,10 +31,6 @@ const KERNEL_STRATEGIES = [
   "reactive",
   "reflexion",
   "tree-of-thought",
-  // blueprint dispatches through its 0-LLM DAG worker, which has no act phase —
-  // it routes to reactive when an approval policy is configured, so the
-  // user-visible contract (never execute a gated tool unattended) still holds.
-  "blueprint",
   "adaptive",
 ] as const;
 
@@ -132,6 +128,24 @@ describe("durable HITL gate — every kernel-backed strategy", () => {
     expect(executions).toBe(0);
     expect(result.status).toBe("awaiting-approval");
     expect(result.pendingApproval?.toolName).toBe("risky-tool");
+  }, 30_000);
+
+  it("blueprint: a gated tool_call step pauses directly instead of degrading to reactive", async () => {
+    let executions = 0;
+    const agent = await makeAgent(
+      "blueprint",
+      () => {
+        executions += 1;
+      },
+      [{ text: PLAN_JSON }],
+    );
+    const result = await agent.run("do the risky thing");
+
+    expect(executions).toBe(0);
+    expect(result.status).toBe("awaiting-approval");
+    expect(result.pendingApproval?.toolName).toBe("risky-tool");
+    expect(result.pendingApproval?.runId).toBeTruthy();
+    expect(result.metadata.strategyUsed).toBe("blueprint");
   }, 30_000);
 
   it("direct: never dispatches the gated tool (single-iteration cap)", async () => {
