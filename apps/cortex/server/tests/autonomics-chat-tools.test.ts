@@ -132,6 +132,36 @@ describe("autonomics chat orchestration tools", () => {
         expect(normalizeToolSchema(wire).repairs).toEqual([]);
       }
     });
+
+    it("keeps schemas flat, concise, enum-hinted, and minimal for local Ollama models", () => {
+      const expectedRequired: Record<string, string[]> = {
+        list_autonomics: [],
+        create_autonomic: ["id", "name"],
+        update_autonomic: ["id"],
+        simulate_autonomic_trigger: [],
+        run_autonomic_now: ["id"],
+        delete_autonomic: ["id"],
+      };
+
+      for (const tool of makeAutonomicsChatTools(deps)) {
+        const params = tool.definition.parameters;
+        expect(params.filter((p) => p.required).map((p) => p.name)).toEqual(expectedRequired[tool.definition.name]!);
+        for (const p of params) {
+          expect(["string", "number", "boolean", "array"]).toContain(p.type);
+          if (p.type === "array") expect(p.items).toEqual({ type: "string" });
+          expect(p.description.trim().length).toBeGreaterThan(0);
+          expect(p.description.length).toBeLessThanOrEqual(140);
+        }
+      }
+
+      const createParams = toolByName("create_autonomic").definition.parameters;
+      const updateParams = toolByName("update_autonomic").definition.parameters;
+      expect(createParams.find((p) => p.name === "policyPosture")?.enum).toEqual(["deny", "allow"]);
+      expect(createParams.find((p) => p.name === "triggerMode")?.enum).toEqual(["manual", "schedule", "event"]);
+      expect(updateParams.find((p) => p.name === "status")?.enum).toEqual(["active", "paused"]);
+      expect(updateParams.find((p) => p.name === "policyPosture")?.enum).toEqual(["deny", "allow"]);
+      expect(updateParams.find((p) => p.name === "triggerMode")?.enum).toEqual(["manual", "schedule", "event"]);
+    });
   });
 
   describe("list_autonomics & create_autonomic", () => {

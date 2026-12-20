@@ -37,9 +37,11 @@ export const AUTONOMICS_TOOL_NAMES = [
   "delete_autonomic",
 ] as const;
 
-/** System prompt line added when Autonomics orchestration tools are registered. */
+/** System prompt line added when `/agent` (`agentControl: true`) enables Autonomics orchestration tools. */
 export const AUTONOMICS_SYSTEM_LINE =
-  "You can orchestrate persistent Autonomics using list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, and delete_autonomic. " +
+  "You can orchestrate persistent Autonomics via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, and delete_autonomic. " +
+  "Call list_autonomics first to check existing ids and status. " +
+  'Use 5-field cron strings for schedules (e.g. "0 9 * * 1-5"). ' +
   "Use simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
   "delete_autonomic requires explicit user approval.";
 
@@ -354,20 +356,28 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     },
   });
 
-  const withArrayItems = (tool: DefinedTool): DefinedTool => ({
+  const ENUM_HINTS: Readonly<Record<string, string[]>> = {
+    policyPosture: ["deny", "allow"],
+    triggerMode: ["manual", "schedule", "event"],
+    status: ["active", "paused"],
+  };
+
+  const withLocalModelHints = (tool: DefinedTool): DefinedTool => ({
     ...tool,
     definition: {
       ...tool.definition,
-      parameters: tool.definition.parameters.map((p) =>
-        p.type === "array" && !p.items ? { ...p, items: { type: "string" } } : p,
-      ),
+      parameters: tool.definition.parameters.map((p) => {
+        const enumHint = ENUM_HINTS[p.name];
+        const next = p.type === "array" && !p.items ? { ...p, items: { type: "string" } } : p;
+        return enumHint && !next.enum ? { ...next, enum: [...enumHint] } : next;
+      }),
     },
   });
 
   return [
     listTool,
-    withArrayItems(createTool),
-    withArrayItems(updateTool),
+    withLocalModelHints(createTool),
+    withLocalModelHints(updateTool),
     simulateTool,
     runNowTool,
     deleteTool,
