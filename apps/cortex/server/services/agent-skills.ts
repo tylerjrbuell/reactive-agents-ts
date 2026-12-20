@@ -304,9 +304,9 @@ export class AgentSkillsService {
   ): Promise<SkillResult<AgentSkillDto>> {
     if (!isSafeSkillName(row.name)) return fail("invalid", `Skill name "${row.name}" cannot be a folder name`);
     if (row.content.trim() === "") return fail("invalid", "The library skill has no instructions");
-    const r = await this.inspector.withAgent(agentId, async (agent) => {
+    const r = await this.inspector.withAgent(agentId, async (agent): Promise<{ skill: AgentSkillDto } | { conflict: string }> => {
       if (!options.update && (await agent.skills()).some((s) => s.name === row.name)) {
-        return { conflict: `This agent already has a skill named "${row.name}". Update it to load this text as its next version.` } as const;
+        return { conflict: `This agent already has a skill named "${row.name}". Update it to load this text as its next version.` };
       }
       const dir = mkdtempSync(join(tmpdir(), "cortex-skill-"));
       try {
@@ -318,7 +318,7 @@ export class AgentSkillsService {
         rmSync(dir, { recursive: true, force: true });
       }
       const loaded = (await agent.skills()).find((s) => s.name === row.name);
-      return loaded ? { skill: agentSkillDto(loaded) } : ({ conflict: "The skill did not load" } as const);
+      return loaded ? { skill: agentSkillDto(loaded) } : { conflict: "The skill did not load" };
     });
     if (!r.ok) return r;
     return "skill" in r.value ? { ok: true, value: r.value.skill } : fail("conflict", r.value.conflict);

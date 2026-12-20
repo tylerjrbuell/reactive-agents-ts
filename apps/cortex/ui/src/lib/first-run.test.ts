@@ -148,16 +148,17 @@ describe("onboarding steps", () => {
 });
 
 describe("whats-new releases", () => {
-  test("contains real 0.22.0 release with honest grouped entries", () => {
+  test("contains real 0.23.0 release with honest grouped entries", () => {
     expect(WHATS_NEW_RELEASES.length).toBeGreaterThan(0);
-    const rel = releaseForVersion("0.22.0");
-    expect(rel.version).toBe("0.22.0");
+    const rel = releaseForVersion("0.23.0");
+    expect(rel.version).toBe("0.23.0");
     expect(rel.entries.length).toBeGreaterThanOrEqual(5);
     const kinds = new Set(rel.entries.map((e) => e.kind));
     expect(kinds.has("new")).toBe(true);
     expect(kinds.has("improved")).toBe(true);
     expect(kinds.has("fixed")).toBe(true);
-    expect(releaseForVersion("v0.22.0").version).toBe("0.22.0");
+    expect(releaseForVersion("v0.23.0").version).toBe("0.23.0");
+    expect(releaseForVersion("0.22.0").version).toBe(latestWhatsNew().version);
     expect(releaseForVersion("9.99.9").version).toBe(latestWhatsNew().version);
   });
 });

@@ -19,7 +19,7 @@ export interface WhatsNewRelease {
 
 export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
   {
-    version: "0.22.0",
+    version: "0.23.0",
     headline: "Tighter tool posture, instant chat setup, full UI ↔ Chat parity, and unified inspection.",
     entries: [
       {
