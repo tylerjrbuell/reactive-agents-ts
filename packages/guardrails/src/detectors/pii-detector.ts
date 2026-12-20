@@ -58,10 +58,14 @@ const PII_PATTERNS: ReadonlyArray<PiiPattern> = [
   { pattern: /\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, label: "Phone number", severity: "medium" },
   // International (E.164-style) numbers: "+" country code then 7-13 more digits.
   { pattern: /(?<![\w+])\+\d{1,3}(?:[\s.-]?\d){7,13}\b/g, label: "Phone number", severity: "medium" },
-  { pattern: /\b\d{1,5}\s\w+\s(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr|Lane|Ln|Boulevard|Blvd)\b/gi, label: "Street address", severity: "high" },
+  { pattern: /\b\d{1,5}[ \t]+\w+[ \t]+(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr|Lane|Ln|Boulevard|Blvd)\b/gi, label: "Street address", severity: "high" },
+  // Multi-word street names require capitalized/numeric tokens so prose like "12 miles down the road" does not match.
+  // Disjoint classes and bounded repetition ({1,4}) keep scans linear-time.
+  { pattern: /\b\d{1,5}(?:[ \t]+[A-Z0-9][A-Za-z0-9.'-]*){1,4}[ \t]+(?:Street|St|Avenue|Ave|Road|Rd|Drive|Dr|Lane|Ln|Boulevard|Blvd)\b/g, label: "Street address", severity: "high" },
   // Outward code may end in a letter (SW1A, EC1A, W1A).
   { pattern: /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/g, label: "UK postcode", severity: "medium" },
-  { pattern: /\bpassword\s*[:=]\s*\S+/gi, label: "Password", severity: "critical" },
+  // Allow underscore-prefixed env vars (e.g. ADMIN_PASSWORD=...) while rejecting alphanumeric prefixes (mypassword=...).
+  { pattern: /(?<![A-Za-z0-9])password\s*[:=]\s*\S+/gi, label: "Password", severity: "critical" },
   { pattern: /\b(sk-|sk_live_|pk_live_|sk_test_)\S{20,}/gi, label: "API key", severity: "critical" },
 ];
 
