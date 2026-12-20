@@ -160,8 +160,8 @@ export const discoverToolsTool: ToolDefinition = {
     "List callable TOOLS (functions with parameters you invoke). Use when the tool you need isn't in your current visible list. " +
     "It lists tools only, not skills. " +
     "Pass `query` to filter by intent (e.g. 'read file', 'search web', 'run code') — returns the top matches. " +
-    "Omit `query` to see every available tool by name. " +
-    "A query that names a tool exactly loads that tool. " +
+    "Pass `names` (array of tool names) to load specific schemas by exact or normalized name. " +
+    "Omit both to see every available tool by name (compact index only, no schemas loaded). " +
     "Tools you discover become callable in your next response.",
   parameters: [
     {
@@ -170,6 +170,14 @@ export const discoverToolsTool: ToolDefinition = {
       description:
         "Short description of what you want to do, or exact tool name(s) to load. Omit to list all available tools.",
       required: false,
+    },
+    {
+      name: "names",
+      type: "array",
+      description:
+        "Exact or normalized tool names to load schemas for (e.g. ['server/do-thing']).",
+      required: false,
+      items: { type: "string" },
     },
   ],
   returnType: "string",
@@ -192,24 +200,66 @@ export const makeDiscoverToolsHandler =
     Effect.gen(function* () {
       const query =
         typeof args.query === "string" ? args.query.trim() : undefined;
+      const requestedNames = parseRequestedNames(args.names);
 
       const all = state.getAllToolDefinitions();
       if (all.length === 0) {
         return emptyCatalogAnswer(state.getUnlistedToolCount?.());
       }
 
-      // ── No query: list the whole permitted surface by name. ──
-      // Every tool is listed (ground truth), but only a bounded set is marked
-      // discovered: the task-relevant tools, or the whole catalog when it is
-      // within the cap. The rest are index lines with no schema.
+      // ── Explicit `names` array: normalized exact lookup only. ──
+      if (requestedNames.length > 0) {
+        const { matched, unmatched } = resolveByNames(all, requestedNames);
+        if (matched.length === 0) {
+          return [
+            `No tools matched the requested name(s): ${unmatched.join(", ")}.`,
+            TOOLS_ONLY_NOTE,
+            `Call discover-tools with no arguments to see every available tool by name, or with a sharper keyword as query.`,
+          ].join("\n");
+        }
+        const exactSet = new Set(matched.map((t) => t.name));
+        const loaded = yield* disclose(state, matched, exactSet);
+        const lines = [
+          `Top ${matched.length} TOOLS matching requested name(s) (callable functions — invoke by name with arguments):`,
+          TOOLS_ONLY_NOTE,
+          ...catalogLines(matched, loaded),
+          ...loadHint(matched, loaded),
+        ];
+        if (unmatched.length > 0) {
+          lines.push(`Not found: ${unmatched.join(", ")}.`);
+        }
+        return lines.join("\n");
+      }
+
+      // ── No query: compact name-only catalog index (zero schemas disclosed). ──
       if (!query || query.length === 0) {
-        const loaded = yield* disclose(state, fallbackCandidates(state, all, []));
+        const loaded: ReadonlySet<string> = new Set();
         return [
           `${all.length} TOOLS available (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
           ...catalogLines(all, loaded),
           ...loadHint(all, loaded),
         ].join("\n");
+      }
+
+      // ── Multi-name space/comma-separated tool-like query: normalized lookup first. ──
+      const tokens = queryTokens(query);
+      if (tokens.length >= 2 && tokens.every((t) => /[/_-]/.test(t))) {
+        const { matched, unmatched } = resolveByNames(all, tokens);
+        if (matched.length > 0) {
+          const exactSet = new Set(matched.map((t) => t.name));
+          const loaded = yield* disclose(state, matched, exactSet);
+          const lines = [
+            `Top ${matched.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
+            TOOLS_ONLY_NOTE,
+            ...catalogLines(matched, loaded),
+            ...loadHint(matched, loaded),
+          ];
+          if (unmatched.length > 0) {
+            lines.push(`Not found: ${unmatched.join(", ")}.`);
+          }
+          return lines.join("\n");
+        }
       }
 
       // ── Query given: rank, then apply a relevance FLOOR. ──
@@ -244,28 +294,10 @@ export const makeDiscoverToolsHandler =
       }
 
       if (confident.length === 0) {
-        // Honest exhaustion: no tool NAME/description keyword-matched the
-        // query. Surface the ENTIRE catalog (marked callable) so the model
-        // has ground truth. Message order fixed 2026-08-19 (root-caused via
-        // a live trace — see
-        // wiki/Planning/Implementation-Plans/2026-08-19-lightweight-tool-index-progressive-disclosure.md
-        // §6e root cause 2): the ORIGINAL wording led with "No tool clearly
-        // matches... capability is NOT available", BEFORE the list — a model
-        // reading that framing gave up without scanning the list at all, even
-        // though the correct tool was sitting right there (confirmed live,
-        // gpt-4o-mini, verifier escalation: "gave up without trying tools
-        // that were still available"). The keyword scorer misses real
-        // matches whenever the model's query phrasing doesn't share a
-        // keyword with the tool's own description — an unavoidable case for
-        // paraphrased/open-ended queries, not a rare edge case. Leading with
-        // the list and putting the "if genuinely none of these" caveat AFTER
-        // it keeps the original honesty guarantee (no hallucinated hidden
-        // tool) without pre-empting the model into skipping the one place
-        // the real answer might be.
-        // Budget (2026-12-01): the COMPLETE set is still listed, by name, but
-        // only weak keyword hits and task-relevant tools are marked discovered
-        // (bounded); marking the whole catalog bypassed the tool schema budget.
-        const loaded = yield* disclose(state, fallbackCandidates(state, all, ranked.map((r) => r.tool)));
+        // Honest exhaustion with ZERO schema blast (FM1 P0, 5,101-trace audit):
+        // list the COMPLETE set as compact name-only index lines and do NOT
+        // mark any tool discovered.
+        const loaded: ReadonlySet<string> = new Set();
         return [
           `Your query "${query}" didn't closely keyword-match any tool by name or ` +
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
@@ -295,20 +327,6 @@ export const makeDiscoverToolsHandler =
       }
       return lines.join("\n");
     });
-
-/**
- * Who a no-match or no-query answer may disclose, best first: the given
- * candidates (weak keyword hits), then the task-relevant tools, then the whole
- * catalog only when it is within the disclosure cap.
- */
-function fallbackCandidates(
-  state: DiscoverToolsState,
-  all: readonly DiscoverableTool[],
-  first: readonly DiscoverableTool[],
-): readonly DiscoverableTool[] {
-  const small = all.length <= disclosureCap(state);
-  return [...first, ...taskRelevantAppendix(state, all, []), ...(small ? all : [])];
-}
 
 function disclosureCap(state: DiscoverToolsState): number {
   return Math.max(1, Math.floor(state.maxDisclosed ?? DEFAULT_DISCLOSURE_CAP));
@@ -371,12 +389,84 @@ function queryPieces(query: string): readonly string[] {
   return [query.toLowerCase(), ...queryTokens(query)];
 }
 
-/** Names of catalog tools the query names exactly, by canonical or wire name. */
+/** Collapse separator characters (`/`, `_`, `-`) into single `-`. */
+function normalizeSep(raw: string): string {
+  return raw.toLowerCase().trim().replace(/[/_-]+/g, "-").replace(/^-|-$/g, "");
+}
+
+/** Collapse a duplicated leading server prefix (`srv-srv-foo` -> `srv-foo`). */
+function dedupLeadingPrefix(sepNorm: string): string {
+  const parts = sepNorm.split("-");
+  if (parts.length >= 3 && parts[0] === parts[1]) {
+    return parts.slice(1).join("-");
+  }
+  return sepNorm;
+}
+
+/** Canonical and normalized lookup keys for a catalog tool name. */
+function toolMatchKeys(name: string): ReadonlySet<string> {
+  const lower = name.toLowerCase();
+  const sep = normalizeSep(name);
+  return new Set([lower, wireName(lower), sep, dedupLeadingPrefix(sep)]);
+}
+
+/** Canonical and normalized lookup keys for a user/model-supplied token. */
+function tokenMatchKeys(token: string): readonly string[] {
+  const lower = token.toLowerCase().trim();
+  const sep = normalizeSep(token);
+  return [lower, sep, dedupLeadingPrefix(sep)];
+}
+
+/** Extract non-empty string entries from optional `args.names`. */
+function parseRequestedNames(raw: unknown): readonly string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is string => typeof entry === "string")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+/** Resolve requested tool names against the catalog using separator/prefix normalization. */
+function resolveByNames(
+  tools: readonly DiscoverableTool[],
+  requested: readonly string[],
+): { readonly matched: readonly DiscoverableTool[]; readonly unmatched: readonly string[] } {
+  const byKey = new Map<string, DiscoverableTool>();
+  for (const t of tools) {
+    for (const key of toolMatchKeys(t.name)) {
+      if (!byKey.has(key)) byKey.set(key, t);
+    }
+  }
+  const matched: DiscoverableTool[] = [];
+  const seen = new Set<string>();
+  const unmatched: string[] = [];
+  for (const req of requested) {
+    let found: DiscoverableTool | undefined;
+    for (const key of tokenMatchKeys(req)) {
+      found = byKey.get(key);
+      if (found !== undefined) break;
+    }
+    if (found === undefined) {
+      unmatched.push(req);
+    } else if (!seen.has(found.name)) {
+      seen.add(found.name);
+      matched.push(found);
+    }
+  }
+  return { matched, unmatched };
+}
+
+/** Names of catalog tools the query names exactly, by canonical, wire, or normalized name. */
 function exactlyNamed(tools: readonly DiscoverableTool[], query: string): ReadonlySet<string> {
-  const pieces = new Set(queryPieces(query));
+  const pieceKeys = new Set(queryPieces(query).flatMap(tokenMatchKeys));
   return new Set(
     tools
-      .filter((t) => pieces.has(t.name.toLowerCase()) || pieces.has(wireName(t.name).toLowerCase()))
+      .filter((t) => {
+        for (const key of toolMatchKeys(t.name)) {
+          if (pieceKeys.has(key)) return true;
+        }
+        return false;
+      })
       .map((t) => t.name),
   );
 }
@@ -395,8 +485,8 @@ function loadHint(tools: readonly DiscoverableTool[], loaded: ReadonlySet<string
     : "";
   return [
     `${lead}${indexed} tool(s) shown as "- name: purpose" are listed by name only, not loaded. ` +
-      `To load one, call discover-tools with its exact name as the query (several names, space-separated, load several), ` +
-      `or with a narrower query.`,
+      `To load schemas, call discover-tools with names: ["tool-a", "tool-b"], ` +
+      `with its exact name as the query (several names, space-separated, load several), or with a sharper keyword.`,
   ];
 }
 
@@ -461,16 +551,19 @@ function rankByQuery(
 ): readonly ScoredTool[] {
   const q = query.toLowerCase();
   const tokens = queryTokens(query).filter((t) => t.length >= 2);
+  const queryNormKeys = new Set([q, ...tokenMatchKeys(q), ...tokens.flatMap(tokenMatchKeys)]);
   const scored = tools.map((t) => {
     const name = t.name.toLowerCase();
     const desc = t.description.toLowerCase();
+    const matchKeys = toolMatchKeys(t.name);
     let score = 0;
     if (name.includes(q)) score += 5;
     // A query token that IS the tool name ("notion-search notion-fetch")
     // loads it like a whole-query name hit.
     else if (tokens.includes(name)) score += 5;
-    // The wire form (`/` -> `_`) is what the model sees and echoes back.
+    // The wire form (`/` -> `_`) and separator/prefix-normalized forms match canonical names.
     else if (tokens.includes(wireName(name)) || q === wireName(name)) score += 5;
+    else if ([...matchKeys].some((k) => queryNormKeys.has(k))) score += 5;
     if (desc.includes(q)) score += 3;
     for (const tok of tokens) {
       if (name.includes(tok) || desc.includes(tok)) score += 1;

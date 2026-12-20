@@ -9,7 +9,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Ref } from "effect";
 import {
-  DEFAULT_DISCLOSURE_CAP,
+  discoverToolsTool,
   makeDiscoverToolsHandler,
   type DiscoverableTool,
   type DiscoverToolsState,
@@ -214,42 +214,41 @@ describe("discover-tools handler — disclosure budget", () => {
     return { out, discovered: await Effect.runPromise(Ref.get(discoveredRef)) };
   }
 
-  it("{}: lists all 50 by name, marks at most the cap, no schema text", async () => {
+  it("{}: lists all 50 by name, marks zero discovered, no schema text", async () => {
     const { out, discovered } = await runBig({});
-    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    expect(discovered.size).toBe(0);
     expect(out).toContain("50 TOOLS available");
     expect(out).toContain("- svc-op-0: Operation number 0 on the service.");
     expect(out).toContain("- svc-op-49:");
     expect(out).not.toContain("target_id");
     expect(out).not.toContain('"type"');
     expect(out).not.toContain("properties");
-    expect(out).toContain("call discover-tools with its exact name");
+    expect(out).toContain('names: ["tool-a", "tool-b"]');
+    expect(out).toContain("exact name as the query");
   });
 
-  it("{query:'zzz'}: honest COMPLETE set by name, marks at most the cap, no schema text", async () => {
+  it("{query:'zzz'}: honest COMPLETE set by name, marks zero discovered, no schema text", async () => {
     const { out, discovered } = await runBig({ query: "zzz" });
-    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    expect(discovered.size).toBe(0);
     expect(out).toContain("COMPLETE set");
     expect(out).toContain("NOT available");
     expect(out).toContain("- svc-op-49:");
     expect(out).not.toContain("target_id");
   });
 
-  it("{}: task-relevant tools are the ones loaded, capped", async () => {
+  it("{}: empty query never discloses task-relevant schemas (FM1 P0)", async () => {
     const relevant = BIG.slice(10, 30).map((t) => t.name);
     const { out, discovered } = await runBig({}, { getTaskRelevantTools: () => relevant });
-    expect(discovered.size).toBeGreaterThan(0);
-    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
-    for (const name of discovered) expect(relevant).toContain(name);
-    expect(out).toContain("- svc-op-10(target_id: string, options: object?)");
-    expect(out).toContain("Tools shown with parameters are loaded");
+    expect(discovered.size).toBe(0);
+    expect(out).not.toContain("target_id");
+    expect(out).toContain("names:");
   });
 
-  it("maxDisclosed and schemaBudget bound one call (at least one tool)", async () => {
+  it("maxDisclosed and schemaBudget bound one keyword-match call (at least one tool)", async () => {
     const relevant = BIG.map((t) => t.name);
-    const capped = await runBig({}, { getTaskRelevantTools: () => relevant, maxDisclosed: 2 });
+    const capped = await runBig({ query: "svc-op" }, { getTaskRelevantTools: () => relevant, maxDisclosed: 2 });
     expect(capped.discovered.size).toBe(2);
-    const tiny = await runBig({}, { getTaskRelevantTools: () => relevant, schemaBudget: 1 });
+    const tiny = await runBig({ query: "svc-op" }, { getTaskRelevantTools: () => relevant, schemaBudget: 1 });
     expect(tiny.discovered.size).toBe(1);
   });
 
@@ -355,5 +354,157 @@ describe("discover-tools handler — empty permitted catalog", () => {
   it("truly empty registry (unlisted count known to be 0): says so", async () => {
     const out = await runEmpty(0);
     expect(out).toBe("No tools are registered.");
+  });
+});
+
+// 5,101-trace audit regressions (FM1 P0, FM2 P1, FM4 P1).
+describe("discover-tools handler — 5,101-trace audit (FM1/FM2/FM4)", () => {
+  const MCP_CATALOG: DiscoverableTool[] = [
+    ...Array.from({ length: 30 }, (_, i) => ({
+      name: `misc/tool-${i}`,
+      description: `Miscellaneous helper ${i} for unrelated tasks.`,
+      parameters: [
+        { name: "payload", type: "object", required: true },
+        { name: "mode", type: "string", required: false },
+      ],
+    })),
+    {
+      name: "notion/notion-update-page",
+      description: "Update an existing Notion page.",
+      parameters: [{ name: "page_id", type: "string", required: true }],
+    },
+    {
+      name: "notion/notion-update-data-source",
+      description: "Update a Notion data source schema.",
+      parameters: [{ name: "data_source_id", type: "string", required: true }],
+    },
+    {
+      name: "notion/notion-create-page",
+      description: "Create a single Notion page.",
+      parameters: [{ name: "title", type: "string", required: true }],
+    },
+    {
+      name: "notion/notion-create-pages",
+      description: "Create multiple Notion pages.",
+      parameters: [{ name: "pages", type: "array", required: true }],
+    },
+    {
+      name: "notion/notion-delete-databases",
+      description: "Delete Notion databases.",
+      parameters: [{ name: "database_ids", type: "array", required: true }],
+    },
+  ];
+
+  async function runMcp(
+    args: Record<string, unknown>,
+    extra: Partial<DiscoverToolsState> = {},
+  ): Promise<{ out: string; discovered: Set<string> }> {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => MCP_CATALOG,
+      discoveredRef,
+      ...extra,
+    });
+    const out = String(await Effect.runPromise(handler(args)));
+    return { out, discovered: await Effect.runPromise(Ref.get(discoveredRef)) };
+  }
+
+  it("FM1: empty query on 35-tool catalog promotes zero schemas and instructs names: [...]", async () => {
+    const { out, discovered } = await runMcp(
+      { query: "" },
+      { getTaskRelevantTools: () => MCP_CATALOG.slice(0, 10).map((t) => t.name) },
+    );
+    expect(discovered.size).toBe(0);
+    expect(out).toContain("35 TOOLS available");
+    expect(out).toContain("notion/notion-create-pages");
+    expect(out).not.toContain("payload");
+    expect(out).not.toContain("page_id");
+    expect(out).toContain("names:");
+  });
+
+  it("FM1: weak-hit query ('Umami analytics') promotes zero schemas, keeps honest COMPLETE set", async () => {
+    const { out, discovered } = await runMcp(
+      { query: "Umami analytics" },
+      { getTaskRelevantTools: () => MCP_CATALOG.slice(0, 10).map((t) => t.name) },
+    );
+    expect(discovered.size).toBe(0);
+    expect(out).toContain("COMPLETE set");
+    expect(out).toContain("NOT available");
+    expect(out).toContain("misc/tool-0");
+    expect(out).toContain("notion/notion-update-page");
+    expect(out).not.toContain("payload");
+    expect(out).not.toContain("page_id");
+    expect(out).toContain("names:");
+  });
+
+  it("FM2: discoverToolsTool schema exposes optional names string[] parameter", () => {
+    const namesParam = discoverToolsTool.parameters.find((p) => p.name === "names");
+    expect(namesParam).toBeDefined();
+    expect(namesParam?.type).toBe("array");
+    expect(namesParam?.required).toBe(false);
+    expect(namesParam?.items?.type).toBe("string");
+  });
+
+  it("FM2: explicit names array promotes all requested matching tools", async () => {
+    const { out, discovered } = await runMcp({
+      names: [
+        "notion/notion-update-page",
+        "notion/notion-update-data-source",
+        "notion/notion-create-page",
+      ],
+    });
+    expect([...discovered].sort()).toEqual([
+      "notion/notion-create-page",
+      "notion/notion-update-data-source",
+      "notion/notion-update-page",
+    ]);
+    expect(out).toContain("- notion/notion-update-page(page_id: string)");
+    expect(out).toContain("- notion/notion-update-data-source(data_source_id: string)");
+    expect(out).toContain("- notion/notion-create-page(title: string)");
+  });
+
+  it("FM2: multi-name space-separated query splits and promotes all requested tools", async () => {
+    const { out, discovered } = await runMcp({
+      query: "notion-update-page notion-update-data-source notion-create-page",
+    });
+    expect([...discovered].sort()).toEqual([
+      "notion/notion-create-page",
+      "notion/notion-update-data-source",
+      "notion/notion-update-page",
+    ]);
+    expect(out).toContain("- notion/notion-update-page(page_id: string)");
+    expect(out).toContain("- notion/notion-update-data-source(data_source_id: string)");
+    expect(out).toContain("- notion/notion-create-page(title: string)");
+  });
+
+  it("FM2: explicit names with unknown entries reports unmatched honestly without dumping catalog", async () => {
+    const { out, discovered } = await runMcp({
+      names: ["notion/notion-create-page", "notion/no-such-tool"],
+    });
+    expect([...discovered]).toEqual(["notion/notion-create-page"]);
+    expect(out).toContain("notion/no-such-tool");
+    expect(out).not.toContain("misc/tool-0");
+  });
+
+  it("FM4: underscore variant notion_create_pages resolves to notion/notion-create-pages", async () => {
+    const { out, discovered } = await runMcp({ query: "notion_create_pages" });
+    expect([...discovered]).toEqual(["notion/notion-create-pages"]);
+    expect(out).toContain("- notion/notion-create-pages(pages: array)");
+  });
+
+  it("FM4: duplicate prefix notion-notion-delete-databases resolves to notion/notion-delete-databases", async () => {
+    const { out, discovered } = await runMcp({ query: "notion-notion-delete-databases" });
+    expect([...discovered]).toEqual(["notion/notion-delete-databases"]);
+    expect(out).toContain("- notion/notion-delete-databases(database_ids: array)");
+  });
+
+  it("FM4: names array accepts normalized variants", async () => {
+    const { discovered } = await runMcp({
+      names: ["notion_create_pages", "notion-notion-delete-databases"],
+    });
+    expect([...discovered].sort()).toEqual([
+      "notion/notion-create-pages",
+      "notion/notion-delete-databases",
+    ]);
   });
 });
