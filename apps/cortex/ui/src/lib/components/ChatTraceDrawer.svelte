@@ -20,6 +20,9 @@
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
   import ChatTurnReceipt from "$lib/components/chat/ChatTurnReceipt.svelte";
+  import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
   import { buildRunTrees, runViewHref, traceUrl, type RunTraceView } from "$lib/chat-export.js";
@@ -46,21 +49,30 @@
     /** Reports a user-chosen width back to the parent. */
     onWidth: (w: number) => void;
     /** Initial tab to show when the drawer mounts. */
-    initialTab?: "context" | "steps" | "trace" | "receipt";
+    initialTab?: "context" | "steps" | "trace" | "receipt" | "ledger";
     /** Called when the user picks a turn from the Context tab or selector. */
     onSelectTurn?: (id: number) => void;
   }
   const { turn, session, totals, turns = [], sessionId, onClose, overlay = false, width, onWidth, initialTab = "context", onSelectTurn }: Props = $props();
 
-  type Tab = "context" | "steps" | "trace" | "receipt";
+  type Tab = "context" | "steps" | "trace" | "receipt" | "ledger";
   const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
     { id: "context", label: "Context" },
     { id: "steps", label: "Steps" },
-    { id: "trace", label: "Run trace" },
+    { id: "trace", label: "Trace" },
     { id: "receipt", label: "Receipt" },
+    { id: "ledger", label: "Ledger" },
   ];
+  const ledgerAttention = $derived(sliceInspectorFacts($botInboxStore.projection).attentionCount);
   // Initial tab only: the user's tab choice wins after the drawer opens.
   let tab = $state<Tab>(untrack(() => initialTab));
+  let lastInitialTab = untrack(() => initialTab);
+  $effect(() => {
+    if (initialTab !== lastInitialTab) {
+      lastInitialTab = initialTab;
+      tab = initialTab;
+    }
+  });
   // The Receipt tab is the receipt's one home. Once opened it stays mounted (hidden on other tabs):
   // a fresh section would start over at "Loading the receipt…" and read the route again.
   let receiptOpened = $state(untrack(() => initialTab === "receipt"));
@@ -306,9 +318,9 @@
         aria-selected={tab === t.id}
         aria-controls="chat-trace-panel"
         onclick={() => (tab = t.id)}
-        class="-mb-px cursor-pointer border-0 border-b-2 bg-transparent px-2.5 py-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+        class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-0 border-b-2 bg-transparent px-2.5 py-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
                {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
-      >{t.label}</button>
+      >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
     {/each}
   </div>
 
@@ -450,6 +462,9 @@
           <p class="m-0 text-[12px] leading-relaxed text-[var(--cortex-text-2)]">{trace.reason}</p>
         {/if}
       </div>
+    {/if}
+    {#if tab === "ledger"}
+      <ChatLedgerInspector embedded pathname="/chat" {onClose} />
     {/if}
     {#if tab === "receipt" || receiptOpened}
       <!-- The turn's receipt: the same card the run view's Receipt tab shows. One site, not keyed by turn id:

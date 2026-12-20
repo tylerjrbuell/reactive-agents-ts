@@ -59,17 +59,16 @@
     <ChatContextMeter {...meter} local={isLocalProviderId(provider)} onOpenPanel={onOpenContext} {onCompact} {compacting} />
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />
     <ChatExportMenu disabled={empty} {onExport} />
-    <Button size="sm" icon="trace" aria-pressed={traceOpen} class={traceOpen ? "trace-on" : ""} onclick={onToggleTrace}>Trace</Button>
     <Button
       size="sm"
-      icon="inbox"
+      icon="panel-right"
       aria-pressed={inbox.inspectorOpen}
-      aria-label={inspectorAttention > 0 ? `Toggle RunLedger inspector (${inspectorAttention} needing attention)` : "Toggle RunLedger inspector"}
+      aria-label={inspectorAttention > 0 ? `Toggle inspector (${inspectorAttention} needing attention)` : "Toggle inspector"}
       class={inbox.inspectorOpen ? "trace-on" : ""}
       data-testid="chat-inspector-toggle"
       onclick={() => botInboxStore.toggleInspector()}
     >
-      Ledger{#if inspectorAttention > 0}<span class="ledger-badge">{inspectorAttention}</span>{/if}
+      Inspector{#if inspectorAttention > 0}<span class="ledger-badge">{inspectorAttention}</span>{/if}
     </Button>
   </div>
 </header>

@@ -1,10 +1,13 @@
 <script lang="ts">
   /**
-   * Responsive host wrapper for `ChatTraceDrawer`: renders the scrim backdrop
-   * when the drawer is in overlay mode and wires drawer callbacks back to
-   * `ChatPanel.svelte`.
+   * Responsive host wrapper for the unified right-side `ChatTraceDrawer`
+   * (Context | Steps | Trace | Receipt | Ledger). Syncs with the single
+   * `botInboxStore.inspectorOpen` toggle so the TopBar panel icon and
+   * ChatHeader `Inspector` button never open two colliding right drawers.
    */
+  import { untrack } from "svelte";
   import ChatTraceDrawer from "$lib/components/ChatTraceDrawer.svelte";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import type { ChatSession, ChatTurn } from "$lib/stores/chat-store.js";
 
@@ -17,7 +20,7 @@
     totals: ChatTotals | undefined;
     turns: ChatTurn[];
     sessionId: string;
-    initialTab: "context" | "steps" | "trace";
+    initialTab: "context" | "steps" | "trace" | "receipt" | "ledger";
     onSelectTurn: (id: number) => void;
     onWidth: (w: number) => void;
     onClose: () => void;
@@ -37,15 +40,31 @@
     onWidth,
     onClose,
   }: Props = $props();
+
+  const unifiedOpen = $derived($botInboxStore.inspectorOpen);
+  let lastPropOpen = untrack(() => open);
+
+  // Sync one-way when ChatPanel explicitly opens the inspector (e.g. ContextMeter "Inspect context").
+  $effect(() => {
+    if (open && !lastPropOpen) {
+      botInboxStore.setInspectorOpen(true);
+    }
+    lastPropOpen = open;
+  });
+
+  function handleClose() {
+    botInboxStore.setInspectorOpen(false);
+    onClose();
+  }
 </script>
 
-{#if open}
+{#if unifiedOpen}
   {#if overlay}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="absolute inset-0 z-10 bg-black/40 backdrop-blur-[1px]"
-      onclick={onClose}
+      onclick={handleClose}
       aria-hidden="true"
     ></div>
   {/if}
@@ -60,6 +79,6 @@
     {initialTab}
     {onSelectTurn}
     {onWidth}
-    {onClose}
+    onClose={handleClose}
   />
 {/if}

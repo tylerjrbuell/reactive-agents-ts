@@ -29,9 +29,11 @@
   interface Props {
     pathname?: string;
     onClose: () => void;
+    /** When mounted inside the unified Chat Inspector drawer's `Ledger` tab, omit the outer frame/header. */
+    embedded?: boolean;
   }
 
-  let { pathname = "", onClose }: Props = $props();
+  let { pathname = "", onClose, embedded = false }: Props = $props();
 
   const onInboxRoute = $derived(pathname.startsWith("/inbox"));
 
@@ -59,37 +61,7 @@
   });
 </script>
 
-<aside
-  class="ledger-inspector"
-  aria-label="RunLedger inspector"
-  data-testid="chat-ledger-inspector"
->
-  <header class="ins-header">
-    <div class="ins-title-wrap">
-      <Icon name="inbox" size="sm" />
-      <h2 class="ins-title">Ledger</h2>
-      {#if slices.attentionCount > 0}
-        <Badge tone="warn">{slices.attentionCount}</Badge>
-      {/if}
-    </div>
-    <div class="ins-actions">
-      <IconButton
-        icon="retry"
-        label={inbox.loading ? "Refreshing ledger facts" : "Refresh ledger facts"}
-        disabled={inbox.loading}
-        onclick={() => void botInboxStore.refresh()}
-      />
-      <IconButton icon="x" label="Close ledger inspector" onclick={onClose} />
-    </div>
-  </header>
-
-  <div class="ins-subbar">
-    <span class="ins-caption">C1 RunLedger</span>
-    {#if !onInboxRoute}
-      <a class="ins-link" href="/inbox">Full inbox</a>
-    {/if}
-  </div>
-
+{#snippet ledgerBody()}
   {#if filtered}
     <div class="ins-note" role="status">
       <span>Showing filtered Inbox view.</span>
@@ -279,9 +251,69 @@
       totalCount={slices.stimuliTotal}
     />
   </div>
-</aside>
+{/snippet}
+
+{#if embedded}
+  <div class="ledger-embedded" data-testid="chat-ledger-inspector">
+    <div class="ins-subbar">
+      <span class="ins-caption">C1 RunLedger</span>
+      <div class="ins-actions">
+        {#if !onInboxRoute}
+          <a class="ins-link" href="/inbox">Full inbox</a>
+        {/if}
+        <IconButton
+          icon="retry"
+          label={inbox.loading ? "Refreshing ledger facts" : "Refresh ledger facts"}
+          disabled={inbox.loading}
+          onclick={() => void botInboxStore.refresh()}
+        />
+      </div>
+    </div>
+    {@render ledgerBody()}
+  </div>
+{:else}
+  <aside
+    class="ledger-inspector"
+    aria-label="RunLedger inspector"
+    data-testid="chat-ledger-inspector"
+  >
+    <header class="ins-header">
+      <div class="ins-title-wrap">
+        <Icon name="inbox" size="sm" />
+        <h2 class="ins-title">Ledger</h2>
+        {#if slices.attentionCount > 0}
+          <Badge tone="warn">{slices.attentionCount}</Badge>
+        {/if}
+      </div>
+      <div class="ins-actions">
+        <IconButton
+          icon="retry"
+          label={inbox.loading ? "Refreshing ledger facts" : "Refresh ledger facts"}
+          disabled={inbox.loading}
+          onclick={() => void botInboxStore.refresh()}
+        />
+        <IconButton icon="x" label="Close ledger inspector" onclick={onClose} />
+      </div>
+    </header>
+
+    <div class="ins-subbar">
+      <span class="ins-caption">C1 RunLedger</span>
+      {#if !onInboxRoute}
+        <a class="ins-link" href="/inbox">Full inbox</a>
+      {/if}
+    </div>
+    {@render ledgerBody()}
+  </aside>
+{/if}
 
 <style>
+  .ledger-embedded {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    color: var(--cortex-text);
+  }
   .ledger-inspector {
     display: flex;
     flex-direction: column;

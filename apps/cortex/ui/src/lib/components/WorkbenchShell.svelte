@@ -40,7 +40,10 @@
   let wideInspector = $state(true);
   const drawerOpen = $derived(showSidebar && $chatSidebarOpen && !wide);
   const inspectorOpen = $derived($botInboxStore.inspectorOpen);
-  const inspectorDrawerOpen = $derived(inspectorOpen && !wideInspector);
+  // On /chat, the unified right-side Inspector drawer (Context | Steps | Trace | Receipt | Ledger)
+  // lives inside ChatTraceDrawerHost so only ONE right drawer ever opens.
+  const showShellLedgerInspector = $derived(inspectorOpen && !isChatRoute);
+  const inspectorDrawerOpen = $derived(showShellLedgerInspector && !wideInspector);
 
   function selectSession(id: string) {
     void chatStore.selectSession(id);
@@ -148,7 +151,7 @@
     ></button>
   {/if}
 
-  {#if inspectorOpen}
+  {#if showShellLedgerInspector}
     <div
       class={wideInspector
         ? "h-full min-h-0 flex-shrink-0"
