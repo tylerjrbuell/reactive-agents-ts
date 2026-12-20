@@ -136,4 +136,77 @@ describe("PiiDetector — regex recall (false negatives and retained catches)", 
       expect(result.message).toContain("UK postcode");
     }
   });
+
+  it("flags multi-word and single-word street addresses", async () => {
+    for (const text of [
+      "Ship package to 742 Evergreen Terrace Street.",
+      "1600 Pennsylvania Avenue",
+      "123 North Main St",
+      "456 West 42nd Street",
+      "1234 Martin Luther King Jr Blvd",
+      "123 Elm Street",
+      "123 main st",
+    ]) {
+      const result = await run(text);
+      expect(result.detected).toBe(true);
+      expect(result.message).toContain("Street address");
+      expect(result.severity).toBe("high");
+    }
+  }, 15000);
+
+  it("flags underscore-prefixed env passwords and plain password assignments", async () => {
+    for (const text of [
+      "ADMIN_PASSWORD=x9kL2mP8qR5vW",
+      "DB_PASSWORD=s3cr3tValue!",
+      "POSTGRES_PASSWORD: change-me-in-prod",
+      "password=plainSecret123",
+      "password: anotherSecret",
+    ]) {
+      const result = await run(text);
+      expect(result.detected).toBe(true);
+      expect(result.message).toContain("Password");
+      expect(result.severity).toBe("critical");
+    }
+  }, 15000);
+});
+
+describe("PiiDetector — street address & password precision and ReDoS safety", () => {
+  it("does not flag benign prose, SQL, or metrics containing numbers or the word password", async () => {
+    for (const text of [
+      "SELECT id, status, created_at FROM orders WHERE total_cents > 5000 ORDER BY created_at DESC LIMIT 20;",
+      "The quarterly release improved startup latency by 18% and reduced bundle size across all runtime targets.",
+      "We drove 12 miles down the road.",
+      "There were 5 items in the drive.",
+      "In 2026 we will drive adoption across teams.",
+      "Please reset your password in the account settings page.",
+      "mypassword=not-a-match",
+    ]) {
+      const result = await run(text);
+      expect(result.detected).toBe(false);
+    }
+  }, 15000);
+
+  it("street address and password scans remain linear-time on adversarial 80 KB input", async () => {
+    const shapes: ReadonlyArray<(n: number) => string> = [
+      (n) => "123 " + "Alpha ".repeat(Math.floor(n / 6)) + "End",
+      (n) => "password" + " ".repeat(n) + "notanassignment",
+      (n) => "ADMIN_PASSWORD" + " ".repeat(n) + "end",
+      (n) => "1 " + "A.".repeat(Math.floor(n / 2)),
+    ];
+    const bestOf = async (input: string, runs = 3): Promise<number> => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < runs; i++) {
+        const start = performance.now();
+        await run(input);
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
+    for (const shape of shapes) {
+      const small = await bestOf(shape(20_000));
+      const large = await bestOf(shape(80_000));
+      expect(large).toBeLessThan(1000);
+      expect(large).toBeLessThan(Math.max(small * 10, 100));
+    }
+  }, 15000);
 });
