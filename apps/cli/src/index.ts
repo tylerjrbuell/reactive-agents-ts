@@ -4,6 +4,7 @@ import "./node-preflight.js";
 import { psCommand } from "./commands/ps.js";
 import { attachCommand } from "./commands/attach.js";
 import { runTrigger } from "./commands/trigger.js";
+import { runBot } from "./commands/bot.js";
 import { runInit, DEFAULT_TEMPLATE } from "./commands/init.js";
 import { runCreateAgent } from "./commands/create-agent.js";
 import { runDev } from "./commands/dev.js";
@@ -81,8 +82,14 @@ export const HELP = `
     keys list | keys remove <provider>                Show saved keys (masked) / delete one
     ps [--db <path>] [--all]                          List durable runs (process model)
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
-    trigger simulate [--rule <id>] [--since <w>] [--db <path>] [--json]
+    trigger simulate [--rule <id>] [--rule-config <path>] [--since <w>] [--db <path>] [--json]
                                                       Dry-run trigger simulation over RunStore history
+    bot inbox [--agent <id>] [--status <s>] [--gate-status <s>] [--outcome <o>] [--limit <n>] [--db <path>] [--json]
+                                                      List work items, decision gates, and recent stimuli
+    bot show <workItemId> [--db <path>] [--json]      Show a work item with transitions, gates, and stimuli
+    bot answer <gateId> [--decision approved|denied] [--answer <t>] [--note <t>] [--by <a>] [--db <path>] [--json]
+                                                      Answer or decide a pending decision gate
+    bot validate <manifest-path> [--json]             Validate and compile a BotHome manifest JSON file
     help                                              Show this help
     version                                           Show version
 `.trimEnd();
@@ -196,6 +203,10 @@ export function main(argv: string[] = process.argv.slice(2)) {
 
     case "trigger":
       runAsync(runTrigger(argv.slice(1)));
+      break;
+
+    case "bot":
+      runAsync(runBot(argv.slice(1)));
       break;
 
     case "version":

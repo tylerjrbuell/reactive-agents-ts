@@ -1,10 +1,11 @@
 import { Effect } from "effect";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   RunStoreLive,
   RunStoreService,
   simulateTriggerRule,
   type StimulusEvaluated,
+  type StimulusRuleConfig,
   type TriggerSimulationBreakdownEntry,
   type TriggerSimulationResult,
   type TriggerSimulationSample,
@@ -19,11 +20,15 @@ const HELP = `
   Zero LLM calls, zero timers, zero writes.
 
   Options:
-    --rule <id>        Only evaluate facts recorded for this rule id
-    --since <window>   Only include facts within the trailing window (e.g. 30m, 24h, 7d, 60s, 500ms)
-    --db <path>        Only scan this RunStore db (skips glob discovery)
-    --json             Output machine-readable JSON
-    --help, -h         Show this help
+    --rule <id>           Only evaluate facts recorded for this rule id
+    --rule-config <path>  JSON file with StimulusRuleConfig combinators to simulate
+    --since <window>      Only include facts within the trailing window (e.g. 30m, 24h, 7d, 60s, 500ms)
+    --db <path>           Only scan this RunStore db (skips glob discovery)
+    --json                Output machine-readable JSON
+    --help, -h            Show this help
+
+  Example:
+    rax trigger simulate --rule pr-review --rule-config ./rule.json --since 24h
 `.trimEnd();
 
 const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
@@ -35,6 +40,144 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
 };
 
 const DURATION_PATTERN = /^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/;
+const HH_MM_PATTERN = /^\d{2}:\d{2}$/;
+const QUIET_HOURS_POLICIES = new Set(["defer", "drop", "digest"]);
+const ALLOWED_RULE_CONFIG_KEYS = new Set(["dedupe", "debounce", "edgeTrigger", "quietHours"]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Validate a parsed JSON object as a JSON-serializable {@link StimulusRuleConfig}
+ * for `rax trigger simulate --rule-config <path>`.
+ *
+ * @throws Error when `raw` is not a plain object or contains invalid fields.
+ */
+export function parseRuleConfig(raw: unknown): StimulusRuleConfig {
+  if (!isPlainObject(raw)) {
+    throw new Error("Rule config must be a JSON object.");
+  }
+
+  for (const key of Object.keys(raw)) {
+    if (key === "precheck" || key === "cancelOn") {
+      throw new Error(
+        `Rule config field "${key}" is function-valued and cannot be loaded from JSON. Omit it from --rule-config.`,
+      );
+    }
+    if (!ALLOWED_RULE_CONFIG_KEYS.has(key)) {
+      throw new Error(
+        `Unknown rule config field "${key}". Allowed fields: dedupe, debounce, edgeTrigger, quietHours.`,
+      );
+    }
+  }
+
+  let dedupe: StimulusRuleConfig["dedupe"];
+  if (raw.dedupe !== undefined) {
+    if (!isPlainObject(raw.dedupe)) {
+      throw new Error('Rule config field "dedupe" must be an object.');
+    }
+    if (typeof raw.dedupe.ttlMs !== "number" || !Number.isFinite(raw.dedupe.ttlMs) || raw.dedupe.ttlMs <= 0) {
+      throw new Error('Rule config field "dedupe.ttlMs" must be a finite positive number.');
+    }
+    if (raw.dedupe.key !== undefined) {
+      throw new Error('Rule config field "dedupe.key" is function-valued and cannot be loaded from JSON.');
+    }
+    dedupe = { ttlMs: raw.dedupe.ttlMs };
+  }
+
+  let debounce: StimulusRuleConfig["debounce"];
+  if (raw.debounce !== undefined) {
+    if (!isPlainObject(raw.debounce)) {
+      throw new Error('Rule config field "debounce" must be an object.');
+    }
+    if (
+      typeof raw.debounce.windowMs !== "number" ||
+      !Number.isFinite(raw.debounce.windowMs) ||
+      raw.debounce.windowMs <= 0
+    ) {
+      throw new Error('Rule config field "debounce.windowMs" must be a finite positive number.');
+    }
+    if (raw.debounce.key !== undefined) {
+      throw new Error('Rule config field "debounce.key" is function-valued and cannot be loaded from JSON.');
+    }
+    debounce = { windowMs: raw.debounce.windowMs };
+  }
+
+  let edgeTrigger: StimulusRuleConfig["edgeTrigger"];
+  if (raw.edgeTrigger !== undefined) {
+    if (!isPlainObject(raw.edgeTrigger)) {
+      throw new Error('Rule config field "edgeTrigger" must be an object.');
+    }
+    if (raw.edgeTrigger.stateHash !== undefined) {
+      throw new Error(
+        'Rule config field "edgeTrigger.stateHash" is function-valued and cannot be loaded from JSON.',
+      );
+    }
+    const cooldownMs = raw.edgeTrigger.cooldownMs;
+    if (cooldownMs !== undefined && (typeof cooldownMs !== "number" || !Number.isFinite(cooldownMs) || cooldownMs < 0)) {
+      throw new Error('Rule config field "edgeTrigger.cooldownMs" must be a finite non-negative number.');
+    }
+    edgeTrigger = cooldownMs !== undefined ? { cooldownMs } : {};
+  }
+
+  let quietHours: StimulusRuleConfig["quietHours"];
+  if (raw.quietHours !== undefined) {
+    if (!isPlainObject(raw.quietHours)) {
+      throw new Error('Rule config field "quietHours" must be an object.');
+    }
+    const { enabled, start, end, timezone, policy } = raw.quietHours;
+    if (enabled !== undefined && typeof enabled !== "boolean") {
+      throw new Error('Rule config field "quietHours.enabled" must be a boolean.');
+    }
+    if (typeof start !== "string" || !HH_MM_PATTERN.test(start)) {
+      throw new Error('Rule config field "quietHours.start" must be a string matching HH:MM.');
+    }
+    if (typeof end !== "string" || !HH_MM_PATTERN.test(end)) {
+      throw new Error('Rule config field "quietHours.end" must be a string matching HH:MM.');
+    }
+    if (timezone !== undefined && (typeof timezone !== "string" || timezone.trim().length === 0)) {
+      throw new Error('Rule config field "quietHours.timezone" must be a non-empty string.');
+    }
+    if (policy !== undefined && (typeof policy !== "string" || !QUIET_HOURS_POLICIES.has(policy))) {
+      throw new Error('Rule config field "quietHours.policy" must be one of: defer, drop, digest.');
+    }
+    quietHours = {
+      start,
+      end,
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(timezone !== undefined ? { timezone } : {}),
+      ...(policy !== undefined ? { policy: policy as "defer" | "drop" | "digest" } : {}),
+    };
+  }
+
+  return {
+    ...(dedupe !== undefined ? { dedupe } : {}),
+    ...(debounce !== undefined ? { debounce } : {}),
+    ...(edgeTrigger !== undefined ? { edgeTrigger } : {}),
+    ...(quietHours !== undefined ? { quietHours } : {}),
+  };
+}
+
+/**
+ * Load and validate a {@link StimulusRuleConfig} JSON file from disk.
+ *
+ * @throws Error when the file is missing, unreadable, invalid JSON, or fails validation.
+ */
+export function loadRuleConfig(configPath: string): StimulusRuleConfig {
+  if (!existsSync(configPath)) {
+    throw new Error(`Rule config file not found: ${configPath}`);
+  }
+  const text = readFileSync(configPath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Invalid JSON in rule config file "${configPath}": ${detail}`);
+  }
+  return parseRuleConfig(parsed);
+}
 
 /**
  * Parse a trailing duration window such as `"24h"`, `"7d"`, `"30m"`, `"60s"`,
@@ -131,6 +274,7 @@ export function formatSimulationSummary(
   meta: {
     readonly dbPaths: readonly string[];
     readonly ruleId?: string;
+    readonly ruleConfigPath?: string;
     readonly since?: string;
   },
 ): string {
@@ -139,6 +283,9 @@ export function formatSimulationSummary(
   lines.push(kv("databases", String(meta.dbPaths.length)));
   if (meta.ruleId !== undefined) {
     lines.push(kv("rule", meta.ruleId));
+  }
+  if (meta.ruleConfigPath !== undefined) {
+    lines.push(kv("rule config", meta.ruleConfigPath));
   }
   if (meta.since !== undefined) {
     lines.push(kv("since", meta.since));
@@ -181,6 +328,7 @@ interface ParsedSimulateArgs {
   readonly help: boolean;
   readonly json: boolean;
   readonly ruleId?: string;
+  readonly ruleConfigPath?: string;
   readonly since?: string;
   readonly dbPath?: string;
   readonly error?: string;
@@ -190,6 +338,7 @@ function parseSimulateArgs(args: readonly string[]): ParsedSimulateArgs {
   let help = false;
   let json = false;
   let ruleId: string | undefined;
+  let ruleConfigPath: string | undefined;
   let since: string | undefined;
   let dbPath: string | undefined;
 
@@ -209,6 +358,15 @@ function parseSimulateArgs(args: readonly string[]): ParsedSimulateArgs {
         return { help, json, error: "--rule requires a rule id argument" };
       }
       ruleId = value;
+      i += 1;
+      continue;
+    }
+    if (token === "--rule-config") {
+      const value = args[i + 1];
+      if (!value || value.startsWith("-")) {
+        return { help, json, error: "--rule-config requires a JSON file path argument" };
+      }
+      ruleConfigPath = value;
       i += 1;
       continue;
     }
@@ -237,6 +395,7 @@ function parseSimulateArgs(args: readonly string[]): ParsedSimulateArgs {
     help,
     json,
     ...(ruleId !== undefined ? { ruleId } : {}),
+    ...(ruleConfigPath !== undefined ? { ruleConfigPath } : {}),
     ...(since !== undefined ? { since } : {}),
     ...(dbPath !== undefined ? { dbPath } : {}),
   };
@@ -282,6 +441,18 @@ export async function runTrigger(args: string[]): Promise<void> {
     }
   }
 
+  let ruleConfig: StimulusRuleConfig | undefined;
+  if (parsed.ruleConfigPath !== undefined) {
+    try {
+      ruleConfig = loadRuleConfig(parsed.ruleConfigPath);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(fail(message));
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   if (parsed.dbPath !== undefined && !existsSync(parsed.dbPath)) {
     console.error(fail(`RunStore database not found: ${parsed.dbPath}`));
     process.exitCode = 1;
@@ -292,11 +463,13 @@ export async function runTrigger(args: string[]): Promise<void> {
 
   if (dbPaths.length === 0) {
     if (parsed.json) {
-      const empty = simulateTriggerRule([]);
+      const empty = simulateTriggerRule([], ruleConfig);
       console.log(
         JSON.stringify(
           {
             ruleId: parsed.ruleId,
+            ...(parsed.ruleConfigPath !== undefined ? { ruleConfigPath: parsed.ruleConfigPath } : {}),
+            ...(ruleConfig !== undefined ? { ruleConfig } : {}),
             since: parsed.since,
             sinceMs,
             dbPaths,
@@ -317,13 +490,15 @@ export async function runTrigger(args: string[]): Promise<void> {
     ...(sinceMs !== undefined ? { since: sinceMs } : {}),
   });
 
-  const result = simulateTriggerRule(events);
+  const result = simulateTriggerRule(events, ruleConfig);
 
   if (parsed.json) {
     console.log(
       JSON.stringify(
         {
           ruleId: parsed.ruleId,
+          ...(parsed.ruleConfigPath !== undefined ? { ruleConfigPath: parsed.ruleConfigPath } : {}),
+          ...(ruleConfig !== undefined ? { ruleConfig } : {}),
           since: parsed.since,
           sinceMs,
           dbPaths,
@@ -342,6 +517,7 @@ export async function runTrigger(args: string[]): Promise<void> {
       formatSimulationSummary(result, {
         dbPaths,
         ...(parsed.ruleId !== undefined ? { ruleId: parsed.ruleId } : {}),
+        ...(parsed.ruleConfigPath !== undefined ? { ruleConfigPath: parsed.ruleConfigPath } : {}),
         ...(parsed.since !== undefined ? { since: parsed.since } : {}),
       }),
     );
@@ -352,6 +528,7 @@ export async function runTrigger(args: string[]): Promise<void> {
     formatSimulationSummary(result, {
       dbPaths,
       ...(parsed.ruleId !== undefined ? { ruleId: parsed.ruleId } : {}),
+      ...(parsed.ruleConfigPath !== undefined ? { ruleConfigPath: parsed.ruleConfigPath } : {}),
       ...(parsed.since !== undefined ? { since: parsed.since } : {}),
     }),
   );

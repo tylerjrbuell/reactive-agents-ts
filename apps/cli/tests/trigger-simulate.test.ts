@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,6 +12,8 @@ import {
 import {
   collectStimulusEvaluations,
   formatSimulationSummary,
+  loadRuleConfig,
+  parseRuleConfig,
   parseSinceWindow,
   runTrigger,
 } from "../src/commands/trigger.js";
@@ -334,5 +336,233 @@ describe("rax trigger simulate", () => {
     const help = await captureRunTrigger(["simulate", "--help"]);
     expect(help.exitCode).toBe(0);
     expect(help.stdout).toContain("Usage: rax trigger simulate");
+    expect(help.stdout).toContain("--rule-config");
+  });
+
+  test("forwards --rule-config into simulateTriggerRule and alters tallies vs verbatim replay", async () => {
+    const dbPath = makeTempDb();
+    const baseTime = Date.UTC(2026, 0, 1, 2, 0, 0); // 02:00 UTC
+
+    await seedEvaluations(dbPath, [
+      {
+        evaluationId: "ev-1",
+        ruleId: "rule-pr",
+        entityKey: "repo/pr#1",
+        stateHash: "hash-a",
+        outcome: "fired",
+        reason: "initial",
+        timestamp: baseTime,
+      },
+      {
+        evaluationId: "ev-2",
+        ruleId: "rule-pr",
+        entityKey: "repo/pr#1",
+        stateHash: "hash-a",
+        outcome: "fired",
+        reason: "duplicate within dedupe ttl",
+        timestamp: baseTime + 1_000,
+      },
+      {
+        evaluationId: "ev-3",
+        ruleId: "rule-pr",
+        entityKey: "repo/pr#1",
+        stateHash: "hash-b",
+        outcome: "fired",
+        reason: "burst within debounce window",
+        timestamp: baseTime + 10_000,
+      },
+      {
+        evaluationId: "ev-4",
+        ruleId: "rule-pr",
+        entityKey: "repo/pr#1",
+        stateHash: "hash-c",
+        outcome: "fired",
+        reason: "same burst supersedes ev-3",
+        timestamp: baseTime + 10_500,
+      },
+    ]);
+
+    const verbatim = await captureRunTrigger(["simulate", "--db", dbPath, "--json"]);
+    expect(verbatim.exitCode).toBe(0);
+    const verbatimParsed = JSON.parse(verbatim.stdout) as { wouldFire: number; deduped: number; debounced: number };
+    expect(verbatimParsed.wouldFire).toBe(4);
+    expect(verbatimParsed.deduped).toBe(0);
+    expect(verbatimParsed.debounced).toBe(0);
+
+    const dir = tempDirs[tempDirs.length - 1]!;
+    const dedupePath = join(dir, "dedupe.json");
+    writeFileSync(dedupePath, JSON.stringify({ dedupe: { ttlMs: 5_000 } }), "utf8");
+
+    const deduped = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      dedupePath,
+      "--json",
+    ]);
+    expect(deduped.exitCode).toBe(0);
+    const dedupedParsed = JSON.parse(deduped.stdout) as {
+      wouldFire: number;
+      deduped: number;
+      ruleConfigPath: string;
+      ruleConfig: { dedupe: { ttlMs: number } };
+    };
+    expect(dedupedParsed.deduped).toBe(1);
+    expect(dedupedParsed.wouldFire).toBe(3);
+    expect(dedupedParsed.ruleConfigPath).toBe(dedupePath);
+    expect(dedupedParsed.ruleConfig.dedupe.ttlMs).toBe(5_000);
+
+    const dedupedHuman = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      dedupePath,
+    ]);
+    expect(dedupedHuman.exitCode).toBe(0);
+    expect(dedupedHuman.stdout).toContain("rule config:");
+    expect(dedupedHuman.stdout).toContain(dedupePath);
+
+    const debouncePath = join(dir, "debounce.json");
+    writeFileSync(debouncePath, JSON.stringify({ debounce: { windowMs: 2_000 } }), "utf8");
+    const debounced = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      debouncePath,
+      "--json",
+    ]);
+    expect(debounced.exitCode).toBe(0);
+    const debouncedParsed = JSON.parse(debounced.stdout) as { wouldFire: number; debounced: number };
+    expect(debouncedParsed.debounced).toBe(2);
+    expect(debouncedParsed.wouldFire).toBe(2);
+
+    const edgePath = join(dir, "edge.json");
+    writeFileSync(edgePath, JSON.stringify({ edgeTrigger: { cooldownMs: 60_000 } }), "utf8");
+    const edged = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      edgePath,
+      "--json",
+    ]);
+    expect(edged.exitCode).toBe(0);
+    const edgedParsed = JSON.parse(edged.stdout) as { wouldFire: number; edgeSuppressed: number };
+    expect(edgedParsed.edgeSuppressed).toBe(3);
+    expect(edgedParsed.wouldFire).toBe(1);
+
+    const quietPath = join(dir, "quiet.json");
+    writeFileSync(
+      quietPath,
+      JSON.stringify({
+        quietHours: { enabled: true, start: "01:00", end: "03:00", timezone: "UTC", policy: "defer" },
+      }),
+      "utf8",
+    );
+    const quiet = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      quietPath,
+      "--json",
+    ]);
+    expect(quiet.exitCode).toBe(0);
+    const quietParsed = JSON.parse(quiet.stdout) as { wouldFire: number; quietHoursDeferred: number };
+    expect(quietParsed.quietHoursDeferred).toBe(4);
+    expect(quietParsed.wouldFire).toBe(0);
+  });
+
+  test("reports errors for missing/invalid --rule-config file and missing flag value", async () => {
+    const dbPath = makeTempDb();
+    await seedEvaluations(dbPath, []);
+    const dir = tempDirs[tempDirs.length - 1]!;
+
+    const missingFlagValue = await captureRunTrigger(["simulate", "--rule-config"]);
+    expect(missingFlagValue.exitCode).toBe(1);
+    expect(missingFlagValue.stderr).toContain("--rule-config requires");
+
+    const missingFile = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      join(dir, "does-not-exist.json"),
+    ]);
+    expect(missingFile.exitCode).toBe(1);
+    expect(missingFile.stderr).toContain("Rule config file not found");
+
+    const badJsonPath = join(dir, "bad.json");
+    writeFileSync(badJsonPath, "{not valid json", "utf8");
+    const badJson = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      badJsonPath,
+    ]);
+    expect(badJson.exitCode).toBe(1);
+    expect(badJson.stderr).toContain("Invalid JSON in rule config file");
+
+    const badFieldPath = join(dir, "bad-field.json");
+    writeFileSync(badFieldPath, JSON.stringify({ dedupe: { ttlMs: -10 } }), "utf8");
+    const badField = await captureRunTrigger([
+      "simulate",
+      "--db",
+      dbPath,
+      "--rule-config",
+      badFieldPath,
+    ]);
+    expect(badField.exitCode).toBe(1);
+    expect(badField.stderr).toContain("dedupe.ttlMs");
+  });
+});
+
+describe("parseRuleConfig / loadRuleConfig", () => {
+  test("accepts empty object and full valid config", () => {
+    expect(parseRuleConfig({})).toEqual({});
+    expect(
+      parseRuleConfig({
+        dedupe: { ttlMs: 1000 },
+        debounce: { windowMs: 500 },
+        edgeTrigger: { cooldownMs: 0 },
+        quietHours: { enabled: true, start: "22:00", end: "07:00", timezone: "UTC", policy: "digest" },
+      }),
+    ).toEqual({
+      dedupe: { ttlMs: 1000 },
+      debounce: { windowMs: 500 },
+      edgeTrigger: { cooldownMs: 0 },
+      quietHours: { enabled: true, start: "22:00", end: "07:00", timezone: "UTC", policy: "digest" },
+    });
+  });
+
+  test("rejects non-objects, unknown fields, function-valued combinators, and invalid shapes", () => {
+    expect(() => parseRuleConfig(null)).toThrow("JSON object");
+    expect(() => parseRuleConfig([])).toThrow("JSON object");
+    expect(() => parseRuleConfig("str")).toThrow("JSON object");
+    expect(() => parseRuleConfig({ unknown: {} })).toThrow("Unknown rule config field");
+    expect(() => parseRuleConfig({ precheck: () => true })).toThrow("function-valued");
+    expect(() => parseRuleConfig({ cancelOn: {} })).toThrow("function-valued");
+    expect(() => parseRuleConfig({ dedupe: { ttlMs: 0 } })).toThrow("dedupe.ttlMs");
+    expect(() => parseRuleConfig({ debounce: { windowMs: -1 } })).toThrow("debounce.windowMs");
+    expect(() => parseRuleConfig({ edgeTrigger: { cooldownMs: -5 } })).toThrow("edgeTrigger.cooldownMs");
+    expect(() => parseRuleConfig({ quietHours: { start: "9:00", end: "17:00" } })).toThrow("quietHours.start");
+    expect(() => parseRuleConfig({ quietHours: { start: "09:00", end: "bad" } })).toThrow("quietHours.end");
+    expect(() => parseRuleConfig({ quietHours: { start: "09:00", end: "17:00", policy: "skip" } })).toThrow(
+      "quietHours.policy",
+    );
+    expect(() => parseRuleConfig({ quietHours: { start: "09:00", end: "17:00", timezone: "  " } })).toThrow(
+      "quietHours.timezone",
+    );
+
+    const dbPath = makeTempDb();
+    const dir = tempDirs[tempDirs.length - 1]!;
+    const validPath = join(dir, "valid.json");
+    writeFileSync(validPath, JSON.stringify({ dedupe: { ttlMs: 2500 } }), "utf8");
+    expect(loadRuleConfig(validPath)).toEqual({ dedupe: { ttlMs: 2500 } });
+    expect(dbPath.length).toBeGreaterThan(0);
   });
 });

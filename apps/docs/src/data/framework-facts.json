@@ -326,6 +326,7 @@
     "ps",
     "attach",
     "trigger",
+    "bot",
     "version",
     "help"
   ]
