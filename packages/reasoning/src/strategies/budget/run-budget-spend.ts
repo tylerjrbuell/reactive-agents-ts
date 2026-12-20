@@ -24,7 +24,21 @@
  */
 import { Effect, FiberRef } from "effect";
 import { CurrentRunBudget } from "../../kernel/run-budget.js";
-import type { BudgetSpend } from "./remaining-budget.js";
+import type { BudgetLimits } from "../../kernel/capabilities/decide/arbitrator.js";
+import {
+  budgetStopReason,
+  isBudgetExhausted,
+  withSpentBudget,
+  type BudgetSpend,
+} from "./remaining-budget.js";
+
+/** Resolved budget check for a strategy outer-loop boundary or sub-pass handoff. */
+export interface ResolvedSubPassBudget {
+  readonly spent: BudgetSpend;
+  readonly exhausted: boolean;
+  readonly reason: string | undefined;
+  readonly remaining: BudgetLimits | undefined;
+}
 
 /**
  * The strategy's spend, resolved against the run meter when one is armed.
@@ -40,5 +54,25 @@ export const resolveRunSpend = (local: BudgetSpend): Effect.Effect<BudgetSpend> 
     return {
       tokens: Math.max(meter.tokens, local.tokens),
       cost: Math.max(meter.cost, local.cost),
+    };
+  });
+
+/**
+ * Resolve exhaustion, stop reason, and remaining sub-pass limits from ONE
+ * `CurrentRunBudget`-aware spend reading so the outer-loop gate and sub-kernel
+ * handoff always agree on the boundary.
+ */
+export const resolveSubPassBudget = (
+  limits: BudgetLimits | undefined,
+  local: BudgetSpend,
+): Effect.Effect<ResolvedSubPassBudget> =>
+  Effect.gen(function* () {
+    const spent = yield* resolveRunSpend(local);
+    const exhausted = isBudgetExhausted(limits, spent);
+    return {
+      spent,
+      exhausted,
+      reason: budgetStopReason(limits, spent),
+      remaining: withSpentBudget(limits, spent),
     };
   });

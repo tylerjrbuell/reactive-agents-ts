@@ -86,7 +86,7 @@ export const finishOpenSteps = (
           input,
           plan: deps.plan,
           completedSteps,
-          waveInput: { ...input, budgetLimits: withSpentBudget(input.budgetLimits, { tokens: run.spend().tokens, cost: run.spend().cost }) },
+          waveInput: { ...input, budgetLimits: withSpentBudget(input.budgetLimits, spend) },
           toolSummaries: deps.toolSummaries,
           emitLog: deps.emitLog,
           steps: run.steps(),

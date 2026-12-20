@@ -4,18 +4,16 @@
  * improve pass's ALREADY COMPLETED ACTIONS list, the critique's execution
  * evidence, and the side-effect tools an improve pass may not re-run.
  *
- * One pairing rule for all three (QA N4, 2026-11-19). Each call pairs with the
- * observation that answers it by `toolCallId` (not by index), and the outcome
- * is read from typed step metadata: a call a guard or the tool gate refused
- * never ran (`GUARD_OBSERVATION_TAG` / tool-gate intervention), a failed result
- * is `observationResult.success === false`. Before, only a `[Tool error` text
- * match counted as a failure, so repetition-guard refusals were listed as
- * `✅` done (`✅ city-population({"city":"Cairo"})` while Cairo never ran), and
- * the list only covered the last tool-calling pass.
+ * Phase 7A.3: projects directly from the canonical `RunLedger`
+ * (`tool-invocation` / `tool-result` entries) when provided, using typed
+ * `harnessAuthored`, `refused`, and `success` fields instead of scraping
+ * `ReasoningStep` content. Falls back to `pairToolCalls(steps)` for callers
+ * without a ledger.
  *
  * Pure functions, no services.
  */
 import type { ReasoningStep } from "../../types/index.js";
+import type { LedgerEntry, ToolResultEntry } from "../../kernel/ledger/run-ledger.js";
 import { GUARD_OBSERVATION_TAG } from "../../kernel/state/kernel-constants.js";
 import { isFailedToolObservation, isToolGateRefusal } from "../../kernel/utils/observation-helpers.js";
 
@@ -30,6 +28,14 @@ export interface PairedToolCall {
   readonly toolName?: string;
 }
 
+/** One tool call projected from `RunLedger` `tool-invocation` / `tool-result` entries. */
+export interface LedgerPairedToolCall {
+  readonly label: string;
+  readonly toolName: string;
+  readonly outcome: ToolCallOutcome;
+  readonly preview: string;
+}
+
 const LEGACY_TOOL_ERROR = /\[Tool error/i;
 
 function outcomeOf(observation: ReasoningStep | undefined): ToolCallOutcome {
@@ -38,6 +44,23 @@ function outcomeOf(observation: ReasoningStep | undefined): ToolCallOutcome {
   if (observation.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG || isToolGateRefusal(observation)) return "not-run";
   if (isFailedToolObservation(observation) || LEGACY_TOOL_ERROR.test(observation.content)) return "failed";
   return "ok";
+}
+
+function ledgerOutcomeOf(result: ToolResultEntry | undefined): ToolCallOutcome {
+  // No answering result: kept as ran, so a side-effect tool is never re-run on a guess.
+  if (result === undefined) return "ok";
+  if (result.harnessAuthored === true || result.refused === true) return "not-run";
+  if (!result.success || LEGACY_TOOL_ERROR.test(result.preview)) return "failed";
+  return "ok";
+}
+
+function formatLedgerCallLabel(toolName: string, args: Readonly<Record<string, unknown>> | undefined): string {
+  if (args === undefined) return toolName;
+  try {
+    return `${toolName}(${JSON.stringify(args)})`;
+  } catch {
+    return toolName;
+  }
 }
 
 function toolNameOf(action: ReasoningStep): string | undefined {
@@ -74,6 +97,67 @@ export function pairToolCalls(steps: readonly ReasoningStep[] | undefined): read
   return out;
 }
 
+/**
+ * Pair each run-owned `tool-invocation` entry in `ledger` with its answering
+ * `tool-result` entry forward in ledger order (same `toolCallId` when present,
+ * else first unclaimed `tool-result` without one). Delegated child entries
+ * (`pass` starting with `sub-agent:`) are skipped so child call ids never
+ * collide with the parent's own calls.
+ */
+export function pairLedgerToolCalls(
+  ledger: readonly LedgerEntry[] | undefined,
+): readonly LedgerPairedToolCall[] {
+  if (ledger === undefined || ledger.length === 0) return [];
+  const own = ledger.filter((e) => !(typeof e.pass === "string" && e.pass.startsWith("sub-agent:")));
+  const claimed = new Set<number>();
+  const out: LedgerPairedToolCall[] = [];
+  own.forEach((entry, i) => {
+    if (entry.kind !== "tool-invocation") return;
+    const id = entry.toolCallId;
+    let at = -1;
+    for (let j = i + 1; j < own.length; j++) {
+      const candidate = own[j];
+      if (candidate === undefined || candidate.kind !== "tool-result" || claimed.has(j)) continue;
+      const answers = id !== undefined ? candidate.toolCallId === id : candidate.toolCallId === undefined;
+      if (answers) { at = j; break; }
+    }
+    if (at >= 0) claimed.add(at);
+    const result = at >= 0 ? (own[at] as ToolResultEntry) : undefined;
+    out.push({
+      label: formatLedgerCallLabel(entry.toolName, entry.args),
+      toolName: entry.toolName,
+      outcome: ledgerOutcomeOf(result),
+      preview: result?.preview ?? "no result recorded",
+    });
+  });
+  return out;
+}
+
+interface NormalizedCallView {
+  readonly label: string;
+  readonly toolName: string | undefined;
+  readonly outcome: ToolCallOutcome;
+  readonly preview: string;
+}
+
+function projectCalls(
+  steps: readonly ReasoningStep[] | undefined,
+  ledger: readonly LedgerEntry[] | undefined,
+): readonly NormalizedCallView[] {
+  if (ledger !== undefined && ledger.length > 0) {
+    const ledgerCalls = pairLedgerToolCalls(ledger);
+    if (ledgerCalls.length > 0) {
+      return ledgerCalls;
+    }
+  }
+  return pairToolCalls(steps).map((call) => ({
+    label: call.action.content,
+    toolName: call.toolName,
+    outcome: call.outcome,
+    preview: call.observation?.content ?? "no result recorded",
+  }));
+}
+
 const OUTCOME_RANK: Readonly<Record<ToolCallOutcome, number>> = { ok: 2, failed: 1, "not-run": 0 };
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}...` : text);
 
@@ -97,25 +181,28 @@ function isSideEffectTool(toolName: string): boolean {
  * `❌` failed, `⛔` refused before it ran (not done).
  * Then the side-effect tools that ran and must not be called again.
  */
-export function buildCompletedActionsContext(steps?: readonly ReasoningStep[]): string {
-  const calls = pairToolCalls(steps);
+export function buildCompletedActionsContext(
+  steps?: readonly ReasoningStep[],
+  ledger?: readonly LedgerEntry[],
+): string {
+  const calls = projectCalls(steps, ledger);
   if (calls.length === 0) return "";
 
-  const byCall = new Map<string, PairedToolCall>();
+  const byCall = new Map<string, NormalizedCallView>();
   for (const call of calls) {
-    const prior = byCall.get(call.action.content);
-    if (prior === undefined || OUTCOME_RANK[call.outcome] >= OUTCOME_RANK[prior.outcome]) byCall.set(call.action.content, call);
+    const prior = byCall.get(call.label);
+    if (prior === undefined || OUTCOME_RANK[call.outcome] >= OUTCOME_RANK[prior.outcome]) byCall.set(call.label, call);
   }
 
   const lines: string[] = ["ALREADY COMPLETED ACTIONS (do NOT repeat successful ones):"];
   for (const call of byCall.values()) {
-    const content = clip(call.action.content, 200);
+    const content = clip(call.label, 200);
     if (call.outcome === "not-run") lines.push(`  ⛔ ${content} — NOT run (refused by the harness)`);
     else if (call.outcome === "failed") lines.push(`  ❌ ${content}`);
     else lines.push(`  ✅ ${content}`);
   }
 
-  const sideEffects = extractSuccessfulSideEffectTools(steps);
+  const sideEffects = sideEffectToolsFromCalls(calls);
   if (sideEffects.length > 0) {
     lines.push("\n⚠️ DO NOT call these tools again (they have side effects and already executed):");
     for (const name of sideEffects) lines.push(`  - ${name}`);
@@ -127,16 +214,28 @@ export function buildCompletedActionsContext(steps?: readonly ReasoningStep[]): 
  * The critique's execution evidence: each tool call with its result, so the
  * critique judges what happened. A refused call reads `⛔` (it never ran).
  */
-export function buildExecutionEvidence(steps?: readonly ReasoningStep[]): string {
-  if (!steps || steps.length === 0) return "No execution steps recorded.";
-  const calls = pairToolCalls(steps);
-  if (calls.length === 0) return "No tool calls were made.";
+export function buildExecutionEvidence(
+  steps?: readonly ReasoningStep[],
+  ledger?: readonly LedgerEntry[],
+): string {
+  const calls = projectCalls(steps, ledger);
+  if (calls.length === 0) {
+    return !steps || steps.length === 0 ? "No execution steps recorded." : "No tool calls were made.";
+  }
   return calls
     .map((call) => {
       const icon = call.outcome === "ok" ? "✅" : call.outcome === "failed" ? "❌" : "⛔";
-      return `${icon} ${clip(call.action.content, 200)}\n   → ${clip(call.observation?.content ?? "no result recorded", 150)}`;
+      return `${icon} ${clip(call.label, 200)}\n   → ${clip(call.preview, 150)}`;
     })
     .join("\n");
+}
+
+function sideEffectToolsFromCalls(calls: readonly NormalizedCallView[]): readonly string[] {
+  const blocked = new Set<string>();
+  for (const call of calls) {
+    if (call.outcome === "ok" && call.toolName !== undefined && isSideEffectTool(call.toolName)) blocked.add(call.toolName);
+  }
+  return [...blocked];
 }
 
 /**
@@ -144,10 +243,9 @@ export function buildExecutionEvidence(steps?: readonly ReasoningStep[]): string
  * are blocked from re-execution in improvement passes to prevent duplicate
  * sends, writes, creates, etc. A refused or failed call does not block its tool.
  */
-export function extractSuccessfulSideEffectTools(steps?: readonly ReasoningStep[]): readonly string[] {
-  const blocked = new Set<string>();
-  for (const call of pairToolCalls(steps)) {
-    if (call.outcome === "ok" && call.toolName !== undefined && isSideEffectTool(call.toolName)) blocked.add(call.toolName);
-  }
-  return [...blocked];
+export function extractSuccessfulSideEffectTools(
+  steps?: readonly ReasoningStep[],
+  ledger?: readonly LedgerEntry[],
+): readonly string[] {
+  return sideEffectToolsFromCalls(projectCalls(steps, ledger));
 }

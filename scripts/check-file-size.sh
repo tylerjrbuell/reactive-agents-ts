@@ -248,6 +248,7 @@ GIANT_BAR=1000
 # 2026-12-09 comment-only deletion pass (kernel/loop): runner.ts 839->796, iterate-pass.ts 263->235.
 # 2026-12-12 resolve #321 (revert iterateUntil prototype): reflexion.ts 849->821.
 # 2026-12-17 withModel cacheSystemPrompt: runtime/src/types.ts 1015->1013 (two JSDoc headers condensed; +1 ModelParamsSchema field).
+# 2026-12-20 Phase 7A.3: tree-of-thought.ts 904->847 (shared scoreOuterPass RI observer), plan-execute.ts 735->733 (unified RunScope spend), reflexion.ts 821->819 (ledger-backed completed-actions).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
@@ -256,7 +257,7 @@ SIZE_BASELINE=(
   "reasoning/src/kernel/capabilities/decide/arbitrator.ts:794"
   "reasoning/src/kernel/loop/runner.ts:796"
   "reasoning/src/kernel/loop/iterate-pass.ts:235"
-  "reasoning/src/strategies/plan-execute.ts:735"
+  "reasoning/src/strategies/plan-execute.ts:733"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
   "runtime/src/runtime.ts:1100"
@@ -266,9 +267,9 @@ SIZE_BASELINE=(
   "runtime/src/builder/types.ts:1061"
   "llm-provider/src/types.ts:961"
   "reasoning/src/kernel/capabilities/act/act.ts:1005"
-  "reasoning/src/strategies/reflexion.ts:821"
+  "reasoning/src/strategies/reflexion.ts:819"
   "tools/src/mcp/mcp-client.ts:1096"
-  "reasoning/src/strategies/tree-of-thought.ts:904"
+  "reasoning/src/strategies/tree-of-thought.ts:847"
   "runtime/src/runtime-types.ts:1063"
   "tools/src/skills/shell-execution.ts:565"
   "runtime/src/types.ts:1013"

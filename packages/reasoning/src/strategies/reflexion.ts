@@ -493,13 +493,11 @@ export const executeReflexion = (
         improveDefaultFallback,
       );
 
-      const completedActions = buildCompletedActionsContext(allSideEffectSteps); // every pass so far (N4)
+      const runLedger = yield* run.ledger();
+      const completedActions = buildCompletedActionsContext(allSideEffectSteps, runLedger);
       const improvementTask = buildImprovementTask(input, updatedCritiques, completedActions);
-      const improvePriorContext = paramHints
-        ? `⚠️ CRITICAL — use these EXACT values (do NOT substitute or guess):\n${paramHints}`
-        : undefined;
-
-      const blockedTools = extractSuccessfulSideEffectTools(allSideEffectSteps);
+      const improvePriorContext = paramHints ? `⚠️ CRITICAL — use these EXACT values (do NOT substitute or guess):\n${paramHints}` : undefined;
+      const blockedTools = extractSuccessfulSideEffectTools(allSideEffectSteps, runLedger);
 
       // A paused improve pass ends the run inside `run.pass`.
       const improvePass = yield* run.pass(reactKernel, {

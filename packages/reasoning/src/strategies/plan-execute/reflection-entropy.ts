@@ -2,31 +2,26 @@
  * Reflection-iteration entropy scoring + reactive-controller dispatch for the
  * plan-execute strategy.
  *
- * Extracted verbatim from the outer refinement loop of `executePlanExecute`.
- * Scores the reflection content as the "thought" of this iteration, publishes
- * `EntropyScored`, lets the reactive controller decide interventions, dispatches
- * them (publishing `InterventionDispatched` / `InterventionSuppressed`), and
- * reports whether an `early-stop` patch fired. All services are optional and
- * every failure degrades to a no-op (never fails the run).
+ * Delegates to the shared outer-loop RI observer (`substrate/outer-ri-observer.ts`)
+ * so plan-execute and tree-of-thought share one scoring, calibration, EventBus,
+ * and intervention-budget path.
  */
-import { Effect } from "effect";
-import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import type { Effect } from "effect";
 import type { StrategyServices } from "../../kernel/utils/service-utils.js";
 import type { ReasoningStep } from "../../types/index.js";
 import type { Plan } from "../../types/plan.js";
 import type { PlanExecuteInput } from "../plan-execute.js";
+import {
+  scoreOuterPass,
+  type OuterEntropyEntry,
+  type OuterRiBudget,
+} from "../substrate/outer-ri-observer.js";
 
 /** One scored reflection iteration, as the reactive controller consumes it. */
-export type PEREntropyEntry = {
-  readonly composite: number;
-  readonly trajectory: { readonly shape: string; readonly derivative: number; readonly momentum: number };
-};
+export type PEREntropyEntry = OuterEntropyEntry;
 
 /** Per-strategy intervention budget, mutated across refinements so suppression gates trip. */
-export interface RiBudget {
-  interventionsFiredThisRun: number;
-  tokensSpentOnInterventions: number;
-}
+export type RiBudget = OuterRiBudget;
 
 export interface ReflectionEntropyDeps {
   readonly services: StrategyServices;
@@ -55,156 +50,26 @@ export interface ReflectionEntropyResult {
 export const scoreReflectionAndDispatch = (
   deps: ReflectionEntropyDeps,
 ): Effect.Effect<ReflectionEntropyResult, never> =>
-  Effect.gen(function* () {
-    const { services, input, steps, plan, refinement, maxRefinements, totalTokens, reflectionContent, riBudget } = deps;
-    let perEntropyHistory = deps.entropyHistory;
-    let perRIEarlyStop = false;
-    if (services.entropySensor._tag === "Some") {
-      const syntheticState = {
-        taskId: input.taskId ?? "plan-execute",
-        strategy: "plan-execute-reflect",
-        kernelType: "plan-execute",
-        steps: steps.map((rs) => ({
-          type: rs.type,
-          ...(rs.content != null ? { content: rs.content } : {}),
-        })),
-        toolsUsed: new Set(
-          plan.steps
-            .filter((ps) => ps.status === "completed" && ps.toolName)
-            .map((ps) => ps.toolName!),
-        ),
-        iteration: refinement,
-        tokens: totalTokens,
-        status: "observing",
-        output: null,
-        error: null,
-        meta: {} as Record<string, unknown>,
-      };
-
-      const scoreResult = yield* services.entropySensor.value
-        .score({
-          thought: reflectionContent,
-          taskDescription: input.taskDescription ?? "",
-          strategy: "plan-execute-reflect",
-          iteration: refinement,
-          maxIterations: maxRefinements,
-          modelId: input.modelId ?? "unknown",
-          temperature: input.temperature ?? 0,
-          kernelState: syntheticState,
-        })
-        .pipe(Effect.catchAll(() => Effect.succeed(null)));
-
-      if (scoreResult !== null) {
-        const entry: PEREntropyEntry = {
-          composite: scoreResult.composite,
-          trajectory: scoreResult.trajectory,
-        };
-        perEntropyHistory = [...perEntropyHistory, entry];
-
-        if (services.eventBus._tag === "Some") {
-          const richScore = scoreResult as Record<string, unknown>;
-          yield* services.eventBus.value.publish({
-            _tag: "EntropyScored",
-            taskId: input.taskId ?? "plan-execute",
-            iteration: refinement,
-            composite: scoreResult.composite,
-            sources: richScore["sources"],
-            trajectory: richScore["trajectory"],
-            confidence: richScore["confidence"],
-            modelTier: richScore["modelTier"],
-            iterationWeight: richScore["iterationWeight"],
-            modelId: input.modelId ?? "unknown",
-          }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/strategies/plan-execute.ts:659", tag: errorTag(err) })));
-        }
-
-        if (services.reactiveController._tag === "Some" && perEntropyHistory.length > 0) {
-          const latestScore = scoreResult as Record<string, unknown>;
-          const sources = latestScore["sources"] as Record<string, number> | undefined;
-          const decisions = yield* services.reactiveController.value
-            .evaluate({
-              entropyHistory: perEntropyHistory,
-              iteration: refinement,
-              maxIterations: maxRefinements,
-              strategy: "plan-execute-reflect",
-              calibration: {
-                highEntropyThreshold: 0.8,
-                convergenceThreshold: 0.4,
-                calibrated: false,
-                sampleCount: 0,
-              },
-              config: { earlyStop: true, strategySwitch: false },
-              behavioralLoopScore: sources?.["behavioral"] ?? 0,
-            })
-            .pipe(Effect.catchAll(() => Effect.succeed([])));
-
-          if (decisions.length > 0 && services.dispatcher._tag === "Some") {
-            const dispatchContext = {
-              iteration: refinement,
-              entropyScore: {
-                composite: scoreResult.composite,
-                token: 0,
-                structural: sources?.["structural"] ?? 0,
-                semantic: sources?.["semantic"] ?? 0,
-                behavioral: sources?.["behavioral"] ?? 0,
-                contextPressure: sources?.["contextPressure"] ?? 0,
-              },
-              recentDecisions: decisions as readonly { readonly decision: string; readonly reason: string }[],
-              budget: {
-                interventionsFiredThisRun: riBudget.interventionsFiredThisRun,
-                tokensSpentOnInterventions: riBudget.tokensSpentOnInterventions,
-              },
-              // GH #127 — bridge applied RI decisions into Compose tags on
-              // plan-execute's outer refinement loop. No-op when absent.
-              harnessPipeline: input.harnessPipeline,
-            };
-            const dispatchResult = yield* services.dispatcher.value
-              .dispatch(decisions as readonly { readonly decision: string; readonly reason: string }[], {}, dispatchContext)
-              .pipe(Effect.catchAll(() => Effect.succeed({ appliedPatches: [], skipped: [], totalCost: { tokens: 0, latencyMs: 0 } })));
-
-            // W3 FIX-23: accumulate per-strategy budget so the next refinement
-            // iteration's dispatch sees real counts at the suppression gates.
-            riBudget.interventionsFiredThisRun += dispatchResult.appliedPatches.length;
-            riBudget.tokensSpentOnInterventions += dispatchResult.totalCost.tokens;
-
-            // HS-107: preserve source decisionType for trace analytics.
-            // Prior code passed patch.kind for both fields, conflating
-            // decisions (early-stop) with patches of another name.
-            for (const { decisionType, patch } of dispatchResult.appliedPatches) {
-              if (services.eventBus._tag === "Some") {
-                yield* services.eventBus.value.publish({
-                  _tag: "InterventionDispatched",
-                  taskId: input.taskId ?? "plan-execute",
-                  iteration: refinement,
-                  decisionType,
-                  patchKind: patch.kind,
-                  cost: { tokensEstimated: dispatchResult.totalCost.tokens, latencyMsEstimated: dispatchResult.totalCost.latencyMs },
-                  telemetry: {},
-                }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/strategies/plan-execute.ts:713", tag: errorTag(err) })));
-              }
-              if (patch.kind === "early-stop") perRIEarlyStop = true;
-            }
-
-            for (const skipped of dispatchResult.skipped) {
-              if (services.eventBus._tag === "Some") {
-                yield* services.eventBus.value.publish({
-                  _tag: "InterventionSuppressed",
-                  taskId: input.taskId ?? "plan-execute",
-                  iteration: refinement,
-                  decisionType: skipped.decisionType,
-                  reason: skipped.reason as
-                    | "below-entropy-threshold"
-                    | "below-iteration-threshold"
-                    | "over-budget"
-                    | "max-fires-exceeded"
-                    | "mode-advisory"
-                    | "mode-off"
-                    | "no-handler",
-                }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/strategies/plan-execute.ts:733", tag: errorTag(err) })));
-              }
-            }
-          }
-        }
-      }
-    }
-    return { earlyStop: perRIEarlyStop, entropyHistory: perEntropyHistory };
+  scoreOuterPass({
+    services: deps.services,
+    taskId: deps.input.taskId ?? "plan-execute",
+    taskDescription: deps.input.taskDescription ?? "",
+    strategy: "plan-execute-reflect",
+    kernelType: "plan-execute",
+    modelId: deps.input.modelId ?? "unknown",
+    temperature: deps.input.temperature ?? 0,
+    harnessPipeline: deps.input.harnessPipeline,
+    steps: deps.steps,
+    toolsUsed: new Set(
+      deps.plan.steps
+        .filter((ps) => ps.status === "completed" && ps.toolName)
+        .map((ps) => ps.toolName!),
+    ),
+    iteration: deps.refinement,
+    maxIterations: deps.maxRefinements,
+    totalTokens: deps.totalTokens,
+    thought: deps.reflectionContent,
+    entropyHistory: deps.entropyHistory,
+    riBudget: deps.riBudget,
+    errorSite: "reasoning/src/strategies/plan-execute/reflection-entropy.ts",
   });

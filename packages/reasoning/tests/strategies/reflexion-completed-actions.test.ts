@@ -22,9 +22,12 @@ import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { blockedCallSteps, makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import {
   buildCompletedActionsContext,
+  buildExecutionEvidence,
   extractSuccessfulSideEffectTools,
+  pairLedgerToolCalls,
   pairToolCalls,
 } from "../../src/strategies/reflexion/completed-actions.js";
+import type { LedgerEntry } from "../../src/kernel/ledger/run-ledger.js";
 import type { ReasoningStep } from "../../src/types/index.js";
 
 const popTool = {
@@ -79,6 +82,50 @@ describe("completed-actions: the seam (N4)", () => {
   it("never blocks a side-effect tool whose only call was refused", () => {
     const refused = blockedCallSteps({ id: "w", name: "file-write", arguments: { path: "a.md" } }, "file-write was not run: cap reached", false, { guard: true });
     expect(extractSuccessfulSideEffectTools(refused)).toEqual([]);
+  });
+});
+
+describe("completed-actions: RunLedger-backed projection (Phase 7A.3)", () => {
+  it("projects ok, failed, harnessAuthored, and refused outcomes directly from RunLedger entries", () => {
+    const ledger: LedgerEntry[] = [
+      { kind: "tool-invocation", seq: 0, iteration: 1, toolName: "file-write", args: { path: "ok.md" }, toolCallId: "c1" },
+      { kind: "tool-result", seq: 1, iteration: 1, toolName: "file-write", toolCallId: "c1", success: true, preview: "wrote ok.md" },
+      { kind: "tool-invocation", seq: 2, iteration: 1, toolName: "web-search", args: { q: "x" }, toolCallId: "c2" },
+      { kind: "tool-result", seq: 3, iteration: 1, toolName: "web-search", toolCallId: "c2", success: false, preview: "timeout" },
+      { kind: "tool-invocation", seq: 4, iteration: 2, toolName: "send-email", args: { to: "a@b.com" }, toolCallId: "c3" },
+      { kind: "tool-result", seq: 5, iteration: 2, toolName: "send-email", toolCallId: "c3", success: true, harnessAuthored: true, preview: "guard warning" },
+      { kind: "tool-invocation", seq: 6, iteration: 2, toolName: "delete-file", args: { path: "old.md" }, toolCallId: "c4" },
+      { kind: "tool-result", seq: 7, iteration: 2, toolName: "delete-file", toolCallId: "c4", success: false, refused: true, preview: "policy refused" },
+      // Delegated child entry with colliding call id must be ignored.
+      { kind: "tool-invocation", seq: 8, iteration: 2, toolName: "push-branch", toolCallId: "c1", pass: "sub-agent:helper" },
+      { kind: "tool-result", seq: 9, iteration: 2, toolName: "push-branch", toolCallId: "c1", success: true, preview: "child ok", pass: "sub-agent:helper" },
+    ];
+
+    const paired = pairLedgerToolCalls(ledger);
+    expect(paired.map((p) => [p.toolName, p.outcome])).toEqual([
+      ["file-write", "ok"],
+      ["web-search", "failed"],
+      ["send-email", "not-run"],
+      ["delete-file", "not-run"],
+    ]);
+
+    const context = buildCompletedActionsContext([], ledger);
+    expect(context).toContain(`✅ file-write({"path":"ok.md"})`);
+    expect(context).toContain(`❌ web-search({"q":"x"})`);
+    expect(context).toContain(`⛔ send-email({"to":"a@b.com"}) — NOT run`);
+    expect(context).toContain(`⛔ delete-file({"path":"old.md"}) — NOT run`);
+    expect(context).not.toContain("push-branch");
+
+    const evidence = buildExecutionEvidence([], ledger);
+    expect(evidence).toContain("wrote ok.md");
+    expect(evidence).toContain("⛔ send-email");
+
+    expect(extractSuccessfulSideEffectTools([], ledger)).toEqual(["file-write"]);
+  });
+
+  it("falls back to ReasoningStep pairing when ledger is absent or has no tool-invocation entries", () => {
+    const steps = ran("s1", "Tokyo", "13960000");
+    expect(buildCompletedActionsContext(steps, [])).toContain(`✅ city-population({"city":"Tokyo"})`);
   });
 });
 
