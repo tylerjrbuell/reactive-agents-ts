@@ -32,7 +32,7 @@ import {
 } from "@reactive-agents/reasoning";
 import type { AgentDebrief } from "../../debrief.js";
 import type { EbLike } from "../runtime-context.js";
-import { getRunSlot, runSlot } from "@reactive-agents/core/internal/run-scope";
+import { currentRunContext, getRunSlot, runSlot } from "@reactive-agents/core/internal/run-scope";
 import { hasInFlightLlmCall } from "../llm-in-flight.js";
 
 /** What the forked debrief fiber settles to (`finalizeDebriefBackground`). */
@@ -147,14 +147,25 @@ export const finalizeRunCost = (deps: {
     // by the caller after this engine returns; `null` when none is pending.
     const post = (yield* getRunSlot(postRunCostSlot)).current;
     const postCost = post !== null && post.taskId === deps.ids.taskId ? Deferred.await(post.settled) : null;
-    if (debriefFiber === undefined && postCost === null) {
+    const flushCell = (yield* currentRunContext) !== null ? yield* getRunSlot(flushCostSlot) : null;
+    const pendingFlushes = flushCell ? flushCell.pending.splice(0) : [];
+    const extras: Effect.Effect<CostSum>[] = [];
+    if (postCost !== null) extras.push(postCost);
+    for (const d of pendingFlushes) extras.push(Deferred.await(d));
+    const extraCost =
+      extras.length === 0
+        ? null
+        : Effect.forEach(extras, (e) => e, { concurrency: "unbounded" }).pipe(
+            Effect.map((costs) => costs.reduce(runCostTotal, EMPTY_COST_SUM)),
+          );
+    if (debriefFiber === undefined && extraCost === null) {
       defineHidden(deps.result, RUN_COST_KEY, Effect.succeed(answer));
       yield* publishRunCostFinalized(deps.eb, deps.ids, answer, "runtime/src/engine/finalize/run-cost.ts:no-debrief");
       return;
     }
     if (debriefFiber === undefined) {
       const total = yield* Effect.forkDaemon(
-        (postCost ?? Effect.succeed(EMPTY_COST_SUM)).pipe(
+        (extraCost ?? Effect.succeed(EMPTY_COST_SUM)).pipe(
           Effect.map((p) => runCostTotal(answer, p)),
           Effect.tap((t) => publishRunCostFinalized(deps.eb, deps.ids, t, "runtime/src/engine/finalize/run-cost.ts:after-post-run")),
         ),
@@ -165,7 +176,7 @@ export const finalizeRunCost = (deps: {
     const settled = yield* Effect.forkDaemon(
       Fiber.join(debriefFiber).pipe(
         Effect.flatMap((d) =>
-          (postCost ?? Effect.succeed(EMPTY_COST_SUM)).pipe(
+          (extraCost ?? Effect.succeed(EMPTY_COST_SUM)).pipe(
             Effect.map((p): SettledDebriefValue => ({ ...d, runCost: runCostTotal(runCostTotal(answer, d.synthesisCost), p) })),
           ),
         ),
@@ -253,5 +264,36 @@ export const withPostRunCost =
             }),
           );
         });
+
+/** Pending background memory-flush costs for the current run. Reset for sub-agents. */
+const flushCostSlot = runSlot<{ pending: Deferred.Deferred<CostSum>[] }>("runtime.flushCost", {
+  child: "reset",
+  fresh: () => ({ pending: [] }),
+});
+
+/**
+ * Wrap a background post-settle effect (the moderate memory flush) in its own
+ * fresh `RunBudgetMeter` and register its settled `CostSum` with the active
+ * run's `finalizeRunCost`, so `RunCostFinalized` and `totalCost()` include its
+ * LLM spend without blocking `run()` or mutating the settled engine meter.
+ * Outside a run scope, returns `work` unchanged without recording a miss.
+ */
+export const trackBackgroundCost = <A, E, R>(
+  work: Effect.Effect<A, E, R>,
+): Effect.Effect<Effect.Effect<A, E, R>> =>
+  Effect.gen(function* () {
+    if ((yield* currentRunContext) === null) return work;
+    const cell = yield* getRunSlot(flushCostSlot);
+    const settled = yield* Deferred.make<CostSum>();
+    const meter = makeRunBudgetMeter();
+    cell.pending.push(settled);
+    return withRunBudgetMeter(work, meter).pipe(
+      Effect.onExit((exit) => {
+        const cost = costSumOf(meter);
+        const cut = Exit.isFailure(exit) && Cause.isInterrupted(exit.cause);
+        return Deferred.succeed(settled, cut ? { usd: cost.usd, complete: false } : cost);
+      }),
+    );
+  });
 
 export const NO_SYNTHESIS_COST: CostSum = EMPTY_COST_SUM;

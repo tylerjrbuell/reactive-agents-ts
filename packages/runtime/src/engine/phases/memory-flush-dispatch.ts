@@ -19,6 +19,7 @@ import { Effect } from "effect";
 import { forkBackground } from "@reactive-agents/core";
 import type { ExecutionContext } from "../../types.js";
 import { classifyComplexity } from "../util.js";
+import { trackBackgroundCost } from "../finalize/run-cost.js";
 
 export interface MemoryFlushDispatchArgs {
   readonly ctx: ExecutionContext;
@@ -47,9 +48,10 @@ export const dispatchMemoryFlush = (
     if (complexity === "trivial") {
       ctx = { ...ctx, agentState: "flushing" as const };
     } else if (complexity === "moderate") {
+      const tracked = yield* trackBackgroundCost(runMemoryFlush(ctx));
       yield* forkBackground(
         "runtime/engine/phases/memory-flush-dispatch.ts:dispatchMemoryFlush",
-        runMemoryFlush(ctx),
+        tracked,
       );
     } else {
       ctx = yield* runMemoryFlush(ctx);
