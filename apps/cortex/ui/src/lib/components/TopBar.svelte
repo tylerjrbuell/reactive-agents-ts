@@ -89,7 +89,7 @@
     {#if running > 0}
       <span class="live-pill"><Status tone="running" label="Running" dotOnly />{running} {running === 1 ? "agent" : "agents"} running</span>
     {/if}
-    <button type="button" class="cmd" onclick={onOpenPalette} aria-label="Search or run a command" aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}>
+    <button type="button" class="cmd" data-tour="search-bar" onclick={onOpenPalette} aria-label="Search or run a command" aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}>
       <Icon name="search" size="sm" />
       <span class="cmd-text">Search</span>
       <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
@@ -98,6 +98,7 @@
     <span class="inspector-btn-wrap">
       <IconButton
         icon="panel-right"
+        data-tour="inspector-toggle"
         label={inspectorOpen ? "Hide ledger inspector" : inspectorAttention > 0 ? `Show ledger inspector (${inspectorAttention} pending)` : "Show ledger inspector"}
         aria-pressed={inspectorOpen}
         onclick={() => botInboxStore.toggleInspector()}

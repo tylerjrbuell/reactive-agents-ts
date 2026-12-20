@@ -40,6 +40,7 @@
   class:expanded
   aria-label="Primary navigation"
   data-testid="activity-rail"
+  data-tour="activity-rail"
   data-expanded={expanded ? "true" : "false"}
 >
   <div class="rail-group">
@@ -51,6 +52,7 @@
         class:active
         aria-current={active ? "page" : undefined}
         aria-label={item.id === "runs" && running > 0 ? `${item.label} (${running} running)` : item.label}
+        data-tour="nav-{item.id}"
         use:tooltip={expanded ? null : item.id === "runs" && running > 0 ? `${item.label} (${running} live)` : item.label}
       >
         <span class="rail-icon">
@@ -76,6 +78,7 @@
       class:active={isActivityItemActive(pathname, ACTIVITY_RAIL_SETTINGS.href)}
       aria-current={isActivityItemActive(pathname, ACTIVITY_RAIL_SETTINGS.href) ? "page" : undefined}
       aria-label={ACTIVITY_RAIL_SETTINGS.label}
+      data-tour="nav-settings"
       use:tooltip={expanded ? null : ACTIVITY_RAIL_SETTINGS.label}
     >
       <span class="rail-icon">

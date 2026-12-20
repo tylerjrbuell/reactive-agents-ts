@@ -6,11 +6,14 @@
  * onboarding only; returning users on a newer version see What's New only.
  */
 import type { IconName } from "./icons.js";
+import type { TourSide } from "./tour-position.js";
 
 export type FirstRunModalKind = "onboarding" | "whats-new" | null;
 
 export interface OnboardingStep {
   readonly id: string;
+  readonly selector?: string;
+  readonly placement?: TourSide;
   readonly icon: IconName;
   readonly eyebrow: string;
   readonly title: string;
@@ -20,63 +23,87 @@ export interface OnboardingStep {
 
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   {
-    id: "welcome",
+    id: "activity-rail",
+    selector: '[data-tour="activity-rail"]',
+    placement: "right",
     icon: "beacon",
-    eyebrow: "Step 1 of 5",
+    eyebrow: "Step 1 of 6",
     title: "Welcome to Cortex",
-    body: "Build on a transparent harness you control — one that adapts to every task. Cortex is your local desk for launching, inspecting, and steering Reactive Agents.",
+    body: "Build on a transparent harness you control — one that adapts to every task.",
     highlights: [
       "Explicit configuration over hidden magic",
       "Real-time events, traces, and receipts on local SQLite",
-      "Works with local (Ollama) and cloud providers",
+      "Switch modes anytime from the Activity Rail",
     ],
   },
   {
-    id: "posture",
-    icon: "lock",
-    eyebrow: "Step 2 of 5",
-    title: "Chat & Tool Posture",
-    body: "Jump straight into an instant New Chat and dial in the right posture for the task: auto, read-only, or explicit.",
+    id: "search-bar",
+    selector: '[data-tour="search-bar"]',
+    placement: "bottom",
+    icon: "search",
+    eyebrow: "Step 2 of 6",
+    title: "Quick Jump (Ctrl+K)",
+    body: "Search sessions, runs, autonomics, or replay this tour anytime.",
     highlights: [
-      "Compact progressive disclosure with discover-tools + lazy MCP loading",
-      "Fail-closed policy and approval gates before sensitive actions",
-      "Open Configure anytime to adjust model, strategy, workspace, or tools",
+      "Jump directly to any route, Lab tab, or recent run",
+      "Copy .withCortex() snippets or toggle theme",
+      "Run Replay onboarding or What's new whenever you need it",
     ],
   },
   {
-    id: "autonomics",
+    id: "nav-chat",
+    selector: '[data-tour="nav-chat"]',
+    placement: "right",
+    icon: "chat",
+    eyebrow: "Step 3 of 6",
+    title: "Chat & Tool Posture",
+    body: "Instant New Chat with auto / read-only / explicit posture, lazy MCP loading, and fail-closed gates.",
+    highlights: [
+      "Compact progressive disclosure with discover-tools",
+      "Policy and approval gates before sensitive actions",
+      "Adjust model, strategy, workspace, or tools anytime",
+    ],
+  },
+  {
+    id: "nav-autonomics",
+    selector: '[data-tour="nav-autonomics"]',
+    placement: "right",
     icon: "daemon",
-    eyebrow: "Step 3 of 5",
+    eyebrow: "Step 4 of 6",
     title: "Autonomics & BotHome",
-    body: "Run persistent scheduled and triggered agents that work in the background and pause cleanly whenever human judgment is required.",
+    body: "Persistent triggered agents, schedules, and DecisionGate approvals.",
     highlights: [
       "Durable work items and stimuli tracked in Inbox",
-      "DecisionGates route choices back to you with full context",
+      "DecisionGates route choices back with full context",
       "Inline Approve / Deny prompts without losing run state",
     ],
   },
   {
-    id: "inspector",
+    id: "inspector-toggle",
+    selector: '[data-tour="inspector-toggle"]',
+    placement: "bottom",
     icon: "trace",
-    eyebrow: "Step 4 of 5",
-    title: "Unified Inspector & Receipts",
-    body: "Every run and chat turn opens inside a single right-side Inspector so you can verify what actually happened — not just the final answer.",
+    eyebrow: "Step 5 of 6",
+    title: "Unified Inspector",
+    body: "Inspect Context, Steps, Trace, Receipt, Ledger, and Why it ended (rax diagnose).",
     highlights: [
-      "Context, Steps, Trace, Receipt, and Ledger in one place",
-      "Why it ended diagnostic summary powered by rax diagnose",
-      "Replayable records with exact token, cost, and iteration units",
+      "Single right-side panel across runs and chat turns",
+      "Exact token, cost, and iteration units",
+      "Replayable records for every decision",
     ],
   },
   {
-    id: "parity",
-    icon: "agents",
-    eyebrow: "Step 5 of 5",
-    title: "Full UI ↔ Chat Parity",
-    body: "Ask Chat to manage Runs, Inbox, MCP, Lab, or Settings directly. Chat and the UI call the exact same shared backend services.",
+    id: "nav-settings",
+    selector: '[data-tour="nav-settings"]',
+    placement: "right",
+    icon: "settings",
+    eyebrow: "Step 6 of 6",
+    title: "Settings & Full Parity",
+    body: "Ask Chat to manage Runs, Inbox, MCP, Lab, or Settings directly on the same shared backend.",
     highlights: [
-      "Live updates stream back to every view via cortex.resource.changed",
-      "Non-secret preferences sync cleanly; secrets stay isolated and never leak",
-      "Re-open this tour or What's New anytime from Settings → About or Ctrl+K",
+      "Live updates stream back via cortex.resource.changed",
+      "Secrets stay isolated and never leak to preferences",
+      "Re-open this tour anytime from Settings → About or Ctrl+K",
     ],
   },
 ];

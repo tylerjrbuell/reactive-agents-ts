@@ -119,22 +119,31 @@ describe("first-run modal gating", () => {
 });
 
 describe("onboarding steps", () => {
-  test("has exactly 5 crisp steps matching product positioning", () => {
-    expect(ONBOARDING_STEPS).toHaveLength(5);
+  test("has exactly 6 spotlight tour steps matching product positioning and real selectors", () => {
+    expect(ONBOARDING_STEPS).toHaveLength(6);
+    expect(ONBOARDING_STEPS.map((s) => s.selector)).toEqual([
+      '[data-tour="activity-rail"]',
+      '[data-tour="search-bar"]',
+      '[data-tour="nav-chat"]',
+      '[data-tour="nav-autonomics"]',
+      '[data-tour="inspector-toggle"]',
+      '[data-tour="nav-settings"]',
+    ]);
     expect(ONBOARDING_STEPS[0]!.title).toContain("Welcome to Cortex");
     expect(ONBOARDING_STEPS[0]!.body).toContain("transparent harness you control");
-    expect(ONBOARDING_STEPS[1]!.title).toContain("Tool Posture");
-    expect(ONBOARDING_STEPS[2]!.title).toContain("Autonomics");
-    expect(ONBOARDING_STEPS[3]!.title).toContain("Inspector");
-    expect(ONBOARDING_STEPS[4]!.title).toContain("Parity");
+    expect(ONBOARDING_STEPS[1]!.title).toContain("Quick Jump");
+    expect(ONBOARDING_STEPS[2]!.title).toContain("Tool Posture");
+    expect(ONBOARDING_STEPS[3]!.title).toContain("Autonomics");
+    expect(ONBOARDING_STEPS[4]!.title).toContain("Inspector");
+    expect(ONBOARDING_STEPS[5]!.title).toContain("Parity");
   });
 
   test("clampOnboardingStep bounds navigation cleanly", () => {
     expect(clampOnboardingStep(-1)).toBe(0);
     expect(clampOnboardingStep(0)).toBe(0);
-    expect(clampOnboardingStep(2)).toBe(2);
-    expect(clampOnboardingStep(4)).toBe(4);
-    expect(clampOnboardingStep(9)).toBe(4);
+    expect(clampOnboardingStep(3)).toBe(3);
+    expect(clampOnboardingStep(5)).toBe(5);
+    expect(clampOnboardingStep(9)).toBe(5);
   });
 });
 

@@ -121,7 +121,7 @@ export function paletteCommands(deps: PaletteDeps): Command[] {
       id: "replay-onboarding",
       group: "Actions",
       label: "Replay onboarding",
-      description: "Open the 5-step Cortex walkthrough",
+      description: "Open the 6-step Cortex walkthrough",
       icon: "beacon",
       keywords: ["onboarding", "tour", "walkthrough", "welcome", "guide", "help"],
       action: () => deps.dispatch("cortex:open-onboarding"),
