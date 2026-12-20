@@ -51,7 +51,20 @@ describe("cortex-orchestration bundled skill (Layer 1 & 2)", () => {
     expect(catalog!.catalogTokens).toBeGreaterThan(0);
     expect(catalog!.catalogTokens).toBeLessThan(CORTEX_ORCHESTRATION_CATALOG_MAX_TOKENS);
     // Keep body compact and local-model friendly too
-    expect(catalog!.bodyTokens).toBeLessThan(500);
+    expect(catalog!.bodyTokens).toBeLessThan(450);
+  });
+
+  it("lists all 6 flat chat tools before rax CLI and warns against inventing shell/rax", () => {
+    const parsed = parseSKILLmd(cortexOrchestrationSkillFile())!;
+    const body = parsed.instructions;
+    const raxIdx = body.indexOf("rax agent-context");
+    expect(raxIdx).toBeGreaterThan(-1);
+    for (const name of AUTONOMICS_TOOL_NAMES) {
+      const idx = body.indexOf(name);
+      expect(idx).toBeGreaterThan(-1);
+      expect(idx).toBeLessThan(raxIdx);
+    }
+    expect(body).toContain("Never invent or call `shell`/`rax` unless `shell-execute` is actually in your tool list.");
   });
 
   it("documents CLI commands, all 6 flat chat tools, and delete approval safety", () => {
@@ -128,6 +141,22 @@ describe("progressive-disclosure intent routing", () => {
         attached: true,
       }),
     ).toBe(true);
+    expect(
+      shouldAttachAutonomicsForTurn({
+        message: "Use ollama/qwen3:latest, every hour",
+        agentControl: false,
+        alreadyActive: true,
+        attached: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAttachAutonomicsForTurn({
+        message: "Use ollama/qwen3:latest, every hour",
+        agentControl: false,
+        alreadyActive: true,
+        attached: false,
+      }),
+    ).toBe(false);
     expect(
       shouldAttachAutonomicsForTurn({
         message: "Tell me a joke",
@@ -208,7 +237,7 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
     expect(ext.systemLines).toEqual([AUTONOMICS_SYSTEM_LINE]);
   });
 
-  it("attaches tools on natural orchestration turn without /agent and drops them on next casual turn", async () => {
+  it("keeps autonomics tools sticky on follow-up turns without 'autonomic' while keeping new casual chats featherweight", async () => {
     const svc = new ChatSessionService(db);
     svc.attachAutonomicsControl(deps);
     type ChatParamsOf = (s: string, c: Record<string, unknown>, a: string | undefined) => BuildCortexAgentParams;
@@ -222,7 +251,23 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
     };
 
     try {
-      // Rebuilding on casual ↔ orchestration resets the test provider cursor to 0, so
+      const casualSid = await svc.createSession({
+        name: "casual-only",
+        agentConfig: {
+          provider: "test",
+          model: "test-model",
+          strategy: "reactive",
+          maxIterations: 4,
+          enableTools: true,
+          testScenario: [{ text: "Just chatting." }],
+        },
+      });
+      for await (const _ of svc.chatStream(casualSid, "What is the capital of France?")) void _;
+      const pCasual = paramsOf(casualSid);
+      expect(pCasual.extraTools ?? []).toEqual([]);
+      expect(pCasual.skills?.paths ?? []).not.toContain(cortexOrchestrationSkillDir());
+
+      // Rebuilding on casual -> orchestration resets the test provider cursor to 0, so
       // index 0 is the toolCall that runs once Turn 2 rebuilds with the 6 flat tools.
       const sid = await svc.createSession({
         name: "prog-disc",
@@ -244,12 +289,13 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
                 },
               },
             },
-            { text: "Created natural-bot." },
+            { text: "Created natural-bot. Which model and cadence should it use?" },
+            { text: "Updated to ollama/qwen3:latest every hour." },
           ],
         },
       });
 
-      // Turn 1: casual — featherweight (0 autonomics tools, no bundled skill path forced)
+      // Turn 1: before activation — featherweight (0 autonomics tools, no bundled skill path forced)
       const pBefore = paramsOf(sid);
       expect(pBefore.extraTools ?? []).toEqual([]);
       expect(pBefore.skills?.paths ?? []).not.toContain(cortexOrchestrationSkillDir());
@@ -261,11 +307,11 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
       expect(pDuring.skills?.paths ?? []).toContain(cortexOrchestrationSkillDir());
       expect(getGatewayAgent(db, "natural-bot")?.schedule).toBe("0 9 * * 1-5");
 
-      // Turn 3: casual again — drops orchestration tools so normal turns stay featherweight
-      for await (const _ of svc.chatStream(sid, "Thanks! What is 2 + 2?")) void _;
+      // Turn 3: follow-up reply without the word "autonomic" — tools stay sticky
+      for await (const _ of svc.chatStream(sid, "Use ollama/qwen3:latest, every hour")) void _;
       const pAfter = paramsOf(sid);
-      expect(pAfter.extraTools ?? []).toEqual([]);
-      expect(pAfter.skills?.paths ?? []).not.toContain(cortexOrchestrationSkillDir());
+      expect((pAfter.extraTools ?? []).map((t) => t.definition.name)).toEqual([...AUTONOMICS_TOOL_NAMES]);
+      expect(pAfter.skills?.paths ?? []).toContain(cortexOrchestrationSkillDir());
     } finally {
       await svc.disposeAll();
     }

@@ -1,25 +1,32 @@
 ---
 name: cortex-orchestration
-description: Create, update, simulate, run, list, or delete persistent Cortex Autonomics and bots. Use CLI (rax) when shell is available, or the 6 flat chat tools in Cortex Chat.
+description: Create, update, simulate, run, list, or delete persistent Cortex Autonomics and bots. Use the 6 flat Cortex Chat tools first, or rax CLI only when shell-execute is available.
 ---
 
 # Cortex Orchestration
 
 Orchestrate persistent Autonomics (`BotHome` manifests in `cortex_agents`) with minimal tokens.
 
-## Choose Your Surface
+## Cortex Chat Tools (Default)
 
-- **Shell/CLI available:** use `rax` commands:
-  - `rax agent-context` — inspect active workspace and config
-  - `rax autonomic trigger-options | create | list | runs`
-  - `rax bot create | list | item`
-- **Cortex Chat (no shell):** use the 6 flat tools:
-  - `list_autonomics` — read-only; call first to inspect ids and status
-  - `create_autonomic` — create a new autonomic (5-field cron for schedules)
-  - `update_autonomic` — modify prompt, model, trigger, policy, or pause/enable
-  - `simulate_autonomic_trigger` — read-only, zero-token trigger dry-run
-  - `run_autonomic_now` — trigger one manual run
-  - `delete_autonomic` — permanently delete (**always requires user approval**)
+Use these 6 flat tools directly:
+
+- `list_autonomics` — read-only; call first to inspect ids and status
+- `create_autonomic` — create a new autonomic (5-field cron for schedules)
+- `update_autonomic` — modify prompt, model, trigger, policy, or pause/enable
+- `simulate_autonomic_trigger` — read-only, zero-token trigger dry-run
+- `run_autonomic_now` — trigger one manual run
+- `delete_autonomic` — permanently delete (**always requires user approval**)
+
+Never invent or call `shell`/`rax` unless `shell-execute` is actually in your tool list.
+
+## Shell-Only Alternative (`rax` CLI)
+
+Only when `shell-execute` is in your tool list:
+
+- `rax agent-context` — inspect active workspace and config
+- `rax autonomic trigger-options | create | list | runs`
+- `rax bot create | list | item`
 
 ## Rules
 
@@ -30,11 +37,8 @@ Orchestrate persistent Autonomics (`BotHome` manifests in `cortex_agents`) with 
 
 ## Examples
 
-List existing autonomics:
-`list_autonomics({})`
+List: `list_autonomics({})`
 
-Create a weekday schedule autonomic:
-`create_autonomic({ id: "daily-digest", name: "Daily Digest", prompt: "Summarize overnight updates.", provider: "ollama", model: "qwen3:4b", triggerMode: "schedule", schedule: "0 9 * * 1-5", policyPosture: "deny", allowedTools: ["web-search"] })`
+Create: `create_autonomic({ id: "daily-digest", name: "Daily Digest", prompt: "Summarize overnight updates.", provider: "ollama", model: "qwen3:4b", triggerMode: "schedule", schedule: "0 9 * * 1-5", policyPosture: "deny", allowedTools: ["web-search"] })`
 
-Pause an autonomic:
-`update_autonomic({ id: "daily-digest", enabled: false })`
+Pause: `update_autonomic({ id: "daily-digest", enabled: false })`

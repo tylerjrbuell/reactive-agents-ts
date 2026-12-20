@@ -416,7 +416,7 @@ export function resolveChatOrchestrationSkills(
   return withCortexOrchestrationSkill(skills, { pin: opts.autonomicsOnDemand && !opts.agentControl });
 }
 
-/** Tracks per-session on-demand Autonomics attachment and triggers eviction on casual ↔ orchestration transitions. */
+/** Tracks per-session on-demand Autonomics attachment and keeps it sticky across follow-up turns once activated. */
 export class AutonomicsTurnState {
   private readonly active = new Set<string>();
   has(sessionId: string): boolean { return this.active.has(sessionId); }
@@ -427,10 +427,17 @@ export class AutonomicsTurnState {
     message: string,
     opts: { readonly pins?: readonly string[] | undefined; readonly attached: boolean; readonly evict: () => Promise<void> },
   ): Promise<boolean> {
+    const alreadyActive = this.active.has(sessionId);
     const want =
       cfg.agentControl !== true &&
-      shouldAttachAutonomicsForTurn({ message, agentControl: false, pinnedSkills: opts.pins, attached: opts.attached });
-    if (want !== this.active.has(sessionId)) {
+      shouldAttachAutonomicsForTurn({
+        message,
+        agentControl: false,
+        pinnedSkills: opts.pins,
+        attached: opts.attached,
+        alreadyActive,
+      });
+    if (want !== alreadyActive) {
       want ? this.active.add(sessionId) : this.active.delete(sessionId);
       await opts.evict();
     }

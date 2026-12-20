@@ -90,9 +90,11 @@ export function shouldAttachAutonomicsForTurn(opts: {
   readonly agentControl: boolean;
   readonly pinnedSkills?: readonly string[] | undefined;
   readonly attached: boolean;
+  readonly alreadyActive?: boolean | undefined;
 }): boolean {
   if (!opts.attached) return false;
   if (opts.agentControl) return true;
+  if (opts.alreadyActive) return true;
   if (opts.pinnedSkills?.some((s) => s.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME)) return true;
   return isAutonomicsOrchestrationIntent(opts.message);
 }

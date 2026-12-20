@@ -7,6 +7,7 @@ import { getGatewayAgent } from "../db/queries.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import {
   AUTONOMICS_TOOL_NAMES,
+  AutonomicsTurnState,
   makeAutonomicsChatTools,
   type AutonomicsChatToolsDeps,
 } from "../services/autonomics-chat-tools.js";
@@ -340,6 +341,46 @@ describe("autonomics chat orchestration tools", () => {
       expect(getGatewayAgent(db, "runner")).toBeNull();
       expect(gateway.removed).toEqual(["runner"]);
       expect(mutations).toEqual([{ action: "delete", id: "runner" }]);
+    });
+  });
+
+  describe("AutonomicsTurnState sticky activation", () => {
+    it("stays featherweight on casual sessions, stays sticky on follow-ups, and resets on forget", async () => {
+      const state = new AutonomicsTurnState();
+      let evictions = 0;
+      const evict = async () => { evictions += 1; };
+
+      // Casual brand-new session
+      expect(await state.prepare("casual", {}, "Hello, what time is it?", { attached: true, evict })).toBe(false);
+      expect(state.has("casual")).toBe(false);
+      expect(evictions).toBe(0);
+
+      // Activate on orchestration intent
+      expect(await state.prepare("orch", {}, "Create an autonomic for daily news", { attached: true, evict })).toBe(true);
+      expect(state.has("orch")).toBe(true);
+      expect(evictions).toBe(1);
+
+      // Follow-up reply without "autonomic" stays sticky with no extra eviction
+      expect(await state.prepare("orch", {}, "Use ollama/qwen3:latest, every hour", { attached: true, evict })).toBe(true);
+      expect(state.has("orch")).toBe(true);
+      expect(evictions).toBe(1);
+
+      // Forget clears sticky state
+      state.forget("orch");
+      expect(state.has("orch")).toBe(false);
+      expect(await state.prepare("orch", {}, "What is 2 + 2?", { attached: true, evict })).toBe(false);
+      expect(evictions).toBe(1);
+    });
+
+    it("detaches sticky state when autonomics deps are unattached", async () => {
+      const state = new AutonomicsTurnState();
+      let evictions = 0;
+      const evict = async () => { evictions += 1; };
+
+      expect(await state.prepare("s1", {}, "List my autonomics", { attached: true, evict })).toBe(true);
+      expect(await state.prepare("s1", {}, "Use ollama/qwen3:latest", { attached: false, evict })).toBe(false);
+      expect(state.has("s1")).toBe(false);
+      expect(evictions).toBe(2);
     });
   });
 
