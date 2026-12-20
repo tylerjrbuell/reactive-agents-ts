@@ -1,0 +1,354 @@
+// Run: bun run repo test apps/cortex/server/tests/autonomics-chat-tools.test.ts
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { Database } from "bun:sqlite";
+import { Effect } from "effect";
+import { applySchema } from "../db/schema.js";
+import { getGatewayAgent } from "../db/queries.js";
+import { ChatSessionService } from "../services/chat-session-service.js";
+import {
+  AUTONOMICS_TOOL_NAMES,
+  makeAutonomicsChatTools,
+  type AutonomicsChatToolsDeps,
+} from "../services/autonomics-chat-tools.js";
+import type { AutonomicsGateway } from "../services/autonomics.js";
+import { normalizeToolSchema } from "../../../../packages/llm-provider/src/schema-utils.js";
+
+function createFakeGateway(): AutonomicsGateway & {
+  started: Array<{ agentId: string; schedule: string | null }>;
+  stopped: string[];
+  removed: string[];
+  triggered: Array<{ agentId: string; variableValues?: Record<string, string | number> }>;
+  running: Set<string>;
+} {
+  const started: Array<{ agentId: string; schedule: string | null }> = [];
+  const stopped: string[] = [];
+  const removed: string[] = [];
+  const triggered: Array<{ agentId: string; variableValues?: Record<string, string | number> }> = [];
+  const running = new Set<string>();
+
+  return {
+    started,
+    stopped,
+    removed,
+    triggered,
+    running,
+    listProcesses: () => [...running].map((agentId) => ({ agentId, running: true, lastFiredAt: null })),
+    startProcess: (agentId, _name, schedule) => {
+      started.push({ agentId, schedule });
+      running.add(agentId);
+    },
+    stopProcess: (agentId) => {
+      stopped.push(agentId);
+      running.delete(agentId);
+    },
+    agentRemoved: (agentId) => {
+      removed.push(agentId);
+      running.delete(agentId);
+    },
+    triggerNow: async (agentId, variableValues) => {
+      triggered.push({ agentId, ...(variableValues ? { variableValues } : {}) });
+      return { runId: `run-${agentId}-1`, agentId };
+    },
+  };
+}
+
+describe("autonomics chat orchestration tools", () => {
+  let db: Database;
+  let gateway: ReturnType<typeof createFakeGateway>;
+  let mutations: Array<{ action: string; id: string }>;
+  let deps: AutonomicsChatToolsDeps;
+
+  const toolByName = (name: string) => {
+    const tool = makeAutonomicsChatTools(deps).find((t) => t.definition.name === name);
+    if (!tool) throw new Error(`Missing tool: ${name}`);
+    return tool;
+  };
+
+  const call = async (name: string, args: Record<string, unknown> = {}): Promise<string> => {
+    const tool = toolByName(name);
+    return (await Effect.runPromise(tool.handler(args))) as string;
+  };
+
+  beforeEach(() => {
+    db = new Database(":memory:");
+    applySchema(db);
+    gateway = createFakeGateway();
+    mutations = [];
+    deps = {
+      db,
+      gateway,
+      inboxOpts: { db, env: {} },
+      onMutated: (ev) => mutations.push(ev),
+    };
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  describe("schema & safety metadata", () => {
+    it("exposes all 6 expected tool names", () => {
+      const names = makeAutonomicsChatTools(deps).map((t) => t.definition.name);
+      expect(names).toEqual([...AUTONOMICS_TOOL_NAMES]);
+      expect(names).toEqual([
+        "list_autonomics",
+        "create_autonomic",
+        "update_autonomic",
+        "simulate_autonomic_trigger",
+        "run_autonomic_now",
+        "delete_autonomic",
+      ]);
+    });
+
+    it("gates delete_autonomic with requiresApproval: true and high riskLevel", () => {
+      const del = toolByName("delete_autonomic");
+      expect(del.definition.requiresApproval).toBe(true);
+      expect(del.definition.riskLevel).toBe("high");
+      expect(del.definition.mutatesExternalState).toBe(true);
+    });
+
+    it("marks list_autonomics and simulate_autonomic_trigger as non-mutating", () => {
+      expect(toolByName("list_autonomics").definition.mutatesExternalState).toBe(false);
+      expect(toolByName("simulate_autonomic_trigger").definition.mutatesExternalState).toBe(false);
+    });
+
+    it("every tool passes normalizeToolSchema with zero repairs", () => {
+      for (const tool of makeAutonomicsChatTools(deps)) {
+        const wire = {
+          type: "object",
+          properties: Object.fromEntries(
+            tool.definition.parameters.map((p) => [
+              p.name,
+              {
+                type: p.type ?? "string",
+                description: p.description,
+                ...(p.enum ? { enum: p.enum } : {}),
+                ...(p.items ? { items: p.items } : {}),
+              },
+            ]),
+          ),
+          required: tool.definition.parameters.filter((p) => p.required).map((p) => p.name),
+        };
+        expect(normalizeToolSchema(wire).repairs).toEqual([]);
+      }
+    });
+  });
+
+  describe("list_autonomics & create_autonomic", () => {
+    it("lists empty initially, creates a valid scheduled autonomic, and lists it back", async () => {
+      const empty = JSON.parse(await call("list_autonomics")) as { autonomics: unknown[] };
+      expect(empty.autonomics).toEqual([]);
+
+      const createdRaw = await call("create_autonomic", {
+        id: "daily-digest",
+        name: "Daily Digest",
+        description: "Summarizes overnight events",
+        systemPrompt: "Be concise.",
+        prompt: "Write today's digest.",
+        provider: "ollama",
+        model: "qwen3:4b",
+        policyPosture: "deny",
+        allowedTools: ["web-search"],
+        triggerMode: "schedule",
+        schedule: "0 9 * * 1-5",
+      });
+      const created = JSON.parse(createdRaw) as {
+        ok: boolean;
+        autonomic: {
+          id: string;
+          status: string;
+          provider: string;
+          model: string;
+          schedule: string;
+          policySummary: { defaultAction: string; allowedTools: string[] };
+        };
+      };
+      expect(created.ok).toBe(true);
+      expect(created.autonomic.id).toBe("daily-digest");
+      expect(created.autonomic.status).toBe("active");
+      expect(created.autonomic.provider).toBe("ollama");
+      expect(created.autonomic.model).toBe("qwen3:4b");
+      expect(created.autonomic.schedule).toBe("0 9 * * 1-5");
+      expect(created.autonomic.policySummary.defaultAction).toBe("deny");
+      expect(created.autonomic.policySummary.allowedTools).toEqual(["web-search"]);
+      expect(mutations).toEqual([{ action: "create", id: "daily-digest" }]);
+
+      // Persisted in cortex_agents
+      expect(getGatewayAgent(db, "daily-digest")?.schedule).toBe("0 9 * * 1-5");
+
+      const list = JSON.parse(await call("list_autonomics")) as {
+        autonomics: Array<{ id: string; status: string; provider: string; model: string; schedule: string }>;
+      };
+      expect(list.autonomics).toHaveLength(1);
+      expect(list.autonomics[0]).toMatchObject({
+        id: "daily-digest",
+        status: "active",
+        provider: "ollama",
+        model: "qwen3:4b",
+        schedule: "0 9 * * 1-5",
+      });
+    });
+
+    it("rejects invalid cron expressions without persisting", async () => {
+      const out = await call("create_autonomic", {
+        id: "bad-cron",
+        name: "Bad Cron",
+        triggerMode: "schedule",
+        schedule: "not-a-cron",
+      });
+      expect(out.startsWith("error:")).toBe(true);
+      expect(out).toMatch(/cron/i);
+      expect(getGatewayAgent(db, "bad-cron")).toBeNull();
+      expect(mutations).toEqual([]);
+    });
+
+    it("rejects invalid BotHome manifest via compileBotHomePolicy", async () => {
+      const out = await call("create_autonomic", {
+        id: "bad-policy",
+        name: "Bad Policy",
+        policyPosture: "allow",
+        requireApprovalTools: ["shell-execute"],
+        manifestJson: JSON.stringify({
+          schemaVersion: "99.0.0",
+          autonomy: { defaultAction: "invalid-action" },
+        }),
+      });
+      expect(out.startsWith("error:")).toBe(true);
+      expect(getGatewayAgent(db, "bad-policy")).toBeNull();
+      expect(mutations).toEqual([]);
+    });
+  });
+
+  describe("update_autonomic (modify, pause, enable)", () => {
+    beforeEach(async () => {
+      await call("create_autonomic", {
+        id: "watcher",
+        name: "Watcher",
+        provider: "anthropic",
+        model: "claude-haiku-4-5",
+        triggerMode: "manual",
+      });
+      mutations.length = 0;
+    });
+
+    it("updates instructions, model, trigger schedule, and pauses/enables", async () => {
+      const updated = JSON.parse(
+        await call("update_autonomic", {
+          id: "watcher",
+          prompt: "Check alerts.",
+          provider: "ollama",
+          model: "qwen3:14b",
+          triggerMode: "schedule",
+          schedule: "*/15 * * * *",
+          enabled: false,
+        }),
+      ) as { ok: boolean; autonomic: { status: string; provider: string; model: string; schedule: string; prompt: string } };
+
+      expect(updated.ok).toBe(true);
+      expect(updated.autonomic.status).toBe("paused");
+      expect(updated.autonomic.provider).toBe("ollama");
+      expect(updated.autonomic.model).toBe("qwen3:14b");
+      expect(updated.autonomic.schedule).toBe("*/15 * * * *");
+      expect(updated.autonomic.prompt).toBe("Check alerts.");
+      expect(gateway.running.has("watcher")).toBe(false);
+
+      const enabled = JSON.parse(
+        await call("update_autonomic", { id: "watcher", enabled: true }),
+      ) as { ok: boolean; autonomic: { status: string } };
+      expect(enabled.ok).toBe(true);
+      expect(enabled.autonomic.status).toBe("active");
+      expect(gateway.running.has("watcher")).toBe(true);
+      expect(mutations).toEqual([
+        { action: "update", id: "watcher" },
+        { action: "update", id: "watcher" },
+      ]);
+    });
+  });
+
+  describe("simulate_autonomic_trigger", () => {
+    it("runs a read-only zero-token dry-run via simulateBotInboxTriggers", async () => {
+      const res = JSON.parse(
+        await call("simulate_autonomic_trigger", { ruleId: "rule-1", maxSamples: 3 }),
+      ) as { readOnly: boolean; ruleId: string; eventCount: number; simulation: unknown };
+
+      expect(res.readOnly).toBe(true);
+      expect(res.ruleId).toBe("rule-1");
+      expect(res.eventCount).toBe(0);
+      expect(res.simulation).toBeTruthy();
+      expect(mutations).toEqual([]);
+    });
+  });
+
+  describe("run_autonomic_now & delete_autonomic", () => {
+    beforeEach(async () => {
+      await call("create_autonomic", {
+        id: "runner",
+        name: "Runner",
+        triggerMode: "manual",
+      });
+      mutations.length = 0;
+    });
+
+    it("triggers a manual run via gateway.triggerNow", async () => {
+      const res = JSON.parse(
+        await call("run_autonomic_now", { id: "runner", variableValuesJson: JSON.stringify({ topic: "ai" }) }),
+      ) as { triggered: boolean; runId: string; agentId: string };
+
+      expect(res.triggered).toBe(true);
+      expect(res.runId).toBe("run-runner-1");
+      expect(res.agentId).toBe("runner");
+      expect(gateway.triggered).toEqual([{ agentId: "runner", variableValues: { topic: "ai" } }]);
+      expect(mutations).toEqual([{ action: "run", id: "runner" }]);
+    });
+
+    it("deletes an autonomic when invoked after approval", async () => {
+      const res = JSON.parse(await call("delete_autonomic", { id: "runner" })) as {
+        deleted: boolean;
+        id: string;
+      };
+      expect(res).toEqual({ deleted: true, id: "runner" });
+      expect(getGatewayAgent(db, "runner")).toBeNull();
+      expect(gateway.removed).toEqual(["runner"]);
+      expect(mutations).toEqual([{ action: "delete", id: "runner" }]);
+    });
+  });
+
+  describe("ChatSessionService wiring (end to end, test provider)", () => {
+    it("registers autonomics tools when agentControl is true and autonomicsControl is attached", async () => {
+      const svc = new ChatSessionService(db);
+      svc.attachAutonomicsControl(deps);
+      try {
+        const TASK = `${"Please keep this conversation going with a long preamble. ".repeat(6)}create a daily autonomic`;
+        const scenario = [
+          {
+            toolCall: {
+              name: "create_autonomic",
+              args: {
+                id: "chat-bot",
+                name: "Chat Bot",
+                triggerMode: "schedule",
+                schedule: "0 8 * * *",
+              },
+            },
+          },
+          { text: "Created chat-bot." },
+        ];
+        const sid = await svc.createSession({
+          name: "auto-ctl",
+          agentConfig: {
+            provider: "test",
+            model: "test-model",
+            strategy: "reactive",
+            maxIterations: 6,
+            agentControl: true,
+            testScenario: scenario,
+          },
+        });
+        for await (const _ of svc.chatStream(sid, TASK)) void _;
+        expect(getGatewayAgent(db, "chat-bot")?.schedule).toBe("0 8 * * *");
+      } finally {
+        await svc.disposeAll();
+      }
+    }, 30_000);
+  });
+});

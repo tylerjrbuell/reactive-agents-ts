@@ -28,6 +28,14 @@ import {
 import type { ChatContext, ChatTurn, LiveTokenSplit, ReasoningStep } from "./chat-store.js";
 import { projectSubAgents } from "../sub-agent-view.js";
 import { contextOfPressure } from "../chat-pressure-context.js";
+import { autonomicsStore } from "./autonomics-store.js";
+
+const MUTATING_AUTONOMIC_TOOLS = new Set([
+  "create_autonomic",
+  "update_autonomic",
+  "run_autonomic_now",
+  "delete_autonomic",
+]);
 import { effectiveBound } from "../plan-budget.js";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { cancelledEnding, completionEnding, failedBeforeStream } from "../turn-ending.js";
@@ -578,6 +586,9 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         receivedContent = true;
         flushPending();
         foldIntoTurn(event);
+        if (event._tag === "ToolCallCompleted" && event.success && MUTATING_AUTONOMIC_TOOLS.has(event.toolName)) {
+          void autonomicsStore.refresh();
+        }
         return;
       }
       case "StreamCompleted": {

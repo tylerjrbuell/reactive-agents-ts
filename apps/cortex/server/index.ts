@@ -222,6 +222,11 @@ export async function startCortexServer(
     createProposalHost(runtime.rawDb, chatSessionService, chatScheduleService, chatGoalService),
   );
   chatSessionService.attachSessionControl(chatProposalService);
+  chatSessionService.attachAutonomicsControl({
+    db: runtime.rawDb,
+    gateway: runtime.gateway,
+    inboxOpts: { db: runtime.rawDb, env: env.raw },
+  });
 
   // Memory studio: one `agent.memory()` handle per inspected agent, disposed on exit.
   const memoryInspector = new MemoryInspector();

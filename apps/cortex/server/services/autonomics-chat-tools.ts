@@ -1,0 +1,396 @@
+/**
+ * Cortex Chat orchestration tools for Autonomics (`BotHome` manifests backed by
+ * `cortex_agents`, validated via `compileBotHomePolicy`).
+ *
+ * Reuses:
+ * - `services/autonomics.ts` (`listAutonomics`, `createAutonomic`, `updateAutonomic`, `deleteAutonomic`)
+ * - `services/bot-inbox-simulate.ts` (`simulateBotInboxTriggers`, zero-token dry-run)
+ * - Existing `extraTools` + `agentControl` wiring in `chat-session-service.ts`
+ *
+ * Safety contract: `delete_autonomic` sets `requiresApproval: true` and `riskLevel: "high"`,
+ * so Cortex's native `effectiveApprovalPolicy` (`mode: "detach"`) pauses for explicit user approval.
+ */
+import { Effect, Schema } from "effect";
+import { defineTool, type DefinedTool } from "@reactive-agents/tools";
+import type { BotHomeAutonomy } from "@reactive-agents/runtime";
+import {
+  createAutonomic,
+  deleteAutonomic,
+  listAutonomics,
+  updateAutonomic,
+  type AutonomicTriggerMode,
+  type AutonomicsDb,
+  type AutonomicsGateway,
+} from "./autonomics.js";
+import type { BotInboxOptions } from "./bot-inbox.js";
+import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
+import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
+import type { SessionControlPort } from "./chat-proposal-service.js";
+
+/** Tool names registered in Cortex Chat for agentic Autonomics orchestration. */
+export const AUTONOMICS_TOOL_NAMES = [
+  "list_autonomics",
+  "create_autonomic",
+  "update_autonomic",
+  "simulate_autonomic_trigger",
+  "run_autonomic_now",
+  "delete_autonomic",
+] as const;
+
+/** System prompt line added when Autonomics orchestration tools are registered. */
+export const AUTONOMICS_SYSTEM_LINE =
+  "You can orchestrate persistent Autonomics using list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, and delete_autonomic. " +
+  "Use simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
+  "delete_autonomic requires explicit user approval.";
+
+/** Mutation event emitted when an agentic tool changes or triggers an autonomic. */
+export interface AutonomicChatMutationEvent {
+  readonly action: "create" | "update" | "delete" | "run";
+  readonly id: string;
+}
+
+/** Dependencies required to build the Cortex Chat Autonomics orchestration tools. */
+export interface AutonomicsChatToolsDeps {
+  readonly db: AutonomicsDb;
+  readonly gateway: AutonomicsGateway;
+  readonly inboxOpts?: BotInboxOptions;
+  readonly onMutated?: (event: AutonomicChatMutationEvent) => void;
+}
+
+const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
+const optBool = (description: string) => Schema.optional(Schema.Boolean.annotations({ description }));
+const optStrArr = (description: string) => Schema.optional(Schema.Array(Schema.String).annotations({ description }));
+
+const EmptyInput = Schema.Struct({});
+
+const CreateInput = Schema.Struct({
+  id: Schema.String.annotations({ description: "Slug id (1-64 lowercase letters, digits, hyphens, underscores)." }),
+  name: Schema.String.annotations({ description: "Display name for the autonomic." }),
+  description: optStr("Optional short description."),
+  systemPrompt: optStr("Optional system instructions for the autonomic."),
+  prompt: optStr("Optional task prompt executed on each run."),
+  provider: optStr("LLM provider id (e.g. anthropic, ollama, openai). Defaults to anthropic."),
+  model: optStr("Optional model id for the chosen provider."),
+  enabled: optBool("Start active (true, default) or paused (false)."),
+  policyPosture: Schema.optional(
+    Schema.Literal("deny", "allow").annotations({ description: 'Default tool policy posture: "deny" (default) or "allow".' }),
+  ),
+  allowedTools: optStrArr("Tool patterns allowed by the BotHome policy."),
+  deniedTools: optStrArr("Tool patterns denied by the BotHome policy."),
+  requireApprovalTools: optStrArr("Tool patterns requiring approval under the BotHome policy."),
+  triggerMode: Schema.optional(
+    Schema.Literal("manual", "schedule", "event").annotations({ description: 'Trigger mode: "manual", "schedule", or "event".' }),
+  ),
+  schedule: optStr('5-field cron expression when triggerMode is "schedule" (e.g. "0 9 * * 1-5").'),
+  event: optStr('Event name when triggerMode is "event".'),
+  ruleId: optStr('Optional trigger rule id when triggerMode is "event".'),
+  manifestJson: optStr("Optional raw JSON BotHome manifest override (validated by compileBotHomePolicy)."),
+});
+
+const UpdateInput = Schema.Struct({
+  id: Schema.String.annotations({ description: "Existing autonomic id to modify." }),
+  name: optStr("New display name."),
+  description: optStr("New description."),
+  systemPrompt: optStr("New system instructions."),
+  prompt: optStr("New task prompt."),
+  provider: optStr("New LLM provider id."),
+  model: optStr("New model id."),
+  enabled: optBool("Set true to enable/resume or false to pause."),
+  status: Schema.optional(
+    Schema.Literal("active", "paused").annotations({ description: 'Set "active" or "paused".' }),
+  ),
+  policyPosture: Schema.optional(
+    Schema.Literal("deny", "allow").annotations({ description: 'Default tool policy posture: "deny" or "allow".' }),
+  ),
+  allowedTools: optStrArr("Tool patterns allowed by the BotHome policy."),
+  deniedTools: optStrArr("Tool patterns denied by the BotHome policy."),
+  requireApprovalTools: optStrArr("Tool patterns requiring approval under the BotHome policy."),
+  triggerMode: Schema.optional(
+    Schema.Literal("manual", "schedule", "event").annotations({ description: 'Trigger mode: "manual", "schedule", or "event".' }),
+  ),
+  schedule: optStr('5-field cron expression when triggerMode is "schedule" (e.g. "*/15 * * * *").'),
+  event: optStr('Event name when triggerMode is "event".'),
+  ruleId: optStr('Optional trigger rule id when triggerMode is "event".'),
+  manifestJson: optStr("Optional raw JSON BotHome manifest override (validated by compileBotHomePolicy)."),
+});
+
+const SimulateInput = Schema.Struct({
+  ruleId: optStr("Optional trigger ruleId to filter recorded stimulus evaluations."),
+  since: Schema.optional(Schema.Number.annotations({ description: "Optional non-negative timestamp in ms." })),
+  maxSamples: Schema.optional(Schema.Number.annotations({ description: "Sample limit clamped to [1, 20] (default 5)." })),
+});
+
+const RunNowInput = Schema.Struct({
+  id: Schema.String.annotations({ description: "Autonomic id to run now." }),
+  variableValuesJson: optStr("Optional JSON object mapping template variable names to string or number values."),
+});
+
+const DeleteInput = Schema.Struct({
+  id: Schema.String.annotations({ description: "Autonomic id to delete (requires user approval)." }),
+});
+
+function buildAutonomy(args: {
+  readonly policyPosture?: "deny" | "allow" | undefined;
+  readonly allowedTools?: readonly string[] | undefined;
+  readonly deniedTools?: readonly string[] | undefined;
+  readonly requireApprovalTools?: readonly string[] | undefined;
+}): BotHomeAutonomy | undefined {
+  const hasTools =
+    args.allowedTools !== undefined ||
+    args.deniedTools !== undefined ||
+    args.requireApprovalTools !== undefined;
+  if (args.policyPosture === undefined && !hasTools) return undefined;
+  return {
+    ...(args.policyPosture !== undefined ? { defaultAction: args.policyPosture } : {}),
+    ...(hasTools
+      ? {
+          tools: {
+            ...(args.allowedTools !== undefined ? { allow: [...args.allowedTools] } : {}),
+            ...(args.deniedTools !== undefined ? { deny: [...args.deniedTools] } : {}),
+            ...(args.requireApprovalTools !== undefined ? { requireApproval: [...args.requireApprovalTools] } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+function buildTrigger(args: {
+  readonly triggerMode?: AutonomicTriggerMode | undefined;
+  readonly schedule?: string | undefined;
+  readonly event?: string | undefined;
+  readonly ruleId?: string | undefined;
+}): Record<string, unknown> | undefined {
+  if (
+    args.triggerMode === undefined &&
+    args.schedule === undefined &&
+    args.event === undefined &&
+    args.ruleId === undefined
+  ) {
+    return undefined;
+  }
+  const mode: AutonomicTriggerMode =
+    args.triggerMode ?? (args.schedule !== undefined ? "schedule" : args.event !== undefined ? "event" : "manual");
+  return {
+    mode,
+    ...(args.schedule !== undefined ? { schedule: args.schedule } : {}),
+    ...(args.event !== undefined ? { event: args.event } : {}),
+    ...(args.ruleId !== undefined ? { ruleId: args.ruleId } : {}),
+  };
+}
+
+function parseJsonObject(
+  raw: string | undefined,
+  fieldName: string,
+): { readonly ok: true; readonly value: Record<string, unknown> | undefined } | { readonly ok: false; readonly error: string } {
+  if (raw === undefined || raw.trim() === "") return { ok: true, value: undefined };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { ok: false, error: `error: ${fieldName} must be a JSON object.` };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch (err) {
+    const message =
+      typeof err === "object" && err !== null && "message" in err
+        ? String((err as { readonly message?: unknown }).message)
+        : String(err);
+    return { ok: false, error: `error: invalid JSON in ${fieldName}: ${message}` };
+  }
+}
+
+function compactAutonomic(entry: Awaited<ReturnType<typeof listAutonomics>>["autonomics"][number]) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    ...(entry.description ? { description: entry.description } : {}),
+    configured: entry.configured,
+    status: entry.status,
+    provider: entry.provider,
+    model: entry.model,
+    schedule: entry.schedule,
+    trigger: entry.trigger,
+    prompt: entry.prompt,
+    policySummary: entry.policySummary,
+    processRunning: entry.processRunning,
+    runCount: entry.runCount,
+    summary: entry.summary,
+  };
+}
+
+/** Build the 6 `Effect.Schema`-validated Cortex Chat tools for Autonomics orchestration. */
+export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly DefinedTool[] {
+  const { db, gateway, inboxOpts, onMutated } = deps;
+
+  const listTool = defineTool({
+    name: "list_autonomics",
+    description: "List configured autonomics with status, provider/model, trigger/schedule summary, policy summary, and pending counts.",
+    input: EmptyInput,
+    riskLevel: "low",
+    mutatesExternalState: false,
+    handler: async () => {
+      const result = await listAutonomics(db, gateway, inboxOpts ?? { db });
+      return JSON.stringify({
+        autonomics: result.autonomics.map(compactAutonomic),
+        warnings: result.warnings,
+      });
+    },
+  });
+
+  const createTool = defineTool({
+    name: "create_autonomic",
+    description: "Create a new persistent autonomic validated via compileBotHomePolicy and stored in cortex_agents.",
+    input: CreateInput,
+    riskLevel: "medium",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const manifestParsed = parseJsonObject(args.manifestJson, "manifestJson");
+      if (!manifestParsed.ok) return manifestParsed.error;
+      const autonomy = buildAutonomy(args);
+      const trigger = buildTrigger(args);
+      const res = await createAutonomic(db, gateway, {
+        id: args.id,
+        name: args.name,
+        ...(args.description !== undefined ? { description: args.description } : {}),
+        ...(args.systemPrompt !== undefined ? { systemPrompt: args.systemPrompt } : {}),
+        ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+        ...(args.provider !== undefined ? { provider: args.provider } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
+        ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+        ...(autonomy !== undefined ? { autonomy } : {}),
+        ...(trigger !== undefined ? { trigger } : {}),
+        ...(manifestParsed.value !== undefined ? { manifest: manifestParsed.value } : {}),
+      });
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      onMutated?.({ action: "create", id: res.entry.id });
+      return JSON.stringify({ ok: true, autonomic: compactAutonomic(res.entry) });
+    },
+  });
+
+  const updateTool = defineTool({
+    name: "update_autonomic",
+    description: "Modify instructions, provider/model, trigger/schedule, policy posture, or pause/enable an existing autonomic.",
+    input: UpdateInput,
+    riskLevel: "medium",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const manifestParsed = parseJsonObject(args.manifestJson, "manifestJson");
+      if (!manifestParsed.ok) return manifestParsed.error;
+      const autonomy = buildAutonomy(args);
+      const trigger = buildTrigger(args);
+      const res = await updateAutonomic(db, gateway, args.id, {
+        ...(args.name !== undefined ? { name: args.name } : {}),
+        ...(args.description !== undefined ? { description: args.description } : {}),
+        ...(args.systemPrompt !== undefined ? { systemPrompt: args.systemPrompt } : {}),
+        ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+        ...(args.provider !== undefined ? { provider: args.provider } : {}),
+        ...(args.model !== undefined ? { model: args.model } : {}),
+        ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+        ...(args.status !== undefined ? { status: args.status } : {}),
+        ...(autonomy !== undefined ? { autonomy } : {}),
+        ...(trigger !== undefined ? { trigger } : {}),
+        ...(manifestParsed.value !== undefined ? { manifest: manifestParsed.value } : {}),
+      });
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      onMutated?.({ action: "update", id: res.entry.id });
+      return JSON.stringify({ ok: true, autonomic: compactAutonomic(res.entry) });
+    },
+  });
+
+  const simulateTool = defineTool({
+    name: "simulate_autonomic_trigger",
+    description: "Dry-run trigger rules against recorded stimulus evaluations (read-only, zero LLM tokens).",
+    input: SimulateInput,
+    riskLevel: "low",
+    mutatesExternalState: false,
+    handler: async (args) => {
+      const res = await Effect.runPromise(
+        simulateBotInboxTriggers(
+          {
+            ...(args.ruleId !== undefined ? { ruleId: args.ruleId } : {}),
+            ...(args.since !== undefined ? { since: args.since } : {}),
+            ...(args.maxSamples !== undefined ? { maxSamples: args.maxSamples } : {}),
+          },
+          inboxOpts ?? { db },
+        ),
+      );
+      return JSON.stringify(res);
+    },
+  });
+
+  const runNowTool = defineTool({
+    name: "run_autonomic_now",
+    description: 'Trigger a manual one-shot run for an autonomic (origin: "gateway").',
+    input: RunNowInput,
+    riskLevel: "medium",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const parsed = parseJsonObject(args.variableValuesJson, "variableValuesJson");
+      if (!parsed.ok) return parsed.error;
+      const variableValues: Record<string, string | number> = {};
+      if (parsed.value) {
+        for (const [k, v] of Object.entries(parsed.value)) {
+          if (typeof v === "string" || typeof v === "number") variableValues[k] = v;
+        }
+      }
+      const result = await gateway.triggerNow(args.id, Object.keys(variableValues).length > 0 ? variableValues : undefined);
+      if ("error" in result) return `error: ${result.error}`;
+      onMutated?.({ action: "run", id: result.agentId });
+      return JSON.stringify({ triggered: true, runId: result.runId, agentId: result.agentId });
+    },
+  });
+
+  const deleteTool = defineTool({
+    name: "delete_autonomic",
+    description: "Stop and permanently delete a configured autonomic. Always requires explicit user approval.",
+    input: DeleteInput,
+    riskLevel: "high",
+    requiresApproval: true,
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const res = deleteAutonomic(db, gateway, args.id);
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      onMutated?.({ action: "delete", id: res.id });
+      return JSON.stringify({ deleted: true, id: res.id });
+    },
+  });
+
+  const withArrayItems = (tool: DefinedTool): DefinedTool => ({
+    ...tool,
+    definition: {
+      ...tool.definition,
+      parameters: tool.definition.parameters.map((p) =>
+        p.type === "array" && !p.items ? { ...p, items: { type: "string" } } : p,
+      ),
+    },
+  });
+
+  return [
+    listTool,
+    withArrayItems(createTool),
+    withArrayItems(updateTool),
+    simulateTool,
+    runNowTool,
+    deleteTool,
+  ];
+}
+
+/** Compose opt-in `agentControl` host tools and prompt lines without growing `chat-session-service.ts`. */
+export function composeChatControlExtensions(params: {
+  readonly sessionId: string;
+  readonly agentControl: boolean;
+  readonly sessionControl: SessionControlPort | undefined;
+  readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
+}): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
+  if (!params.agentControl) return { extraTools: [], systemLines: [] };
+  const extraTools: DefinedTool[] = [];
+  const systemLines: string[] = [];
+  if (params.sessionControl) {
+    extraTools.push(makeSessionControlTool(params.sessionId, params.sessionControl));
+    systemLines.push(SESSION_CONTROL_SYSTEM_LINE);
+  }
+  if (params.autonomicsControl) {
+    extraTools.push(...makeAutonomicsChatTools(params.autonomicsControl));
+    systemLines.push(AUTONOMICS_SYSTEM_LINE);
+  }
+  return { extraTools, systemLines };
+}
