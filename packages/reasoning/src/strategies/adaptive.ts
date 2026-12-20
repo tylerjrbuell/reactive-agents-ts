@@ -39,6 +39,8 @@ import type { ContextProfile } from "../context/context-profile.js";
 import type { KernelMetaToolsConfig } from "../types/kernel-meta-tools.js";
 import { classifyTask } from "../kernel/capabilities/comprehend/task-classification.js";
 import type { TaskClassification } from "../kernel/capabilities/comprehend/task-classification.js";
+import { nominateAdaptiveStrategy } from "../kernel/policy/strategy-nomination.js";
+import type { PlanStrategy } from "../kernel/policy/harness-plan.js";
 import { JudgmentService } from "@reactive-agents/judgment";
 import type { EventBusInstance } from "../kernel/state/kernel-state.js";
 import { buildAdaptiveJudgmentQuestions, buildAdaptiveJudgmentState, answerToStrategy } from "./adaptive-judgment-questions.js";
@@ -158,18 +160,19 @@ export const executeAdaptive = (
     const taskClassification =
       input.taskClassification ?? classifyTask(input.taskDescription);
 
-    // ── Strategy honesty (v0.12) — local-tier default ──
-    // Heavy strategies (reflexion / tree-of-thought / plan-execute) show no
-    // quality lift over the reactive kernel on local models (internal parity
-    // data) at 3–15× cost. On the local tier, default adaptive to reactive —
-    // this also skips the analysis LLM call. Non-local tiers keep the full
-    // heuristic + LLM selection path.
-    const localTierDefault: SubStrategy | undefined =
-      input.contextProfile?.tier === "local" ? "reactive" : undefined;
-
-    // ── Heuristic pre-classifier ──
-    // Avoid an LLM call for obvious cases. Only consult the LLM for ambiguous tasks.
-    const heuristicResult = localTierDefault ?? heuristicClassify(input, taskClassification);
+    // ── Single HarnessPlan pre-run router (Phase 7A.4) ──
+    // Delegates local-tier default, trivial-complexity cost gate, and
+    // deterministic heuristics to `kernel/policy/strategy-nomination.ts`
+    // (backed by `compileHarnessPlan`).
+    const nomination = nominateAdaptiveStrategy({
+      taskDescription: input.taskDescription,
+      taskClassification,
+      availableTools: input.availableTools,
+      ...(input.contextProfile !== undefined ? { contextProfile: input.contextProfile } : {}),
+    });
+    const localTierDefault = nomination.source === "local-tier";
+    const heuristicResult =
+      nomination.strategy !== null ? PLAN_TO_SUB_STRATEGY[nomination.strategy] : null;
 
     let selectedStrategy: SubStrategy;
 
@@ -595,13 +598,23 @@ export function costAwareAdjustment(
   };
 }
 
+/** Map a compiled {@link PlanStrategy} to adaptive's {@link SubStrategy} union. */
+const PLAN_TO_SUB_STRATEGY: Record<PlanStrategy, SubStrategy> = {
+  direct: "reactive",
+  reactive: "reactive",
+  reflexion: "reflexion",
+  "plan-execute": "plan-execute-reflect",
+  blueprint: "blueprint",
+  "tree-of-thought": "tree-of-thought",
+  "code-action": "reactive",
+  adaptive: "reactive",
+};
+
 /**
- * Heuristic pre-classifier — handles obvious cases without an LLM call.
- * Returns null for ambiguous tasks that require LLM classification.
- *
- * HS-111 / M5: consults the pre-execution complexity classification.
- * Trivial-classified tasks force reactive — the cost-cheapest strategy —
- * before any pattern matching can route them to expensive ToT/plan-execute.
+ * Heuristic pre-classifier — delegates to the single policy compiler router
+ * (`nominateAdaptiveStrategy` in `kernel/policy/strategy-nomination.ts`, backed
+ * by `compileHarnessPlan`). Returns `null` for ambiguous tasks that require
+ * LLM classification.
  *
  * HS-cleanup-2: classification is supplied by the caller (computed once
  * upstream per agent run) rather than re-derived here.
@@ -610,65 +623,13 @@ export function heuristicClassify(
   input: AdaptiveInput,
   classification: TaskClassification,
 ): SubStrategy | null {
-  // HS-111 cost-class gate: trivial tasks always route to reactive,
-  // regardless of other pattern matches. Probe evidence (sweep-2026-05-23)
-  // showed adaptive routing trivial tasks to ToT cost 3.3-23× reactive.
-  if (classification.complexity.complexity === "trivial" && classification.complexity.confidence >= 0.7) {
-    return "reactive";
-  }
-
-  const task = input.taskDescription.toLowerCase();
-  const hasTools = input.availableTools.length > 0;
-  const wordCount = task.split(/\s+/).length;
-
-  // Short tasks with no tools → reactive (Q&A, simple lookup)
-  if (wordCount <= 15 && !hasTools) return "reactive";
-
-  // Blueprint domain → static, decomposable, LOCAL artifact generation whose
-  // full plan is knowable up front and does NOT need mid-course observation.
-  // Cheapest for these (plan once → execute tools with no LLM → solve).
-  // GUARDS (route AWAY from blueprint, toward plan-execute/reactive):
-  //   - observationDriven: needs to react to results (debug/investigate/branch).
-  //   - networkIO: fetch/api/http is failure-prone → needs adaptation/retry,
-  //     which blueprint (observation-free) can't do. Proof-gate evidence
-  //     (2026-06-28): rw-9 flaky-fetch routed to blueprint → acc=0; plan-execute
-  //     handled it. So network tasks stay on plan-execute/reactive.
-  const observationDriven =
-    /\b(debug|until|retry|investigat|diagnos|based on|depend(s|ing) on|if .* then|explore|find (the )?(cause|bug|root)|troubleshoot|recover|fix (and |then )?(verify|test|check))\b/i.test(task);
-  const networkIO = /\b(fetch|https?:|api\b|download|scrape|crawl|web[- ]?search|url)\b/i.test(task);
-  const staticGen =
-    /\b(generate|create|write|build|scaffold|implement|produce|refactor)\b/i.test(task) &&
-    /\b(files?|components?|modules?|classes?|functions?|tests?|endpoints?|schemas?|types?|pipeline|each|multiple|several)\b/i.test(task);
-  if (hasTools && staticGen && !observationDriven && !networkIO && wordCount > 8) {
-    return "blueprint";
-  }
-
-  // Plan patterns → plan-execute (the adaptive/observation-driven decomposition
-  // sibling; static-local decomposition was already routed to blueprint above).
-  const planPatterns = /\b(step[- ]by[- ]step|plan|phases?|stages?|pipeline|workflow|sequenc|first .* then|implement .* with .* and)\b/i;
-  if (planPatterns.test(task) && wordCount > 10) return "plan-execute-reflect";
-
-  // Numbered lists (1. ... 2. ... or "steps: ") → plan-execute
-  if (/\b\d+\.\s/.test(task) || /steps?:/i.test(task)) return "plan-execute-reflect";
-
-  // Knowledge/explanation tasks with "trade-off" language stay reactive —
-  // "explain X with trade-offs" is recall, not exploration.
-  const knowledgePrefix = /^(explain|describe|what (is|are|was|were)|define|how does|tell me about)\b/i;
-  const isKnowledgeTask = knowledgePrefix.test(task.trim()) && !hasTools;
-
-  // Exploration/comparison patterns → tree-of-thought (skip for knowledge tasks)
-  const totPatterns = /\b(compare|alternative|explore|brainstorm|creative|different (ways|approach|solution)|pros and cons|trade-?offs?)\b/i;
-  if (totPatterns.test(task) && !isKnowledgeTask) return "tree-of-thought";
-
-  // Quality/iteration patterns → reflexion
-  const reflexionPatterns = /\b(review|critique|improve|refine|iterate|polish|rewrite|fix (and )?check|self-assess)\b/i;
-  if (reflexionPatterns.test(task) && wordCount > 8) return "reflexion";
-
-  // Short task with tools → reactive (direct tool use)
-  if (wordCount <= 20 && hasTools) return "reactive";
-
-  // Ambiguous — defer to LLM classifier
-  return null;
+  const nomination = nominateAdaptiveStrategy({
+    taskDescription: input.taskDescription,
+    taskClassification: classification,
+    availableTools: input.availableTools,
+    ...(input.contextProfile !== undefined ? { contextProfile: input.contextProfile } : {}),
+  });
+  return nomination.strategy !== null ? PLAN_TO_SUB_STRATEGY[nomination.strategy] : null;
 }
 
 /**

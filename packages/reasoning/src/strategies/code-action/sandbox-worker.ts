@@ -71,8 +71,8 @@ parentPort.on("message", async (msg: InboundMessage) => {
     // no matter what the prompt demands — and `new Function` parses plain
     // JavaScript, so a single annotation used to kill the whole run
     // ("Unexpected token ':'", probe p7 2026-07-11: 10/10 attempts failed on
-    // this). Under bun, transpile TS→JS first; elsewhere the raw code runs
-    // as-is (plain-JS output is unchanged by the transpile).
+    // this). Under bun, transpile TS→JS first; under Node.js 22.6+, fall back
+    // to built-in `node:module` `stripTypeScriptTypes`.
     let evalCode = code;
     const BunGlobal = (globalThis as { Bun?: { Transpiler?: new (opts: { loader: string }) => { transformSync: (src: string) => string } } }).Bun;
     if (BunGlobal?.Transpiler) {
@@ -85,6 +85,20 @@ parentPort.on("message", async (msg: InboundMessage) => {
           .replace(/;+\s*$/, "");
       } catch {
         // Not valid TS either — let new Function surface the real parse error.
+      }
+    } else {
+      try {
+        const mod = (await import("node:module")) as {
+          stripTypeScriptTypes?: (src: string, opts?: { mode?: "strip" | "transform" }) => string;
+        };
+        if (typeof mod.stripTypeScriptTypes === "function") {
+          evalCode = mod
+            .stripTypeScriptTypes(code, { mode: "strip" })
+            .trim()
+            .replace(/;+\s*$/, "");
+        }
+      } catch {
+        // Older Node or invalid TS — let new Function surface the real parse error.
       }
     }
 
