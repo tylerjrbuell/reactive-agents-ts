@@ -74,6 +74,41 @@ export function emptyArgsRefusals(
   return refusals;
 }
 
+/**
+ * Maximum consecutive empty-argument-only refusal turns before the kernel
+ * fast-fails instead of burning remaining iterations.
+ */
+export const MAX_CONSECUTIVE_EMPTY_ARGS_TURNS = 3;
+
+/** Structured abort verdict emitted once consecutive empty-argument refusal turns reach the limit. */
+export interface EmptyArgsAbort {
+  /** Distinct tool names refused with empty arguments on the aborting turn. */
+  readonly tools: readonly string[];
+  /** Number of consecutive empty-argument refusal turns (including the current turn). */
+  readonly consecutiveEmptyTurns: number;
+  /** Honest error message naming the refused tool(s) and streak count. */
+  readonly message: string;
+}
+
+/**
+ * Returns a structured fast-fail abort once `consecutiveEmptyTurns` reaches
+ * {@link MAX_CONSECUTIVE_EMPTY_ARGS_TURNS}; `undefined` otherwise so turns
+ * 1–2 keep recovering via {@link emptyArgsGuidance}.
+ */
+export function emptyArgsAbort(
+  refused: readonly GateRefusal<ToolCallSpec>[],
+  consecutiveEmptyTurns: number,
+): EmptyArgsAbort | undefined {
+  if (consecutiveEmptyTurns < MAX_CONSECUTIVE_EMPTY_ARGS_TURNS) return undefined;
+  const tools = [...new Set(refused.filter((r) => r.kind === "empty-args").map((r) => r.call.name))];
+  if (tools.length === 0) return undefined;
+  return {
+    tools,
+    consecutiveEmptyTurns,
+    message: `Repeated empty tool arguments: ${tools.join(", ")} received no arguments for ${consecutiveEmptyTurns} consecutive turns with no progress; aborting to avoid looping.`,
+  };
+}
+
 /** Options controlling repeat-batch escalation in {@link emptyArgsGuidance}. */
 export interface EmptyArgsGuidanceOptions {
   /** Consecutive turns (including the current turn) whose batch was refused for empty arguments. */
