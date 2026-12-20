@@ -408,3 +408,57 @@ describe("makeObservableLLM — cache explainability hashes (W2)", () => {
     expect(a.toolSurfaceHash).not.toBe(b.toolSurfaceHash);
   }, 15000);
 });
+
+describe("makeObservableLLM — cacheReadTokensIn with toolSurfaceChange", () => {
+  const captureSurfaceChange = async (cacheReadInputTokens: number | undefined) => {
+    const events: readonly StreamEvent[] = [
+      { type: "text_delta", text: "hi" },
+      { type: "content_complete", content: "hi" },
+      {
+        type: "usage",
+        usage: {
+          inputTokens: 1000,
+          outputTokens: 20,
+          totalTokens: 1020,
+          estimatedCost: 0,
+          ...(cacheReadInputTokens !== undefined ? { cacheReadInputTokens } : {}),
+        },
+      },
+    ];
+    const captured = await Effect.runPromise(
+      captureStreamWith(makeInnerLLM(events))({
+        messages: [{ role: "user", content: "say hi" }],
+        systemPrompt: "You are a test agent.",
+        tools: [{ name: "web-search", description: "Search the web", inputSchema: { type: "object", properties: {} } }],
+        maxTokens: 64,
+        temperature: 0.1,
+        traceContext: {
+          taskId: "run-SURFACE-CACHE",
+          iteration: 2,
+          toolSurfaceChange: { trigger: "discover-tools", added: ["web-search"] },
+        },
+      } satisfies CompletionRequest),
+    );
+    expect(captured.length).toBe(1);
+    return captured[0]! as Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
+  };
+
+  it("preserves positive cacheReadTokensIn alongside toolSurfaceChange", async () => {
+    const ev = await captureSurfaceChange(640);
+    expect(ev.toolSurfaceChange).toEqual({ trigger: "discover-tools", added: ["web-search"] });
+    expect(ev.response.cacheReadTokensIn).toBe(640);
+  }, 15000);
+
+  it("preserves explicit 0 cacheReadTokensIn alongside toolSurfaceChange", async () => {
+    const ev = await captureSurfaceChange(0);
+    expect(ev.toolSurfaceChange).toEqual({ trigger: "discover-tools", added: ["web-search"] });
+    expect(ev.response.cacheReadTokensIn).toBe(0);
+    expect("cacheReadTokensIn" in ev.response).toBe(true);
+  }, 15000);
+
+  it("leaves cacheReadTokensIn absent when provider omits it on toolSurfaceChange", async () => {
+    const ev = await captureSurfaceChange(undefined);
+    expect(ev.toolSurfaceChange).toEqual({ trigger: "discover-tools", added: ["web-search"] });
+    expect("cacheReadTokensIn" in ev.response).toBe(false);
+  }, 15000);
+});
