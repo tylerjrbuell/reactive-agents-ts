@@ -264,6 +264,7 @@ export {
 export type {
   PolicyOptions,
   RuntimeToolPolicyOptions,
+  NetworkEgressPolicyOptions,
   ToolPolicyIdentityOptions,
   ToolPolicyCostOptions,
   BotHomePolicyCompileErrorReason,
