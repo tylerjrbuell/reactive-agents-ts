@@ -1,24 +1,36 @@
 <script lang="ts">
   /**
    * Modal form for creating or editing a Cortex Autonomic (`BotHomeManifest`).
-   * Uses kit `Overlay`, `Select` (no native `<select>`), `Input`, `Textarea`,
-   * `Switch`, `Field`, `Badge`, and `use:tooltip` (no native `title=`).
+   * Reuses the shared Cortex provider catalog (`$lib/providers.js`), model loader
+   * (`$lib/framework-models.js`), cron validator (`$lib/gateway-schedules.js`),
+   * and kit `Overlay`, `Select` (no native `<select>`), `Input`, `Textarea`,
+   * `Switch`, `Field`, `Badge`.
    */
-  import { CORTEX_SERVER_URL } from "$lib/constants.js";
+  import { untrack } from "svelte";
   import {
     POSTURE_OPTIONS,
+    SCHEDULE_PRESETS,
     TRIGGER_MODE_OPTIONS,
+    cronForPreset,
     policySummaryToPosture,
     postureToAutonomy,
-    simulateTriggerApi,
+    schedulePresetForCron,
     slugifyAutonomicId,
     validateAutonomicDraft,
     type AutonomicEntry,
     type AutonomicPosture,
     type AutonomicTriggerConfig,
     type AutonomicTriggerMode,
-    type TriggerSimulationResponse,
+    type SchedulePresetId,
   } from "$lib/autonomics.js";
+  import {
+    simulateTriggers,
+    suppressedCountOf,
+    type SimulateTriggerResponse,
+  } from "$lib/trigger-simulation.js";
+  import { fetchModelsForProvider, modelSelectOption } from "$lib/framework-models.js";
+  import { cronProblem } from "$lib/gateway-schedules.js";
+  import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -52,105 +64,111 @@
   let model = $state("");
   let posture = $state<AutonomicPosture>("read-only");
   let triggerMode = $state<AutonomicTriggerMode>("manual");
-  let schedule = $state("0 9 * * 1-5");
+  let schedulePreset = $state<SchedulePresetId>("weekdays-9am");
+  let customCron = $state("0 9 * * 1-5");
   let eventName = $state("");
   let ruleId = $state("");
   let enabled = $state(true);
 
-  let providers = $state<Array<{ value: string; label: string }>>([
-    { value: "anthropic", label: "Anthropic" },
-    { value: "openai", label: "OpenAI" },
-    { value: "gemini", label: "Google Gemini" },
-    { value: "ollama", label: "Ollama (local)" },
-  ]);
-  let modelOptions = $state<Array<{ value: string; label: string }>>([]);
+  let providers = $state<Array<{ value: string; label: string }>>(
+    PROVIDER_FALLBACK.map((p) => ({ value: p.id, label: p.label })),
+  );
+  let modelOptions = $state<Array<{ value: string; label: string; group?: string }>>([]);
   let loadingModels = $state(false);
+  let modelNote = $state("");
+  let modelReqSeq = 0;
 
   let submitting = $state(false);
   let error = $state("");
 
   let simulating = $state(false);
   let simError = $state("");
-  let simResult = $state<TriggerSimulationResponse | null>(null);
+  let simResult = $state<SimulateTriggerResponse | null>(null);
 
-  async function loadProviders(): Promise<void> {
-    try {
-      const res = await fetch(`${CORTEX_SERVER_URL}/api/models/providers`);
-      if (!res.ok) return;
-      const body = (await res.json()) as { providers?: ReadonlyArray<{ id: string; label: string }> };
-      if (Array.isArray(body.providers) && body.providers.length > 0) {
-        providers = body.providers.map((p) => ({ value: p.id, label: p.label }));
-      }
-    } catch {
-      // Keep fallback provider options
-    }
+  const effectiveCron = $derived(cronForPreset(schedulePreset, customCron));
+  const customCronError = $derived(
+    triggerMode === "schedule" && schedulePreset === "custom" ? cronProblem(customCron) : null,
+  );
+
+  async function ensureProviders(): Promise<void> {
+    const list = await loadProviders();
+    providers = list.map((p) => ({ value: p.id, label: p.label }));
   }
 
-  async function loadModels(targetProvider: string): Promise<void> {
-    if (!targetProvider) return;
+  async function loadModelsFor(targetProvider: string, preserveCurrentModel: boolean): Promise<void> {
+    const seq = ++modelReqSeq;
     loadingModels = true;
-    try {
-      const res = await fetch(`${CORTEX_SERVER_URL}/api/models/${encodeURIComponent(targetProvider)}`);
-      if (!res.ok) {
-        modelOptions = [];
-        return;
-      }
-      const body = (await res.json()) as {
-        models?: ReadonlyArray<{ name: string; label: string }>;
-        default?: string | null;
-      };
-      const rows = Array.isArray(body.models) ? body.models : [];
-      modelOptions = rows.map((m) => ({ value: m.name, label: m.label || m.name }));
-      if (!model && body.default) {
-        model = body.default;
-      } else if (!model && modelOptions.length > 0) {
-        model = modelOptions[0]!.value;
-      }
-    } catch {
-      modelOptions = [];
-    } finally {
-      loadingModels = false;
+    modelNote = "";
+    const result = await fetchModelsForProvider(targetProvider);
+    if (seq !== modelReqSeq) return;
+    loadingModels = false;
+    modelOptions = result.options.map(modelSelectOption);
+    modelNote = result.note ?? result.error ?? "";
+    if (preserveCurrentModel && model.trim()) {
+      return;
+    }
+    if (result.default) {
+      model = result.default;
+    } else if (result.options.length > 0) {
+      model = result.options[0]!.value;
+    } else {
+      model = "";
     }
   }
 
+  // Initialize form ONLY when the modal transitions open (never re-run on field edits like `provider`).
   $effect(() => {
-    if (!open) return;
-    error = "";
-    simError = "";
-    simResult = null;
-    if (editing) {
-      name = editing.name;
-      id = editing.id;
-      idTouched = true;
-      description = editing.description ?? "";
-      systemPrompt = editing.systemPrompt ?? "";
-      prompt = editing.prompt ?? "";
-      provider = editing.provider ?? "anthropic";
-      model = editing.model ?? "";
-      posture = policySummaryToPosture(editing.policySummary);
-      triggerMode = editing.trigger?.mode ?? "manual";
-      schedule = editing.trigger?.schedule ?? "0 9 * * 1-5";
-      eventName = editing.trigger?.event ?? "";
-      ruleId = editing.trigger?.ruleId ?? "";
-      enabled = editing.status !== "paused";
-    } else {
-      name = "";
-      id = "";
-      idTouched = false;
-      description = "";
-      systemPrompt = "";
-      prompt = "";
-      provider = "anthropic";
-      model = "";
-      posture = "read-only";
-      triggerMode = "manual";
-      schedule = "0 9 * * 1-5";
-      eventName = "";
-      ruleId = "";
-      enabled = true;
-    }
-    void loadProviders();
-    void loadModels(provider);
+    const isOpen = open;
+    const target = editing;
+    if (!isOpen) return;
+
+    untrack(() => {
+      error = "";
+      simError = "";
+      simResult = null;
+      let initialProvider = "anthropic";
+      let hasExistingModel = false;
+
+      if (target) {
+        name = target.name;
+        id = target.id;
+        idTouched = true;
+        description = target.description ?? "";
+        systemPrompt = target.systemPrompt ?? "";
+        prompt = target.prompt ?? "";
+        initialProvider = target.provider ?? "anthropic";
+        provider = initialProvider;
+        model = target.model ?? "";
+        hasExistingModel = Boolean(model.trim());
+        posture = policySummaryToPosture(target.policySummary);
+        triggerMode = target.trigger?.mode ?? "manual";
+        const savedCron = target.trigger?.schedule ?? target.schedule ?? "0 9 * * 1-5";
+        schedulePreset = schedulePresetForCron(savedCron);
+        customCron = savedCron;
+        eventName = target.trigger?.event ?? "";
+        ruleId = target.trigger?.ruleId ?? "";
+        enabled = target.status !== "paused";
+      } else {
+        name = "";
+        id = "";
+        idTouched = false;
+        description = "";
+        systemPrompt = "";
+        prompt = "";
+        provider = initialProvider;
+        model = "";
+        posture = "read-only";
+        triggerMode = "manual";
+        schedulePreset = "weekdays-9am";
+        customCron = "0 9 * * 1-5";
+        eventName = "";
+        ruleId = "";
+        enabled = true;
+      }
+
+      void ensureProviders();
+      void loadModelsFor(initialProvider, hasExistingModel);
+    });
   });
 
   function onNameInput(): void {
@@ -162,7 +180,15 @@
   function onProviderChange(nextProvider: string): void {
     provider = nextProvider;
     model = "";
-    void loadModels(nextProvider);
+    void loadModelsFor(nextProvider, false);
+  }
+
+  function onSchedulePresetChange(next: string): void {
+    const preset = next as SchedulePresetId;
+    schedulePreset = preset;
+    if (preset !== "custom") {
+      customCron = cronForPreset(preset, customCron);
+    }
   }
 
   async function runSimulate(): Promise<void> {
@@ -170,7 +196,7 @@
     simResult = null;
     simulating = true;
     const targetRuleId = ruleId.trim() || (id.trim() ? `${id.trim()}-event` : undefined);
-    const res = await simulateTriggerApi({
+    const res = await simulateTriggers({
       ...(targetRuleId ? { ruleId: targetRuleId } : {}),
       maxSamples: 5,
     });
@@ -185,11 +211,12 @@
   async function handleSubmit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     error = "";
+    const cron = effectiveCron;
     const draftError = validateAutonomicDraft({
       id,
       name,
       triggerMode,
-      schedule,
+      schedule: cron,
       eventName,
       editing: isEditing,
     });
@@ -200,7 +227,7 @@
 
     const trigger: AutonomicTriggerConfig =
       triggerMode === "schedule"
-        ? { mode: "schedule", schedule: schedule.trim() }
+        ? { mode: "schedule", schedule: cron }
         : triggerMode === "event"
           ? {
               mode: "event",
@@ -242,7 +269,7 @@
   {open}
   title={isEditing ? `Edit ${editing?.id}` : "New autonomic"}
   kind="modal"
-  width={560}
+  width={580}
   {onclose}
 >
   <form id="create-autonomic-form" class="autonomic-form" onsubmit={handleSubmit} data-testid="create-autonomic-modal">
@@ -310,16 +337,17 @@
       <Field id="autonomic-provider" label="Provider">
         <Select
           id="autonomic-provider"
-          bind:value={provider}
+          value={provider}
           options={providers}
           onchange={onProviderChange}
+          data-testid="autonomic-provider-select"
         />
       </Field>
 
       <Field
         id="autonomic-model"
         label="Model"
-        hint={loadingModels ? "Loading models…" : modelOptions.length === 0 ? "Enter a model id" : undefined}
+        hint={loadingModels ? "Loading models…" : modelNote || (modelOptions.length === 0 ? "Enter a model id" : undefined)}
       >
         {#if modelOptions.length > 0}
           <Select
@@ -327,13 +355,15 @@
             bind:value={model}
             options={modelOptions}
             placeholder="Select a model"
+            data-testid="autonomic-model-select"
           />
         {:else}
           <Input
             id="autonomic-model"
             bind:value={model}
             mono
-            placeholder="claude-sonnet-4-20250514"
+            placeholder="Model identifier"
+            data-testid="autonomic-model-input"
           />
         {/if}
       </Field>
@@ -355,18 +385,46 @@
           bind:value={triggerMode}
           options={TRIGGER_MODE_OPTIONS}
           onchange={(v) => { triggerMode = v as AutonomicTriggerMode; }}
+          data-testid="autonomic-trigger-mode-select"
         />
       </Field>
     </div>
 
     {#if triggerMode === "schedule"}
-      <Field
-        id="autonomic-schedule"
-        label="Cron expression"
-        hint="5-field cron (e.g. 0 9 * * 1-5 for weekdays at 09:00)"
-      >
-        <Input id="autonomic-schedule" bind:value={schedule} mono placeholder="0 9 * * 1-5" />
-      </Field>
+      <div class="schedule-box">
+        <Field id="autonomic-schedule-preset" label="Schedule">
+          <Select
+            id="autonomic-schedule-preset"
+            value={schedulePreset}
+            options={SCHEDULE_PRESETS}
+            onchange={onSchedulePresetChange}
+            data-testid="autonomic-schedule-preset-select"
+          />
+        </Field>
+
+        {#if schedulePreset === "custom"}
+          <Field
+            id="autonomic-schedule"
+            label="Custom cron expression"
+            error={customCronError ?? undefined}
+            hint={customCronError ? undefined : "5 fields: minute hour day month weekday"}
+          >
+            <Input
+              id="autonomic-schedule"
+              bind:value={customCron}
+              mono
+              invalid={customCronError !== null}
+              placeholder="0 9 * * 1-5"
+              data-testid="autonomic-custom-cron-input"
+            />
+          </Field>
+        {/if}
+
+        <div class="cron-preview" data-testid="autonomic-cron-preview">
+          <span class="cron-preview-label">Cron</span>
+          <code class="cron-preview-code">{effectiveCron || "—"}</code>
+        </div>
+      </div>
     {:else if triggerMode === "event"}
       <div class="event-box">
         <div class="two-col">
@@ -397,8 +455,8 @@
         {:else if simResult}
           <div class="sim-result" data-testid="autonomic-simulate-result">
             <Badge tone="neutral">{simResult.eventCount} events</Badge>
-            <Badge tone="ok">{simResult.simulation.firedCount} fired</Badge>
-            <Badge tone="io">{simResult.simulation.suppressedCount} suppressed</Badge>
+            <Badge tone="ok">{simResult.simulation.wouldFire} fired</Badge>
+            <Badge tone="io">{suppressedCountOf(simResult.simulation)} suppressed</Badge>
           </div>
         {/if}
       </div>
@@ -449,6 +507,7 @@
     color: var(--cortex-bad);
     font-size: var(--cortex-t-xs);
   }
+  .schedule-box,
   .event-box {
     display: flex;
     flex-direction: column;
@@ -457,6 +516,25 @@
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-ctl);
     background: var(--cortex-surface-2);
+  }
+  .cron-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--cortex-t-2xs);
+    color: var(--cortex-text-3);
+  }
+  .cron-preview-label {
+    color: var(--cortex-text-3);
+  }
+  .cron-preview-code {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text);
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--cortex-line);
+    background: var(--cortex-surface-1);
   }
   .sim-row {
     display: flex;

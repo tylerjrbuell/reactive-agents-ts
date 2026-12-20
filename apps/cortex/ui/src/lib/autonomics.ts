@@ -4,6 +4,8 @@
  */
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
+import { cronProblem } from "./gateway-schedules.js";
+export type { SimulateTriggerResponse as TriggerSimulationResponse } from "./trigger-simulation.js";
 
 /** Supported trigger modes for an Autonomic. */
 export type AutonomicTriggerMode = "manual" | "schedule" | "event";
@@ -95,25 +97,6 @@ export interface AutonomicMutationPayload {
   readonly trigger?: AutonomicTriggerConfig;
 }
 
-/** Result of `POST /api/bot-inbox/triggers/simulate`. */
-export interface TriggerSimulationResponse {
-  readonly ruleId?: string;
-  readonly eventCount: number;
-  readonly ledgerCount: number;
-  readonly simulation: {
-    readonly totalEvents: number;
-    readonly firedCount: number;
-    readonly suppressedCount: number;
-    readonly samples?: ReadonlyArray<{
-      readonly evaluationId?: string;
-      readonly ruleId?: string;
-      readonly outcome?: string;
-      readonly reason?: string;
-    }>;
-  };
-  readonly readOnly: true;
-}
-
 export type AutonomicApiResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly status: number; readonly error: string; readonly code?: string };
@@ -146,8 +129,8 @@ export const TRIGGER_MODE_OPTIONS = [
   },
   {
     value: "schedule",
-    label: "Schedule (cron)",
-    description: "Run on a 5-field cron expression",
+    label: "Schedule",
+    description: "Run on a recurring preset or custom cron",
   },
   {
     value: "event",
@@ -155,6 +138,82 @@ export const TRIGGER_MODE_OPTIONS = [
     description: "React to StimulusPipeline events",
   },
 ] as const;
+
+export type SchedulePresetId =
+  | "every-15m"
+  | "hourly"
+  | "daily-9am"
+  | "weekdays-9am"
+  | "weekly-mon-9am"
+  | "custom";
+
+export interface SchedulePresetOption {
+  readonly value: SchedulePresetId;
+  readonly label: string;
+  readonly cron: string;
+  readonly description: string;
+}
+
+/** Friendly schedule presets over 5-field cron expressions. */
+export const SCHEDULE_PRESETS: readonly SchedulePresetOption[] = [
+  {
+    value: "every-15m",
+    label: "Every 15 minutes",
+    cron: "*/15 * * * *",
+    description: "Runs at :00, :15, :30, and :45",
+  },
+  {
+    value: "hourly",
+    label: "Every hour",
+    cron: "0 * * * *",
+    description: "Runs at the top of every hour",
+  },
+  {
+    value: "daily-9am",
+    label: "Daily at 9:00 AM",
+    cron: "0 9 * * *",
+    description: "Runs once every day at 09:00",
+  },
+  {
+    value: "weekdays-9am",
+    label: "Weekdays at 9:00 AM",
+    cron: "0 9 * * 1-5",
+    description: "Runs Monday through Friday at 09:00",
+  },
+  {
+    value: "weekly-mon-9am",
+    label: "Weekly on Monday at 9:00 AM",
+    cron: "0 9 * * 1",
+    description: "Runs every Monday at 09:00",
+  },
+  {
+    value: "custom",
+    label: "Custom cron",
+    cron: "",
+    description: "Enter a 5-field cron expression",
+  },
+];
+
+/** Map a saved 5-field cron expression back to its matching preset, or `"custom"`. */
+export function schedulePresetForCron(cron: string | undefined | null): SchedulePresetId {
+  const normalized = (cron ?? "").trim().replace(/\s+/g, " ");
+  const hit = SCHEDULE_PRESETS.find((p) => p.cron !== "" && p.cron === normalized);
+  return hit ? hit.value : "custom";
+}
+
+/** Return the cron expression for a preset (or keep `customCron` when `"custom"`). */
+export function cronForPreset(preset: SchedulePresetId, customCron: string): string {
+  const found = SCHEDULE_PRESETS.find((p) => p.value === preset);
+  if (found && found.cron !== "") return found.cron;
+  return customCron.trim().replace(/\s+/g, " ");
+}
+
+/** Friendly label for a cron expression when it matches a preset. */
+export function describeCron(cron: string): string {
+  const normalized = cron.trim().replace(/\s+/g, " ");
+  const hit = SCHEDULE_PRESETS.find((p) => p.cron !== "" && p.cron === normalized);
+  return hit ? hit.label : `Cron: ${normalized}`;
+}
 
 const READ_ONLY_TOOLS = ["file-read", "web-search", "http-get"] as const;
 const SCOPED_APPROVAL_TOOLS = ["file-write", "file-edit"] as const;
@@ -221,8 +280,8 @@ export function postureLabel(summary: AutonomicPolicySummary | null): string {
 
 /** Human-readable trigger summary shown on cards and detail headers. */
 export function formatTriggerSummary(trigger: AutonomicTriggerConfig | null, schedule: string | null): string {
-  if (!trigger) return schedule ? `Cron: ${schedule}` : "External";
-  if (trigger.mode === "schedule") return trigger.schedule ? `Cron: ${trigger.schedule}` : "Schedule";
+  if (!trigger) return schedule ? describeCron(schedule) : "External";
+  if (trigger.mode === "schedule") return trigger.schedule ? describeCron(trigger.schedule) : "Schedule";
   if (trigger.mode === "event") return trigger.event ? `Event: ${trigger.event}` : "Event rule";
   return "Manual";
 }
@@ -251,8 +310,9 @@ export function validateAutonomicDraft(input: {
   if (!input.editing && !AUTONOMIC_ID_RE.test(input.id.trim())) {
     return "ID must be 1–64 lowercase letters, digits, hyphens, or underscores.";
   }
-  if (input.triggerMode === "schedule" && !input.schedule.trim()) {
-    return "Schedule trigger requires a 5-field cron expression.";
+  if (input.triggerMode === "schedule") {
+    const problem = cronProblem(input.schedule);
+    if (problem) return problem;
   }
   if (input.triggerMode === "event" && !input.eventName.trim()) {
     return "Event trigger requires an event name (e.g. github.pr.opened).";
@@ -372,28 +432,6 @@ export async function runAutonomicApi(
       return { ok: false, status: res.status, ...err };
     }
     const data = (await res.json()) as { triggered: boolean; runId: string; agentId: string };
-    return { ok: true, data };
-  } catch (err) {
-    return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-export async function simulateTriggerApi(
-  input: { readonly ruleId?: string; readonly maxSamples?: number },
-  baseUrl = CORTEX_SERVER_URL,
-  fetcher: ApiFetcher = fetch,
-): Promise<AutonomicApiResult<TriggerSimulationResponse>> {
-  try {
-    const res = await fetcher(`${baseUrl}/api/bot-inbox/triggers/simulate`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) {
-      const err = await parseError(res);
-      return { ok: false, status: res.status, ...err };
-    }
-    const data = (await res.json()) as TriggerSimulationResponse;
     return { ok: true, data };
   } catch (err) {
     return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err) };

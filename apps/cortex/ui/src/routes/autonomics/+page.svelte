@@ -170,7 +170,7 @@
 <div class="daemons-page" data-testid="autonomics-page">
   <PageHeader
     title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
-    description={selectedEntry?.description || "Persistent BotHome agents, schedules, and RunLedger threads."}
+    description={selectedEntry?.description || "Persistent autonomous agents with schedules, triggers, WorkItems, DecisionGates, and durable waits."}
   >
     {#snippet actions()}
       {#if selectedAgentId}
@@ -269,7 +269,7 @@
         title={selectedAgentId ? `${selectedAgentId} not found` : `No ${AUTONOMICS_LABEL.toLowerCase()} registered yet`}
         description={selectedAgentId
           ? `This ${AUTONOMIC_SINGULAR.toLowerCase()} has no saved manifest or recorded RunLedger entries yet.`
-          : "Create a persistent BotHome autonomic with a policy posture and trigger rule to run on demand, on a cron schedule, or from events."}
+          : "Create an autonomous agent with a policy posture and trigger rule. Gateway runs its schedules, triggers, and delivery underneath."}
       >
         {#snippet actions()}
           <div class="empty-actions">
@@ -282,7 +282,6 @@
             >
               New autonomic
             </Button>
-            <Button size="sm" variant="ghost" icon="lab" href="/lab">Open Lab</Button>
           </div>
         {/snippet}
       </EmptyState>

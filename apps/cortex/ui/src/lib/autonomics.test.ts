@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import {
+  SCHEDULE_PRESETS,
   autonomicStatusBadge,
+  cronForPreset,
+  describeCron,
   formatTriggerSummary,
   policySummaryToPosture,
   postureLabel,
   postureToAutonomy,
+  schedulePresetForCron,
   slugifyAutonomicId,
   validateAutonomicDraft,
   type AutonomicEntry,
@@ -79,8 +83,17 @@ describe("autonomics UI helpers", () => {
 
   it("formats trigger summaries and status badges", () => {
     expect(formatTriggerSummary({ mode: "manual" }, null)).toBe("Manual");
-    expect(formatTriggerSummary({ mode: "schedule", schedule: "0 9 * * *" }, null)).toBe("Cron: 0 9 * * *");
+    expect(formatTriggerSummary({ mode: "schedule", schedule: "0 9 * * *" }, null)).toBe("Daily at 9:00 AM");
+    expect(formatTriggerSummary({ mode: "schedule", schedule: "15 4 * * *" }, null)).toBe("Cron: 15 4 * * *");
     expect(formatTriggerSummary({ mode: "event", event: "github.pr.opened" }, null)).toBe("Event: github.pr.opened");
+
+    expect(SCHEDULE_PRESETS.some((p) => p.value === "custom")).toBe(true);
+    expect(schedulePresetForCron("0 * * * *")).toBe("hourly");
+    expect(schedulePresetForCron("0 9 * * 1-5")).toBe("weekdays-9am");
+    expect(schedulePresetForCron("15 4 * * *")).toBe("custom");
+    expect(cronForPreset("hourly", "0 9 * * *")).toBe("0 * * * *");
+    expect(cronForPreset("custom", " 15  4 * * * ")).toBe("15 4 * * *");
+    expect(describeCron("0 9 * * 1")).toBe("Weekly on Monday at 9:00 AM");
 
     expect(autonomicStatusBadge(baseEntry()).label).toBe("Active");
     expect(autonomicStatusBadge(baseEntry({ status: "paused" })).label).toBe("Paused");
