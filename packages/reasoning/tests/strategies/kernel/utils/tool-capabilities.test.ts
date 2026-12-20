@@ -131,7 +131,7 @@ describe("discover-tools gets task-relevant names from the kernel scorer", () =>
 // tool schema budget and includes the offered meta tools in the catalog.
 describe("discover-tools kernel wiring: schema budget and meta-tool catalog", () => {
   // discover-tools' DEFAULT_DISCLOSURE_CAP (packages/tools; not re-exported).
-  const DEFAULT_DISCLOSURE_CAP = 8;
+  const DEFAULT_DISCLOSURE_CAP = 5;
   // 50 tools with heavy schemas (~250 estimated tokens each), all matching "fetch".
   const LONG = " Returns the record with every field, nested object and history entry the upstream service keeps.".repeat(8);
   const CATALOG: readonly ToolSchema[] = Array.from({ length: 50 }, (_, i) => ({
