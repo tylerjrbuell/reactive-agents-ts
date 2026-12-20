@@ -28,6 +28,7 @@ let bundle = "";
 beforeAll(async () => {
   if (!hasNodeSqlite) return;
   dir = mkdtempSync(join(tmpdir(), "ra-shim-lazy-sqlite-"));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
   const out = await Bun.build({
     entrypoints: [resolve(import.meta.dir, "../src/index.ts")],
     outdir: dir,
