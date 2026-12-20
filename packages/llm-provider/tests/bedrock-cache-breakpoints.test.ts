@@ -10,7 +10,8 @@ import { LLMService } from "../src/llm-service.js";
 import { BedrockProviderLive } from "../src/providers/bedrock.js";
 import { buildBedrockBody } from "../src/providers/bedrock-wire.js";
 import { encodeEventStreamFrame } from "../src/providers/bedrock-eventstream.js";
-import type { LLMMessage } from "../src/types.js";
+import { priceFor } from "../src/price-book/price-book.js";
+import type { LLMMessage, StreamEvent } from "../src/types.js";
 import { fetchStub } from "./helpers/fetch-stub.js";
 
 const MODEL = "us.anthropic.claude-sonnet-4-6";
@@ -206,5 +207,183 @@ describe("cacheSystemPrompt on Bedrock", () => {
 
   it("top-level + stable + system never exceed 3 markers (limit is 4)", () => {
     expect(countMarkers(sys({ cacheSystemPrompt: true }, "be brief", 3))).toBe(3);
+  });
+});
+
+describe("Bedrock opt-in cacheTtl ('1h')", () => {
+  const CC_1H = { type: "ephemeral", ttl: "1h" } as const;
+  const streamFrame = (e: unknown): Uint8Array =>
+    encodeEventStreamFrame(
+      { ":event-type": "chunk", ":content-type": "application/json", ":message-type": "event" },
+      new TextEncoder().encode(JSON.stringify({ bytes: Buffer.from(JSON.stringify(e)).toString("base64") })),
+    );
+  const streamOf = (frames: Uint8Array[]): Response => {
+    const all = new Uint8Array(frames.reduce((n, f) => n + f.length, 0));
+    let off = 0;
+    for (const f of frames) {
+      all.set(f, off);
+      off += f.length;
+    }
+    return new Response(all);
+  };
+
+  it("anthropicCacheTtl: '1h' adds ttl: '1h' to top-level, system, and stable breakpoints on complete(), stream(), and completeStructured()", async () => {
+    respond = () => json(okMessage());
+    await run(
+      Effect.flatMap(LLMService, (llm) =>
+        llm.complete({ messages: thread, systemPrompt: "be brief", stableMessageCount: 3 }),
+      ),
+      { anthropicCacheTtl: "1h", cacheSystemPrompt: true },
+    );
+    expect(bodies[0]!.cache_control).toEqual(CC_1H);
+    expect(bodies[0]!.system).toEqual([{ type: "text", text: "be brief", cache_control: CC_1H }]);
+    expect(blocks(sentMessages()[2]!)[0]).toMatchObject({ type: "tool_result", cache_control: CC_1H });
+    expect(countMarkers(bodies[0]!)).toBe(3);
+
+    bodies = [];
+    respond = () => streamOf([streamFrame({ type: "message_stop" })]);
+    await run(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({ messages: thread, systemPrompt: "be brief", stableMessageCount: 3 });
+        yield* Stream.runDrain(stream);
+      }),
+      { anthropicCacheTtl: "1h", cacheSystemPrompt: true },
+    );
+    expect(bodies[0]!.cache_control).toEqual(CC_1H);
+    expect(bodies[0]!.system).toEqual([{ type: "text", text: "be brief", cache_control: CC_1H }]);
+    expect(blocks(sentMessages()[2]!)[0]).toMatchObject({ type: "tool_result", cache_control: CC_1H });
+    expect(countMarkers(bodies[0]!)).toBe(3);
+
+    bodies = [];
+    respond = () =>
+      json(okMessage([{ type: "tool_use", id: "t1", name: "structured_output", input: { a: 1 } }], "tool_use"));
+    await run(
+      Effect.flatMap(LLMService, (llm) =>
+        llm.completeStructured({
+          messages: [{ role: "user", content: "task" }],
+          systemPrompt: "be brief",
+          outputSchema: Schema.Struct({ a: Schema.Number }),
+          stableMessageCount: 1,
+        }),
+      ),
+      { anthropicCacheTtl: "1h", cacheSystemPrompt: true },
+    );
+    expect(bodies[0]!.cache_control).toEqual(CC_1H);
+    expect(bodies[0]!.system).toEqual([{ type: "text", text: "be brief", cache_control: CC_1H }]);
+    expect(blocks(sentMessages()[0]!)).toEqual([{ type: "text", text: "task", cache_control: CC_1H }]);
+    expect(countMarkers(bodies[0]!)).toBe(3);
+  });
+
+  it("unset and '5m' keep cache_control byte-identical (no ttl key)", async () => {
+    for (const ttl of [undefined, "5m"] as const) {
+      bodies = [];
+      respond = () => json(okMessage());
+      await run(
+        Effect.flatMap(LLMService, (llm) =>
+          llm.complete({ messages: thread, systemPrompt: "be brief", stableMessageCount: 3 }),
+        ),
+        { ...(ttl !== undefined ? { anthropicCacheTtl: ttl } : {}), cacheSystemPrompt: true },
+      );
+      expect(JSON.stringify(bodies[0]!.cache_control)).toBe('{"type":"ephemeral"}');
+      expect(JSON.stringify(bodies[0]!.system)).toBe('[{"type":"text","text":"be brief","cache_control":{"type":"ephemeral"}}]');
+      expect(JSON.stringify(blocks(sentMessages()[2]!)[0]!.cache_control)).toBe('{"type":"ephemeral"}');
+    }
+  });
+
+  it("request.model.cacheTtl overrides config.anthropicCacheTtl in both directions", async () => {
+    respond = () => json(okMessage());
+    await run(
+      Effect.flatMap(LLMService, (llm) =>
+        llm.complete({
+          messages: thread,
+          stableMessageCount: 3,
+          model: { provider: "bedrock", model: MODEL, cacheTtl: "1h" },
+        }),
+      ),
+      { anthropicCacheTtl: "5m" },
+    );
+    expect(bodies[0]!.cache_control).toEqual(CC_1H);
+    expect(blocks(sentMessages()[2]!)[0]).toMatchObject({ type: "tool_result", cache_control: CC_1H });
+
+    bodies = [];
+    await run(
+      Effect.flatMap(LLMService, (llm) =>
+        llm.complete({
+          messages: thread,
+          stableMessageCount: 3,
+          model: { provider: "bedrock", model: MODEL, cacheTtl: "5m" },
+        }),
+      ),
+      { anthropicCacheTtl: "1h" },
+    );
+    expect(JSON.stringify(bodies[0]!.cache_control)).toBe('{"type":"ephemeral"}');
+    expect(JSON.stringify(blocks(sentMessages()[2]!)[0]!.cache_control)).toBe('{"type":"ephemeral"}');
+  });
+
+  it("attributes cacheCreation1hInputTokens and bills 1h writes at Bedrock cacheWrite1h on complete() and stream()", async () => {
+    const price = priceFor("bedrock", MODEL);
+    expect(price._tag).toBe("Some");
+    const expectedCost =
+      price._tag === "Some"
+        ? (10 * price.value.input +
+            500 * (price.value.cacheRead ?? 0) +
+            100 * (price.value.cacheWrite1h ?? 0) +
+            5 * price.value.output) /
+          1_000_000
+        : 0;
+
+    respond = () =>
+      json({
+        ...okMessage(),
+        usage: {
+          input_tokens: 10,
+          output_tokens: 5,
+          cache_creation_input_tokens: 100,
+          cache_read_input_tokens: 500,
+        },
+      });
+    const res = await run(
+      Effect.flatMap(LLMService, (llm) => llm.complete({ messages: [{ role: "user", content: "hi" }] })),
+      { anthropicCacheTtl: "1h" },
+    );
+    expect(res.usage.cacheCreationInputTokens).toBe(100);
+    expect(res.usage.cacheCreation5mInputTokens).toBe(0);
+    expect(res.usage.cacheCreation1hInputTokens).toBe(100);
+    expect(res.usage.estimatedCost).toBeCloseTo(expectedCost, 10);
+
+    respond = () =>
+      streamOf([
+        streamFrame({
+          type: "message_start",
+          message: {
+            model: MODEL,
+            usage: {
+              input_tokens: 10,
+              output_tokens: 0,
+              cache_creation_input_tokens: 100,
+              cache_read_input_tokens: 500,
+            },
+          },
+        }),
+        streamFrame({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } }),
+        streamFrame({ type: "message_stop" }),
+      ]);
+    const events = await run(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const stream = yield* llm.stream({ messages: [{ role: "user", content: "hi" }] });
+        return Array.from(yield* Stream.runCollect(stream)) as StreamEvent[];
+      }),
+      { anthropicCacheTtl: "1h" },
+    );
+    const usageEvent = events.find((e) => e.type === "usage");
+    expect(usageEvent?.type).toBe("usage");
+    if (usageEvent?.type === "usage") {
+      expect(usageEvent.usage.cacheCreationInputTokens).toBe(100);
+      expect(usageEvent.usage.cacheCreation5mInputTokens).toBe(0);
+      expect(usageEvent.usage.cacheCreation1hInputTokens).toBe(100);
+      expect(usageEvent.usage.estimatedCost).toBeCloseTo(expectedCost, 10);
+    }
   });
 });

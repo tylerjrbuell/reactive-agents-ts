@@ -74,7 +74,7 @@ export const toAnthropicTool = (tool: {
 });
 
 /** Resolve effective Anthropic cache TTL (`request.model.cacheTtl` > `config.anthropicCacheTtl`). */
-const resolveAnthropicCacheTtl = (
+export const resolveAnthropicCacheTtl = (
   requestModel: string | { readonly cacheTtl?: "5m" | "1h" } | undefined,
   config: { readonly anthropicCacheTtl?: "5m" | "1h" },
 ): "5m" | "1h" | undefined =>

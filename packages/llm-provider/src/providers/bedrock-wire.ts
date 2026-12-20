@@ -16,7 +16,7 @@ import {
   toAnthropicMessages,
 } from "./anthropic-messages.js";
 import { anthropicToolChoiceField } from "./tool-choice.js";
-import { toAnthropicTool } from "./anthropic.js";
+import { anthropicCacheControl, toAnthropicTool } from "./anthropic.js";
 
 // Bedrock Runtime (InvokeModel) wire for Anthropic Claude: the request body is
 // the Anthropic Messages body with `anthropic_version` set and without `model`
@@ -76,6 +76,8 @@ export interface BedrockBodyInput {
   readonly thinking?: boolean;
   /** Leading messages identical to the previous call (`request.stableMessageCount`). */
   readonly stableMessageCount?: number;
+  /** Resolved prompt-cache TTL (`request.model.cacheTtl` > `config.anthropicCacheTtl`). */
+  readonly cacheTtl?: "5m" | "1h";
   /** Extra body fields merged last (structured output's forced tool). */
   readonly extra?: Readonly<Record<string, unknown>>;
   /** Replace the converted messages (structured output's prefill path). */
@@ -124,8 +126,11 @@ export const buildBedrockBody = (input: BedrockBodyInput): BedrockBody => {
   );
   const maxTokens =
     clampOutputBudget(reserve !== undefined ? answerBudget + reserve : answerBudget, cap) ?? answerBudget;
-  // The Bedrock marker carries no ttl (same as the top-level one).
-  const cacheControl = { type: "ephemeral" } as const;
+  // Opt-in 1h TTL (`ttl: "1h"`). Default / "5m" omits `ttl` byte-for-byte
+  // so 5m-only Bedrock models never reject the request with ValidationException.
+  const cacheControl = anthropicCacheControl({
+    anthropicCacheTtl: input.cacheTtl ?? config.anthropicCacheTtl,
+  });
   // Explicit breakpoint on the last stable message (GH #355, #371): the
   // top-level one lands on the volatile tail.
   const stable = applyStableBreakpoint(input.messages, wire.messages, input.stableMessageCount, cacheControl);
