@@ -68,6 +68,18 @@ export interface OuterRiObserverDeps {
   readonly riBudget: OuterRiBudget;
   /** Error-swallowed site tag for observability when EventBus publish fails. */
   readonly errorSite: string;
+  /**
+   * Whether to pass accumulated `entropyHistory` into `reactiveController.evaluate`.
+   * Defaults to `true` (plan-execute reflection loop). ToT BFS depths pass `false`
+   * so depth-level exploration is not prematurely cut off by the overflow guard.
+   */
+  readonly accumulateHistory?: boolean;
+  /**
+   * Whether to publish `EntropyScored` / `InterventionDispatched` /
+   * `InterventionSuppressed` on `EventBus`. Defaults to `true`. ToT BFS depths
+   * pass `false` so depth indices do not inflate trace `iterations` counts.
+   */
+  readonly publishEvents?: boolean;
 }
 
 export interface OuterRiObserverResult {
@@ -112,6 +124,8 @@ export const scoreOuterPass = (
       thought,
       riBudget,
       errorSite,
+      accumulateHistory = true,
+      publishEvents = true,
     } = deps;
 
     let entropyHistory = deps.entropyHistory;
@@ -163,7 +177,7 @@ export const scoreOuterPass = (
     entropyHistory = [...entropyHistory, entry];
 
     const richScore = scoreResult as Record<string, unknown>;
-    if (services.eventBus._tag === "Some") {
+    if (publishEvents && services.eventBus._tag === "Some") {
       yield* services.eventBus.value
         .publish({
           _tag: "EntropyScored",
@@ -200,7 +214,7 @@ export const scoreOuterPass = (
     const sources = richScore["sources"] as Record<string, number> | undefined;
     const decisions = yield* services.reactiveController.value
       .evaluate({
-        entropyHistory,
+        entropyHistory: accumulateHistory ? entropyHistory : [entry],
         iteration,
         maxIterations,
         strategy,
@@ -247,7 +261,7 @@ export const scoreOuterPass = (
 
     // HS-107: preserve source decisionType for trace analytics.
     for (const { decisionType, patch } of dispatchResult.appliedPatches) {
-      if (services.eventBus._tag === "Some") {
+      if (publishEvents && services.eventBus._tag === "Some") {
         yield* services.eventBus.value
           .publish({
             _tag: "InterventionDispatched",
@@ -267,7 +281,7 @@ export const scoreOuterPass = (
     }
 
     for (const skipped of dispatchResult.skipped) {
-      if (services.eventBus._tag === "Some") {
+      if (publishEvents && services.eventBus._tag === "Some") {
         yield* services.eventBus.value
           .publish({
             _tag: "InterventionSuppressed",

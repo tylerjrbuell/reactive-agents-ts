@@ -237,4 +237,60 @@ describe("scoreOuterPass (Phase 7A.3 shared outer-loop RI observer)", () => {
       { highEntropyThreshold: 0.8, convergenceThreshold: 0.4, calibrated: false, sampleCount: 0 },
     ]);
   });
+
+  it("supports accumulateHistory: false and publishEvents: false for ToT BFS depth parity", async () => {
+    const capture = { calibrations: [], histories: [], events: [], modelIds: [] };
+    const services = makeServices(capture);
+    const budget: OuterRiBudget = { interventionsFiredThisRun: 0, tokensSpentOnInterventions: 0 };
+
+    const first = await Effect.runPromise(
+      scoreOuterPass({
+        services,
+        taskId: "tot-task",
+        taskDescription: "solve",
+        strategy: "tree-of-thought",
+        kernelType: "tree-of-thought",
+        modelId: "local-7b",
+        temperature: 0,
+        steps: [],
+        iteration: 1,
+        maxIterations: 3,
+        totalTokens: 10,
+        thought: "depth 1",
+        entropyHistory: [],
+        riBudget: budget,
+        errorSite: "test/tot",
+        accumulateHistory: false,
+        publishEvents: false,
+      }),
+    );
+
+    await Effect.runPromise(
+      scoreOuterPass({
+        services,
+        taskId: "tot-task",
+        taskDescription: "solve",
+        strategy: "tree-of-thought",
+        kernelType: "tree-of-thought",
+        modelId: "local-7b",
+        temperature: 0,
+        steps: [],
+        iteration: 2,
+        maxIterations: 3,
+        totalTokens: 20,
+        thought: "depth 2",
+        entropyHistory: first.entropyHistory,
+        riBudget: budget,
+        errorSite: "test/tot",
+        accumulateHistory: false,
+        publishEvents: false,
+      }),
+    );
+
+    // Real calibration is still loaded, controller receives single-entry history per depth,
+    // and EventBus stays quiet so BFS depth indices do not inflate trace iterations.
+    expect(capture.modelIds).toEqual(["local-7b", "local-7b"]);
+    expect(capture.histories).toEqual([1, 1]);
+    expect(capture.events).toEqual([]);
+  });
 });

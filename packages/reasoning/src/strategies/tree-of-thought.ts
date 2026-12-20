@@ -598,6 +598,8 @@ export const executeTreeOfThought = (
           entropyHistory: perStrategyEntropyHistory,
           riBudget: perStrategyRiBudget,
           errorSite: "reasoning/src/strategies/tree-of-thought.ts",
+          accumulateHistory: false,
+          publishEvents: false,
         });
         perStrategyEntropyHistory = depthRi.entropyHistory;
         if (depthRi.earlyStop) perStrategyEarlyStop = true;
