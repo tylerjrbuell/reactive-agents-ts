@@ -31,8 +31,6 @@ import { getFileRoot } from "@reactive-agents/tools";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import type { LogEvent } from "@reactive-agents/observability";
 import { ExecutionError } from "../../errors/errors.js";
-import { resolveStepReferences } from "../../types/plan.js";
-import { anyFromStepRe } from "../../assembly/ref-grammar.js";
 import type { Plan, PlanStep } from "../../types/plan.js";
 import { buildStepExecutionPrompt } from "../planning/plan-prompts.js";
 import { withOutputDestination } from "../planning/step-consumers.js";
@@ -41,27 +39,17 @@ import { prepareReActPass, reActResultFromState, reactKernel } from "../../kerne
 import { RunEnvelope } from "../../kernel/envelope/run-envelope.js";
 import type { StrategyServices } from "../../kernel/utils/service-utils.js";
 import type { StrategyPaused, StrategyRun } from "../substrate/strategy-run.js";
-import { executeToolAndObserve } from "../../kernel/capabilities/act/tool-observe.js";
-import { FILE_TOOL_NAMES } from "../../kernel/capabilities/act/act.js";
-import { preflightGatedCall } from "../../kernel/capabilities/act/approval-gate.js";
-import type { KernelStateLike } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../types/index.js";
 import type { ReActKernelResult } from "../../kernel/state/kernel-state.js";
-import { makeStep, reactResultPause } from "../../kernel/capabilities/sense/step-utils.js";
-import { shouldGate } from "../../kernel/capabilities/decide/tool-gating.js";
-import { deliverableToContent } from "@reactive-agents/core";
+import { reactResultPause } from "../../kernel/capabilities/sense/step-utils.js";
 import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
 import { delegationCompanion } from "../../kernel/capabilities/reason/tool-surface.js";
 import { extractDeliverableContent } from "../../kernel/utils/stream-parser.js";
 import { withEnvContext } from "../../context/context-engine.js";
 import { priorResultsBudgetChars, priorResultsForPrompt } from "../planning/prior-results.js";
 import { compositeFullResult, observedToolPayloads } from "../planning/step-evidence.js";
-import {
-  extractGoalText,
-  sanitizeToolOutput,
-  stripDeadStorageHints,
-  stripFinalAnswerPrefix,
-} from "../planning/plan-text.js";
+import { dispatchToolCallStep } from "../planning/dispatch-tool-step.js";
+import { extractGoalText, stripFinalAnswerPrefix } from "../planning/plan-text.js";
 
 export interface StepExecResult {
   output: string;
@@ -208,172 +196,39 @@ export function executeStep(
   const { toolService } = services;
 
   if (step.type === "tool_call" && step.toolName && toolService._tag === "Some") {
-    // Direct tool dispatch routed through the canonical executeToolAndObserve
-    // primitive (no LLM kernel) — gains healing + observation.tool-result /
-    // lifecycle.failure Compose tags + guaranteed observation metadata that the
-    // hand-rolled dispatch lacked (#195/FM-I). Verifier + semantic-memory stay
-    // OFF (parity-cheap opt-out); the result string flow is preserved via the
-    // sanitize `preprocess` hook + `stripDeadStorageHints` + `fullResult`.
-    return Effect.gen(function* () {
-      // Durable HITL gate (Phase D) — this branch dispatches the tool DIRECTLY,
-      // bypassing the kernel act phase where the gate normally fires. Without
-      // this check a `requiresApproval` tool executes unattended whenever the
-      // planner emits it as a `tool_call` step (2026-07-22). Same decision
-      // function the kernel uses, so gating stays consistent across paths.
-      // The policy comes off the run-wide envelope — the same value
-      // `runKernel` merges for the kernel-backed branches.
-      const gatePolicy = (yield* RunEnvelope).rails.approvalPolicy;
-      const pauseSentinel = deliverableToContent({
-        source: "sentinel",
-        reason: "awaiting_approval",
-      });
-      const gateArgs = resolveStepReferences(step.toolArgs ?? {}, completedSteps);
-      if (
-        gatePolicy?.mode === "detach" &&
-        shouldGate(step.toolName!, gatePolicy, { iteration: stepIndex, args: gateArgs }) &&
-        // A step its tool's preflight refuses never pauses: it falls through to
-        // dispatch, which returns the refusal as a failed step result.
-        (yield* preflightGatedCall(toolService, step.toolName!, gateArgs, gatePolicy, stepIndex)) === undefined
-      ) {
-        return {
-          output: pauseSentinel,
-          success: true,
-          // The step did not run: the orchestrator ends the run paused.
-          pause: {
-            reason: "awaiting-approval" as const,
-            output: pauseSentinel,
-            awaitingApprovalFor: {
-              gateId: crypto.randomUUID(),
-              toolName: step.toolName!,
-              args: gateArgs,
-            },
-          },
-        };
-      }
-
-      const rawArgs = step.toolArgs ?? {};
-      const resolvedArgs = resolveStepReferences(rawArgs, completedSteps);
-
-      // Strip any remaining unresolved {{from_step:sN}} references (self-ref or
-      // missing step). Rather than hard-failing the step, replace with empty string
-      // and let the tool handle missing/default args. This prevents infinite retry
-      // loops when the LLM generates circular step references (e.g. spawn-agent
-      // with agentId={{from_step:s2}} where s2 is the current step). ANY
-      // from_step token goes, in grammar or not (H3 2026-11-06: a keyed
-      // `{{from_step:s2:lowstock}}` was written to a file as literal text).
-      for (const [key, value] of Object.entries(resolvedArgs)) {
-        if (typeof value === "string") {
-          resolvedArgs[key] = value.replace(anyFromStepRe(), "");
-        }
-      }
-
-      // Synthetic KernelStateLike (CORE shape — emitToCompose's ContextFor<T>
-      // requires all fields). plan-execute has no KernelState; build minimal
-      // real fields from the plan/step — no cast.
-      const syntheticState: KernelStateLike = {
-        taskId: input.taskId ?? "plan-execute",
+    return dispatchToolCallStep(
+      {
+        step,
+        stepIndex,
+        planId: plan.id,
+        completedSteps,
         strategy: "plan-execute",
-        kernelType: "react",
-        steps: completedSteps.map(() => ({ type: "observation" })),
-        toolsUsed: new Set(
-          completedSteps.map((s) => s.toolName).filter((n): n is string => !!n),
-        ),
-        iteration: stepIndex,
-        tokens: 0,
-        status: "acting",
-        output: null,
-        error: null,
-        meta: {},
-      };
-
-      const observe = yield* executeToolAndObserve(
-        toolService,
-        {
-          toolName: step.toolName!,
-          args: resolvedArgs,
-          ...(step.rationale && step.rationale.why
-            ? {
-                rationale: {
-                  why: step.rationale.why,
-                  ...(typeof step.rationale.confidence === "number"
-                    ? { confidence: step.rationale.confidence }
-                    : {}),
-                },
-              }
-            : {}),
-        },
-        {
-          iteration: stepIndex,
-          phase: "act",
-          strategy: "plan-execute",
-          state: syntheticState,
-          callId: `${plan.id}_${step.id}`,
-        },
-        {
-          ...(input.resultCompression
-            ? { compression: input.resultCompression }
-            : { compression: { budget: 2000, previewItems: 8 } }),
-          // Strip action-tool args/recipients from the compressed preview that
-          // feeds tool-less downstream prompts (analysis/reflection/synthesis).
-          preprocess: (raw) => sanitizeToolOutput(step.toolName!, raw, resolvedArgs),
-          // Strip dead [STORED:]/recall() pointers — downstream prompts can't recall.
-          stripDeadStorageHints,
-          // Heal internally (the kernel pre-heals; plan-execute didn't heal at all).
-          heal: {
-            schemas: input.availableToolSchemas ?? [],
-            fileToolNames: FILE_TOOL_NAMES,
-            // Sandbox-aware root (was process.cwd() — see act.ts's healCall
-            // for the full writeup of the bug this caused).
-            cwd: getFileRoot(),
-          },
-          pipeline: input.harnessPipeline,
-          eventBus: services.eventBus,
-          emitToolCallEvents: true,
-          taskId: input.taskId ?? "plan-execute",
-          kernelPass: `plan-execute:step-${stepIndex + 1}`,
-          ...(input.agentId ? { agentId: input.agentId } : {}),
-          ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-          emitLog,
-          // P0-4 — inherit the tool-policy gate from the canonical primitive.
-          ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
-          ...(input.forbiddenTools !== undefined ? { forbiddenTools: input.forbiddenTools } : {}),
-          // C8 — mint the canonical tool-invocation + tool-result ledger pair.
-          ...(input.ledgerSink ? { ledgerSink: input.ledgerSink } : {}),
-          // maxCallsPerTool for this 0-LLM dispatch (no kernel gate here).
-          callBudget: run.toolCallBudget,
-          // extractFactsLLM omitted (false) — parity-cheap, no LLM fact pass.
-          // verifier / memoryService omitted — opt-out holds (Phase E only).
-        },
-      );
-
-      return {
-        output: observe.content,
-        // Full sanitized data for the tool-less SYNTHESIS step. The primitive's
-        // `content` is the compressed preview for intermediate prompts; synthesis
-        // needs the complete data (fullResult is surfaced from executeNativeToolCall).
-        fullResult: observe.fullResult ?? observe.content,
-        success: observe.success,
-        // No sub-kernel on this path (direct tool dispatch): no completion
-        // envelope joins the run's cap, so no kernel markers are fabricated
-        // (#40 rule 5).
-        // Canonical ledger pair (see StepExecResult.ledgerSteps). The action's
-        // toolCall.id must equal the callId executeToolAndObserve stamped on
-        // obsStep.metadata.toolCallId. Arguments are the POST-heal absolute-path
-        // args (D-2026-07-28-D) — same values `ToolCallCompleted`/the trace
-        // record, so the replay lane's argsHash no longer diverges from its own
-        // trace on path-taking tools.
-        ledgerSteps: [
-          makeStep("action", `[DISPATCH ${step.id}] ${step.toolName}`, {
-            toolCall: {
-              id: `${plan.id}_${step.id}`,
-              name: step.toolName!,
-              arguments: observe.healedArgs,
-            },
-          }),
-          observe.obsStep,
-        ],
-      } satisfies StepExecResult;
-    });
+        taskId: input.taskId ?? "plan-execute",
+        kernelPass: `plan-execute:step-${stepIndex + 1}`,
+        unresolvedRefPolicy: "blank",
+        ...(input.availableToolSchemas ? { availableToolSchemas: input.availableToolSchemas } : {}),
+        ...(input.resultCompression ? { resultCompression: input.resultCompression } : {}),
+        ...(input.harnessPipeline ? { harnessPipeline: input.harnessPipeline } : {}),
+        ...(input.agentId ? { agentId: input.agentId } : {}),
+        ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+        ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
+        ...(input.forbiddenTools !== undefined ? { forbiddenTools: input.forbiddenTools } : {}),
+        ...(input.ledgerSink ? { ledgerSink: input.ledgerSink } : {}),
+        callBudget: run.toolCallBudget,
+        emitLog,
+      },
+      services,
+    ).pipe(
+      Effect.map(
+        (res): StepExecResult => ({
+          output: res.output,
+          success: res.success,
+          ...(res.fullResult !== undefined ? { fullResult: res.fullResult } : {}),
+          ...(res.pause !== undefined ? { pause: res.pause } : {}),
+          ...(res.ledgerSteps !== undefined ? { ledgerSteps: res.ledgerSteps } : {}),
+        }),
+      ),
+    );
   }
 
   // Build prior results for analysis/composite step prompts: full data within

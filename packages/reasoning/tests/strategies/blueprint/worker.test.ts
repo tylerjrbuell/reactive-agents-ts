@@ -8,15 +8,17 @@
 //  (c) unresolved / failed dependency → step FAILED (not blanked) + downstream fail
 //  (d) a write-tool step never runs concurrently with other steps in its wave
 import { describe, it, expect } from "bun:test";
+import { resolve } from "node:path";
 import { Effect, Layer } from "effect";
 import { LLMService, TestLLMServiceLayer } from "@reactive-agents/llm-provider";
-import type { ToolService } from "@reactive-agents/tools";
+import { getFileRoot, type ToolService } from "@reactive-agents/tools";
 import { mockToolServiceLayer } from "../../../src/testing/tool-service-mock.js";
 import {
   executeBlueprintWorker,
   type BlueprintWorkerContext,
 } from "../../../src/strategies/blueprint/worker.js";
 import { resolveStrategyServices } from "../../../src/kernel/utils/service-utils.js";
+import { buildRunEnvelope, provideTestEnvelope } from "../../../src/kernel/envelope/run-envelope.js";
 import type { Plan, PlanStep } from "../../../src/types/plan.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -129,13 +131,18 @@ function runWorker(
   toolLayer: Layer.Layer<ToolService>,
   concurrency = 4,
   llmTurns: ReadonlyArray<{ text: string }> = [],
+  workerCtx: BlueprintWorkerContext = ctx,
+  envelope = buildRunEnvelope({}),
 ) {
   return Effect.runPromise(
-    resolveStrategyServices.pipe(
-      Effect.flatMap((services) =>
-        executeBlueprintWorker(plan, services, ctx, { concurrency }),
+    provideTestEnvelope(
+      resolveStrategyServices.pipe(
+        Effect.flatMap((services) =>
+          executeBlueprintWorker(plan, services, workerCtx, { concurrency }),
+        ),
+        Effect.provide(Layer.mergeAll(toolLayer, TestLLMServiceLayer([...llmTurns]))),
       ),
-      Effect.provide(Layer.mergeAll(toolLayer, TestLLMServiceLayer([...llmTurns]))),
+      envelope,
     ),
   );
 }
@@ -353,5 +360,66 @@ describe("blueprint worker — parallel-safety split", () => {
     expect(writeCall.inFlightAtStart).toBe(1);
     // Parallel-safe pair did fan out — global max in-flight reached 2.
     expect(getMaxInFlight()).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// ── (g) healedArgs ledger fidelity (Phase 7A.2 regression) ──────────────────
+
+describe("blueprint worker — healedArgs ledger fidelity", () => {
+  it("records post-heal arguments in the ledger action step", async () => {
+    const { calls, layer } = makeRecordingToolService();
+    const plan = makePlan([
+      toolStep("s1", 1, "file-write", { path: "./healed-target.md", content: "hello" }),
+    ]);
+
+    const schemaCtx: BlueprintWorkerContext = {
+      ...ctx,
+      availableToolSchemas: [
+        {
+          name: "file-write",
+          description: "write a file",
+          parameters: [
+            { name: "path", type: "string", description: "target path", required: true },
+            { name: "content", type: "string", description: "file content", required: true },
+          ],
+        },
+      ],
+    };
+
+    const out = await runWorker(plan, layer, 1, [], schemaCtx);
+
+    expect(out.allSucceeded).toBe(true);
+    expect(calls.length).toBe(1);
+    const expectedPath = resolve(getFileRoot(), "./healed-target.md");
+    expect(calls[0]!.args.path).toBe(expectedPath);
+
+    const ledgerSteps = out.ledger.get("s1");
+    expect(ledgerSteps).toBeDefined();
+    const actionStep = ledgerSteps!.find((s) => s.type === "action");
+    expect(actionStep?.metadata?.toolCall?.arguments?.path).toBe(expectedPath);
+  });
+});
+
+// ── (h) detach approval pause (Phase 7A.2 regression) ───────────────────────
+
+describe("blueprint worker — detach approval pause", () => {
+  it("pauses on a gated tool_call step without running it or downstream waves", async () => {
+    const { calls, layer } = makeRecordingToolService();
+    const plan = makePlan([
+      toolStep("s1", 1, "file-write", { path: "/tmp/gated.md", content: "secret" }),
+      toolStep("s2", 2, "web-search", { query: "after-write" }, { dependsOn: ["s1"] }),
+    ]);
+
+    const envelope = buildRunEnvelope({
+      approvalPolicy: { mode: "detach", tools: new Set(["file-write"]) },
+    });
+
+    const out = await runWorker(plan, layer, 2, [], ctx, envelope);
+
+    expect(out.pause).toBeDefined();
+    expect(out.pause?.reason).toBe("awaiting-approval");
+    expect(out.pause?.awaitingApprovalFor?.toolName).toBe("file-write");
+    expect(out.allSucceeded).toBe(false);
+    expect(calls.length).toBe(0);
   });
 });

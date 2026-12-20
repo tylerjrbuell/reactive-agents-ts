@@ -120,6 +120,26 @@ describe("verifyPlan — required-tool repair", () => {
     );
     expect(searchSteps.length).toBe(3);
   });
+
+  it("extracts file-write path from taskDescription when injecting a missing required file-write step", () => {
+    const plan = makePlan([
+      makeStep("s1", { type: "tool_call", toolName: "web-search" }),
+    ]);
+    const result = verifyPlan(plan, {
+      availableToolNames: AVAILABLE,
+      requiredTools: ["web-search", "file-write"],
+      taskDescription: "summarize findings and write it to ./summary.md",
+    });
+    expect(result.status).toBe("repaired");
+    const injected = result.plan.steps.find(
+      (s) => s.toolName === "file-write" && s.type === "tool_call",
+    );
+    expect(injected).toBeDefined();
+    expect(injected!.toolArgs).toEqual({
+      path: "./summary.md",
+      content: "{{from_step:s1}}",
+    });
+  });
 });
 
 // ─── (c) unknown tool name healed → repaired ───

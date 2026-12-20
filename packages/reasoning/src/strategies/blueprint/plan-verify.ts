@@ -26,7 +26,10 @@ import {
 } from "../../types/plan.js";
 import { fromStepRe } from "../../assembly/ref-grammar.js";
 import { runHealingPipeline } from "@reactive-agents/tools";
-import { plansToolCall } from "../../kernel/policy/plan-args.js";
+import {
+  injectMissingRequiredToolSteps,
+  injectQuantityDeficitSteps,
+} from "../plan-execute/plan-enforcement.js";
 
 // ─── Result Types ───
 
@@ -39,6 +42,8 @@ export interface VerifyPlanContext {
   readonly requiredToolQuantities?: Record<string, number>;
   /** Names of tools actually available for execution (exact membership set). */
   readonly availableToolNames: readonly string[];
+  /** Optional task description — enables `file-write` target extraction on injected steps. */
+  readonly taskDescription?: string;
 }
 
 export interface VerifyPlanResult {
@@ -165,32 +170,6 @@ const checkDag = (steps: readonly PlanStep[]): DagCheck => {
   return { ok: true, reasons: [] };
 };
 
-// ─── Synthetic step injection (mirrors plan-execute.ts:299-380) ───
-
-const makeSyntheticToolStep = (
-  steps: readonly PlanStep[],
-  toolName: string,
-  title: string,
-  instruction: string,
-  toolArgs: Record<string, unknown>,
-  dependsOn: readonly string[],
-): PlanStep => {
-  const stepNum = steps.length + 1;
-  return {
-    id: `s${stepNum}`,
-    seq: stepNum,
-    title,
-    instruction,
-    type: "tool_call",
-    toolName,
-    toolArgs,
-    dependsOn,
-    status: "pending",
-    retries: 0,
-    tokensUsed: 0,
-  };
-};
-
 // ─── Main entry ───
 
 /**
@@ -274,52 +253,25 @@ export const verifyPlan = (
     return { status: "invalid", plan, reasons };
   }
 
-  // ── (d) Required tools present (repair via synthetic injection) ──────────────
+  // ── (d) Required tools & quantity deficits (shared with plan-execute) ───────
+  const workingPlan: Plan = { ...plan, steps };
   const requiredTools = ctx.requiredTools ?? [];
   if (requiredTools.length > 0) {
-    const plannedTools = new Set(
-      steps
-        .filter(plansToolCall)
-        .map((s) => s.toolName!),
-    );
-    const missingTools = requiredTools.filter((t) => !plannedTools.has(t));
-    for (const tool of missingTools) {
-      const lastStep = steps[steps.length - 1];
-      steps.push(
-        makeSyntheticToolStep(
-          steps,
-          tool,
-          `Execute ${tool}`,
-          `Call ${tool} to complete the task. Use the results from previous steps as needed.`,
-          {},
-          lastStep ? [lastStep.id] : [],
-        ),
-      );
-      reasons.push(`injected synthetic tool_call step for required tool "${tool}"`);
+    const before = workingPlan.steps.length;
+    injectMissingRequiredToolSteps(workingPlan, requiredTools, ctx.taskDescription ?? "");
+    for (const added of workingPlan.steps.slice(before)) {
+      reasons.push(`injected synthetic tool_call step for required tool "${added.toolName}"`);
       repaired = true;
     }
   }
 
-  // ── (d') Quantity enforcement (repair deficits) ─────────────────────────────
   const quantities = ctx.requiredToolQuantities ?? {};
-  for (const [toolName, requiredCount] of Object.entries(quantities)) {
-    const existingCount = steps.filter(
-      (s) => plansToolCall(s) && s.toolName === toolName,
-    ).length;
-    const deficit = requiredCount - existingCount;
-    for (let i = 0; i < deficit; i++) {
-      steps.push(
-        makeSyntheticToolStep(
-          steps,
-          toolName,
-          `${toolName} (additional #${existingCount + i + 1})`,
-          `Call ${toolName} to fetch additional data needed for the goal. At least ${requiredCount} calls are required to cover all entities.`,
-          {},
-          [],
-        ),
-      );
+  if (Object.keys(quantities).length > 0) {
+    const before = workingPlan.steps.length;
+    injectQuantityDeficitSteps(workingPlan, quantities);
+    for (const added of workingPlan.steps.slice(before)) {
       reasons.push(
-        `injected synthetic tool_call step for required tool "${toolName}" (quantity deficit)`,
+        `injected synthetic tool_call step for required tool "${added.toolName}" (quantity deficit)`,
       );
       repaired = true;
     }

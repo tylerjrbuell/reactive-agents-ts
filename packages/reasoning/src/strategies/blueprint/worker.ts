@@ -27,19 +27,14 @@
  */
 import { Effect } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { getFileRoot } from "@reactive-agents/tools";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import type { LogEvent } from "@reactive-agents/observability";
-import type { KernelStateLike, HarnessPipeline } from "@reactive-agents/core";
-import {
-  computeWaves,
-  extractDependencies,
-  resolveStepReferences,
-} from "../../types/plan.js";
+import type { HarnessPipeline } from "@reactive-agents/core";
+import { computeWaves, extractDependencies } from "../../types/plan.js";
 import type { Plan, PlanStep } from "../../types/plan.js";
 import type { ReasoningStep } from "../../types/index.js";
-import { makeStep } from "../../kernel/capabilities/sense/step-utils.js";
-import { executeToolAndObserve } from "../../kernel/capabilities/act/tool-observe.js";
+import type { KernelPause } from "../../kernel/capabilities/sense/step-utils.js";
+import { RunEnvelope } from "../../kernel/envelope/run-envelope.js";
 import { gatewayComplete } from "../../kernel/llm-gateway.js";
 import { isParallelBatchSafeTool } from "../../kernel/capabilities/decide/tool-gating.js";
 import type { StrategyServices } from "../../kernel/utils/service-utils.js";
@@ -49,30 +44,12 @@ import { formatStepAttempt } from "./progress-format.js";
 import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
 import { buildStepExecutionPrompt } from "../planning/plan-prompts.js";
 import { withOutputDestination } from "../planning/step-consumers.js";
-import { anyFromStepRe } from "../../assembly/ref-grammar.js";
-import {
-  extractGoalText,
-  sanitizeToolOutput,
-  stripDeadStorageHints,
-  stripFinalAnswerPrefix,
-} from "../planning/plan-text.js";
+import { dispatchToolCallStep } from "../planning/dispatch-tool-step.js";
+import { extractGoalText, stripFinalAnswerPrefix } from "../planning/plan-text.js";
 import { extractDeliverableContent } from "../../kernel/utils/stream-parser.js";
 import { withEnvContext } from "../../context/context-engine.js";
 import { priorResultsBudgetChars, priorResultsForPrompt } from "../planning/prior-results.js";
 import { NO_TOKEN_SPEND, addTokenSpend, usageSpend, type TokenSpend } from "../../kernel/run-budget.js";
-
-/** File tools whose relative paths the healing pipeline resolves (mirrors act.ts / step-executor.ts). */
-const FILE_TOOL_NAMES = new Set([
-  "file-read",
-  "file-write",
-  "code-execute",
-  "shell-execute",
-]);
-
-/** Any still-unresolved `{{from_step:…}}` token after substitution, in grammar
- *  or not (the old pattern missed `:full` and keyed refs). Non-global, so
- *  `.test` keeps no `lastIndex` state. */
-const UNRESOLVED_REF_RE = new RegExp(anyFromStepRe().source);
 
 /** Context the worker needs that is not on the plan itself. */
 export interface BlueprintWorkerContext {
@@ -136,6 +113,8 @@ export interface BlueprintWorkerResult {
    * tool_call steps). The strategy MUST fold these into its accounting.
    */
   readonly llmUsage: WorkerLlmUsage;
+  /** Durable pause (Phase D) when a gated `tool_call` step requires approval. */
+  readonly pause?: KernelPause;
 }
 
 /** The worker's own LLM calls and their spend (incl. the provider's split). */
@@ -179,29 +158,19 @@ function executeBlueprintStep(
   services: StrategyServices,
   totalSteps: number,
   ledgerById: Map<string, readonly ReasoningStep[]>,
-): Effect.Effect<PlanStep, never, LLMService> {
+): Effect.Effect<{ readonly step: PlanStep; readonly pause?: KernelPause }, never, LLMService | RunEnvelope> {
   const startedAt = new Date().toISOString();
-  const { toolService } = services;
 
-  // No tool name / no ToolService → cannot dispatch. Fail clearly.
+  // No tool name → cannot dispatch. Fail clearly.
   if (!step.toolName) {
     return Effect.succeed({
-      ...step,
-      status: "failed" as const,
-      error: "tool_call step has no toolName",
-      startedAt,
-      completedAt: new Date().toISOString(),
-    });
-  }
-  const toolName = step.toolName;
-
-  if (toolService._tag === "None") {
-    return Effect.succeed({
-      ...step,
-      status: "failed" as const,
-      error: `Tool "${toolName}" requested but ToolService is not available`,
-      startedAt,
-      completedAt: new Date().toISOString(),
+      step: {
+        ...step,
+        status: "failed" as const,
+        error: "tool_call step has no toolName",
+        startedAt,
+        completedAt: new Date().toISOString(),
+      },
     });
   }
 
@@ -220,122 +189,56 @@ function executeBlueprintStep(
       structured: planStepData(stepIndex, "started"),
     });
 
-    const rawArgs = step.toolArgs ?? {};
-    const resolvedArgs = resolveStepReferences(rawArgs, [...completedSteps]);
-
-    // fail-on-unresolved-ref: blueprint has no mid-course observation to
-    // recover a blanked arg, so any dangling {{from_step:sN}} (missing/failed
-    // dependency) is a HARD failure. Do NOT blank it (the plan-execute
-    // step-executor blanks; blueprint must not).
-    const unresolved = Object.entries(resolvedArgs)
-      .filter(([, v]) => typeof v === "string" && UNRESOLVED_REF_RE.test(v))
-      .map(([k]) => k);
-    if (unresolved.length > 0) {
-      return {
-        ...step,
-        status: "failed" as const,
-        error: `unresolved dependency reference(s) in arg(s) [${unresolved.join(", ")}] — a referenced step is missing or failed`,
-        startedAt,
-        completedAt: new Date().toISOString(),
-      } satisfies PlanStep;
-    }
-
-    // Synthetic KernelStateLike — mirrors step-executor.ts:151-165. blueprint
-    // has no KernelState; build minimal real fields from the plan/step (no cast).
-    const syntheticState: KernelStateLike = {
-      taskId: ctx.taskId ?? "blueprint",
-      strategy: "blueprint",
-      kernelType: "react",
-      steps: completedSteps.map(() => ({ type: "observation" })),
-      toolsUsed: new Set(
-        completedSteps.map((s) => s.toolName).filter((n): n is string => !!n),
-      ),
-      iteration: stepIndex,
-      tokens: 0,
-      status: "acting",
-      output: null,
-      error: null,
-      meta: {},
-    };
-
-    const observe = yield* executeToolAndObserve(
-      toolService,
+    const dispatched = yield* dispatchToolCallStep(
       {
-        toolName,
-        args: resolvedArgs,
-        ...(step.rationale && step.rationale.why
-          ? {
-              rationale: {
-                why: step.rationale.why,
-                ...(typeof step.rationale.confidence === "number"
-                  ? { confidence: step.rationale.confidence }
-                  : {}),
-              },
-            }
-          : {}),
-      },
-      {
-        iteration: stepIndex,
-        phase: "act",
+        step,
+        stepIndex,
+        planId: plan.id,
+        completedSteps,
         strategy: "blueprint",
-        state: syntheticState,
-        callId: `${plan.id}_${step.id}`,
-      },
-      {
-        ...(ctx.resultCompression
-          ? { compression: ctx.resultCompression }
-          : { compression: { budget: 2000, previewItems: 8 } }),
-        preprocess: (raw) => sanitizeToolOutput(toolName, raw, resolvedArgs),
-        stripDeadStorageHints,
-        // Heal internally (weak-model arg errors would otherwise hard-fail) —
-        // mirrors step-executor.ts:199-204.
-        heal: {
-          schemas: ctx.availableToolSchemas ?? [],
-          fileToolNames: FILE_TOOL_NAMES,
-          // Sandbox-aware root (was process.cwd() — see act.ts's healCall
-          // for the full writeup of the bug this caused).
-          cwd: getFileRoot(),
-        },
-        ...(ctx.harnessPipeline ? { pipeline: ctx.harnessPipeline } : {}),
-        eventBus: services.eventBus,
-        emitToolCallEvents: true,
         taskId: ctx.taskId ?? "blueprint",
         kernelPass: `blueprint:step-${stepIndex + 1}`,
+        unresolvedRefPolicy: "fail",
+        ...(ctx.availableToolSchemas ? { availableToolSchemas: ctx.availableToolSchemas } : {}),
+        ...(ctx.resultCompression ? { resultCompression: ctx.resultCompression } : {}),
+        ...(ctx.harnessPipeline ? { harnessPipeline: ctx.harnessPipeline } : {}),
         ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
         ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}),
-        emitLog: ctx.emitLog,
-        // P0-4 — inherit the tool-policy gate from the canonical primitive.
         ...(ctx.allowedTools !== undefined ? { allowedTools: ctx.allowedTools } : {}),
         ...(ctx.forbiddenTools !== undefined ? { forbiddenTools: ctx.forbiddenTools } : {}),
-        // C8 — mint the canonical tool-invocation + tool-result ledger pair.
         ...(ctx.ledgerSink ? { ledgerSink: ctx.ledgerSink } : {}),
         ...(ctx.callBudget ? { callBudget: ctx.callBudget } : {}),
-        // verifier / memoryService / LLM-facts omitted — parity-cheap opt-out.
+        emitLog: ctx.emitLog,
       },
+      services,
     );
 
-    // Record the canonical ledger pair for this dispatch: the action step
-    // (structured toolCall — id must equal the callId executeToolAndObserve
-    // stamped on obsStep.metadata.toolCallId) + the primitive's own obsStep.
-    // Arguments are the RESOLVED pre-heal args (the plan's declared intent);
-    // isArtifactProduced reconciles relative-vs-absolute at match time.
-    const callId = `${plan.id}_${step.id}`;
-    ledgerById.set(step.id, [
-      makeStep("action", `[DISPATCH ${step.id}] ${toolName}`, {
-        toolCall: { id: callId, name: toolName, arguments: resolvedArgs },
-      }),
-      observe.obsStep,
-    ]);
+    if (dispatched.pause !== undefined) {
+      return {
+        step: {
+          ...step,
+          status: "pending" as const,
+          startedAt,
+        } satisfies PlanStep,
+        pause: dispatched.pause,
+      };
+    }
+
+    if (dispatched.ledgerSteps !== undefined) {
+      ledgerById.set(step.id, dispatched.ledgerSteps);
+    }
 
     return {
-      ...step,
-      status: observe.success ? ("completed" as const) : ("failed" as const),
-      result: observe.content,
-      fullResult: observe.fullResult ?? observe.content,
-      ...(observe.success ? {} : { error: observe.content }),
-      startedAt,
-      completedAt: new Date().toISOString(),
-    } satisfies PlanStep;
+      step: {
+        ...step,
+        status: dispatched.success ? ("completed" as const) : ("failed" as const),
+        result: dispatched.output,
+        fullResult: dispatched.fullResult ?? dispatched.output,
+        ...(dispatched.success ? {} : { error: dispatched.error ?? dispatched.output }),
+        startedAt,
+        completedAt: new Date().toISOString(),
+      } satisfies PlanStep,
+    };
   });
 }
 
@@ -452,7 +355,7 @@ export function executeBlueprintWorker(
   services: StrategyServices,
   ctx: BlueprintWorkerContext,
   opts: BlueprintWorkerOptions,
-): Effect.Effect<BlueprintWorkerResult, never, LLMService> {
+): Effect.Effect<BlueprintWorkerResult, never, LLMService | RunEnvelope> {
   return Effect.gen(function* () {
     const byId = new Map<string, PlanStep>(plan.steps.map((s) => [s.id, s]));
 
@@ -511,6 +414,7 @@ export function executeBlueprintWorker(
     // Wave grouping over the executable DAG. computeWaves only considers
     // dependency resolution, not parallel-safety — we split each wave below.
     const waves = computeWaves(executableSteps, preCompletedIds);
+    let pause: KernelPause | undefined;
 
     for (const wave of waves) {
       // Snapshot of all steps completed in PRIOR waves — what this wave's
@@ -544,10 +448,12 @@ export function executeBlueprintWorker(
       const planNow = (): readonly PlanStep[] => plan.steps.map((s) => byId.get(s.id) ?? s);
       if (ctx.onProgress) yield* ctx.onProgress(planNow(), dispatchable.map((s) => s.id));
 
-      const mkExec = (step: PlanStep) =>
+      const mkExec = (step: PlanStep): Effect.Effect<{ readonly step: PlanStep; readonly pause?: KernelPause }, never, LLMService | RunEnvelope> =>
         step.type === "tool_call"
           ? executeBlueprintStep(step, step.seq - 1, plan, priorCompleted, ctx, services, executableSteps.length, ledgerById)
-          : executeAnalysisStep(step, step.seq - 1, plan, priorCompleted, ctx, services, executableSteps.length, llmUsageAcc);
+          : executeAnalysisStep(step, step.seq - 1, plan, priorCompleted, ctx, services, executableSteps.length, llmUsageAcc).pipe(
+              Effect.map((s) => ({ step: s })),
+            );
 
       // Split this wave: parallel-safe tools fan out; everything else
       // (parallel-unsafe tools + analysis LLM calls) runs sequentially. A
@@ -566,18 +472,28 @@ export function executeBlueprintWorker(
               concurrency: Math.max(1, opts.concurrency),
             })
           : [];
+      for (const r of safeResults) {
+        byId.set(r.step.id, r.step);
+        ordered.push(r.step);
+        if (pause === undefined && r.pause !== undefined) pause = r.pause;
+      }
 
       // Parallel-unsafe bucket — strictly sequential (concurrency 1).
-      const seqResults: PlanStep[] = [];
-      for (const step of sequential) {
-        seqResults.push(yield* mkExec(step));
+      // Stop immediately when a pause is pending so no later gated tool runs.
+      if (pause === undefined) {
+        for (const step of sequential) {
+          const r = yield* mkExec(step);
+          byId.set(r.step.id, r.step);
+          ordered.push(r.step);
+          if (r.pause !== undefined) {
+            pause = r.pause;
+            break;
+          }
+        }
       }
 
-      for (const r of [...safeResults, ...seqResults]) {
-        byId.set(r.id, r);
-        ordered.push(r);
-      }
       if (ctx.onProgress) yield* ctx.onProgress(planNow(), []);
+      if (pause !== undefined) break;
     }
 
     // Re-order results to match the plan's original step ordering so downstream
@@ -586,8 +502,14 @@ export function executeBlueprintWorker(
     const steps = executableSteps.map((s) => orderedById.get(s.id) ?? s);
 
     const allSucceeded =
-      steps.length > 0 && steps.every((s) => s.status === "completed");
+      pause === undefined && steps.length > 0 && steps.every((s) => s.status === "completed");
 
-    return { steps, allSucceeded, ledger: ledgerById, llmUsage: llmUsageAcc } satisfies BlueprintWorkerResult;
+    return {
+      steps,
+      allSucceeded,
+      ledger: ledgerById,
+      llmUsage: llmUsageAcc,
+      ...(pause !== undefined ? { pause } : {}),
+    } satisfies BlueprintWorkerResult;
   });
 }
