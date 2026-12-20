@@ -172,7 +172,7 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
         const prov = provenanceClause(filter);
         return db
           .query(
-            `SELECT * FROM semantic_memory WHERE agent_id = ? ${prov.sql} ORDER BY importance DESC LIMIT ?`,
+            `SELECT * FROM semantic_memory WHERE agent_id = ? ${prov.sql} ORDER BY importance DESC, updated_at DESC LIMIT ?`,
             [agentId, ...prov.params, limit],
           )
           .pipe(Effect.map((rows) => rows.map(rowToSemanticEntry)));
@@ -205,49 +205,60 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
             [agentId],
           );
 
-          // No records → return empty string so callers can skip injection
-          // entirely. Without this, the header alone (~70 tok) shipped on
-          // every iteration as "Relevant Memory:\n# Agent Memory — <id>\n
-          // > Generated: <ts>\n" — pure boilerplate for fresh agents.
-          // Empirical: removed ~70 tok × iteration count from system prompt
-          // on no-memory runs (2026-05-25 Mastra-vs-RA bench).
-          if (entries.length === 0) return "";
-
-          // Recall boundary: claims about the agent's own tools/access and
-          // blocked empty-arg tool-gate refusals are never projected.
-          const recallable = entries.filter(
-            (e) =>
-              !containsSelfCapabilityClaim(e.content, selfNames) &&
-              !containsToolGateRefusal(e.content),
+          return formatSemanticMarkdown(
+            agentId,
+            entries.map((entry) => ({
+              content: entry.content,
+              summary: entry.summary,
+              importance: entry.importance,
+              tags: safeJsonParse<string[]>(entry.tags, []),
+            })),
+            maxLines,
+            selfNames,
           );
-          if (recallable.length === 0) return "";
-
-          const lines: string[] = [
-            `# Agent Memory — ${agentId}`,
-            `> Generated: ${new Date().toISOString()}`,
-            "",
-          ];
-
-          for (const entry of recallable) {
-            const tags = safeJsonParse<string[]>(entry.tags, []);
-            const tagStr = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
-            const importanceBar = "\u2588".repeat(
-              Math.round(entry.importance * 5),
-            );
-            lines.push(
-              `## ${importanceBar} (${entry.importance.toFixed(2)})${tagStr}`,
-            );
-            lines.push(entry.summary);
-            lines.push("");
-
-            if (lines.length >= maxLines) break;
-          }
-
-          return lines.slice(0, maxLines).join("\n");
         }),
     };
   }),
 );
+
+/**
+ * Format semantic memory entries into deterministic markdown (no dynamic
+ * timestamps) so unchanged memory produces byte-identical prompt prefixes.
+ */
+export const formatSemanticMarkdown = (
+  agentId: string,
+  entries: ReadonlyArray<Pick<SemanticEntry, "content" | "summary" | "importance" | "tags">>,
+  maxLines = 200,
+  selfNames?: readonly string[],
+): string => {
+  if (entries.length === 0) return "";
+
+  // Recall boundary: claims about the agent's own tools/access and
+  // blocked empty-arg tool-gate refusals are never projected.
+  const recallable = entries.filter(
+    (e) =>
+      !containsSelfCapabilityClaim(e.content, selfNames) &&
+      !containsToolGateRefusal(e.content),
+  );
+  if (recallable.length === 0) return "";
+
+  const lines: string[] = [
+    `# Agent Memory — ${agentId}`,
+    "",
+  ];
+
+  for (const entry of recallable) {
+    const tagStr = entry.tags.length > 0 ? ` [${entry.tags.join(", ")}]` : "";
+    const importanceBar = "\u2588".repeat(Math.round(entry.importance * 5));
+    lines.push(`## ${importanceBar} (${entry.importance.toFixed(2)})${tagStr}`);
+    lines.push(entry.summary);
+    lines.push("");
+
+    if (lines.length >= maxLines) break;
+  }
+
+  return lines.slice(0, maxLines).join("\n");
+};
 
 /** The semantic memory layer with no agent names (first-person and "the assistant" claims only). */
 export const SemanticMemoryServiceLive = makeSemanticMemoryServiceLive();

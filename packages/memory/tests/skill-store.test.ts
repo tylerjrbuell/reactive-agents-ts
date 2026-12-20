@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "bun:test";
 import { Effect, Layer } from "effect";
-import { SkillStoreService, SkillStoreServiceLive, MemoryDatabaseLive } from "../src/index.js";
+import { SkillStoreService, SkillStoreServiceLive, MemoryDatabase, MemoryDatabaseLive } from "../src/index.js";
 import type { SkillRecord, SkillVersion, SkillFragmentConfig } from "@reactive-agents/core";
 import { defaultMemoryConfig } from "../src/types.js";
 import * as fs from "node:fs";
@@ -228,5 +228,76 @@ describe("SkillStoreService", () => {
       expect(result).not.toBeNull();
       expect(result!.name).toBe("data-analysis");
     }));
+  });
+
+  it("listAll() and findByTask() batch skill_versions hydration (single query, empty & missing edge cases)", async () => {
+    const queries: string[] = [];
+    const spyDbLayer = Layer.effect(
+      MemoryDatabase,
+      Effect.gen(function* () {
+        const inner = yield* MemoryDatabase;
+        return {
+          ...inner,
+          query: (sql: string, params?: unknown[]) => {
+            queries.push(sql);
+            return inner.query(sql, params);
+          },
+        };
+      }),
+    ).pipe(Layer.provide(dbLayer));
+
+    const spyLayer = SkillStoreServiceLive.pipe(Layer.provide(spyDbLayer));
+    const v = (version: number): SkillVersion => ({
+      version,
+      instructions: `v${version}`,
+      config: defaultConfig,
+      refinedAt: new Date("2026-01-01T00:00:00.000Z"),
+      successRateAtRefinement: 0.5 + version * 0.1,
+      status: "active",
+    });
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* SkillStoreService;
+
+          // Empty list edge case: 0 skill_versions queries
+          queries.length = 0;
+          expect(yield* store.listAll("empty-agent")).toEqual([]);
+          expect(queries.filter((q) => q.includes("FROM skill_versions"))).toHaveLength(0);
+
+          queries.length = 0;
+          expect(yield* store.findByTask("empty-agent", ["coding"])).toEqual([]);
+          expect(queries.filter((q) => q.includes("FROM skill_versions"))).toHaveLength(0);
+
+          // Store 3 skills: s1 has 2 versions, s2 has 0 versions (missing edge case), s3 has 1 version
+          yield* store.store(makeSkill({ id: "s1", taskCategories: ["coding"], successRate: 0.9, useCount: 10 }));
+          yield* store.store(makeSkill({ id: "s2", taskCategories: ["coding"], successRate: 0.8, useCount: 10 }));
+          yield* store.store(makeSkill({ id: "s3", taskCategories: ["coding"], successRate: 0.7, useCount: 10 }));
+          yield* store.addVersion("s1", v(2));
+          yield* store.addVersion("s1", v(1));
+          yield* store.addVersion("s3", v(1));
+
+          // listAll(): exactly 1 batched skill_versions query
+          queries.length = 0;
+          const all = yield* store.listAll("agent-1");
+          expect(queries.filter((q) => q.includes("FROM skill_versions"))).toHaveLength(1);
+          expect(all).toHaveLength(3);
+          const byId = new Map(all.map((s) => [s.id, s]));
+          expect(byId.get("s1")!.versionHistory.map((x) => x.version)).toEqual([1, 2]);
+          expect(byId.get("s2")!.versionHistory).toEqual([]);
+          expect(byId.get("s3")!.versionHistory.map((x) => x.version)).toEqual([1]);
+
+          // findByTask(): exactly 1 batched skill_versions query
+          queries.length = 0;
+          const matched = yield* store.findByTask("agent-1", ["coding"]);
+          expect(queries.filter((q) => q.includes("FROM skill_versions"))).toHaveLength(1);
+          expect(matched.map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+          expect(matched[0]!.versionHistory.map((x) => x.version)).toEqual([1, 2]);
+          expect(matched[1]!.versionHistory).toEqual([]);
+          expect(matched[2]!.versionHistory.map((x) => x.version)).toEqual([1]);
+        }).pipe(Effect.provide(spyLayer)),
+      ),
+    );
   });
 });
