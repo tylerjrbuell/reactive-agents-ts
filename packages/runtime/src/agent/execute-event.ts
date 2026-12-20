@@ -17,7 +17,7 @@ import type { AgentEvent, RunOrigin, Task, TaskResult } from '@reactive-agents/c
 import { generateTaskId, AgentId, rootContext } from '@reactive-agents/core'
 import { startRun } from '../engine/start-run.js'
 import type { TaskError } from '@reactive-agents/core'
-import type { GatewayService as GatewayServiceTag } from '@reactive-agents/gateway'
+import type { GatewayEvent, GatewayService as GatewayServiceTag } from '@reactive-agents/gateway'
 import type { RuntimeErrors } from '../errors.js'
 import { errorMessage } from '@reactive-agents/core'
 import type { AgentResultMetadata } from '../builder/types.js'
@@ -25,6 +25,12 @@ import type { GLog } from './gateway-bootstrap.js'
 import { ORIGIN_CONTEXT_KEY } from '../chat/todo-seed.js'
 import { OUTBOUND_SERVER_CONTEXT_KEY } from './gateway-outbound-requirement.js'
 import { currentTurnFromEvent } from './gateway-current-turn.js'
+import {
+    makeGatewayStimulusBridge,
+    type GatewayStimulusBridgeDeps,
+} from './gateway-stimulus-bridge.js'
+import type { StimulusPipeline, StimulusRuleConfig } from '../services/stimulus-pipeline.js'
+import type { RunLedgerFactsStore } from '../services/run-ledger-facts.js'
 
 type GatewayService = Context.Tag.Service<typeof GatewayServiceTag>
 
@@ -53,7 +59,24 @@ export interface ExecuteEventDeps {
     readonly agentId: string
     readonly persistMemory: boolean
     readonly incrementTotalRuns: () => void
+    /** Optional StimulusPipeline for zero-token gating before task execution. */
+    readonly stimulusPipeline?: Pick<StimulusPipeline, 'evaluate'> | null
+    /** Optional RunLedgerFactsStore for durable WorkItem tracking. */
+    readonly workItems?: Pick<RunLedgerFactsStore, 'createWorkItem' | 'transitionWorkItem'> | null
+    /** Optional per-event StimulusRuleConfig resolver. */
+    readonly resolveStimulusRule?: (event: GatewayEvent) => StimulusRuleConfig | undefined
 }
+
+const isGatewayEventLike = (value: unknown): value is GatewayEvent =>
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof (value as { id: unknown }).id === 'string' &&
+    'source' in value &&
+    typeof (value as { source: unknown }).source === 'string' &&
+    'metadata' in value &&
+    typeof (value as { metadata: unknown }).metadata === 'object' &&
+    (value as { metadata: unknown }).metadata !== null
 
 /** Spread-ready `{ outboundServer }` from the event metadata the channel driver stamped; `{}` otherwise. */
 const outboundServerCarry = (event: unknown): Record<string, string> => {
@@ -78,10 +101,11 @@ export const makeExecuteEvent = (
     source: string,
     instruction: string
 ) => Promise<string | undefined> => {
-    return async (
+    const executeTask = async (
         _event: unknown,
         source: string,
-        instruction: string
+        instruction: string,
+        extraContext?: Record<string, string>
     ): Promise<string | undefined> => {
         await deps.publish({
             _tag: 'ProactiveActionInitiated',
@@ -106,7 +130,15 @@ export const makeExecuteEvent = (
                 status: 'pending' as const,
                 // Origin: timer-driven sources (heartbeat/cron) are `scheduled`;
                 // every other gateway source (channel, webhook, ...) is `gateway`.
-                metadata: { tags: [], ...currentTurnFromEvent(_event), context: { [ORIGIN_CONTEXT_KEY]: gatewayRunOrigin(source), ...outboundServerCarry(_event) } },
+                metadata: {
+                    tags: [],
+                    ...currentTurnFromEvent(_event),
+                    context: {
+                        [ORIGIN_CONTEXT_KEY]: gatewayRunOrigin(source),
+                        ...outboundServerCarry(_event),
+                        ...(extraContext ?? {}),
+                    },
+                },
                 createdAt: new Date(),
             }
             // The run's root entry (engine/start-run.ts).
@@ -176,5 +208,62 @@ export const makeExecuteEvent = (
             } as AgentEvent)
             return undefined
         }
+    }
+
+    const bridge =
+        deps.stimulusPipeline && deps.workItems
+            ? makeGatewayStimulusBridge<string | undefined, string>({
+                  agentId: deps.agentId,
+                  stimulusPipeline: deps.stimulusPipeline,
+                  workItems: deps.workItems,
+                  ...(deps.resolveStimulusRule !== undefined
+                      ? { resolveRule: deps.resolveStimulusRule }
+                      : {}),
+                  dispatch: ({ event, stimulus, wakeupMessage, workItem }) =>
+                      Effect.promise(() =>
+                          executeTask(event, event.source, wakeupMessage.content, {
+                              workItemId: workItem.workItemId,
+                              wakeupId: stimulus.vouched.wakeupId,
+                          })
+                      ).pipe(
+                          Effect.flatMap((output) =>
+                              output === undefined
+                                  ? Effect.fail(
+                                        `gateway execution returned no output for event "${event.id}"`
+                                    )
+                                  : Effect.succeed(output)
+                          )
+                      ),
+              } satisfies GatewayStimulusBridgeDeps<string | undefined, string>)
+            : null
+
+    return async (
+        _event: unknown,
+        source: string,
+        instruction: string
+    ): Promise<string | undefined> => {
+        if (bridge && isGatewayEventLike(_event)) {
+            const bridged = await Effect.runPromise(
+                bridge.processGatewayEvent(_event, instruction).pipe(
+                    Effect.catchAll((err) => {
+                        deps.glog(
+                            'warn',
+                            `${source} stimulus bridge rejected (${err.reason}): ${err.message}`
+                        )
+                        return Effect.succeed(undefined)
+                    })
+                )
+            )
+            if (bridged === undefined) return undefined
+            if (!bridged.fired) {
+                deps.glog(
+                    'debug',
+                    `${source} → ${bridged.outcome} (stimulus pipeline)`
+                )
+                return undefined
+            }
+            return bridged.result
+        }
+        return executeTask(_event, source, instruction)
     }
 }
