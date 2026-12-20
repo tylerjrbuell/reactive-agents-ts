@@ -78,7 +78,8 @@ import { SYNTHESIZER_PERSONA } from "./planning/shared-personas.js";
 import { openStrategyContract } from "../kernel/contract/strategy-contract.js";
 import { makePlanChecklist } from "./planning/plan-checklist.js";
 import { budgetStopReason, isBudgetExhausted } from "./budget/remaining-budget.js";
-import { runStrategy, type StrategyEnd, type StrategyPaused, type StrategyRun } from "./substrate/strategy-run.js";
+import { runStrategy, StrategyPaused, type StrategyEnd, type StrategyRun } from "./substrate/strategy-run.js";
+import { buildSynthesisUserPrompt } from "./plan-execute/synthesize.js";
 import type { StrategyServices } from "../kernel/utils/service-utils.js";
 import { planStepData } from "./structured-steps.js";
 
@@ -194,25 +195,11 @@ export const executeBlueprint = (
     const services = yield* resolveStrategyServices;
 
     // Cascade Task 5: cross-cutting policy comes off the ONE run-wide carrier.
-    const envelope = yield* RunEnvelope;
-
-    // Durable HITL (Phase D): blueprint dispatches its plan through the 0-LLM
-    // DAG worker, which calls tools directly — there is no kernel act phase, so
-    // the approval gate CANNOT fire on this path. Executing a `requiresApproval`
-    // tool unattended is not an acceptable degrade, and hard-failing would break
-    // adaptive routing (which can pick blueprint), so route to the gate-capable
-    // reactive strategy instead and say so in the trace. (2026-07-22)
-    // (Plan-only runs no tool, so there is nothing to gate: it never degrades.)
-    if (envelope.rails.approvalPolicy?.mode === "detach" && input.planOnly !== true) {
-      yield* makeStrategyEmitLog("reasoning/src/strategies/blueprint.ts:emitLog")({
-        _tag: "metric",
-        name: "blueprint_degraded_to_reactive",
-        value: 1,
-        unit: "count",
-        timestamp: new Date(),
-      });
-      return yield* executeReactive(input);
-    }
+    // Durable HITL detach approval is enforced directly inside
+    // `dispatchToolCallStep` (called by `executeBlueprintWorker`), so blueprint
+    // pauses via `StrategyPaused` instead of degrading to reactive.
+    const _envelope = yield* RunEnvelope;
+    void _envelope;
 
     // The substrate owns the trajectory: one run ledger (every worker dispatch
     // and the plan checklist write into it), spend and call accounting, and
@@ -344,6 +331,7 @@ const blueprintBody = (
       ...(input.requiredToolQuantities
         ? { requiredToolQuantities: input.requiredToolQuantities }
         : {}),
+      taskDescription: input.taskDescription,
       availableToolNames,
     });
 
@@ -482,6 +470,41 @@ const blueprintBody = (
       run.account({ ...usage.spend, llmCalls: usage.calls });
     accountWorker(workerResult.llmUsage);
 
+    const recordWorkerSteps = (
+      steps: typeof workerResult.steps,
+      ledger: typeof toolLedger,
+    ): void => {
+      for (const s of steps) {
+        const ledgerEntries = ledger.get(s.id);
+        if (ledgerEntries && ledgerEntries.length > 0) {
+          run.record(
+            ...ledgerEntries.map((ls) =>
+              ls.type === "observation"
+                ? {
+                    ...ls,
+                    content: `[EXEC ${s.id}] ${s.status === "completed" ? "✓" : "✗"} ${s.result ?? s.error ?? ""}`,
+                  }
+                : ls,
+            ),
+          );
+        } else {
+          run.record(
+            makeStep(
+              s.status === "completed" ? "observation" : "thought",
+              `[EXEC ${s.id}] ${s.status === "completed" ? "✓" : "✗"} ${s.result ?? s.error ?? ""}`,
+            ),
+          );
+        }
+      }
+    };
+
+    // Durable pause (Phase D): stop immediately before patch retry, remainder,
+    // or SOLVE when a gated tool_call step awaits approval.
+    if (workerResult.pause !== undefined) {
+      recordWorkerSteps(workerResult.steps, toolLedger);
+      return yield* Effect.fail(new StrategyPaused({ pause: workerResult.pause }));
+    }
+
     // ── PATCH RETRY (bounded, on execution failure) ───────────────────────────
     // A structurally-valid plan can still fail at EXECUTE when the tool ARGS are
     // wrong (the tool errors, not the plan shape — VERIFY can't catch that). Feed
@@ -573,35 +596,7 @@ const blueprintBody = (
       workerResult = { ...workerResult, steps: combined, allSucceeded: combined.every((s) => s.status === "completed") };
     }
 
-    for (const s of workerResult.steps) {
-      // Dispatched tool steps land as their canonical ledger pair (action step
-      // with metadata.toolCall + the primitive's observation step with
-      // toolCallId/observationResult) — the ONLY shape isArtifactProduced's
-      // linkage scan can verify, so deliverable receipts tell the truth for
-      // blueprint runs. The observation keeps the legacy "[EXEC sN] ✓ <output>"
-      // prose (log greppability) — only its metadata is new. Prose-only
-      // summaries remain for analysis steps and never-dispatched failures.
-      const ledgerEntries = toolLedger.get(s.id);
-      if (ledgerEntries && ledgerEntries.length > 0) {
-        run.record(
-          ...ledgerEntries.map((ls) =>
-            ls.type === "observation"
-              ? {
-                  ...ls,
-                  content: `[EXEC ${s.id}] ${s.status === "completed" ? "✓" : "✗"} ${s.result ?? s.error ?? ""}`,
-                }
-              : ls,
-          ),
-        );
-      } else {
-        run.record(
-          makeStep(
-            s.status === "completed" ? "observation" : "thought",
-            `[EXEC ${s.id}] ${s.status === "completed" ? "✓" : "✗"} ${s.result ?? s.error ?? ""}`,
-          ),
-        );
-      }
-    }
+    recordWorkerSteps(workerResult.steps, toolLedger);
 
     yield* publishReasoningStep(eventBus, {
       _tag: "ReasoningStepCompleted",
@@ -703,7 +698,7 @@ const blueprintBody = (
           messages: [
             {
               role: "user",
-              content: `Task: ${goal}\n\nExecution results:\n${stepResultTexts.join("\n")}\n\nSynthesize a clear, complete answer to the original task. Do NOT include internal details like tool names, JSON payloads, or execution metadata — only user-facing content.`,
+              content: buildSynthesisUserPrompt(goal, stepResultTexts),
             },
           ],
           systemPrompt: withEnvContext(

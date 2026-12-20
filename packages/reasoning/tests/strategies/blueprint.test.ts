@@ -26,7 +26,7 @@ import { defaultReasoningConfig } from "../../src/types/config.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import { compileRunContract } from "../../src/kernel/contract/run-contract.js";
 import { computeDeliverableReport } from "../../src/kernel/contract/deliverable-report.js";
-import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
+import { buildRunEnvelope, provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { isChecklistFact, projectChecklist, type ChecklistInputFact } from "@reactive-agents/core";
 
 // ── Counting LLM layer ───────────────────────────────────────────────────────
@@ -576,5 +576,52 @@ describe("blueprint — canonical tool ledger (deliverable truth)", () => {
     const report = computeDeliverableReport(contract, result.steps, String(result.output ?? ""));
     expect(report.length).toBe(1);
     expect(report[0]?.produced).toBe(true);
+  });
+});
+
+// ── (g) detach approval does NOT silently degrade to reactive (Phase 7A.2) ──
+
+describe("blueprint — detach approval", () => {
+  it("pauses at the blueprint worker approval gate instead of degrading to reactive", async () => {
+    const { layer: toolLayer, calls } = makeRecordingToolService();
+    const { layer: llmLayer } = countingLLMLayer([
+      planTurn([
+        { title: "write report", type: "tool_call", toolName: "file-write", toolArgs: { path: "./report.md", content: "hi" } },
+      ]),
+    ]);
+
+    const result = await Effect.runPromise(
+      provideTestEnvelope(
+        executeBlueprint(
+          baseInput({
+            taskDescription: "Write a report to ./report.md",
+            availableTools: ["file-write"],
+            availableToolSchemas: [
+              {
+                name: "file-write",
+                description: "write a file",
+                parameters: [
+                  { name: "path", type: "string", description: "target path", required: true },
+                  { name: "content", type: "string", description: "file content", required: true },
+                ],
+              },
+            ],
+          }),
+        ).pipe(Effect.provide(Layer.mergeAll(toolLayer, llmLayer))),
+        buildRunEnvelope({
+          approvalPolicy: { mode: "detach", tools: new Set(["file-write"]) },
+        }),
+      ),
+    );
+
+    expect(result.strategy).toBe("blueprint");
+    expect(result.status).toBe("completed");
+    expect(result.metadata.rawTerminatedBy).toBe("awaiting-approval");
+    expect(calls.length).toBe(0);
+    expect(
+      (result.metadata as { awaitingApproval?: { toolName: string }; awaitingApprovalFor?: { toolName: string } })
+        .awaitingApproval?.toolName ??
+        (result.metadata as { awaitingApprovalFor?: { toolName: string } }).awaitingApprovalFor?.toolName,
+    ).toBe("file-write");
   });
 });

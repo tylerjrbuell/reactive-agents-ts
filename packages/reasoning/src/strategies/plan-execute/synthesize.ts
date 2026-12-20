@@ -42,6 +42,16 @@ export interface SynthesizeDeps {
 /** The synthesized answer plus the synthesis call's spend (incl. the provider's split). */
 export type SynthesizeResult = { readonly output: string } & TokenSpend;
 
+/**
+ * Shared user prompt for final plan synthesis (`plan-execute` SYNTHESIZE and
+ * `blueprint` SOLVE). Ensures consistent evidence and completion-check rules.
+ */
+export const buildSynthesisUserPrompt = (
+  goal: string,
+  evidenceTexts: readonly string[],
+): string =>
+  `Task: ${goal}\n\nExecution results:\n${evidenceTexts.join("\n")}\n\nSynthesize a clear, complete answer to the original task. Do NOT include internal details like tool names, JSON payloads, recipient numbers, or execution metadata — only user-facing content.\n\nEVIDENCE RULE: only state facts your tool results actually contain. If a requested attribute (a name, number, license, date, spec) is not in the results, say \"not found in sources\" for that item instead of guessing — invented specifics are worse than acknowledged gaps. Prefer fewer, verified items over a complete-looking but fabricated list.\n\nCOMPLETION CHECK: before finishing, re-read the Task and confirm every explicit requirement is addressed — each requested field, format, count, and any required meta-commentary (e.g. identifying conflicts, caveats, or unresolved items). If a requirement cannot be met from the results, state that explicitly instead of omitting it.`;
+
 /** Render the final answer from the plan's step results (degrades to the joined results). */
 export const synthesizePlanAnswer = (
   deps: SynthesizeDeps,
@@ -65,7 +75,7 @@ export const synthesizePlanAnswer = (
         messages: [
           {
             role: "user",
-            content: `Task: ${goal}\n\nExecution results:\n${evidence.texts.join("\n")}\n\nSynthesize a clear, complete answer to the original task. Do NOT include internal details like tool names, JSON payloads, recipient numbers, or execution metadata — only user-facing content.\n\nEVIDENCE RULE: only state facts your tool results actually contain. If a requested attribute (a name, number, license, date, spec) is not in the results, say \"not found in sources\" for that item instead of guessing — invented specifics are worse than acknowledged gaps. Prefer fewer, verified items over a complete-looking but fabricated list.\n\nCOMPLETION CHECK: before finishing, re-read the Task and confirm every explicit requirement is addressed — each requested field, format, count, and any required meta-commentary (e.g. identifying conflicts, caveats, or unresolved items). If a requirement cannot be met from the results, state that explicitly instead of omitting it.`,
+            content: buildSynthesisUserPrompt(goal, evidence.texts),
           },
         ],
         systemPrompt: withEnvContext(
