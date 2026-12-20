@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { readRunTraceFile, readRunTreeTraces } from "../services/run-trace-file.js";
+import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { readRunTraceFile, readRunTreeTraces, traceDirs } from "../services/run-trace-file.js";
 
 describe("readRunTraceFile", () => {
   test("returns the tracer JSONL verbatim; rejects traversal and unknown ids", () => {
@@ -44,5 +45,45 @@ describe("readRunTreeTraces", () => {
       writeFileSync(join(dir, "child2.jsonl"), `${big}\n{"a":1}\n`);
       expect(readRunTreeTraces("root2", [dir]).map((t) => t.runId)).toEqual(["root2", "child2"]);
     });
+  });
+});
+
+describe("traceDirs", () => {
+  test("scopes strictly to <dataDir>/traces when an explicit dataDir is passed", () => {
+    const prev = process.env.CORTEX_TRACE_DIR;
+    delete process.env.CORTEX_TRACE_DIR;
+    try {
+      const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
+      try {
+        const scoped = traceDirs(customDir);
+        expect(scoped).toEqual([join(resolve(customDir), "traces")]);
+        expect(scoped).not.toContain(join(homedir(), ".reactive-agents", "traces"));
+        expect(scoped).not.toContain(resolve(".reactive-agents", "traces"));
+
+        const hostDefault = traceDirs();
+        expect(hostDefault).toContain(join(homedir(), ".reactive-agents", "traces"));
+        expect(hostDefault).toContain(resolve(".reactive-agents", "traces"));
+      } finally {
+        rmSync(customDir, { recursive: true, force: true });
+      }
+    } finally {
+      if (prev === undefined) delete process.env.CORTEX_TRACE_DIR;
+      else process.env.CORTEX_TRACE_DIR = prev;
+    }
+  });
+
+  test("honours CORTEX_TRACE_DIR before <dataDir>/traces when both are set", () => {
+    const prev = process.env.CORTEX_TRACE_DIR;
+    const overrideDir = mkdtempSync(join(tmpdir(), "cortex-trace-env-"));
+    const customDir = mkdtempSync(join(tmpdir(), "cortex-data-"));
+    process.env.CORTEX_TRACE_DIR = overrideDir;
+    try {
+      expect(traceDirs(customDir)).toEqual([resolve(overrideDir), join(resolve(customDir), "traces")]);
+    } finally {
+      if (prev === undefined) delete process.env.CORTEX_TRACE_DIR;
+      else process.env.CORTEX_TRACE_DIR = prev;
+      rmSync(overrideDir, { recursive: true, force: true });
+      rmSync(customDir, { recursive: true, force: true });
+    }
   });
 });

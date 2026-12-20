@@ -5,6 +5,7 @@ import { runsRouter } from "./api/runs.js";
 import { runFailuresRouter } from "./api/run-failures.js";
 import { makeRunCauseReader } from "./services/run-cause.js";
 import { makeRunFactsReader } from "./services/run-facts-reader.js";
+import { traceDirs } from "./services/run-trace-file.js";
 import { agentConfigSourceRouter } from "./api/agent-config-source.js";
 import { messagesRouter } from "./api/messages.js";
 import { agentsRouter } from "./api/agents.js";
@@ -232,13 +233,19 @@ export async function startCortexServer(
   const memoryInspector = new MemoryInspector();
 
   // Cached chat agents can hold MCP docker containers; tear them down on exit.
+  let speechSupervisorRef: { stop: () => void } | undefined;
+  let appRef: { stop: (closeActiveConnections?: boolean) => unknown } | undefined;
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.once(sig, () => {
+      speechSupervisorRef?.stop();
       chatScheduleService.dispose();
       chatGoalService.dispose();
-      void Promise.allSettled([chatSessionService.disposeAll(), memoryInspector.disposeAll(), runtime.hub.stop()]).finally(() =>
-        process.exit(0),
-      );
+      void Promise.allSettled([
+        chatSessionService.disposeAll(),
+        memoryInspector.disposeAll(),
+        runtime.hub.stop(),
+        Promise.resolve().then(() => appRef?.stop(true)),
+      ]).finally(() => process.exit(0));
     });
   }
 
@@ -252,8 +259,12 @@ export async function startCortexServer(
   // Loopback bind or an access token: this Cortex may run docker and bind local ports for OAuth sign-in.
   const localActionsAllowed = isLoopbackHost(resolveCortexHostname(config.hostname, env.raw)) || token !== undefined;
   const speechSupervisor = createSpeechSupervisor({ settings: voiceSettings, docker: execDockerRunner });
-  const runCauseReader = makeRunCauseReader();
-  const runFactsReader = makeRunFactsReader({ analyzer: runCauseReader });
+  speechSupervisorRef = speechSupervisor;
+  // Scope trace reads to `<dataDir>/traces` when storage is explicitly isolated (e.g. temp DBs/tests).
+  const hasExplicitStorage = config.dataDir !== undefined || config.dbPath !== undefined;
+  const scopedTraceDirs = () => traceDirs(hasExplicitStorage ? storage.placement.dir : undefined);
+  const runCauseReader = makeRunCauseReader({ dirs: scopedTraceDirs });
+  const runFactsReader = makeRunFactsReader({ analyzer: runCauseReader, dirs: scopedTraceDirs });
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)
@@ -352,8 +363,13 @@ export async function startCortexServer(
         set.status = 404;
         return "Cortex UI not built. Run: cd apps/cortex/ui && bun run build";
       }
-      const assetPath = `${resolvedConfig.staticAssetsPath}/_app/${params["*"]}`;
-      const file = Bun.file(assetPath);
+      const root = resolvePath(resolvedConfig.staticAssetsPath, "_app");
+      const asset = resolvePath(root, params["*"] ?? "");
+      if (asset === root || !asset.startsWith(root + sep)) {
+        set.status = 404;
+        return "Asset not found";
+      }
+      const file = Bun.file(asset);
       if (!(await file.exists())) {
         set.status = 404;
         return "Asset not found";
@@ -375,7 +391,7 @@ export async function startCortexServer(
       return "Cortex UI not built. Run: cd apps/cortex/ui && bun run build";
     });
 
-  const displayUrl = cortexListenDisplayUrl(resolvedConfig.port);
+  appRef = app;
   // Loopback unless the caller opts in (listen-host.ts); a non-loopback bind requires CORTEX_TOKEN (bindRefusal).
   const hostname = resolveCortexHostname(config.hostname, env.raw);
 
@@ -384,11 +400,12 @@ export async function startCortexServer(
   app.listen(
     { port: resolvedConfig.port, hostname, idleTimeout: 0, maxRequestBodySize: MAX_REQUEST_BODY_BYTES },
     () => {
-      // Port 0 (tests, embedders): the loopback origin allowlist needs the port actually bound.
+      // Port 0 (tests, embedders): the loopback origin allowlist and banner need the port actually bound.
       const bound = app.server?.port;
       if (bound !== undefined && bound !== resolvedConfig.port) guard = guardFor(bound);
+      const listenUrl = cortexListenDisplayUrl(bound ?? resolvedConfig.port);
       if (!env.spawnedByRax) {
-        cortexBanner(`\n◈ CORTEX running at ${displayUrl}\n`);
+        cortexBanner(`\n◈ CORTEX running at ${listenUrl}\n`);
         cortexLog(
           "info",
           "server",
@@ -407,6 +424,7 @@ export async function startCortexServer(
 
   speechSupervisor.start();
 
+  const displayUrl = cortexListenDisplayUrl(app.server?.port ?? resolvedConfig.port);
   if (resolvedConfig.openBrowser) {
     // argv, never a shell string: `displayUrl` derives from CORTEX_URL.
     const { execFile } = await import("node:child_process");

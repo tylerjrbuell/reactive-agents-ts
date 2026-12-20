@@ -3,7 +3,7 @@
    * Failures: the cross-run view of why runs fail. The page owns the data and the URL
    * (window and filters live in the query string, so a view can be bookmarked or
    * shared); `components/failures/` draw it and `lib/failures.ts` holds the rules. The
-   * diagnosis is the framework's own (the engine behind `rax-diagnose attribute --all`),
+   * diagnosis is the framework's own (the engine behind `rax diagnose attribute --all`),
    * read from the run traces; chat turns and desk runs are both in it.
    */
   import { page } from "$app/stores";

@@ -1,7 +1,7 @@
 /**
  * `GET /api/runs/failures`: the cross-run failure dashboard's data. The framework's
  * per-run diagnosis (cause and attribution) over the recent trace files, folded by
- * `services/failure-aggregate.ts`; the Cortex twin of `rax-diagnose attribute --all`.
+ * `services/failure-aggregate.ts`; the Cortex twin of `rax diagnose attribute --all`.
  * Chat turns and desk runs are both covered (both write tracer files).
  *
  * Query: `window` (`7d` default, `30d`, `all`), `limit` (trace files to analyse,

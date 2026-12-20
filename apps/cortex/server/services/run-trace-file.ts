@@ -5,9 +5,19 @@ import { join, resolve } from "node:path";
 /** Run ids are ULIDs / `cortex-run-…` slugs; anything else never touches the filesystem. */
 const SAFE_RUN_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** Directories the framework tracer writes `<runId>.jsonl` into, most specific first. */
-export function traceDirs(): string[] {
+/**
+ * Directories the framework tracer writes `<runId>.jsonl` into, most specific first.
+ * When `dataDir` is passed (isolated/custom Cortex storage), searches only `CORTEX_TRACE_DIR`
+ * (if set) and `<dataDir>/traces`, never the host `~/.reactive-agents/traces` directory.
+ */
+export function traceDirs(dataDir?: string): string[] {
   const fromEnv = process.env.CORTEX_TRACE_DIR?.trim();
+  if (dataDir !== undefined && dataDir.trim() !== "") {
+    return [
+      ...(fromEnv ? [resolve(fromEnv)] : []),
+      join(resolve(dataDir), "traces"),
+    ];
+  }
   return [
     ...(fromEnv ? [resolve(fromEnv)] : []),
     join(homedir(), ".reactive-agents", "traces"),

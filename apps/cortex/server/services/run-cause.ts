@@ -1,9 +1,9 @@
 /**
  * "Why it ended" for a finished run: the framework's own trace diagnosis
  * (`analyzeCause` + `attributeFailure` from `@reactive-agents/trace`, the engine
- * behind `rax-diagnose cause`) over the run's recorded JSONL trace. The headline
+ * behind `rax diagnose cause`) over the run's recorded JSONL trace. The headline
  * and the next steps are the framework's own words (`causeDescription`,
- * `causeNextActions`, the same lines `rax-diagnose cause` prints); Cortex adds
+ * `causeNextActions`, the same lines `rax diagnose cause` prints); Cortex adds
  * only the kernel loop each evidence event belongs to so the run view can link it
  * to its trace row. Computed lazily and cached per run until the trace file changes.
  */

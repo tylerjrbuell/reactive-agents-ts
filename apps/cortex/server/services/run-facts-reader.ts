@@ -1,8 +1,9 @@
 /**
  * Builds the failure dashboard's per-run facts from the recorded traces, without a second
  * analyzer: each run is read through `RunCauseReader.analyzeTrace` (the framework's cause
- * and attribution plus the run facts, one load, cached by trace file size+mtime), so
- * re-opening the dashboard re-reads only files that changed.
+ * and attribution plus the run facts, one load, cached by trace file size+mtime, the same
+ * engine behind `rax diagnose attribute --all`), so re-opening the dashboard re-reads only
+ * files that changed.
  *
  * Bounded: the newest `limit` files in the window are visited newest first, and the read
  * stops at `budgetMs` and says so (`partial`), so a trace directory of thousands of runs
