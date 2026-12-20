@@ -17,6 +17,8 @@ export { replayRunCommand } from "./commands/replay-run.js";
 export type { ReplayRunOpts } from "./commands/replay-run.js";
 export { signalsCommand, renderSignalGaps } from "./commands/signals.js";
 export type { SignalsOpts } from "./commands/signals.js";
+export { botFactsCommand } from "./commands/bot-facts.js";
+export type { BotFactsOpts } from "./commands/bot-facts.js";
 export { detectSignalGaps } from "./lib/signal-gap-detector.js";
 export type { SignalGapFinding } from "./lib/signal-gap-detector.js";
 export { causeCommand, classifyCohort, classifyDirectories, renderCauseReport, renderCauseTally, listTraceFilesRecursive } from "./commands/cause.js";

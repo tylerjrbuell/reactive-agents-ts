@@ -19,6 +19,7 @@ import type {
   ToolPolicyCostOptions,
   ToolPolicyIdentityOptions,
 } from "./runtime-policy-layer.js";
+import { emitBotFact } from "./services/bot-fact-emitter.js";
 
 /** Current supported BotHome manifest schema version. */
 export const BOT_HOME_SCHEMA_VERSION = 1 as const;
@@ -496,7 +497,20 @@ function compileToolRules(
  * @param options - Optional runtime wiring hooks (such as `onApprove`)
  * @returns Effect producing {@link CompiledBotHomePolicy} or failing with {@link BotHomePolicyCompileError}
  */
-export function compileBotHomePolicy(
+function extractCandidateAgentId(input: unknown): string {
+  if (
+    typeof input === "object" &&
+    input !== null &&
+    "id" in input &&
+    typeof (input as { readonly id?: unknown }).id === "string"
+  ) {
+    const trimmed = (input as { readonly id: string }).id.trim();
+    if (trimmed.length > 0) return trimmed;
+  }
+  return "unknown";
+}
+
+function compileBotHomePolicyImpl(
   input: unknown,
   options?: CompileBotHomePolicyOptions,
 ): Effect.Effect<CompiledBotHomePolicy, BotHomePolicyCompileError> {
@@ -793,4 +807,30 @@ export function compileBotHomePolicy(
       models: compiledModels,
     };
   });
+}
+
+export function compileBotHomePolicy(
+  input: unknown,
+  options?: CompileBotHomePolicyOptions,
+): Effect.Effect<CompiledBotHomePolicy, BotHomePolicyCompileError> {
+  return compileBotHomePolicyImpl(input, options).pipe(
+    Effect.tap((compiled) =>
+      emitBotFact({
+        _tag: "BotHomeFact",
+        agentId: compiled.manifest.id,
+        action: "compiled",
+        schemaVersion: compiled.manifest.schemaVersion,
+        timestamp: Date.now(),
+      }),
+    ),
+    Effect.tapError((err) =>
+      emitBotFact({
+        _tag: "BotHomeFact",
+        agentId: extractCandidateAgentId(input),
+        action: "rejected",
+        reason: err.reason,
+        timestamp: Date.now(),
+      }),
+    ),
+  );
 }

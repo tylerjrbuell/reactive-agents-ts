@@ -20,6 +20,7 @@ import { grepCommand } from "./commands/grep.js";
 import { diffCommand } from "./commands/diff.js";
 import { debriefCommand } from "./commands/debrief.js";
 import { signalsCommand } from "./commands/signals.js";
+import { botFactsCommand } from "./commands/bot-facts.js";
 import { causeCommand } from "./commands/cause.js";
 import { attributeCommand } from "./commands/attribute.js";
 import { dossierCommand } from "./commands/dossier.js";
@@ -69,6 +70,7 @@ Commands:
   diff <runIdA> <runIdB>          Structural diff between two runs
   debrief <runId> [--json]        Decision timeline with rationale (why this path)
   signals <runId> [--json]        Harness signals never rendered / ignored / contradicted
+  bot-facts <runId|path> [--json] Summary of persistent bot facts (homes, work items, wakeups, gates, waits)
   cause <runId|path> [--json]     Why the run ended as it did (deterministic cause, confidence, evidence)
   cause --all [dir] [--real]      Tally causes across a directory of traces (cohort mode)
   attribute <runId|path> [--json] Is it the harness or the model? (verdict, reason, divergence turn, evidence)
@@ -156,6 +158,12 @@ async function main(): Promise<void> {
           process.exit(2);
         }
         await signalsCommand(id, { json: Boolean(args.flags.get("json")) });
+        return;
+      }
+      case "bot-facts": {
+        const id = args.positional[0];
+        if (!id) throw new DiagnoseUsageError({ message: "bot-facts requires a runId or path. Try: rax-diagnose bot-facts latest" });
+        await botFactsCommand(id, { json: Boolean(args.flags.get("json")) });
         return;
       }
       case "cause": {

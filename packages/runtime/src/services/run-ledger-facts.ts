@@ -7,6 +7,7 @@
 import { Data, Effect, ParseResult, Schema } from "effect";
 import { randomUUID } from "node:crypto";
 import type { DatabaseLike } from "@reactive-agents/runtime-shim";
+import { emitDecisionGateAnswered, emitDecisionGateCancelled, emitDecisionGateOpened, emitWorkItemCreated, emitWorkItemTransitioned } from "./bot-fact-emitter.js";
 
 // ─── WorkItem Schemas & State Machine ───
 
@@ -629,6 +630,7 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
           item.createdAt, item.updatedAt,
         );
         appendTransition(initialTransition);
+        yield* emitWorkItemCreated(item, ts, input.reason, input.actor);
         return item;
       }),
 
@@ -725,6 +727,7 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
           }));
         }
         appendTransition(transition);
+        yield* emitWorkItemTransitioned(nextItem, current.status, ts, input.reason, input.actor);
         return nextItem;
       }),
 
@@ -752,7 +755,8 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
           },
           "decision_gate",
         );
-        if (readWorkItemRow(gate.workItemId) === undefined) {
+        const workItemRow = readWorkItemRow(gate.workItemId);
+        if (workItemRow === undefined) {
           return yield* Effect.fail(new WorkItemNotFoundError({
             workItemId: gate.workItemId, message: `WorkItem "${gate.workItemId}" not found.`,
           }));
@@ -779,6 +783,7 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
           gate.options !== undefined ? JSON.stringify(gate.options) : null,
           gate.runId ?? null, gate.approvalGateId ?? null, gate.interactionId ?? null, gate.createdAt,
         );
+        yield* emitDecisionGateOpened(gate, workItemRow.agent_id, ts);
         return gate;
       }),
 
@@ -893,6 +898,7 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
             `UPDATE run_interactions SET status = 'answered', value_json = ?, decided_at = ? WHERE run_id = ? AND interaction_id = ? AND status = 'pending'`,
           ).run(valueJson, ts, updated.runId, updated.interactionId);
         }
+        yield* emitDecisionGateAnswered(updated, readWorkItemRow(updated.workItemId)?.agent_id, ts);
         return { gate: updated, idempotent: false };
       }),
 
@@ -916,6 +922,7 @@ export function makeRunLedgerFactsStore(db: DatabaseLike): RunLedgerFactsStore {
         db.query(
           `UPDATE decision_gates SET status = 'cancelled', reason = ?, decided_at = ? WHERE gate_id = ? AND status = 'pending'`,
         ).run(reason ?? null, ts, existing.gateId);
+        yield* emitDecisionGateCancelled(existing, readWorkItemRow(existing.workItemId)?.agent_id, ts, reason);
         return {
           ...existing, status: "cancelled",
           ...(reason !== undefined ? { reason } : {}), decidedAt: ts,

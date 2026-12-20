@@ -43,6 +43,11 @@ import type {
   IterationBoundaryEvent,
   StructuredOutputReportedTraceEvent,
   RunCostFinalizedEvent,
+  BotHomeFactEvent,
+  WorkItemFactEvent,
+  WakeupBoundaryFactEvent,
+  DecisionGateFactEvent,
+  WaitServiceFactEvent,
 } from "./events.js";
 import { isContextAttribution, isContextWindowSize, isToolSchemaManifest, isToolSurfaceAllocation, isToolSurfaceChange } from "./context-attribution.js";
 
@@ -734,6 +739,105 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         iter: -1,
         seq,
         changes: raw.changes.map((c) => ({ kind: c.kind, summary: c.summary })),
+      }
+      return ev
+    }
+
+    case "BotHomeFact": {
+      const ev: BotHomeFactEvent = {
+        kind: "bot-home-fact",
+        runId: raw.runId ?? raw.agentId ?? "bot-facts",
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        agentId: raw.agentId,
+        action: raw.action,
+        ...(raw.schemaVersion !== undefined ? { schemaVersion: raw.schemaVersion } : {}),
+        ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
+        ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
+      }
+      return ev
+    }
+
+    case "WorkItemFact": {
+      const ev: WorkItemFactEvent = {
+        kind: "work-item-fact",
+        runId: raw.runId ?? raw.agentId ?? "bot-facts",
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        agentId: raw.agentId,
+        workItemId: raw.workItemId,
+        action: raw.action,
+        ...(raw.fromStatus !== undefined ? { fromStatus: raw.fromStatus } : {}),
+        toStatus: raw.toStatus,
+        ...(raw.version !== undefined ? { version: raw.version } : {}),
+        ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
+        ...(raw.actor !== undefined ? { actor: raw.actor } : {}),
+        ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
+      }
+      return ev
+    }
+
+    case "WakeupBoundaryFact": {
+      const ev: WakeupBoundaryFactEvent = {
+        kind: "wakeup-boundary-fact",
+        runId: raw.runId ?? raw.agentId ?? "bot-facts",
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        ...(raw.agentId !== undefined ? { agentId: raw.agentId } : {}),
+        ...(raw.messageId !== undefined ? { messageId: raw.messageId } : {}),
+        ...(raw.senderId !== undefined ? { senderId: raw.senderId } : {}),
+        ...(raw.kind !== undefined ? { wakeupKind: raw.kind } : {}),
+        outcome: raw.outcome,
+        ...(raw.hopCount !== undefined ? { hopCount: raw.hopCount } : {}),
+        ...(raw.trust !== undefined ? { trust: raw.trust } : {}),
+        ...(raw.origin !== undefined ? { origin: raw.origin } : {}),
+        ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
+        ...(raw.field !== undefined ? { field: raw.field } : {}),
+        ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
+      }
+      return ev
+    }
+
+    case "DecisionGateFact": {
+      const ev: DecisionGateFactEvent = {
+        kind: "decision-gate-fact",
+        runId: raw.runId ?? raw.agentId ?? "bot-facts",
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        ...(raw.agentId !== undefined ? { agentId: raw.agentId } : {}),
+        gateId: raw.gateId,
+        workItemId: raw.workItemId,
+        gateKind: raw.kind,
+        action: raw.action,
+        ...(raw.decision !== undefined ? { decision: raw.decision } : {}),
+        ...(raw.decidedBy !== undefined ? { decidedBy: raw.decidedBy } : {}),
+        ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
+        ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
+      }
+      return ev
+    }
+
+    case "WaitServiceFact": {
+      const ev: WaitServiceFactEvent = {
+        kind: "wait-service-fact",
+        runId: raw.runId ?? raw.agentId ?? "bot-facts",
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        ...(raw.agentId !== undefined ? { agentId: raw.agentId } : {}),
+        waitId: raw.waitId,
+        ...(raw.dedupKey !== undefined ? { dedupKey: raw.dedupKey } : {}),
+        ...(raw.eventName !== undefined ? { eventName: raw.eventName } : {}),
+        ...(raw.workItemId !== undefined ? { workItemId: raw.workItemId } : {}),
+        action: raw.action,
+        ...(raw.deadlineAt !== undefined ? { deadlineAt: raw.deadlineAt } : {}),
+        ...(raw.wakeupId !== undefined ? { wakeupId: raw.wakeupId } : {}),
+        ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
+        ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
       }
       return ev
     }

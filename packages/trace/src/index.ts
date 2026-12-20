@@ -106,3 +106,20 @@ export { replacedReasonOf, isReplacedCall } from "./replaced-call.js"
 export { validateRationale, isRationale } from "./rationale.js"
 export type { Rationale } from "./rationale.js"
 export { RationaleValidationError, TraceStorageError } from "./errors.js"
+export { analyzeBotFacts, renderBotFactsReport } from "./bot-facts.js"
+export type {
+  AnalyzeBotFactsOpts,
+  BotFactsSummary,
+  BotHomeRejection,
+  BotHomeSummary,
+  DecisionGatesSummary,
+  ExpiredWaitEntry,
+  OpenDecisionGate,
+  PendingWaitEntry,
+  WaitsSummary,
+  WakeupBoundariesSummary,
+  WakeupBoundaryFailure,
+  WorkItemSummaryEntry,
+  WorkItemTransition,
+  WorkItemsSummary,
+} from "./bot-facts.js"

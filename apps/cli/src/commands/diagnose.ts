@@ -12,6 +12,7 @@ import {
   debriefCommand,
   replayRunCommand,
   signalsCommand,
+  botFactsCommand,
   causeCommand,
   attributeCommand,
 } from "@reactive-agents/diagnose";
@@ -26,6 +27,7 @@ export const DIAGNOSE_SUBCOMMANDS = [
   "diff",
   "debrief",
   "signals",
+  "bot-facts",
   "cause",
   "attribute",
 ] as const;
@@ -42,6 +44,7 @@ const HELP = `
     diff <runIdA> <runIdB>                   Structural diff between two runs
     debrief <runId> [--json]                 Decision timeline with rationale (why this path)
     signals <runId> [--json]                 Harness signals never rendered / ignored / contradicted
+    bot-facts <runId|path> [--json]          Summary of persistent bot facts (homes, work items, wakeups, gates, waits)
     cause <runId|path> [--json]              Deterministic cause of how the run ended, with evidence
     cause --all [dir] [--real]               Tally causes across a directory of traces (--real drops synthetic traces)
     attribute <runId|path> [--json]          Is it the harness or the model? Verdict, reason, divergence turn, evidence
@@ -59,6 +62,7 @@ const HELP = `
     rax diagnose grep latest "e.kind === 'verifier-verdict' && !e.verified"
     rax diagnose diff 01KQ80... 01KQ81...
     rax diagnose replay-run latest --json
+    rax diagnose bot-facts latest --json
 
   Env:
     REACTIVE_AGENTS_TRACE_DIR  override the default trace directory
@@ -140,6 +144,12 @@ export async function runDiagnose(argv: string[]): Promise<void> {
       const id = positional[0];
       if (!id) throw new Error("signals requires a runId. Try: rax diagnose signals latest");
       await signalsCommand(id, { json: Boolean(flags.get("json")) });
+      return;
+    }
+    case "bot-facts": {
+      const id = positional[0];
+      if (!id) throw new Error("bot-facts requires a runId or path. Try: rax diagnose bot-facts latest");
+      await botFactsCommand(id, { json: Boolean(flags.get("json")) });
       return;
     }
     case "cause": {

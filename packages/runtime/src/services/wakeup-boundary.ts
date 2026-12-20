@@ -10,6 +10,7 @@
  */
 import { Data, Effect, ParseResult, Schema } from "effect";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
+import { emitBotFact } from "./bot-fact-emitter.js";
 
 /** Default maximum payload length (in UTF-16 code units) accepted at the wakeup boundary. */
 export const DEFAULT_MAX_WAKEUP_PAYLOAD_LENGTH = 32_768;
@@ -178,7 +179,70 @@ function requireNonEmptyTrimmed(
  * @param options - Optional boundary validation limits
  * @returns Effect producing a validated {@link AgentMessage} or failing with {@link WakeupBoundaryError}
  */
-export function validateAgentMessage(
+function extractWakeupFactFields(input: unknown): {
+  readonly agentId?: string;
+  readonly messageId?: string;
+  readonly senderId?: string;
+  readonly kind?: string;
+  readonly hopCount?: number;
+  readonly trust?: string;
+  readonly origin?: string;
+} {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return {};
+  }
+  const rec = input as Readonly<Record<string, unknown>>;
+  return {
+    ...(typeof rec.recipientId === "string" && rec.recipientId.trim().length > 0
+      ? { agentId: rec.recipientId.trim() }
+      : {}),
+    ...(typeof rec.messageId === "string" && rec.messageId.trim().length > 0
+      ? { messageId: rec.messageId.trim() }
+      : {}),
+    ...(typeof rec.senderId === "string" && rec.senderId.trim().length > 0
+      ? { senderId: rec.senderId.trim() }
+      : {}),
+    ...(typeof rec.kind === "string" ? { kind: rec.kind } : {}),
+    ...(typeof rec.hopCount === "number" && Number.isFinite(rec.hopCount)
+      ? { hopCount: rec.hopCount }
+      : {}),
+    ...(typeof rec.trust === "string" ? { trust: rec.trust } : {}),
+    ...(typeof rec.origin === "string" && rec.origin.trim().length > 0
+      ? { origin: rec.origin.trim() }
+      : {}),
+  };
+}
+
+function emitWakeupCompleted(msg: AgentMessage): Effect.Effect<void, never, never> {
+  return emitBotFact({
+    _tag: "WakeupBoundaryFact",
+    ...(msg.recipientId !== undefined ? { agentId: msg.recipientId } : {}),
+    messageId: msg.messageId,
+    senderId: msg.senderId,
+    kind: msg.kind,
+    outcome: "completed",
+    hopCount: msg.hopCount,
+    trust: msg.trust,
+    origin: msg.origin,
+    timestamp: Date.now(),
+  });
+}
+
+function emitWakeupRejected(
+  input: unknown,
+  err: WakeupBoundaryError,
+): Effect.Effect<void, never, never> {
+  return emitBotFact({
+    _tag: "WakeupBoundaryFact",
+    ...extractWakeupFactFields(input),
+    outcome: "rejected",
+    reason: err.reason,
+    ...(err.field !== undefined ? { field: err.field } : {}),
+    timestamp: Date.now(),
+  });
+}
+
+function validateAgentMessageImpl(
   input: unknown,
   options?: WakeupBoundaryOptions,
 ): Effect.Effect<AgentMessage, WakeupBoundaryError> {
@@ -276,6 +340,16 @@ export function validateAgentMessage(
   });
 }
 
+export function validateAgentMessage(
+  input: unknown,
+  options?: WakeupBoundaryOptions,
+): Effect.Effect<AgentMessage, WakeupBoundaryError> {
+  return validateAgentMessageImpl(input, options).pipe(
+    Effect.tap(emitWakeupCompleted),
+    Effect.tapError((err) => emitWakeupRejected(input, err)),
+  );
+}
+
 /**
  * Validate and translate an {@link AgentMessage} into a safe `role: "user"`
  * {@link WakeupLLMMessage}.
@@ -293,7 +367,7 @@ export function translateAgentMessageToLLMMessage(
   options?: WakeupBoundaryOptions,
 ): Effect.Effect<WakeupLLMMessage, WakeupBoundaryError> {
   return Effect.gen(function* () {
-    const msg = yield* validateAgentMessage(input, options);
+    const msg = yield* validateAgentMessageImpl(input, options);
     const sanitized = sanitizeWakeupPayload(msg.payload);
     if (sanitized.trim().length === 0) {
       return yield* boundaryFail(
@@ -319,11 +393,14 @@ export function translateAgentMessageToLLMMessage(
     }
 
     const content = `<agent_message ${attrs.join(" ")}>\n${sanitized}\n</agent_message>`;
+    yield* emitWakeupCompleted(msg);
     return {
       role: "user" as const,
       content,
     };
-  });
+  }).pipe(
+    Effect.tapError((err) => emitWakeupRejected(input, err)),
+  );
 }
 
 /**

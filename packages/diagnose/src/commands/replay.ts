@@ -188,6 +188,40 @@ function formatEventLine(ev: TraceEvent): string {
         : "";
       return `${ts} ${badge("control", yellow)} → ${ev.action}${dim(proposed)} ${dim(ev.reason)}`;
     }
+    case "bot-home-fact": {
+      const color = ev.action === "rejected" ? red : cyan;
+      const ver = ev.schemaVersion !== undefined ? ` v${ev.schemaVersion}` : "";
+      const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
+      return `${ts} ${badge("bot-home", color)} ${ev.action} agent=${ev.agentId}${ver}${reason}`;
+    }
+    case "work-item-fact": {
+      const transition = ev.fromStatus ? `${ev.fromStatus}→${ev.toStatus}` : ev.toStatus;
+      const ver = ev.version !== undefined ? ` v${ev.version}` : "";
+      const actor = ev.actor ? ` by=${ev.actor}` : "";
+      const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
+      return `${ts} ${badge("work-item", cyan)} ${ev.workItemId}${ver} ${ev.action} ${transition}${actor}${reason}`;
+    }
+    case "wakeup-boundary-fact": {
+      const color = ev.outcome === "rejected" || ev.outcome === "budgeted" ? red : ev.outcome === "deduped" ? yellow : green;
+      const origin = ev.origin ? ` origin=${ev.origin}` : "";
+      const sender = ev.senderId ? ` sender=${ev.senderId}` : "";
+      const field = ev.field ? ` field=${ev.field}` : "";
+      const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
+      return `${ts} ${badge("wakeup", color)} ${ev.outcome}${origin}${sender}${field}${reason}`;
+    }
+    case "decision-gate-fact": {
+      const color = ev.decision === "denied" || ev.action === "expired" ? red : ev.action === "opened" ? yellow : green;
+      const decision = ev.decision ? ` decision=${ev.decision}` : "";
+      const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
+      return `${ts} ${badge("gate", color)} ${ev.gateKind}:${ev.action} gate=${ev.gateId} workItem=${ev.workItemId}${decision}${reason}`;
+    }
+    case "wait-service-fact": {
+      const color = ev.action === "expired" ? red : ev.action === "cancelled" || ev.action === "deduped" ? yellow : cyan;
+      const target = ev.eventName ? ` event=${ev.eventName}` : "";
+      const deadline = ev.deadlineAt !== undefined ? ` deadline=${ev.deadlineAt}` : "";
+      const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
+      return `${ts} ${badge("wait", color)} ${ev.action} wait=${ev.waitId}${target}${deadline}${reason}`;
+    }
     default: {
       // Exhaustiveness via cast — keeps the switch open to future kinds.
       const e = ev as { kind: string };
