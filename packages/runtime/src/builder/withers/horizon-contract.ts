@@ -6,7 +6,45 @@
  * helpers and return `this` for chaining; public-contract JSDoc moved verbatim.
  */
 import type { TaskContract } from '@reactive-agents/core'
+import { BuildValidationError } from '../../build-validation.js'
+import type { DurableRunsOptions } from '../types.js'
 import type { BuilderState } from './_state.js'
+
+const DURABLE_RUNS_OPTION_KEY_MAP: Record<keyof DurableRunsOptions, true> = {
+    dir: true,
+    checkpointEvery: true,
+    retention: true,
+}
+const DURABLE_RUNS_OPTION_KEYS: ReadonlySet<string> = new Set(Object.keys(DURABLE_RUNS_OPTION_KEY_MAP))
+const DURABLE_RUNS_ACCEPTED_KEYS = Object.keys(DURABLE_RUNS_OPTION_KEY_MAP).join(', ')
+
+const assertDurableRunsOptions = (options: unknown): DurableRunsOptions => {
+    if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+        const got = options === null ? 'null' : Array.isArray(options) ? 'an array' : typeof options
+        throw new BuildValidationError([
+            `withDurableRuns(): options must be a plain object with keys (${DURABLE_RUNS_ACCEPTED_KEYS}), got ${got}.`,
+        ])
+    }
+    const record = options as Record<string, unknown>
+    const unknown = Object.keys(record).filter((key) => !DURABLE_RUNS_OPTION_KEYS.has(key))
+    if (unknown.length > 0) {
+        throw new BuildValidationError([
+            `withDurableRuns(): unknown option key(s) ${unknown.map((k) => `\`${k}\``).join(', ')}; accepted keys: ${DURABLE_RUNS_ACCEPTED_KEYS}.`,
+        ])
+    }
+    if (
+        'checkpointEvery' in record &&
+        record.checkpointEvery !== undefined &&
+        (typeof record.checkpointEvery !== 'number' ||
+            !Number.isInteger(record.checkpointEvery) ||
+            record.checkpointEvery < 1)
+    ) {
+        throw new BuildValidationError([
+            `withDurableRuns(): \`checkpointEvery\` must be a positive integer, got ${JSON.stringify(record.checkpointEvery)}.`,
+        ])
+    }
+    return options as DurableRunsOptions
+}
 
 /**
  * Opt in to the **long-horizon guard profile** (off by default). A mode
@@ -84,8 +122,9 @@ export const applyWithModelRouting = (state: BuilderState, options: import('../t
  * @param options.checkpointEvery - Persist a checkpoint every N iterations. Default: 1
  * @returns `this` for chaining
  */
-export const applyWithDurableRuns = (state: BuilderState, options?: import('../types.js').DurableRunsOptions) => {
-    state._durableRuns = options !== undefined ? { ...state._durableRuns, ...options } : (state._durableRuns ?? {})
+export const applyWithDurableRuns = (state: BuilderState, options?: DurableRunsOptions) => {
+    const validated = options !== undefined ? assertDurableRunsOptions(options) : undefined
+    state._durableRuns = validated !== undefined ? { ...state._durableRuns, ...validated } : (state._durableRuns ?? {})
 }
 
 
