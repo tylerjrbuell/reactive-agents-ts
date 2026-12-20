@@ -27,7 +27,7 @@ describe("buildPolicyBudgetSummary", () => {
     const summary = buildPolicyBudgetSummary({});
     expect(summary.show).toBe(false);
     expect(summary.policy.show).toBe(false);
-    expect(summary.callsLabel).toBe("0 calls");
+    expect(summary.callsLabel).toBe("0");
     expect(summary.tokensLabel).toBe("0 tok");
     expect(summary.costLabel).toBe("—");
   });

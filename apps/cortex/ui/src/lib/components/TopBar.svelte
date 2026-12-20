@@ -12,7 +12,8 @@
   import Status from "$lib/components/kit/Status.svelte";
   import TopBarEdge from "$lib/components/TopBarEdge.svelte";
   import BudgetBadge from "$lib/components/budgets/BudgetBadge.svelte";
-  import { routeSectionLabel } from "$lib/activity-rail.js";
+  import NotificationBell from "$lib/components/NotificationBell.svelte";
+  import { hasLeftSidebar, routeSectionLabel } from "$lib/activity-rail.js";
   import { busyBarState } from "$lib/chat-busy-bar.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
@@ -39,6 +40,7 @@
   const inspectorOpen = $derived($botInboxStore.inspectorOpen);
   const inspectorAttention = $derived(sliceInspectorFacts($botInboxStore.projection).attentionCount);
   const sectionLabel = $derived(routeSectionLabel(pathname));
+  const showSidebarToggle = $derived(hasLeftSidebar(pathname));
 
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 </script>
@@ -46,7 +48,7 @@
 <header class="topbar">
   <TopBarEdge state={edgeState} />
   <div class="left">
-    {#if onToggleChatSidebar}
+    {#if onToggleChatSidebar && showSidebarToggle}
       <IconButton
         class="sidebar-toggle"
         id="chat-sidebar-toggle"
@@ -77,6 +79,7 @@
       <span class="cmd-text">Search</span>
       <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
     </button>
+    <NotificationBell />
     <span class="inspector-btn-wrap">
       <IconButton
         icon="panel-right"

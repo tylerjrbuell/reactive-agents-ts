@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
    * App-wide 3-pane Orca-style workbench shell used by `+layout.svelte`:
-   * - Persistent left rail (`Inbox` triage badge + `Bots` + `Chats`/sessions)
+   * - Persistent far-left `ActivityRail`
+   * - Route-scoped left sidebar: Chats ONLY on `/chat`, Autonomics ONLY on `/autonomics`,
+   *   and NO left sidebar on `/runs`, `/lab`, `/evals`, `/`, `/inbox`, `/settings`
    * - Full-height center pane for whichever route is active
    * - Collapsible right contextual `RunLedger` inspector
    */
@@ -9,9 +11,12 @@
   import { onMount } from "svelte";
   import { get } from "svelte/store";
   import { goto } from "$app/navigation";
+  import { page } from "$app/stores";
   import ActivityRail from "$lib/components/ActivityRail.svelte";
   import ChatSessionList from "$lib/components/ChatSessionList.svelte";
+  import AutonomicsSidebarList from "$lib/components/autonomics/AutonomicsSidebarList.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
+  import { hasLeftSidebar } from "$lib/activity-rail.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { chatSidebarOpen } from "$lib/stores/chat-sidebar.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
@@ -26,11 +31,14 @@
 
   const chat = $derived($chatStore);
   const isChatRoute = $derived(pathname.startsWith("/chat"));
+  const isAutonomicsRoute = $derived(pathname.startsWith("/autonomics"));
+  const showSidebar = $derived(hasLeftSidebar(pathname));
+  const selectedAutonomicId = $derived(isAutonomicsRoute ? $page.url.searchParams.get("agentId")?.trim() || null : null);
 
   let drawerEl = $state<HTMLDivElement | null>(null);
   let wide = $state(true);
   let wideInspector = $state(true);
-  const drawerOpen = $derived($chatSidebarOpen && !wide);
+  const drawerOpen = $derived(showSidebar && $chatSidebarOpen && !wide);
   const inspectorOpen = $derived($botInboxStore.inspectorOpen);
   const inspectorDrawerOpen = $derived(inspectorOpen && !wideInspector);
 
@@ -90,33 +98,41 @@
 <div class="relative flex min-h-0 flex-1 overflow-hidden" data-testid="workbench-shell">
   <ActivityRail {pathname} {running} />
 
-  {#if drawerOpen}
-    <button
-      type="button"
-      class="absolute inset-0 z-20 cursor-default border-0 bg-black/50 lg:hidden"
-      aria-label="Close sidebar"
-      tabindex="-1"
-      onclick={() => chatSidebarOpen.set(false)}
-    ></button>
-  {/if}
+  {#if showSidebar}
+    {#if drawerOpen}
+      <button
+        type="button"
+        class="absolute inset-0 z-20 cursor-default border-0 bg-black/50 lg:hidden"
+        aria-label="Close sidebar"
+        tabindex="-1"
+        onclick={() => chatSidebarOpen.set(false)}
+      ></button>
+    {/if}
 
-  <div
-    bind:this={drawerEl}
-    id="chat-sidebar"
-    inert={!wide && !drawerOpen}
-    role={drawerOpen ? "dialog" : undefined}
-    aria-label={drawerOpen ? "Workspace sidebar" : undefined}
-    aria-modal={drawerOpen ? "true" : undefined}
-    class="absolute inset-y-0 left-0 z-drawer w-[256px] max-w-[85vw] overflow-hidden transition-transform duration-200 lg:static lg:z-auto lg:max-w-none lg:flex-shrink-0 lg:translate-x-0 {drawerOpen ? 'translate-x-0' : '-translate-x-full'}"
-  >
-    <ChatSessionList
-      sessions={chat.sessions}
-      activeSessionId={isChatRoute ? chat.activeSessionId : null}
-      runningSessionId={chat.sending ? chat.activeSessionId : null}
-      {pathname}
-      onSelectSession={selectSession}
-    />
-  </div>
+    <div
+      bind:this={drawerEl}
+      id="chat-sidebar"
+      inert={!wide && !drawerOpen}
+      role={drawerOpen ? "dialog" : undefined}
+      aria-label={drawerOpen ? "Workspace sidebar" : undefined}
+      aria-modal={drawerOpen ? "true" : undefined}
+      class="absolute inset-y-0 left-0 z-drawer w-[256px] max-w-[85vw] overflow-hidden transition-transform duration-200 lg:static lg:z-auto lg:max-w-none lg:flex-shrink-0 lg:translate-x-0 {drawerOpen ? 'translate-x-0' : '-translate-x-full'}"
+    >
+      {#if isChatRoute}
+        <ChatSessionList
+          sessions={chat.sessions}
+          activeSessionId={chat.activeSessionId}
+          runningSessionId={chat.sending ? chat.activeSessionId : null}
+          onSelectSession={selectSession}
+        />
+      {:else if isAutonomicsRoute}
+        <AutonomicsSidebarList
+          selectedAgentId={selectedAutonomicId}
+          onSelect={() => chatSidebarOpen.set(false)}
+        />
+      {/if}
+    </div>
+  {/if}
 
   <main class="flex-1 overflow-hidden min-h-0 min-w-0">
     {@render children()}

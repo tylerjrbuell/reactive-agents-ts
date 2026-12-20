@@ -79,7 +79,7 @@ export function buildPolicyBudgetSummary(input: PolicyBudgetInput): PolicyBudget
   const callParts: string[] = [];
   if (llmCalls > 0) callParts.push(`${llmCalls} LLM`);
   if (toolCalls > 0) callParts.push(`${toolCalls} tool`);
-  const callsLabel = callParts.length > 0 ? callParts.join(" · ") : "0 calls";
+  const callsLabel = callParts.length > 0 ? callParts.join(" · ") : "0";
 
   const tokensLabel = usage.tokens > 0 ? `${formatTokens(usage.tokens)} tok` : "0 tok";
   const costLabel =

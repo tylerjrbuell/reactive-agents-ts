@@ -4,7 +4,6 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import ChatSessionRow from "$lib/components/chat/ChatSessionRow.svelte";
-  import ChatLeftRailInbox from "$lib/components/chat/ChatLeftRailInbox.svelte";
   import { sessionRailGroups } from "$lib/chat-session-rail.js";
   import { clock } from "$lib/stores/clock.js";
   import { chatStore, type ChatSession } from "$lib/stores/chat-store.js";
@@ -24,10 +23,9 @@
     activeSessionId: string | null;
     /** The chat whose reply is streaming now (its row shows the running dot). */
     runningSessionId?: string | null;
-    pathname?: string;
     onSelectSession: (id: string) => void;
   }
-  const { sessions, activeSessionId, runningSessionId = null, pathname = "", onSelectSession }: Props = $props();
+  const { sessions, activeSessionId, runningSessionId = null, onSelectSession }: Props = $props();
 
   let query = $state("");
   const groups = $derived(sessionRailGroups(sessions, $clock, query));
@@ -263,9 +261,7 @@
 
 <!-- Sessions rail (spec section 8): search, Today / Earlier, a status dot while a chat runs,
      and per-row actions in a "More actions" menu (no nested buttons). -->
-<aside class="relative z-10 flex h-full flex-col border-r border-[color:var(--cortex-line)] bg-[var(--cortex-canvas)]" aria-label="Chats">
-  <ChatLeftRailInbox {pathname} onNewChat={openCreateModal} />
-
+<aside class="relative z-10 flex h-full flex-col border-r border-[color:var(--cortex-line)] bg-[var(--cortex-canvas)]" aria-label="Chats" data-testid="chat-sidebar-list">
   <div class="flex flex-shrink-0 items-center gap-2 py-3 pl-4 pr-3">
     <h2 class="m-0 text-[13px] font-semibold text-[var(--cortex-text)]">Chats</h2>
     <Button size="sm" variant="primary" icon="plus" class="ml-auto" onclick={openCreateModal}>New chat</Button>

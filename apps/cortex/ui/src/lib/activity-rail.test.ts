@@ -3,6 +3,8 @@ import {
   ACTIVITY_RAIL_EXPANDED_KEY,
   ACTIVITY_RAIL_ITEMS,
   ACTIVITY_RAIL_SETTINGS,
+  AUTONOMICS_LABEL,
+  hasLeftSidebar,
   isActivityItemActive,
   readActivityRailExpanded,
   routeSectionLabel,
@@ -27,7 +29,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 describe("activity-rail", () => {
   test("exposes expected primary items and pinned settings item", () => {
-    expect(ACTIVITY_RAIL_ITEMS.map((i) => i.label)).toEqual(["Chat", "Runs", "Lab", "Evals", "Beacon"]);
+    expect(ACTIVITY_RAIL_ITEMS.map((i) => i.label)).toEqual(["Chat", AUTONOMICS_LABEL, "Runs", "Lab", "Evals", "Beacon"]);
     expect(ACTIVITY_RAIL_SETTINGS.label).toBe("Settings");
     expect(ACTIVITY_RAIL_SETTINGS.href).toBe("/settings");
   });
@@ -37,6 +39,8 @@ describe("activity-rail", () => {
     expect(isActivityItemActive("/chat", "/")).toBe(false);
     expect(isActivityItemActive("/chat", "/chat")).toBe(true);
     expect(isActivityItemActive("/chat/abc", "/chat")).toBe(true);
+    expect(isActivityItemActive("/autonomics", "/autonomics")).toBe(true);
+    expect(isActivityItemActive("/autonomics/ops", "/autonomics")).toBe(true);
     expect(isActivityItemActive("/runs", "/runs")).toBe(true);
     expect(isActivityItemActive("/run/xyz", "/runs")).toBe(true);
     expect(isActivityItemActive("/lab", "/lab")).toBe(true);
@@ -45,9 +49,22 @@ describe("activity-rail", () => {
     expect(isActivityItemActive("/inbox", "/chat")).toBe(false);
   });
 
+  test("scopes the left sidebar strictly to /chat and /autonomics", () => {
+    expect(hasLeftSidebar("/chat")).toBe(true);
+    expect(hasLeftSidebar("/chat?session=abc")).toBe(true);
+    expect(hasLeftSidebar("/autonomics")).toBe(true);
+    expect(hasLeftSidebar("/runs")).toBe(false);
+    expect(hasLeftSidebar("/lab")).toBe(false);
+    expect(hasLeftSidebar("/evals")).toBe(false);
+    expect(hasLeftSidebar("/")).toBe(false);
+    expect(hasLeftSidebar("/inbox")).toBe(false);
+    expect(hasLeftSidebar("/settings")).toBe(false);
+  });
+
   test("returns sentence-case section labels for TopBar breadcrumbs", () => {
     expect(routeSectionLabel("/")).toBe("Beacon");
     expect(routeSectionLabel("/chat")).toBe("Chat");
+    expect(routeSectionLabel("/autonomics")).toBe(AUTONOMICS_LABEL);
     expect(routeSectionLabel("/runs")).toBe("Runs");
     expect(routeSectionLabel("/run/123")).toBe("Runs");
     expect(routeSectionLabel("/lab")).toBe("Lab");

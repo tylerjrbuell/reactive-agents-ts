@@ -7,8 +7,12 @@ import type { IconName } from "./icons.js";
 /** `localStorage` key storing whether the Activity Rail is expanded (`"1"`) or collapsed (`"0"`). */
 export const ACTIVITY_RAIL_EXPANDED_KEY = "cortex.activity-rail.expanded";
 
+/** Label for the persistent-bot tab (from the autonomic nervous system). */
+export const AUTONOMICS_LABEL = "Autonomics";
+export const AUTONOMIC_SINGULAR = "Autonomic";
+
 export interface ActivityRailItem {
-  readonly id: "chat" | "runs" | "lab" | "evals" | "beacon" | "settings";
+  readonly id: "chat" | "autonomics" | "runs" | "lab" | "evals" | "beacon" | "settings";
   readonly label: string;
   readonly href: string;
   readonly icon: IconName;
@@ -17,6 +21,7 @@ export interface ActivityRailItem {
 /** Primary workbench modes shown in the upper Activity Rail. */
 export const ACTIVITY_RAIL_ITEMS: readonly ActivityRailItem[] = [
   { id: "chat", label: "Chat", href: "/chat", icon: "chat" },
+  { id: "autonomics", label: AUTONOMICS_LABEL, href: "/autonomics", icon: "daemon" },
   { id: "runs", label: "Runs", href: "/runs", icon: "runs" },
   { id: "lab", label: "Lab", href: "/lab", icon: "lab" },
   { id: "evals", label: "Evals", href: "/evals", icon: "checklist" },
@@ -38,10 +43,16 @@ export function isActivityItemActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Whether the route shows a dedicated left sidebar inside `WorkbenchShell`. */
+export function hasLeftSidebar(pathname: string): boolean {
+  return pathname.startsWith("/chat") || pathname.startsWith("/autonomics");
+}
+
 /** Human-readable section name for the TopBar breadcrumb. */
 export function routeSectionLabel(pathname: string): string {
   if (pathname === "/") return "Beacon";
   if (pathname.startsWith("/chat")) return "Chat";
+  if (pathname.startsWith("/autonomics")) return AUTONOMICS_LABEL;
   if (pathname.startsWith("/runs") || pathname.startsWith("/run/")) return "Runs";
   if (pathname.startsWith("/lab")) return "Lab";
   if (pathname.startsWith("/evals")) return "Evals";
