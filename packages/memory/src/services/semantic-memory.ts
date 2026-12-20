@@ -5,6 +5,7 @@ import { MemoryNotFoundError, DatabaseError } from "../errors.js";
 import { MemoryDatabase } from "../database.js";
 import { safeJsonParse } from "../json-utils.js";
 import { containsSelfCapabilityClaim } from "../self-capability-claim.js";
+import { containsToolGateRefusal } from "../tool-gate-error.js";
 import { rowToSemanticEntry, searchSemanticRows } from "./semantic-rows.js";
 
 // ─── Service Tag ───
@@ -212,9 +213,13 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
           // on no-memory runs (2026-05-25 Mastra-vs-RA bench).
           if (entries.length === 0) return "";
 
-          // Recall boundary: claims about the agent's own tools/access are
-          // never projected (they override the live tool surface).
-          const recallable = entries.filter((e) => !containsSelfCapabilityClaim(e.content, selfNames));
+          // Recall boundary: claims about the agent's own tools/access and
+          // blocked empty-arg tool-gate refusals are never projected.
+          const recallable = entries.filter(
+            (e) =>
+              !containsSelfCapabilityClaim(e.content, selfNames) &&
+              !containsToolGateRefusal(e.content),
+          );
           if (recallable.length === 0) return "";
 
           const lines: string[] = [

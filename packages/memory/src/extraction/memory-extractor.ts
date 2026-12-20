@@ -2,20 +2,25 @@ import { Effect, Context, Layer } from "effect";
 import type { SemanticEntry, MemoryId, DailyLogEntry, MemoryLLM } from "../types.js";
 import { ExtractionError } from "../errors.js";
 import { containsSelfCapabilityClaim } from "../self-capability-claim.js";
+import { containsToolGateRefusal, stripToolGateRefusals } from "../tool-gate-error.js";
 
 // ─── Utilities ───
 
 /**
- * Drop entries that state what the agent itself can or cannot do. Tool and
- * access availability comes from each turn's live tool surface; stored as a
- * fact, it overrides that surface on every later recall. `selfNames` (the
- * agent's own names) also catch third-person claims ("Jarvis has no file access").
+ * Drop entries that state what the agent itself can or cannot do, or that
+ * capture transient empty-arg tool-gate refusal messages. Tool and access
+ * availability comes from each turn's live tool surface; empty-arg refusals
+ * are per-turn faults that amplify looping when recalled.
  */
-const withoutSelfCapabilityClaims = (
+const withoutNoise = (
   entries: SemanticEntry[],
   selfNames: readonly string[] | undefined,
 ): SemanticEntry[] =>
-  entries.filter((e) => !containsSelfCapabilityClaim(e.content, selfNames));
+  entries.filter(
+    (e) =>
+      !containsSelfCapabilityClaim(e.content, selfNames) &&
+      !containsToolGateRefusal(e.content),
+  );
 
 /**
  * Replace common relative date expressions with absolute ISO dates so that
@@ -94,12 +99,13 @@ export const makeMemoryExtractorLive = (selfNames?: readonly string[]) => Layer.
         const today = now.toISOString().slice(0, 10);
 
         for (const msg of messages) {
-          if (msg.content.length < 10) continue;
+          const cleaned = stripToolGateRefusals(msg.content).text.trim();
+          if (cleaned.length < 10) continue;
           entries.push({
             id: nextId(),
             agentId,
             date: today,
-            content: msg.content.slice(0, 500),
+            content: cleaned.slice(0, 500),
             eventType: "observation",
             createdAt: now,
             metadata: { role: msg.role },
@@ -237,7 +243,7 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
         // Parsed but all filtered out is not a parse failure: the heuristic
         // fallback would only re-extract the same assistant sentences.
         if (entries.length === 0) return yield* heuristicExtract(agentId, messages, selfNames);
-        return withoutSelfCapabilityClaims(entries, selfNames);
+        return withoutNoise(entries, selfNames);
       }),
 
     extractEpisodic: (agentId, messages) =>
@@ -248,12 +254,13 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
           const today = now.toISOString().slice(0, 10);
 
           for (const msg of messages) {
-            if (msg.content.length < 10) continue;
+            const cleaned = stripToolGateRefusals(msg.content).text.trim();
+            if (cleaned.length < 10) continue;
             entries.push({
               id: nextId(),
               agentId,
               date: today,
-              content: msg.content.slice(0, 500),
+              content: cleaned.slice(0, 500),
               eventType: "observation",
               createdAt: now,
               metadata: { role: msg.role },
@@ -289,7 +296,7 @@ const heuristicExtract = (
       for (const msg of messages) {
         if (msg.role !== "assistant") continue;
         const sentences = msg.content
-          .split(/[.!?]\s+/)
+          .split(/(?<!\b(?:e\.g|i\.e))[.!?]\s+/i)
           .filter((s) => s.length > 30);
 
         for (const sentence of sentences.slice(0, 3)) {
@@ -310,7 +317,7 @@ const heuristicExtract = (
         }
       }
 
-      return withoutSelfCapabilityClaims(entries, selfNames);
+      return withoutNoise(entries, selfNames);
     },
     catch: (e) =>
       new ExtractionError({

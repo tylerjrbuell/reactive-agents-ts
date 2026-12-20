@@ -231,3 +231,12 @@ export type {
   SkillGuardTraceCorrelation,
   SkillGuardInput,
 } from "./skill-guard/index.js";
+/**
+ * Tool-gate empty-arg refusal classifier: memory never stores, and never
+ * recalls, transient blocked empty-argument tool-gate refusal messages.
+ */
+export {
+  isToolGateRefusal,
+  containsToolGateRefusal,
+  stripToolGateRefusals,
+} from "./tool-gate-error.js";
