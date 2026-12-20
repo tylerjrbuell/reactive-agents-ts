@@ -31,7 +31,11 @@ const parameterItem = t.Object({
 const KEBAB_NAME_ERROR = "name must be kebab-case (letters, numbers, hyphens)";
 const isKebabToolName = (name: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(name);
 
-export const toolsRouter =(storeLayer: Layer.Layer<CortexStoreService>, db: Database) =>
+export const toolsRouter = (
+  storeLayer: Layer.Layer<CortexStoreService>,
+  db: Database,
+  getConnectedMcp?: () => { readonly servers: number; readonly tools: number },
+) =>
   new Elysia({ prefix: "/api/tools" })
     .get("/", async () => {
       const program = Effect.gen(function* () {
@@ -41,7 +45,7 @@ export const toolsRouter =(storeLayer: Layer.Layer<CortexStoreService>, db: Data
       return Effect.runPromise(program.pipe(Effect.provide(storeLayer)));
     })
     .get("/catalog", (): CortexToolCatalogEntry[] => buildToolCatalog(db))
-    .get("/catalog/summary", (): ToolCatalogSummary => buildToolCatalogSummary(db))
+    .get("/catalog/summary", (): ToolCatalogSummary => buildToolCatalogSummary(db, 0, getConnectedMcp?.()))
     // Framework built-in toolset shortcuts (`builtins: ["research"]` etc.) so the UI never hand-copies them.
     .get("/toolsets", (): Record<string, readonly string[]> => ({ ...BUILTIN_TOOLSET_ALIASES }))
     // Shell toolsets (`git`, `workspace`) → the programs their scoped shell-execute runs, so pickers

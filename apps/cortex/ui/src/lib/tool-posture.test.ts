@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
   TOOL_POSTURE_OPTIONS,
+  fetchToolCatalogSummary,
+  formatMcpSummaryLabel,
   normalizeToolPosture,
   toolPostureBadgeText,
   toolPostureMeta,
@@ -14,6 +16,10 @@ const SAMPLE_SUMMARY: ToolCatalogSummary = {
   mutatingTools: 6,
   mcpServers: 2,
   mcpTools: 5,
+  mcpServersAvailable: 2,
+  mcpToolsCached: 5,
+  mcpServersConnected: 0,
+  mcpToolsActive: 0,
   skills: 3,
   disclosure: "discover",
 };
@@ -43,6 +49,33 @@ describe("tool-posture UI helpers", () => {
     expect(toolPostureBadgeText("read-only", SAMPLE_SUMMARY, 2)).toBe("12 read-only");
     expect(toolPostureBadgeText("explicit", SAMPLE_SUMMARY, 3)).toBe("3/18 selected");
     expect(toolPostureBadgeText("explicit", null, 0)).toBe("0 selected");
+    expect(formatMcpSummaryLabel(SAMPLE_SUMMARY)).toBe("2 MCP (0 connected)");
+  });
+
+  it("preserves available vs connected MCP counts from summary API", async () => {
+    const fetched = await fetchToolCatalogSummary("http://example.test", async () =>
+      new Response(
+        JSON.stringify({
+          reachableTools: 155,
+          readOnlyTools: 144,
+          mutatingTools: 11,
+          mcpServers: 8,
+          mcpTools: 146,
+          mcpServersAvailable: 8,
+          mcpToolsCached: 146,
+          mcpServersConnected: 1,
+          mcpToolsActive: 2,
+          skills: 0,
+          disclosure: "discover",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    expect(fetched?.mcpServersAvailable).toBe(8);
+    expect(fetched?.mcpToolsCached).toBe(146);
+    expect(fetched?.mcpServersConnected).toBe(1);
+    expect(fetched?.mcpToolsActive).toBe(2);
+    expect(fetched ? formatMcpSummaryLabel(fetched) : "").toBe("8 MCP (1 connected)");
   });
 
   it("preserves backwards compatibility with autonomics posture helpers", () => {

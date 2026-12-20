@@ -14,6 +14,10 @@ export interface ToolCatalogSummary {
   readonly mutatingTools: number;
   readonly mcpServers: number;
   readonly mcpTools: number;
+  readonly mcpServersAvailable: number;
+  readonly mcpToolsCached: number;
+  readonly mcpServersConnected: number;
+  readonly mcpToolsActive: number;
   readonly skills: number;
   readonly disclosure: "discover";
 }
@@ -84,22 +88,37 @@ export function toolPostureBadgeText(
   return `${explicitCount} selected`;
 }
 
+/** Format available vs connected MCP server counts clearly for UI stats lines. */
+export function formatMcpSummaryLabel(summary: ToolCatalogSummary): string {
+  const available = summary.mcpServersAvailable;
+  const connected = summary.mcpServersConnected;
+  return `${available} MCP (${connected} connected)`;
+}
+
 /** Fetch live reachable tool counts from `GET /api/tools/catalog/summary`. */
 export async function fetchToolCatalogSummary(
   baseUrl = CORTEX_SERVER_URL,
-  fetcher: typeof fetch = fetch,
+  fetcher: (input: string, init?: RequestInit) => Promise<Response> = fetch,
 ): Promise<ToolCatalogSummary | null> {
   try {
     const res = await fetcher(`${baseUrl}/api/tools/catalog/summary`, { method: "GET" });
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<ToolCatalogSummary>;
     if (typeof data.reachableTools !== "number") return null;
+    const mcpServers = typeof data.mcpServers === "number" ? data.mcpServers : 0;
+    const mcpTools = typeof data.mcpTools === "number" ? data.mcpTools : 0;
     return {
       reachableTools: data.reachableTools,
       readOnlyTools: typeof data.readOnlyTools === "number" ? data.readOnlyTools : 0,
       mutatingTools: typeof data.mutatingTools === "number" ? data.mutatingTools : 0,
-      mcpServers: typeof data.mcpServers === "number" ? data.mcpServers : 0,
-      mcpTools: typeof data.mcpTools === "number" ? data.mcpTools : 0,
+      mcpServers,
+      mcpTools,
+      mcpServersAvailable:
+        typeof data.mcpServersAvailable === "number" ? data.mcpServersAvailable : mcpServers,
+      mcpToolsCached: typeof data.mcpToolsCached === "number" ? data.mcpToolsCached : mcpTools,
+      mcpServersConnected:
+        typeof data.mcpServersConnected === "number" ? data.mcpServersConnected : 0,
+      mcpToolsActive: typeof data.mcpToolsActive === "number" ? data.mcpToolsActive : 0,
       skills: typeof data.skills === "number" ? data.skills : 0,
       disclosure: "discover",
     };

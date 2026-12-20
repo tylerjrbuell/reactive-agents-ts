@@ -14,6 +14,7 @@
   import {
     TOOL_POSTURE_OPTIONS,
     fetchToolCatalogSummary,
+    formatMcpSummaryLabel,
     toolPostureBadgeText,
     toolPostureMeta,
     type ToolCatalogSummary,
@@ -149,9 +150,9 @@
             <span>{summary.readOnlyTools} read-only</span>
             <span class="sep">·</span>
             <span>{summary.mutatingTools} gated</span>
-            {#if summary.mcpServers > 0}
+            {#if summary.mcpServersAvailable > 0}
               <span class="sep">·</span>
-              <span>{summary.mcpServers} MCP</span>
+              <span data-testid="{testId}-mcp-status">{formatMcpSummaryLabel(summary)}</span>
             {/if}
           </div>
         {/if}

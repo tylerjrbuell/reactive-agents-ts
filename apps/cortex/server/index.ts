@@ -276,7 +276,7 @@ export async function startCortexServer(
     .use(gatewayRouter(runtime.rawDb, runtime.gateway, new ChannelCredentials(providerKeys), { hub: runtime.hub }))
     .use(channelHubRouter(runtime.rawDb, runtime.hub, new ChannelCredentials(providerKeys)))
     .use(webhookChannelRouter(runtime.rawDb, new ChannelCredentials(providerKeys), { hub: runtime.hub }))
-    .use(toolsRouter(runtime.storeLayer, runtime.rawDb))
+    .use(toolsRouter(runtime.storeLayer, runtime.rawDb, () => chatSessionService.connectedMcpSummary()))
     // One `.use` for two routers (type-depth limit); OAuth sign-in binds a local port, so the same rule as docker.
     .use(new Elysia().use(mcpServersRouter(runtime.rawDb)).use(mcpOAuthRouter(runtime.rawDb, { allowLocalAuth: localActionsAllowed })))
     .use(skillsRouter(runtime.storeLayer, runtime.rawDb))

@@ -89,6 +89,23 @@
   const customCronError = $derived(
     triggerMode === "schedule" && schedulePreset === "custom" ? cronProblem(customCron) : null,
   );
+  const explicitPolicy = $derived(postureToAutonomy("explicit").tools ?? {});
+  const explicitToolLists = $derived.by(() => {
+    const existing = editing?.policySummary;
+    if (isEditing && existing && existing.defaultAction === "deny") {
+      return {
+        allow: existing.allowedTools,
+        requireApproval: existing.requireApprovalTools,
+      };
+    }
+    return {
+      allow: explicitPolicy.allow ?? [],
+      requireApproval: explicitPolicy.requireApproval ?? [],
+    };
+  });
+  const explicitCount = $derived(
+    explicitToolLists.allow.length + explicitToolLists.requireApproval.length,
+  );
 
   async function ensureProviders(): Promise<void> {
     const list = await loadProviders();
@@ -374,9 +391,15 @@
       <ToolPosturePicker
         variant="inline"
         value={posture}
+        {explicitCount}
         onchange={(v) => { posture = v; }}
         testId="autonomic-tool-posture"
       />
+      {#if posture === "explicit"}
+        <p class="sim-hint" data-testid="autonomic-explicit-summary">
+          Allow: {explicitToolLists.allow.join(", ") || "none"} · Approval: {explicitToolLists.requireApproval.join(", ") || "none"}
+        </p>
+      {/if}
     </Field>
 
     <Field id="autonomic-trigger-mode" label="Trigger rule">

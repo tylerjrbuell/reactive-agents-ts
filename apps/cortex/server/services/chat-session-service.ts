@@ -327,10 +327,10 @@ export class ChatSessionService {
   /** Proposal port behind the `session-control` tool; set once at startup (the proposal service needs this service, so it cannot be a constructor arg). */
   private sessionControl: SessionControlPort | undefined;
   private autonomicsControl: AutonomicsChatToolsDeps | undefined;
-  private readonly autonomicsTurn = new AutonomicsTurnState();
-  private readonly mcpLazy = new McpLazyTurnState();
+  private readonly autonomicsTurn = new AutonomicsTurnState(); private readonly mcpLazy = new McpLazyTurnState();
   attachSessionControl(port: SessionControlPort): void { this.sessionControl = port; }
   attachAutonomicsControl(deps: AutonomicsChatToolsDeps): void { this.autonomicsControl = deps; }
+  connectedMcpSummary(): { readonly servers: number; readonly tools: number } { return this.mcpLazy.connectedSummary(this.db); }
   private prepareAutonomics(id: string, cfg: Record<string, unknown>, msg: string, pins?: readonly string[]): Promise<boolean> {
     return this.autonomicsTurn.prepare(id, cfg, msg, { pins, attached: this.autonomicsControl !== undefined, db: this.db, evict: () => this.evictSession(id) });
   }
