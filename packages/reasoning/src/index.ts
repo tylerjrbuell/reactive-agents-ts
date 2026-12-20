@@ -322,6 +322,20 @@ export type {
   RecompileDirection,
   RecompileOptions,
 } from "./kernel/policy/harness-plan.js";
+export {
+  TIER_PROFILES,
+  DEFAULT_TIER_FALLBACK,
+  isModelTier,
+  resolveTierProfile,
+} from "./kernel/policy/tier-profiles.js";
+export type {
+  TierProfile,
+  TierProfileOverrides,
+  TierProfilePlanInputs,
+  TierToolDisclosureMode,
+  ResolvedContextEconomy,
+  ResolvedTierProfile,
+} from "./kernel/policy/tier-profiles.js";
 export { deriveDeliverablePaths } from "./kernel/capabilities/verify/derive-conditions.js";
 export { classifyTaskHorizon, classifyHorizon } from "./kernel/capabilities/comprehend/task-horizon.js";
 export type { TaskHorizon, TaskHorizonClassification } from "./kernel/capabilities/comprehend/task-horizon.js";
