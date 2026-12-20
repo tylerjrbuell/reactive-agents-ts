@@ -278,6 +278,8 @@ export const startGateway = (self: ReactiveAgentGatewayView): GatewayHandle => {
       incrementTotalRuns: () => {
         totalRuns++;
       },
+      stimulusPipeline: bootstrap.stimulusPipeline,
+      workItems: bootstrap.runStore,
     });
 
     // Inbound queue: one worker runs events in order, so overlapping events

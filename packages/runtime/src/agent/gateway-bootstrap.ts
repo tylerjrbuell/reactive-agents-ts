@@ -24,6 +24,8 @@ import type {
     SchedulerService as SchedulerServiceTag,
 } from '@reactive-agents/gateway'
 import type { ObservabilityService as ObservabilityServiceTag } from '@reactive-agents/observability'
+import type { StimulusPipeline } from '../services/stimulus-pipeline.js'
+import type { RunStore } from '../services/run-store.js'
 import { errorMessage } from '@reactive-agents/core'
 import type { ChannelsConfig } from '../channels-config.js'
 import type { ChatReply } from '../chat.js'
@@ -92,6 +94,10 @@ export interface GatewayBootstrapSuccess {
     readonly registry: ScheduleRegistryService | null
     /** Channel service when `.withChannels()` is configured, for schedule result delivery. */
     readonly channelService: Pick<ChannelService, 'deliver' | 'status'> | null
+    /** Optional StimulusPipeline resolved when available in the runtime. */
+    readonly stimulusPipeline: StimulusPipeline | null
+    /** Optional durable RunStore resolved when available in the runtime (for WorkItem tracking). */
+    readonly runStore: RunStore | null
 }
 
 export interface GatewayBootstrapFailure {
@@ -155,6 +161,30 @@ export const bootstrapGateway = async (
         )
     } catch {
         /* no registry: schedule outcomes are not recorded */
+    }
+
+    // Resolve optional StimulusPipeline + RunStore for Gateway -> StimulusPipeline -> WakeupBoundary -> WorkItem
+    let stimulusPipeline: StimulusPipeline | null = null
+    let runStore: RunStore | null = null
+    try {
+        const convergence = await runtime.runPromise(
+            Effect.gen(function* () {
+                const [pipelineMod, storeMod] = yield* Effect.all([
+                    Effect.promise(() => import('../services/stimulus-pipeline.js')),
+                    Effect.promise(() => import('../services/run-store.js')),
+                ])
+                const pipelineOpt = yield* Effect.serviceOption(pipelineMod.StimulusPipelineService)
+                const storeOpt = yield* Effect.serviceOption(storeMod.RunStoreService)
+                return {
+                    stimulusPipeline: pipelineOpt._tag === 'Some' ? pipelineOpt.value : null,
+                    runStore: storeOpt._tag === 'Some' ? storeOpt.value : null,
+                }
+            })
+        )
+        stimulusPipeline = convergence.stimulusPipeline
+        runStore = convergence.runStore
+    } catch {
+        /* optional convergence services absent */
     }
 
     // Resolve EventBus for observability (optional)
@@ -296,5 +326,7 @@ export const bootstrapGateway = async (
         channelAdaptersCleanup,
         registry,
         channelService,
+        stimulusPipeline,
+        runStore,
     }
 }

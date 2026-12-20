@@ -518,6 +518,20 @@ export type {
   TriggerSimulationResult,
 } from "./services/stimulus-simulator.js";
 export {
+  GatewayStimulusError,
+  gatewayEventToStimulusEnvelope,
+  gatewayEventToAgentMessage,
+  makeGatewayStimulusBridge,
+} from "./agent/gateway-stimulus-bridge.js";
+export type {
+  GatewayStimulusErrorReason,
+  GatewayStimulusDispatchInput,
+  GatewayStimulusResult,
+  ProcessGatewayEventOptions,
+  GatewayStimulusBridgeDeps,
+  GatewayStimulusBridge,
+} from "./agent/gateway-stimulus-bridge.js";
+export {
   DURABLE_WAIT_STATUSES,
   DurableWaitStatusSchema,
   DurableWaitSchema,
