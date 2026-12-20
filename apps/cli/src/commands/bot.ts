@@ -17,6 +17,7 @@ import {
   type WorkItemTransition,
 } from "@reactive-agents/runtime";
 import { discoverDbPaths, NO_DB_LOCATIONS } from "./ps.js";
+import { runBotCreate, runBotItem, runBotList } from "./bot-manage.js";
 import { box, fail, kv, muted, section, success } from "../ui.js";
 
 const DEFAULT_INBOX_LIMIT = 20;
@@ -29,6 +30,9 @@ const HELP_ROOT = `
   and declarative BotHome policy manifests.
 
   Subcommands:
+    create <id> [options]        Scaffold & validate a BotHome manifest (--propose for DecisionGate)
+    list [--dir <dir>] [--json]  List and validate BotHome manifests
+    item <add|set|done> [opts]   Manage WorkItems with expectedVersion concurrency
     inbox [options]              List work items, decision gates, and recent stimuli
     show <workItemId> [options]  Show a work item with transitions, gates, and stimuli
     answer <gateId> [options]    Answer or decide a pending decision gate
@@ -965,7 +969,7 @@ async function runValidate(args: readonly string[]): Promise<void> {
 
 /**
  * Entry point for `rax bot`.
- * Implements `inbox`, `show`, `answer`, and `validate`.
+ * Implements `create`, `list`, `item`, `inbox`, `show`, `answer`, and `validate`.
  */
 export async function runBot(args: string[]): Promise<void> {
   if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
@@ -977,6 +981,15 @@ export async function runBot(args: string[]): Promise<void> {
   const rest = args.slice(1);
 
   switch (subcommand) {
+    case "create":
+      await runBotCreate(rest);
+      return;
+    case "list":
+      await runBotList(rest);
+      return;
+    case "item":
+      await runBotItem(rest);
+      return;
     case "inbox":
       await runInbox(rest);
       return;
@@ -991,7 +1004,7 @@ export async function runBot(args: string[]): Promise<void> {
       return;
     default:
       console.error(fail(`Unknown bot subcommand: ${subcommand}`));
-      console.error(muted("Usage: rax bot <inbox|show|answer|validate> [options]"));
+      console.error(muted("Usage: rax bot <create|list|item|inbox|show|answer|validate> [options]"));
       process.exitCode = 1;
   }
 }

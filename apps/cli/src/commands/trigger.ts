@@ -180,29 +180,39 @@ export function loadRuleConfig(configPath: string): StimulusRuleConfig {
 }
 
 /**
+ * Parse a positive duration string such as `"24h"`, `"7d"`, `"30m"`, `"60s"`,
+ * or `"500ms"` into milliseconds.
+ *
+ * @throws Error when `raw` is not a positive duration with a supported suffix.
+ */
+export function parseDurationMs(raw: string, flagName: string = "duration"): number {
+  const trimmed = raw.trim();
+  const match = DURATION_PATTERN.exec(trimmed);
+  if (match === null) {
+    throw new Error(
+      `Invalid ${flagName} duration "${raw}". Expected a positive number with suffix ms, s, m, h, or d (e.g. 24h, 7d, 30m).`,
+    );
+  }
+  const amount = Number(match[1]);
+  const unit = match[2];
+  if (!Number.isFinite(amount) || amount <= 0 || unit === undefined) {
+    throw new Error(`Invalid ${flagName} duration "${raw}". Duration must be greater than zero.`);
+  }
+  const multiplier = DURATION_UNITS_MS[unit];
+  if (multiplier === undefined) {
+    throw new Error(`Unsupported duration unit "${unit}" in "${raw}".`);
+  }
+  return Math.floor(amount * multiplier);
+}
+
+/**
  * Parse a trailing duration window such as `"24h"`, `"7d"`, `"30m"`, `"60s"`,
  * or `"500ms"` into an epoch-millisecond lower bound relative to `nowMs`.
  *
  * @throws Error when `raw` is not a positive duration with a supported suffix.
  */
 export function parseSinceWindow(raw: string, nowMs: number = Date.now()): number {
-  const trimmed = raw.trim();
-  const match = DURATION_PATTERN.exec(trimmed);
-  if (match === null) {
-    throw new Error(
-      `Invalid --since duration "${raw}". Expected a positive number with suffix ms, s, m, h, or d (e.g. 24h, 7d, 30m).`,
-    );
-  }
-  const amount = Number(match[1]);
-  const unit = match[2];
-  if (!Number.isFinite(amount) || amount <= 0 || unit === undefined) {
-    throw new Error(`Invalid --since duration "${raw}". Duration must be greater than zero.`);
-  }
-  const multiplier = DURATION_UNITS_MS[unit];
-  if (multiplier === undefined) {
-    throw new Error(`Unsupported duration unit "${unit}" in "${raw}".`);
-  }
-  return Math.floor(nowMs - amount * multiplier);
+  return Math.floor(nowMs - parseDurationMs(raw, "--since"));
 }
 
 /**

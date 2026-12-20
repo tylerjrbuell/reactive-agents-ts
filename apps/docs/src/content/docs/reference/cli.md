@@ -347,20 +347,43 @@ rax trigger simulate [--rule <id>] [--rule-config <path>] [--since <window>] [--
 
 ### `rax bot`
 
-Inspect and manage durable `WorkItem` records, `DecisionGate` approvals, `StimulusEvaluated` facts, and `BotHome` policy manifests.
+Manage durable `WorkItem` records, `DecisionGate` approvals, stimuli, and `BotHome` manifests.
 
 ```bash
-rax bot inbox [--agent <id>] [--status <status>] [--gate-status <status>] [--outcome <outcome>] [--limit <n>] [--db <path>] [--json]
+rax bot create <id> [options] [--propose] [--json]
+rax bot list [--dir <dir>] [--json]
+rax bot item add --agent <id> --title <text> [--id <id>] [--status <s>] [--db <path>] [--json]
+rax bot item set <id> --expected-version <n> --status <s> [--db <path>] [--json]
+rax bot item done <id> --expected-version <n> [--reason <text>] [--db <path>] [--json]
+rax bot inbox [--agent <id>] [--status <s>] [--gate-status <s>] [--outcome <o>] [--limit <n>] [--db <path>] [--json]
 rax bot show <workItemId> [--db <path>] [--json]
 rax bot answer <gateId> [--decision approved|denied] [--answer <text>] [--note <text>] [--by <actor>] [--db <path>] [--json]
 rax bot validate <manifest-path> [--json]
 ```
 
-- `inbox` — read-only list of work items, decision gates, and recent stimuli (no LLM calls); `--limit` defaults to `20` (max `200`).
-- `show <workItemId>` — display a `WorkItem` with transitions, linked `DecisionGate` records, and stimuli.
-- `answer <gateId>` — record a decision/answer for a pending `DecisionGate` (requires `--decision` or `--answer`; `--note` maps to `reason`, `--by` to `decidedBy`).
-- `validate <manifest-path>` — validate and compile a `BotHome` manifest JSON file (no DB or LLM calls).
-- Without `--db`, `inbox`, `show`, and `answer` use [`rax ps`](#rax-ps) discovery. All subcommands support `--json` and `--help` (`-h`).
+- `create <id>` validates via `compileBotHomePolicy`; `--propose` opens a `DecisionGate` instead of writing.
+- `list` validates manifests in `--dir` (default `.reactive-agents/bots`).
+- `item add|set|done` manages `WorkItem` state with `--expected-version` concurrency.
+- `inbox` / `show` / `answer` / `validate` inspect and decide `RunStore` facts (`--limit` default `20`, max `200`). All support `--json` and `--help`.
+
+### `rax autonomic`
+
+Manage Autonomics triggers and inspect `StimulusEvaluated` and `DurableWait` records.
+
+```bash
+rax autonomic trigger-options [--json]
+rax autonomic create <ruleId> [options] [--propose] [--json]
+rax autonomic list [--dir <dir>] [--json]
+rax autonomic runs [--rule <id>] [--outcome <o>] [--wait-status <s>] [--since <window>] [--limit <n>] [--db <path>] [--json]
+```
+
+### `rax agent-context`
+
+Emit a machine-readable CLI schema summary (read-only).
+
+```bash
+rax agent-context [--command <name>] [--json]
+```
 
 ### `rax trace`
 
