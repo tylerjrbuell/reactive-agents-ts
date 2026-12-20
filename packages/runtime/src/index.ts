@@ -91,7 +91,17 @@ export { LifecycleHookRegistry, LifecycleHookRegistryLive } from "./hooks.js";
 export { ExecutionEngine, ExecutionEngineLive, checkAllowedToolsMismatch } from "./execution-engine.js";
 
 // ─── Runtime ───
-export { createRuntime, createLightRuntime } from "./runtime.js";
+export { createRuntime, createLightRuntime, buildLightRuntimeConfig } from "./runtime.js";
+export {
+  FULL_RUNTIME_PROFILE,
+  LIGHT_RUNTIME_PROFILE,
+  RUNTIME_PROFILES,
+} from "./runtime-profile.js";
+export type {
+  RuntimeProfileId,
+  RuntimeProfileDescriptor,
+  RuntimeProfileFixedOverrides,
+} from "./runtime-profile.js";
 export type { RuntimeOptions, MCPServerConfig, LightRuntimeOptions } from "./runtime.js";
 export { buildToolPolicyLayer } from "./runtime-policy-layer.js";
 export type {
@@ -302,6 +312,10 @@ export {
   type AgentConfig,
   type PersonaConfig,
 } from "./agent-config.js";
+export {
+  compileBuilderToAgentConfig,
+  type BuilderStateForSerialization,
+} from "./builder/to-config.js";
 export { PERSONA_RESPONSE_STYLES, type PersonaResponseStyle } from "./builder/persona.js";
 export {
   agentConfigToBuilderCalls,

@@ -260,7 +260,8 @@ SIZE_BASELINE=(
   "reasoning/src/strategies/plan-execute.ts:733"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
-  "runtime/src/runtime.ts:1100"
+# 2026-12-20 Train 8 Slice 1: runtime.ts 1100->1094 (light profile fixed overrides moved to runtime-profile.ts).
+  "runtime/src/runtime.ts:1094"
   "benchmarks/src/tasks/real-world.ts:1481"
   "reasoning/src/kernel/state/kernel-state.ts:1249"
   "llm-provider/src/providers/local.ts:1069"

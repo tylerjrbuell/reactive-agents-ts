@@ -13,7 +13,8 @@
  * rather than `ReactiveAgentBuilder` itself. The builder class
  * structurally satisfies this interface.
  */
-import type { AgentConfig } from "../agent-config.js";
+import { type Effect, type ParseResult, Schema } from "effect";
+import { AgentConfigSchema, type AgentConfig } from "../agent-config.js";
 import { parametersToJsonSchema } from "./build-effect/sub-agent-parameters.js";
 import { redactMcpServer } from "./secrets.js";
 import type { DynamicSubAgentOptions } from "./build-effect/sub-agent-delegation-policy.js";
@@ -536,4 +537,21 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
   if (state._modelRouting) config["modelRouting"] = defined({ ...state._modelRouting });
 
   return config as AgentConfig;
+}
+
+/**
+ * Compile fluent builder state into a schema-validated canonical {@link AgentConfig}.
+ *
+ * Validates the output of {@link serializeBuilder} through `AgentConfigSchema`
+ * (Effect.Schema) so invalid providers or field types fail explicitly with
+ * `ParseResult.ParseError`. Keeps internal `AgentConfig` independent of Open
+ * Agent Spec and other edge codecs.
+ *
+ * @param state - Builder state to compile
+ * @returns Effect yielding a validated canonical `AgentConfig`
+ */
+export function compileBuilderToAgentConfig(
+  state: BuilderStateForSerialization,
+): Effect.Effect<AgentConfig, ParseResult.ParseError> {
+  return Schema.decodeUnknown(AgentConfigSchema)(serializeBuilder(state));
 }
