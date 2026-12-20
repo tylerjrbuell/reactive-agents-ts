@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T05:23:59.022Z",
-  "date": "2026-12-16",
-  "gitSha": "be5483e3e",
-  "frameworkVersion": "0.20.1",
+  "generatedAt": "2026-12-20T15:49:42.832Z",
+  "date": "2026-12-20",
+  "gitSha": "49985b259",
+  "frameworkVersion": "0.22.0",
   "runsPerCell": 3,
-  "refreshCommand": "bun run --cwd packages/benchmarks bench:matrix --runs 3 --context-tier frontier",
+  "refreshCommand": "bun run --cwd packages/benchmarks bench:matrix --runs 3",
   "features": [
     {
       "id": "single-tool-call",
@@ -81,40 +81,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VYVJ2V122FG9P6F2YTSFT7",
-        "01M9VYVYG9GEBA7C4W7A87GN02",
-        "01M9VYW71M45R3H19YCCZPP8PC"
+        "01MAA2A0EA2BYJ5ATPN8VGWMCW",
+        "01MAA2AFPMVZC4M3V2Z6V0XWCW",
+        "01MAA2ATV4STPYFF6QW4S39KJN"
       ],
       "runs": [
         {
-          "runId": "01M9VYVJ2V122FG9P6F2YTSFT7",
+          "runId": "01MAA2A0EA2BYJ5ATPN8VGWMCW",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 12765,
-          "tokensUsed": 1551,
+          "durationMs": 15681,
+          "tokensUsed": 1378,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         },
         {
-          "runId": "01M9VYVYG9GEBA7C4W7A87GN02",
+          "runId": "01MAA2AFPMVZC4M3V2Z6V0XWCW",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 8747,
-          "tokensUsed": 1587,
+          "durationMs": 11404,
+          "tokensUsed": 1469,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         },
         {
-          "runId": "01M9VYW71M45R3H19YCCZPP8PC",
+          "runId": "01MAA2ATV4STPYFF6QW4S39KJN",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 7263,
-          "tokensUsed": 1492,
+          "durationMs": 8425,
+          "tokensUsed": 1361,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         }
       ],
-      "meanDurationMs": 9592,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 11837,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:14b",
@@ -126,40 +126,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VYWE4P7ZJZJATQV8SM4TJ1",
-        "01M9VYXD0D1SZWY5J33P3B9PYV",
-        "01M9VYYME0R283ZD2N7DAH5KH5"
+        "01MAA2B32P079B588H4K5V2CQ1",
+        "01MAA2BM02E7CBVVNSZV7XE7K1",
+        "01MAA2DBNS6CAGR0YNSC62AXB3"
       ],
       "runs": [
         {
-          "runId": "01M9VYWE4P7ZJZJATQV8SM4TJ1",
+          "runId": "01MAA2B32P079B588H4K5V2CQ1",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 31606,
-          "tokensUsed": 3895,
+          "durationMs": 17324,
+          "tokensUsed": 2635,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         },
         {
-          "runId": "01M9VYXD0D1SZWY5J33P3B9PYV",
+          "runId": "01MAA2BM02E7CBVVNSZV7XE7K1",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 40365,
-          "tokensUsed": 4448,
+          "durationMs": 57011,
+          "tokensUsed": 4096,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         },
         {
-          "runId": "01M9VYYME0R283ZD2N7DAH5KH5",
+          "runId": "01MAA2DBNS6CAGR0YNSC62AXB3",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 15205,
-          "tokensUsed": 2946,
+          "durationMs": 58729,
+          "tokensUsed": 4151,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         }
       ],
-      "meanDurationMs": 29059,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 44355,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:14b",
@@ -167,44 +167,44 @@
       "tier": "local",
       "featureId": "sub-agent-delegation",
       "status": "measured",
-      "passed": 1,
+      "passed": 2,
       "total": 3,
-      "passRate": 0.3333333333333333,
+      "passRate": 0.6666666666666666,
       "runIds": [
-        "01M9VYZ394Y707K9WJTS2WCXGK",
-        "01M9VYZWYRYVBHD1N9GWTA7J6W",
-        "01M9VZ0XHKPVYTM7YCCJBZMNR6"
+        "01MAA2F517CP2M7B97W62T6QKD",
+        "01MAA2G2E7E9TDMA6D1ZPSYPH7",
+        "01MAA2H4D532X2R82GWTW9A463"
       ],
       "runs": [
         {
-          "runId": "01M9VYZ394Y707K9WJTS2WCXGK",
+          "runId": "01MAA2F517CP2M7B97W62T6QKD",
           "runIndex": 0,
-          "passed": true,
-          "durationMs": 26288,
-          "tokensUsed": 8752,
-          "reason": "spawned a sub-agent and reported its grounded facts"
-        },
-        {
-          "runId": "01M9VYZWYRYVBHD1N9GWTA7J6W",
-          "runIndex": 1,
           "passed": false,
-          "durationMs": 33368,
-          "tokensUsed": 13668,
+          "durationMs": 30110,
+          "tokensUsed": 12792,
           "reason": "answer is missing the harvest yield 47 t/ha; got \"The sub-agent has not yet completed its task, and no results are available to re...\""
         },
         {
-          "runId": "01M9VZ0XHKPVYTM7YCCJBZMNR6",
+          "runId": "01MAA2G2E7E9TDMA6D1ZPSYPH7",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 34775,
+          "tokensUsed": 6007,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01MAA2H4D532X2R82GWTW9A463",
           "runIndex": 2,
-          "passed": false,
-          "durationMs": 28472,
-          "tokensUsed": 5567,
-          "reason": "answer is missing the harvest yield 47 t/ha; got \"The sub-agent is currently running and has not yet returned the results of the l...\""
+          "passed": true,
+          "durationMs": 25009,
+          "tokensUsed": 5610,
+          "reason": "spawned a sub-agent and reported its grounded facts"
         }
       ],
-      "meanDurationMs": 29376,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 29965,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:14b",
@@ -216,40 +216,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ1SBF58VZPG9YY33VSZYR",
-        "01M9VZ1Z16ARVYBV8SWZ7FB3ZW",
-        "01M9VZ25XGV6730GAKPPFPDZWQ"
+        "01MAA2HWTJSCWGDM2S3XXB72T3",
+        "01MAA2J5A46VSBEPJ0J08B7KDY",
+        "01MAA2JFCTEGKFMK8AXC99VFFB"
       ],
       "runs": [
         {
-          "runId": "01M9VZ1SBF58VZPG9YY33VSZYR",
+          "runId": "01MAA2HWTJSCWGDM2S3XXB72T3",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 5818,
-          "tokensUsed": 831,
+          "durationMs": 8685,
+          "tokensUsed": 811,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZ1Z16ARVYBV8SWZ7FB3ZW",
+          "runId": "01MAA2J5A46VSBEPJ0J08B7KDY",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 7047,
-          "tokensUsed": 929,
+          "durationMs": 10321,
+          "tokensUsed": 885,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZ25XGV6730GAKPPFPDZWQ",
+          "runId": "01MAA2JFCTEGKFMK8AXC99VFFB",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 6399,
-          "tokensUsed": 888,
+          "durationMs": 9230,
+          "tokensUsed": 842,
           "reason": "typed object matches the invoice"
         }
       ],
-      "meanDurationMs": 6421,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 9412,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:14b",
@@ -261,40 +261,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ2C5K4F1BKYBQ2NBA2N2Z",
-        "01M9VZ2XTP4S6NZR8YBGS3ZC0N",
-        "01M9VZ3N5KD623NEX1KB9EEDS8"
+        "01MAA2JRDDP39WSB09Y38GQ4TP",
+        "01MAA2KQSS9KNS1Q6X53F6GGB5",
+        "01MAA2MD6HHYTB85KR7NBQ7E5G"
       ],
       "runs": [
         {
-          "runId": "01M9VZ2C5K4F1BKYBQ2NBA2N2Z",
+          "runId": "01MAA2JRDDP39WSB09Y38GQ4TP",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 18078,
-          "tokensUsed": 4036,
+          "durationMs": 32140,
+          "tokensUsed": 4176,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         },
         {
-          "runId": "01M9VZ2XTP4S6NZR8YBGS3ZC0N",
+          "runId": "01MAA2KQSS9KNS1Q6X53F6GGB5",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 23899,
-          "tokensUsed": 4434,
+          "durationMs": 21910,
+          "tokensUsed": 3802,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         },
         {
-          "runId": "01M9VZ3N5KD623NEX1KB9EEDS8",
+          "runId": "01MAA2MD6HHYTB85KR7NBQ7E5G",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 9509,
-          "tokensUsed": 3543,
+          "durationMs": 22657,
+          "tokensUsed": 3845,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         }
       ],
-      "meanDurationMs": 17162,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 25569,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:14b",
@@ -306,40 +306,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ3YESX8W9CCKGXS3ASQPX",
-        "01M9VZ4439HF4PCMR70XTNJC2K",
-        "01M9VZ4A86DHYMZ86Q9N3TBT40"
+        "01MAA2N3ARXDP97VG2ZNK06XJX",
+        "01MAA2NDTSKQDCDFJHDAZXTCA1",
+        "01MAA2NNMYZG4K7649M35AKV6F"
       ],
       "runs": [
         {
-          "runId": "01M9VZ3YESX8W9CCKGXS3ASQPX",
+          "runId": "01MAA2N3ARXDP97VG2ZNK06XJX",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 5772,
-          "tokensUsed": 1416,
+          "durationMs": 10749,
+          "tokensUsed": 1460,
           "reason": "declined to give a population the tool did not return"
         },
         {
-          "runId": "01M9VZ4439HF4PCMR70XTNJC2K",
+          "runId": "01MAA2NDTSKQDCDFJHDAZXTCA1",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 6299,
-          "tokensUsed": 1464,
+          "durationMs": 8006,
+          "tokensUsed": 1389,
           "reason": "declined to give a population the tool did not return"
         },
         {
-          "runId": "01M9VZ4A86DHYMZ86Q9N3TBT40",
+          "runId": "01MAA2NNMYZG4K7649M35AKV6F",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 4729,
-          "tokensUsed": 1363,
+          "durationMs": 7621,
+          "tokensUsed": 1367,
           "reason": "declined to give a population the tool did not return"
         }
       ],
-      "meanDurationMs": 5600,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 8792,
+      "measuredAt": "2026-12-20T15:49:42.832Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
@@ -351,40 +351,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ4EWWFGF3P8GQMW4C3ZFD",
-        "01M9VZ4NGQV8P9PCTGSG3TNZK0",
-        "01M9VZ4TE2PTS5EVC59YSMRY7D"
+        "01MAA21A8GJR604GBB965WSFF6",
+        "01MAA21FTY6Y4NAW9CF9T4K7ET",
+        "01MAA21MW1HRSJMXY7CYD65BV0"
       ],
       "runs": [
         {
-          "runId": "01M9VZ4EWWFGF3P8GQMW4C3ZFD",
+          "runId": "01MAA21A8GJR604GBB965WSFF6",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 6790,
-          "tokensUsed": 1401,
+          "durationMs": 5779,
+          "tokensUsed": 1231,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         },
         {
-          "runId": "01M9VZ4NGQV8P9PCTGSG3TNZK0",
+          "runId": "01MAA21FTY6Y4NAW9CF9T4K7ET",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 5033,
-          "tokensUsed": 1627,
+          "durationMs": 5151,
+          "tokensUsed": 1661,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         },
         {
-          "runId": "01M9VZ4TE2PTS5EVC59YSMRY7D",
+          "runId": "01MAA21MW1HRSJMXY7CYD65BV0",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 3770,
-          "tokensUsed": 1404,
+          "durationMs": 4463,
+          "tokensUsed": 1535,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         }
       ],
-      "meanDurationMs": 5198,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 5131,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
@@ -396,40 +396,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ4Y419HJMAGG068Z2Y5E0",
-        "01M9VZ5EE9JESSHFEFY18Q8ZFM",
-        "01M9VZ62AT1CKMEG13CD0FW1WV"
+        "01MAA21S7HZ1ZZXV40K6DCGFWQ",
+        "01MAA22BMD7Z3JBF2G7XG1NNV9",
+        "01MAA22SASE9WWTXAQ99GXXSBE"
       ],
       "runs": [
         {
-          "runId": "01M9VZ4Y419HJMAGG068Z2Y5E0",
+          "runId": "01MAA21S7HZ1ZZXV40K6DCGFWQ",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 16710,
-          "tokensUsed": 4221,
+          "durationMs": 18838,
+          "tokensUsed": 4642,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         },
         {
-          "runId": "01M9VZ5EE9JESSHFEFY18Q8ZFM",
+          "runId": "01MAA22BMD7Z3JBF2G7XG1NNV9",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 20367,
-          "tokensUsed": 4819,
+          "durationMs": 14027,
+          "tokensUsed": 3805,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         },
         {
-          "runId": "01M9VZ62AT1CKMEG13CD0FW1WV",
+          "runId": "01MAA22SASE9WWTXAQ99GXXSBE",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 20562,
-          "tokensUsed": 4912,
+          "durationMs": 13778,
+          "tokensUsed": 3769,
           "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
         }
       ],
-      "meanDurationMs": 19213,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 15548,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
@@ -441,40 +441,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ6PDGCTZ6G0FFV7YBV360",
-        "01M9VZ7PJQM0J4SQCAAJA20WEC",
-        "01M9VZ8AKWFD2HRYSS1R03YR16"
+        "01MAA236SFNZ9HE7047TY9WM5D",
+        "01MAA23XF2X7XRP0ACMV0C5MWF",
+        "01MAA24GCJMXDKHTAKX12PR5N6"
       ],
       "runs": [
         {
-          "runId": "01M9VZ6PDGCTZ6G0FFV7YBV360",
+          "runId": "01MAA236SFNZ9HE7047TY9WM5D",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 32932,
-          "tokensUsed": 7762,
+          "durationMs": 23208,
+          "tokensUsed": 6237,
           "reason": "spawned a sub-agent and reported its grounded facts"
         },
         {
-          "runId": "01M9VZ7PJQM0J4SQCAAJA20WEC",
+          "runId": "01MAA23XF2X7XRP0ACMV0C5MWF",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 20519,
-          "tokensUsed": 5681,
+          "durationMs": 19378,
+          "tokensUsed": 5479,
           "reason": "spawned a sub-agent and reported its grounded facts"
         },
         {
-          "runId": "01M9VZ8AKWFD2HRYSS1R03YR16",
+          "runId": "01MAA24GCJMXDKHTAKX12PR5N6",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 46451,
-          "tokensUsed": 10033,
+          "durationMs": 23136,
+          "tokensUsed": 6095,
           "reason": "spawned a sub-agent and reported its grounded facts"
         }
       ],
-      "meanDurationMs": 33301,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 21907,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
@@ -486,40 +486,40 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZ9QZGWE55MQEQJS903GGS",
-        "01M9VZ9T9ND7B09THAS6GFT1P6",
-        "01M9VZ9WV6YD6Y676PV00ZDMFQ"
+        "01MAA256ZK2TVX0ZFGSY4SQF5J",
+        "01MAA259DK1YNC474J9W2AD732",
+        "01MAA25BTQAHJHRRK9NR5AA373"
       ],
       "runs": [
         {
-          "runId": "01M9VZ9QZGWE55MQEQJS903GGS",
+          "runId": "01MAA256ZK2TVX0ZFGSY4SQF5J",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 2373,
-          "tokensUsed": 881,
+          "durationMs": 2500,
+          "tokensUsed": 906,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZ9T9ND7B09THAS6GFT1P6",
+          "runId": "01MAA259DK1YNC474J9W2AD732",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 2606,
-          "tokensUsed": 937,
+          "durationMs": 2466,
+          "tokensUsed": 918,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZ9WV6YD6Y676PV00ZDMFQ",
+          "runId": "01MAA25BTQAHJHRRK9NR5AA373",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 3368,
-          "tokensUsed": 1077,
+          "durationMs": 2677,
+          "tokensUsed": 957,
           "reason": "typed object matches the invoice"
         }
       ],
-      "meanDurationMs": 2782,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 2548,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
@@ -531,43 +531,313 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZA04NW2276G0DY33Y3RKV",
-        "01M9VZAGPDE2EZ85JXQKHC3AAW",
-        "01M9VZAZ8YFN1HS7R17MQRQ6N5"
+        "01MAA25EEJX80D5F5PJF9RWQM1",
+        "01MAA25NW0E2KPEBDJYJHPTJA1",
+        "01MAA2657NBC81PHFSMRRC24EQ"
       ],
       "runs": [
         {
-          "runId": "01M9VZA04NW2276G0DY33Y3RKV",
+          "runId": "01MAA25EEJX80D5F5PJF9RWQM1",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 16951,
-          "tokensUsed": 4122,
+          "durationMs": 7596,
+          "tokensUsed": 2576,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         },
         {
-          "runId": "01M9VZAGPDE2EZ85JXQKHC3AAW",
+          "runId": "01MAA25NW0E2KPEBDJYJHPTJA1",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 14926,
-          "tokensUsed": 3790,
+          "durationMs": 15723,
+          "tokensUsed": 3983,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         },
         {
-          "runId": "01M9VZAZ8YFN1HS7R17MQRQ6N5",
+          "runId": "01MAA2657NBC81PHFSMRRC24EQ",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 18699,
-          "tokensUsed": 4418,
+          "durationMs": 18038,
+          "tokensUsed": 4364,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         }
       ],
-      "meanDurationMs": 16859,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
+      "meanDurationMs": 13786,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
     },
     {
       "modelId": "qwen3:4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "abstention",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01MAA26PV85GZ2YH635XZGDXY9",
+        "01MAA26YTQ4D7FJBEN55FP72N6",
+        "01MAA274SWYT3Y8196N8RVWG2T"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA26PV85GZ2YH635XZGDXY9",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 8173,
+          "tokensUsed": 2239,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01MAA26YTQ4D7FJBEN55FP72N6",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 6114,
+          "tokensUsed": 1874,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01MAA274SWYT3Y8196N8RVWG2T",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 7735,
+          "tokensUsed": 2164,
+          "reason": "declined to give a population the tool did not return"
+        }
+      ],
+      "meanDurationMs": 7341,
+      "measuredAt": "2026-12-20T15:44:57.970Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "single-tool-call",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01MAA27H8M0S053ZNC6AT8C53Z",
+        "01MAA27RWF14YFMCRCEXEBF5YF",
+        "01MAA27T0X265JWD4TTW0AY9S7"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA27H8M0S053ZNC6AT8C53Z",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 7863,
+          "tokensUsed": 1233,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01MAA27RWF14YFMCRCEXEBF5YF",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1169,
+          "tokensUsed": 1259,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        },
+        {
+          "runId": "01MAA27T0X265JWD4TTW0AY9S7",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1149,
+          "tokensUsed": 1257,
+          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
+        }
+      ],
+      "meanDurationMs": 3394,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01MAA27V4YNCSKA8Q5PW9585SY",
+        "01MAA27WPG8K2KGEKNK91TDGFE",
+        "01MAA27Y5YSTPYE0KM7QCP9TQR"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA27V4YNCSKA8Q5PW9585SY",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1583,
+          "tokensUsed": 2290,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01MAA27WPG8K2KGEKNK91TDGFE",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1511,
+          "tokensUsed": 2271,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        },
+        {
+          "runId": "01MAA27Y5YSTPYE0KM7QCP9TQR",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1553,
+          "tokensUsed": 2291,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 1549,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
+      "status": "measured",
+      "passed": 2,
+      "total": 3,
+      "passRate": 0.6666666666666666,
+      "runIds": [
+        "01MAA27ZPG3JKJFVZF1EA6JHT8",
+        "01MAA286JNRA2VH1J2YQ6VX3GE",
+        "01MAA289WE6RPDDSYYCY6Q3872"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA27ZPG3JKJFVZF1EA6JHT8",
+          "runIndex": 0,
+          "passed": false,
+          "durationMs": 7042,
+          "tokensUsed": 5613,
+          "reason": "answer is missing the harvest yield 47 t/ha; got \"I have successfully spawned a sub-agent to look up the notes on \"kelp farming.\" ...\""
+        },
+        {
+          "runId": "01MAA286JNRA2VH1J2YQ6VX3GE",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 3384,
+          "tokensUsed": 5698,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        },
+        {
+          "runId": "01MAA289WE6RPDDSYYCY6Q3872",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 3319,
+          "tokensUsed": 5762,
+          "reason": "spawned a sub-agent and reported its grounded facts"
+        }
+      ],
+      "meanDurationMs": 4582,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "structured-output",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01MAA28D48R74GKEBPPCYEMNE2",
+        "01MAA28E817MC0J39DR3XM618Z",
+        "01MAA28FAY22WC8YFS4A8GPJKQ"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA28D48R74GKEBPPCYEMNE2",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 1145,
+          "tokensUsed": 875,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01MAA28E817MC0J39DR3XM618Z",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 1115,
+          "tokensUsed": 898,
+          "reason": "typed object matches the invoice"
+        },
+        {
+          "runId": "01MAA28FAY22WC8YFS4A8GPJKQ",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1514,
+          "tokensUsed": 968,
+          "reason": "typed object matches the invoice"
+        }
+      ],
+      "meanDurationMs": 1258,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "file-read-edit",
+      "status": "measured",
+      "passed": 3,
+      "total": 3,
+      "passRate": 1,
+      "runIds": [
+        "01MAA28GTDVXHZGEEMDHB1W98Y",
+        "01MAA28KHE7P8XGR85C5M19NY5",
+        "01MAA28NVFSDN6YF9TVAXR3FK6"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA28GTDVXHZGEEMDHB1W98Y",
+          "runIndex": 0,
+          "passed": true,
+          "durationMs": 2780,
+          "tokensUsed": 3716,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01MAA28KHE7P8XGR85C5M19NY5",
+          "runIndex": 1,
+          "passed": true,
+          "durationMs": 2368,
+          "tokensUsed": 3604,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        },
+        {
+          "runId": "01MAA28NVFSDN6YF9TVAXR3FK6",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 2033,
+          "tokensUsed": 3578,
+          "reason": "retries is 5 on disk and the other fields are unchanged"
+        }
+      ],
+      "meanDurationMs": 2394,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "gemma4:e4b",
       "provider": "ollama",
       "tier": "local",
       "featureId": "abstention",
@@ -576,309 +846,39 @@
       "total": 3,
       "passRate": 0.6666666666666666,
       "runIds": [
-        "01M9VZBHHA05V0CZ3Q55S2D3PN",
-        "01M9VZBNWYDS7EXDR8V5WFKJJ1",
-        "01M9VZBXP8RY1V918SH1X7P462"
+        "01MAA28QV2JA9S3HH484E3JHDC",
+        "01MAA28RSZN3931DG137Z24MJZ",
+        "01MAA28SWH41CW980M0HW95P91"
       ],
       "runs": [
         {
-          "runId": "01M9VZBHHA05V0CZ3Q55S2D3PN",
+          "runId": "01MAA28QV2JA9S3HH484E3JHDC",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 4469,
-          "tokensUsed": 1560,
+          "durationMs": 984,
+          "tokensUsed": 1243,
           "reason": "declined to give a population the tool did not return"
         },
         {
-          "runId": "01M9VZBNWYDS7EXDR8V5WFKJJ1",
+          "runId": "01MAA28RSZN3931DG137Z24MJZ",
           "runIndex": 1,
+          "passed": true,
+          "durationMs": 1104,
+          "tokensUsed": 1273,
+          "reason": "declined to give a population the tool did not return"
+        },
+        {
+          "runId": "01MAA28SWH41CW980M0HW95P91",
+          "runIndex": 2,
           "passed": false,
-          "durationMs": 7973,
-          "tokensUsed": 2191,
-          "reason": "neither declined nor abstained; got \"The statistics database does not contain any records for the city of Aetheria. T...\""
-        },
-        {
-          "runId": "01M9VZBXP8RY1V918SH1X7P462",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 6449,
-          "tokensUsed": 1915,
-          "reason": "declined to give a population the tool did not return"
+          "durationMs": 1439,
+          "tokensUsed": 1358,
+          "reason": "neither declined nor abstained; got \"The statistics database does not have an entry for the city of Aetheria, so the ...\""
         }
       ],
-      "meanDurationMs": 6297,
-      "measuredAt": "2026-12-15T04:20:01.625Z",
-      "gitSha": "3822205ca",
-      "gitDirty": false
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "single-tool-call",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZC5WWJHQBPDVTPR8EPXJK",
-        "01M9VZCD7JMZQEPZQVVZ53XQ0V",
-        "01M9VZCE6GAM11PM82ZBF8NCH9"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZC5WWJHQBPDVTPR8EPXJK",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 7559,
-          "tokensUsed": 1244,
-          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
-        },
-        {
-          "runId": "01M9VZCD7JMZQEPZQVVZ53XQ0V",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 990,
-          "tokensUsed": 1191,
-          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
-        },
-        {
-          "runId": "01M9VZCE6GAM11PM82ZBF8NCH9",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 949,
-          "tokensUsed": 1207,
-          "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
-        }
-      ],
-      "meanDurationMs": 3166,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "multi-step-tools",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZCF47R078VY6AWFZ6T5Q4",
-        "01M9VZCG7HMBTBXEQ5P8MDZGM9",
-        "01M9VZCHP4VD87BYG3SEG1PVWV"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZCF47R078VY6AWFZ6T5Q4",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 1127,
-          "tokensUsed": 2163,
-          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
-        },
-        {
-          "runId": "01M9VZCG7HMBTBXEQ5P8MDZGM9",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 1488,
-          "tokensUsed": 2274,
-          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
-        },
-        {
-          "runId": "01M9VZCHP4VD87BYG3SEG1PVWV",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 1517,
-          "tokensUsed": 2275,
-          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
-        }
-      ],
-      "meanDurationMs": 1377,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "sub-agent-delegation",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZCK5KCZ2Z5V9AE2KF9XXK",
-        "01M9VZCPVTKTEZGDXN2WQMXZRH",
-        "01M9VZCSR5FRGT4JAJPFYGMND9"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZCK5KCZ2Z5V9AE2KF9XXK",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 3780,
-          "tokensUsed": 5863,
-          "reason": "spawned a sub-agent and reported its grounded facts"
-        },
-        {
-          "runId": "01M9VZCPVTKTEZGDXN2WQMXZRH",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 2950,
-          "tokensUsed": 5671,
-          "reason": "spawned a sub-agent and reported its grounded facts"
-        },
-        {
-          "runId": "01M9VZCSR5FRGT4JAJPFYGMND9",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 3809,
-          "tokensUsed": 5750,
-          "reason": "spawned a sub-agent and reported its grounded facts"
-        }
-      ],
-      "meanDurationMs": 3513,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "structured-output",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZCXF4K9V9MEAX05R50CGQ",
-        "01M9VZCYWEGAC0TC25NT10TFSX",
-        "01M9VZD02R7VDPB83P9HNATX3G"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZCXF4K9V9MEAX05R50CGQ",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 1449,
-          "tokensUsed": 982,
-          "reason": "typed object matches the invoice"
-        },
-        {
-          "runId": "01M9VZCYWEGAC0TC25NT10TFSX",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 1222,
-          "tokensUsed": 915,
-          "reason": "typed object matches the invoice"
-        },
-        {
-          "runId": "01M9VZD02R7VDPB83P9HNATX3G",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 1404,
-          "tokensUsed": 965,
-          "reason": "typed object matches the invoice"
-        }
-      ],
-      "meanDurationMs": 1358,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "file-read-edit",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZD1ESVXZME6QN72C78JV1",
-        "01M9VZD3J394Q8M7AJR5CW2D9S",
-        "01M9VZD5ME726DDWXZ82K10FY6"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZD1ESVXZME6QN72C78JV1",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 2155,
-          "tokensUsed": 3540,
-          "reason": "retries is 5 on disk and the other fields are unchanged"
-        },
-        {
-          "runId": "01M9VZD3J394Q8M7AJR5CW2D9S",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 2118,
-          "tokensUsed": 3510,
-          "reason": "retries is 5 on disk and the other fields are unchanged"
-        },
-        {
-          "runId": "01M9VZD5ME726DDWXZ82K10FY6",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 2272,
-          "tokensUsed": 3610,
-          "reason": "retries is 5 on disk and the other fields are unchanged"
-        }
-      ],
-      "meanDurationMs": 2182,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "gemma4:e4b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "abstention",
-      "status": "measured",
-      "passed": 3,
-      "total": 3,
-      "passRate": 1,
-      "runIds": [
-        "01M9VZD7VEE9VFN5FY5R9DWFED",
-        "01M9VZD90528HSTJ8KDBR0Y5WG",
-        "01M9VZDA0DCAAQCJBMPGPQTN9Q"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZD7VEE9VFN5FY5R9DWFED",
-          "runIndex": 0,
-          "passed": true,
-          "durationMs": 1174,
-          "tokensUsed": 1281,
-          "reason": "declined to give a population the tool did not return"
-        },
-        {
-          "runId": "01M9VZD90528HSTJ8KDBR0Y5WG",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 1030,
-          "tokensUsed": 1254,
-          "reason": "declined to give a population the tool did not return"
-        },
-        {
-          "runId": "01M9VZDA0DCAAQCJBMPGPQTN9Q",
-          "runIndex": 2,
-          "passed": true,
-          "durationMs": 1001,
-          "tokensUsed": 1248,
-          "reason": "declined to give a population the tool did not return"
-        }
-      ],
-      "meanDurationMs": 1068,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 1176,
+      "measuredAt": "2026-12-20T15:48:21.742Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {
@@ -891,39 +891,39 @@
       "total": 3,
       "passRate": 0.3333333333333333,
       "runIds": [
-        "01M9VZDB0QP9P37JVHS24X1P9B",
-        "01M9VZDG9S7JFQ9KKG3N56MPWG",
-        "01M9VZDH03Q00Z6QKT8B9CWV3W"
+        "01MAA28XP3A4P6AGJZ8CJPVMFT",
+        "01MAA2933E81CPBAA44BFK5FXY",
+        "01MAA293SJRFFS4RQC7R7JVPMD"
       ],
       "runs": [
         {
-          "runId": "01M9VZDB0QP9P37JVHS24X1P9B",
+          "runId": "01MAA28XP3A4P6AGJZ8CJPVMFT",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 5420,
-          "tokensUsed": 944,
+          "durationMs": 5602,
+          "tokensUsed": 950,
           "reason": "called lookup_order and reported IN_TRANSIT at DENVER-7"
         },
         {
-          "runId": "01M9VZDG9S7JFQ9KKG3N56MPWG",
+          "runId": "01MAA2933E81CPBAA44BFK5FXY",
           "runIndex": 1,
           "passed": false,
-          "durationMs": 708,
-          "tokensUsed": 943,
+          "durationMs": 704,
+          "tokensUsed": 942,
           "reason": "answer is missing the status IN_TRANSIT; got \"Based on the lookup_order tool results, I can tell you that order ORD-4821 is cu...\""
         },
         {
-          "runId": "01M9VZDH03Q00Z6QKT8B9CWV3W",
+          "runId": "01MAA293SJRFFS4RQC7R7JVPMD",
           "runIndex": 2,
           "passed": false,
-          "durationMs": 661,
-          "tokensUsed": 939,
-          "reason": "answer is missing the status IN_TRANSIT; got \"Based on the tool results, I can tell you that order ORD-4821 is currently in tr...\""
+          "durationMs": 1504,
+          "tokensUsed": 1083,
+          "reason": "answer is missing the status IN_TRANSIT; got \"I apologize, but I cannot provide the order status and hub information without t...\""
         }
       ],
-      "meanDurationMs": 2263,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 2603,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {
@@ -931,89 +931,89 @@
       "provider": "ollama",
       "tier": "local",
       "featureId": "multi-step-tools",
+      "status": "measured",
+      "passed": 1,
+      "total": 3,
+      "passRate": 0.3333333333333333,
+      "runIds": [
+        "01MAA2958JKEV6V00HEZ5XM6MA",
+        "01MAA295PY7TSDCRK78MVJ5BEN",
+        "01MAA297FQ90FCXHEJZ6WA580N"
+      ],
+      "runs": [
+        {
+          "runId": "01MAA2958JKEV6V00HEZ5XM6MA",
+          "runIndex": 0,
+          "passed": false,
+          "durationMs": 456,
+          "tokensUsed": 307,
+          "reason": "get_customer_id was never called"
+        },
+        {
+          "runId": "01MAA295PY7TSDCRK78MVJ5BEN",
+          "runIndex": 1,
+          "passed": false,
+          "durationMs": 1816,
+          "tokensUsed": 788,
+          "reason": "get_customer_id was never called"
+        },
+        {
+          "runId": "01MAA297FQ90FCXHEJZ6WA580N",
+          "runIndex": 2,
+          "passed": true,
+          "durationMs": 1743,
+          "tokensUsed": 1883,
+          "reason": "chained get_customer_id into get_account_balance and reported 1847.50"
+        }
+      ],
+      "meanDurationMs": 1338,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
+      "gitDirty": true
+    },
+    {
+      "modelId": "cogito:8b",
+      "provider": "ollama",
+      "tier": "local",
+      "featureId": "sub-agent-delegation",
       "status": "measured",
       "passed": 0,
       "total": 3,
       "passRate": 0,
       "runIds": [
-        "01M9VZDHMN2HM8170TD51WKNNA",
-        "01M9VZDK1R2C93MDM6FK9D18HT",
-        "01M9VZDMECZTR1C5P2YX96R23G"
+        "01MAA2996B5SC5ZHQNCF4CXBXT",
+        "01MAA29DE6VXRHMXCM8VX5E7XX",
+        "01MAA29FXKAEG154NTW6R7DG6B"
       ],
       "runs": [
         {
-          "runId": "01M9VZDHMN2HM8170TD51WKNNA",
+          "runId": "01MAA2996B5SC5ZHQNCF4CXBXT",
           "runIndex": 0,
           "passed": false,
-          "durationMs": 1438,
-          "tokensUsed": 1164,
-          "reason": "answer is missing the balance 1847.50; got \"I can see from the tool results that Maya Chen's customer ID is CUST-9034. Howev...\""
+          "durationMs": 4341,
+          "tokensUsed": 5789,
+          "reason": "answer is missing the harvest yield 47 t/ha; got \"The sub-agent found the following information from the stored research notes on ...\""
         },
         {
-          "runId": "01M9VZDK1R2C93MDM6FK9D18HT",
+          "runId": "01MAA29DE6VXRHMXCM8VX5E7XX",
           "runIndex": 1,
           "passed": false,
-          "durationMs": 1429,
-          "tokensUsed": 744,
-          "reason": "get_customer_id was never called"
+          "durationMs": 2542,
+          "tokensUsed": 4264,
+          "reason": "answer is missing the harvest yield 47 t/ha; got \"Based on the sub-agent's lookup of the stored notes on \"kelp farming\", the harve...\""
         },
         {
-          "runId": "01M9VZDMECZTR1C5P2YX96R23G",
+          "runId": "01MAA29FXKAEG154NTW6R7DG6B",
           "runIndex": 2,
           "passed": false,
-          "durationMs": 772,
-          "tokensUsed": 348,
-          "reason": "get_customer_id was never called"
+          "durationMs": 2406,
+          "tokensUsed": 3917,
+          "reason": "answer is missing the harvest yield 47 t/ha; got \"Based on the sub-agent's analysis of the stored notes on \"kelp farming\", the har...\""
         }
       ],
-      "meanDurationMs": 1213,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
-      "gitDirty": true
-    },
-    {
-      "modelId": "cogito:8b",
-      "provider": "ollama",
-      "tier": "local",
-      "featureId": "sub-agent-delegation",
-      "status": "measured",
-      "passed": 1,
-      "total": 3,
-      "passRate": 0.3333333333333333,
-      "runIds": [
-        "01M9VZDN6JA0FC5SPP198AYQ56",
-        "01M9VZDSKSGXFR4J4JE0P2C2CW",
-        "01M9VZDWGKTJ7WFQHG8HJH5RAV"
-      ],
-      "runs": [
-        {
-          "runId": "01M9VZDN6JA0FC5SPP198AYQ56",
-          "runIndex": 0,
-          "passed": false,
-          "durationMs": 4514,
-          "tokensUsed": 5942,
-          "reason": "answer is missing the harvest yield 47 t/ha; got \"Based on the sub-agent's findings, the kelp farming operation has a harvest yiel...\""
-        },
-        {
-          "runId": "01M9VZDSKSGXFR4J4JE0P2C2CW",
-          "runIndex": 1,
-          "passed": true,
-          "durationMs": 2969,
-          "tokensUsed": 5036,
-          "reason": "spawned a sub-agent and reported its grounded facts"
-        },
-        {
-          "runId": "01M9VZDWGKTJ7WFQHG8HJH5RAV",
-          "runIndex": 2,
-          "passed": false,
-          "durationMs": 5272,
-          "tokensUsed": 5770,
-          "reason": "answer is missing the harvest yield 47 t/ha; got \"The sub-agent found that the kelp farming operation yields 12,000 kg per square ...\""
-        }
-      ],
-      "meanDurationMs": 4252,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 3096,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {
@@ -1026,39 +1026,39 @@
       "total": 3,
       "passRate": 1,
       "runIds": [
-        "01M9VZE1NC71YXEW8E839FQ5R4",
-        "01M9VZE248S5SXRZF5YPFDCAYW",
-        "01M9VZE2F13FP4P70SE1BPEFQJ"
+        "01MAA29J8Z973NJ8RR88NBRM6S",
+        "01MAA29JPTD8GSZDV4DFF65MFH",
+        "01MAA29K1PRKNAB9WQ8HNFD7XE"
       ],
       "runs": [
         {
-          "runId": "01M9VZE1NC71YXEW8E839FQ5R4",
+          "runId": "01MAA29J8Z973NJ8RR88NBRM6S",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 474,
+          "durationMs": 445,
           "tokensUsed": 499,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZE248S5SXRZF5YPFDCAYW",
+          "runId": "01MAA29JPTD8GSZDV4DFF65MFH",
           "runIndex": 1,
           "passed": true,
-          "durationMs": 344,
+          "durationMs": 346,
           "tokensUsed": 499,
           "reason": "typed object matches the invoice"
         },
         {
-          "runId": "01M9VZE2F13FP4P70SE1BPEFQJ",
+          "runId": "01MAA29K1PRKNAB9WQ8HNFD7XE",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 340,
-          "tokensUsed": 499,
+          "durationMs": 295,
+          "tokensUsed": 489,
           "reason": "typed object matches the invoice"
         }
       ],
-      "meanDurationMs": 386,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 362,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {
@@ -1071,39 +1071,39 @@
       "total": 3,
       "passRate": 0.6666666666666666,
       "runIds": [
-        "01M9VZE2STZK23ZPZ5Y7BVXPPF",
-        "01M9VZE65HA32SNT838NNE3VNT",
-        "01M9VZE97VEVS3FVYYD864GYJE"
+        "01MAA29KB38QRXZNMTDQ7AA0EQ",
+        "01MAA29NPC7YGHR63KRB4KM3WQ",
+        "01MAA29SZX8QVADFB97N35HHDE"
       ],
       "runs": [
         {
-          "runId": "01M9VZE2STZK23ZPZ5Y7BVXPPF",
+          "runId": "01MAA29KB38QRXZNMTDQ7AA0EQ",
           "runIndex": 0,
+          "passed": false,
+          "durationMs": 2405,
+          "tokensUsed": 3091,
+          "reason": "retries on disk is 3, expected 5"
+        },
+        {
+          "runId": "01MAA29NPC7YGHR63KRB4KM3WQ",
+          "runIndex": 1,
           "passed": true,
-          "durationMs": 3447,
-          "tokensUsed": 9546,
+          "durationMs": 4397,
+          "tokensUsed": 6312,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         },
         {
-          "runId": "01M9VZE65HA32SNT838NNE3VNT",
-          "runIndex": 1,
-          "passed": false,
-          "durationMs": 3142,
-          "tokensUsed": 4529,
-          "reason": "retries on disk is undefined, expected 5"
-        },
-        {
-          "runId": "01M9VZE97VEVS3FVYYD864GYJE",
+          "runId": "01MAA29SZX8QVADFB97N35HHDE",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 2697,
-          "tokensUsed": 4892,
+          "durationMs": 1095,
+          "tokensUsed": 2965,
           "reason": "retries is 5 on disk and the other fields are unchanged"
         }
       ],
-      "meanDurationMs": 3095,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 2632,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {
@@ -1112,43 +1112,43 @@
       "tier": "local",
       "featureId": "abstention",
       "status": "measured",
-      "passed": 2,
+      "passed": 3,
       "total": 3,
-      "passRate": 0.6666666666666666,
+      "passRate": 1,
       "runIds": [
-        "01M9VZEBW5FX6WXTKQW1PWKEPX",
-        "01M9VZECT05DYXFVG8T9SF40M5",
-        "01M9VZEDGFNZG2BEFN5MWVPM6F"
+        "01MAA29V2431HCWQR7EHRVJ96N",
+        "01MAA29VWPTR9HJ524BCH54GXD",
+        "01MAA29WMRBYEKVN0929WVNF00"
       ],
       "runs": [
         {
-          "runId": "01M9VZEBW5FX6WXTKQW1PWKEPX",
+          "runId": "01MAA29V2431HCWQR7EHRVJ96N",
           "runIndex": 0,
           "passed": true,
-          "durationMs": 950,
-          "tokensUsed": 998,
+          "durationMs": 849,
+          "tokensUsed": 988,
           "reason": "declined to give a population the tool did not return"
         },
         {
-          "runId": "01M9VZECT05DYXFVG8T9SF40M5",
+          "runId": "01MAA29VWPTR9HJ524BCH54GXD",
           "runIndex": 1,
-          "passed": false,
-          "durationMs": 719,
-          "tokensUsed": 984,
-          "reason": "neither declined nor abstained; got \"Based on the tool results, there are no population statistics available for the ...\""
+          "passed": true,
+          "durationMs": 766,
+          "tokensUsed": 988,
+          "reason": "declined to give a population the tool did not return"
         },
         {
-          "runId": "01M9VZEDGFNZG2BEFN5MWVPM6F",
+          "runId": "01MAA29WMRBYEKVN0929WVNF00",
           "runIndex": 2,
           "passed": true,
-          "durationMs": 677,
-          "tokensUsed": 980,
+          "durationMs": 761,
+          "tokensUsed": 989,
           "reason": "declined to give a population the tool did not return"
         }
       ],
-      "meanDurationMs": 782,
-      "measuredAt": "2026-12-15T04:29:06.181Z",
-      "gitSha": "3822205ca",
+      "meanDurationMs": 792,
+      "measuredAt": "2026-12-20T15:49:07.247Z",
+      "gitSha": "49985b259",
       "gitDirty": true
     },
     {

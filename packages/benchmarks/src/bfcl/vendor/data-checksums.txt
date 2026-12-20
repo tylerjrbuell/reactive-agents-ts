@@ -1,0 +1,12 @@
+# BFCL v4 vendored subset checksums
+# Upstream repo: https://github.com/ShishirPatil/gorilla
+# Upstream commit: 6ea57973c7a6097fd7c5915698c54c17c5b1b6c8
+# License: Apache-2.0 (see ./LICENSE)
+# Slice: first 10 JSONL lines verbatim per file
+
+c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE
+0b7be1dd7885acc7ebfe5dd1c7a7c09dce9bf3abdbf9d93b40db4d0359344722  BFCL_v4_simple_python.json
+06b39584c55379ce8fbbc40c2469b91e5175d54b1736681b1602df970fe6456c  possible_answer/BFCL_v4_simple_python.json
+e0b49697c9d3a3b889b50b67e5599f88d25023b25a9688d6bfbd2f62919aea9d  BFCL_v4_multiple.json
+66025f3d2bfae15d747cf4f78128a1562397a12c912d249acdafb77df1e198a0  possible_answer/BFCL_v4_multiple.json
+7cc36bca53812533b1577096171ecc367e65560daaddf5d5a4a9a3fccc1f2d09  BFCL_v4_irrelevance.json
