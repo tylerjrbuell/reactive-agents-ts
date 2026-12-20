@@ -31,6 +31,7 @@
   import TopBar from "$lib/components/TopBar.svelte";
   import WorkbenchShell from "$lib/components/WorkbenchShell.svelte";
   import { needsYouByRun, runningCount } from "$lib/beacon-board.js";
+  import { CORTEX_DEFAULT_MAX_ITERATIONS } from "$lib/chat-quickbar.js";
 
   let { children } = $props();
 
@@ -186,7 +187,7 @@
               entropy: 0,
               loopIteration: 0,
               reasoningSteps: 0,
-              maxIterations: 10,
+              maxIterations: CORTEX_DEFAULT_MAX_ITERATIONS,
               tokensUsed: 0,
               cost: 0,
               connectedAt: Date.now(),

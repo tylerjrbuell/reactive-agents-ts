@@ -5,6 +5,7 @@ import { normalizeVariables } from "../template/normalize-variables.js";
 import { rootsFrom, type ExtraRoot } from "../additional-roots.js";
 import type { ChannelEntry } from "../channels.js";
 import type { GatewayBlock } from "../channel-access.js";
+import { CORTEX_DEFAULT_MAX_ITERATIONS } from "../chat-quickbar.js";
 
 /**
  * `.withDynamicSubAgents(options)`; matches server `CortexDynamicSubAgentsConfig`.
@@ -370,7 +371,7 @@ export function defaultConfig(): AgentConfig {
     maxTokens: 0,
     numCtx: 0,
     strategy: "reactive",
-    maxIterations: 10,
+    maxIterations: CORTEX_DEFAULT_MAX_ITERATIONS,
     minIterations: 0,
     strategySwitching: false,
     durableRuns: { enabled: true },

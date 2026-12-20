@@ -12,9 +12,14 @@ type Cfg = Record<string, unknown>;
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** Iteration cap a tool-using chat turn runs with when the session sets none (server `CHAT_DEFAULT_MAX_ITERATIONS`). */
-export const CHAT_DEFAULT_MAX_ITERATIONS = 16;
-export const ITERATION_PRESETS = [4, 8, 16, 32, 64] as const;
+/**
+ * Unified default per-run iteration cap across Cortex (mirrors server `CORTEX_DEFAULT_MAX_ITERATIONS`
+ * in `server/services/cortex-agent-config.ts`). Explicit user values always win.
+ */
+export const CORTEX_DEFAULT_MAX_ITERATIONS = 25;
+/** Iteration cap a tool-using chat turn runs with when the session sets none. */
+export const CHAT_DEFAULT_MAX_ITERATIONS = CORTEX_DEFAULT_MAX_ITERATIONS;
+export const ITERATION_PRESETS = [4, 8, 16, 25, 32, 64] as const;
 
 /** Same rule as the server's `resolveEnableTools`: an explicit choice wins, else tools are on when anything is selected. */
 export function toolsOn(cfg: Cfg): boolean {

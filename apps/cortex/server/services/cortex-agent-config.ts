@@ -14,6 +14,18 @@ import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 import { CAPABILITY_GROUP_IDS } from "./session-capabilities.js";
 import { parseToolPosture } from "./tool-posture.js";
 
+/**
+ * Unified default per-run iteration cap across all Cortex build paths
+ * (Chat, Lab/Desk runs, Gateway, and Autonomics) when neither the caller
+ * nor `rawConfig.execution.maxIterations` supplies an explicit cap.
+ *
+ * Gives multi-step task agents breathing room and avoids the framework's
+ * non-explicit local-tier clamp (8). Runaway protection stays active via
+ * loop detection, empty-arg fast-fail, budgets, and exit gates. Explicit
+ * user caps (including utility agents' `maxIterations: 1`) always win.
+ */
+export const CORTEX_DEFAULT_MAX_ITERATIONS = 25;
+
 function asFiniteNumber(v: unknown): number | undefined {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "") {

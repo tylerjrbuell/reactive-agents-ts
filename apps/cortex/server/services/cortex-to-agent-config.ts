@@ -13,6 +13,7 @@ import type { ShellExecuteConfig } from "@reactive-agents/tools";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { migrateLegacyCliToolNames } from "./legacy-cli-tools.js";
 import {
+  CORTEX_DEFAULT_MAX_ITERATIONS,
   mergeCortexAllowedTools,
   mergeCortexUiToolNames,
   splitCortexListInput,
@@ -215,7 +216,13 @@ export function cortexParamsToAgentConfig(
   draft.features = { ...prevFeatures, reasoning: enableReasoning };
 
   const execution: Record<string, unknown> = {};
+  const rawExec =
+    params.rawConfig?.execution && typeof params.rawConfig.execution === "object" && !Array.isArray(params.rawConfig.execution)
+      ? (params.rawConfig.execution as Record<string, unknown>)
+      : undefined;
+  const hasRawMaxIterations = rawExec !== undefined && Object.hasOwn(rawExec, "maxIterations") && rawExec.maxIterations !== undefined;
   if (params.maxIterations && params.maxIterations > 0) execution.maxIterations = params.maxIterations;
+  else if (!hasRawMaxIterations) execution.maxIterations = CORTEX_DEFAULT_MAX_ITERATIONS;
   if (params.minIterations && params.minIterations > 0) execution.minIterations = params.minIterations;
   if (params.timeout && params.timeout > 0) execution.timeoutMs = params.timeout;
   if (params.retryPolicy?.enabled === true && params.retryPolicy.maxRetries > 0) {

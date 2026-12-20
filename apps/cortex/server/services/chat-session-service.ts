@@ -43,7 +43,7 @@ import {
   normalizeCortexAgentConfig,
   parseCortexSkillsConfig,
   parseDocumentSpecs,
-  producedBy,
+  producedBy, CORTEX_DEFAULT_MAX_ITERATIONS,
 } from "./cortex-agent-config.js";
 import { chatToolLayerParams } from "./chat-tool-layer.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
@@ -108,8 +108,8 @@ const VALID_REASONING_STRATEGIES: ReadonlySet<string> = new Set(
   getCapabilityManifest().strategies.flatMap((s) => [s.name, ...(s.aliases ?? [])]),
 );
 
-/** Iteration cap for a tool-using chat turn when the session sets none (see buildChatAgentParams). */
-export const CHAT_DEFAULT_MAX_ITERATIONS = 16;
+/** Iteration cap for a tool-using chat turn when the session sets none (mirrors CORTEX_DEFAULT_MAX_ITERATIONS). */
+export const CHAT_DEFAULT_MAX_ITERATIONS = CORTEX_DEFAULT_MAX_ITERATIONS;
 
 const DEFAULT_TOOL_CHAT_PERSONA: NonNullable<BuildCortexAgentParams["persona"]> = {
   enabled: true,
@@ -1334,9 +1334,9 @@ let tokensUsed = 0;
       // Strategy and iteration cap are reasoning settings, not tool settings: a tools-off
       // chat honours a configured value like the Lab and gateway paths do.
       ...(effectiveStrategy ? { strategy: effectiveStrategy } : {}),
-      // 16 when unset on a tool chat: a chat turn is open-ended (several tool calls plus a
-      // final answer), so it gets more headroom than the Lab builder's default of 10. A
-      // tools-off chat with no value keeps the framework default. The quick bar sets an explicit value.
+      // Unified default when unset on a tool chat; explicit values (and rawConfig.execution.maxIterations)
+      // always win. A tools-off chat with no value defers to cortexParamsToAgentConfig (which also applies
+      // CORTEX_DEFAULT_MAX_ITERATIONS unless rawConfig sets one).
       ...(typeof agentConfig.maxIterations === "number" && agentConfig.maxIterations > 0
         ? { maxIterations: agentConfig.maxIterations }
         : enableTools

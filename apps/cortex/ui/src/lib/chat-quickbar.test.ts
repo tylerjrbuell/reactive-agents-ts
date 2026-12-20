@@ -76,7 +76,7 @@ describe("chat quick bar", () => {
     expect(parseIterations("0")).toBeUndefined();
     expect(parseIterations("2.5")).toBeUndefined();
     expect(parseIterations("x")).toBeUndefined();
-    expect(effectiveIterations({})).toBe(16);
+    expect(effectiveIterations({})).toBe(25);
     expect(effectiveIterations({ maxIterations: 4 })).toBe(4);
   });
 });
