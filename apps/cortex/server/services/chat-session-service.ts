@@ -90,7 +90,8 @@ import {
 } from "./chat-turn-trace.js";
 import { ChatTurnStops, cancelReasonOf } from "./chat-turn-stop.js";
 import type { RunErrorLog } from "./chat-run-errors.js";
-import { composeChatControlExtensions, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
+import { AutonomicsTurnState, composeChatControlExtensions, resolveChatOrchestrationSkills, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
+import { composeAutonomicsTurnSkills } from "./cortex-orchestration-skill.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
 import { effectiveApprovalPolicy } from "./approval-policy.js";
@@ -327,10 +328,12 @@ export class ChatSessionService {
   /** Proposal port behind the `session-control` tool; set once at startup (the proposal service needs this service, so it cannot be a constructor arg). */
   private sessionControl: SessionControlPort | undefined;
   private autonomicsControl: AutonomicsChatToolsDeps | undefined;
-  /** Enable `agentControl` sessions: registered only when attached AND the session opts in. */
+  private readonly autonomicsTurn = new AutonomicsTurnState();
   attachSessionControl(port: SessionControlPort): void { this.sessionControl = port; }
-  /** Enable Autonomics orchestration tools when `agentControl` is on. */
   attachAutonomicsControl(deps: AutonomicsChatToolsDeps): void { this.autonomicsControl = deps; }
+  private prepareAutonomics(id: string, cfg: Record<string, unknown>, msg: string, pins?: readonly string[]): Promise<boolean> {
+    return this.autonomicsTurn.prepare(id, cfg, msg, { pins, attached: this.autonomicsControl !== undefined, evict: () => this.evictSession(id) });
+  }
 
   /** True while a turn is in flight for the session. */
   isBusy(sessionId: string): boolean { return this.inFlight.has(sessionId); }
@@ -614,6 +617,7 @@ export class ChatSessionService {
     }
     this.documents.clear(sessionId);
     this.env.forget(sessionId);
+    this.autonomicsTurn.forget(sessionId);
     return deleteChatSession(this.db, sessionId);
   }
 
@@ -650,11 +654,11 @@ export class ChatSessionService {
     if (!row) throw new Error(`Chat session ${sessionId} not found`);
 
     const cfg = normalizeCortexAgentConfig(row.agentConfig);
-    const enableTools = resolveEnableTools(cfg);
     if (this.approvals.hasPending(sessionId)) throw new ChatApprovalPendingError(sessionId);
 
     const release = this.acquireTurn(sessionId);
     try {
+      const enableTools = (await this.prepareAutonomics(sessionId, cfg, message)) || resolveEnableTools(cfg);
       const entry = await this.getOrBuildSession(sessionId, cfg, row.stableAgentId);
 
       /**
@@ -720,30 +724,27 @@ export class ChatSessionService {
     if (!row) throw new Error(`Chat session ${sessionId} not found`);
 
     const cfg = normalizeCortexAgentConfig(row.agentConfig);
-    // `/skill <name>`: skills pinned for this turn only (chat-turn-skills.ts).
-    const turnPins = turnSkillPinsOf(opts.skills);
-    const enableTools = resolveEnableTools(cfg);
+    const rawPins = turnSkillPinsOf(opts.skills);
     const streamReasoningSteps = cfg.streamReasoningSteps === true;
     if (this.approvals.hasPending(sessionId)) throw new ChatApprovalPendingError(sessionId);
     await this.turnStops.settleIfStopping(sessionId); // a send right after Stop waits for the aborted turn to release
     const release = this.acquireTurn(sessionId);
     if (opts.attachments && opts.attachments.length > 0) this.turnAttachments.set(sessionId, opts.attachments);
-    // What the run receives: the message plus any attachments (a plain string when there are none).
     const turnInput = opts.input ?? message;
-    // Stop (stopTurn) and the client's signal both abort the run; the handle says which.
     const stop = this.turnStops.begin(sessionId, signal);
-    // A turn that fails before its run reports (the agent cannot be built, or the run throws
-    // before any answer) keeps the user's message as a failed turn and ends with a failed
-    // completion, the same shape the runtime sends for a failed run (B1).
     const failTurn = (e: unknown, entry?: CachedChatSession): AgentStreamEvent => {
       const outcome = failedOutcome(e);
       this.persistTurn(sessionId, message, "", 0, [], withTurnOutcome(undefined, outcome), producedBy(cfg));
       if (outcome.error) entry?.ingest?.closeOpenRuns({ kind: "failed", error: outcome.error });
       return failedCompletion(outcome);
     };
+    let onDemand = false, turnPins = rawPins, enableTools = resolveEnableTools(cfg);
     try {
       let entry: CachedChatSession;
       try {
+        onDemand = await this.prepareAutonomics(sessionId, cfg, message, rawPins);
+        turnPins = composeAutonomicsTurnSkills(rawPins, onDemand);
+        enableTools = onDemand || enableTools;
         entry = await this.getOrBuildSession(sessionId, cfg, row.stableAgentId);
       } catch (e) {
         yield failTurn(e);
@@ -1090,12 +1091,11 @@ let tokensUsed = 0;
     stableAgentId: string | undefined,
   ): BuildCortexAgentParams {
     const provider = (agentConfig.provider as string | undefined) ?? "test";
-    // `agentControl` also turns tools on (`resolveEnableTools`); host tools exist only when attached.
+    const autonomicsOnDemand = this.autonomicsTurn.has(sessionId);
     const control = composeChatControlExtensions({
-      sessionId, agentControl: agentConfig.agentControl === true,
-      sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl,
+      sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl,
     });
-    const enableTools = resolveEnableTools(agentConfig);
+    const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
 
     const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";
     const configuredStrategy =
@@ -1234,10 +1234,10 @@ let tokensUsed = 0;
         ? agentConfig.observabilityVerbosity
         : undefined;
 
-    // Forward run-wired feature keys so chat sessions can use them (Phase 2 parity).
-    // Every chat agent gets withSkills(): it discovers its workspace skills and can load them
-    // (activate-skill). Pins are names; roots older pins wrote cwd-relative are rewritten.
-    const skills = migrateChatSkillsConfig(parseCortexSkillsConfig(agentConfig.skills), { root: skillRootOf(agentConfig) });
+    const skills = resolveChatOrchestrationSkills(
+      migrateChatSkillsConfig(parseCortexSkillsConfig(agentConfig.skills), { root: skillRootOf(agentConfig) }),
+      { agentControl: agentConfig.agentControl === true, autonomicsOnDemand, attached: this.autonomicsControl !== undefined },
+    );
 
     const budgetRaw =
       agentConfig.budget && typeof agentConfig.budget === "object" && !Array.isArray(agentConfig.budget)

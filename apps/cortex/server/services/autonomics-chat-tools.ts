@@ -26,6 +26,8 @@ import type { BotInboxOptions } from "./bot-inbox.js";
 import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
 import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
+import type { CortexSkillsConfig } from "./cortex-agent-config.js";
+import { withCortexOrchestrationSkill, shouldAttachAutonomicsForTurn } from "./cortex-orchestration-skill.js";
 
 /** Tool names registered in Cortex Chat for agentic Autonomics orchestration. */
 export const AUTONOMICS_TOOL_NAMES = [
@@ -384,23 +386,54 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
   ];
 }
 
-/** Compose opt-in `agentControl` host tools and prompt lines without growing `chat-session-service.ts`. */
+/** Compose `agentControl` or on-demand Autonomics host tools and prompt lines without growing `chat-session-service.ts`. */
 export function composeChatControlExtensions(params: {
   readonly sessionId: string;
   readonly agentControl: boolean;
+  readonly autonomicsOnDemand?: boolean;
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
-  if (!params.agentControl) return { extraTools: [], systemLines: [] };
   const extraTools: DefinedTool[] = [];
   const systemLines: string[] = [];
-  if (params.sessionControl) {
+  if (params.agentControl && params.sessionControl) {
     extraTools.push(makeSessionControlTool(params.sessionId, params.sessionControl));
     systemLines.push(SESSION_CONTROL_SYSTEM_LINE);
   }
-  if (params.autonomicsControl) {
+  if (params.autonomicsControl && (params.agentControl || params.autonomicsOnDemand === true)) {
     extraTools.push(...makeAutonomicsChatTools(params.autonomicsControl));
     systemLines.push(AUTONOMICS_SYSTEM_LINE);
   }
   return { extraTools, systemLines };
+}
+
+/** Attach the bundled `cortex-orchestration` skill path when orchestration is active for this build. */
+export function resolveChatOrchestrationSkills(
+  skills: CortexSkillsConfig,
+  opts: { readonly agentControl: boolean; readonly autonomicsOnDemand: boolean; readonly attached: boolean },
+): CortexSkillsConfig {
+  if (!opts.attached || (!opts.agentControl && !opts.autonomicsOnDemand)) return skills;
+  return withCortexOrchestrationSkill(skills, { pin: opts.autonomicsOnDemand && !opts.agentControl });
+}
+
+/** Tracks per-session on-demand Autonomics attachment and triggers eviction on casual ↔ orchestration transitions. */
+export class AutonomicsTurnState {
+  private readonly active = new Set<string>();
+  has(sessionId: string): boolean { return this.active.has(sessionId); }
+  forget(sessionId: string): void { this.active.delete(sessionId); }
+  async prepare(
+    sessionId: string,
+    cfg: Record<string, unknown>,
+    message: string,
+    opts: { readonly pins?: readonly string[] | undefined; readonly attached: boolean; readonly evict: () => Promise<void> },
+  ): Promise<boolean> {
+    const want =
+      cfg.agentControl !== true &&
+      shouldAttachAutonomicsForTurn({ message, agentControl: false, pinnedSkills: opts.pins, attached: opts.attached });
+    if (want !== this.active.has(sessionId)) {
+      want ? this.active.add(sessionId) : this.active.delete(sessionId);
+      await opts.evict();
+    }
+    return want;
+  }
 }
