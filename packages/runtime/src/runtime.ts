@@ -13,6 +13,7 @@ import { ExecutionEngineLive } from "./execution-engine.js";
 import { CapabilityRegistryLive } from "./capabilities/registry.js";
 import { defaultReactiveAgentsConfig, type ReactiveAgentsConfig, type ReasoningOptions } from "./types.js";
 import { DEFAULT_MAX_ITERATIONS } from "./run-defaults.js";
+import { LIGHT_RUNTIME_PROFILE } from "./runtime-profile.js";
 import { CoreServicesLive, EventBusLive, EventBus } from "@reactive-agents/core";
 import { providerModelParams } from "./provider-config.js";
 import {
@@ -845,16 +846,12 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
     maxTokens: options.maxTokens,
     numCtx: options.numCtx,
     ollamaKeepAlive: options.providerConfig?.keepAlive,
-    memoryTier: "1",
-    maxIterations: options.maxIterations ?? 4,
+    memoryTier: LIGHT_RUNTIME_PROFILE.memoryTier,
+    maxIterations: options.maxIterations ?? LIGHT_RUNTIME_PROFILE.defaultMaxIterations,
     budgetLimits: options.budgetLimits, // a strict parent's remaining allowance (sub-agent-strict-budget.ts)
     enableGuardrails: options.enableGuardrails ?? false,
-    enableVerification: false,
     enableCostTracking: options.enableCostTracking ?? false,
-    enableAudit: false,
-    enableKillSwitch: false,
-    enableBehavioralContracts: false,
-    enableSelfImprovement: false,
+    ...LIGHT_RUNTIME_PROFILE.fixedOverrides,
     systemPrompt: options.systemPrompt,
     environmentContext: options.environmentContext,
     ...observabilityEngineFields(options.observabilityOptions),
@@ -869,12 +866,9 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
           maxRetries: options.requiredTools.maxRetries,
         }
       : undefined,
-    adaptiveToolFiltering: false,
     allowedTools: options.allowedTools,
     maxCallsPerTool: options.maxCallsPerTool, // parent's caps, or the sub-agent's own merged over them
     enableMemory: options.enableMemory ?? false,
-    enableExperienceLearning: false,
-    enableMemoryConsolidation: false,
     reasoningOptions: options.reasoningOptions,
     // ── Cross-cutting inheritance (2026-07-23) ──────────────────────────────
     // A sub-agent operates under the parent's judgment + safety constraints.
