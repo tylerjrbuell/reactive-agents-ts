@@ -74,7 +74,7 @@
   .cw { display: grid; gap: 10px; container-type: inline-size; min-width: 0; }
   h3 { margin: 0; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
   .note { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .which { margin: 0; display: flex; align-items: baseline; gap: 10px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
-  .lnk { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-family: var(--cortex-font-ui); color: var(--cortex-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .which { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  .lnk { margin-left: auto; flex: none; padding: 0; border: 0; background: none; font: inherit; font-family: var(--cortex-font-ui); color: var(--cortex-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .lnk:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 3px; }
 </style>

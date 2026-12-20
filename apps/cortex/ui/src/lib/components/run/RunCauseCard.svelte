@@ -74,12 +74,14 @@
 {#if settled}
   <section class="cause" data-testid="run-cause-card" aria-labelledby="{uid}-h">
     <button type="button" class="head" aria-expanded={open} aria-controls="{uid}-b" onclick={toggle}>
-      <Icon name="chevron" size="sm" class={open ? "chev open" : "chev"} />
-      <h2 id="{uid}-h">Why it ended</h2>
+      <span class="head-top">
+        <Icon name="chevron" size="sm" class={open ? "chev open" : "chev"} />
+        <h2 id="{uid}-h">Why it ended</h2>
+        {#if who && failedRun}<span class="head-badge"><Badge tone={who.tone}>{who.label}</Badge></span>{/if}
+      </span>
       <span class="sum">
         {#if report?.available}{report.headline}{:else if report}No diagnosis{:else if error}Diagnosis failed{:else}Diagnosing…{/if}
       </span>
-      {#if who && failedRun}<Badge tone={who.tone}>{who.label}</Badge>{/if}
     </button>
 
     {#if open}
@@ -127,16 +129,24 @@
             <h3>Decisive steps</h3>
             <ul class="steps">
               {#each steps as s (s.key)}
-                <li>
+                <li class="step-item">
                   {#if s.linked && s.loop !== null}
                     {@const n = s.loop}
                     <button type="button" class="step linked" onclick={() => onSelectLoop(n)}>
-                      <span class="where">Iteration {n}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
+                      <span class="step-top">
+                        <span class="where">Iteration {n}</span>
+                        <code class="ev">{s.key}</code>
+                      </span>
+                      <span class="detail">{s.detail}</span>
                     </button>
                     {#if onInspectLoop && callLoops?.has(n)}<button type="button" class="link inspect" onclick={() => onInspectLoop(n)}>Inspect call</button>{/if}
                   {:else}
                     <div class="step">
-                      <span class="where">{s.loop === null ? "Run" : `Iteration ${s.loop}`}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
+                      <span class="step-top">
+                        <span class="where">{s.loop === null ? "Run" : `Iteration ${s.loop}`}</span>
+                        <code class="ev">{s.key}</code>
+                      </span>
+                      <span class="detail">{s.detail}</span>
                     </div>
                   {/if}
                 </li>
@@ -159,40 +169,46 @@
 {/if}
 
 <style>
-  .cause { border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); color: var(--cortex-text); }
-  .head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 10px 16px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: var(--cortex-r-panel); }
+  .cause { min-width: 0; max-width: 100%; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); color: var(--cortex-text); box-sizing: border-box; }
+  .head { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; padding: 10px 14px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: var(--cortex-r-panel); }
   .head:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
+  .head-top { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+  .head-badge { margin-left: auto; flex: none; }
   .head :global(.chev) { flex: none; color: var(--cortex-text-3); transition: transform 120ms ease; }
   .head :global(.chev.open) { transform: rotate(90deg); }
   h2 { margin: 0; flex: none; font-size: var(--cortex-t-sm); font-weight: 600; }
-  .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
-  .body { display: grid; gap: 10px; padding: 0 16px 14px 40px; font-size: var(--cortex-t-sm); }
-  .note { margin: 0; color: var(--cortex-text-2); }
-  .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+  .sum { display: block; width: 100%; min-width: 0; padding-left: 22px; font-size: var(--cortex-t-xs); line-height: 1.4; color: var(--cortex-text-2); overflow-wrap: anywhere; word-break: break-word; box-sizing: border-box; }
+  .body { display: grid; gap: 10px; min-width: 0; padding: 0 14px 14px; font-size: var(--cortex-t-sm); }
+  .note { margin: 0; color: var(--cortex-text-2); overflow-wrap: anywhere; word-break: break-word; }
+  .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; margin: 0; min-width: 0; }
   dt { color: var(--cortex-text-3); }
-  dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  dd code { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  dd > span { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
   code { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); }
   .dim { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   h3 { margin: 4px 0 0; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
   ul { margin: 0; padding: 0; list-style: none; }
-  .steps { display: grid; gap: 2px; }
-  .step { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--cortex-r-ctl); background: transparent; color: inherit; font: inherit; text-align: left; }
-  .step.linked { cursor: pointer; }
-  .step.linked:hover { background: var(--cortex-surface-2); }
+  .steps { display: grid; gap: 6px; min-width: 0; }
+  .step-item { min-width: 0; }
+  .step { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); color: inherit; font: inherit; text-align: left; box-sizing: border-box; }
+  .step.linked { cursor: pointer; transition: background 120ms ease, border-color 120ms ease; }
+  .step.linked:hover { background: var(--cortex-surface-3); border-color: var(--cortex-line-strong, var(--cortex-line)); }
   .step.linked:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
-  .step.linked .where { color: var(--cortex-accent); }
-  .where { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-3); white-space: nowrap; }
-  .detail { min-width: 0; overflow-wrap: anywhere; color: var(--cortex-text-2); }
-  .ev { color: var(--cortex-text-3); white-space: nowrap; }
-  .try { display: grid; gap: 4px; margin: 0; padding-left: 20px; list-style: decimal; color: var(--cortex-text); }
+  .step.linked .where { color: var(--cortex-accent); font-weight: 500; }
+  .step-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; width: 100%; min-width: 0; }
+  .where { flex: none; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); white-space: nowrap; }
+  .ev { flex-shrink: 0; max-width: 100%; padding: 1px 6px; border: 1px solid var(--cortex-line); border-radius: 999px; background: var(--cortex-surface-1); color: var(--cortex-text-3); font-family: var(--cortex-font-data); font-size: 11px; line-height: 1.4; white-space: nowrap; overflow-wrap: anywhere; }
+  .detail { display: block; width: 100%; min-width: 0; font-size: var(--cortex-t-xs); line-height: 1.45; color: var(--cortex-text-2); overflow-wrap: anywhere; word-break: break-word; }
+  .try { display: grid; gap: 4px; margin: 0; padding-left: 20px; list-style: decimal; color: var(--cortex-text); min-width: 0; }
+  .try li { overflow-wrap: anywhere; word-break: break-word; }
   .try li::marker { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .missing { padding-left: 18px; list-style: disc; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
+  .missing li { overflow-wrap: anywhere; word-break: break-word; }
   .link { padding: 0; border: 0; background: none; color: var(--cortex-accent); font: inherit; font-size: var(--cortex-t-xs); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .link:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
-  .inspect { margin: 0 0 0 8px; padding: 2px 0; }
-  .foot { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  @container trace (max-width: 30rem) { .ev { display: none; } }
-  @media (max-width: 640px) { .ev { display: none; } .body { padding-left: 16px; } }
-  @media (prefers-reduced-motion: reduce) { .head :global(.chev) { transition: none; } }
-  :global(html[data-motion="reduce"]) .head :global(.chev) { transition: none; }
+  .inspect { margin: 4px 0 0 10px; padding: 2px 0; }
+  .foot { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); overflow-wrap: anywhere; word-break: break-word; }
+  @media (prefers-reduced-motion: reduce) { .head :global(.chev), .step.linked { transition: none; } }
+  :global(html[data-motion="reduce"]) .head :global(.chev), :global(html[data-motion="reduce"]) .step.linked { transition: none; }
 </style>

@@ -126,9 +126,10 @@
   li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: var(--cortex-t-sm); color: var(--cortex-text); }
   .mono, .kind, .meta { font-family: var(--cortex-font-data); }
   .why, .meta { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .mem { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 6px 8px; border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }
+  .mem { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); min-width: 0; }
   .kind { font-size: var(--cortex-t-xs); color: var(--cortex-io); }
-  .title { min-width: 0; overflow-wrap: anywhere; }
+  .title { min-width: 0; overflow-wrap: anywhere; word-break: break-word; line-height: 1.4; }
+  .meta { overflow-wrap: anywhere; }
   .hint { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); line-height: var(--cortex-lh-ui); }
   .bad { color: var(--cortex-bad); }
   .note { padding-top: 2px; }
