@@ -82,13 +82,34 @@ export interface DiscoverToolsState {
 const TASK_RELEVANT_APPENDIX_CAP = 4;
 
 /**
- * Default cap on tools one discover-tools call marks discovered. Equal to the
- * query answer's top-match cap, so a confident query answer is unchanged.
- * Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN: `discover-tools {}` then a no-match
- * query marked the whole catalog discovered, the visible tools went 3 → 83 →
- * 84, and 5 iterations cost ~254k tokens.
+ * Default cap on tools one discover-tools call marks discovered.
+ * Tightened from 8 to 5 (Item 141) to curb per-call schema bloat while still
+ * allowing explicit `maxDisclosed` / `limit` overrides up to
+ * {@link MAX_DISCLOSURE_CAP}.
  */
-export const DEFAULT_DISCLOSURE_CAP = 8;
+export const DEFAULT_DISCLOSURE_CAP = 5;
+
+/** Hard ceiling for caller-supplied `args.limit` overrides. */
+const MAX_DISCLOSURE_CAP = 12;
+
+/**
+ * Catalog size above which empty-query and weak-hit exhaustion responses group
+ * tools by namespace/prefix instead of listing every tool name flat.
+ * Item 141: a 142-tool flat index dumped 18,850 chars (~4,712 tokens).
+ */
+export const COMPACT_GROUP_THRESHOLD = 50;
+
+/** Flat-index character budget above which output switches to grouped mode. */
+const COMPACT_INDEX_CHAR_BUDGET = 4_000;
+
+/** Maximum sample tool names shown per namespace group. */
+const GROUP_SAMPLE_CAP = 5;
+
+/** Maximum namespace group lines rendered in a compact grouped summary. */
+const MAX_GROUP_LINES = 20;
+
+/** Hard character cap for the grouped summary body. */
+const MAX_GROUP_CHARS = 2_400;
 
 /**
  * Harness meta tools discover-tools knows by name. The kernel's catalog
@@ -201,6 +222,10 @@ export const makeDiscoverToolsHandler =
       const query =
         typeof args.query === "string" ? args.query.trim() : undefined;
       const requestedNames = parseRequestedNames(args.names);
+      const requestedLimit =
+        typeof args.limit === "number" && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.floor(args.limit)
+          : undefined;
 
       const all = state.getAllToolDefinitions();
       if (all.length === 0) {
@@ -218,12 +243,13 @@ export const makeDiscoverToolsHandler =
           ].join("\n");
         }
         const exactSet = new Set(matched.map((t) => t.name));
-        const loaded = yield* disclose(state, matched, exactSet);
+        const result = yield* disclose(state, all, matched, exactSet, requestedLimit);
         const lines = [
           `Top ${matched.length} TOOLS matching requested name(s) (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
-          ...catalogLines(matched, loaded),
-          ...loadHint(matched, loaded),
+          ...catalogLines(matched, result.loaded),
+          ...loadHint(matched, result.loaded),
+          ...budgetNote(result),
         ];
         if (unmatched.length > 0) {
           lines.push(`Not found: ${unmatched.join(", ")}.`);
@@ -234,6 +260,14 @@ export const makeDiscoverToolsHandler =
       // ── No query: compact name-only catalog index (zero schemas disclosed). ──
       if (!query || query.length === 0) {
         const loaded: ReadonlySet<string> = new Set();
+        if (shouldGroupCatalog(all)) {
+          return [
+            `${all.length} TOOLS available (grouped compact index — no schemas loaded):`,
+            TOOLS_ONLY_NOTE,
+            ...groupedCatalogLines(all),
+            groupedLoadHint(),
+          ].join("\n");
+        }
         return [
           `${all.length} TOOLS available (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
@@ -248,12 +282,13 @@ export const makeDiscoverToolsHandler =
         const { matched, unmatched } = resolveByNames(all, tokens);
         if (matched.length > 0) {
           const exactSet = new Set(matched.map((t) => t.name));
-          const loaded = yield* disclose(state, matched, exactSet);
+          const result = yield* disclose(state, all, matched, exactSet, requestedLimit);
           const lines = [
             `Top ${matched.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
             TOOLS_ONLY_NOTE,
-            ...catalogLines(matched, loaded),
-            ...loadHint(matched, loaded),
+            ...catalogLines(matched, result.loaded),
+            ...loadHint(matched, result.loaded),
+            ...budgetNote(result),
           ];
           if (unmatched.length > 0) {
             lines.push(`Not found: ${unmatched.join(", ")}.`);
@@ -273,8 +308,9 @@ export const makeDiscoverToolsHandler =
       // hit is not a match. When nothing clears the floor, say so and list the
       // complete permitted set so the model stops assuming a hidden tool exists.
       const RELEVANCE_FLOOR = 2;
+      const cap = disclosureCap(state, requestedLimit);
       const ranked = rankByQuery(all, query);
-      const confident = ranked.filter((r) => r.score >= RELEVANCE_FLOOR).slice(0, DEFAULT_DISCLOSURE_CAP);
+      const confident = ranked.filter((r) => r.score >= RELEVANCE_FLOOR).slice(0, cap);
 
       // The kernel catalog carries the meta tools offered this run, so a meta
       // tool outside it is NOT offered and cannot be called. A query naming
@@ -294,17 +330,18 @@ export const makeDiscoverToolsHandler =
       }
 
       if (confident.length === 0) {
-        // Honest exhaustion with ZERO schema blast (FM1 P0, 5,101-trace audit):
-        // list the COMPLETE set as compact name-only index lines and do NOT
-        // mark any tool discovered.
+        // Honest exhaustion with ZERO schema blast (FM1 P0, 5,101-trace audit;
+        // grouped for large catalogs in Item 141): no tool is marked discovered.
         const loaded: ReadonlySet<string> = new Set();
+        const body = shouldGroupCatalog(all)
+          ? [...groupedCatalogLines(all), groupedLoadHint()]
+          : [...catalogLines(all, loaded), ...loadHint(all, loaded)];
         return [
           `Your query "${query}" didn't closely keyword-match any tool by name or ` +
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
             `available to you — scan it below for the one you need before concluding ` +
             `nothing fits; a real match can still be here even without a keyword hit.`,
-          ...catalogLines(all, loaded),
-          ...loadHint(all, loaded),
+          ...body,
           `If, after checking, genuinely none of the above can do what you need, that ` +
             `capability is NOT available as a tool; do not assume a hidden tool exists ` +
             `beyond this list. Proceed with one ` +
@@ -313,14 +350,19 @@ export const makeDiscoverToolsHandler =
       }
 
       const matches = confident.map((r) => r.tool);
-      const appendix = taskRelevantAppendix(state, all, matches);
-      const loaded = yield* disclose(state, [...matches, ...appendix], exactlyNamed(all, query));
-      const loadedAppendix = appendix.filter((t) => loaded.has(t.name));
+      const exact = exactlyNamed(all, query);
+      // Item 141: when the caller named a specific tool, do not append
+      // unrelated task-relevant tools.
+      const hasExactMatch = matches.some((t) => exact.has(t.name));
+      const appendix = hasExactMatch ? [] : taskRelevantAppendix(state, all, matches);
+      const result = yield* disclose(state, all, [...matches, ...appendix], exact, requestedLimit);
+      const loadedAppendix = appendix.filter((t) => result.loaded.has(t.name));
       const lines = [
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
         TOOLS_ONLY_NOTE,
-        ...catalogLines(matches, loaded),
-        ...loadHint(matches, loaded),
+        ...catalogLines(matches, result.loaded),
+        ...loadHint(matches, result.loaded),
+        ...budgetNote(result),
       ];
       if (loadedAppendix.length > 0) {
         lines.push("Also needed for this task (now callable):", ...loadedAppendix.map(formatToolLine));
@@ -328,8 +370,13 @@ export const makeDiscoverToolsHandler =
       return lines.join("\n");
     });
 
-function disclosureCap(state: DiscoverToolsState): number {
-  return Math.max(1, Math.floor(state.maxDisclosed ?? DEFAULT_DISCLOSURE_CAP));
+function disclosureCap(state: DiscoverToolsState, requestedLimit?: number): number {
+  const configured = state.maxDisclosed !== undefined
+    ? Math.max(1, Math.floor(state.maxDisclosed))
+    : DEFAULT_DISCLOSURE_CAP;
+  if (requestedLimit === undefined) return configured;
+  const ceiling = state.maxDisclosed !== undefined ? configured : MAX_DISCLOSURE_CAP;
+  return Math.max(1, Math.min(requestedLimit, ceiling));
 }
 
 /** Estimated schema tokens of one descriptor: serialized length / 4. */
@@ -337,37 +384,102 @@ function estimateSchemaTokens(t: DiscoverableTool): number {
   return Math.ceil(JSON.stringify(t).length / 4);
 }
 
+interface DiscloseResult {
+  readonly loaded: ReadonlySet<string>;
+  readonly deferred: readonly DiscoverableTool[];
+  readonly usedTokens: number;
+  readonly budget?: number;
+}
+
 /**
  * Mark the first candidates discovered, deduplicated, within the cap and the
- * schema budget (at least one). Returns the names marked.
+ * cumulative schema budget across calls. Returns which tools are loaded and
+ * which were deferred because the cumulative budget was exhausted.
  */
 function disclose(
   state: DiscoverToolsState,
+  all: readonly DiscoverableTool[],
   candidates: readonly DiscoverableTool[],
   exact: ReadonlySet<string> = new Set(),
-): Effect.Effect<ReadonlySet<string>> {
-  const cap = disclosureCap(state);
-  const picked: DiscoverableTool[] = [];
-  const names = new Set<string>();
-  let spent = 0;
-  // Tools the query names exactly load first and in full: the model asked for
-  // them by name, so the schema budget bounds only the ranked extras.
-  const ordered = [
-    ...candidates.filter((t) => exact.has(t.name)),
-    ...candidates.filter((t) => !exact.has(t.name)),
+  requestedLimit?: number,
+): Effect.Effect<DiscloseResult> {
+  return Effect.flatMap(resolveStore(state.discoveredRef, currentDiscoveredToolsStore), (ref) =>
+    Effect.flatMap(Ref.get(ref), (alreadyDiscovered) => {
+      const cap = disclosureCap(state, requestedLimit);
+      const budget = state.schemaBudget !== undefined
+        ? Math.max(0, Math.floor(state.schemaBudget))
+        : undefined;
+      const byName = new Map(all.map((t) => [t.name, t] as const));
+      let cumulativeSpent = 0;
+      for (const name of alreadyDiscovered) {
+        const existing = byName.get(name);
+        if (existing !== undefined) {
+          cumulativeSpent += estimateSchemaTokens(existing);
+        }
+      }
+      const hadPriorDisclosures = alreadyDiscovered.size > 0;
+      const picked: DiscoverableTool[] = [];
+      const deferred: DiscoverableTool[] = [];
+      const loaded = new Set<string>();
+      const seen = new Set<string>();
+      // Tools the query names exactly load first: the model asked for them by
+      // name, so they get priority over ranked extras.
+      const ordered = [
+        ...candidates.filter((t) => exact.has(t.name)),
+        ...candidates.filter((t) => !exact.has(t.name)),
+      ];
+      for (const t of ordered) {
+        if (seen.has(t.name)) continue;
+        seen.add(t.name);
+        if (alreadyDiscovered.has(t.name)) {
+          loaded.add(t.name);
+          continue;
+        }
+        if (picked.length >= cap) continue;
+        const cost = estimateSchemaTokens(t);
+        if (budget !== undefined) {
+          const isExact = exact.has(t.name);
+          const allowOverBudgetFirstExact = isExact && !hadPriorDisclosures;
+          const allowAtLeastOneFirstCall = !hadPriorDisclosures && picked.length === 0;
+          if (
+            !allowOverBudgetFirstExact &&
+            !allowAtLeastOneFirstCall &&
+            cumulativeSpent + cost > budget
+          ) {
+            deferred.push(t);
+            continue;
+          }
+        }
+        cumulativeSpent += cost;
+        picked.push(t);
+        loaded.add(t.name);
+      }
+      const update = picked.length > 0
+        ? Ref.update(ref, (set) => {
+            const next = new Set(set);
+            for (const t of picked) next.add(t.name);
+            return next;
+          })
+        : Effect.void;
+      return Effect.as(update, {
+        loaded,
+        deferred,
+        usedTokens: cumulativeSpent,
+        ...(budget === undefined ? {} : { budget }),
+      });
+    }),
+  );
+}
+
+/** Concise notice emitted when cumulative schemaBudget defers tool promotions. */
+function budgetNote(result: DiscloseResult): readonly string[] {
+  if (result.deferred.length === 0 || result.budget === undefined) return [];
+  const remaining = Math.max(0, result.budget - result.usedTokens);
+  return [
+    `Schema budget reached (~${result.usedTokens}/${result.budget} tokens used, ~${remaining} remaining). ` +
+      `${result.deferred.length} tool(s) deferred (not loaded): ${result.deferred.map((t) => t.name).join(", ")}. ` +
+      `Proceed with already-loaded tools, or inspect compactly with a narrower query or single name in names: ["tool"].`,
   ];
-  for (const t of ordered) {
-    if (names.has(t.name)) continue;
-    if (picked.length >= cap) break;
-    if (!exact.has(t.name)) {
-      const cost = estimateSchemaTokens(t);
-      if (state.schemaBudget !== undefined && picked.length > 0 && spent + cost > state.schemaBudget) break;
-      spent += cost;
-    }
-    picked.push(t);
-    names.add(t.name);
-  }
-  return Effect.as(markDiscovered(state, picked), names);
 }
 
 /**
@@ -495,20 +607,79 @@ function indexLine(t: DiscoverableTool): string {
   return `- ${t.name}: ${firstSentence(t.description)}`;
 }
 
-/**
- * Mark tools as discovered so the curator surfaces them in the next iteration's
- * tool schema list. Shared by every return path — a listed tool must be callable.
- */
-function markDiscovered(
-  state: DiscoverToolsState,
-  tools: readonly DiscoverableTool[],
-): Effect.Effect<void> {
-  return Effect.flatMap(resolveStore(state.discoveredRef, currentDiscoveredToolsStore), (ref) =>
-    Ref.update(ref, (set) => {
-      const next = new Set(set);
-      for (const t of tools) next.add(t.name);
-      return next;
-    }),
+/** Whether a catalog should render as a grouped namespace summary instead of flat lines. */
+function shouldGroupCatalog(tools: readonly DiscoverableTool[]): boolean {
+  if (tools.length > COMPACT_GROUP_THRESHOLD) return true;
+  let flatLen = 0;
+  for (const t of tools) {
+    flatLen += t.name.length + firstSentence(t.description).length + 5;
+    if (flatLen > COMPACT_INDEX_CHAR_BUDGET) return true;
+  }
+  return false;
+}
+
+/** Namespace/server prefix for grouping a large catalog compactly. */
+function namespaceOf(name: string, prefixCounts: ReadonlyMap<string, number>): string {
+  const slash = name.indexOf("/");
+  if (slash > 0) return name.slice(0, slash);
+  const dash = name.search(/[-_]/);
+  if (dash > 0) {
+    const prefix = name.slice(0, dash);
+    if ((prefixCounts.get(prefix) ?? 0) >= 2) return prefix;
+  }
+  return "other";
+}
+
+/** Group a large tool catalog by namespace/prefix with bounded sample names. */
+function groupedCatalogLines(tools: readonly DiscoverableTool[]): readonly string[] {
+  const prefixCounts = new Map<string, number>();
+  for (const t of tools) {
+    if (t.name.includes("/")) continue;
+    const dash = t.name.search(/[-_]/);
+    if (dash > 0) {
+      const prefix = t.name.slice(0, dash);
+      prefixCounts.set(prefix, (prefixCounts.get(prefix) ?? 0) + 1);
+    }
+  }
+  const groups = new Map<string, string[]>();
+  for (const t of tools) {
+    const ns = namespaceOf(t.name, prefixCounts);
+    const list = groups.get(ns) ?? [];
+    list.push(t.name);
+    groups.set(ns, list);
+  }
+  const sorted = [...groups.entries()].sort((a, b) =>
+    b[1].length !== a[1].length ? b[1].length - a[1].length : a[0].localeCompare(b[0]),
+  );
+  const lines: string[] = [];
+  let chars = 0;
+  let shownGroups = 0;
+  for (const [ns, names] of sorted) {
+    if (shownGroups >= MAX_GROUP_LINES || chars >= MAX_GROUP_CHARS) break;
+    const sortedNames = [...names].sort();
+    const samples = sortedNames.slice(0, GROUP_SAMPLE_CAP).map((n) =>
+      n.startsWith(`${ns}/`) ? n.slice(ns.length + 1) : n,
+    );
+    const extra = sortedNames.length - samples.length;
+    const suffix = extra > 0 ? `, ... (+${extra} more)` : "";
+    const line = `- ${ns} (${sortedNames.length} tools): ${samples.join(", ")}${suffix}`;
+    lines.push(line);
+    chars += line.length + 1;
+    shownGroups += 1;
+  }
+  const remainingGroups = sorted.length - shownGroups;
+  if (remainingGroups > 0) {
+    lines.push(`- ... (+${remainingGroups} more namespace(s))`);
+  }
+  return lines;
+}
+
+/** Hint appended below a grouped catalog index. */
+function groupedLoadHint(): string {
+  return (
+    `Grouped by namespace to stay compact (no schemas loaded). ` +
+    `Call discover-tools with a server/namespace or keyword as \`query\` (e.g. query: "server"), ` +
+    `or load exact tools with \`names: ["tool-a", "tool-b"]\`.`
   );
 }
 
@@ -532,10 +703,12 @@ function firstSentence(description: string): string {
 
 /**
  * Rank tools by query relevance. Cheap deterministic scorer:
- *   +5 query is substring of name, or a query token equals the name
+ *   +5 query is substring of name (raw or separator-normalized), or a query
+ *      token equals the canonical/wire/normalized name
  *   +3 query is substring of description (case-insensitive)
  *   +1 per query token that appears in name+description
- * Tie-break: shorter name first (more specific).
+ *   +2 bonus when 2+ query tokens match in the tool name/namespace
+ * Tie-break: more name/namespace token hits first, then shorter name first.
  *
  * Returns the score alongside each tool so the handler can apply a relevance
  * FLOOR — a single incidental common-token hit (score 1) is not a match.
@@ -543,6 +716,7 @@ function firstSentence(description: string): string {
 interface ScoredTool {
   readonly tool: DiscoverableTool;
   readonly score: number;
+  readonly nameHits: number;
 }
 
 function rankByQuery(
@@ -550,14 +724,19 @@ function rankByQuery(
   query: string,
 ): readonly ScoredTool[] {
   const q = query.toLowerCase();
+  const queryNorm = normalizeSep(q);
   const tokens = queryTokens(query).filter((t) => t.length >= 2);
   const queryNormKeys = new Set([q, ...tokenMatchKeys(q), ...tokens.flatMap(tokenMatchKeys)]);
   const scored = tools.map((t) => {
     const name = t.name.toLowerCase();
+    const nameNorm = normalizeSep(t.name);
     const desc = t.description.toLowerCase();
     const matchKeys = toolMatchKeys(t.name);
     let score = 0;
+    let nameHits = 0;
     if (name.includes(q)) score += 5;
+    // Separator-normalized substring match (e.g. "list websites" -> "umami/list_websites").
+    else if (queryNorm.length >= 2 && nameNorm.includes(queryNorm)) score += 5;
     // A query token that IS the tool name ("notion-search notion-fetch")
     // loads it like a whole-query name hit.
     else if (tokens.includes(name)) score += 5;
@@ -566,13 +745,21 @@ function rankByQuery(
     else if ([...matchKeys].some((k) => queryNormKeys.has(k))) score += 5;
     if (desc.includes(q)) score += 3;
     for (const tok of tokens) {
-      if (name.includes(tok) || desc.includes(tok)) score += 1;
+      if (name.includes(tok)) {
+        score += 1;
+        nameHits += 1;
+      } else if (desc.includes(tok)) {
+        score += 1;
+      }
     }
-    return { tool: t, score };
+    if (nameHits >= 2) score += 2;
+    return { tool: t, score, nameHits };
   });
   return scored
     .filter((s) => s.score > 0)
-    .sort((a, b) =>
-      b.score - a.score !== 0 ? b.score - a.score : a.tool.name.length - b.tool.name.length,
-    );
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.nameHits !== a.nameHits) return b.nameHits - a.nameHits;
+      return a.tool.name.length - b.tool.name.length;
+    });
 }

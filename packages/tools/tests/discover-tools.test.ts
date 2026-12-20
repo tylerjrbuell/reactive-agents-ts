@@ -9,6 +9,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Ref } from "effect";
 import {
+  DEFAULT_DISCLOSURE_CAP,
   discoverToolsTool,
   makeDiscoverToolsHandler,
   type DiscoverableTool,
@@ -506,5 +507,171 @@ describe("discover-tools handler — 5,101-trace audit (FM1/FM2/FM4)", () => {
       "notion/notion-create-pages",
       "notion/notion-delete-databases",
     ]);
+  });
+});
+
+// Item 141 audit regressions: disclosure caps, grouped empty/weak index,
+// rankByQuery name/namespace priority, cumulative schemaBudget enforcement.
+describe("discover-tools handler — Item 141 regressions", () => {
+  const CATALOG_142: DiscoverableTool[] = [
+    ...Array.from({ length: 77 }, (_, i) => ({
+      name: `notion/notion-op-${i}`,
+      description: `Perform Notion workspace operation ${i} on pages or databases.`,
+      parameters: [
+        { name: "page_id", type: "string", required: true },
+        { name: "content", type: "string", required: false },
+      ],
+    })),
+    ...Array.from({ length: 25 }, (_, i) => ({
+      name: `playwright/browser_action_${i}`,
+      description: `Execute Playwright browser action ${i} on the active tab.`,
+      parameters: [{ name: "selector", type: "string", required: false }],
+    })),
+    ...Array.from({ length: 22 }, (_, i) => ({
+      name: `umami/metric_${i}`,
+      description: `Fetch Umami analytics metric ${i} for a website.`,
+      parameters: [{ name: "websiteId", type: "string", required: true }],
+    })),
+    {
+      name: "umami/list_websites",
+      description: "List websites tracked in Umami analytics.",
+      parameters: [],
+    },
+    {
+      name: "todo",
+      description: "List websites and manage a todo list for website tasks.",
+      parameters: [{ name: "action", type: "string", required: true }],
+    },
+    ...Array.from({ length: 16 }, (_, i) => ({
+      name: `builtin-tool-${i}`,
+      description: `Built-in helper utility ${i} for general operations.`,
+      parameters: [{ name: "input", type: "string", required: true }],
+    })),
+  ];
+
+  it("tightens DEFAULT_DISCLOSURE_CAP to 5 or fewer and honors maxDisclosed", async () => {
+    expect(DEFAULT_DISCLOSURE_CAP).toBeLessThanOrEqual(5);
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef,
+    });
+    await Effect.runPromise(handler({ query: "notion" }));
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    expect(discovered.size).toBeGreaterThan(0);
+
+    const customRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const customHandler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef: customRef,
+      maxDisclosed: 7,
+    });
+    await Effect.runPromise(customHandler({ query: "notion" }));
+    const customDiscovered = await Effect.runPromise(Ref.get(customRef));
+    expect(customDiscovered.size).toBe(7);
+  });
+
+  it("suppresses task-relevant appendix on exact-name and names[] lookups", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef,
+      getTaskRelevantTools: () => [
+        "playwright/browser_action_0",
+        "builtin-tool-0",
+        "builtin-tool-1",
+      ],
+    });
+    const exactOut = String(await Effect.runPromise(handler({ query: "umami/list_websites" })));
+    const exactDiscovered = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(exactOut).not.toContain("Also needed for this task");
+    expect([...exactDiscovered]).toEqual(["umami/list_websites"]);
+
+    const namesRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const namesHandler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef: namesRef,
+      getTaskRelevantTools: () => [
+        "playwright/browser_action_0",
+        "builtin-tool-0",
+      ],
+    });
+    const namesOut = String(await Effect.runPromise(namesHandler({ names: ["umami/list_websites"] })));
+    const namesDiscovered = await Effect.runPromise(Ref.get(namesRef));
+    expect(namesOut).not.toContain("Also needed for this task");
+    expect([...namesDiscovered]).toEqual(["umami/list_websites"]);
+  });
+
+  it("groups 142-tool empty-query and weak-hit catalogs compactly (< 4,000 chars)", async () => {
+    expect(CATALOG_142.length).toBe(142);
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef,
+    });
+    const emptyOut = String(await Effect.runPromise(handler({})));
+    expect(emptyOut.length).toBeLessThan(4000);
+    expect(emptyOut).toContain("142");
+    expect(emptyOut).toContain("notion (77");
+    expect(emptyOut).toContain("playwright (25");
+    expect(emptyOut).toContain("umami (23");
+    expect(emptyOut).not.toContain("page_id");
+    expect((await Effect.runPromise(Ref.get(discoveredRef))).size).toBe(0);
+
+    const weakOut = String(await Effect.runPromise(handler({ query: "zzz-no-such-capability" })));
+    expect(weakOut.length).toBeLessThan(4000);
+    expect(weakOut).toContain("notion (77");
+    expect(weakOut).toContain("NOT available");
+    expect((await Effect.runPromise(Ref.get(discoveredRef))).size).toBe(0);
+  });
+
+  it("rankByQuery ranks umami/list_websites ahead of shorter-named todo", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CATALOG_142,
+      discoveredRef,
+    });
+    const out1 = String(await Effect.runPromise(handler({ query: "umami list websites" })));
+    const firstMatch1 = out1.split("\n").find((l) => l.startsWith("- "));
+    expect(firstMatch1).toContain("umami/list_websites");
+
+    const out2 = String(await Effect.runPromise(handler({ query: "list websites" })));
+    const firstMatch2 = out2.split("\n").find((l) => l.startsWith("- "));
+    expect(firstMatch2).toContain("umami/list_websites");
+
+    const out3 = String(await Effect.runPromise(handler({ query: "umami websites" })));
+    const firstMatch3 = out3.split("\n").find((l) => l.startsWith("- "));
+    expect(firstMatch3).toContain("umami/list_websites");
+  });
+
+  it("enforces cumulative schemaBudget across multiple discover-tools calls", async () => {
+    const heavyCatalog: DiscoverableTool[] = Array.from({ length: 10 }, (_, i) => ({
+      name: `heavy/tool-${i}`,
+      description: `Heavy tool ${i}. ` + "x".repeat(320),
+      parameters: [{ name: "payload", type: "object", required: true }],
+    }));
+    const perToolCost = Math.ceil(JSON.stringify(heavyCatalog[0]).length / 4);
+    const budget = perToolCost * 2 + 10;
+
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => heavyCatalog,
+      discoveredRef,
+      schemaBudget: budget,
+    });
+
+    await Effect.runPromise(handler({ names: ["heavy/tool-0", "heavy/tool-1"] }));
+    const afterFirst = await Effect.runPromise(Ref.get(discoveredRef));
+    expect([...afterFirst].sort()).toEqual(["heavy/tool-0", "heavy/tool-1"]);
+
+    const secondOut = String(
+      await Effect.runPromise(handler({ names: ["heavy/tool-2", "heavy/tool-3"] })),
+    );
+    const afterSecond = await Effect.runPromise(Ref.get(discoveredRef));
+    expect([...afterSecond].sort()).toEqual(["heavy/tool-0", "heavy/tool-1"]);
+    expect(secondOut).toContain("budget");
+    expect(secondOut).toContain("remaining");
+    expect(secondOut).toContain("heavy/tool-2");
   });
 });
