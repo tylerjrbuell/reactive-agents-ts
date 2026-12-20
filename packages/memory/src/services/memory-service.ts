@@ -14,7 +14,7 @@ import type {
 } from "../types.js";
 import { MemoryError, DatabaseError } from "../errors.js";
 import { WorkingMemoryService } from "./working-memory.js";
-import { SemanticMemoryService } from "./semantic-memory.js";
+import { SemanticMemoryService, formatSemanticMarkdown } from "./semantic-memory.js";
 import { EpisodicMemoryService } from "./episodic-memory.js";
 import { ProceduralMemoryService } from "./procedural-memory.js";
 import { MemoryFileSystem } from "../fs/memory-file-system.js";
@@ -148,10 +148,32 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
               .ensureDirectory(agentId, basePath)
               .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:107", tag: errorTag(err) })));
 
-            // Generate semantic context from live SQLite (not stale memory.md)
-            const semanticContext = yield* semantic
-              .generateMarkdown(agentId, config.semantic.maxMarkdownLines)
-              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:112", tag: errorTag(err) }).pipe(Effect.as(""))));
+            // Generate semantic context from live SQLite (not stale memory.md).
+            // When EventBus + taskId are present, load the top-50 window once
+            // and reuse it for both markdown projection and recall events.
+            const semanticRecall =
+              eb && taskId
+                ? filterSemanticForRecall(
+                    yield* semantic
+                      .listByAgent(agentId, 50)
+                      .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-list", tag: errorTag(err) }).pipe(Effect.as([] as SemanticEntry[])))),
+                    config.selfNames,
+                  )
+                : null;
+            const semanticKept = semanticRecall
+              ? filterToolGateRefusals(semanticRecall.kept).kept
+              : null;
+
+            const semanticContext = semanticKept
+              ? formatSemanticMarkdown(
+                  agentId,
+                  semanticKept,
+                  config.semantic.maxMarkdownLines,
+                  config.selfNames,
+                )
+              : yield* semantic
+                  .generateMarkdown(agentId, config.semantic.maxMarkdownLines)
+                  .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:112", tag: errorTag(err) }).pipe(Effect.as(""))));
 
             // Get recent episodic entries (last 20). Recall boundary: claim
             // sentences about the agent's own tools/access and blocked
@@ -185,22 +207,13 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
                 .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:140", tag: errorTag(err) })));
             }
 
-            if (eb && taskId) {
-              // 50 = the row window generateMarkdown projects, so the filtered
-              // ids match what semanticContext withheld.
-              const semanticRecall = filterSemanticForRecall(
-                yield* semantic
-                  .listByAgent(agentId, 50)
-                  .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-list", tag: errorTag(err) }).pipe(Effect.as([] as SemanticEntry[])))),
-                config.selfNames,
-              );
+            if (eb && taskId && semanticRecall && semanticKept) {
               const filtered = buildCapabilityClaimsFilteredEvent({
                 taskId,
                 agentId,
                 semanticIds: semanticRecall.droppedIds,
                 episodeIds: episodeRecall.scrubbedIds,
               });
-              const semanticKept = filterToolGateRefusals(semanticRecall.kept).kept;
               const events = [
                 ...(filtered ? [filtered] : []),
                 ...buildBootstrapRecallEvents({

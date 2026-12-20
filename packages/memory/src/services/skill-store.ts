@@ -125,6 +125,36 @@ export const SkillStoreServiceLive = Layer.effect(
         )
         .pipe(Effect.map((rows) => rows.map(rowToVersion)));
 
+    const loadVersionHistories = (
+      skillIds: readonly string[],
+    ): Effect.Effect<Map<string, StoredSkillVersion[]>, DatabaseError> => {
+      if (skillIds.length === 0) {
+        return Effect.succeed(new Map<string, StoredSkillVersion[]>());
+      }
+      const placeholders = skillIds.map(() => "?").join(", ");
+      return db
+        .query<Record<string, unknown>>(
+          `SELECT * FROM skill_versions WHERE skill_id IN (${placeholders}) ORDER BY skill_id ASC, version ASC`,
+          [...skillIds],
+        )
+        .pipe(
+          Effect.map((rows) => {
+            const grouped = new Map<string, StoredSkillVersion[]>();
+            for (const row of rows) {
+              const skillId = row.skill_id as string;
+              const list = grouped.get(skillId);
+              const version = rowToVersion(row);
+              if (list) {
+                list.push(version);
+              } else {
+                grouped.set(skillId, [version]);
+              }
+            }
+            return grouped;
+          }),
+        );
+    };
+
     // ─── Row → SkillRecord ───
 
     const rowToRecord = (r: Record<string, unknown>, versions: readonly SkillVersion[]): SkillRecord => ({
@@ -320,13 +350,13 @@ export const SkillStoreServiceLive = Layer.effect(
             }
             return scoreB - scoreA;
           });
-          // Load version histories
-          const records: SkillRecord[] = [];
-          for (const row of matched) {
-            const versions = yield* loadVersionHistory(row.id as string);
-            records.push(rowToRecord(row, versions));
-          }
-          return records;
+          // Load version histories in a single batched query
+          const versionMap = yield* loadVersionHistories(
+            matched.map((r) => r.id as string),
+          );
+          return matched.map((row) =>
+            rowToRecord(row, versionMap.get(row.id as string) ?? []),
+          );
         }),
 
       update: (id: string, partial: Partial<Pick<SkillRecord,
@@ -523,12 +553,12 @@ export const SkillStoreServiceLive = Layer.effect(
             `SELECT * FROM skills WHERE agent_id = ? ORDER BY confidence DESC, success_rate * use_count DESC`,
             [agentId],
           );
-          const records: SkillRecord[] = [];
-          for (const row of rows) {
-            const versions = yield* loadVersionHistory(row.id as string);
-            records.push(rowToRecord(row, versions));
-          }
-          return records;
+          const versionMap = yield* loadVersionHistories(
+            rows.map((r) => r.id as string),
+          );
+          return rows.map((row) =>
+            rowToRecord(row, versionMap.get(row.id as string) ?? []),
+          );
         }),
 
       delete: (id: string) =>

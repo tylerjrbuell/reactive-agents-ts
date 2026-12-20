@@ -1,9 +1,20 @@
 import { describe, it, expect, afterEach } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { EventBus, EventBusLive } from "@reactive-agents/core";
 import {
   MemoryService,
+  MemoryServiceLive,
+  MemoryDatabase,
+  MemoryDatabaseLive,
+  WorkingMemoryServiceLive,
+  EpisodicMemoryServiceLive,
+  ProceduralMemoryServiceLive,
+  MemoryFileSystemLive,
+  ZettelkastenServiceLive,
   createMemoryLayer,
 } from "../src/index.js";
+import { makeSemanticMemoryServiceLive } from "../src/services/semantic-memory.js";
+import { defaultMemoryConfig } from "../src/types.js";
 import type { SemanticEntry, DailyLogEntry, WorkingMemoryItem, MemoryId, SessionSnapshot } from "../src/types.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -199,5 +210,74 @@ describe("MemoryService", () => {
       const content = fs.readFileSync(mdPath, "utf8");
       expect(content).toContain("Agent Memory");
     }
+  });
+
+  it("should read semantic_memory only once during bootstrap when EventBus and taskId are provided", async () => {
+    const config = { ...defaultMemoryConfig("test-agent"), dbPath: TEST_DB };
+    const queries: string[] = [];
+
+    const spyDbLayer = Layer.effect(
+      MemoryDatabase,
+      Effect.gen(function* () {
+        const inner = yield* MemoryDatabase;
+        return {
+          ...inner,
+          query: (sql: string, params?: unknown[]) => {
+            queries.push(sql);
+            return inner.query(sql, params);
+          },
+        };
+      }),
+    ).pipe(Layer.provide(MemoryDatabaseLive(config)));
+
+    const servicesLayer = Layer.mergeAll(
+      WorkingMemoryServiceLive(config.working.capacity),
+      makeSemanticMemoryServiceLive(config.selfNames),
+      EpisodicMemoryServiceLive,
+      ProceduralMemoryServiceLive,
+      MemoryFileSystemLive,
+      ZettelkastenServiceLive,
+    ).pipe(Layer.provide(spyDbLayer));
+
+    const testLayer = MemoryServiceLive(config).pipe(
+      Layer.provide(servicesLayer),
+      Layer.provideMerge(EventBusLive),
+    );
+
+    const recalledEvents: Array<{ _tag: string; tier?: string; items?: unknown[] }> = [];
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const eb = yield* EventBus;
+          yield* eb.on("MemoryRecalled", (e) => {
+            recalledEvents.push(e as { _tag: string; tier?: string; items?: unknown[] });
+            return Effect.void;
+          });
+          const svc = yield* MemoryService;
+          yield* svc.storeSemantic({
+            id: "sem-b1" as MemoryId,
+            agentId: "test-agent",
+            content: "Cached fact one",
+            summary: "Cached fact one",
+            importance: 0.9,
+            verified: true,
+            tags: ["perf"],
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+            accessCount: 0,
+            lastAccessedAt: new Date("2026-01-01T00:00:00.000Z"),
+          });
+          queries.length = 0;
+          return yield* svc.bootstrap("test-agent", "task-perf-1");
+        }).pipe(Effect.provide(testLayer)),
+      ),
+    );
+
+    const semanticReads = queries.filter((q) => q.includes("FROM semantic_memory"));
+    expect(semanticReads).toHaveLength(1);
+    expect(result.semanticContext).toContain("Cached fact one");
+    expect(result.semanticContext).not.toContain("> Generated:");
+    expect(recalledEvents.some((e) => e.tier === "semantic")).toBe(true);
   });
 });

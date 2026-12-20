@@ -148,6 +148,24 @@ describe("SemanticMemoryService", () => {
     expect(md).toContain("test-agent");
   });
 
+  it("should produce byte-identical markdown across calls without dynamic timestamps", async () => {
+    const [first, second] = await run(
+      Effect.gen(function* () {
+        const svc = yield* SemanticMemoryService;
+        yield* svc.store(makeEntry("sem-1", "Stable fact for prefix caching", 0.9));
+        yield* svc.store(makeEntry("sem-2", "Second stable fact", 0.6));
+        const md1 = yield* svc.generateMarkdown("test-agent");
+        yield* Effect.promise(() => new Promise((r) => setTimeout(r, 15)));
+        const md2 = yield* svc.generateMarkdown("test-agent");
+        return [md1, md2] as const;
+      }),
+    );
+
+    expect(first).toBe(second);
+    expect(first).not.toContain("> Generated:");
+    expect(first).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+
   it("round-trips an embedding through SQLite without corruption", async () => {
     // Regression: bun:sqlite returns BLOB columns as Uint8Array, not
     // ArrayBuffer. `new Float32Array(uint8array)` doesn't reinterpret the
