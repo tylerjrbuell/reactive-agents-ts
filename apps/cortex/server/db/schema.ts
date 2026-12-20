@@ -646,6 +646,13 @@ export function applySchema(db: Database): void {
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_events_chat_run ON cortex_events(run_id, session_id) WHERE session_id IS NOT NULL",
   );
+
+  // Secondary indexes so non-agent_id predicates avoid full-table scans on cortex_events.
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_run_id ON cortex_events(run_id, seq)");
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_events_session_id ON cortex_events(session_id, run_id) WHERE session_id IS NOT NULL",
+  );
+  db.exec("CREATE INDEX IF NOT EXISTS idx_events_type ON cortex_events(type)");
 }
 
 /** Enforce retention: keep only the 50 most recent runs per agent. */
