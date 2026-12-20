@@ -90,6 +90,7 @@ import {
 import { ChatTurnStops, cancelReasonOf } from "./chat-turn-stop.js";
 import type { RunErrorLog } from "./chat-run-errors.js";
 import { AutonomicsTurnState, composeChatControlExtensions, resolveChatOrchestrationSkills, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
+import { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import { composeAutonomicsTurnSkills } from "./cortex-orchestration-skill.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
@@ -327,10 +328,11 @@ export class ChatSessionService {
   private sessionControl: SessionControlPort | undefined;
   private autonomicsControl: AutonomicsChatToolsDeps | undefined;
   private readonly autonomicsTurn = new AutonomicsTurnState();
+  private readonly mcpLazy = new McpLazyTurnState();
   attachSessionControl(port: SessionControlPort): void { this.sessionControl = port; }
   attachAutonomicsControl(deps: AutonomicsChatToolsDeps): void { this.autonomicsControl = deps; }
   private prepareAutonomics(id: string, cfg: Record<string, unknown>, msg: string, pins?: readonly string[]): Promise<boolean> {
-    return this.autonomicsTurn.prepare(id, cfg, msg, { pins, attached: this.autonomicsControl !== undefined, evict: () => this.evictSession(id) });
+    return this.autonomicsTurn.prepare(id, cfg, msg, { pins, attached: this.autonomicsControl !== undefined, db: this.db, evict: () => this.evictSession(id) });
   }
 
   /** True while a turn is in flight for the session. */
@@ -1089,10 +1091,8 @@ let tokensUsed = 0;
     stableAgentId: string | undefined,
   ): BuildCortexAgentParams {
     const provider = (agentConfig.provider as string | undefined) ?? "test";
-    const autonomicsOnDemand = this.autonomicsTurn.has(sessionId);
-    const control = composeChatControlExtensions({
-      sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl,
-    });
+    const autonomicsOnDemand = this.autonomicsTurn.has(sessionId, this.db);
+    const control = composeChatControlExtensions({ sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl, lazyMcp: { db: this.db, state: this.mcpLazy, agentConfig, onLoaded: () => { this.evictAfterTurn.add(sessionId); } } });
     const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
 
     const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";
@@ -1172,7 +1172,7 @@ let tokensUsed = 0;
     const userCtx = coerceTaskContextRecord(agentConfig.taskContext);
     if (userCtx) Object.assign(taskContext, userCtx);
 
-    const posture = chatPostureParams(agentConfig, this.db);
+    const posture = chatPostureParams(agentConfig, this.db, { activeMcpServerIds: this.mcpLazy.loadedIds(sessionId, this.db) });
     const mergedTools = enableTools ? mergeCortexAllowedTools(posture.mergedTools, undefined, {}) : [];
 
     const addl =

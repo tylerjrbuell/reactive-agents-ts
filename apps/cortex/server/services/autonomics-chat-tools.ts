@@ -13,6 +13,7 @@
 import { Effect, Schema } from "effect";
 import { defineTool, type DefinedTool } from "@reactive-agents/tools";
 import type { BotHomeAutonomy } from "@reactive-agents/runtime";
+import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import {
   createAutonomic,
   deleteAutonomic,
@@ -27,7 +28,16 @@ import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
 import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
-import { withCortexOrchestrationSkill, shouldAttachAutonomicsForTurn } from "./cortex-orchestration-skill.js";
+import {
+  CORTEX_ORCHESTRATION_SKILL_NAME,
+  isAutonomicsOrchestrationIntent,
+  withCortexOrchestrationSkill,
+  shouldAttachAutonomicsForTurn,
+} from "./cortex-orchestration-skill.js";
+import { composeLazyMcpExtensions, type McpLazyTurnState } from "./mcp-lazy-loader.js";
+import { resolveToolPosture } from "./tool-posture.js";
+
+type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
 
 /** Tool names registered in Cortex Chat for agentic Autonomics orchestration. */
 export const AUTONOMICS_TOOL_NAMES = [
@@ -386,13 +396,19 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
   ];
 }
 
-/** Compose `agentControl` or on-demand Autonomics host tools and prompt lines without growing `chat-session-service.ts`. */
+/** Compose `agentControl`, on-demand Autonomics host tools, or lazy MCP loader tools without growing `chat-session-service.ts`. */
 export function composeChatControlExtensions(params: {
   readonly sessionId: string;
   readonly agentControl: boolean;
   readonly autonomicsOnDemand?: boolean;
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
+  readonly lazyMcp?: {
+    readonly db: ChatTurnsDb;
+    readonly state: McpLazyTurnState;
+    readonly agentConfig: Record<string, unknown>;
+    readonly onLoaded?: (() => void) | undefined;
+  };
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   const extraTools: DefinedTool[] = [];
   const systemLines: string[] = [];
@@ -403,6 +419,17 @@ export function composeChatControlExtensions(params: {
   if (params.autonomicsControl && (params.agentControl || params.autonomicsOnDemand === true)) {
     extraTools.push(...makeAutonomicsChatTools(params.autonomicsControl));
     systemLines.push(AUTONOMICS_SYSTEM_LINE);
+  }
+  if (params.lazyMcp) {
+    const mcpExt = composeLazyMcpExtensions({
+      sessionId: params.sessionId,
+      db: params.lazyMcp.db,
+      state: params.lazyMcp.state,
+      posture: resolveToolPosture(params.lazyMcp.agentConfig),
+      onLoaded: params.lazyMcp.onLoaded,
+    });
+    extraTools.push(...mcpExt.extraTools);
+    systemLines.push(...mcpExt.systemLines);
   }
   return { extraTools, systemLines };
 }
@@ -416,18 +443,67 @@ export function resolveChatOrchestrationSkills(
   return withCortexOrchestrationSkill(skills, { pin: opts.autonomicsOnDemand && !opts.agentControl });
 }
 
-/** Tracks per-session on-demand Autonomics attachment and keeps it sticky across follow-up turns once activated. */
+const AUTONOMICS_TOOL_NAME_SET: ReadonlySet<string> = new Set(AUTONOMICS_TOOL_NAMES);
+const isOrchestrationSkill = (name: string): boolean =>
+  name.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME;
+
+/**
+ * Inspect persisted session turns to determine whether this session previously
+ * activated `cortex-orchestration`, used any autonomics tool, or asked an
+ * autonomics orchestration request (surviving server restarts).
+ */
+export function hasPersistedAutonomicsActivation(turns: readonly ChatTurnRow[]): boolean {
+  for (const turn of turns) {
+    if (turn.toolsUsed?.some((name) => AUTONOMICS_TOOL_NAME_SET.has(name))) return true;
+    const calls = turn.trace?.toolCalls;
+    if (calls?.some((c) => AUTONOMICS_TOOL_NAME_SET.has(c.name))) return true;
+    const skills = turn.trace?.skills;
+    if (skills?.activations.some((a) => isOrchestrationSkill(a.name))) return true;
+    if (skills?.pinned.some((p) => isOrchestrationSkill(p))) return true;
+    if (turn.role === "user" && isAutonomicsOrchestrationIntent(turn.content)) return true;
+  }
+  return false;
+}
+
+/** Tracks per-session on-demand Autonomics attachment and rehydrates from persisted turns across restarts. */
 export class AutonomicsTurnState {
   private readonly active = new Set<string>();
-  has(sessionId: string): boolean { return this.active.has(sessionId); }
-  forget(sessionId: string): void { this.active.delete(sessionId); }
+  private readonly hydrated = new Set<string>();
+
+  /** Rehydrate sticky state from `cortex_chat_turns` once per session after restart. */
+  hydrateFromDb(sessionId: string, db: ChatTurnsDb): boolean {
+    if (this.active.has(sessionId)) return true;
+    if (this.hydrated.has(sessionId)) return false;
+    this.hydrated.add(sessionId);
+    if (hasPersistedAutonomicsActivation(getChatTurns(db, sessionId))) {
+      this.active.add(sessionId);
+      return true;
+    }
+    return false;
+  }
+
+  has(sessionId: string, db?: ChatTurnsDb): boolean {
+    if (this.active.has(sessionId)) return true;
+    return db ? this.hydrateFromDb(sessionId, db) : false;
+  }
+
+  forget(sessionId: string): void {
+    this.active.delete(sessionId);
+    this.hydrated.delete(sessionId);
+  }
+
   async prepare(
     sessionId: string,
     cfg: Record<string, unknown>,
     message: string,
-    opts: { readonly pins?: readonly string[] | undefined; readonly attached: boolean; readonly evict: () => Promise<void> },
+    opts: {
+      readonly pins?: readonly string[] | undefined;
+      readonly attached: boolean;
+      readonly db?: ChatTurnsDb | undefined;
+      readonly evict: () => Promise<void>;
+    },
   ): Promise<boolean> {
-    const alreadyActive = this.active.has(sessionId);
+    const alreadyActive = opts.db ? this.has(sessionId, opts.db) : this.active.has(sessionId);
     const want =
       cfg.agentControl !== true &&
       shouldAttachAutonomicsForTurn({

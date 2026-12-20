@@ -33,6 +33,10 @@ export interface ToolCatalogSummary {
   readonly mutatingTools: number;
   readonly mcpServers: number;
   readonly mcpTools: number;
+  readonly mcpServersAvailable?: number;
+  readonly mcpToolsCached?: number;
+  readonly mcpServersConnected?: number;
+  readonly mcpToolsActive?: number;
   readonly skills: number;
   readonly disclosure: "discover";
 }
@@ -190,6 +194,7 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "simulate_autonomic_trigger",
       "run_autonomic_now",
       "delete_autonomic",
+      "load_mcp_server",
     ]) {
       rules[hostTool] = { action: "allow" };
     }
@@ -252,7 +257,11 @@ export function postureFromAutonomicPolicy(
 export type ToolCatalogDb = Parameters<typeof buildToolCatalog>[0];
 
 /** Compute live reachable tool counts from Cortex's SQLite catalog. */
-export function buildToolCatalogSummary(db: ToolCatalogDb, skillCount = 0): ToolCatalogSummary {
+export function buildToolCatalogSummary(
+  db: ToolCatalogDb,
+  skillCount = 0,
+  connected?: { readonly servers: number; readonly tools: number },
+): ToolCatalogSummary {
   const catalog = buildToolCatalog(db);
   const approvalSet = new Set(approvalRequiredToolNames());
   const reachable = catalog.filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
@@ -270,6 +279,8 @@ export function buildToolCatalogSummary(db: ToolCatalogDb, skillCount = 0): Tool
   }
 
   const mcpServers = listMcpServers(db).filter((s) => s.enabled !== 0).length;
+  const mcpServersConnected = connected?.servers ?? 0;
+  const mcpToolsActive = connected?.tools ?? 0;
 
   return {
     reachableTools: reachable.length,
@@ -277,6 +288,10 @@ export function buildToolCatalogSummary(db: ToolCatalogDb, skillCount = 0): Tool
     mutatingTools,
     mcpServers,
     mcpTools,
+    mcpServersAvailable: mcpServers,
+    mcpToolsCached: mcpTools,
+    mcpServersConnected,
+    mcpToolsActive,
     skills: Math.max(0, skillCount),
     disclosure: "discover",
   };

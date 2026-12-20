@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { applySchema } from "../db/schema.js";
+import { appendChatTurn, createChatSession } from "../db/chat-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import {
@@ -381,6 +382,89 @@ describe("autonomics chat orchestration tools", () => {
       expect(await state.prepare("s1", {}, "Use ollama/qwen3:latest", { attached: false, evict })).toBe(false);
       expect(state.has("s1")).toBe(false);
       expect(evictions).toBe(2);
+    });
+
+    it("rehydrates sticky state after restart when persisted history shows cortex-orchestration or autonomics tools", async () => {
+      const sSkill = await createChatSession(db, { agentConfig: { provider: "test" } });
+      appendChatTurn(db, { sessionId: sSkill, role: "user", content: "Help me set up a workflow", tokensUsed: 0 });
+      appendChatTurn(db, {
+        sessionId: sSkill,
+        role: "assistant",
+        content: "Loaded skill.",
+        tokensUsed: 10,
+        trace: {
+          reasoningSteps: [],
+          toolCalls: [],
+          skills: {
+            activations: [{ name: "cortex-orchestration", via: "agent" }],
+            pinned: [],
+            available: 1,
+            roots: [],
+          },
+        },
+      });
+
+      const sPinned = await createChatSession(db, { agentConfig: { provider: "test" } });
+      appendChatTurn(db, {
+        sessionId: sPinned,
+        role: "assistant",
+        content: "Pinned.",
+        tokensUsed: 5,
+        trace: {
+          reasoningSteps: [],
+          toolCalls: [],
+          skills: {
+            activations: [],
+            pinned: ["cortex-orchestration"],
+            available: 1,
+            roots: [],
+          },
+        },
+      });
+
+      const sToolUsed = await createChatSession(db, { agentConfig: { provider: "test" } });
+      appendChatTurn(db, {
+        sessionId: sToolUsed,
+        role: "assistant",
+        content: "Listed.",
+        tokensUsed: 5,
+        toolsUsed: ["list_autonomics"],
+      });
+
+      const sToolCall = await createChatSession(db, { agentConfig: { provider: "test" } });
+      appendChatTurn(db, {
+        sessionId: sToolCall,
+        role: "assistant",
+        content: "Created.",
+        tokensUsed: 5,
+        trace: {
+          reasoningSteps: [],
+          toolCalls: [{ id: "tc-1", name: "create_autonomic", status: "done", iteration: 0 }],
+        },
+      });
+
+      const sCasual = await createChatSession(db, { agentConfig: { provider: "test" } });
+      appendChatTurn(db, { sessionId: sCasual, role: "user", content: "What is 2 + 2?", tokensUsed: 0 });
+      appendChatTurn(db, { sessionId: sCasual, role: "assistant", content: "4", tokensUsed: 2 });
+
+      // Simulate server restart with a brand-new empty AutonomicsTurnState instance.
+      const restarted = new AutonomicsTurnState();
+      expect(restarted.has(sSkill, db)).toBe(true);
+      expect(restarted.has(sPinned, db)).toBe(true);
+      expect(restarted.has(sToolUsed, db)).toBe(true);
+      expect(restarted.has(sToolCall, db)).toBe(true);
+      expect(restarted.has(sCasual, db)).toBe(false);
+
+      // Follow-up turn without mentioning "autonomic" stays active after restart.
+      let evictions = 0;
+      expect(
+        await restarted.prepare(sSkill, {}, "Use ollama/qwen3:latest every hour", {
+          attached: true,
+          db,
+          evict: async () => { evictions += 1; },
+        }),
+      ).toBe(true);
+      expect(evictions).toBe(0);
     });
   });
 

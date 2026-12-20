@@ -17,6 +17,13 @@ import { makeToolPolicyGate } from "@reactive-agents/tools";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
 import { chatPostureParams, resolveEnableTools } from "../services/chat-tool-params.js";
+import {
+  LOAD_MCP_SERVER_TOOL_NAME,
+  McpLazyTurnState,
+  buildMcpServerCatalog,
+  composeLazyMcpExtensions,
+} from "../services/mcp-lazy-loader.js";
+import { appendChatTurn, createChatSession } from "../db/chat-queries.js";
 import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools, setMcpServerEnabled } from "../db/mcp-queries.js";
 import { insertLabCustomTool } from "../db/lab-custom-tools-queries.js";
@@ -195,7 +202,11 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(autoParams.mergedTools).toContain("file-read");
     expect(autoParams.mergedTools).toContain("discover-tools");
     expect(autoParams.mergedTools).toContain("activate-skill");
-    expect(autoParams.mcpConfigs.length).toBe(1);
+    expect(autoParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
+    // Lazy MCP: do NOT eagerly connect or dump cached MCP tool schemas at build time.
+    expect(autoParams.mcpConfigs.length).toBe(0);
+    expect(autoParams.mergedTools).not.toContain("docs/search");
+    expect(autoParams.mergedTools).not.toContain("docs/delete_page");
     expect(autoParams.approvalPolicy).toEqual({ mode: "detach" });
 
     const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
@@ -203,10 +214,106 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(roParams.disclosure).toBe("discover");
     expect(roParams.toolPolicy?.tools).toBeDefined();
     expect(roParams.mergedTools).toContain("file-read");
+    expect(roParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(roParams.mergedTools).not.toContain("file-write");
     expect(roParams.mergedTools).not.toContain("file-edit");
     expect(roParams.mergedTools).not.toContain("shell-execute");
+    expect(roParams.mergedTools).not.toContain("docs/search");
     expect(roParams.mergedTools).not.toContain("docs/delete_page");
+    expect(roParams.mcpConfigs.length).toBe(0);
+  });
+
+  it("lazy MCP connects only explicitly selected or on-demand pulled servers", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", { name: "notion", transport: "stdio", command: "echo", args: ["notion"] });
+    insertMcpServer(db, "srv-umami", { name: "umami", transport: "stdio", command: "echo", args: ["umami"] });
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/search", description: "Search pages" },
+      { toolName: "notion/delete_page", description: "Delete page" },
+    ]);
+    replaceMcpCachedTools(db, "srv-umami", [
+      { toolName: "umami/get_stats", description: "Read stats" },
+    ]);
+
+    // Catalog exposes lightweight counts with no connection.
+    const catalog = buildMcpServerCatalog(db);
+    expect(catalog.map((s) => ({ name: s.name, toolCount: s.toolCount }))).toEqual([
+      { name: "notion", toolCount: 2 },
+      { name: "umami", toolCount: 1 },
+    ]);
+
+    // auto posture with zero pulls connects nothing.
+    const idleParams = chatPostureParams({ provider: "test", toolPosture: "auto" }, db);
+    expect(idleParams.mcpConfigs).toEqual([]);
+
+    // explicit mcpServerIds connects only the requested server in both explicit and auto modes.
+    const expParams = chatPostureParams(
+      { provider: "test", toolPosture: "explicit", mcpServerIds: ["srv-umami"] },
+      db,
+    );
+    expect(expParams.mcpConfigs.map((c) => c.name)).toEqual(["umami"]);
+
+    const autoPinned = chatPostureParams(
+      { provider: "test", toolPosture: "auto", mcpServerIds: ["srv-umami"] },
+      db,
+    );
+    expect(autoPinned.mcpConfigs.map((c) => c.name)).toEqual(["umami"]);
+    expect(autoPinned.mergedTools).toContain("umami/get_stats");
+    expect(autoPinned.mergedTools).not.toContain("notion/search");
+
+    // On-demand pull via load_mcp_server connects only the requested server.
+    const lazyState = new McpLazyTurnState();
+    let evicted = 0;
+    const ext = composeLazyMcpExtensions({
+      sessionId: "sess-lazy",
+      db,
+      state: lazyState,
+      posture: "auto",
+      onLoaded: () => { evicted += 1; },
+    });
+    expect(ext.extraTools.map((t) => t.definition.name)).toEqual([LOAD_MCP_SERVER_TOOL_NAME]);
+    expect(ext.systemLines[0]).toContain("notion (2 tools)");
+    expect(ext.systemLines[0]).toContain("umami (1 tools)");
+
+    const pullRes = JSON.parse(
+      String(await Effect.runPromise(ext.extraTools[0]!.handler({ server: "notion" }))),
+    ) as { loaded: boolean; serverId: string; name: string; toolCount: number; tools: Array<{ name: string }> };
+    expect(pullRes.loaded).toBe(true);
+    expect(pullRes.serverId).toBe("srv-notion");
+    expect(pullRes.toolCount).toBe(2);
+    expect(evicted).toBe(1);
+    expect(lazyState.connectedSummary(db)).toEqual({ servers: 1, tools: 2 });
+
+    const afterPull = chatPostureParams(
+      { provider: "test", toolPosture: "auto" },
+      db,
+      { activeMcpServerIds: lazyState.loadedIds("sess-lazy", db) },
+    );
+    expect(afterPull.mcpConfigs.map((c) => c.name)).toEqual(["notion"]);
+    expect(afterPull.mergedTools).toContain("notion/search");
+    expect(afterPull.mergedTools).not.toContain("umami/get_stats");
+
+    // Read-only still omits mutating tools even after pulling a server on demand.
+    const roAfterPull = chatPostureParams(
+      { provider: "test", toolPosture: "read-only" },
+      db,
+      { activeMcpServerIds: lazyState.loadedIds("sess-lazy", db) },
+    );
+    expect(roAfterPull.mcpConfigs.map((c) => c.name)).toEqual(["notion"]);
+    expect(roAfterPull.mergedTools).toContain("notion/search");
+    expect(roAfterPull.mergedTools).not.toContain("notion/delete_page");
+
+    // Rehydrates from persisted session history after simulated restart (fresh McpLazyTurnState).
+    const sid = await createChatSession(db, { agentConfig: { provider: "test", toolPosture: "auto" } });
+    appendChatTurn(db, {
+      sessionId: sid,
+      role: "assistant",
+      content: "Fetched stats",
+      tokensUsed: 10,
+      toolsUsed: ["umami/get_stats"],
+    });
+    const restarted = new McpLazyTurnState();
+    expect(restarted.loadedIds(sid, db)).toEqual(["srv-umami"]);
   });
 
   it("explicit preserves exact checked allowlist parity", () => {
@@ -274,11 +381,19 @@ describe("buildToolCatalogSummary", () => {
     const summary = buildToolCatalogSummary(db);
     expect(summary.mcpServers).toBe(1);
     expect(summary.mcpTools).toBe(2);
+    expect(summary.mcpServersAvailable).toBe(1);
+    expect(summary.mcpToolsCached).toBe(2);
+    expect(summary.mcpServersConnected).toBe(0);
+    expect(summary.mcpToolsActive).toBe(0);
     expect(summary.reachableTools).toBe(summary.readOnlyTools + summary.mutatingTools);
     expect(summary.reachableTools).toBeGreaterThan(5);
     expect(summary.readOnlyTools).toBeGreaterThan(0);
     expect(summary.mutatingTools).toBeGreaterThan(0);
     expect(summary.disclosure).toBe("discover");
+
+    const activeSummary = buildToolCatalogSummary(db, 0, { servers: 1, tools: 2 });
+    expect(activeSummary.mcpServersConnected).toBe(1);
+    expect(activeSummary.mcpToolsActive).toBe(2);
   });
 });
 
