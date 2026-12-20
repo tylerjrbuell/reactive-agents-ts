@@ -186,6 +186,8 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
   // Cortex's own host orchestration tools are already gated by `/agent` /
   // `agentControl` confirmation flows; exact allow rules prevent wildcard
   // `create_*`/`update_*`/`delete_*` from double-gating them in `auto` mode.
+  // Desk pack read-only tools are allowed directly; mutating/side-effecting
+  // desk pack tools remain fail-closed (`require-approval`).
   if (posture === "auto") {
     for (const hostTool of [
       "list_autonomics",
@@ -195,8 +197,25 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "run_autonomic_now",
       "delete_autonomic",
       "load_mcp_server",
+      "list_runs",
+      "get_run_summary",
+      "list_inbox_items",
+      "list_mcp_servers",
+      "get_cortex_settings_summary",
+      "get_model_calibration",
     ]) {
       rules[hostTool] = { action: "allow" };
+    }
+    for (const gatedDeskTool of [
+      "cancel_run",
+      "rerun_run",
+      "delete_run",
+      "resolve_decision_gate",
+      "set_mcp_server_enabled",
+      "test_mcp_server",
+      "delete_mcp_server",
+    ]) {
+      rules[gatedDeskTool] = { action: "require-approval", reason: AUTO_APPROVAL_REASON };
     }
   }
 

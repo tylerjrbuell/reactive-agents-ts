@@ -36,6 +36,12 @@ import {
 } from "./cortex-orchestration-skill.js";
 import { composeLazyMcpExtensions, type McpLazyTurnState } from "./mcp-lazy-loader.js";
 import { resolveToolPosture } from "./tool-posture.js";
+import { withDeskSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
+import {
+  DeskTurnState,
+  composeDeskChatExtensions,
+  type DeskChatToolsDeps,
+} from "./cortex-desk-chat-tools.js";
 
 type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
 
@@ -73,6 +79,8 @@ export interface AutonomicsChatToolsDeps {
   readonly defaultProvider?: string | undefined;
   /** Active chat session model inherited when `create_autonomic` omits both `provider` and `model`. */
   readonly defaultModel?: string | undefined;
+  /** Optional deps for the 4 progressive-disclosure Cortex Desk skill packs. */
+  readonly desk?: DeskChatToolsDeps | undefined;
 }
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -409,6 +417,7 @@ export function composeChatControlExtensions(params: {
   readonly sessionId: string;
   readonly agentControl: boolean;
   readonly autonomicsOnDemand?: boolean;
+  readonly turnState?: AutonomicsTurnState | undefined;
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
   readonly defaultProvider?: string | undefined;
@@ -426,7 +435,10 @@ export function composeChatControlExtensions(params: {
     extraTools.push(makeSessionControlTool(params.sessionId, params.sessionControl));
     systemLines.push(SESSION_CONTROL_SYSTEM_LINE);
   }
-  if (params.autonomicsControl && (params.agentControl || params.autonomicsOnDemand === true)) {
+  const autonomicsActive = params.turnState
+    ? params.turnState.isAutonomicsActive(params.sessionId, params.lazyMcp?.db)
+    : params.autonomicsOnDemand === true;
+  if (params.autonomicsControl && (params.agentControl || autonomicsActive)) {
     const mergedDeps: AutonomicsChatToolsDeps = {
       ...params.autonomicsControl,
       ...(params.defaultProvider !== undefined ? { defaultProvider: params.defaultProvider } : {}),
@@ -434,6 +446,20 @@ export function composeChatControlExtensions(params: {
     };
     extraTools.push(...makeAutonomicsChatTools(mergedDeps));
     systemLines.push(AUTONOMICS_SYSTEM_LINE);
+  }
+  const deskDeps = params.autonomicsControl?.desk;
+  if (deskDeps && params.turnState) {
+    const activeDeskPacks = params.turnState.deskPacks(params.sessionId, params.lazyMcp?.db);
+    if (activeDeskPacks.length > 0) {
+      const deskExt = composeDeskChatExtensions({
+        activePacks: activeDeskPacks,
+        deps: deskDeps,
+        defaultProvider: params.defaultProvider,
+        defaultModel: params.defaultModel,
+      });
+      extraTools.push(...deskExt.extraTools);
+      systemLines.push(...deskExt.systemLines);
+    }
   }
   if (params.lazyMcp) {
     const mcpExt = composeLazyMcpExtensions({
@@ -449,13 +475,24 @@ export function composeChatControlExtensions(params: {
   return { extraTools, systemLines };
 }
 
-/** Attach the bundled `cortex-orchestration` skill path when orchestration is active for this build. */
+/** Attach the bundled `cortex-orchestration` and active desk skill paths for this build. */
 export function resolveChatOrchestrationSkills(
   skills: CortexSkillsConfig,
-  opts: { readonly agentControl: boolean; readonly autonomicsOnDemand: boolean; readonly attached: boolean },
+  opts: {
+    readonly agentControl: boolean;
+    readonly autonomicsOnDemand: boolean;
+    readonly attached: boolean;
+    readonly deskPacks?: readonly DeskSkillPackName[] | undefined;
+  },
 ): CortexSkillsConfig {
-  if (!opts.attached || (!opts.agentControl && !opts.autonomicsOnDemand)) return skills;
-  return withCortexOrchestrationSkill(skills, { pin: opts.autonomicsOnDemand && !opts.agentControl });
+  let next = skills;
+  if (opts.attached && (opts.agentControl || opts.autonomicsOnDemand)) {
+    next = withCortexOrchestrationSkill(next, { pin: opts.autonomicsOnDemand && !opts.agentControl });
+  }
+  if (opts.attached && opts.deskPacks && opts.deskPacks.length > 0) {
+    next = withDeskSkills(next, opts.deskPacks, { pin: true });
+  }
+  return next;
 }
 
 const AUTONOMICS_TOOL_NAME_SET: ReadonlySet<string> = new Set(AUTONOMICS_TOOL_NAMES);
@@ -480,31 +517,50 @@ export function hasPersistedAutonomicsActivation(turns: readonly ChatTurnRow[]):
   return false;
 }
 
-/** Tracks per-session on-demand Autonomics attachment and rehydrates from persisted turns across restarts. */
+/** Tracks per-session on-demand Autonomics + desk pack attachment and rehydrates from persisted turns across restarts. */
 export class AutonomicsTurnState {
   private readonly active = new Set<string>();
   private readonly hydrated = new Set<string>();
+  private readonly desk = new DeskTurnState();
 
   /** Rehydrate sticky state from `cortex_chat_turns` once per session after restart. */
   hydrateFromDb(sessionId: string, db: ChatTurnsDb): boolean {
+    const hasDesk = this.desk.hydrateFromDb(sessionId, db).length > 0;
     if (this.active.has(sessionId)) return true;
-    if (this.hydrated.has(sessionId)) return false;
+    if (this.hydrated.has(sessionId)) return hasDesk;
     this.hydrated.add(sessionId);
     if (hasPersistedAutonomicsActivation(getChatTurns(db, sessionId))) {
       this.active.add(sessionId);
       return true;
     }
+    return hasDesk;
+  }
+
+  isAutonomicsActive(sessionId: string, db?: ChatTurnsDb): boolean {
+    if (this.active.has(sessionId)) return true;
+    if (!this.hydrated.has(sessionId) && db) {
+      this.hydrated.add(sessionId);
+      if (hasPersistedAutonomicsActivation(getChatTurns(db, sessionId))) {
+        this.active.add(sessionId);
+        return true;
+      }
+    }
     return false;
   }
 
+  deskPacks(sessionId: string, db?: ChatTurnsDb): readonly DeskSkillPackName[] {
+    return this.desk.packs(sessionId, db);
+  }
+
   has(sessionId: string, db?: ChatTurnsDb): boolean {
-    if (this.active.has(sessionId)) return true;
+    if (this.active.has(sessionId) || this.desk.hasAny(sessionId, db)) return true;
     return db ? this.hydrateFromDb(sessionId, db) : false;
   }
 
   forget(sessionId: string): void {
     this.active.delete(sessionId);
     this.hydrated.delete(sessionId);
+    this.desk.forget(sessionId);
   }
 
   async prepare(
@@ -518,7 +574,7 @@ export class AutonomicsTurnState {
       readonly evict: () => Promise<void>;
     },
   ): Promise<boolean> {
-    const alreadyActive = opts.db ? this.has(sessionId, opts.db) : this.active.has(sessionId);
+    const alreadyActive = opts.db ? this.isAutonomicsActive(sessionId, opts.db) : this.active.has(sessionId);
     const want =
       cfg.agentControl !== true &&
       shouldAttachAutonomicsForTurn({
@@ -528,10 +584,19 @@ export class AutonomicsTurnState {
         attached: opts.attached,
         alreadyActive,
       });
+    let evicted = false;
+    const evictOnce = async (): Promise<void> => {
+      if (evicted) return;
+      evicted = true;
+      await opts.evict();
+    };
     if (want !== alreadyActive) {
       want ? this.active.add(sessionId) : this.active.delete(sessionId);
-      await opts.evict();
+      await evictOnce();
     }
-    return want;
+    const deskActive = opts.attached
+      ? await this.desk.prepare(sessionId, message, { pins: opts.pins, db: opts.db, evict: evictOnce })
+      : [];
+    return want || deskActive.length > 0;
   }
 }

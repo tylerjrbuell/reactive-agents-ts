@@ -743,7 +743,7 @@ export class ChatSessionService {
       let entry: CachedChatSession;
       try {
         onDemand = await this.prepareAutonomics(sessionId, cfg, message, rawPins);
-        turnPins = composeAutonomicsTurnSkills(rawPins, onDemand);
+        turnPins = composeAutonomicsTurnSkills(rawPins, this.autonomicsTurn.isAutonomicsActive(sessionId, this.db), this.autonomicsTurn.deskPacks(sessionId, this.db));
         enableTools = onDemand || enableTools;
         entry = await this.getOrBuildSession(sessionId, cfg, row.stableAgentId);
       } catch (e) {
@@ -1092,7 +1092,7 @@ let tokensUsed = 0;
   ): BuildCortexAgentParams {
     const provider = (agentConfig.provider as string | undefined) ?? "test";
     const autonomicsOnDemand = this.autonomicsTurn.has(sessionId, this.db);
-    const control = composeChatControlExtensions({ sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl, ...(typeof agentConfig.provider === "string" && agentConfig.provider.trim() ? { defaultProvider: agentConfig.provider.trim() } : {}), ...(typeof agentConfig.model === "string" && agentConfig.model.trim() ? { defaultModel: agentConfig.model.trim() } : {}), lazyMcp: { db: this.db, state: this.mcpLazy, agentConfig, onLoaded: () => { this.evictAfterTurn.add(sessionId); } } });
+    const control = composeChatControlExtensions({ sessionId, agentControl: agentConfig.agentControl === true, autonomicsOnDemand, turnState: this.autonomicsTurn, sessionControl: this.sessionControl, autonomicsControl: this.autonomicsControl, ...(typeof agentConfig.provider === "string" && agentConfig.provider.trim() ? { defaultProvider: agentConfig.provider.trim() } : {}), ...(typeof agentConfig.model === "string" && agentConfig.model.trim() ? { defaultModel: agentConfig.model.trim() } : {}), lazyMcp: { db: this.db, state: this.mcpLazy, agentConfig, onLoaded: () => { this.evictAfterTurn.add(sessionId); } } });
     const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
 
     const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";
@@ -1228,7 +1228,7 @@ let tokensUsed = 0;
 
     const skills = resolveChatOrchestrationSkills(
       migrateChatSkillsConfig(parseCortexSkillsConfig(agentConfig.skills), { root: skillRootOf(agentConfig) }),
-      { agentControl: agentConfig.agentControl === true, autonomicsOnDemand, attached: this.autonomicsControl !== undefined },
+      { agentControl: agentConfig.agentControl === true, autonomicsOnDemand: this.autonomicsTurn.isAutonomicsActive(sessionId, this.db), attached: this.autonomicsControl !== undefined, deskPacks: this.autonomicsTurn.deskPacks(sessionId, this.db) },
     );
 
     const budgetRaw =

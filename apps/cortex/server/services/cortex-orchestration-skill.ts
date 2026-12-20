@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseSKILLmd } from "@reactive-agents/reactive-intelligence";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
+import { composeDeskTurnSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
 import { getCortexAppRoot } from "./skill-directories.js";
 
 /** Canonical name of the bundled Cortex orchestration skill. */
@@ -120,9 +121,15 @@ export function withCortexOrchestrationSkill(
   };
 }
 
-/** Append `cortex-orchestration` to per-turn skill pins when on-demand orchestration activates. */
-export function composeAutonomicsTurnSkills(turnPins: readonly string[], shouldPin: boolean): string[] {
-  if (!shouldPin) return [...turnPins];
-  if (turnPins.some((s) => s.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME)) return [...turnPins];
-  return [...turnPins, CORTEX_ORCHESTRATION_SKILL_NAME];
+/** Append `cortex-orchestration` (and any active desk skill packs) to per-turn skill pins. */
+export function composeAutonomicsTurnSkills(
+  turnPins: readonly string[],
+  shouldPin: boolean,
+  deskPacks?: readonly DeskSkillPackName[],
+): string[] {
+  const withAutonomics =
+    !shouldPin || turnPins.some((s) => s.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME)
+      ? [...turnPins]
+      : [...turnPins, CORTEX_ORCHESTRATION_SKILL_NAME];
+  return deskPacks && deskPacks.length > 0 ? composeDeskTurnSkills(withAutonomics, deskPacks) : withAutonomics;
 }

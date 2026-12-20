@@ -3,7 +3,14 @@ import { Effect } from "effect";
 import { createCortexRuntime } from "./runtime.js";
 import { runsRouter } from "./api/runs.js";
 import { runFailuresRouter } from "./api/run-failures.js";
+import type { RunId } from "./types.js";
 import { makeRunCauseReader } from "./services/run-cause.js";
+import { makeMcpServerTester } from "./services/mcp-server-test.js";
+import { defaultMcpProbeDeps } from "./services/mcp-probe.js";
+import { CortexRunnerService } from "./services/runner-service.js";
+import { CortexStoreService } from "./services/store-service.js";
+import { applyRunChanges, launchOf } from "./services/run-lineage.js";
+import { WEB_SEARCH_KEY_IDS } from "./services/web-search-keys.js";
 import { makeRunFactsReader } from "./services/run-facts-reader.js";
 import { traceDirs } from "./services/run-trace-file.js";
 import { agentConfigSourceRouter } from "./api/agent-config-source.js";
@@ -223,11 +230,6 @@ export async function startCortexServer(
     createProposalHost(runtime.rawDb, chatSessionService, chatScheduleService, chatGoalService),
   );
   chatSessionService.attachSessionControl(chatProposalService);
-  chatSessionService.attachAutonomicsControl({
-    db: runtime.rawDb,
-    gateway: runtime.gateway,
-    inboxOpts: { db: runtime.rawDb, env: env.raw },
-  });
 
   // Memory studio: one `agent.memory()` handle per inspected agent, disposed on exit.
   const memoryInspector = new MemoryInspector();
@@ -265,6 +267,75 @@ export async function startCortexServer(
   const scopedTraceDirs = () => traceDirs(hasExplicitStorage ? storage.placement.dir : undefined);
   const runCauseReader = makeRunCauseReader({ dirs: scopedTraceDirs });
   const runFactsReader = makeRunFactsReader({ analyzer: runCauseReader, dirs: scopedTraceDirs });
+  const mcpServerTester = makeMcpServerTester(runtime.rawDb, defaultMcpProbeDeps);
+  chatSessionService.attachAutonomicsControl({
+    db: runtime.rawDb,
+    gateway: runtime.gateway,
+    inboxOpts: { db: runtime.rawDb, env: env.raw },
+    desk: {
+      db: runtime.rawDb,
+      inboxOpts: { db: runtime.rawDb, env: env.raw },
+      diagnoseRun: (runId) => Effect.runPromise(runCauseReader.causeOf(runId)),
+      cancelRun: async (runId) => {
+        try {
+          const outcome = await Effect.runPromise(
+            CortexRunnerService.pipe(
+              Effect.flatMap((runner) => runner.stop(runId as RunId)),
+              Effect.provide(runtime.runnerLayer),
+            ),
+          );
+          return { ok: true, outcome };
+        } catch (err) {
+          return { ok: false, error: typeof err === "object" && err !== null && "message" in err ? String((err as { message?: unknown }).message) : String(err) };
+        }
+      },
+      rerunRun: async (runId, changes) => {
+        try {
+          const res = await Effect.runPromise(
+            Effect.gen(function* () {
+              const store = yield* CortexStoreService;
+              const runner = yield* CortexRunnerService;
+              const launch = launchOf(yield* store.getLaunchParams(runId));
+              if (!launch) return { ok: false as const, error: `run "${runId}" has no saved launch config.` };
+              const nextLaunch = applyRunChanges(launch, {
+                ...(changes?.provider ? { provider: changes.provider } : {}),
+                ...(changes?.model ? { model: changes.model } : {}),
+                ...(changes?.strategy ? { strategy: changes.strategy } : {}),
+                ...(changes?.maxIterations !== undefined ? { maxIterations: changes.maxIterations } : {}),
+              });
+              const started = yield* runner.start(nextLaunch);
+              yield* store.setRunLineage(started.runId, {
+                kind: "rerun",
+                of: runId,
+                changes: {
+                  ...(changes?.provider ? { provider: changes.provider } : {}),
+                  ...(changes?.model ? { model: changes.model } : {}),
+                  ...(changes?.strategy ? { strategy: changes.strategy } : {}),
+                  ...(changes?.maxIterations !== undefined ? { maxIterations: changes.maxIterations } : {}),
+                },
+              });
+              return { ok: true as const, runId: started.runId, agentId: started.agentId };
+            }).pipe(Effect.provide(runtime.storeLayer), Effect.provide(runtime.runnerLayer)),
+          );
+          return res;
+        } catch (err) {
+          return { ok: false, error: typeof err === "object" && err !== null && "message" in err ? String((err as { message?: unknown }).message) : String(err) };
+        }
+      },
+      testMcpServer: mcpServerTester,
+      keyStore: providerKeys,
+      voiceEnabled: () => {
+        const vs = voiceSettings.get();
+        return { stt: vs.stt.baseUrl.trim().length > 0, tts: vs.tts.baseUrl.trim().length > 0 };
+      },
+      webSearchEnabled: () =>
+        WEB_SEARCH_KEY_IDS.some((id) => {
+          const st = providerKeys.status(id);
+          return st.ok && st.value.source !== "none";
+        }),
+      env: env.raw,
+    },
+  });
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)
