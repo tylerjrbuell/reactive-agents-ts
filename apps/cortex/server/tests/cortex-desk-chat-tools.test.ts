@@ -86,7 +86,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
   it("enforces flat schemas and approval-gate flags on all mutating/destructive tools", () => {
     const db = makeDb();
     const allTools = makeDeskChatTools(
-      ["cortex-runs", "cortex-inbox", "cortex-mcp", "cortex-settings-readonly"],
+      ["cortex-runs", "cortex-inbox", "cortex-mcp", "cortex-settings"],
       { db },
     );
     assertFlatSchema(allTools);
@@ -99,6 +99,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "set_mcp_server_enabled",
       "test_mcp_server",
       "delete_mcp_server",
+      "update_budget_limit",
     ]) {
       const tool = findTool(allTools, name);
       expect(tool.definition.requiresApproval).toBe(true);
@@ -112,6 +113,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "list_mcp_servers",
       "get_cortex_settings_summary",
       "get_model_calibration",
+      "update_cortex_preference",
     ]) {
       const tool = findTool(allTools, name);
       expect(tool.definition.requiresApproval ?? false).toBe(false);
@@ -127,6 +129,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "list_mcp_servers",
       "get_cortex_settings_summary",
       "get_model_calibration",
+      "update_cortex_preference",
     ]) {
       expect(rules[name]?.action).toBe("allow");
     }
@@ -138,6 +141,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "set_mcp_server_enabled",
       "test_mcp_server",
       "delete_mcp_server",
+      "update_budget_limit",
     ]) {
       expect(rules[name]?.action).toBe("require-approval");
     }
@@ -288,7 +292,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
     expect(await callTool(tools, "delete_mcp_server", { name: "secret-mcp" })).toContain("error:");
   });
 
-  it("cortex-settings-readonly: NEVER leaks canary secrets and returns calibration view", async () => {
+  it("cortex-settings: NEVER leaks canary secrets, updates non-secret prefs, gates budget limits, and returns calibration", async () => {
     const db = makeDb();
     const calibrationReader: ModelCalibrationReader = {
       read: (model) => ({
@@ -312,7 +316,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
         bandit: null,
       }),
     };
-    const tools = makeDeskChatTools(["cortex-settings-readonly"], {
+    const tools = makeDeskChatTools(["cortex-settings"], {
       db,
       keyStore: makeMockKeyStore(),
       defaultProvider: "ollama",
@@ -331,6 +335,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
     expect(rawSummary).not.toContain(CANARY_ENV);
 
     const parsed = JSON.parse(rawSummary);
+    expect(parsed.preferences.theme).toBe("dark");
     expect(parsed.defaultProvider).toBe("ollama");
     expect(parsed.defaultModel).toBe("qwen3:4b");
     expect(parsed.ollamaModels).toEqual(["qwen3:4b", "llama3.2:3b"]);
@@ -339,6 +344,40 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
     const openaiKey = parsed.keyPresence.find((k: { provider: string }) => k.provider === "openai");
     expect(openaiKey).toEqual({ provider: "openai", configured: true, envSet: true, stored: true, source: "stored" });
     expect(openaiKey.masked).toBeUndefined();
+
+    // Update valid non-secret preferences
+    const themeRes = JSON.parse(await callTool(tools, "update_cortex_preference", { key: "theme", value: "light" }));
+    expect(themeRes.ok).toBe(true);
+    expect(themeRes.value).toBe("light");
+    expect(themeRes.preferences.theme).toBe("light");
+
+    const modelRes = JSON.parse(await callTool(tools, "update_cortex_preference", { key: "defaultModel", value: "qwen3:8b" }));
+    expect(modelRes.ok).toBe(true);
+    expect(modelRes.value).toBe("qwen3:8b");
+
+    // Reject secret keys and invalid values
+    const secretErr = await callTool(tools, "update_cortex_preference", { key: "openaiApiKey", value: CANARY_KEY });
+    expect(secretErr).toContain("error:");
+    expect(secretErr).not.toContain(CANARY_KEY);
+    expect(await callTool(tools, "update_cortex_preference", { key: "theme", value: "neon" })).toContain("error:");
+    expect(await callTool(tools, "update_cortex_preference", { key: "runRetentionDays", value: "999" })).toContain("error:");
+
+    // Create and update budget limit (approval-gated tool)
+    const createdBudget = JSON.parse(
+      await callTool(tools, "update_budget_limit", { scope: "global", period: "day", limitUsd: 5, warnPct: 75 }),
+    );
+    expect(createdBudget.ok).toBe(true);
+    expect(createdBudget.action).toBe("created");
+    expect(createdBudget.budget.limitUsd).toBe(5);
+    expect(createdBudget.budget.warnPct).toBe(75);
+
+    const updatedBudget = JSON.parse(
+      await callTool(tools, "update_budget_limit", { scope: "global", period: "day", limitUsd: 12.5 }),
+    );
+    expect(updatedBudget.ok).toBe(true);
+    expect(updatedBudget.action).toBe("updated");
+    expect(updatedBudget.budget.id).toBe(createdBudget.budget.id);
+    expect(updatedBudget.budget.limitUsd).toBe(12.5);
 
     const cal = JSON.parse(await callTool(tools, "get_model_calibration", { model: "qwen3:4b" }));
     expect(cal.model).toBe("qwen3:4b");
@@ -380,7 +419,33 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
         ts: 1,
       },
     ]);
-    expect(persisted).toEqual(["cortex-settings-readonly"]);
+    expect(persisted).toEqual(["cortex-settings"]);
+
+    // Legacy persisted skill activation `cortex-settings-readonly` also rehydrates to `cortex-settings`.
+    const legacy = hasPersistedDeskActivations([
+      {
+        id: 2,
+        sessionId,
+        role: "assistant",
+        content: "ok",
+        tokensUsed: 0,
+        toolsUsed: [],
+        costUsd: 0,
+        costKnown: true,
+        ts: 2,
+        trace: {
+          reasoningSteps: [],
+          toolCalls: [],
+          skills: {
+            available: 0,
+            roots: [],
+            pinned: [],
+            activations: [{ name: "cortex-settings-readonly", via: "agent" }],
+          },
+        },
+      },
+    ]);
+    expect(legacy).toEqual(["cortex-settings"]);
 
     // Fresh instance simulates a server restart.
     const state = new DeskTurnState();

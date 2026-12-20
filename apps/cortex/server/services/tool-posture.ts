@@ -203,6 +203,7 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "list_mcp_servers",
       "get_cortex_settings_summary",
       "get_model_calibration",
+      "update_cortex_preference",
     ]) {
       rules[hostTool] = { action: "allow" };
     }
@@ -214,6 +215,7 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "set_mcp_server_enabled",
       "test_mcp_server",
       "delete_mcp_server",
+      "update_budget_limit",
     ]) {
       rules[gatedDeskTool] = { action: "require-approval", reason: AUTO_APPROVAL_REASON };
     }

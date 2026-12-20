@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
-import { DEFAULTS, type CortexSettings } from "./settings.js";
+import { DEFAULTS, mergeSettings, settings, type CortexSettings } from "./settings.js";
+import { syncAfterSettingsToolCall } from "./chat-stream.js";
 
 describe("CortexSettings", () => {
   it("DEFAULTS includes theme for layout / persisted UI preference", () => {
@@ -17,5 +18,82 @@ describe("CortexSettings", () => {
 
   it("DEFAULTS enables UI tooltips (opt-out in settings)", () => {
     expect(DEFAULTS.tooltipsEnabled).toBe(true);
+  });
+
+  it("mergeSettings validates and clamps untrusted preference payloads", () => {
+    const merged = mergeSettings(DEFAULTS, {
+      theme: "light",
+      motion: "reduce",
+      defaultProvider: "ollama",
+      defaultModel: "qwen3:4b",
+      notificationLevel: "failures",
+      notificationsEnabled: true,
+      runRetentionDays: 999,
+      debugMode: true,
+      tooltipsEnabled: false,
+    });
+    expect(merged.theme).toBe("light");
+    expect(merged.motion).toBe("reduce");
+    expect(merged.defaultProvider).toBe("ollama");
+    expect(merged.defaultModel).toBe("qwen3:4b");
+    expect(merged.notificationLevel).toBe("failures");
+    expect(merged.notificationsEnabled).toBe(true);
+    expect(merged.runRetentionDays).toBe(90);
+    expect(merged.debugMode).toBe(true);
+    expect(merged.tooltipsEnabled).toBe(false);
+
+    // Unknown theme / level / bad types safely keep base values
+    const fallback = mergeSettings(merged, { theme: "purple", notificationLevel: "loud", debugMode: "yes" });
+    expect(fallback.theme).toBe("dark"); // parseTheme falls back to dark
+    expect(fallback.notificationLevel).toBe("failures");
+    expect(fallback.debugMode).toBe(true);
+  });
+
+  it("syncFromServer hydrates preferences from /api/preferences and falls back cleanly on error", async () => {
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          persisted: true,
+          preferences: { ...DEFAULTS, theme: "light", defaultProvider: "ollama", defaultModel: "qwen3:8b" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    const synced = await settings.syncFromServer(mockFetch);
+    expect(synced.theme).toBe("light");
+    expect(synced.defaultProvider).toBe("ollama");
+    expect(synced.defaultModel).toBe("qwen3:8b");
+
+    const failingFetch = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    const stillLocal = await settings.syncFromServer(failingFetch);
+    expect(stillLocal.theme).toBe("light");
+  });
+
+  it("syncAfterSettingsToolCall refreshes preferences and budgets only on success", () => {
+    let prefCalls = 0;
+    let budgetCalls = 0;
+    const deps = {
+      syncPreferences: () => {
+        prefCalls += 1;
+      },
+      syncBudgets: () => {
+        budgetCalls += 1;
+      },
+    };
+    syncAfterSettingsToolCall("update_cortex_preference", false, deps);
+    syncAfterSettingsToolCall("update_budget_limit", false, deps);
+    expect(prefCalls).toBe(0);
+    expect(budgetCalls).toBe(0);
+
+    syncAfterSettingsToolCall("update_cortex_preference", true, deps);
+    syncAfterSettingsToolCall("update_budget_limit", true, deps);
+    expect(prefCalls).toBe(1);
+    expect(budgetCalls).toBe(1);
+
+    syncAfterSettingsToolCall("list_runs", true, deps);
+    expect(prefCalls).toBe(1);
+    expect(budgetCalls).toBe(1);
   });
 });

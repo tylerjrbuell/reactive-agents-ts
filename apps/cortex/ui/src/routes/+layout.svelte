@@ -99,6 +99,7 @@
 
   onMount(() => {
     settings.init(); // warm up from localStorage before any submitPrompt call
+    void settings.syncFromServer(); // hydrate/migrate from canonical /api/preferences
 
     // Settings · Appearance: keep the theme and html[data-motion] in step with
     // the saved choices; "Follow the system setting" also tracks OS changes.

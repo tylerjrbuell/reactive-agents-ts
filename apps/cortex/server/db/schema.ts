@@ -495,6 +495,14 @@ export function applySchema(db: Database): void {
       cost_complete INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS idx_budget_archive_started ON cortex_budget_spend_archive(started_at);
+
+    -- Single canonical non-secret Cortex preferences store (services/preferences.ts).
+    -- Secret API keys, tokens, and credentials are NEVER stored here; they live sealed in the key store.
+    CREATE TABLE IF NOT EXISTS cortex_preferences (
+      key        TEXT    PRIMARY KEY,
+      value_json TEXT    NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   // Migrations — safe to run on existing DBs (ALTER TABLE IF NOT EXISTS column)

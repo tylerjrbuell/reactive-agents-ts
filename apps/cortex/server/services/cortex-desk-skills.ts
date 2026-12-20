@@ -1,6 +1,6 @@
 /**
  * Bundled Cortex Desk skill packs (`cortex-runs`, `cortex-inbox`, `cortex-mcp`,
- * `cortex-settings-readonly`) and progressive-disclosure intent router.
+ * `cortex-settings`) and progressive-disclosure intent router.
  *
  * Mirrors `cortex-orchestration-skill.ts`:
  * - Layer 1 (catalog): compact `SKILL.md` frontmatter (~30–50 tokens).
@@ -20,16 +20,21 @@ export const DESK_SKILL_PACK_NAMES = [
   "cortex-runs",
   "cortex-inbox",
   "cortex-mcp",
-  "cortex-settings-readonly",
+  "cortex-settings",
 ] as const;
 
 /** Union type of bundled Cortex Desk skill pack names. */
 export type DeskSkillPackName = (typeof DESK_SKILL_PACK_NAMES)[number];
 
+/** Backwards-compatible aliases for renamed desk skill packs in persisted turns/pins. */
+export const DESK_SKILL_PACK_ALIASES: Readonly<Record<string, DeskSkillPackName>> = {
+  "cortex-settings-readonly": "cortex-settings",
+};
+
 /** Hard token ceiling for each pack's catalog entry (`name` + `description`). */
 export const DESK_SKILL_CATALOG_MAX_TOKENS = 120;
 
-/** Read-only tools permitted directly in `auto` mode. */
+/** Safe desk tools permitted directly in `auto` mode. */
 export const DESK_SAFE_TOOL_NAMES = [
   "list_runs",
   "get_run_summary",
@@ -37,9 +42,10 @@ export const DESK_SAFE_TOOL_NAMES = [
   "list_mcp_servers",
   "get_cortex_settings_summary",
   "get_model_calibration",
+  "update_cortex_preference",
 ] as const;
 
-/** Mutating or side-effecting desk tools that are always approval-gated in `auto` mode. */
+/** Mutating or high-impact desk tools that are always approval-gated in `auto` mode. */
 export const DESK_APPROVAL_GATED_TOOL_NAMES = [
   "cancel_run",
   "rerun_run",
@@ -48,6 +54,7 @@ export const DESK_APPROVAL_GATED_TOOL_NAMES = [
   "set_mcp_server_enabled",
   "test_mcp_server",
   "delete_mcp_server",
+  "update_budget_limit",
 ] as const;
 
 /** Flat tool names owned by each desk skill pack. */
@@ -55,7 +62,12 @@ export const DESK_SKILL_TOOL_NAMES: Readonly<Record<DeskSkillPackName, readonly 
   "cortex-runs": ["list_runs", "get_run_summary", "cancel_run", "rerun_run", "delete_run"],
   "cortex-inbox": ["list_inbox_items", "resolve_decision_gate"],
   "cortex-mcp": ["list_mcp_servers", "set_mcp_server_enabled", "test_mcp_server", "delete_mcp_server"],
-  "cortex-settings-readonly": ["get_cortex_settings_summary", "get_model_calibration"],
+  "cortex-settings": [
+    "get_cortex_settings_summary",
+    "get_model_calibration",
+    "update_cortex_preference",
+    "update_budget_limit",
+  ],
 };
 
 /** Summary of a bundled desk skill catalog entry with deterministic token estimates. */
@@ -96,7 +108,14 @@ export function loadDeskSkillCatalog(
   };
 }
 
-/** Whether a skill name matches one of the 4 bundled desk packs. */
+/** Normalize a canonical pack name or legacy alias (e.g. `cortex-settings-readonly` → `cortex-settings`). */
+export function normalizeDeskSkillPackName(name: string): DeskSkillPackName | undefined {
+  const lower = name.toLowerCase();
+  if (PACK_SET.has(lower)) return lower as DeskSkillPackName;
+  return DESK_SKILL_PACK_ALIASES[lower];
+}
+
+/** Whether a skill name matches one of the 4 bundled desk packs (or a legacy alias). */
 export function isDeskSkillPackName(name: string): name is DeskSkillPackName {
   return PACK_SET.has(name.toLowerCase());
 }
@@ -116,9 +135,9 @@ const MCP_DIRECT_RE =
 const MCP_RE = /\bmcp\s+servers?\b|\bmcp\b.{0,32}\b(?:list|show|enable|disable|toggle|test|probe|delete|remove|status|connected|tools?)\b|\b(?:list|show|enable|disable|toggle|test|probe|delete|remove)\b.{0,32}\bmcp\b/i;
 
 const SETTINGS_DIRECT_RE =
-  /\b(?:get_cortex_settings_summary|get_model_calibration|cortex-settings-readonly)\b/i;
+  /\b(?:get_cortex_settings_summary|get_model_calibration|update_cortex_preference|update_budget_limit|cortex-settings|cortex-settings-readonly)\b/i;
 const SETTINGS_RE =
-  /\bcortex\s+settings\b|\bsettings\s+summary\b|\b(?:which|what|configured)\s+providers?\b|\bdefault\s+(?:provider|model)\b|\bollama\s+models?\b|\bbudget\s+(?:spend|utilization|status|limit)\b|\bmodel\s+calibration\b|\bcalibration\s+(?:for|stats|summary)\b|\b(?:voice|web\s*search)\s+(?:enabled|status|settings|flags?)\b/i;
+  /\bcortex\s+settings\b|\bsettings\s+summary\b|\bpreferences?\b|\b(?:which|what|configured)\s+providers?\b|\bdefault\s+(?:provider|model)\b|\bollama\s+(?:models?|endpoint)\b|\bbudget\s+(?:spend|utilization|status|limit|cap)s?\b|\bspend\s+(?:limit|cap)s?\b|\bmodel\s+calibration\b|\bcalibration\s+(?:for|stats|summary)\b|\b(?:voice|web\s*search)\s+(?:enabled|status|settings|flags?|rate|speed|language|mic|auto[- ]?speak|barge[- ]?in)\b|\b(?:light|dark|system)\s+(?:mode|theme)\b|\bswitch\s+(?:to\s+)?(?:light|dark)\b|\breduce(?:d)?\s+motion\b|\bnotification(?:s|\s+level)?\b|\bdebug\s+mode\b|\bhover\s+tooltips?\b|\btooltips?\b|\brun\s+retention\b|\bretention\s+days\b/i;
 
 /**
  * Deterministic, zero-LLM intent matcher for the 4 Cortex Desk skill packs.
@@ -138,7 +157,7 @@ export function matchDeskSkillPacks(message: string): readonly DeskSkillPackName
     matched.push("cortex-mcp");
   }
   if (SETTINGS_DIRECT_RE.test(text) || SETTINGS_RE.test(text)) {
-    matched.push("cortex-settings-readonly");
+    matched.push("cortex-settings");
   }
   return matched;
 }
@@ -151,8 +170,8 @@ export function resolveDeskPacksForTurn(opts: {
 }): readonly DeskSkillPackName[] {
   const out = new Set<DeskSkillPackName>(opts.activePacks ?? []);
   for (const pin of opts.pinnedSkills ?? []) {
-    const lower = pin.toLowerCase();
-    if (isDeskSkillPackName(lower)) out.add(lower);
+    const normalized = normalizeDeskSkillPackName(pin);
+    if (normalized) out.add(normalized);
   }
   for (const m of matchDeskSkillPacks(opts.message)) out.add(m);
   return DESK_SKILL_PACK_NAMES.filter((name) => out.has(name));

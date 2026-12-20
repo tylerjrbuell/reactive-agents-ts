@@ -1,13 +1,13 @@
 /**
  * Flat `Effect.Schema` Cortex Chat tools for the 4 progressive-disclosure desk
  * skill packs: `cortex-runs`, `cortex-inbox`, `cortex-mcp`, and
- * `cortex-settings-readonly`.
+ * `cortex-settings`.
  *
  * Reuses existing server services/queries directly (zero duplicate business logic).
  * Security contract:
- * - Mutating/destructive tools always set `requiresApproval: true` and `riskLevel: "high"`.
- * - `list_mcp_servers` and `get_cortex_settings_summary` emit explicit allowlisted DTOs
- *   and never return API keys, tokens, cookies, masked key strings, headers, or env values.
+ * - Mutating/destructive tools and budget-cap updates always set `requiresApproval: true` and `riskLevel: "high"`.
+ * - `list_mcp_servers`, `get_cortex_settings_summary`, and `update_cortex_preference` emit explicit
+ *   allowlisted DTOs and never return or accept API keys, tokens, cookies, masked key strings, headers, or env values.
  */
 import { Effect, Schema } from "effect";
 import { defineTool, type DefinedTool } from "@reactive-agents/tools";
@@ -21,22 +21,20 @@ import {
   parseMcpConfig,
   setMcpServerEnabled,
 } from "../db/mcp-queries.js";
-import { allBudgetStatuses } from "./budget-alerts.js";
 import { projectBotInbox, type BotInboxOptions } from "./bot-inbox.js";
 import { answerBotInboxGate } from "./bot-inbox-answer.js";
 import {
   DESK_SKILL_PACK_NAMES,
   DESK_SKILL_TOOL_NAMES,
-  isDeskSkillPackName,
   matchDeskSkillPacks,
+  normalizeDeskSkillPackName,
   resolveDeskPacksForTurn,
   type DeskSkillPackName,
 } from "./cortex-desk-skills.js";
-import { listProviders } from "../api/models.js";
+import { makeSettingsChatTools } from "./cortex-settings-chat-tools.js";
 import type { McpServerTester } from "./mcp-server-test.js";
-import { makeModelCalibrationReader, type ModelCalibrationReader } from "./model-calibration.js";
-import { effectiveOllamaEndpoint } from "./ollama-cloud.js";
-import { installedProviderKeyStore, type ProviderKeyStore } from "./provider-key-store.js";
+import type { ModelCalibrationReader } from "./model-calibration.js";
+import type { ProviderKeyStore } from "./provider-key-store.js";
 import type { RunCauseReport } from "./run-cause.js";
 
 type DeskDb = Parameters<typeof getRecentRuns>[0];
@@ -120,10 +118,6 @@ const SetMcpEnabledInput = Schema.Struct({
 
 const McpNameInput = Schema.Struct({
   name: Schema.String.annotations({ description: "Saved MCP server name." }),
-});
-
-const CalibrationInput = Schema.Struct({
-  model: Schema.String.annotations({ description: "Model id to inspect calibration for (e.g. qwen3:4b)." }),
 });
 
 const ENUM_HINTS: Readonly<Record<string, readonly string[]>> = {
@@ -525,90 +519,6 @@ function makeMcpTools(deps: DeskChatToolsDeps): readonly DefinedTool[] {
   return [listMcpTool, setEnabledTool, testServerTool, deleteServerTool];
 }
 
-function makeSettingsReadonlyTools(deps: DeskChatToolsDeps): readonly DefinedTool[] {
-  const summaryTool = defineTool({
-    name: "get_cortex_settings_summary",
-    description: "Read-only summary of providers, default model, Ollama models, budgets, voice/search flags, and key presence booleans (never secrets).",
-    input: EmptyInput,
-    riskLevel: "low",
-    mutatesExternalState: false,
-    handler: async () => {
-      const keyStore = deps.keyStore === undefined ? installedProviderKeyStore() : deps.keyStore;
-      // Map key status to booleans ONLY (never emit masked strings or secret values).
-      const listedKeys = keyStore ? keyStore.list() : null;
-      const keyPresence =
-        listedKeys && listedKeys.ok
-          ? listedKeys.value.map((k) => ({
-              provider: k.provider,
-              configured: k.source !== "none",
-              envSet: k.envSet,
-              stored: k.stored !== null,
-              source: k.source,
-            }))
-          : [];
-
-      const providers = listProviders().map((p) => ({
-        id: p.id,
-        label: p.label,
-        local: p.local,
-      }));
-
-      const endpoint = (deps.ollamaEndpoint ?? effectiveOllamaEndpoint)();
-      let ollamaModels: readonly string[] = [];
-      let ollamaReachable = false;
-      if (deps.listOllamaModels) {
-        try {
-          ollamaModels = await deps.listOllamaModels(endpoint);
-          ollamaReachable = true;
-        } catch {
-          ollamaModels = [];
-          ollamaReachable = false;
-        }
-      }
-
-      const budgets = allBudgetStatuses(deps.db, Date.now()).map((s) => ({
-        id: s.budget.id,
-        scope: s.budget.scope,
-        period: s.budget.period,
-        limitUsd: s.budget.limitUsd,
-        spentUsd: s.spentUsd,
-        pct: s.pct,
-        state: s.state,
-      }));
-
-      const voice = deps.voiceEnabled ? deps.voiceEnabled() : { stt: false, tts: false };
-      const webSearchEnabled = deps.webSearchEnabled ? deps.webSearchEnabled() : false;
-
-      return JSON.stringify({
-        defaultProvider: deps.defaultProvider ?? null,
-        defaultModel: deps.defaultModel ?? null,
-        providers,
-        keyPresence,
-        ollamaReachable,
-        ollamaModels,
-        budgets,
-        voice,
-        webSearchEnabled,
-      });
-    },
-  });
-
-  const calibrationTool = defineTool({
-    name: "get_model_calibration",
-    description: "Read-only model calibration view (shipped/learned settings, observations, entropy, and bandit stats).",
-    input: CalibrationInput,
-    riskLevel: "low",
-    mutatesExternalState: false,
-    handler: async (args) => {
-      const reader = deps.calibrationReader ?? makeModelCalibrationReader();
-      const view = reader.read(args.model.trim());
-      return JSON.stringify(view);
-    },
-  });
-
-  return [summaryTool, calibrationTool];
-}
-
 /** Build the flat `Effect.Schema` tools for the specified active desk packs. */
 export function makeDeskChatTools(
   activePacks: readonly DeskSkillPackName[],
@@ -619,7 +529,7 @@ export function makeDeskChatTools(
     if (pack === "cortex-runs") out.push(...makeRunsTools(deps));
     else if (pack === "cortex-inbox") out.push(...makeInboxTools(deps));
     else if (pack === "cortex-mcp") out.push(...makeMcpTools(deps));
-    else if (pack === "cortex-settings-readonly") out.push(...makeSettingsReadonlyTools(deps));
+    else if (pack === "cortex-settings") out.push(...makeSettingsChatTools(deps));
   }
   return out;
 }
@@ -631,8 +541,8 @@ const PACK_SYSTEM_LINES: Readonly<Record<DeskSkillPackName, string>> = {
     "Cortex Inbox tools are active (list_inbox_items, resolve_decision_gate). List items first; resolve_decision_gate requires user approval.",
   "cortex-mcp":
     "Cortex MCP tools are active (list_mcp_servers, set_mcp_server_enabled, test_mcp_server, delete_mcp_server). Never expose secrets; mutating tools require user approval.",
-  "cortex-settings-readonly":
-    "Cortex Settings (read-only) tools are active (get_cortex_settings_summary, get_model_calibration). Report key state as configured booleans only.",
+  "cortex-settings":
+    "Cortex Settings tools are active (get_cortex_settings_summary, get_model_calibration, update_cortex_preference, update_budget_limit). Never accept or expose secrets; report key state as booleans only; update_budget_limit requires user approval.",
 };
 
 /** Compose tools and system prompt lines ONLY for active desk skill packs. */
@@ -678,12 +588,12 @@ export function hasPersistedDeskActivations(turns: readonly ChatTurnRow[]): read
     }
     const skills = turn.trace?.skills;
     for (const act of skills?.activations ?? []) {
-      const lower = act.name.toLowerCase();
-      if (isDeskSkillPackName(lower)) found.add(lower);
+      const normalized = normalizeDeskSkillPackName(act.name);
+      if (normalized) found.add(normalized);
     }
     for (const pin of skills?.pinned ?? []) {
-      const lower = pin.toLowerCase();
-      if (isDeskSkillPackName(lower)) found.add(lower);
+      const normalized = normalizeDeskSkillPackName(pin);
+      if (normalized) found.add(normalized);
     }
     if (turn.role === "user") {
       for (const pack of matchDeskSkillPacks(turn.content)) found.add(pack);

@@ -25,6 +25,7 @@ import { modelThroughputRouter } from "./api/model-throughput.js";
 import { modelInsightsRouter } from "./api/model-insights.js";
 import { costsRouter } from "./api/costs.js";
 import { budgetsRouter } from "./api/budgets.js";
+import { preferencesRouter } from "./api/preferences.js";
 import { useBudgetDatabase } from "./services/budget-gate.js";
 import { crashedRunsRouter } from "./api/crashed-runs.js";
 import { chatRouter } from "./api/chat.js";
@@ -364,8 +365,8 @@ export async function startCortexServer(
     .use(skillsRouter(runtime.storeLayer, runtime.rawDb))
     .use(modelsRouter)
     .use(modelThroughputRouter(runtime.rawDb))
-    // One `.use` for two routers: this chain is at the compiler's type-depth limit (TS2589).
-    .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)))
+    // One `.use` for three routers: this chain is at the compiler's type-instantiation depth limit (TS2589).
+    .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)).use(preferencesRouter(runtime.rawDb)))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId)))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))

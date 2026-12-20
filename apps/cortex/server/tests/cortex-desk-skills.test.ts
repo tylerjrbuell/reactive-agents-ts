@@ -20,7 +20,7 @@ describe("cortex desk skill packs (Layer 1 & 2)", () => {
       "cortex-runs",
       "cortex-inbox",
       "cortex-mcp",
-      "cortex-settings-readonly",
+      "cortex-settings",
     ]);
     for (const name of DESK_SKILL_PACK_NAMES) {
       const catalog = loadDeskSkillCatalog(name);
@@ -54,13 +54,18 @@ describe("cortex desk skill packs (Layer 1 & 2)", () => {
     expect(matchDeskSkillPacks("test mcp server local-fs")).toEqual(["cortex-mcp"]);
     expect(matchDeskSkillPacks("delete mcp server old-server")).toEqual(["cortex-mcp"]);
 
-    expect(matchDeskSkillPacks("show my cortex settings summary")).toEqual(["cortex-settings-readonly"]);
-    expect(matchDeskSkillPacks("which providers are configured?")).toEqual(["cortex-settings-readonly"]);
-    expect(matchDeskSkillPacks("show model calibration for qwen3:4b")).toEqual(["cortex-settings-readonly"]);
-    expect(matchDeskSkillPacks("what is my budget spend utilization?")).toEqual(["cortex-settings-readonly"]);
+    expect(matchDeskSkillPacks("show my cortex settings summary")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("which providers are configured?")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("show model calibration for qwen3:4b")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("what is my budget spend utilization?")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("switch to light mode")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("turn on reduce motion")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("change my default model to qwen3:8b")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("set my daily budget limit to 5")).toEqual(["cortex-settings"]);
+    expect(matchDeskSkillPacks("cortex-settings-readonly")).toEqual(["cortex-settings"]);
   });
 
-  it("keeps safe reads and approval-gated mutations cleanly partitioned", () => {
+  it("keeps safe reads/preferences and approval-gated mutations cleanly partitioned", () => {
     const safe = new Set<string>(DESK_SAFE_TOOL_NAMES);
     const gated = new Set<string>(DESK_APPROVAL_GATED_TOOL_NAMES);
     for (const tool of [
@@ -70,6 +75,7 @@ describe("cortex desk skill packs (Layer 1 & 2)", () => {
       "list_mcp_servers",
       "get_cortex_settings_summary",
       "get_model_calibration",
+      "update_cortex_preference",
     ]) {
       expect(safe.has(tool)).toBe(true);
       expect(gated.has(tool)).toBe(false);
@@ -82,17 +88,26 @@ describe("cortex desk skill packs (Layer 1 & 2)", () => {
       "set_mcp_server_enabled",
       "test_mcp_server",
       "delete_mcp_server",
+      "update_budget_limit",
     ]) {
       expect(gated.has(tool)).toBe(true);
       expect(safe.has(tool)).toBe(false);
     }
-    expect(DESK_SKILL_TOOL_NAMES["cortex-settings-readonly"]).toEqual([
+    expect(DESK_SKILL_TOOL_NAMES["cortex-settings"]).toEqual([
       "get_cortex_settings_summary",
       "get_model_calibration",
+      "update_cortex_preference",
+      "update_budget_limit",
     ]);
   });
 
-  it("supports sticky follow-ups and explicit skill pins", () => {
+  it("supports sticky follow-ups, explicit skill pins, and legacy cortex-settings-readonly alias", () => {
+    expect(
+      resolveDeskPacksForTurn({
+        message: "hello",
+        pinnedSkills: ["cortex-settings-readonly"],
+      }),
+    ).toEqual(["cortex-settings"]);
     expect(
       resolveDeskPacksForTurn({
         message: "ok go ahead",
