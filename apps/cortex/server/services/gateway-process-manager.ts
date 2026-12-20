@@ -453,7 +453,7 @@ export class GatewayProcessManager {
       // none). Registered with a paused run too, so the resumed run's receipt is kept.
       const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
 
-      void agent.run(prompt, { taskId: runId })
+      void agent.run(prompt, { taskId: runId, origin: "gateway" })
         .then((result) => {
           costSettled = runCostSettled(result);
           const r = result as { status?: string; pendingApproval?: { runId: string }; object?: unknown; objectError?: string };

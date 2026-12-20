@@ -307,4 +307,65 @@ describe("GatewayProcessManager — triggerNow", () => {
 
     gpm.destroy();
   });
+
+  it("stamps origin='gateway' on AgentStarted for gateway-spawned runs (leaving default user runs untouched)", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    const gpm = makeGateway(db);
+
+    // Note: Cortex defaults durableRuns ON, and packages/runtime's runDurable path
+    // currently drops `options.origin` (reactive-agent.ts:753 / run-durable.ts:45-128).
+    // Opt out here to pin that gateway-process-manager.ts itself passes origin="gateway".
+    createGatewayAgent(
+      db,
+      "gw-origin",
+      "Origin Gateway Agent",
+      JSON.stringify({ prompt: "Report status", provider: "test", strategy: "reactive", maxIterations: 2, durableRuns: { enabled: false } }),
+      null,
+    );
+
+    const result = await gpm.triggerNow("gw-origin");
+    expect("error" in result).toBe(false);
+    if ("error" in result) {
+      gpm.destroy();
+      return;
+    }
+
+    const readStarted = () =>
+      db
+        .prepare("SELECT payload FROM cortex_events WHERE run_id = ? AND type = 'AgentStarted' LIMIT 1")
+        .get(result.runId) as { payload: string } | null;
+
+    let row: { payload: string } | null = null;
+    for (let i = 0; i < 100 && !row; i++) {
+      row = readStarted();
+      if (!row) await new Promise((r) => setTimeout(r, 25));
+    }
+
+    expect(row).not.toBeNull();
+    const payload = JSON.parse(row!.payload) as { origin?: string };
+    expect(payload.origin).toBe("gateway");
+
+    // A non-gateway direct agent.run() without explicit origin stays undefined (default "user").
+    const { ReactiveAgentBuilder } = await import("@reactive-agents/runtime");
+    const directAgent = await new ReactiveAgentBuilder()
+      .withProvider("test")
+      .withName("Direct User Agent")
+      .withMaxIterations(1)
+      .build();
+    let directOrigin: string | undefined = "sentinel";
+    const unsub = await directAgent.subscribe((ev) => {
+      if (ev._tag === "AgentStarted") {
+        directOrigin = (ev as { origin?: string }).origin;
+      }
+    });
+    try {
+      await directAgent.run("Say hi");
+      expect(directOrigin).toBe("user");
+    } finally {
+      unsub();
+      await directAgent.dispose();
+      gpm.destroy();
+    }
+  }, 20_000);
 });
