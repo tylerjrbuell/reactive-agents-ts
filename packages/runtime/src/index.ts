@@ -727,3 +727,29 @@ export type {
   DecisionGateOpener,
   BotToolsDeps,
 } from "./services/bot-tools.js";
+
+// ─── Governed Delegation (Arc 3 Phase 2B, C5-safe pure foundation) ───
+export {
+  DelegationEgressPolicySchema,
+  DelegationToolPolicySchema,
+  DelegationBudgetSchema,
+  DelegationBriefSchema,
+  DelegationReportedStatusSchema,
+  DelegationReportSchema,
+  carveChildBudget,
+  narrowDelegationPolicy,
+  verifyChildDelegationReceipt,
+} from "./builder/build-effect/governed-delegation.js";
+export type {
+  DelegationEgressPolicy,
+  DelegationToolPolicy,
+  DelegationBudget,
+  BudgetDenialDimension,
+  CarvedChildBudgetResult,
+  DelegationBrief,
+  DelegationReportedStatus,
+  DelegationReport,
+  DelegationReceiptMismatchCode,
+  DelegationReceiptMismatch,
+  DelegationReceiptVerification,
+} from "./builder/build-effect/governed-delegation.js";
