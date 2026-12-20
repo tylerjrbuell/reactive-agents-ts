@@ -361,10 +361,22 @@ export const SkillStoreServiceLive = Layer.effect(
                   sourceRunId: candidate.id,
                 },
               });
-              if (verdict.action === "block") {
+              // SG-PROV-004 prevents forging confidence upgrades on write. When an
+              // update does not touch `confidence`, allow runtime failure metrics
+              // (useCount/successRate) to drop below a tier floor so regression
+              // rollback can observe and revert underperforming skills.
+              const blockingRuleIds = verdict.findings
+                .filter(
+                  (f) =>
+                    f.severity === "block" &&
+                    !(partial.confidence === undefined && f.ruleId === "SG-PROV-004"),
+                )
+                .map((f) => f.ruleId);
+              if (blockingRuleIds.length > 0) {
+                const uniqueRuleIds = Array.from(new Set(blockingRuleIds)).sort();
                 return yield* Effect.fail(
                   new DatabaseError({
-                    message: `skill-guard blocked write of '${candidate.name}' [${verdict.matchedRuleIds.join(", ")}]`,
+                    message: `skill-guard blocked write of '${candidate.name}' [${uniqueRuleIds.join(", ")}]`,
                     operation: "write",
                   }),
                 );

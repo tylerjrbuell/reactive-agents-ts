@@ -206,6 +206,39 @@ describe("SkillGuard write-boundary wiring", () => {
     );
   });
 
+  it("SkillStoreService.update() allows trusted skill failure metrics to drop for rollback while blocking forged confidence upgrades", async () => {
+    const layer = makeStoreLayer();
+    const trusted = makeSkill({
+      id: "upd-reg-1",
+      name: "trusted-regress",
+      confidence: "trusted",
+      useCount: 5,
+      successRate: 1,
+    });
+    const result = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const store = yield* SkillStoreService;
+          yield* store.store(trusted);
+          // Recording runtime failure metrics without touching confidence must succeed
+          // so checkRegression can detect the drop and roll back.
+          yield* store.update("upd-reg-1", { useCount: 7, successRate: 5 / 7 });
+          const afterDrop = yield* store.get("upd-reg-1");
+          // Forging an upgrade to "expert" without meeting the graduation floor must fail.
+          const forged = yield* Effect.either(store.update("upd-reg-1", { confidence: "expert" }));
+          return { afterDrop, forged };
+        }),
+        layer,
+      ),
+    );
+    expect(result.afterDrop!.useCount).toBe(7);
+    expect(result.afterDrop!.successRate).toBeCloseTo(5 / 7, 5);
+    expect(Either.isLeft(result.forged)).toBe(true);
+    if (Either.isLeft(result.forged)) {
+      expect(result.forged.left.message).toContain("SG-PROV-004");
+    }
+  });
+
   it("SkillEvolutionService.refine() blocks malicious refined instructions without mutating store", async () => {
     const storeLayer = makeStoreLayer();
     const mockLLM: MemoryLLM = {
