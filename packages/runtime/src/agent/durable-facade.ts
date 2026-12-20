@@ -61,7 +61,7 @@ import { Effect, Option } from 'effect'
 import type { TaskInput } from './task-input.js'
 import { ManagedRuntime } from 'effect'
 import { toolEffectIdentityKey } from '@reactive-agents/core'
-import type { EffectReceiptRecord, InteractionQuestion, PlanFinding, ToolEffectRecord } from '@reactive-agents/core'
+import type { EffectReceiptRecord, InteractionQuestion, PlanFinding, RunOrigin, ToolEffectRecord } from '@reactive-agents/core'
 import { join } from 'node:path'
 import type { ToolEffectRow } from '../services/run-store.js'
 import type { DurableResumeConfig } from './run-durable.js'
@@ -251,6 +251,8 @@ export interface RunDurableParams {
     readonly planOnly?: PlanExecution['strategy']
     /** The caller's posture (`"plan"` ⇒ plan-only), carried like `initialTodo`. */
     readonly posture?: 'execute' | 'plan'
+    /** The caller that started the run, recorded on `run-started.origin`. */
+    readonly origin?: RunOrigin
     /** Iteration cap for this run (a loop-stop resume's `resumeMaxIterations`); rides `task.metadata.context.maxIterations`. */
     readonly maxIterations?: number
 }

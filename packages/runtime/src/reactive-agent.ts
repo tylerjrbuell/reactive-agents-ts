@@ -754,7 +754,7 @@ export class ReactiveAgent<TOut = unknown> {
                       input: taskInput,
                       runId: crypto.randomUUID(),
                       task: taskInputText(taskInput),
-                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...workspaceCarry(options?.workspace), ...seedCarry(options), ...planPosture(options?.posture),
+                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...workspaceCarry(options?.workspace), ...seedCarry(options), ...planPosture(options?.posture),
                   })
                 : await this.runtime.runPromise(
                       this.buildRunTaskEffect(taskInput, taskIdOpt),
