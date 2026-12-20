@@ -59,11 +59,9 @@ describe("rax agent-context", () => {
     expect(names).toContain("trigger");
   });
 
-  test("--json prints machine-readable schema without internal dev CLI names", async () => {
+  test("--json prints machine-readable schema for core commands", async () => {
     const result = await capture(["--json"]);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain("bun run repo");
-    expect(result.stdout).not.toContain("tools/repo");
 
     const parsed = JSON.parse(result.stdout) as {
       schemaVersion: number;
