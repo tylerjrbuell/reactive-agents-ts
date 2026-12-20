@@ -80,6 +80,65 @@ export {
   verifyCommandFailure,
 } from "./contracts/action-grounding.js";
 
+// Modality-neutral artifact contract (09-UNIFIED-PROGRAM.md v2 §2, Plan 9 principle 8).
+export {
+  ArtifactModalitySchema,
+  ArtifactOriginSchema,
+  TextArtifactSchema,
+  MarkdownArtifactSchema,
+  JsonArtifactSchema,
+  DiffArtifactSchema,
+  CodeArtifactSchema,
+  BinaryRefArtifactSchema,
+  ModalityArtifactSchema,
+} from "./contracts/artifact.js";
+export type {
+  ArtifactModality,
+  ArtifactOrigin,
+  TextArtifact,
+  MarkdownArtifact,
+  JsonArtifact,
+  DiffArtifact,
+  CodeArtifact,
+  BinaryRefArtifact,
+  ModalityArtifact,
+} from "./contracts/artifact.js";
+
+// C5 RunAssessment contract (09-UNIFIED-PROGRAM.md v2 §3 C5 / Step 5).
+export {
+  RunAssessmentOutcomeSchema,
+  RunAssessmentVerdictSchema,
+  RunAssessmentSourceSchema,
+  RunAssessmentCompletenessSchema,
+  RunAssessmentToolCallsSchema,
+  RunAssessmentDeliverablesSchema,
+  RunAssessmentRequirementsSchema,
+  RunAssessmentEfficiencySchema,
+  RunAssessmentTraceFactsSchema,
+  RunAssessmentReceiptFactsSchema,
+  RunAssessmentLedgerFactsSchema,
+  RunAssessmentBtpsFactsSchema,
+  RunAssessmentFactsSchema,
+  RunAssessmentSchema,
+  deriveRunAssessment,
+} from "./contracts/run-assessment.js";
+export type {
+  RunAssessmentOutcome,
+  RunAssessmentVerdict,
+  RunAssessmentSource,
+  RunAssessmentCompleteness,
+  RunAssessmentToolCalls,
+  RunAssessmentDeliverables,
+  RunAssessmentRequirements,
+  RunAssessmentEfficiency,
+  RunAssessmentTraceFacts,
+  RunAssessmentReceiptFacts,
+  RunAssessmentLedgerFacts,
+  RunAssessmentBtpsFacts,
+  RunAssessmentFacts,
+  RunAssessmentContract,
+} from "./contracts/run-assessment.js";
+
 // ─── Types (pure type-only exports) ───
 export type { Agent, AgentDefinition, Capability } from "./types/agent.js";
 export type { Task, TaskConfig, TaskMetadata, TaskCurrentTurn } from "./types/task.js";
