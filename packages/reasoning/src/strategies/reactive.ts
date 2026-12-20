@@ -152,8 +152,25 @@ export {
  * against real registered tools and results are fed back as observations.
  * Without ToolService, tool calls are noted as unavailable.
  */
+/**
+ * Optional pass-policy preset allowing thin strategy wrappers (e.g. `direct`)
+ * to share `executeReactive`'s kernel assembly, capability resolution, and
+ * substrate plumbing without duplicating it.
+ */
+export interface ReactivePassPreset {
+  readonly strategy: "reactive" | "direct";
+  readonly taskIdDefault: string;
+  readonly kernelPass: string;
+  readonly phase: string;
+  readonly logSite: string;
+  readonly maxIterationsOverride?: number;
+  readonly runIterationBudget?: number;
+  readonly disableKernelExtras?: boolean;
+}
+
 export const executeReactive = (
   input: ReactiveInput,
+  preset?: ReactivePassPreset,
 ): Effect.Effect<
   JudgedReasoningResult,
   ExecutionError | IterationLimitError,
@@ -161,6 +178,12 @@ export const executeReactive = (
 > =>
   Effect.gen(function* () {
     const start = Date.now();
+    const strategyName = preset?.strategy ?? "reactive";
+    const taskIdDefault = preset?.taskIdDefault ?? "reactive";
+    const kernelPass = preset?.kernelPass ?? "reactive:main";
+    const phase = preset?.phase ?? "reactive:kernel";
+    const logSite = preset?.logSite ?? "reasoning/src/strategies/reactive.ts:emitLog";
+    const disableExtras = preset?.disableKernelExtras === true;
 
     // Finding 2 (harness-control-surface final fix wave): resolve the envelope
     // here so its `harness` can reach `resolveExecutableToolCapabilities`
@@ -169,41 +192,47 @@ export const executeReactive = (
     // any per-agent `.withHarness({ toolDiscovery: ... })` config.
     const envelope = yield* RunEnvelope;
 
-    const emitLog = makeStrategyEmitLog("reasoning/src/strategies/reactive.ts:emitLog");
+    const emitLog = makeStrategyEmitLog(logSite);
 
-    yield* emitLog({ _tag: "phase_started", phase: "reactive:kernel", timestamp: new Date() });
+    yield* emitLog({ _tag: "phase_started", phase, timestamp: new Date() });
 
-    // maxIterations resolution (2026-10-23 explicit-cap fix — see
-    // resolveMaxIterationCap above for the precedence law + evidence trail).
-    // Pre-fix: `Math.min(hint, configCap)` silently stole explicit 10/12/20
-    // runs down to the local-tier 8; an explicit cap now always wins, the
-    // tier hint applies only when nothing was declared explicit, and every
-    // clamp that fires is made VISIBLE via the signal below (golden rule 4:
-    // no silent behavior).
-    const { maxIterations: maxIter, clamped } = resolveMaxIterationCap({
-      configCap: input.config.strategies.reactive.maxIterations,
-      tierHint: input.contextProfile?.maxIterations,
-      explicit: input.config.strategies.reactive.maxIterationsExplicit,
-      resumed: input.resumeState !== undefined,
-    });
-    if (clamped) {
-      // The tier hint lowered the effective cap below the config face value.
-      // `LogEvent` is a closed union in @reactive-agents/observability, so
-      // the structured signal rides the existing `_tag: "log"` shape: stable
-      // message name + machine-parseable fields (sources + result).
-      yield* emitLog({
-        _tag: "log",
-        level: "warn",
-        source: "framework",
-        message: "max_iterations_clamped",
-        fields: {
-          configMaxIterations: input.config.strategies.reactive.maxIterations,
-          tierHint: input.contextProfile?.maxIterations,
-          tier: input.contextProfile?.tier ?? "mid",
-          effectiveMaxIterations: maxIter,
-        },
-        timestamp: new Date(),
+    let maxIter: number;
+    if (preset?.maxIterationsOverride !== undefined) {
+      maxIter = preset.maxIterationsOverride;
+    } else {
+      // maxIterations resolution (2026-10-23 explicit-cap fix — see
+      // resolveMaxIterationCap above for the precedence law + evidence trail).
+      // Pre-fix: `Math.min(hint, configCap)` silently stole explicit 10/12/20
+      // runs down to the local-tier 8; an explicit cap now always wins, the
+      // tier hint applies only when nothing was declared explicit, and every
+      // clamp that fires is made VISIBLE via the signal below (golden rule 4:
+      // no silent behavior).
+      const resolved = resolveMaxIterationCap({
+        configCap: input.config.strategies.reactive.maxIterations,
+        tierHint: input.contextProfile?.maxIterations,
+        explicit: input.config.strategies.reactive.maxIterationsExplicit,
+        resumed: input.resumeState !== undefined,
       });
+      maxIter = resolved.maxIterations;
+      if (resolved.clamped) {
+        // The tier hint lowered the effective cap below the config face value.
+        // `LogEvent` is a closed union in @reactive-agents/observability, so
+        // the structured signal rides the existing `_tag: "log"` shape: stable
+        // message name + machine-parseable fields (sources + result).
+        yield* emitLog({
+          _tag: "log",
+          level: "warn",
+          source: "framework",
+          message: "max_iterations_clamped",
+          fields: {
+            configMaxIterations: input.config.strategies.reactive.maxIterations,
+            tierHint: input.contextProfile?.maxIterations,
+            tier: input.contextProfile?.tier ?? "mid",
+            effectiveMaxIterations: maxIter,
+          },
+          timestamp: new Date(),
+        });
+      }
     }
 
     // Map memoryContext into priorContext for the kernel, fenced as untrusted
@@ -227,8 +256,8 @@ export const executeReactive = (
 
     const capabilitySnapshot = yield* resolveExecutableToolCapabilities({
       availableToolSchemas: toolSchemas,
-      allToolSchemas: input.allToolSchemas,
-      metaTools: input.metaTools,
+      allToolSchemas: disableExtras ? undefined : input.allToolSchemas,
+      metaTools: disableExtras ? undefined : input.metaTools,
       harness: envelope.harness,
       task: input.taskDescription,
       skillsContext: input.skillsContext,
@@ -261,35 +290,39 @@ export const executeReactive = (
         input.config.strategies.reactive.temperature,
       agentId: input.agentId,
       sessionId: input.sessionId,
-      requiredTools: input.requiredTools,
-      requiredToolQuantities: input.requiredToolQuantities,
-      relevantTools: input.relevantTools,
-      builtinFloorTools: input.builtinFloorTools,
-      maxRequiredToolRetries: input.maxRequiredToolRetries,
+      ...(disableExtras
+        ? {}
+        : {
+            requiredTools: input.requiredTools,
+            requiredToolQuantities: input.requiredToolQuantities,
+            relevantTools: input.relevantTools,
+            builtinFloorTools: input.builtinFloorTools,
+            maxRequiredToolRetries: input.maxRequiredToolRetries,
+            allowedTools: input.allowedTools,
+            metaTools: input.metaTools,
+            ...(input.checklistGuidance ? { checklistGuidance: input.checklistGuidance } : {}),
+            toolElaboration: input.config.strategies.reactive.toolElaboration,
+            nextMovesPlanning: input.config.strategies.reactive.nextMovesPlanning,
+            briefResolvedSkills: input.briefResolvedSkills,
+            resumeState: input.resumeState,
+            synthesisConfig: input.synthesisConfig,
+            observationSummary: input.observationSummary,
+            auditRationale: input.auditRationale,
+            // M3 ablation hook: `REACTIVE_AGENTS_NOOP_VERIFIER=1` short-circuits the
+            // terminal §9.0 verifier gate by substituting `noopVerifier` when no
+            // explicit verifier was passed on the strategy input. The benchmark
+            // harness sets this around `agent.run()` for the `ra-full-noop-verifier`
+            // variant; production callers see `undefined → defaultVerifier` in
+            // kernel/loop/runner.ts:568. Never set this in production.
+            verifier:
+              input.verifier ??
+              (process.env.REACTIVE_AGENTS_NOOP_VERIFIER === "1" ? noopVerifier : undefined),
+          }),
       environmentContext: input.environmentContext,
-      allowedTools: input.allowedTools,
-      metaTools: input.metaTools,
-      ...(input.checklistGuidance ? { checklistGuidance: input.checklistGuidance } : {}),
-      toolElaboration: input.config.strategies.reactive.toolElaboration,
-      nextMovesPlanning: input.config.strategies.reactive.nextMovesPlanning,
-      briefResolvedSkills: input.briefResolvedSkills,
       skillsContext: input.skillsContext,
       initialMessages: input.initialMessages,
-      resumeState: input.resumeState,
-      synthesisConfig: input.synthesisConfig,
-      observationSummary: input.observationSummary,
-      auditRationale: input.auditRationale,
       modelId: input.modelId,
       calibration: input.calibration,
-      // M3 ablation hook: `REACTIVE_AGENTS_NOOP_VERIFIER=1` short-circuits the
-      // terminal §9.0 verifier gate by substituting `noopVerifier` when no
-      // explicit verifier was passed on the strategy input. The benchmark
-      // harness sets this around `agent.run()` for the `ra-full-noop-verifier`
-      // variant; production callers see `undefined → defaultVerifier` in
-      // kernel/loop/runner.ts:568. Never set this in production.
-      verifier:
-        input.verifier ??
-        (process.env.REACTIVE_AGENTS_NOOP_VERIFIER === "1" ? noopVerifier : undefined),
       harnessPipeline: input.harnessPipeline,
       budgetLimits: input.budgetLimits,
     };
@@ -300,42 +333,50 @@ export const executeReactive = (
     // and turns a durable pause into the paused result.
     return yield* runStrategy(
       {
-        strategy: "reactive",
-        taskId: input.taskId ?? "reactive",
-        requiredTools: input.requiredTools ?? [],
-        logSite: "reasoning/src/strategies/reactive.ts:emitLog",
+        strategy: strategyName,
+        taskId: input.taskId ?? taskIdDefault,
+        ...(disableExtras ? {} : { requiredTools: input.requiredTools ?? [] }),
+        logSite,
+        ...(preset?.runIterationBudget !== undefined
+          ? { iterationBudget: { run: preset.runIterationBudget } }
+          : {}),
       },
       (run) => Effect.gen(function* () {
     const pass = yield* run.pass(reactKernel, kernelInput, {
       maxIterations: maxIter,
-      horizonProfile: input.horizonProfile,
-      adaptiveHarness: input.adaptiveHarness,
-      strategy: "reactive",
+      ...(disableExtras
+        ? {}
+        : {
+            horizonProfile: input.horizonProfile,
+            adaptiveHarness: input.adaptiveHarness,
+          }),
+      strategy: strategyName,
       kernelType: "react",
-      taskId: input.taskId ?? "reactive",
-      kernelPass: "reactive:main",
+      taskId: input.taskId ?? taskIdDefault,
+      kernelPass,
       taskDescription: input.taskDescription,
       modelId: input.modelId,
       providerName: input.providerName,
       taskCategory: input.taskCategory,
       temperature: kernelInput.temperature,
-      strategySwitching: input.strategySwitching
-        ? {
-            enabled: input.strategySwitching.enabled,
-            maxSwitches: input.strategySwitching.maxSwitches,
-            fallbackStrategy: input.strategySwitching.fallbackStrategy,
-            // W4.5 — the REAL registered kernel candidate set (single source:
-            // strategy-ladder). The kernel walks the deterministic ladder over
-            // these by default; the evaluator runs only for a custom
-            // (multi-candidate) set.
-            availableStrategies: KERNEL_STRATEGY_CANDIDATES,
-          }
-        : undefined,
+      strategySwitching:
+        !disableExtras && input.strategySwitching
+          ? {
+              enabled: input.strategySwitching.enabled,
+              maxSwitches: input.strategySwitching.maxSwitches,
+              fallbackStrategy: input.strategySwitching.fallbackStrategy,
+              // W4.5 — the REAL registered kernel candidate set (single source:
+              // strategy-ladder). The kernel walks the deterministic ladder over
+              // these by default; the evaluator runs only for a custom
+              // (multi-candidate) set.
+              availableStrategies: KERNEL_STRATEGY_CANDIDATES,
+            }
+          : undefined,
     });
 
     yield* emitPhaseEnd({
       emitLog,
-      phase: "reactive:kernel",
+      phase,
       startedAt: start,
       status: pass.state.status === "failed" ? "error" : "success",
     });
