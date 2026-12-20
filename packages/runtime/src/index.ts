@@ -677,3 +677,38 @@ export type {
 } from "./services/bot-send.js";
 
 export { withQuotaExhaustedHook } from "./runtime-llm-fallback.js";
+
+// ─── Persistent Bot Mode: Agent Tools (Train 4.2D) ───
+export {
+  WAIT_TOOL_NAME,
+  ASK_OWNER_TOOL_NAME,
+  BOT_SEND_TOOL_NAME,
+  WAIT_TOOL_MODES,
+  WaitToolModeSchema,
+  WaitToolInputSchema,
+  AskOwnerToolInputSchema,
+  BotSendToolInputSchema,
+  waitToolDefinition,
+  askOwnerToolDefinition,
+  botSendToolDefinition,
+  createWaitTool,
+  createAskOwnerTool,
+  createBotSendTool,
+  createBotTools,
+} from "./services/bot-tools.js";
+export type {
+  WaitToolMode,
+  WaitToolInput,
+  AskOwnerToolInput,
+  BotSendToolInput,
+  WaitToolAwaitOutput,
+  WaitToolRegisterOutput,
+  WaitToolOutput,
+  AskOwnerToolOutput,
+  BotSendToolOutput,
+  BotToolHandler,
+  BotToolEntry,
+  BotSendToolOptions,
+  DecisionGateOpener,
+  BotToolsDeps,
+} from "./services/bot-tools.js";
