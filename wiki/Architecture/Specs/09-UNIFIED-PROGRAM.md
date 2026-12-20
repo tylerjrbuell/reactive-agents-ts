@@ -15,6 +15,16 @@ verified state, Trains 1-3 recorded (§4.2), §6 items 6.2, 6.3, 6.4, 6.9 and 6.
 re-verified, §7 re-ranked, and the kernel-overhead comparator ruling recorded. Decision
 doc: [[../../Decisions/2026-12-16-unified-program-refresh-and-rerank]].
 
+**Amended 2026-12-19** (ratification event; owner approval): §1 Strand P updated to name
+Governed Persistent Bots & Reactive Stimulus beside the four OS arcs; §2 extended with
+the Safety-Guard Rule (item 46), Learning-Evidence Rule (P1, #403), and four token/cost
+invariants; §3 C1/C6/C7 annotated (`WorkItem`/`DecisionGate`/`StimulusEvaluated` on C1;
+Phase 7 split into 7A plumbing ahead of Arc 3 vs 7B learned flywheel in Arc 4; C7 closed
+by #407); §4 refreshed to `v0.22.0` + 53 `dev` commits (correcting wither and strategy
+LOC counts); §6.2 and §6.3 marked RESOLVED, §6.7 and §6.10 updated; §7.1 and §8
+re-sequenced for Trains 4.2 → 8. Proposal & audit evidence:
+[[../Design-Specs/2026-12-19-unified-program-v2-proposal]].
+
 **Supersedes:** 08's arc sequencing (§3). **Governs:** every plan, spec and decision doc.
 **Do not write another north-star document. Amend this one.** Three proposals hit this
 wall (2026-08-10 ×2, absorbed by
@@ -34,7 +44,7 @@ Three strands, always shipped as a slice through all three:
 | Strand | What it is | Altitude |
 |---|---|---|
 | **K — Kernel** | Contract → Ledger → Assessment → Control → Actuators → Projector | inside the run |
-| **P — Product** | OS arcs: Log+Process+Receipt ✅ → Boundary+Gate → Team → Flywheel (08 v6.0) | around the run |
+| **P — Product** | OS arcs & persistent runtime: Log+Process+Receipt ✅ → Syscall Boundary+Policy Gate → Zero-Token Stimulus & Persistent Bot (`BotHome` + Cortex Workbench) → Team (post-C5) → Validated Flywheel (08 v6.0) | around & between runs |
 | **T — Truth** | Bench + lift gate + receipts + replay — how both stay honest | above both |
 
 K makes agents capable. P makes them governable. T keeps both honest.
@@ -51,6 +61,31 @@ K makes agents capable. P makes them governable. T keeps both honest.
   USD field at all). Amended 2026-08-24 from a raw-token leg — see
   [[../../Decisions/2026-08-24-external-research-convergence-amendment]] §4 (F-3: raw
   tokens stopped being a sound cost proxy once prompt caching shipped).
+- **The safety-guard rule (NEW 2026-12-19, item 46).** A defensive security or integrity
+  guard (`SkillGuard`, `StimulusEnvelope`/`WakeupBoundary`, `ToolPolicyGate`, output/egress
+  screens) is judged by protection + zero-harm, not task-accuracy lift. Default-on
+  requires ALL FOUR legs: (1) **no accuracy regression** on benign H3 tasks, (2) **zero
+  LLM token overhead** (`0` extra model calls, p95 check latency `≤5 ms`), (3) **`≥95%`
+  catch rate** on a committed adversarial corpus covering its named threat classes, and
+  (4) **`≤5%` false-block rate** on a committed benign corpus. Every fire/quarantine must
+  emit a typed ledger/trace fact readable by `rax diagnose`.
+- **The learning-evidence rule (NEW 2026-12-19, P1 / PR #403).** Any cross-run memory,
+  calibration, skill-synthesis, or policy-learning mechanism must report three separate
+  numbers against a matched `learningOff` arm (`packages/benchmarks/src/gate/learning.ts`):
+  `cold`, `warmSameTask`, and `transfer`. Promotion requires `transfer` passing the lift
+  rule (including amortized write/flush tokens) and `cold` regressing by `≤2pp`.
+  Incomplete splits withhold baseline pinning.
+- **Four token and cost efficiency invariants (NEW 2026-12-19):**
+  1. *Billed Tokens per Solved Task (`BTpS`)* (`totalBilledTokens / solvedTasks`) is
+     reported beside mean billed tokens on every bench verdict.
+  2. *Zero-token idle discipline:* a persistent bot (`Gateway` / `BotHome`) with no
+     stimulus passing deterministic `StimulusPipeline` + `preWake` spends **0 LLM calls
+     and 0 billed tokens**; polling LLM heartbeat wakes are forbidden.
+  3. *Prefix-cache stability:* within a pass (`≥3` iterations), system + tool-schema
+     prefix hashes remain `100%` stable unless an explicit tool-disclosure transition fires.
+  4. *Zero off-ledger LLM calls:* every `llm.complete`/`llm.stream` call in `bootstrap`,
+     `kernel`, `finalize`, `memory-flush`, `debrief`, or `judgment` must emit
+     `LLMRequestCompleted` into `RunScope` cost accounting.
 - **Honest-claims law** (08 §binding) applies to receipts, forks, replay, and our own headlines.
 - The meta-loop DAG is one-directional; control re-enters as ledger entries only.
 - Falsified levers stay dead. Non-goals in 08 §9 carried.
@@ -71,10 +106,11 @@ K makes agents capable. P makes them governable. T keeps both honest.
 
 ## 3. Convergence rulings (binding — where documents would collide)
 
-- **C1 — One event store.** RunLedger is the substrate. Trace JSONL, EventBus, `run_events`,
-  and `steps[]` are projections. No second store. *Satisfied for reasoning facts
-  (Wave C.2); engine lifecycle events and raw LLM exchange are still separate — see §6.5.*
-  Raw LLM I/O stays a linked replay record, deliberately **not** ledger data.
+- **C1 — One event store.** RunLedger (`runs.db`) is the substrate — holding both
+  within-run reasoning/tool facts and between-run persistent bot facts (`WorkItem`,
+  `DecisionGate`, `StimulusEvaluated`, PR #421). Trace JSONL, EventBus, `run_events`,
+  Cortex Bot Inbox (#424), and `steps[]` are projections. No second store. Raw LLM I/O
+  stays a linked replay record, deliberately **not** ledger data.
 - **C2 — One contract.** RunContract is the single typed answer to "what does done mean" —
   read by the terminal gate, the receipt, Arc 2's policy boundary, and the bench.
 - **C3 — One trust spine.** evidence (ledger) → decision (gate) → record (receipt).
@@ -96,31 +132,41 @@ K makes agents capable. P makes them governable. T keeps both honest.
   single-agent runs, no kernel or delegation change) and the plugin trust layer with the
   already-converged extension points are NOT held by C5; supervisor/debate/topology
   selection still are. See [[../../Decisions/2026-11-12-workflows-plugins-and-c5]].
-- **C6 — The flywheel is the policy compiler grown up.** Arc 4 + Wave G + Phase 7 are one movement.
-- **C7 — One terminal truth.** **NEW 2026-08-12.** `run()`, `runStream()`, durable rows,
-  trace completion and UI state are projections of one supervisor-owned outcome. No path
-  reconstructs completion independently. (Supersedes the old C7 launch-line clause, long discharged.)
+- **C6 — The flywheel is the policy compiler grown up, split into two gated phases.**
+  **Phase 7A** (structural `Strategy->Policy` plumbing elimination: collapsing bespoke
+  strategy input/DAG/RI/sandbox plumbing onto `RunEnvelope`, `StrategyRun`, and
+  `ToolPolicyGate` with zero new heuristics) runs **ahead of Arc 3** now that Steps 1–3
+  are closed. **Phase 7B** (learned policy compilation + Arc 4 skill/policy flywheel)
+  stays in Arc 4, gated by the §2 Learning-Evidence Rule (#403) and Safety-Guard Rule (#414).
+- **C7 — One terminal truth.** **NEW 2026-08-12; SATISFIED 2026-12-18 (PR #407).** `run()`,
+  `runStream()`, durable rows, receipts, trace completion and UI state project one
+  reconciled `TerminalOutcome` (`engine/finalize/derive-outcome.ts:96`,
+  `terminal-outcome-read.ts:214`) and `RunLedger` `tool-invocation` entries.
 
-## 4. Verified state (refreshed 2026-12-16)
+## 4. Verified state (refreshed 2026-12-19)
 
-Every row below was checked against `origin/dev` on 2026-12-16 (`db01740e7`). The
-2026-08-12 table follows as dated history (§4.1); its rows are superseded where a row
-below says so, and read as of their stated dates otherwise.
+Every row below was verified directly against `origin/dev` (`d6537dcbc8fafa7daf646b8f5fbb86bba09abf11`)
+on `2026-12-19`. Two measurement errors in the `2026-12-16` §4 table are explicitly
+corrected per the Honest-Claims Law. The 2026-08-12 table (and 2026-12-16 snapshot note)
+follow as dated history (§4.1); its rows are superseded where a row below says so, and
+read as of their stated dates otherwise.
 
-| Fact | Value | Source |
+| Fact | Verified Value (2026-12-19) | Exact Command / Code Citation |
 |---|---|---|
-| Released | **v0.21.0**, live on npm since 2026-12-11; tag `v0.21.0` = `e74bdbf67` | `npm view reactive-agents version` = `0.21.0`; `git rev-parse v0.21.0` |
-| Unreleased on `dev` | **50 commits / 30 merged PRs** since `v0.21.0` (Trains 1-3, §4.2); 14 changesets pending in `.changeset/`; next release proposed as **0.22.0** (PR #367 title); tag and publish are owner-gated | `git log v0.21.0..origin/dev`; `ls .changeset`; PR #367 |
-| Public builder withers | **91** (was 85 on 2026-09-15) | `packages/runtime/tests/wither-census.test.ts`: its tests fail on any live wither without a row or any row without a live wither (`:150-160`), so rows = live count |
-| Wither proof census | **62 PROVEN / 23 UNOBSERVABLE-DETERMINISTIC / 6 INFRA** of 91 (was 48 / 32 / 5 of 85). Last census edit: #334 (2026-12-12), the 4 remaining batch-2 withers (#213) | `wither-census.test.ts` rows counted by `status:` |
-| Ledger | **93 entries**, 87 dated 2026-08-13 or later. By decision since 2026-08-13: opt-in 18, inert 12, reject 11, underpowered 11, shifted 6, inconclusive 5, improved 3, regressed 3, no-change 3, fixed 7, baseline 8. A count of entries is not a count of lift passes; do not read it as one | `wiki/Research/Harness-Reports/improvement-ledger.json`, `jq` group by `decision` |
-| Lift results since August | Tool schema allocator A/B: **OPT-IN, +8.9pp, −42.3% billed tokens** (2026-12-01, `3eb3f2f10`; an earlier run before root fixes read −7.2pp / −26.1%, `d796d6f86`). Adaptive mechanisms: **final-turn thinking and input prefetch gate DEFAULT-ON-ADAPTIVE**; act-or-answer adaptive and recall-from-start stay opt-in (2026-12-02, `d8c07dee8`). Act-or-answer retry: opt-in, +0.9pp, −7.0% billed (`7fd69b476`). Delegate charter as default-on: **REJECT** (2026-12-08, `54d2b6c6f`). **Resource meter (#329, PR #354): UNDERPOWERED, booked inconclusive, stays opt-in** — +1.0pp lift, +7.6% token overhead, no tier resolved a lift, and the run could detect about 25pp, not 3pp (ledger entry 93, corrected by PR #363) | `wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md`; `wiki/Research/Ablations/2026-12-15-resource-meter/README.md`; ledger |
-| Slim install | Provider SDKs and OpenTelemetry are optional peers (#310, PR #338). A packaging change, not a lift-gated mechanism, and a breaking install change that PR #367 documents | PR #338; `.changeset/slim-default-install.md` |
-| Per-model reliability matrix | Published (#316, PR #350; Haiku row PR #360). PR #367 states five measured models and names the unmeasured ones | PRs #350, #360, #367 |
-| `_enableReasoning` default | `false` (`packages/runtime/src/builder.ts:455`) — gates reasoning EXTRAS only; the kernel is the sole agent loop for every builder (§6.1) | `builder.ts:455` |
-| Ledger declared-orphan baseline | `ORPHAN_BASELINE=()` (empty) | `scripts/check-orphans.sh:43` |
-| Strategy files | 11 `.ts` files, **5,635 LOC** in `packages/reasoning/src/strategies/`, helpers such as `memory-fence.ts` included. The 2026-08-12 figure was 8 strategy files at 7,628 LOC; the bases differ, so no reduction is claimed | `wc -l` of non-test files there |
-| Harness overhead against a raw API loop | **Not measured; no comparator exists** (ruling below) | ruling below |
+| **Released** | **`v0.22.0`**, tagged and published 2026-12-17; tag `v0.22.0` = `70e192616e6fc2a6b278f02ffffe7f2a9f0d64c2`; `origin/main` synced at `625bfc7f2` | `cat VERSION` → `0.22.0`; `git rev-parse v0.22.0`; `CHANGELOG.md:8` |
+| **Unreleased on `dev`** | **53 commits** since `v0.22.0` (`52` since `origin/main`: 44 merged PR commits `#364`–`#425` + 8 Cortex UX commits `50e9a0397`..`306494b96`); **27 pending changesets** in `.changeset/` | `git rev-list --count v0.22.0..origin/dev` → `53`; `ls -1 .changeset/*.md \| wc -l` → `27` |
+| **Public builder withers** | **89** (`WITHER_CEILING = 89`). Net +1 since `v0.22.0` (`88 → 89`): added `.withPolicy()` (`#419`, `2e779fa15`). *(Correction to 2026-12-16 table: live count on `db01740e7` was **88**, not 91 — naive `status:` grep had counted 3 union literals in `type Proof` at `wither-census.test.ts:30-32`.)* | `packages/runtime/tests/builder-wither-ratchet.test.ts:56`; `packages/runtime/tests/wither-census.test.ts:35-149` (89 entries) |
+| **Wither proof census** | **62 `PROVEN` / 22 `UNOBSERVABLE-DETERMINISTIC` / 5 `INFRA`** of **89**.<br>• Inside `22 UNOBSERVABLE-DETERMINISTIC`: **3 genuine live/HTTP** (`withAdaptiveHarness`, `withLongHorizon`, `withCortex`) + **19 temporary SILENT** (**8 batch 3** + **11 batch 4**, `#213`).<br>• Inside `5 INFRA`: `withProvider`, `withTestScenario`, `withReplayLLM`, `withLayers`, `withEvents` (permanent no-op). | `packages/runtime/tests/wither-census.test.ts:35-149` parsed by entry key |
+| **Improvement ledger** | **93 entries total**, **87** with `createdAt >= "2026-08-13"`. Decisions since `2026-08-13`: `opt-in: 18`, `inert: 12`, `reject: 11`, `underpowered: 11`, `baseline: 8`, `fixed: 7`, `shifted: 6`, `inconclusive: 5`, `improved: 3`, `no-change: 3`, `regressed: 3`. | `wiki/Research/Harness-Reports/improvement-ledger.json` (`jq '[.[] \| select(.createdAt >= "2026-08-13")] \| group_by(.decision)'`) |
+| **Learning-evidence gate (P1)** | **Shipped (`#403`, `589e4c979`).** `packages/benchmarks/src/gate/learning.ts` + `packages/eval/src/gate/` split `learning` tasks into `(cold, warmSameTask, transfer)` with required matched `learningOff` arm. Zero-token rescore of `adaptive-calibration` and `memory-flush` returned **`LEARNING EVIDENCE · INCOMPLETE`** (baseline pin withheld until matched/transfer arms run). | `packages/benchmarks/src/gate/learning.ts`; `wiki/Research/Harness-Reports/2026-12-17-learning-evidence-rescore/README.md` |
+| **Skill write/retrieve guard (P2)** | **Ruleset & 52-skill corpus landed (`#414`, `32466be27`); UNWIRED in live runtime.** 19 deterministic rules across 4 threat classes in `packages/memory/src/skill-guard/`: **28/28 unsafe caught (100%)**, **0/24 benign false-blocked (0%)**, p50 `0.043 ms`, `0` tokens. | `packages/memory/src/skill-guard/`; `wiki/Architecture/Design-Specs/2026-12-18-skill-write-retrieve-guard.md` |
+| **Arc 2 milestone gate** | **Syscall boundary core landed (`#417` + `#419`); 3 residual items open.** `ToolPolicyGate` (`packages/tools/src/governance/tool-policy-gate.ts:107`) enforces fail-closed per-tool allow/deny/approval + atomic `Ref.modify` call/cost budgets inside `ToolService.execute` (`tool-service.ts:31`), wired to `IdentityService.authorize()` and `CostService.checkBudget()` via `.withPolicy()` (`runtime-policy-layer.ts:323`). Still open: `AuditLogger` grant/deny persistence in `ToolPolicyGate`, egress env-flag promotion into `PolicyOptions` (`08` §5.1), config truthfulness (`08` §5.2b), and `GuardrailService.checkOutput` default-on ablation + custom detector API (`08` §5.2). | `packages/tools/src/governance/tool-policy-gate.ts:107`; `packages/runtime/src/runtime-policy-layer.ts:323`; `packages/runtime/src/engine/execute-output-screens.ts:95` |
+| **Train 4 Persistent Bot v1 & Cortex Workbench** | **Engine primitives + UI shell landed (`#420`–`#425` + `50e9a0397`..`306494b96`); Gateway/CLI last mile UNWIRED.** Shipped: `BotHomeManifestSchema` + `compileBotHomePolicy` (`#420`), `WorkItem`/`DecisionGate`/`StimulusEvaluated` tables on `runs.db` (`#421`), `StimulusEnvelope` + 6-combinator `StimulusPipeline` + durable `WaitService` (`#422`), `BotLifecycleHooks` + 1-hop `BotSendService` + `WakeupBoundary` (`#423`), Cortex 3-Pane Workbench + Chat left-rail Bot Inbox + inline `DecisionGate` resolution + honest context/policy cards (`#424` + UX slices), `simulateTriggerRule` + `rax trigger simulate` (`#425`). **Gap:** `packages/gateway` and `gateway-runner.ts` have `0` callers into Train 4 services, and `apps/cli/src/commands/trigger.ts:292` omits `ruleConfig`. | `packages/runtime/src/bot-home-policy.ts`; `packages/runtime/src/services/{run-ledger-facts,stimulus-pipeline,wait-service,bot-lifecycle-hooks,bot-send,wakeup-boundary,stimulus-simulator}.ts`; `apps/cli/src/commands/trigger.ts:292` |
+| **`_enableReasoning` default** | `false` (`packages/runtime/src/builder.ts:456`) — gates reasoning extras only; `reactKernel` is the sole agent loop for every builder (§6.1). | `packages/runtime/src/builder.ts:456` |
+| **Ledger declared-orphan baseline** | `ORPHAN_BASELINE=()` (empty) | `scripts/check-orphans.sh:43` |
+| **Strategy codebase size (`packages/reasoning/src/strategies/`)** | **62 non-test `.ts` files, `13,641 LOC`** recursively (`11` top-level non-test `.ts` files = `5,635 LOC` + `51` subdirectory non-test `.ts` files across `substrate/`, `budget/`, `planning/`, `plan-execute/`, `blueprint/`, `code-action/`, `reflexion/` = `8,006 LOC`; plus `9` `.test.ts` files = `1,119 LOC` → `71` total files, `14,760 LOC`). *(Correction to 2026-12-16 table: `5,635 LOC` counted only top-level `strategies/*.ts`.)* | `find packages/reasoning/src/strategies -name '*.ts' ! -name '*.test.ts' \| xargs wc -l` → `13641 total` |
+| **§6 Architecture smells (`6.1`–`6.11`)** | **9 of 11 RESOLVED** (`6.1`, `6.2` `#407`, `6.3` `#397`/`#401`/`#386`, `6.4` + `#385` comment fix, `6.5`, `6.6`, `6.8`, `6.9`, `6.11`). **2 OPEN:** `6.7` (`turn-operations.ts:308-328` discards `runPerIterRecall`; `goal_state` cross-tier lift open) and `6.10` (**9** config representations; `createRuntime` vs `createLightRuntime` verified still separate at `runtime.ts:255` and `runtime.ts:901`). | Detailed verification in §2.2 and §5.1 below |
+| **Kernel overhead comparator** | **"Reasoning extras off" accepted floor** (owner ruling 2026-12-16, item 31); raw `messages.create` overhead unmeasured. | `09-UNIFIED-PROGRAM.md` §4 ruling |
 
 **Ruling 2026-12-16 (owner, item 31): "reasoning extras off" is the accepted
 kernel-overhead floor for now.** The old `+141% tokens / +156% cost` figure compared
@@ -133,6 +179,12 @@ token ceiling in §2 is unchanged and is judged per mechanism against its own of
 as before. Revisit only if a claim needs the raw-API number.
 
 ### 4.1 History: the 2026-08-12 table
+
+*(Snapshot note — 2026-12-16: `v0.21.0` live on npm, 50 commits / 30 PRs unreleased on
+`dev`, 14 pending changesets, ledger 93 entries / 87 since 2026-08-13, slim install #338,
+reliability matrix #350/#360, `db01740e7`. Two 2026-12-16 counts were corrected in the
+2026-12-19 table above: public builder withers were **88**, not 91; `strategies/` LOC
+counted only 11 top-level files at `5,635`, missing 51 subdirectory files totaling `8,006`.)*
 
 Superseded rows (Released, Lift measurements, Public builder withers, Wither proof
 census, Strategy implementations, the +141% figure) are replaced by the table above.
@@ -189,6 +241,14 @@ closed. Source for every row: `gh pr list --state merged` and `git log v0.21.0..
 | Fixes and tooling | #330, #336, #339, #348, #366 (tool and agent fixes); #326, #345, #349, #352, #353 (tooling, including the warden-coverage CI gate #353); #346, #362 (test fixes); #351 (doc sync) | 2026-12-12 to 2026-12-16 |
 
 PR #367 (release truthfulness for 0.22.0) was open at this writing.
+
+### 4.3 Landed on `dev` since `v0.22.0` (recorded 2026-12-19)
+
+| Strand | Shipped on `dev` Since `v0.22.0` (2026-12-17 → 2026-12-19) | Commits / PRs |
+|---|---|---|
+| **K — Kernel & Convergence** | **Step 2 closed end-to-end (C7, `6.2`, `6.3`):** A2A `tasks/cancel` interrupts active run via scoped `FiberMap` + `AbortSignal` (`#397` `#383`, S1); `execute-stream.ts` producer moved from `forkDaemon` to stream-owned scope (`#401`, S2); `deriveTaskOutcome` projects reconciled `TerminalOutcome` + `RunLedger` `tool-invocation` entries, deleting `builder/helpers.ts` `reasoningSteps` reconstruction (`#407`, S3). `BackgroundWork` registry joins detached memory-flush and learning fibers on `dispose()` (`#386` `#382`). Root-cause fixes for empty-arg recovery, listed-entity false positives, orphaned traces (`#412`), input-prefetch path/hyphen exclusions (`#380`, `#396`), Ollama malformed tool-arg JSON recovery (`#411`), and pulse loop detection on kernel action steps (`#405`). Bedrock + `.withModel({ cacheSystemPrompt })` explicit prompt-cache breakpoints (`#377`, `#393`). | `#377`, `#380`, `#385`, `#386`, `#391`, `#393`, `#396`, `#397`, `#401`, `#405`, `#407`, `#411`, `#412` |
+| **P — Product (Arc 2 + Train 4 + Cortex)** | **Arc 2 slices 2–3:** fail-closed `ToolPolicyGate` in `ToolService.execute` (`#417`) and `.withPolicy()` wiring `ToolPolicyGate`, `IdentityService`, `CostService`, and `BotLifecycleHooks.runOnEscalate` (`#419`).<br>**Train 4 slices 1–5 + 4.1:** `BotHome` manifest & compiler (`#420`), `WorkItem`/`DecisionGate`/`StimulusEvaluated` facts on `runs.db` (`#421`), `StimulusEnvelope` + `StimulusPipeline` + `WaitService` (`#422`), `BotLifecycleHooks` + 1-hop `BotSendService` + `WakeupBoundary` (`#423`), Cortex Bot Inbox projection (`#424`), `simulateTriggerRule` + `rax trigger simulate` (`#425`).<br>**Cortex 3-Pane Workbench:** app-wide 3-pane shell, collapsible `ActivityRail`, Chat left-rail Inbox & Bots group, inline `DecisionGate` approve/deny/answer, queued steering card + inline compaction (`#408`, `#413`), honest context popover + ledger policy/budget card, `ChatPanel` decomposed `<800 LOC`. | `#408`, `#413`, `#416`, `#417`, `#419`, `#420`, `#421`, `#422`, `#423`, `#424`, `#425`, `50e9a0397`..`306494b96` |
+| **T — Truth, Safety & Tooling** | **P1 learning-evidence split** (`#403`). **P2 skill write/retrieve guard spike** (`#414`, unwired). **P3 memory-flush token accounting & Q3–Q6 repo audit** (`#406`). `rax diagnose dossier` ranking harness-attributable failures (`#398`). `context.harnessTail` trace recording (`#381`). Provider-agnostic warden persistent memory (`#364`, `#415`). Explicit CI build + docs prerender job (`#402` `#374`), recaptured golden traces (`#388`, `#400`), refreshed model price snapshot (`#395`), Effect floor `^3.15.0` (`#389`). | `#364`, `#373`, `#381`, `#384`, `#388`, `#389`, `#390`, `#392`, `#395`, `#398`, `#399`, `#400`, `#402`, `#403`, `#404`, `#406`, `#409`, `#410`, `#414`, `#415` |
 
 ## 5. Measurement rulings that close open questions
 
@@ -285,29 +345,22 @@ every builder, bare or `.withReasoning()`; `_enableReasoning` only gates extras.
 **6.2 Terminal truth reconstructed, not projected.** The kernel produces terminal state;
 `reactive-agent.ts:1458-1522` then re-derives tool calls, deliverables and goal-achieved
 from `reasoningSteps`, and `execute-stream.ts:535-814` does it a third time. *C7.*
-**STILL OPEN, narrowed (re-verified 2026-12-16).** The duplicate derivation is gone:
-`run()` (`packages/runtime/src/agent/run-task-effect.ts:332`) and `runStream()`
-(`packages/runtime/src/engine/execute-stream.ts:568`) both call one `deriveTaskOutcome`
-(`engine/finalize/derive-outcome.ts:99`), and the kernel's reconciled `TerminalOutcome`
-is read in one place (`engine/finalize/terminal-outcome-read.ts`). What remains:
-`deriveTaskOutcome` still reconstructs tool calls, deliverables and goal-achieved from
-`reasoningSteps` (`builder/helpers.ts:206`, `:293`) instead of projecting the kernel's
-terminal state, so C7's "projection of one supervisor-owned outcome" is not yet met.
+**RESOLVED 2026-12-18 (PR #407, Step 2 S3; verified 2026-12-19).** `deriveTaskOutcome`
+(`engine/finalize/derive-outcome.ts:96`) projects `readReconciledOutcome`
+(`terminal-outcome-read.ts:214`) and `RunLedger` `tool-invocation` entries (`:309-325`);
+`builder/helpers.ts` `reasoningSteps` deliverable/tool reconstruction is deleted.
 
 **6.3 Stream execution detached from its caller.** `execute-stream.ts:811-814` uses
 `Effect.forkDaemon` for correctness-critical work; `run-controller.ts:247-251` aborts only
 its own controller. Cancelling a stream does not stop the run — measured: a second run
 overlapped the first while its model request was still completing.
-**STILL OPEN, narrowed (re-verified 2026-12-16): the symptom is fixed, the daemon
-remains.** The producer is still forked detached (`engine/execute-stream.ts:825`,
-`Effect.forkDaemon`), but its fiber handle is captured and `Fiber.interrupt`ed on abort
-(`execute-stream.ts:~851-866`), and the kernel loop checks the terminate signal before its
-next provider call. `packages/runtime/tests/stream-terminate-no-further-calls.test.ts`
-pins "terminate a stream, no further provider call". `execution-engine.ts:588` also uses
-`forkDaemon`, for debrief finalization only (`finalizeDebriefBackground`), not
-correctness-critical. Other runtime `forkDaemon` sites (`engine/finalize/run-cost.ts:156`
-and `:165`, `engine/phases/memory-flush-dispatch.ts:47`, `engine/human-gate.ts:473`) were
-not audited for criticality: UNVERIFIED.
+**RESOLVED 2026-12-18 (PRs #386, #397, #401, Step 2 S1–S2; verified 2026-12-19).**
+`execute-stream.ts` owns its producer in stream scope (`0` `forkDaemon` calls;
+`stream-consumer-close-stops-producer.test.ts`), `A2AHttpServer` interrupts task fibers on
+`tasks/cancel` via scoped `FiberMap` (`#397`), and `BackgroundWork` joins memory-flush
+and learning fibers on `dispose()` (`#386`). Residual non-critical daemons
+(`adaptive.ts:703` shadow query, `run-cost.ts:156`, `human-gate.ts:473`) remain tracked
+hygiene items.
 
 **Audit result (PR #385, merged 2026-12-17; table in its description, one stale comment fixed
 in `tool-observe.ts`).** Every non-test detached fiber under `packages/*/src` was classified.
@@ -337,8 +390,7 @@ The one non-test caller of `executeNativeToolCall(` is inside the primitive
 (`tool-observe.ts:764`); `act.ts` only mentions it in a comment (`:803`).
 `kernel/capabilities/act/one-execution-boundary.test.ts` pins three behaviours (deny by
 default, error-recovery guidance, argument healing) identically for batch members. Stale
-comment to fix: `tool-observe.ts:642` still says the parallel batch "bypasses this
-primitive"; it does not.
+comment at `tool-observe.ts:642` fixed in PR #385 (`c58243d44`).
 
 **6.5 Evidence semantics differ by caller. RESOLVED 2026-08-18** — callers derive coveredTools from ledger-backed deriveRequirementEvidence (terminal-gate.ts header, divergence (b)); verified 2026-09-14. `terminal-gate.ts:26-35` documents it: the
 kernel counts a required tool covered when **attempted**, plan-execute when **completed**.
@@ -351,8 +403,10 @@ F9: `file-write` and `file-read` both succeed, terminal verification checks the 
 path, run fails after successful execution. *Fix = pick one authority, delete the other —
 narrower than the "canonical argument identity everywhere" the 08-10 proposals asked for.*
 
-**6.7 Work paid for and discarded.** `iterate-pass.ts:630-671` computes recall context and
-skills, then `void`s both — the comment admits it. The `goal_state` half is RESOLVED
+**6.7 Work paid for and discarded.** `packages/reasoning/src/kernel/loop/turn-operations.ts:308-328`
+(calling `runPerIterRecall` in `iterate-recall-seam.ts:15-45`) computes recall context and
+skills, then `void`s both — the comment admits it. P5 (frontier Haiku retest, `$5` cap)
+decides final deletion of the seam. The `goal_state` half is RESOLVED
 (2026-09-05, `d5000dd4`): plan-execute's composite steps now thread `Plan.steps`
 (the codebase's one typed sub-goal ledger) into `KernelInput.remainingGoals`, so
 `volatile-tail.ts` has a live producer. Cross-tier lift measurement is still
@@ -386,8 +440,16 @@ own definition: `BuilderState` (`builder/withers/_state.ts:68`), `BuilderRuntime
 (`runtime-types.ts:139`), `ReactiveAgentsConfig` (`types.ts:787`), `AgentConfig`
 (`agent-config.ts`), and the hand-written serializer (`serializeBuilder`,
 `builder/to-config.ts:175`; `agentConfigToJSON`, `agent-config.ts:906`). The builder's
-private fields (`builder.ts:455`) remain. Whether the count is still exactly seven, and
-whether the full and light layer graphs are still separate: UNVERIFIED.
+private fields (`builder.ts:455`) remain. **Re-verified 2026-12-19:** `createRuntime` (`packages/runtime/src/runtime.ts:255`) and
+`createLightRuntime` (`packages/runtime/src/runtime.ts:901`) still assemble separate top-level
+layer graphs (`RuntimeOptions` vs `LightRuntimeOptions` at `runtime-types.ts:964`), and the
+representation count is now **nine** with Open Agent Spec `26.1.2` (`agent-spec.ts:53`) and
+`BotHomeManifestSchema` (`bot-home-policy.ts:200`, #420). Live public wither count is **89**
+(`WITHER_CEILING = 89`, `builder-wither-ratchet.test.ts:56`). Cure (Train 8): freeze the 89
+ceiling, compile fluent withers as 1-line thin sugar over canonical `AgentConfig` (+ optional
+`botHome` slice), derive `createLightRuntime` as a `"light"` profile of one layer compiler,
+and bridge Open Agent Spec `26.1.2` + `BotHome` directories at the file boundary — never a
+big-bang breaking builder rewrite.
 
 **6.11 Leaks and stubs.** `build-validation.ts:338-347` prints the first 8 characters of the
 API key to console on every build. `cost-track.ts:20-48` hardcodes `tier:"sonnet"` and
@@ -484,31 +546,18 @@ no measurable performance leg, and doing it early would re-plumb every boundary 
 
 Then, and only then: Arc 2 (boundary + gate), Arc 3 (teams, gated by C5), Arc 4 + Phase 7 (C6).
 
-**Status of the path, re-verified 2026-12-16.** Steps 0-6 above are the 2026-08 plan; the
-§6 status lines are the record of what closed. Closed: 6.1, 6.4, 6.5,
-6.6, 6.8, 6.9. Open, narrowed: 6.2 (shared `deriveTaskOutcome`, still rebuilt from
-`reasoningSteps`), 6.3 (stream cancel fixed, producer still a daemon), 6.7 recall half
-(parked, §7 Step 5 note), 6.10 (config representations). So Steps 2 and 6 carry residue.
-Arc 2 is no longer "only then": **slice 1 landed 2026-12-12 (#332, closes #327)** with
-batch approval atomicity, fail-closed approval and policy hooks, and compaction deferral
-while approval is pending; the bring-your-own `rax eval gate` leg of its milestone gate
-landed in #341. 08 §5's milestone gate also names a green policy enforcement test matrix
-(deny, approve, budget-exceed at `execute()`) and a recorded honesty-default-on ablation
-decision. Re-verified 2026-12-18 (owner-approved, item 65): the policy enforcement matrix
-is **PARTIAL** (`deny` and `approve` green at `ToolService.execute()` in
-`tool-approval-gate.test.ts`, `arc2-boundary-hardening.test.ts`, and
-`batch-approval-atomicity.test.ts`; `budget-exceed` green at `ExecutionEngine.execute()`
-in `budget-enforcement.test.ts` and `seam-run-stream-outcome-parity.test.ts`; per-tool
-budget, `withPolicy`, and `IdentityService` enforcement inside `ToolService.execute()`
-are unimplemented Arc 2 slice 2+ work), and the `honesty-default-on` ablation is **SPLIT**
-(`RA_POST_CONDITIONS` has a recorded pre-H3 ablation in
-`postconditions-ablation-2026-05-31.md` and shipped unconditional in `82f53cca4`;
-`GuardrailService.checkOutput` is wired opt-in in `execute-output-screens.ts` /
-`guardrail-output-screen.test.ts` with no default-on ablation decision or custom-detector
-registration API). Arc 3 stays behind C5; its A2A v1
-alignment half of #328 is deferred there (PR #367).
+**Status of the path, re-verified 2026-12-19.** Steps 1, 2, and 3 above are **CLOSED**
+(`6.1`–`6.6`, `6.8`, `6.9`, and `6.11` are all `RESOLVED`); only `6.7` (recall seam
+deletion pending P5) and `6.10` (9 config representations) remain open. Arc 2's syscall
+boundary landed (`ToolPolicyGate` `#417` + `.withPolicy()` `#419`), leaving four explicit
+closure items for Train 5: `AuditLogger` grant/deny persistence in `ToolPolicyGate`, egress
+flags promoted into `PolicyOptions`, `08` §5.2b config truthfulness, and
+`GuardrailService.checkOutput` default-on ablation + custom detector API. Train 4 engine
+primitives (`#420`–`#425`) and the Cortex 3-Pane Workbench landed on `dev`, with
+Gateway/CLI/Trace last-mile wiring scheduled immediately as **Train 4.2**. Arc 3 stays
+behind C5; its A2A v1 alignment half of #328 is deferred there (PR #367).
 
-### 7.1 Re-ranked next work (owner-approved 2026-12-16, item 31)
+### 7.1 Re-ranked next work (amended 2026-12-19)
 
 Order, highest first. This replaces any earlier "what is next" reading of this section.
 
@@ -519,13 +568,23 @@ Order, highest first. This replaces any earlier "what is next" reading of this s
    every call writes the whole input), #357 (Haiku runs end with `stop_reason=max_tokens`
    and no content at `maxTokens` 2000), #356 (trace cuts message text at 2000 chars,
    hiding the resource meter line). All three were open on 2026-12-16.
-3. **Convergence debt (§6) plus the comparator ruling:** the open items above (6.2, 6.3,
-   6.7, 6.10) and the comparator ruling recorded under §4.
-4. **Train 4, Persistent Bot Mode (#335 RFC),** only after the Harness and Research Lead
-   completes a landscape check. §7 sequences Arc 3 and teams behind Steps 1-3 and C5, so
-   this item must not start ahead of them on the strength of the RFC alone.
-5. **Warden and tooling work** (the memory pilot, PR #364, is on hold) runs only in free
-   slots, unless it slows the factory.
+3. **Train 4.2 — Persistent Bot & Gateway Last-Mile Convergence** (wire `Gateway` →
+   `StimulusPipeline` → `WakeupBoundary` → `WorkItem`; wire `ruleConfig` in
+   `rax trigger simulate`; project bot facts to `TraceEvent`/`rax diagnose`; expose
+   `WaitService`/`DecisionGate`/`bot:send` tools & `rax bot` CLI).
+4. **Train 5 — Safety, Cost Truth & Arc 2 Closure** (wire P2 `SkillGuard` `#414` +
+   skill-collision precedence; close Arc 2 milestone gate; fix P3 `memory-flush.ts:105`
+   off-ledger LLM call; run P3/P5 gates and delete `6.7` recall seam if `0.0pp`; add H3
+   held-out seed rotation + `BTpS`).
+5. **Train 6 — Phase 7A `Strategy->Policy` Plumbing Elimination** (Slices 7A.1–7A.4 ahead
+   of Arc 3: complete `RunEnvelope`, unify `plan-execute`/`blueprint` DAG wave executor,
+   unify outer-loop RI observer + `RunScope` budget, collapse 4 strategy selectors into
+   `compileHarnessPlan`, route `code-action` Worker tools through
+   `ToolPolicyGate`/`executeToolAndObserve`).
+6. **Train 7 — Steps 4–5 Tier Profiles, Context Economy, Modality-Neutral Artifacts & C5
+   `RunAssessment`** (unlocks Arc 3).
+7. **Train 8 — Arc 3 Governed Teams & A2A v1.0 (`#368`) + §6.10 Thin-Sugar Config AST**
+   (followed by Arc 4 + Phase 7B learned flywheel behind P1 `#403` + P2 `#414`).
 
 ## 8. What is NOT the path
 
@@ -535,9 +594,13 @@ Order, highest first. This replaces any earlier "what is next" reading of this s
   correct and is recorded as §6; the cure is Steps 1–3 done incrementally, each with its own
   abort gate. Their published estimates ("20–40% lower latency", "15–35% fewer tokens") are
   the authors' own directional hypotheses and **must not be promoted to expectations.**
-- **Strategy merging as near-term work.** 7,628 LOC across 8 strategies is real duplication,
-  but it is lifecycle duplication that Steps 2–3 remove structurally. Merging first would
-  hand-edit code that convergence deletes.
+- **Learned strategy/policy bandits (Phase 7B) before plumbing convergence (Phase 7A) and
+  P1/P2 gates.** Steps 1–3 and `StrategyRun` (`strategy-run.ts`) are now closed, so
+  eliminating the remaining `4,400 LOC` of duplicate strategy plumbing (Phase 7A, Train 6)
+  IS authorized ahead of Arc 3 — without deleting public strategy preset names. What stays
+  forbidden until Arc 4 is **Phase 7B** (learned routing/synthesis flywheels modifying
+  defaults without clearing the §2 Learning-Evidence Rule #403 and Safety-Guard Rule #414)
+  and **polling LLM heartbeat loops** (violating §2 Zero-Token Idle Discipline).
 - **Promoting a mechanism because it is elegant.** Eight lift attempts, zero passes. The one
   clean result to date (§5.2) is a deletion.
 
