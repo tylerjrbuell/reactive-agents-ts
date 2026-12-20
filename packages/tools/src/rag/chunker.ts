@@ -61,8 +61,9 @@ function chunkFixed(content: string, maxSize: number, overlap: number): string[]
  * that fit within maxSize while preserving overlap.
  */
 export function chunkBySentences(content: string, maxSize: number, overlap: number): string[] {
-  // Split on sentence-ending punctuation followed by whitespace
-  const sentences = content.match(/[^.!?]+[.!?]+[\s]*/g) ?? [content];
+  // Split on sentence-ending punctuation followed by whitespace. The final
+  // segment may end at end-of-input without a terminator; keep it.
+  const sentences = content.match(/[^.!?]+(?:[.!?]+\s*|$)/g) ?? [content];
   return groupSegments(sentences, maxSize, overlap);
 }
 
