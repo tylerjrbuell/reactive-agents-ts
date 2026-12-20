@@ -14,6 +14,7 @@ import { toFts5Query } from "../fts5-query.js";
 import { provenanceClause } from "../provenance-filter.js";
 import { escapeLike } from "../path-safety.js";
 import { filterSemanticForRecall } from "../self-capability-claim.js";
+import { filterToolGateRefusals } from "../tool-gate-error.js";
 
 const decodeEmbedding = (raw: unknown): number[] | undefined => {
   if (!raw) return undefined;
@@ -84,6 +85,8 @@ export const searchSemanticRows = (
         );
 
     // Recall boundary: a model-issued search never returns claims about the
-    // agent's own tools/access (see self-capability-claim.ts).
-    return filterSemanticForRecall(rows.map(rowToSemanticEntry), selfNames).kept;
+    // agent's own tools/access (see self-capability-claim.ts) or blocked
+    // empty-arg tool-gate refusals (see tool-gate-error.ts).
+    const withoutClaims = filterSemanticForRecall(rows.map(rowToSemanticEntry), selfNames).kept;
+    return filterToolGateRefusals(withoutClaims).kept;
   });

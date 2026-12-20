@@ -8,6 +8,7 @@ import { toFts5Query } from "./fts5-query.js";
 import { rowToSemanticEntry, searchSemanticRows } from "./services/semantic-rows.js";
 import { escapeLike } from "./path-safety.js";
 import { filterSemanticForRecall } from "./self-capability-claim.js";
+import { filterToolGateRefusals, scrubEpisodesToolGateRefusals } from "./tool-gate-error.js";
 
 // ─── Service Tag ───
 
@@ -87,7 +88,7 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
               : [`%${escapeLike(options.query)}%`, options.agentId, limit],
           );
 
-          return rows.map((r) => ({
+          const episodes = rows.map((r) => ({
             id: r.id as MemoryId,
             agentId: r.agent_id,
             date: r.date,
@@ -99,6 +100,7 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
             metadata: safeJsonParse<Record<string, unknown>>(r.metadata, {}),
             createdAt: new Date(r.created_at),
           })) satisfies DailyLogEntry[];
+          return scrubEpisodesToolGateRefusals(episodes).kept;
         }),
 
       // Tier 2 — cosine similarity KNN on embedding BLOBs
@@ -144,11 +146,13 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
 
           // Sort by similarity descending. Recall boundary: drop claims about
           // the agent's own tools/access (the same filter as searchSemantic,
-          // see self-capability-claim.ts) before taking the top N, so a
-          // dropped claim does not cost a result slot.
+          // see self-capability-claim.ts) and blocked empty-arg tool-gate
+          // refusals (see tool-gate-error.ts) before taking the top N, so a
+          // dropped entry does not cost a result slot.
           scored.sort((a, b) => b.similarity - a.similarity);
           const ranked = scored.map(({ row }) => rowToSemanticEntry(row));
-          return filterSemanticForRecall(ranked, selfNames).kept.slice(0, limit);
+          const withoutClaims = filterSemanticForRecall(ranked, selfNames).kept;
+          return filterToolGateRefusals(withoutClaims).kept.slice(0, limit);
         }),
     };
   }),

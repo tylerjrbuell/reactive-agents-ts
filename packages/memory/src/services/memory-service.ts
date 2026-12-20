@@ -22,6 +22,7 @@ import { ZettelkastenService } from "../indexing/zettelkasten.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { buildBootstrapRecallEvents, buildCapabilityClaimsFilteredEvent } from "./recall-event.js";
 import { filterSemanticForRecall, scrubEpisodesForRecall } from "../self-capability-claim.js";
+import { filterToolGateRefusals, scrubEpisodesToolGateRefusals } from "../tool-gate-error.js";
 import { safeAgentPathSegment } from "../path-safety.js";
 
 // ─── Service Tag ───
@@ -153,11 +154,12 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
               .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:112", tag: errorTag(err) }).pipe(Effect.as(""))));
 
             // Get recent episodic entries (last 20). Recall boundary: claim
-            // sentences about the agent's own tools/access are removed.
+            // sentences about the agent's own tools/access and blocked
+            // empty-arg tool-gate refusal sentences are removed.
             const episodeRecall = scrubEpisodesForRecall(yield* episodic
               .getRecent(agentId, 20)
               .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:117", tag: errorTag(err) }).pipe(Effect.as([] as DailyLogEntry[])))), config.selfNames);
-            const recentEpisodes = episodeRecall.kept;
+            const recentEpisodes = scrubEpisodesToolGateRefusals(episodeRecall.kept).kept;
 
             // Get active workflows
             const activeWorkflows = yield* _procedural
@@ -198,12 +200,13 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
                 semanticIds: semanticRecall.droppedIds,
                 episodeIds: episodeRecall.scrubbedIds,
               });
+              const semanticKept = filterToolGateRefusals(semanticRecall.kept).kept;
               const events = [
                 ...(filtered ? [filtered] : []),
                 ...buildBootstrapRecallEvents({
                   taskId,
                   agentId,
-                  semantic: semanticContext ? semanticRecall.kept : [],
+                  semantic: semanticContext ? semanticKept : [],
                   episodes: recentEpisodes,
                   workflows: activeWorkflows,
                 }),
