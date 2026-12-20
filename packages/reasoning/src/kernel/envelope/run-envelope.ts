@@ -126,10 +126,21 @@ export interface RunEnvelopeRails {
   readonly contextProfile?: KernelInput["contextProfile"];
   /** See `providerName`. `"skip"` applies no model calibration on any pass. */
   readonly calibrationMode?: KernelInput["calibrationMode"];
+  /** Run-wide task ID for correlation across passes (optional override). */
+  readonly taskId?: string;
+  /** Run-wide model identifier, merged onto every kernel pass when absent. */
+  readonly modelId?: KernelInput["modelId"];
+  /** Run-wide sampling temperature, merged onto every kernel pass when absent. */
+  readonly temperature?: KernelInput["temperature"];
+  /** Run-wide context synthesis config, merged onto every kernel pass when absent. */
+  readonly synthesisConfig?: KernelInput["synthesisConfig"];
 }
 
 /** The model facet `withModelFacet` folds onto an envelope's rails. */
 export type RunModelFacet = Pick<RunEnvelopeRails, "providerName" | "contextProfile" | "calibrationMode">;
+
+/** Remaining run-wide defaults `withRunDefaults` folds onto an envelope's rails. */
+export type RunDefaults = Pick<RunEnvelopeRails, "taskId" | "modelId" | "temperature" | "synthesisConfig">;
 
 export interface RunEnvelopeData {
   readonly policy: RunEnvelopePolicy;
@@ -178,6 +189,14 @@ export interface BuildRunEnvelopeOptions {
   readonly contextProfile?: KernelInput["contextProfile"];
   /** See `RunEnvelopeRails.providerName` (the model facet). */
   readonly calibrationMode?: KernelInput["calibrationMode"];
+  /** See `RunEnvelopeRails.taskId`. */
+  readonly taskId?: string;
+  /** See `RunEnvelopeRails.modelId`. */
+  readonly modelId?: KernelInput["modelId"];
+  /** See `RunEnvelopeRails.temperature`. */
+  readonly temperature?: KernelInput["temperature"];
+  /** See `RunEnvelopeRails.synthesisConfig`. */
+  readonly synthesisConfig?: KernelInput["synthesisConfig"];
   /** Optional per-agent harness config; absent ⇒ pure env/default resolution. */
   readonly harness?: HarnessConfig;
   /**
@@ -213,6 +232,7 @@ export function buildRunEnvelope(opts: BuildRunEnvelopeOptions = {}): RunEnvelop
       ...(opts.focusedTools !== undefined && opts.focusedTools.length > 0 ? { focusedTools: opts.focusedTools } : {}),
       ...(opts.askUser !== undefined ? { askUser: opts.askUser } : {}),
       ...modelFacet(opts),
+      ...runDefaults(opts),
     },
     harness: resolveHarnessConfig(opts.harness ?? {}, opts.harnessProfileDefault ?? {}),
   };
@@ -299,6 +319,8 @@ export function mergeRunEnvelopeIntoKernelInput(
     ...(input.harness === undefined ? { harness: envelope.harness } : {}),
     // The model facet: every pass runs on the run's provider, profile and calibration choice.
     ...modelFacet(rails, input),
+    // Run-wide defaults (modelId, temperature, synthesisConfig): explicit pass values win.
+    ...kernelRunDefaults(rails, input),
     // Posture is run-level fiat: applied LAST so it beats the classifier's required tools.
     ...postureInputOverrides(rails.posture),
   };
@@ -315,6 +337,35 @@ function modelFacet(from: RunModelFacet, into: RunModelFacet = {}): RunModelFace
     ...(into.contextProfile === undefined && from.contextProfile !== undefined ? { contextProfile: from.contextProfile } : {}),
     ...(into.calibrationMode === undefined && from.calibrationMode !== undefined ? { calibrationMode: from.calibrationMode } : {}),
   };
+}
+
+function runDefaults(from: RunDefaults, into: RunDefaults = {}): RunDefaults {
+  return {
+    ...(into.taskId === undefined && from.taskId !== undefined ? { taskId: from.taskId } : {}),
+    ...kernelRunDefaults(from, into),
+  };
+}
+
+function kernelRunDefaults(
+  from: Omit<RunDefaults, "taskId">,
+  into: Omit<RunDefaults, "taskId"> = {},
+): Omit<RunDefaults, "taskId"> {
+  return {
+    ...(into.modelId === undefined && from.modelId !== undefined ? { modelId: from.modelId } : {}),
+    ...(into.temperature === undefined && from.temperature !== undefined ? { temperature: from.temperature } : {}),
+    ...(into.synthesisConfig === undefined && from.synthesisConfig !== undefined ? { synthesisConfig: from.synthesisConfig } : {}),
+  };
+}
+
+/**
+ * Fold run-wide defaults (`taskId`, `modelId`, `temperature`, `synthesisConfig`)
+ * onto an envelope's rails. Fields already on the envelope win; nothing to add
+ * returns the same object (byte-identical zero-config envelopes).
+ */
+export function withRunDefaults(envelope: RunEnvelopeData, defaults: RunDefaults): RunEnvelopeData {
+  const added = runDefaults(defaults, envelope.rails);
+  if (Object.keys(added).length === 0) return envelope;
+  return { ...envelope, rails: { ...envelope.rails, ...added } };
 }
 
 /**

@@ -19,7 +19,7 @@ import type { SynthesisConfig } from "../context/synthesis-types.js";
 import type { KernelMetaToolsConfig } from "../types/kernel-meta-tools.js";
 import { CurrentModelRouting } from "../kernel/llm-gateway.js";
 import type { ModelRoutingPool } from "../kernel/policy/purpose-routing.js";
-import { RunEnvelope, buildRunEnvelope, withMaxCallsPerTool, withCurrentTurnText, withModelFacet, withActionTask } from "../kernel/envelope/run-envelope.js";
+import { RunEnvelope, buildRunEnvelope, withMaxCallsPerTool, withCurrentTurnText, withModelFacet, withRunDefaults, withActionTask } from "../kernel/envelope/run-envelope.js";
 import type { RunEnvelopeData } from "../kernel/envelope/run-envelope.js";
 import { CurrentRunBudget, makeRunBudgetMeter, withRunBudgetMeter } from "../kernel/run-budget.js";
 
@@ -291,18 +291,26 @@ export const ReasoningServiceLive = (
               // does the model facet: every kernel pass runs on the run's provider,
               // context profile and calibration mode. The task rides the policy
               // only when the action-grounding arm is on (withActionTask).
-              withModelFacet(
-                withCurrentTurnText(
-                  withActionTask(
-                    withMaxCallsPerTool(params.envelope ?? buildRunEnvelope(), params.maxCallsPerTool),
-                    params.taskDescription,
+              withRunDefaults(
+                withModelFacet(
+                  withCurrentTurnText(
+                    withActionTask(
+                      withMaxCallsPerTool(params.envelope ?? buildRunEnvelope(), params.maxCallsPerTool),
+                      params.taskDescription,
+                    ),
+                    params.currentTurnText,
                   ),
-                  params.currentTurnText,
+                  {
+                    ...(params.providerName !== undefined ? { providerName: params.providerName } : {}),
+                    ...(params.contextProfile !== undefined ? { contextProfile: params.contextProfile } : {}),
+                    ...(params.calibrationMode !== undefined ? { calibrationMode: params.calibrationMode } : {}),
+                  },
                 ),
                 {
-                  ...(params.providerName !== undefined ? { providerName: params.providerName } : {}),
-                  ...(params.contextProfile !== undefined ? { contextProfile: params.contextProfile } : {}),
-                  ...(params.calibrationMode !== undefined ? { calibrationMode: params.calibrationMode } : {}),
+                  ...(params.taskId !== undefined ? { taskId: params.taskId } : {}),
+                  ...(params.modelId !== undefined ? { modelId: params.modelId } : {}),
+                  ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
+                  ...(params.synthesisConfig !== undefined ? { synthesisConfig: params.synthesisConfig } : {}),
                 },
               ),
             );

@@ -7,6 +7,7 @@ import {
   provideTestEnvelope,
   mergeRunEnvelopeIntoKernelInput,
   withModelFacet,
+  withRunDefaults,
 } from "./run-envelope.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
 import type { KernelInput } from "../state/kernel-state.js";
@@ -107,5 +108,49 @@ describe("RunEnvelope — model facet (audit G1, 2026-11-18)", () => {
   it("an envelope without the facet writes no facet keys (byte-identical pass)", () => {
     const folded = mergeRunEnvelopeIntoKernelInput({ task: "t" } as KernelInput, buildRunEnvelope());
     expect("providerName" in folded || "contextProfile" in folded || "calibrationMode" in folded).toBe(false);
+  });
+});
+
+describe("RunEnvelope — run-wide defaults (Phase 7A.1)", () => {
+  const defaults = {
+    taskId: "task-42",
+    modelId: "qwen3:14b",
+    temperature: 0.2,
+    synthesisConfig: { mode: "auto" } as never,
+  };
+
+  it("buildRunEnvelope places taskId, modelId, temperature, and synthesisConfig on rails", () => {
+    const env = buildRunEnvelope(defaults);
+    expect(env.rails.taskId).toBe("task-42");
+    expect(env.rails.modelId).toBe("qwen3:14b");
+    expect(env.rails.temperature).toBe(0.2);
+    expect(env.rails.synthesisConfig).toEqual({ mode: "auto" } as never);
+  });
+
+  it("withRunDefaults folds missing fields and preserves existing envelope values", () => {
+    const base = buildRunEnvelope({ modelId: "claude-sonnet-4" });
+    const updated = withRunDefaults(base, defaults);
+    expect(updated.rails.modelId).toBe("claude-sonnet-4");
+    expect(updated.rails.taskId).toBe("task-42");
+    expect(updated.rails.temperature).toBe(0.2);
+    expect(updated.rails.synthesisConfig).toEqual({ mode: "auto" } as never);
+    expect(withRunDefaults(updated, defaults)).toBe(updated);
+    expect(withRunDefaults(base, {})).toBe(base);
+  });
+
+  it("merges run defaults into KernelInput without overwriting explicit pass values", () => {
+    const folded = mergeRunEnvelopeIntoKernelInput(
+      { task: "t", temperature: 0.8 } as KernelInput,
+      buildRunEnvelope(defaults),
+    );
+    expect(folded.modelId).toBe("qwen3:14b");
+    expect(folded.temperature).toBe(0.8);
+    expect(folded.synthesisConfig).toEqual({ mode: "auto" } as never);
+    expect("taskId" in folded).toBe(false);
+  });
+
+  it("an envelope without run defaults writes no default keys (byte-identical pass)", () => {
+    const folded = mergeRunEnvelopeIntoKernelInput({ task: "t" } as KernelInput, buildRunEnvelope());
+    expect("modelId" in folded || "temperature" in folded || "synthesisConfig" in folded).toBe(false);
   });
 });
