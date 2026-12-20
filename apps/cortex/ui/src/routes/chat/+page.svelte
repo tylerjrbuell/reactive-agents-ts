@@ -4,6 +4,7 @@
   import { chatStore } from "$lib/stores/chat-store.js";
   import ChatPanel from "$lib/components/ChatPanel.svelte";
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
+  import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import { freshChatPayload } from "$lib/chat-defaults.js";
   import { settings } from "$lib/stores/settings.js";
@@ -23,14 +24,17 @@
   );
 
   let loaded = $state(false);
+  let loadError = $state<string | null>(null);
   let starting = false;
   let startFailed = false;
 
-  onMount(async () => {
+  async function loadChatSessions() {
+    loadError = null;
     try {
       await chatStore.loadSessions();
-    } catch {
-      return; // server unreachable: do not invent a session
+    } catch (e) {
+      loadError = e instanceof Error ? e.message : "Could not reach Cortex server.";
+      return;
     }
     loaded = true;
     const params = new URLSearchParams(window.location.search);
@@ -42,6 +46,10 @@
       const latest = [...get(chatStore).sessions].sort((x, y) => y.lastUsedAt - x.lastUsedAt)[0];
       if (latest) void chatStore.selectSession(latest.sessionId);
     }
+  }
+
+  onMount(() => {
+    void loadChatSessions();
   });
 
   // No chats yet (first visit, or the last one was deleted): open a fresh one so there is
@@ -72,8 +80,18 @@
 <CortexDeskShell ambient={emptyChat} class="bg-[var(--cortex-canvas)]">
   <div class="relative z-10 flex h-full min-h-0 overflow-hidden text-[var(--cortex-text)]">
     <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      {#if !chat.activeSessionId}
+      {#if loadError && !chat.activeSessionId}
+        <div class="grid h-full w-full place-items-center" data-testid="chat-unreachable">
+          <h1 class="sr-only">Chat</h1>
+          <EmptyState icon="alert" title="Server unreachable" description={loadError}>
+            {#snippet actions()}
+              <Button variant="primary" icon="retry" onclick={() => void loadChatSessions()}>Retry</Button>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {:else if !chat.activeSessionId}
         <div class="grid h-full w-full place-items-center">
+          <h1 class="sr-only">Chat</h1>
           <EmptyState icon="chat" title="No chat open" description="Pick a chat on the left, or start a new one there." />
         </div>
       {:else if chat.loadingSession}

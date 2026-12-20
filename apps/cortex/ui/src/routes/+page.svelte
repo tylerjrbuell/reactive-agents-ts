@@ -112,6 +112,7 @@
 <CortexDeskShell ambient class="bg-canvas">
   <div class="beacon" data-state={empty ? "empty" : "default"}>
     {#if empty}
+      <h1 class="sr-only">Beacon</h1>
       <div></div>
       <div class="hero">
         <EmptyState hero markSize={132} markRings markLive={$stageStore.submitting} title="Welcome to" brandWord="Cortex">

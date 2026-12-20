@@ -32,6 +32,8 @@
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
+  import Button from "$lib/components/kit/Button.svelte";
+  import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import { runEnding } from "$lib/turn-ending.js";
   import RunTask from "$lib/components/run/RunTask.svelte";
   import RunNotes from "$lib/components/run/RunNotes.svelte";
@@ -171,7 +173,9 @@
   const task = $derived(runTaskOf($runStore.events) ?? (typeof $runStore.launchParams?.prompt === "string" ? $runStore.launchParams.prompt : undefined));
   let renamedTo = $state<string | null>(null);
   const title = $derived(
-    runTitleOf({ displayName: renamedTo ?? $runStore.displayName, chatSessionName: $runStore.chatSessionName, task, runId, agentId: $runStore.agentId }),
+    $runStore.notFound
+      ? "Run not found"
+      : runTitleOf({ displayName: renamedTo ?? $runStore.displayName, chatSessionName: $runStore.chatSessionName, task, runId, agentId: $runStore.agentId }),
   );
   // A run paused on an approval or a question publishes no terminal event: it
   // stays `live` in the store and reads "Waiting on you" here (same resolver as Runs and Beacon).
@@ -422,14 +426,15 @@
   let rerunDrawer = $state<{ readonly fork?: number } | null>(null);
   let lineageInfo = $state<RunLineageInfo | null>(null);
   $effect(() => {
-    // Again whenever the run changes state: a finished run gains fork points, a rerun adds a child.
-    void $runStore.status;
+    // Wait until the run load settles and skip missing runs (avoids duplicate/404 lineage fetches).
+    const status = $runStore.status;
+    if (status === "loading" || $runStore.notFound) return;
     void fetchRunLineage(runId).then((i) => (lineageInfo = i));
   });
   // A run a budget stopped says so in its header (`lib/budgets.ts`); read once the run has ended.
   let budgetStop = $state<ReturnType<typeof stoppedChip>>(undefined);
   $effect(() => {
-    if (!isRunSettled($runStore.status)) return;
+    if (!isRunSettled($runStore.status) || $runStore.notFound) return;
     void fetchRunBudgetEvents(runId).then((evs) => (budgetStop = stoppedChip(evs)));
   });
   async function onRerunStarted(newRunId: string, what: "rerun" | "fork") {
@@ -491,6 +496,20 @@
 </svelte:head>
 
 <div class="run">
+  {#if $runStore.notFound}
+    <div class="not-found" data-testid="run-not-found">
+      <h1 class="sr-only">Run not found</h1>
+      <EmptyState
+        icon="alert"
+        title="Run not found"
+        description="No run with ID {runId} exists in Cortex."
+      >
+        {#snippet actions()}
+          <Button variant="primary" href="/runs">Back to Runs</Button>
+        {/snippet}
+      </EmptyState>
+    </div>
+  {:else}
   <RunHeader
     {runId}
     {title}
@@ -621,6 +640,7 @@
       }}
     />
   </div>
+  {/if}
 </div>
 
 {#if showDeleteConfirm}
@@ -639,6 +659,7 @@
 
 <style>
   .run { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--cortex-canvas); }
+  .not-found { display: grid; place-items: center; flex: 1; min-height: 0; padding: 24px; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; flex: 1; min-height: 0; }
   .left { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 20px; align-content: start; min-height: 0; overflow-y: auto; padding: 20px 24px 40px; --cortex-stick-inset: 20px; }
   .body > :global(.insp) { border-left: 1px solid var(--cortex-line); }

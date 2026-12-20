@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { deriveStatus, isRunSettled, runStatusOfSummary, type CortexLiveMsg } from "./run-store.js";
+import { get } from "svelte/store";
+import { createRunStore, deriveStatus, isRunSettled, runStatusOfSummary, type CortexLiveMsg } from "./run-store.js";
 
 const msg = (type: string, payload: Record<string, unknown> = {}): CortexLiveMsg => ({ ts: 1, agentId: "a", runId: "r", type, payload });
 
@@ -68,5 +69,24 @@ describe("run view status: a run the user stopped", () => {
   it("AgentCompleted success:false with a user-stop record reads stopped; a loop stop reads failed", () => {
     expect(deriveStatus("live", msg("AgentCompleted", { success: false, stop: { kind: "user-paused" } }))).toBe("stopped");
     expect(deriveStatus("live", msg("AgentCompleted", { success: false, stop: { kind: "loop" } }))).toBe("failed");
+  });
+});
+
+describe("run store: missing run (404)", () => {
+  const mockFetch = (status: number, body: string): typeof fetch =>
+    Object.assign(async () => new Response(body, { status }), { preconnect: () => {} });
+
+  it("sets notFound on 404 and leaves it undefined on 500", async () => {
+    const missing = createRunStore("missing-id", { fetchImpl: mockFetch(404, "Not found") });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(get(missing).status).toBe("failed");
+    expect(get(missing).notFound).toBe(true);
+    missing.destroy();
+
+    const errored = createRunStore("error-id", { fetchImpl: mockFetch(500, "Server error") });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(get(errored).status).toBe("failed");
+    expect(get(errored).notFound).toBeUndefined();
+    errored.destroy();
   });
 });

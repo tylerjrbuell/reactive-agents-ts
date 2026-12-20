@@ -2,7 +2,7 @@
   /**
    * Bot Inbox (`/inbox`, Train 4 Slice 5): strictly read-only projection of
    * durable `WorkItem`, `DecisionGate`, and `StimulusEvaluated` facts directly
-   * from C1 RunLedger (`runs.db`) files via `GET /api/bot-inbox`.
+   * from RunLedger (`runs.db`) files via `GET /api/bot-inbox`.
    */
   import { onMount } from "svelte";
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
@@ -137,13 +137,17 @@
   });
 </script>
 
+<svelte:head>
+  <title>Bot Inbox · Cortex</title>
+</svelte:head>
+
 <CortexDeskShell>
   <PageHeader
     title="Bot Inbox"
-    description="Durable work items, decision gates, and wakeup/stimulus outcomes projected from C1 RunLedger."
+    description="Durable work items, decision gates, and wakeup/stimulus outcomes projected from RunLedger."
   >
     {#snippet meta()}
-      <Badge tone="neutral">C1 RunLedger</Badge>
+      <Badge tone="neutral">RunLedger</Badge>
     {/snippet}
   </PageHeader>
 
@@ -186,7 +190,7 @@
     {/if}
 
     {#if loading && !projection}
-      <p class="loading-note">Reading C1 RunLedger…</p>
+      <p class="loading-note">Reading RunLedger…</p>
     {:else if projection && isInboxEmpty(projection) && !filtersApplied}
       <LedgerEmptyState
         icon="inbox"

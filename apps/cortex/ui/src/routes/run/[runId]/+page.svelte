@@ -4,6 +4,10 @@
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
 </script>
 
+<svelte:head>
+  <title>Run · Cortex</title>
+</svelte:head>
+
 <CortexDeskShell>
   {#key $page.params.runId}
     <div class="relative z-10 h-full min-h-0">

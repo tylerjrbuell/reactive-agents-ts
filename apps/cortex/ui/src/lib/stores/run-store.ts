@@ -170,6 +170,8 @@ export interface RunState {
   readonly runId: string;
   readonly agentId: string;
   readonly status: RunStatus;
+  /** True when the server responded 404 for this run id. */
+  readonly notFound?: boolean;
   readonly vitals: RunVitals;
   readonly events: CortexLiveMsg[];
   /** Populated from `DebriefCompleted` — shape matches framework `DebriefPayload`. */
@@ -507,7 +509,7 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
     try {
       const res = await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}`);
       if (!res.ok) {
-        state.update((s) => ({ ...s, status: "failed" }));
+        state.update((s) => ({ ...s, status: "failed", ...(res.status === 404 ? { notFound: true } : {}) }));
         return;
       }
       const body = (await res.json()) as { source?: unknown };

@@ -66,7 +66,11 @@
     if (next.has(runId)) next.delete(runId);
     else next.add(runId);
     pinned = next;
-    localStorage.setItem(PINS_KEY, JSON.stringify([...next]));
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify([...next]));
+    } catch {
+      /* storage unavailable or quota exceeded: keep pins in memory */
+    }
   }
 
   // ── Selection + bulk delete ──────────────────────────────────────────
@@ -90,20 +94,29 @@
     showBulkDeleteConfirm = false;
     bulkDeleting = true;
     let deleted = 0;
+    let failed = 0;
     for (const id of selected) {
       try {
         const res = await fetch(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(id)}`, { method: "DELETE" });
         if (res.ok) {
           deleted++;
           runs = runs.filter((r) => r.runId !== id);
+        } else {
+          failed++;
         }
       } catch {
-        /* one failed delete does not stop the rest */
+        failed++;
       }
     }
     selected = new Set();
     bulkDeleting = false;
-    toast.success(`Deleted ${deleted} run${deleted !== 1 ? "s" : ""}`);
+    if (failed > 0 && deleted === 0) {
+      toast.error(`Failed to delete ${failed} run${failed !== 1 ? "s" : ""}`);
+    } else if (failed > 0) {
+      toast.error(`Deleted ${deleted} run${deleted !== 1 ? "s" : ""}; ${failed} failed`);
+    } else {
+      toast.success(`Deleted ${deleted} run${deleted !== 1 ? "s" : ""}`);
+    }
   }
 
   // ── Data ─────────────────────────────────────────────────────────────

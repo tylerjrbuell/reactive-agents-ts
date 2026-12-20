@@ -1,12 +1,13 @@
 <script lang="ts">
   /**
    * Dedicated `/autonomics` view for creating, configuring, launching, and
-   * monitoring persistent `BotHome` autonomics merged with C1 `RunLedger`
+   * monitoring persistent `BotHome` autonomics merged with `RunLedger`
    * threads, decision gates, and durable waits.
    */
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
+  import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
@@ -167,6 +168,11 @@
   });
 </script>
 
+<svelte:head>
+  <title>Autonomics · Cortex</title>
+</svelte:head>
+
+<CortexDeskShell>
 <div class="daemons-page" data-testid="autonomics-page">
   <PageHeader
     title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
@@ -520,6 +526,7 @@
     {/if}
   </div>
 </div>
+</CortexDeskShell>
 
 <CreateAutonomicModal
   open={auto.createModalOpen}

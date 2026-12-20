@@ -116,7 +116,7 @@
     {/if}
 
     {#if inbox.loading && !inbox.projection}
-      <p class="ins-empty-copy">Reading C1 RunLedger…</p>
+      <p class="ins-empty-copy">Reading RunLedger…</p>
     {:else if !inbox.projection || slices.totalFacts === 0}
       <LedgerEmptyState
         compact
@@ -277,7 +277,7 @@
 {#if embedded}
   <div class="ledger-embedded" data-testid="chat-ledger-inspector">
     <div class="ins-subbar">
-      <span class="ins-caption">C1 RunLedger</span>
+      <span class="ins-caption">RunLedger</span>
       <div class="ins-actions">
         {#if !onInboxRoute}
           <a class="ins-link" href="/inbox">Full inbox</a>
@@ -318,7 +318,7 @@
     </header>
 
     <div class="ins-subbar">
-      <span class="ins-caption">C1 RunLedger</span>
+      <span class="ins-caption">RunLedger</span>
       {#if !onInboxRoute}
         <a class="ins-link" href="/inbox">Full inbox</a>
       {/if}
