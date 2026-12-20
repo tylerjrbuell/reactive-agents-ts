@@ -4,7 +4,7 @@
 // spend (including runs retention has dropped), once-per-window alerts, the start check with its
 // explicit single-use override, free (local) models never blocked, the per-run cap reaching the
 // framework option, run-stopped records, the live alert message, and an old database migrating.
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Elysia } from "elysia";
 import { Effect, Layer } from "effect";
@@ -23,7 +23,9 @@ import { MAX_BUDGETS, type BudgetInput } from "../services/budget-evaluator.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { rmDbFiles, rmTmpDirs, tmpDbPath } from "./helpers/tmp-db.js";
 
-const NOW = Date.now();
+// Pinned mid-day UTC (2026-06-15 12:00 UTC) so +11m token-expiry checks and -3d window
+// assertions never cross a UTC midnight or month boundary.
+const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
 const DAY = 86_400_000;
 const dayInput = (o: Partial<BudgetInput> = {}): BudgetInput => ({ scope: "global", scopeId: null, period: "day", limitUsd: 1, warnPct: 80, enabled: true, ...o });
 
@@ -31,11 +33,15 @@ let db: Database;
 let n = 0;
 
 beforeEach(() => {
+  setSystemTime(new Date(NOW));
   db = new Database(":memory:");
   applySchema(db);
   useBudgetDatabase(db);
 });
-afterEach(() => useBudgetDatabase(null));
+afterEach(() => {
+  useBudgetDatabase(null);
+  setSystemTime();
+});
 afterAll(() => rmTmpDirs());
 
 const run = (agentId: string, costUsd: number, o: { at?: number; provider?: string; model?: string; complete?: boolean } = {}): string => {
