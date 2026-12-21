@@ -23,7 +23,7 @@ export interface MaxIterationCapSources {
    * fallback (10), NOT a user decision.
    */
   readonly configCap: number | undefined;
-  /** `contextProfile?.maxIterations` — tier-default hint (8 local / 10 mid / 10 large / 12 frontier). */
+  /** `contextProfile?.maxIterations` — tier-default hint (10 local / 10 mid / 10 large / 12 frontier). */
   readonly tierHint: number | undefined;
   /** True when `configCap` was user-declared via `.withMaxIterations()` / `.withReasoning({ maxIterations })`. */
   readonly explicit: boolean | undefined;

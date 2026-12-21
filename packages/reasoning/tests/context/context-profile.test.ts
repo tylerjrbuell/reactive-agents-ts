@@ -26,6 +26,10 @@ describe("CONTEXT_PROFILES", () => {
     expect(local.toolResultPreviewItems).toBeGreaterThan(CONTEXT_PROFILES.mid.toolResultPreviewItems);
   });
 
+  it("local tier does not clamp below the default 10 iterations", () => {
+    expect(CONTEXT_PROFILES.local.maxIterations).toBe(10);
+  });
+
   it("frontier tier is tuned for efficiency (tighter than default)", () => {
     const f = CONTEXT_PROFILES.frontier;
     expect(f.temperature).toBe(0.6);
