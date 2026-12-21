@@ -18,10 +18,6 @@
  *    reuses the C5 {@link RunAssessmentContract} and {@link ModalityArtifactSchema}
  *    so parents reconcile child self-reports against ledger/receipt evidence
  *    instead of blindly trusting child status claims.
- *
- * Kept intentionally modular (not re-exported from `packages/runtime/src/index.ts`
- * yet to avoid barrel conflict with PR #456). Barrel re-export can be added in
- * a tiny follow-up after PR #456 merges.
  */
 import { Schema } from "effect";
 import {
