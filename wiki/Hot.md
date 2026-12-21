@@ -1,7 +1,7 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-12-18
+updated: 2026-12-21
 ---
 
 # Hot (Recent Context Cache)
@@ -12,25 +12,23 @@ updated: 2026-12-18
 
 ---
 
-## 2026-12-18 — v0.22.0 shipped + post-v0.22.0 `dev`
+## 2026-12-21 — v0.22.0 shipped + post-v0.22.0 `dev` (Trains 4–8)
 
-- **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, cut from `dev` at `d2b90b279`). Notes: `CHANGELOG.md`, `apps/docs/src/content/docs/guides/whats-new.mdx` (v0.21 in `v0-21.mdx`).
-- **v0.22.0 carried:**
-  - **BREAKING:** provider SDKs (incl. `ollama`) and OpenTelemetry as optional peers (#310; ~93 MB vs 212 MB); MCP SDK v1 → v2 (#347); fail-closed approvals and hooks (#332). Migration table: `CHANGELOG.md` v0.22.0.
-  - AI SDK 6, MCP v2, `withProviderFallback`, `NO_REPLY` silent completions, four `RunLedger` eval dimensions + BYO `rax eval gate`, OTel GenAI attributes.
-  - Resource meter + `thinHarness()` (#354): opt-in, **failed the Lift Rule** (inconclusive, ledger 93). Reliability matrix: `claude-sonnet-4-6` and `gpt-4o-mini` unmeasured (#316 partial).
-  - #370 Anthropic cache breakpoint + `LLMOutputBudgetExhaustedError` (Haiku n=1); #366 `find` key collision (dhyabi2); strict ledger load (#361).
-  - Open on purpose: A2A v1 (#368, Arc 3), #316, #335, #313, #288; #213 batch 2 closed, batches 3–4 (19 silent withers: 8 + 11) remain.
-- **Post-v0.22.0 on `dev` (Dec 17–18):** background-work join on `dispose()` (#386/#382); A2A `tasks/cancel` (#397/#383); stream-owned producer Step 2 S2 (#401); `rax-diagnose dossier` (#398); Bedrock + `cacheSystemPrompt` (#377/#393, closed #371); `input-prefetch` path/hyphen fixes (#380/#396, closed #342); `context.harnessTail` (#381); `effect ^3.15.0` (#389); `09-UNIFIED-PROGRAM` refresh (#392); price snapshot (#395); `crypto-price` Nano/blank-currency fixes (#373/#390); open PR #402 CI build job.
-- **Docs:** both home-page golden runs recaptured live on v0.22.0 (PR #388/#400; failed run is a labelled staged failure with an always-erroring tool); `MAX_MINORS_BEHIND` back to 2 (#376/#325 closed).
-- **Debt ratchet:** wither census 88 (61 proven, 22 unobservable-deterministic [3 live + 19 silent: 8 batch 3 + 11 batch 4], 5 infra); none added since batch 2.
+- **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, cut from `dev` at `d2b90b279`). Notes: `CHANGELOG.md`, `apps/docs/src/content/docs/guides/whats-new.mdx`.
+- **Post-v0.22.0 on `dev` (141 commits, 29 pending changesets):**
+  - **Kernel & Phase 7A (Train 6):** Step 2 closed end-to-end (`#397`/`#401`/`#407`); `BackgroundWork` join on `dispose()` (`#386`); `RunEnvelope` defaults + `direct.ts` collapsed (`#439`); `plan-execute`/`blueprint` unified (`#443`); RI observer + `RunScope` budget (`#446`); `compileHarnessPlan` + `code-action` via `executeToolAndObserve` (`#448`); Bedrock + `cacheSystemPrompt` (`#377`/`#393`, `#453`); `input-prefetch` path fixes (`#380`/`#396`).
+  - **Arc 2 & Train 5:** fail-closed `ToolPolicyGate` in `ToolService.execute` + `.withPolicy()` (`#417`, `#419`, `#438`); P2 `SkillGuard` wired (`#414`, `#441`); `CustomDetector` & `checkOutput` ablation (`#459`); `withDurableRuns` validation (`#449`); H3 seed rotation + `BTpS` (`#447`); P3 memory-flush cost tracking (`#442`).
+  - **Train 4 & 4.2 (Persistent Bot + Cortex):** `BotHome` compiler, `WorkItem`/`DecisionGate`/`StimulusPipeline`/`WaitService`/`WakeupBoundary`/`BotLifecycleHooks`/`BotSendService` (`#420`–`#425`); `Gateway`→`StimulusPipeline` (`#429`); `wait`/`ask_owner`/`bot_send` tools (`#433`); `rax bot`/`trigger simulate` (`#430`, `#434`); Cortex 3-pane workbench, Bot Home Chat, Autonomics, Orchestrator/Team tab (`#470`).
+  - **Trains 7–8 (C5, Arc 3, A2A v1.0):** canonical Tier Profiles (`#450`), `Artifact` + C5 `RunAssessment` (`#454`), canonical `AgentConfig` compiler + light runtime (`#456`), C5-safe governed delegation (`#457`, `#463`), governed fleet teamwork (`#473`), A2A v1.0 alignment (`#368`, `#474`).
+  - **Truth & Benchmarks:** P1 learning-evidence split (`#403`), `rax-diagnose dossier` (`#398`), local reliability matrix refreshed + 30-task BFCL v4 local receipt (`#316`, `#458`), `09-UNIFIED-PROGRAM` v2 amendments (`#428`), golden runs recaptured on v0.22.0 (`#388`/`#400`).
+- **Debt ratchet:** wither census 89 (62 proven, 22 unobservable-deterministic [3 live + 19 silent: 8 batch 3 + 11 batch 4], 5 infra); `+1` proven `.withPolicy()` (`#419`).
 - **Release hygiene:** after a tag, sync `VERSION`, `CHANGELOG.md` and consumed changesets from `main` back to `dev`. Workspace `package.json` versions stay at last release by design.
 
 ## Open (carried from 2026-12-01; re-check before acting)
 
 - Unify the tier-less tool-disclosure default (kernel-direct gets `discover`, runtime gets `auto`); export tools `expandHome` (runtime copies it); gate rationale wording.
 - Pending ablations for default changes: run `bun run gate:check` before pushing a default.
-- Owner-gated: a third-party benchmark score; pre-registered follow-up to the v0.20 local-model proof.
+- Owner-gated: `τ-bench` multi-turn benchmark score (BFCL v4 30-task local receipt landed `#458`); pre-registered follow-up to the v0.20 local-model proof; Postgres `RunStore` (`#313`); semver window (`#288`).
 
 ## Standing traps
 
