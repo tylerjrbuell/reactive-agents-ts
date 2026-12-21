@@ -1,39 +1,39 @@
 <script lang="ts">
   /**
-   * Dedicated Bot Workspace on `/autonomics?agentId=<id>` (Issue #470, Slice A).
+   * Dedicated Orca-style 3-pane Bot Workspace on `/autonomics?agentId=<id>`.
    *
-   * Composes the sticky `BotWorkspaceHeader` + 3 clean tabs:
-   * 1. `Home Chat` (default) — 1:1 Home Chat + inline Autonomous Run Cards + inline DecisionGate cards
-   * 2. `Team` — honest read-only fleet preview ready for Slice B
-   * 3. `Config & Triggers` — existing 6-section Orca-caliber `BotSettingsPanel` + `TriggersPanel`
+   * - Center pane = ONE slim `BotWorkspaceHeader` + 100% pure, full-height
+   *   `BotHomeChatTab` (zero tab bar in center, zero stacked run shelves).
+   * - 3rd right pane = single unified resizable drawer hosting ALL Bot tabs
+   *   (`Home` | `Settings` | `Triggers` | `Team` | `Inspector`) via
+   *   `botWorkspaceInspectorContext`.
    */
   import { page } from "$app/stores";
-  import { untrack } from "svelte";
-  import Badge from "$lib/components/kit/Badge.svelte";
-  import Button from "$lib/components/kit/Button.svelte";
-  import Icon from "$lib/components/kit/Icon.svelte";
+  import { onDestroy, untrack } from "svelte";
   import BotWorkspaceHeader from "$lib/components/autonomics/BotWorkspaceHeader.svelte";
   import BotHomeChatTab from "$lib/components/autonomics/BotHomeChatTab.svelte";
-  import BotTeamTab from "$lib/components/autonomics/BotTeamTab.svelte";
-  import BotSettingsPanel from "$lib/components/autonomics/BotSettingsPanel.svelte";
-  import { tabId, tabPanelId } from "$lib/tablist.js";
-  import {
-    resolveBotWorkspaceTab,
-    type BotWorkspaceTab,
-  } from "$lib/bot-home-chat.js";
-  import {
-    formatInboxTimestamp,
-    formatWaitDeadline,
-    waitStatusLabel,
-    waitStatusTone,
-    workItemStatusLabel,
-    workItemStatusTone,
-    type BotInboxDecisionGate,
-    type BotInboxWait,
-    type BotInboxWorkItem,
+  import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
+  import type {
+    BotInboxDecisionGate,
+    BotInboxWait,
+    BotInboxWorkItem,
   } from "$lib/bot-inbox.js";
   import type { AutonomicEntry } from "$lib/autonomics.js";
+  import type { ExportFormat } from "$lib/chat-export.js";
+  import { exportChatConversation } from "$lib/chat-history-actions.js";
+  import { CORTEX_SERVER_URL } from "$lib/constants.js";
+  import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import type { TriggerFiringRecord, TriggerRecord } from "$lib/triggers.js";
+  import { chatStore } from "$lib/stores/chat-store.js";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { toast } from "$lib/stores/toast-store.js";
+  import {
+    botWorkspaceInspectorContext,
+    inspectedAutonomousRun,
+    inspectedDelegation,
+    requestedBotRightTab,
+    type BotRightPaneTab,
+  } from "$lib/stores/inspector-host.js";
 
   interface Props {
     entry: AutonomicEntry;
@@ -75,176 +75,115 @@
     onNotice,
   }: Props = $props();
 
-  let activeTab = $state<BotWorkspaceTab>(resolveBotWorkspaceTab(untrack(() => $page.url.searchParams.get("tab"))));
-  let confirmingDelete = $state(false);
+  const chat = $derived($chatStore);
   let lastBotId = untrack(() => entry.id);
+  let homeSessionId = $state<string | null>(null);
+  let autonomousRuns = $state<readonly BotAutonomousRunCard[]>([]);
+  let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
+  let lastNoticeRef = untrack(() => actionNotice);
 
-  // Reset to Home Chat (or explicit ?tab=) when switching to a different Bot.
+  function mapUrlTabToRightPane(raw: string | null | undefined): BotRightPaneTab | null {
+    const v = (raw ?? "").trim().toLowerCase();
+    if (v === "team") return "team";
+    if (v === "triggers") return "triggers";
+    if (v === "config" || v === "settings") return "settings";
+    if (v === "inspector") return "inspector";
+    if (v === "home" || v === "overview") return "home";
+    return null;
+  }
+
+  // Route transient action notices to non-height-stealing toasts instead of a boxed banner wall above Chat.
+  $effect(() => {
+    const notice = actionNotice;
+    if (notice && notice !== lastNoticeRef) {
+      if (notice.tone === "bad") toast.error(notice.text);
+      else toast.success(notice.text);
+    }
+    lastNoticeRef = notice;
+  });
+
+  // Reset per-bot transient state when switching Bots, and honor deep-link ?tab= in the 3rd right pane.
   $effect(() => {
     const id = entry.id;
-    const urlTab = $page.url.searchParams.get("tab");
+    const urlRightTab = mapUrlTabToRightPane($page.url.searchParams.get("tab"));
     untrack(() => {
       if (id !== lastBotId) {
         lastBotId = id;
-        confirmingDelete = false;
-        activeTab = resolveBotWorkspaceTab(urlTab);
-      } else if (urlTab) {
-        activeTab = resolveBotWorkspaceTab(urlTab);
+        homeSessionId = null;
+        autonomousRuns = [];
+        delegationBatches = [];
+        inspectedAutonomousRun.set(null);
+        inspectedDelegation.set(null);
+        requestedBotRightTab.set(urlRightTab ?? "home");
+      } else if (urlRightTab) {
+        requestedBotRightTab.set(urlRightTab);
+        botInboxStore.setInspectorOpen(true);
       }
     });
   });
+
+  // Keep the single unified 3rd right pane context synced with live Bot state.
+  $effect(() => {
+    botWorkspaceInspectorContext.set({
+      botId: entry.id,
+      botName: entry.name || entry.id,
+      entry,
+      allEntries,
+      autonomousRuns,
+      delegationBatches,
+      pendingGates,
+      pendingWaits,
+      workItems,
+      triggers,
+      firings,
+      triggersBusyById,
+      autonomicNames,
+      workItemVersions,
+      busy,
+      onNotice,
+      onDelete,
+    });
+  });
+
+  onDestroy(() => {
+    botWorkspaceInspectorContext.set(null);
+    requestedBotRightTab.set(null);
+    inspectedAutonomousRun.set(null);
+    inspectedDelegation.set(null);
+  });
+
+  const exportDisabled = $derived(
+    !homeSessionId || chat.activeSessionId !== homeSessionId || chat.activeTurns.length === 0,
+  );
+
+  async function handleExport(format: ExportFormat): Promise<void> {
+    if (!homeSessionId) return;
+    await exportChatConversation(CORTEX_SERVER_URL, homeSessionId, format, toast);
+  }
 </script>
 
 <div class="bot-workspace" data-testid="bot-workspace" data-bot-id={entry.id}>
   <BotWorkspaceHeader
     {entry}
-    {activeTab}
     {busy}
     pendingGateCount={pendingGates.length}
-    triggerCount={triggers.length}
-    onTabChange={(t) => { activeTab = t; }}
+    {exportDisabled}
+    onExport={handleExport}
     {onTogglePause}
     {onRunNow}
   />
 
-  {#if actionNotice}
-    <div class="ws-notice-wrap">
-      <div class="notice-banner" class:bad={actionNotice.tone === "bad"} role="status">
-        <Icon name={actionNotice.tone === "bad" ? "alert" : "check-circle"} size="sm" />
-        <span>{actionNotice.text}</span>
-      </div>
-    </div>
-  {/if}
-
-  {#if activeTab === "home-chat"}
-    <div
-      class="ws-chat-panel"
-      role="tabpanel"
-      id={tabPanelId("bot-workspace", "home-chat")}
-      aria-labelledby={tabId("bot-workspace", "home-chat")}
-    >
-      <BotHomeChatTab
-        {entry}
-        {pendingGates}
-        {workItemVersions}
-        {refreshToken}
-      />
-    </div>
-  {:else if activeTab === "team"}
-    <div
-      class="ws-scroll-panel"
-      role="tabpanel"
-      id={tabPanelId("bot-workspace", "team")}
-      aria-labelledby={tabId("bot-workspace", "team")}
-    >
-      <BotTeamTab {entry} peers={allEntries} {onNotice} />
-    </div>
-  {:else}
-    <div
-      class="ws-scroll-panel"
-      role="tabpanel"
-      id={tabPanelId("bot-workspace", "config")}
-      aria-labelledby={tabId("bot-workspace", "config")}
-    >
-      <div class="config-stack">
-        {#if entry.configured}
-          <BotSettingsPanel
-            {entry}
-            {triggers}
-            {firings}
-            {busy}
-            {triggersBusyById}
-            {autonomicNames}
-            onnotice={onNotice}
-          />
-        {/if}
-
-        {#if pendingWaits.length > 0}
-          <section class="thread-section" aria-label="Active waits" data-testid="autonomics-waits-section">
-            <div class="sec-head">
-              <h2 class="sec-title">Active waits</h2>
-              <span class="sec-count">{pendingWaits.length}</span>
-            </div>
-            <ul class="thread-list">
-              {#each pendingWaits as wait (wait.waitId)}
-                <li class="wait-row">
-                  <div class="thread-top">
-                    <div class="row-badges">
-                      <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
-                      <span class="thread-mono">{wait.eventName}</span>
-                    </div>
-                    <span class="thread-time">{formatWaitDeadline(wait.deadlineAt)}</span>
-                  </div>
-                  <div class="wait-meta">
-                    {#if wait.workItemId}
-                      <span class="thread-mono">Work item {wait.workItemId}</span>
-                    {/if}
-                    {#if wait.runId}
-                      <a class="inline-link" href="/run/{encodeURIComponent(wait.runId)}">Run {wait.runId}</a>
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if workItems.length > 0}
-          <section class="thread-section" aria-label="Work items">
-            <div class="sec-head">
-              <h2 class="sec-title">Work items</h2>
-              <span class="sec-count">{workItems.length}</span>
-            </div>
-            <ul class="thread-list">
-              {#each workItems as item (item.workItemId)}
-                <li>
-                  <a class="thread-row" href="/inbox?agentId={encodeURIComponent(item.agentId)}">
-                    <div class="thread-top">
-                      <div class="row-badges">
-                        <Badge tone={workItemStatusTone(item.status)}>{workItemStatusLabel(item.status)}</Badge>
-                        {#if item.pendingGateCount > 0}
-                          <Badge tone="warn" data>{item.pendingGateCount} gate</Badge>
-                        {/if}
-                        <span class="thread-mono">v{item.version}</span>
-                      </div>
-                      <span class="thread-time">{formatInboxTimestamp(item.updatedAt)}</span>
-                    </div>
-                    <p class="thread-title">{item.title}</p>
-                    {#if item.description}
-                      <p class="thread-desc">{item.description}</p>
-                    {/if}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if entry.configured}
-          <section class="danger-zone" aria-label="Danger zone">
-            <div class="danger-copy">
-              <h2 class="sec-title">Delete autonomic</h2>
-              <p class="thread-desc">Stops active schedules and removes this Bot configuration.</p>
-            </div>
-            <div class="danger-actions">
-              {#if confirmingDelete}
-                <Button size="sm" variant="danger" disabled={busy} onclick={onDelete}>
-                  Confirm delete
-                </Button>
-                <Button size="sm" variant="ghost" onclick={() => { confirmingDelete = false; }}>
-                  Cancel
-                </Button>
-              {:else}
-                <Button size="sm" variant="ghost" icon="trash" onclick={() => { confirmingDelete = true; }}>
-                  Delete
-                </Button>
-              {/if}
-            </div>
-          </section>
-        {/if}
-      </div>
-    </div>
-  {/if}
+  <div class="ws-chat-panel">
+    <BotHomeChatTab
+      {entry}
+      {refreshToken}
+      onHomeChatLoaded={(payload) => {
+        homeSessionId = payload.homeSessionId;
+        autonomousRuns = payload.autonomousRuns;
+        delegationBatches = payload.delegationBatches;
+      }}
+    />
+  </div>
 </div>
 
 <style>
@@ -257,26 +196,6 @@
     background: var(--cortex-canvas);
     color: var(--cortex-text);
   }
-  .ws-notice-wrap {
-    padding: 8px 24px 0;
-    flex-shrink: 0;
-  }
-  .notice-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: var(--cortex-r-ctl);
-    font-size: var(--cortex-t-xs);
-    border: 1px solid var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
-    color: var(--cortex-text);
-  }
-  .notice-banner.bad {
-    border-color: var(--cortex-bad);
-    background: var(--cortex-bad-tint);
-    color: var(--cortex-bad);
-  }
   .ws-chat-panel {
     display: flex;
     flex-direction: column;
@@ -284,138 +203,5 @@
     min-height: 0;
     min-width: 0;
     overflow: hidden;
-  }
-  .ws-scroll-panel {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .config-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    padding: 18px 24px 48px;
-    max-width: 920px;
-  }
-  .thread-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .sec-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .sec-title {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    font-weight: 600;
-  }
-  .sec-count {
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-    font-variant-numeric: tabular-nums;
-  }
-  .thread-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .thread-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 12px 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
-    color: inherit;
-    text-decoration: none;
-  }
-  .thread-row:hover {
-    border-color: var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
-  }
-  .thread-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .thread-time {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .thread-title {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    font-weight: 500;
-  }
-  .thread-desc {
-    margin: 0;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text-2);
-  }
-  .row-badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-  .thread-mono {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .wait-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 12px 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
-  }
-  .wait-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .inline-link {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-accent);
-    text-decoration: none;
-  }
-  .inline-link:hover {
-    text-decoration: underline;
-  }
-  .danger-zone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-panel);
-    background: var(--cortex-surface-1);
-    flex-wrap: wrap;
-  }
-  .danger-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .danger-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 </style>

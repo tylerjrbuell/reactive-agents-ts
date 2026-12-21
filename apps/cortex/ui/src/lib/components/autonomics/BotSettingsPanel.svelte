@@ -60,6 +60,8 @@
     busy?: boolean;
     triggersBusyById?: Readonly<Record<string, boolean>>;
     autonomicNames?: Readonly<Record<string, string>>;
+    /** Omit the embedded Triggers & Schedule section when Triggers has its own dedicated tab. */
+    hideTriggers?: boolean;
     onnotice?: (notice: { tone: "ok" | "bad"; text: string }) => void;
   }
 
@@ -70,6 +72,7 @@
     busy = false,
     triggersBusyById = {},
     autonomicNames = {},
+    hideTriggers = false,
     onnotice,
   }: Props = $props();
 
@@ -570,6 +573,7 @@
   </section>
 
   <!-- ── 3. Triggers & Schedule ── -->
+  {#if !hideTriggers}
   <section class="bs-group" aria-labelledby="bs-h-triggers" data-testid="bot-settings-triggers">
     <h2 id="bs-h-triggers" class="bs-group-title">Triggers &amp; schedule</h2>
     <div class="bs-card">
@@ -606,6 +610,7 @@
       </div>
     </div>
   </section>
+  {/if}
 
   <!-- ── 4. Soul & Memory ── -->
   <BotSoulMemoryCard
@@ -647,7 +652,7 @@
 </div>
 
 <style>
-  .bs-root { display: flex; flex-direction: column; gap: 20px; max-width: 860px; }
+  .bs-root { display: flex; flex-direction: column; gap: 20px; width: 100%; min-width: 0; max-width: 860px; }
   .bs-group { display: flex; flex-direction: column; gap: 8px; }
   .bs-group-title {
     margin: 0; font-size: var(--cortex-t-sm); font-weight: 600;

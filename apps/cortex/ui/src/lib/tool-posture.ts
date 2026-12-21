@@ -70,6 +70,17 @@ export function toolPostureMeta(posture: ToolPosture): ToolPostureOption {
   return TOOL_POSTURE_OPTIONS.find((o) => o.value === posture) ?? TOOL_POSTURE_OPTIONS[0]!;
 }
 
+/** Dynamic Chat empty-state subtitle describing active tool access for a {@link ToolPosture}. */
+export function toolPostureEmptyStateCopy(posture: ToolPosture): string {
+  if (posture === "auto") {
+    return "Safe tools, MCP servers, and skills are discovered on demand. Mutations ask for approval.";
+  }
+  if (posture === "read-only") {
+    return "Read and inspect tools are discovered on demand. Mutations are blocked.";
+  }
+  return "Only the tools selected below are enabled for this session.";
+}
+
 /** Format the live compact badge count for the active posture. */
 export function toolPostureBadgeText(
   posture: ToolPosture,

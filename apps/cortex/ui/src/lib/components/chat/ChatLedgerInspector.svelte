@@ -28,7 +28,12 @@
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { buildPolicyBudgetSummary } from "$lib/policy-budget-summary.js";
-  import { inspectedAutonomousRun } from "$lib/stores/inspector-host.js";
+  import {
+    botWorkspaceInspectorContext,
+    inspectedAutonomousRun,
+    inspectedDelegation,
+  } from "$lib/stores/inspector-host.js";
+  import BotInspectorOverview from "$lib/components/autonomics/BotInspectorOverview.svelte";
   import {
     formatRunCost,
     formatRunDuration,
@@ -41,15 +46,18 @@
     onClose: () => void;
     /** When mounted inside the unified Chat Inspector drawer's `Ledger` tab, omit the outer frame/header. */
     embedded?: boolean;
+    /** Optional callback to return to Bot Overview inside the unified Inspector. */
+    onBackToOverview?: () => void;
   }
 
-  let { pathname = "", onClose, embedded = false }: Props = $props();
+  let { pathname = "", onClose, embedded = false, onBackToOverview }: Props = $props();
 
   const onInboxRoute = $derived(pathname.startsWith("/inbox"));
 
   const inbox = $derived($botInboxStore);
   const chat = $derived($chatStore);
   const focusedRun = $derived($inspectedAutonomousRun);
+  const botCtx = $derived($botWorkspaceInspectorContext);
   const activeSession = $derived(
     chat.activeSessionId ? chat.sessions.find((s) => s.sessionId === chat.activeSessionId) : undefined,
   );
@@ -91,9 +99,12 @@
             <Badge tone={runStatusTone(focusedRun.status)}>{runStatusLabel(focusedRun.status)}</Badge>
             <IconButton
               icon="x"
-              label="Clear inspected run"
+              label={onBackToOverview ? "Back to Home" : "Clear inspected run"}
               size="sm"
-              onclick={() => inspectedAutonomousRun.set(null)}
+              onclick={() => {
+                inspectedAutonomousRun.set(null);
+                onBackToOverview?.();
+              }}
             />
           </div>
         </div>
@@ -341,14 +352,24 @@
 {:else}
   <aside
     class="ledger-inspector"
-    aria-label="RunLedger inspector"
+    aria-label={botCtx && !focusedRun ? "Bot Overview inspector" : "RunLedger inspector"}
     data-testid="chat-ledger-inspector"
   >
     <header class="ins-header">
       <div class="ins-title-wrap">
-        <Icon name="inbox" size="sm" />
-        <h2 class="ins-title">Ledger</h2>
-        {#if slices.attentionCount > 0}
+        <Icon name={botCtx && !focusedRun ? "daemon" : "inbox"} size="sm" />
+        <h2 class="ins-title">{botCtx && !focusedRun ? "Bot Overview" : "Ledger"}</h2>
+        {#if botCtx && focusedRun}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="back"
+            onclick={() => inspectedAutonomousRun.set(null)}
+            data-testid="inspector-back-to-overview"
+          >
+            Overview
+          </Button>
+        {:else if slices.attentionCount > 0}
           <Badge tone="warn">{slices.attentionCount}</Badge>
         {/if}
       </div>
@@ -359,17 +380,25 @@
           disabled={inbox.loading}
           onclick={() => void botInboxStore.refresh()}
         />
-        <IconButton icon="x" label="Close ledger inspector" onclick={onClose} />
+        <IconButton icon="x" label="Close inspector" onclick={onClose} />
       </div>
     </header>
 
-    <div class="ins-subbar">
-      <span class="ins-caption">RunLedger</span>
-      {#if !onInboxRoute}
-        <a class="ins-link" href="/inbox">Full inbox</a>
-      {/if}
-    </div>
-    {@render ledgerBody()}
+    {#if botCtx && !focusedRun}
+      <BotInspectorOverview
+        context={botCtx}
+        onInspectRun={(run) => inspectedAutonomousRun.set(run)}
+        onInspectDelegation={(batch, legId) => inspectedDelegation.set({ batch, selectedLegId: legId })}
+      />
+    {:else}
+      <div class="ins-subbar">
+        <span class="ins-caption">RunLedger</span>
+        {#if !onInboxRoute}
+          <a class="ins-link" href="/inbox">Full inbox</a>
+        {/if}
+      </div>
+      {@render ledgerBody()}
+    {/if}
   </aside>
 {/if}
 

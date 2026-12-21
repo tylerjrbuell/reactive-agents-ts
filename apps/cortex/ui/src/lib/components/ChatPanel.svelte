@@ -53,6 +53,7 @@
   import { createAttachController } from "$lib/stores/composer-attachments.js";
   import { restoreEdit } from "$lib/chat-edit-restore.js";
   import { fetchInputCapabilities, type WorkspaceFileHit } from "$lib/chat-files.js";
+  import { normalizeToolPosture } from "$lib/tool-posture.js";
   import type { InputCapabilitiesLike } from "@reactive-agents/ui-core";
   let providerList = $state<readonly ProviderOption[]>(PROVIDER_FALLBACK);
   let providerBlockList = $state<ProviderBlocks>({});
@@ -70,8 +71,10 @@
     documentFailures?: { source: string; reason: string }[];
     sending: boolean;
     error: string | null;
+    /** Omit the inner ChatHeader when embedded inside a workspace that provides its own unified header (e.g. BotWorkspace). */
+    embedded?: boolean;
   }
-  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error }: Props = $props();
+  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error, embedded = false }: Props = $props();
 
   let message = $state("");
   // Caret in the composer (ChatComposer keeps it current): the inline `/` menu opens at it.
@@ -583,18 +586,9 @@
 
 <svelte:window bind:innerWidth={winW} />
 <div class="relative z-10 flex h-full min-h-0 w-full flex-col text-[var(--cortex-text)]">
-  <ChatHeader
-    title={session?.name ?? "Chat"}
-    {provider}
-    {model}
-    {meter}
-    empty={turns.length === 0}
-    {traceOpen}
-    onExport={exportConversation}
-    onOpenContext={() => setTraceOpen(true, "context")}
-    onToggleTrace={() => setTraceOpen(!traceOpen, traceOpen ? undefined : "steps")}
-    {turns} onCompact={turns.length > 0 && !sending && busyAction === null ? () => void compactChat() : undefined} compacting={$chatStore.compacting}
-  />
+  {#if !embedded}
+    <ChatHeader title={session?.name ?? "Chat"} {provider} {model} {meter} empty={turns.length === 0} {traceOpen} onExport={exportConversation} onOpenContext={() => setTraceOpen(true, "context")} onToggleTrace={() => setTraceOpen(!traceOpen, traceOpen ? undefined : "steps")} {turns} onCompact={turns.length > 0 && !sending && busyAction === null ? () => void compactChat() : undefined} compacting={$chatStore.compacting} />
+  {/if}
 
   <div class="relative flex min-h-0 flex-1" bind:clientWidth={rowW}>
   <div class="flex min-h-0 min-w-0 md:min-w-[420px] flex-1 flex-col">
@@ -616,6 +610,7 @@
     {lastAssistantId}
     starters={STARTERS}
     toolCount={toolNames.length}
+    toolPosture={normalizeToolPosture(cfg.toolPosture, "explicit")}
     onStarter={(starter) => { swapDraft(starter); inputEl?.focus(); }}
     onSaveSummary={saveSummary}
     onCopy={copyUserMessage}

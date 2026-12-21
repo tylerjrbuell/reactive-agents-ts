@@ -3,43 +3,88 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const COMPONENT_DIR = resolve(import.meta.dir);
+const COMPONENTS_ROOT = resolve(COMPONENT_DIR, "..");
 
 const WORKSPACE_COMPONENTS = [
   "BotWorkspace.svelte",
   "BotWorkspaceHeader.svelte",
   "BotHomeChatTab.svelte",
+  "BotInspectorOverview.svelte",
+  "BotRightPaneBody.svelte",
   "BotTeamTab.svelte",
   "AutonomousRunCard.svelte",
   "AutonomicsSidebarList.svelte",
 ] as const;
 
-describe("Bot Workspace Slice A structure & invariants", () => {
-  it("exposes the 3 Bot Workspace tabs (Home Chat, Team, Config & Triggers) with Home Chat default", () => {
+describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
+  it("keeps the center pane 100% dedicated to Bot Home Chat with ONE slim header (no center tab bar)", () => {
     const header = readFileSync(resolve(COMPONENT_DIR, "BotWorkspaceHeader.svelte"), "utf8");
-    expect(header).toContain('"home-chat"');
-    expect(header).toContain("Home Chat");
-    expect(header).toContain('"team"');
-    expect(header).toContain("Team");
-    expect(header).toContain('"config"');
-    expect(header).toContain("Config & Triggers");
+    expect(header).toContain("bot-workspace-header");
+    expect(header).toContain("bot-workspace-inspector-toggle");
+    expect(header).toContain("botInboxStore.toggleInspector()");
+    expect(header).toContain("ChatExportMenu");
+    // Center header must NOT contain the old tab bar
+    expect(header).not.toContain('role="tablist"');
+    expect(header).not.toContain("Config & Triggers");
 
     const ws = readFileSync(resolve(COMPONENT_DIR, "BotWorkspace.svelte"), "utf8");
+    expect(ws).toContain("BotWorkspaceHeader");
     expect(ws).toContain("BotHomeChatTab");
-    expect(ws).toContain("BotTeamTab");
-    expect(ws).toContain("BotSettingsPanel");
+    // No stacked boxed banner wall stealing vertical height above Chat
+    expect(ws).not.toContain("ws-notice-wrap");
+  });
+
+  it("suppresses the duplicate inner ChatHeader when embedded and removes the Recent autonomous runs shelf from Home Chat center pane", () => {
+    const homeTab = readFileSync(resolve(COMPONENT_DIR, "BotHomeChatTab.svelte"), "utf8");
+    expect(homeTab).toContain("ChatPanel");
+    expect(homeTab).toMatch(/embedded(?:\s*=\s*\{true\})?/);
+    expect(homeTab).not.toContain("Recent autonomous runs");
+    expect(homeTab).not.toContain("activity-strip");
+    expect(homeTab).not.toContain("home-chat-runs");
+
+    const chatPanel = readFileSync(resolve(COMPONENTS_ROOT, "ChatPanel.svelte"), "utf8");
+    expect(chatPanel).toContain("embedded?: boolean");
+    expect(chatPanel).toContain("{#if !embedded}");
+    expect(chatPanel.split("\n").length).toBeLessThanOrEqual(700);
+  });
+
+  it("hosts all 5 Bot tabs (Home, Settings, Triggers, Team, Inspector) inside the single unified 3rd right pane", () => {
+    const overview = readFileSync(resolve(COMPONENT_DIR, "BotInspectorOverview.svelte"), "utf8");
+    expect(overview).toContain("Needs you");
+    expect(overview).toContain("Recent autonomous runs");
+    expect(overview).toContain("Triggers");
+    expect(overview).toContain("AutonomousRunCard");
+    expect(overview).toContain("GateAnswerActions");
+
+    const rightBody = readFileSync(resolve(COMPONENT_DIR, "BotRightPaneBody.svelte"), "utf8");
+    expect(rightBody).toContain("BotInspectorOverview");
+    expect(rightBody).toContain("BotSettingsPanel");
+    expect(rightBody).toContain("TriggersPanel");
+    expect(rightBody).toContain("BotTeamTab");
+
+    const drawer = readFileSync(resolve(COMPONENTS_ROOT, "ChatTraceDrawer.svelte"), "utf8");
+    expect(drawer).toContain("BotRightPaneBody");
+    expect(drawer).toContain("botWorkspaceInspectorContext");
+    expect(drawer).toContain('"home"');
+    expect(drawer).toContain('"settings"');
+    expect(drawer).toContain('"triggers"');
+    expect(drawer).toContain('"team"');
+    expect(drawer).toContain('"inspector"');
+    expect(drawer).toContain("Back to Home");
+  });
+
+  it("renders dynamic Chat empty-state copy driven by active toolPosture", () => {
+    const emptyState = readFileSync(resolve(COMPONENTS_ROOT, "chat/ChatEmptyState.svelte"), "utf8");
+    expect(emptyState).toContain("toolPostureEmptyStateCopy");
+    expect(emptyState).toContain("toolPosture");
+    expect(emptyState).not.toContain("It answers from the model alone until you pick tools below.");
   });
 
   it("enforces Cortex design-system invariants (zero native <select>, zero native title=, unified Inspector)", () => {
     for (const file of WORKSPACE_COMPONENTS) {
       const src = readFileSync(resolve(COMPONENT_DIR, file), "utf8");
       expect(src).not.toMatch(/<select[\s>]/);
-      expect(src).not.toMatch(/\btitle=/);
+      expect(src).not.toMatch(/<[a-z][a-z0-9-]*\b[^>]*\btitle=/);
     }
-
-    const homeTab = readFileSync(resolve(COMPONENT_DIR, "BotHomeChatTab.svelte"), "utf8");
-    expect(homeTab).toContain("ChatPanel");
-    expect(homeTab).toContain("AutonomousRunCard");
-    expect(homeTab).toContain("GateAnswerActions");
-    expect(homeTab).toContain("botInboxStore.setInspectorOpen(true)");
   });
 });

@@ -6,21 +6,24 @@
    */
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import { toolPostureEmptyStateCopy, type ToolPosture } from "$lib/tool-posture.js";
 
   interface Props {
     /** Starter prompts offered on an empty chat. */
     starters: readonly string[];
-    /** Tools the session has picked (the copy names how many). */
+    /** Tools the session has picked (kept for callers; copy follows `toolPosture`). */
     toolCount?: number;
+    /** Active 3-mode Tool Posture driving the subtitle copy. */
+    toolPosture?: ToolPosture;
     /** A starter was picked: put it in the composer. */
     onPick: (starter: string) => void;
   }
-  const { starters, toolCount = 0, onPick }: Props = $props();
+  const { starters, toolCount = 0, toolPosture = "auto", onPick }: Props = $props();
 
   const toolsLine = $derived(
-    toolCount > 0
-      ? `It can use the ${toolCount === 1 ? "tool" : `${toolCount} tools`} picked below.`
-      : "It answers from the model alone until you pick tools below.",
+    toolPosture === "explicit" && toolCount > 0
+      ? `Only the ${toolCount === 1 ? "1 tool" : `${toolCount} tools`} selected below are enabled for this session.`
+      : toolPostureEmptyStateCopy(toolPosture),
   );
 </script>
 

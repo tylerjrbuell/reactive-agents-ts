@@ -23,6 +23,7 @@
   import { executedPlanTurnId, planCardTurnId } from "$lib/chat-mode.js";
   import { chatMode, executePlan } from "$lib/stores/chat-mode-store.js";
   import { chatPlan, refreshChatPlan } from "$lib/stores/chat-plan-store.js";
+  import type { ToolPosture } from "$lib/tool-posture.js";
   import { fade } from "svelte/transition";
   import { onMount } from "svelte";
 
@@ -44,6 +45,8 @@
     starters: readonly string[];
     /** Tools the session has picked, for the empty state's line. */
     toolCount?: number;
+    /** Active 3-mode Tool Posture for the empty state copy. */
+    toolPosture?: ToolPosture;
     /** Reader is pinned near the bottom (the thread follows the stream). */
     atBottom?: boolean;
     /** Summary row being edited, and its draft. */
@@ -60,7 +63,7 @@
     onFork: (turnId: number) => void | Promise<void>;
   }
   let {
-    sessionId, turns, sending, compaction, busy, compacting = false, entering, provider, model, planHidden, lastAssistantId, starters, toolCount = 0,
+    sessionId, turns, sending, compaction, busy, compacting = false, entering, provider, model, planHidden, lastAssistantId, starters, toolCount = 0, toolPosture = "auto",
     atBottom = $bindable(true), editingSummaryId = $bindable(null), summaryDraft = $bindable(""),
     onStarter, onSaveSummary, onCopy, strategyLabel, onEdit, onRewind, onRerun, onTrace, onFork,
   }: Props = $props();
@@ -147,7 +150,7 @@
 <div bind:this={scrollEl} onscroll={onScroll} class="thread-scroll" class:is-empty={empty} data-testid="chat-thread">
   <div bind:this={contentEl} class="thread">
     {#if empty}
-      <ChatEmptyState {starters} {toolCount} onPick={onStarter} />
+      <ChatEmptyState {starters} {toolCount} {toolPosture} onPick={onStarter} />
     {:else}
       {#each turns as turn, i (turn.id)}
         {#if compacting && i === compactBoundary}

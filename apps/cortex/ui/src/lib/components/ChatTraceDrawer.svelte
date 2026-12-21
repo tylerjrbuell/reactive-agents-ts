@@ -22,8 +22,15 @@
   import ChatTurnReceipt from "$lib/components/chat/ChatTurnReceipt.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
   import InspectorDelegationTree from "$lib/components/chat/InspectorDelegationTree.svelte";
+  import BotRightPaneBody from "$lib/components/autonomics/BotRightPaneBody.svelte";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import { inspectedAutonomousRun, inspectedDelegation } from "$lib/stores/inspector-host.js";
+  import {
+    botWorkspaceInspectorContext,
+    inspectedAutonomousRun,
+    inspectedDelegation,
+    requestedBotRightTab,
+    type BotRightPaneTab,
+  } from "$lib/stores/inspector-host.js";
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
@@ -65,21 +72,56 @@
     { id: "receipt", label: "Receipt" },
     { id: "ledger", label: "Ledger" },
   ];
+  const BOT_TABS: ReadonlyArray<{ id: BotRightPaneTab; label: string }> = [
+    { id: "home", label: "Home" },
+    { id: "settings", label: "Settings" },
+    { id: "triggers", label: "Triggers" },
+    { id: "team", label: "Team" },
+    { id: "inspector", label: "Inspector" },
+  ];
+  const botCtx = $derived($botWorkspaceInspectorContext);
   const ledgerAttention = $derived(sliceInspectorFacts($botInboxStore.projection).attentionCount);
-  // Initial tab only: the user's tab choice wins after the drawer opens.
+  let botTab = $state<BotRightPaneTab>(
+    untrack(() => ($inspectedAutonomousRun || $inspectedDelegation ? "inspector" : "home")),
+  );
   let tab = $state<Tab>(untrack(() => initialTab));
   let lastInitialTab = untrack(() => initialTab);
+  let lastBotId = untrack(() => $botWorkspaceInspectorContext?.botId ?? null);
   $effect(() => {
     if (initialTab !== lastInitialTab) {
       lastInitialTab = initialTab;
       tab = initialTab;
+      if (botCtx) botTab = "inspector";
+    }
+  });
+  $effect(() => {
+    const req = $requestedBotRightTab;
+    if (req && botCtx) {
+      botTab = req;
+      requestedBotRightTab.set(null);
+    }
+  });
+  $effect(() => {
+    const nextBotId = botCtx?.botId ?? null;
+    if (nextBotId !== lastBotId) {
+      lastBotId = nextBotId;
+      if (nextBotId && !$inspectedAutonomousRun && !$inspectedDelegation) {
+        botTab = "home";
+      }
     }
   });
   $effect(() => {
     if ($inspectedAutonomousRun || $inspectedDelegation) {
+      if (botCtx) botTab = "inspector";
       tab = "ledger";
     }
   });
+
+  function backToHome() {
+    inspectedAutonomousRun.set(null);
+    inspectedDelegation.set(null);
+    botTab = "home";
+  }
   // The Receipt tab is the receipt's one home. Once opened it stays mounted (hidden on other tabs):
   // a fresh section would start over at "Loading the receipt…" and read the route again.
   let receiptOpened = $state(untrack(() => initialTab === "receipt"));
@@ -311,29 +353,86 @@
     class="absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize bg-transparent transition-colors hover:bg-accent-fill/30 focus-visible:bg-accent-fill/40 focus-visible:outline-none"
   ></div>
 
-  <div class="flex flex-shrink-0 items-center justify-between px-4 pt-3">
-    <h3 class="m-0 text-[15px] font-semibold text-[var(--cortex-text)]">Inspector</h3>
+  <div class="flex flex-shrink-0 items-center justify-between gap-2 px-4 pt-3">
+    <div class="flex min-w-0 items-center gap-2">
+      <h3 class="m-0 text-[15px] font-semibold text-[var(--cortex-text)]">
+        {botCtx ? botCtx.botName : "Inspector"}
+      </h3>
+      {#if botCtx && botTab === "inspector" && ($inspectedAutonomousRun || $inspectedDelegation)}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="back"
+          onclick={backToHome}
+          data-testid="inspector-back-to-overview"
+        >
+          Back to Home
+        </Button>
+      {/if}
+    </div>
     <IconButton icon="x" label="Close inspector" onclick={onClose} />
   </div>
 
-  <InspectorDelegationTree activeRunId={turn?.runId} />
+  {#if botCtx}
+    <div
+      role="tablist"
+      aria-label="Bot panel sections"
+      data-testid="bot-right-pane-tabs"
+      class="flex flex-shrink-0 gap-0.5 overflow-x-auto border-b border-[color:var(--cortex-line)] px-3 pt-2"
+    >
+      {#each BOT_TABS as bt (bt.id)}
+        <button
+          type="button"
+          role="tab"
+          id="bot-right-tab-{bt.id}"
+          data-testid="bot-right-tab-{bt.id}"
+          aria-selected={botTab === bt.id}
+          aria-controls="chat-trace-panel"
+          onclick={() => (botTab = bt.id)}
+          class="-mb-px inline-flex shrink-0 cursor-pointer items-center gap-1 border-0 border-b-2 bg-transparent px-2 py-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+                 {botTab === bt.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
+        >{bt.label}{#if bt.id === "home" && botCtx.pendingGates.length > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{botCtx.pendingGates.length}</span>{:else if bt.id === "triggers" && botCtx.triggers.length > 0}<span class="text-[11px] tabular-nums text-[var(--cortex-text-3)]">{botCtx.triggers.length}</span>{/if}</button>
+      {/each}
+    </div>
+  {/if}
 
-  <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 border-b border-[color:var(--cortex-line)] px-3 pt-2">
-    {#each TABS as t (t.id)}
-      <button
-        type="button"
-        role="tab"
-        id="chat-trace-tab-{t.id}"
-        aria-selected={tab === t.id}
-        aria-controls="chat-trace-panel"
-        onclick={() => (tab = t.id)}
-        class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-0 border-b-2 bg-transparent px-2.5 py-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
-               {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
-      >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
-    {/each}
-  </div>
+  {#if !botCtx || botTab === "inspector"}
+    <InspectorDelegationTree activeRunId={turn?.runId} />
 
-  <div id="chat-trace-panel" role="tabpanel" aria-labelledby="chat-trace-tab-{tab}" class="flex min-h-0 flex-1 flex-col">
+    <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 border-b border-[color:var(--cortex-line)] px-3 pt-1.5">
+      {#each TABS as t (t.id)}
+        <button
+          type="button"
+          role="tab"
+          id="chat-trace-tab-{t.id}"
+          aria-selected={tab === t.id}
+          aria-controls="chat-trace-panel"
+          onclick={() => (tab = t.id)}
+          class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-0 border-b-2 bg-transparent px-2 py-1.5 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+                 {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
+        >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
+      {/each}
+    </div>
+  {/if}
+
+  <div id="chat-trace-panel" role="tabpanel" aria-labelledby={botCtx && botTab !== "inspector" ? `bot-right-tab-${botTab}` : `chat-trace-tab-${tab}`} class="flex min-h-0 flex-1 flex-col">
+    {#if botCtx && botTab !== "inspector"}
+      <BotRightPaneBody
+        tab={botTab}
+        context={botCtx}
+        onInspectRun={(run) => {
+          inspectedAutonomousRun.set(run);
+          botTab = "inspector";
+          tab = "ledger";
+        }}
+        onInspectDelegation={(batch, legId) => {
+          inspectedDelegation.set({ batch, selectedLegId: legId });
+          botTab = "inspector";
+          tab = "ledger";
+        }}
+        onSwitchTab={(next) => (botTab = next)}
+      />
+    {:else}
     {#if (tab === "steps" || tab === "trace" || tab === "receipt") && assistantTurns.length > 1}
       <div class="flex-shrink-0 border-b border-[color:var(--cortex-line)] px-4 py-2">
         <div class="flex items-center gap-2 text-[11px] text-[var(--cortex-text-2)]">
@@ -473,7 +572,7 @@
       </div>
     {/if}
     {#if tab === "ledger"}
-      <ChatLedgerInspector embedded pathname="/chat" {onClose} />
+      <ChatLedgerInspector embedded pathname="/chat" {onClose} onBackToOverview={botCtx ? backToHome : undefined} />
     {/if}
     {#if tab === "receipt" || receiptOpened}
       <!-- The turn's receipt: the same card the run view's Receipt tab shows. One site, not keyed by turn id:
@@ -482,6 +581,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4" hidden={tab !== "receipt"} data-testid="chat-receipt-tab">
         <ChatTurnReceipt {turn} />
       </div>
+    {/if}
     {/if}
   </div>
 </aside>

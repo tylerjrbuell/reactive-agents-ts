@@ -5,6 +5,7 @@ import {
   formatMcpSummaryLabel,
   normalizeToolPosture,
   toolPostureBadgeText,
+  toolPostureEmptyStateCopy,
   toolPostureMeta,
   type ToolCatalogSummary,
 } from "./tool-posture.js";
@@ -106,5 +107,17 @@ describe("tool-posture UI helpers", () => {
 
     expect(postureLabel(null)).toBe("External ledger");
     expect(postureLabel(null, "auto")).toBe("Auto");
+  });
+
+  it("returns accurate Chat empty-state subtitle copy for each tool posture", () => {
+    expect(toolPostureEmptyStateCopy("auto")).toBe(
+      "Safe tools, MCP servers, and skills are discovered on demand. Mutations ask for approval.",
+    );
+    expect(toolPostureEmptyStateCopy("read-only")).toBe(
+      "Read and inspect tools are discovered on demand. Mutations are blocked.",
+    );
+    expect(toolPostureEmptyStateCopy("explicit")).toBe(
+      "Only the tools selected below are enabled for this session.",
+    );
   });
 });
