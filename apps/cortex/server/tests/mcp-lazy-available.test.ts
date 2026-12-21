@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools, setMcpServerEnabled } from "../db/mcp-queries.js";
-import { availableLazyServers, LOAD_MCP_SERVER_TOOL_NAME } from "../services/mcp-lazy-loader.js";
+import { availableLazyServers, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState } from "../services/mcp-lazy-loader.js";
+import { composeChatControlExtensions } from "../services/autonomics-chat-tools.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 
@@ -111,4 +112,68 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
     await svc.disposeAll();
     db.close();
   }, 15000);
+
+  it("composeChatControlExtensions excludes agentConfig.mcpServerIds from availableLazyServers and systemLines", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@notionhq/notion-mcp-server"],
+    });
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/search", description: "Search Notion pages" },
+    ]);
+    insertMcpServer(db, "srv-umami", {
+      name: "umami",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "umami-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-umami", [
+      { toolName: "umami/stats", description: "Fetch analytics stats" },
+    ]);
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@openbnb/mcp-server-airbnb"],
+    });
+    replaceMcpCachedTools(db, "srv-airbnb", [
+      { toolName: "airbnb/search", description: "Search Airbnb listings" },
+    ]);
+
+    const ext = composeChatControlExtensions({
+      sessionId: "sess-configured",
+      agentControl: false,
+      sessionControl: undefined,
+      autonomicsControl: undefined,
+      lazyMcp: {
+        db,
+        state: new McpLazyTurnState(),
+        agentConfig: {
+          toolPosture: "auto",
+          mcpServerIds: ["srv-notion", "srv-umami"],
+        },
+      },
+    });
+
+    expect(ext.availableLazyServers?.()).toEqual([
+      {
+        name: "airbnb",
+        toolCount: 1,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+      },
+    ]);
+    expect(ext.systemLines.length).toBe(1);
+    expect(ext.systemLines[0]).toContain("airbnb (1 tools)");
+    expect(ext.systemLines[0]).not.toContain("notion");
+    expect(ext.systemLines[0]).not.toContain("umami");
+    expect(ext.systemLines[0]).toContain("next turn");
+
+    const loadTool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
+    expect(loadTool?.definition.description).toContain("next turn");
+    db.close();
+  });
 });

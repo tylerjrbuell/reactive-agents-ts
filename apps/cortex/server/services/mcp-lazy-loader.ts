@@ -108,7 +108,7 @@ export function formatMcpCatalogSystemLine(
   const list = available.map((s) => `${s.name} (${s.toolCount} tools)`).join(", ");
   return (
     `Available MCP servers (lazy — not connected yet): ${list}. ` +
-    `Call ${LOAD_MCP_SERVER_TOOL_NAME} with the server name only when the task needs tools from that server.`
+    `Call ${LOAD_MCP_SERVER_TOOL_NAME} with the server name only when the task needs tools from that server; newly loaded servers become available on the next turn.`
   );
 }
 
@@ -138,12 +138,13 @@ function transportOf(row: McpServerRow): string | undefined {
 /** Build the flat `load_mcp_server` tool for on-demand MCP connection in `auto`/`read-only` sessions. */
 export function makeLoadMcpServerTool(params: {
   readonly db: LazyMcpDb;
-  readonly onLoad: (serverId: string) => void;
+  readonly loadedServerIds?: ReadonlySet<string> | undefined;
+  readonly onLoad: (serverId: string) => boolean | void;
 }): DefinedTool {
   return defineTool({
     name: LOAD_MCP_SERVER_TOOL_NAME,
     description:
-      "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Pass the server name or id.",
+      "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
     input: Schema.Struct({
       server: Schema.String.annotations({
         description: "Name or server_id of the registered MCP server to connect.",
@@ -178,13 +179,25 @@ export function makeLoadMcpServerTool(params: {
           error: `MCP server "${row.name}" is disabled. Enable and connect it to use its tools.`,
         });
       }
-      params.onLoad(row.server_id);
+      const alreadyConnected = params.loadedServerIds?.has(row.server_id) === true;
+      const loadResult = alreadyConnected ? false : params.onLoad(row.server_id);
       const cached = listCachedToolsForServer(params.db, row.server_id);
+      if (alreadyConnected || loadResult === false) {
+        return JSON.stringify({
+          loaded: true,
+          alreadyLoaded: true,
+          serverId: row.server_id,
+          name: row.name,
+          toolCount: cached.length,
+          message: `MCP server "${row.name}" is already loaded for this session (${cached.length} cached ${cached.length === 1 ? "tool" : "tools"}). Do not call ${LOAD_MCP_SERVER_TOOL_NAME} again; use discover-tools to find its tools.`,
+        });
+      }
       return JSON.stringify({
         loaded: true,
         serverId: row.server_id,
         name: row.name,
         toolCount: cached.length,
+        message: `MCP server "${row.name}" scheduled to load for the next turn (${cached.length} cached ${cached.length === 1 ? "tool" : "tools"}).`,
         tools: cached.map((t) => ({
           name: t.tool_name,
           description: t.description ?? "",
@@ -298,10 +311,14 @@ export function composeLazyMcpExtensions(params: {
   readonly db: LazyMcpDb;
   readonly state: McpLazyTurnState;
   readonly posture: "auto" | "read-only" | "explicit";
+  readonly connectedServerIds?: ReadonlySet<string> | readonly string[] | undefined;
   readonly onLoaded?: (() => void) | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   if (params.posture === "explicit") return { extraTools: [], systemLines: [] };
-  const loadedSet = new Set(params.state.loadedIds(params.sessionId, params.db));
+  const loadedSet = new Set<string>([
+    ...params.state.loadedIds(params.sessionId, params.db),
+    ...(params.connectedServerIds ?? []),
+  ]);
   const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet);
   const enabledCount = buildMcpServerCatalog(params.db).filter((s) => s.enabled).length;
   if (enabledCount === 0) return { extraTools: [], systemLines: [] };
@@ -309,10 +326,13 @@ export function composeLazyMcpExtensions(params: {
     extraTools: [
       makeLoadMcpServerTool({
         db: params.db,
+        loadedServerIds: loadedSet,
         onLoad: (serverId) => {
-          if (params.state.load(params.sessionId, serverId)) {
+          const isNew = params.state.load(params.sessionId, serverId);
+          if (isNew) {
             params.onLoaded?.();
           }
+          return isNew;
         },
       }),
     ],

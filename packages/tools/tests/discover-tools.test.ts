@@ -821,7 +821,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => lazyServers },
     );
     expect(airbnb.out).toContain(
-      "Lazy MCP server 'airbnb' (12 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'airbnb' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'airbnb' (12 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'airbnb' }) to load it so its tools are available on the next turn.",
     );
     expect(airbnb.out).not.toContain("Lazy MCP server 'notion'");
 
@@ -832,7 +832,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => lazyServers },
     );
     expect(notion.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
     );
   });
 
@@ -844,7 +844,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
     );
     expect(prefixed.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
     );
 
     const ref2 = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -854,7 +854,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "slack", loadToolName: "load_server" }] },
     );
     expect(custom.out).toContain(
-      "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it so its tools are available on the next turn.",
     );
 
     const ref3 = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -864,7 +864,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "linear", toolCount: 9, loadToolParam: "server" }] },
     );
     expect(cortexStyle.out).toContain(
-      "Lazy MCP server 'linear' (9 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'linear' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'linear' (9 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'linear' }) to load it so its tools are available on the next turn.",
     );
   });
 
@@ -876,7 +876,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
     });
     const emptyOut = String(await Effect.runPromise(emptyHandler({ query: "notion/search" })));
     expect(emptyOut).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
     );
 
     const ref = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -886,7 +886,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
     );
     expect(mixed.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
     );
   });
 
@@ -894,5 +894,107 @@ describe("discover-tools handler — Item 161 regressions", () => {
     const ref = await Effect.runPromise(Ref.make(new Set<string>()));
     const { out } = await runWithRef({ query: "airbnb" }, ref);
     expect(out).not.toContain("Lazy MCP server");
+  });
+
+  it("omits lazy MCP server hints for servers already prefixed in the live catalog or with confident matches", async () => {
+    const liveCatalog: DiscoverableTool[] = [
+      ...CRYPTO_CATALOG,
+      {
+        name: "notion/notion-create-pages",
+        description: "Create one or more pages in Notion.",
+        parameters: [{ name: "pages", type: "array", required: true }],
+      },
+      {
+        name: "umami/list_websites",
+        description: "List Umami analytics websites.",
+        parameters: [],
+      },
+    ];
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => liveCatalog,
+      discoveredRef,
+      availableLazyServers: () => [
+        { name: "notion", toolCount: 77 },
+        { name: "umami", toolCount: 23 },
+        { name: "airbnb", toolCount: 12 },
+      ],
+    });
+
+    const queryOut = String(await Effect.runPromise(handler({ query: "notion create pages" })));
+    expect(queryOut).toContain("notion/notion-create-pages");
+    expect(queryOut).not.toContain("Lazy MCP server 'notion'");
+
+    const missingOut = String(await Effect.runPromise(handler({ names: ["notion/non-existent"] })));
+    expect(missingOut).toContain("No tools matched");
+    expect(missingOut).not.toContain("Lazy MCP server 'notion'");
+
+    const mixedOut = String(await Effect.runPromise(handler({ query: "notion airbnb" })));
+    expect(mixedOut).not.toContain("Lazy MCP server 'notion'");
+    expect(mixedOut).toContain("Lazy MCP server 'airbnb'");
+  });
+
+  it("allows a single exact names[] request across servers even after cumulative schemaBudget is exhausted", async () => {
+    const multiServerCatalog: DiscoverableTool[] = [
+      ...Array.from({ length: 4 }, (_, i) => ({
+        name: `umami/metric-${i}`,
+        description: `Umami metric ${i}. ` + "x".repeat(400),
+        parameters: [{ name: "websiteId", type: "string", required: true }],
+      })),
+      {
+        name: "notion/notion-create-pages",
+        description: "Create Notion pages. " + "y".repeat(400),
+        parameters: [{ name: "pages", type: "array", required: true }],
+      },
+    ];
+    const perToolCost = Math.ceil(JSON.stringify(multiServerCatalog[0]).length / 4);
+    const budget = perToolCost * 2 + 10;
+
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => multiServerCatalog,
+      discoveredRef,
+      schemaBudget: budget,
+    });
+
+    await Effect.runPromise(handler({ names: ["umami/metric-0", "umami/metric-1"] }));
+    const afterUmami = await Effect.runPromise(Ref.get(discoveredRef));
+    expect([...afterUmami].sort()).toEqual(["umami/metric-0", "umami/metric-1"]);
+
+    const singleOut = String(
+      await Effect.runPromise(handler({ names: ["notion/notion-create-pages"] })),
+    );
+    const afterNotion = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(afterNotion.has("notion/notion-create-pages")).toBe(true);
+    expect(singleOut).toContain("- notion/notion-create-pages(pages: array)");
+    expect(singleOut).not.toContain("Schema budget reached");
+  });
+
+  it("omits loadHint and never instructs discover-tools retry in budgetNote when tools are deferred", async () => {
+    const heavyCatalog: DiscoverableTool[] = Array.from({ length: 6 }, (_, i) => ({
+      name: `heavy/tool-${i}`,
+      description: `Heavy tool ${i}. ` + "x".repeat(320),
+      parameters: [{ name: "payload", type: "object", required: true }],
+    }));
+    const perToolCost = Math.ceil(JSON.stringify(heavyCatalog[0]).length / 4);
+    const budget = perToolCost * 2 + 10;
+
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => heavyCatalog,
+      discoveredRef,
+      schemaBudget: budget,
+    });
+
+    await Effect.runPromise(handler({ names: ["heavy/tool-0", "heavy/tool-1"] }));
+    const deferredOut = String(
+      await Effect.runPromise(handler({ names: ["heavy/tool-2", "heavy/tool-3"] })),
+    );
+    expect(deferredOut).toContain("Schema budget reached");
+    expect(deferredOut).toContain("heavy/tool-2");
+    expect(deferredOut).toContain("final-answer");
+    expect(deferredOut).not.toContain('listed by name only, not loaded.');
+    expect(deferredOut).not.toContain('call discover-tools with names:');
+    expect(deferredOut).not.toContain('single name in names: ["tool"]');
   });
 });

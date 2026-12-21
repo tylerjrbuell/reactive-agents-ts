@@ -198,8 +198,8 @@ describe("discover-tools kernel wiring: schema budget and meta-tool catalog", ()
     expect(roomy.discovered.size).toBe(DEFAULT_DISCLOSURE_CAP);
     expect(tight.discovered.size).toBeGreaterThanOrEqual(1);
     expect(tight.discovered.size).toBeLessThan(DEFAULT_DISCLOSURE_CAP);
-    // Fewer loaded, still listed: the rest appear as name-only index lines.
-    expect(tight.text).toContain("listed by name only, not loaded");
+    // Fewer loaded, still listed: the rest are deferred by schema budget.
+    expect(tight.text).toContain("deferred (not loaded)");
   });
 
   it("a query naming an offered meta tool ranks it, with no catalog dump", async () => {
@@ -243,7 +243,7 @@ describe("discover-tools kernel wiring: schema budget and meta-tool catalog", ()
       ),
     );
     expect(out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'notion' }) to load it, then call discover-tools.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'notion' }) to load it so its tools are available on the next turn.",
     );
   });
 });
