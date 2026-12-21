@@ -29,6 +29,30 @@ export const makeBudgetEnforcer = (limits: BudgetLimits, db?: BudgetDb) =>
       dailySpend: initialDaily,
       monthlySpend: initialMonthly,
     });
+    const hydratedAgentsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
+
+    const hydrate = (agentId: string): Effect.Effect<void, never> => {
+      if (!db) return Effect.void;
+      return Effect.gen(function* () {
+        const dailySpend = yield* db.loadSpend(agentId, `daily:${todayKey()}`);
+        const monthlySpend = yield* db.loadSpend(agentId, `monthly:${monthKey()}`);
+        yield* Ref.update(stateRef, (state) => ({
+          ...state,
+          dailySpend: { ...state.dailySpend, [agentId]: dailySpend },
+          monthlySpend: { ...state.monthlySpend, [agentId]: monthlySpend },
+        }));
+        yield* Ref.update(hydratedAgentsRef, (agents) => new Set([...agents, agentId]));
+      });
+    };
+
+    const ensureHydrated = (agentId: string): Effect.Effect<void, never> => {
+      if (!db) return Effect.void;
+      return Effect.gen(function* () {
+        const hydrated = yield* Ref.get(hydratedAgentsRef);
+        if (hydrated.has(agentId)) return;
+        yield* hydrate(agentId);
+      });
+    };
 
     const check = (
       estimatedCost: number,
@@ -36,6 +60,7 @@ export const makeBudgetEnforcer = (limits: BudgetLimits, db?: BudgetDb) =>
       sessionId: string,
     ): Effect.Effect<void, BudgetExceededError> =>
       Effect.gen(function* () {
+        yield* ensureHydrated(agentId);
         const state = yield* Ref.get(stateRef);
 
         const sessionCurrent = state.sessionSpend[sessionId] ?? 0;
@@ -97,6 +122,7 @@ export const makeBudgetEnforcer = (limits: BudgetLimits, db?: BudgetDb) =>
       sessionId: string,
     ): Effect.Effect<void, never> =>
       Effect.gen(function* () {
+        yield* ensureHydrated(agentId);
         yield* Ref.update(stateRef, (state) => ({
           sessionSpend: {
             ...state.sessionSpend,
@@ -121,6 +147,7 @@ export const makeBudgetEnforcer = (limits: BudgetLimits, db?: BudgetDb) =>
 
     const getStatus = (agentId: string, sessionId?: string): Effect.Effect<BudgetStatus, never> =>
       Effect.gen(function* () {
+        yield* ensureHydrated(agentId);
         const state = yield* Ref.get(stateRef);
         const daily = state.dailySpend[agentId] ?? 0;
         const monthly = state.monthlySpend[agentId] ?? 0;
@@ -135,19 +162,6 @@ export const makeBudgetEnforcer = (limits: BudgetLimits, db?: BudgetDb) =>
           percentUsedMonthly: (monthly / limits.monthly) * 100,
         };
       });
-
-    const hydrate = (agentId: string): Effect.Effect<void, never> => {
-      if (!db) return Effect.void;
-      return Effect.gen(function* () {
-        const dailySpend = yield* db.loadSpend(agentId, `daily:${todayKey()}`);
-        const monthlySpend = yield* db.loadSpend(agentId, `monthly:${monthKey()}`);
-        yield* Ref.update(stateRef, (state) => ({
-          ...state,
-          dailySpend: { ...state.dailySpend, [agentId]: dailySpend },
-          monthlySpend: { ...state.monthlySpend, [agentId]: monthlySpend },
-        }));
-      });
-    };
 
     return { check, record, getStatus, hydrate } satisfies BudgetEnforcer;
   });

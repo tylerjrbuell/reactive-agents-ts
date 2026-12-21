@@ -91,4 +91,65 @@ describe("cost-track phase (FF-5)", () => {
     expect(recordedSplit({ inputTokens: 10, llmCalls: 1 })).toEqual({ inputTokens: 0, outputTokens: 0 });
     expect(recordedSplit({ inputTokens: 10, outputTokens: 5, llmCalls: 1 })).toEqual({ inputTokens: 10, outputTokens: 5 });
   });
+
+  it("threads optional cacheReadTokens and cacheWriteTokens from settledRunSplit", async () => {
+    let captured: any = null;
+    const recordingCostService = Layer.succeed(CostService, {
+      routeToModel: () => Effect.succeed({ model: "test-model" } as any),
+      checkCache: () => Effect.succeed(null),
+      cacheResponse: () => Effect.void,
+      compressPrompt: (prompt: string) => Effect.succeed({ compressed: prompt, savedTokens: 0 }),
+      checkBudget: () => Effect.void,
+      recordCost: (args: any) => {
+        captured = args;
+        return Effect.void;
+      },
+      getBudgetStatus: () =>
+        Effect.succeed({
+          currentSession: 0,
+          currentDaily: 0,
+          currentMonthly: 0,
+          limits: { perRequest: 1, perSession: 5, daily: 25, monthly: 200 },
+          percentUsedDaily: 0,
+          percentUsedMonthly: 0,
+        }),
+      getReport: () =>
+        Effect.succeed({
+          period: "daily" as const,
+          totalCost: 0,
+          totalRequests: 0,
+          cacheHits: 0,
+          cacheMisses: 0,
+          cacheHitRate: 0,
+          savings: 0,
+          costByTier: {},
+          costByAgent: {},
+          avgCostPerRequest: 0,
+          avgLatencyMs: 0,
+        }),
+    });
+
+    const ctx = {
+      agentId: "a1",
+      sessionId: "s1",
+      selectedModel: "claude-sonnet-4-6",
+      tokensUsed: 100,
+      cost: 0.01,
+      startedAt: new Date(),
+      metadata: {
+        settledRunSplit: {
+          inputTokens: 80,
+          outputTokens: 20,
+          cacheReadTokens: 60,
+          cacheWriteTokens: 15,
+          llmCalls: 1,
+        },
+      },
+    } as any;
+    const deps = { config: { enableCostTracking: true }, task: { type: "generic" } } as any;
+
+    await Effect.runPromise(costTrack.run(ctx, deps).pipe(Effect.provide(recordingCostService)) as any);
+    expect(captured.cacheReadTokens).toBe(60);
+    expect(captured.cacheWriteTokens).toBe(15);
+  });
 });
