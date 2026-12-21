@@ -445,6 +445,8 @@ export function disposeExit(args: {
   readonly budgetAnswerTurn?: boolean;
   /** An answer turn (a record with `answerTurnAt`) was already granted this run. */
   readonly answerTurnGiven?: boolean;
+  readonly answerTurnReaskDue?: boolean;
+  readonly hasToolAttempts?: boolean;
   /** The model's answer was already denied the bounded number of times with no tool call between (model-answer-bound.ts). */
   readonly modelDenialsSpent?: boolean;
 }): ExitGateDecision {
@@ -461,13 +463,14 @@ export function disposeExit(args: {
   // An answer turn never acts, so on a run with material to answer from it
   // also fits at iteration `maxIterations - 1` (budget-answer-turn.ts: the
   // run's last think call is the answer). Opt-in with the budget answer turn.
+  const reaskAfterAttempts = args.answerTurnReaskDue === true && args.hasToolAttempts === true && args.answerOnly === true;
   const answerTurnFits = args.budgetAnswerTurn === true && args.answerOnly === true && args.hasMaterial;
   const roomForOneMore =
     args.iteration < args.maxIterations - (answerTurnFits ? 0 : 1) && args.llmCalls < args.maxIterations;
   if (args.kind === "soft" && !args.deniedBefore && roomForOneMore) return "deny-once";
   // A guard stop after an earlier denial still gets one answer turn when only
   // the answer is missing (trace 01M7TERZAVP2RS489WEBJ3HY7H ended answerless).
-  if (args.kind === "soft" && answerTurnFits && args.answerTurnGiven !== true && roomForOneMore) return "deny-once";
+  if (args.kind === "soft" && (answerTurnFits || reaskAfterAttempts) && args.answerTurnGiven !== true && roomForOneMore) return "deny-once";
   if (
     args.kind === "soft" && args.deniedBefore && roomForOneMore && args.writeProgress === true &&
     args.maxDenials !== undefined && (args.denialsSoFar ?? 0) < args.maxDenials
@@ -663,6 +666,16 @@ export function proposeExit(args: {
     // Only the answer is missing (open-work.ts: no open work of any basis): a
     // denial is an answer turn, and the next think call withholds tools.
     const answerOnly = work.length === 0 && standing.length === 0;
+    const stallSynthesisRetry =
+      proposal.proposedBy === "stall_deliverable" &&
+      !answerOnly &&
+      exitDeniedBefore(history) &&
+      hasHandoffMaterial(state) &&
+      blockingWork(work).length === 0 &&
+      standing.length === 0 &&
+      work.every((w) => w.source === "requested-action" && w.basis === "heuristic");
+    const reaskDue = answerTurnReaskDue(history);
+    const hasToolAttempts = state.steps.some((s) => s.type === "action");
     // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
     const gap = answerGap(state, judged);
     const modelBound = proposal.proposedBy === "model" && (gap === undefined || !outstanding.includes(gap)) && modelDenialsSpent(history);
@@ -681,18 +694,20 @@ export function proposeExit(args: {
       iteration: state.iteration,
       llmCalls: state.llmCalls ?? 0,
       maxIterations: args.maxIterations,
-      answerOnly,
+      answerOnly: answerOnly || stallSynthesisRetry,
       unmeetableOnly,
       budgetAnswerTurn: args.input.harness?.budgetAnswerTurn === true,
       // An answer turn spent on a refused tool call was never answered: re-asked once.
-      answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !answerTurnReaskDue(history),
+      answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !reaskDue,
+      answerTurnReaskDue: reaskDue,
+      hasToolAttempts,
       modelDenialsSpent: modelBound,
     });
     if (modelBound && !claimRules && !unmeetableOnly && outstanding.length > 0) {
       yield* emitModelAnswerBoundRelease({ taskId: args.taskId, iteration: state.iteration, denials: modelDenialsSinceLastToolCall(history), outstanding });
     }
     const progressDenial = decision === "deny-once" && exitDeniedBefore(history) && progress?.writeProgress === true;
-    const answerTurn = decision === "deny-once" && answerOnly;
+    const answerTurn = decision === "deny-once" && (answerOnly || stallSynthesisRetry);
     const handoffLine = (o: string): string => {
       const c = claims.find((x) => x.item === o);
       return c === undefined ? o : unfinishedClaimLine(c.phrase);
