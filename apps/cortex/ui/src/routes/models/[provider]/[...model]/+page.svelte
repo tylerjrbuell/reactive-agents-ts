@@ -25,6 +25,7 @@
   import { toast } from "$lib/stores/toast-store.js";
   import { freshChatPayload } from "$lib/chat-defaults.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
+  import { isCloudEndpoint } from "$lib/ollama-endpoint.js";
   import { modelHref } from "$lib/model-link.js";
   import { emptyProviderState } from "$lib/provider-links.js";
   import { loadProviders } from "$lib/providers.js";
@@ -50,6 +51,7 @@
 
   const provider = $derived(page.params.provider ?? "");
   const model = $derived((page.params.model ?? "").trim());
+  const endpointParam = $derived(page.url.searchParams.get("endpoint")?.trim() || undefined);
 
   let providerLabel = $state("");
   let cap = $state<ModelCapability | null>(null);
@@ -77,6 +79,7 @@
   $effect(() => {
     const p = provider;
     const m = model;
+    const ep = endpointParam;
     cap = null;
     capError = null;
     models = [];
@@ -89,7 +92,12 @@
     spend = null;
     let cancelled = false;
     void loadProviders().then((list) => {
-      if (!cancelled) providerLabel = list.find((x) => x.id === p)?.label ?? p;
+      if (cancelled) return;
+      if (p === "ollama" && ep && isCloudEndpoint(ep)) {
+        providerLabel = "Ollama Cloud";
+      } else {
+        providerLabel = list.find((x) => x.id === p)?.label ?? p;
+      }
     });
     if (m) {
       void fetch(`${CORTEX_SERVER_URL}/api/models/capability?provider=${encodeURIComponent(p)}&model=${encodeURIComponent(m)}`)
@@ -111,7 +119,7 @@
         .catch(() => {});
     } else {
       modelsLoading = true;
-      void fetchModelsForProvider(p).then((r) => {
+      void fetchModelsForProvider(p, ep).then((r) => {
         if (cancelled) return;
         models = r.options;
         modelsError = r.error;

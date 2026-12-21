@@ -7,7 +7,7 @@
    * were kept) shows the card's empty state. Client and reload rule: `lib/run-receipt.ts`.
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
-  import { fetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
+  import { fetchRunReceipt, shouldFetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
   import RunAssessmentCard from "./RunAssessmentCard.svelte";
 
   interface Props {
@@ -21,6 +21,11 @@
   let error = $state("");
   $effect(() => {
     void reloadKey;
+    if (!shouldFetchRunReceipt(runId, reloadKey)) {
+      result = { receipt: null };
+      error = "";
+      return;
+    }
     let stale = false;
     fetchRunReceipt(runId)
       .then((r) => {

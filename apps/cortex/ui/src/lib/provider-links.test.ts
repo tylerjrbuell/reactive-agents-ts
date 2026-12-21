@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { emptyProviderState, isLlmProviderId, providerModelsLink } from "./provider-links.js";
+import {
+  emptyProviderState,
+  isLlmProviderId,
+  ollamaEndpointModelsLink,
+  providerKeyModelsLink,
+  providerModelsLink,
+} from "./provider-links.js";
 import { PROVIDER_FALLBACK } from "./providers.js";
 
 describe("providerModelsLink", () => {
@@ -19,6 +25,18 @@ describe("providerModelsLink", () => {
     for (const id of ["anthropic", "openai", "gemini", "groq", "xai", "litellm", "ollama"]) {
       expect(providerModelsLink(id)).toBe(`/models/${id}`);
     }
+  });
+
+  test("Ollama Cloud key row links to Ollama Cloud models endpoint (never local)", () => {
+    expect(providerKeyModelsLink("ollama")).toBe("/models/ollama?endpoint=https%3A%2F%2Follama.com");
+    expect(providerKeyModelsLink("anthropic")).toBe("/models/anthropic");
+    expect(providerKeyModelsLink("websearch-tavily")).toBeNull();
+  });
+
+  test("ollamaEndpointModelsLink carries non-empty endpoint as query param", () => {
+    expect(ollamaEndpointModelsLink("")).toBe("/models/ollama");
+    expect(ollamaEndpointModelsLink("   ")).toBe("/models/ollama");
+    expect(ollamaEndpointModelsLink("https://ollama.com")).toBe("/models/ollama?endpoint=https%3A%2F%2Follama.com");
   });
 });
 

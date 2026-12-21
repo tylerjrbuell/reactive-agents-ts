@@ -104,3 +104,18 @@ export function savePatchOf(form: CortexSettings): Omit<CortexSettings, Appearan
   } = form;
   return rest;
 }
+
+/** Build the `POST /api/runs/prune` request body from retention days. */
+export function pruneRunsPayload(retentionDays: number): { readonly olderThanHours: number } {
+  const days = Number.isFinite(retentionDays) && retentionDays >= 1 ? Math.floor(retentionDays) : 1;
+  return { olderThanHours: days * 24 };
+}
+
+/** Format the toast copy for a `POST /api/runs/prune` response (`{ ok: true, deleted }`). */
+export function formatPrunedRunsToast(body: unknown): string {
+  const rec = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const raw = typeof rec.deleted === "number" ? rec.deleted : typeof rec.pruned === "number" ? rec.pruned : 0;
+  const count = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  if (count === 0) return "No old runs to prune";
+  return count === 1 ? "Pruned 1 old run" : `Pruned ${count} old runs`;
+}

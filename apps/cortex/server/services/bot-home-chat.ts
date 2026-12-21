@@ -26,6 +26,7 @@ import {
   readStoredBudget,
   readStoredMaxIterations,
   readStoredMcpServerIds,
+  resolveBotDynamicSubAgents,
 } from "./autonomics-config.js";
 import {
   readStoredEgress,
@@ -45,6 +46,7 @@ const BOT_MANAGED_HOME_CHAT_KEYS = [
   "egress",
   "maxIterations",
   "askBeforeRiskyTools",
+  "dynamicSubAgents",
   "budget",
   "mcpServerIds",
   "systemPrompt",
@@ -129,6 +131,7 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
   const budget = readStoredBudget(cfg);
   const mcpServerIds = readStoredMcpServerIds(cfg);
   const systemPrompt = asOptionalString(cfg.systemPrompt);
+  const dynamicSubAgents = resolveBotDynamicSubAgents(cfg);
 
   return {
     provider,
@@ -139,6 +142,7 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
     ...(egress ? { egress } : {}),
     maxIterations,
     askBeforeRiskyTools,
+    ...(dynamicSubAgents ? { dynamicSubAgents } : {}),
     ...(budget ? { budget } : {}),
     ...(mcpServerIds.length > 0 ? { mcpServerIds: [...mcpServerIds] } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
@@ -232,6 +236,11 @@ export function extractBotPatchFromHomeChatPatch(
   }
   if (typeof patch.askBeforeRiskyTools === "boolean") {
     out.askBeforeRiskyTools = patch.askBeforeRiskyTools;
+  }
+  if (typeof patch.dynamicSubAgents === "boolean") {
+    out.dynamicSubAgents = patch.dynamicSubAgents;
+  } else if (isRecord(patch.dynamicSubAgents) && typeof patch.dynamicSubAgents.enabled === "boolean") {
+    out.dynamicSubAgents = patch.dynamicSubAgents.enabled;
   }
   if (patch.budget === null || isRecord(patch.budget)) {
     out.budget = patch.budget;

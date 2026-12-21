@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RUN_RECEIPT_EVENT, fetchRunReceipt, receiptReloadKey } from "./run-receipt.js";
+import { RUN_RECEIPT_EVENT, fetchRunReceipt, receiptReloadKey, shouldFetchRunReceipt } from "./run-receipt.js";
 
 const receipt = { verdict: "tool-grounded", confidence: 0.8 };
 const json = (body: unknown, status = 200) => async (): Promise<Response> => new Response(JSON.stringify(body), { status });
@@ -44,5 +44,25 @@ describe("receiptReloadKey", () => {
     expect(receiptReloadKey("completed", [{ type: "AgentStarted" }])).not.toBe(a);
     const done = receiptReloadKey("completed", [{ type: "AgentCompleted" }]);
     expect(receiptReloadKey("completed", [{ type: "AgentCompleted" }, { type: RUN_RECEIPT_EVENT }])).not.toBe(done);
+  });
+});
+
+describe("shouldFetchRunReceipt", () => {
+  test("skips empty runId and active/in-progress runs with no receipt event yet", () => {
+    expect(shouldFetchRunReceipt("", "completed:0")).toBe(false);
+    expect(shouldFetchRunReceipt("  ", "completed:0")).toBe(false);
+    expect(shouldFetchRunReceipt("R1", "live:0")).toBe(false);
+    expect(shouldFetchRunReceipt("R1", "running:0")).toBe(false);
+    expect(shouldFetchRunReceipt("R1", "pending:0")).toBe(false);
+    expect(shouldFetchRunReceipt("R1", "queued:0")).toBe(false);
+    expect(shouldFetchRunReceipt("R1", "in_progress:0")).toBe(false);
+  });
+
+  test("fetches for terminal runs or whenever a RunReceiptRecorded event has arrived", () => {
+    expect(shouldFetchRunReceipt("R1", "completed:0")).toBe(true);
+    expect(shouldFetchRunReceipt("R1", "failed:0")).toBe(true);
+    expect(shouldFetchRunReceipt("R1", "cancelled:0")).toBe(true);
+    expect(shouldFetchRunReceipt("R1", "live:1")).toBe(true);
+    expect(shouldFetchRunReceipt("R1")).toBe(true);
   });
 });

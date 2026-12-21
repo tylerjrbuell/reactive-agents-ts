@@ -20,7 +20,7 @@
     withStatus,
     type ProviderKeyStatus,
   } from "$lib/provider-keys.js";
-  import { providerModelsLink } from "$lib/provider-links.js";
+  import { providerKeyModelsLink } from "$lib/provider-links.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -173,8 +173,8 @@
         <div class="pk-controls">
           <Badge tone={row.badge.tone}>{row.badge.text}</Badge>
           {#if s.stored}<span class="pk-mask">{s.stored.masked}</span>{/if}
-          {#if providerModelsLink(s.provider)}
-            <a class="pk-link" href={providerModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">
+          {#if providerKeyModelsLink(s.provider)}
+            <a class="pk-link" href={providerKeyModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">
               <Icon name="model" size="sm" />
               <span>Models</span>
               <Icon name="chevron" size="sm" />

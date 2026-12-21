@@ -51,6 +51,7 @@ import { runtimeScopes } from "./global-variables.js";
 import { parseCortexGatewayConfig } from "./channel-config.js";
 import { GatewayChannelHost } from "./gateway-channel-host.js";
 import { readStoredEgress, readStoredTierProfile } from "./autonomics-policy.js";
+import { resolveBotDynamicSubAgents } from "./autonomics-config.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 
 /**
@@ -148,6 +149,7 @@ export function gatewayConfigToBuildParams(input: {
   const maxIterations = posNum(config.maxIterations);
   const minIterations = posNum(config.minIterations);
   const timeout = posNum(config.timeout);
+  const dynamicSubAgents = resolveBotDynamicSubAgents(config);
 
   return {
     agentName: name,
@@ -171,7 +173,7 @@ export function gatewayConfigToBuildParams(input: {
     ...(resolvedTools !== undefined ? { tools: resolvedTools } : {}),
     ...(additionalToolNames ? { additionalToolNames } : {}),
     ...(Array.isArray(config.agentTools) ? { agentTools: config.agentTools as CortexAgentToolEntry[] } : {}),
-    ...(obj(config.dynamicSubAgents) ? { dynamicSubAgents: config.dynamicSubAgents as CortexDynamicSubAgentsConfig } : {}),
+    ...(dynamicSubAgents ? { dynamicSubAgents } : {}),
     ...(obj(config.metaTools) ? { metaTools: config.metaTools as CortexMetaToolsConfig } : {}),
     ...(obj(config.observability) ? { observability: config.observability as CortexObservabilityConfig } : {}),
     ...(timeout !== undefined ? { timeout } : {}),

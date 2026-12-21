@@ -5,6 +5,7 @@
  * `routes/settings/+page.svelte`, `routes/models/[provider]/[...model]/+page.svelte`.
  */
 import { providerHref } from "./model-link.js";
+import { OLLAMA_CLOUD_ENDPOINT } from "./ollama-endpoint.js";
 import { isWebSearchKey, VOICE_KEY_IDS } from "./provider-keys.js";
 
 /** Key-store ids that are not LLM providers (they have no model list). */
@@ -18,6 +19,22 @@ export function isLlmProviderId(id: string): boolean {
 /** Href of a provider's model list for a Settings row, or null when the row is not an LLM provider. */
 export function providerModelsLink(id: string): string | null {
   return isLlmProviderId(id) ? providerHref(id) : null;
+}
+
+/**
+ * Href of a provider-key row's Models button: for `"ollama"` (the "Ollama Cloud (API key)" row),
+ * targets Ollama Cloud explicitly so it never lists local Ollama models.
+ */
+export function providerKeyModelsLink(id: string): string | null {
+  if (!isLlmProviderId(id)) return null;
+  if (id === "ollama") return ollamaEndpointModelsLink(OLLAMA_CLOUD_ENDPOINT);
+  return providerHref(id);
+}
+
+/** Href of the Ollama models list for a given endpoint value (blank = default/local). */
+export function ollamaEndpointModelsLink(endpoint: string): string {
+  const ep = endpoint.trim();
+  return ep ? `${providerHref("ollama")}?endpoint=${encodeURIComponent(ep)}` : providerHref("ollama");
 }
 
 /** What the provider page shows when it lists no models: a message and the next step. */

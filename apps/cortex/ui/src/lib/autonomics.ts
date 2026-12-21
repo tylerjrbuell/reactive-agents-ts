@@ -102,6 +102,7 @@ export interface AutonomicEntry {
   readonly egress?: AutonomicEgressConfig | null;
   readonly maxIterations?: number;
   readonly askBeforeRiskyTools?: boolean;
+  readonly dynamicSubAgents?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
   readonly notifications?: AutonomicNotificationsConfig;
   readonly mcpServerIds?: readonly string[];
@@ -136,6 +137,7 @@ export interface AutonomicMutationPayload {
   readonly egress?: AutonomicEgressConfig | null;
   readonly maxIterations?: number;
   readonly askBeforeRiskyTools?: boolean;
+  readonly dynamicSubAgents?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
   readonly notifications?: AutonomicNotificationsConfig;
   readonly mcpServerIds?: readonly string[];

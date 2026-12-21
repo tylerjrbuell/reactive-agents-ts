@@ -113,6 +113,7 @@
   const isActive = $derived(entry.status !== "paused");
   const isMuted = $derived(entry.notifications?.muted === true);
   const askRisky = $derived(entry.askBeforeRiskyTools !== false);
+  const dynamicSubAgentsEnabled = $derived(entry.dynamicSubAgents === true || (entry.dynamicSubAgents === undefined && entry.role === "orchestrator"));
 
   const modelSummary = $derived(formatAgentModelSummary(entry));
   const approvalSummary = $derived(formatApprovalSummary(entry));
@@ -235,6 +236,18 @@
       return;
     }
     onnotice?.({ tone: "ok", text: nextActive ? `${entry.id} active.` : `${entry.id} paused.` });
+  }
+
+  async function handleToggleDynamicSubAgents(nextEnabled: boolean): Promise<void> {
+    const res = await autonomicsStore.update(entry.id, { dynamicSubAgents: nextEnabled });
+    if (!res.ok) {
+      onnotice?.({ tone: "bad", text: res.error });
+      return;
+    }
+    onnotice?.({
+      tone: "ok",
+      text: nextEnabled ? "Dynamic subagents enabled." : "Dynamic subagents disabled.",
+    });
   }
 
   async function handlePostureChange(nextPosture: AutonomicPosture): Promise<void> {
@@ -434,6 +447,25 @@
             </div>
           </div>
         {/if}
+      </div>
+
+      <div class="bs-item" data-testid="bs-row-dynamic-subagents">
+        <div class="bs-row-static">
+          <span class="bs-ico"><Icon name="agents" size="sm" /></span>
+          <span class="bs-label-col">
+            <span class="bs-row-title">Dynamic subagents</span>
+            <span class="bs-row-sub">Allow this bot to spawn child subagent workers at runtime</span>
+          </span>
+          <div class="bs-row-control">
+            <Switch
+              id="bs-dynamic-subagents-{entry.id}"
+              label={dynamicSubAgentsEnabled ? "Enabled" : "Disabled"}
+              checked={dynamicSubAgentsEnabled}
+              disabled={busy}
+              onchange={(checked) => void handleToggleDynamicSubAgents(checked)}
+            />
+          </div>
+        </div>
       </div>
 
       <div class="bs-item">

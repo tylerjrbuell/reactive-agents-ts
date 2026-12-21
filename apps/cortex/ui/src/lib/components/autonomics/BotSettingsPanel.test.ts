@@ -24,6 +24,8 @@ describe("BotSettingsPanel suite structure & invariants", () => {
     expect(soulMemorySrc).toContain('data-testid="bot-settings-soul-memory"');
     expect(accessSrc).toContain('data-testid="bot-settings-access"');
     expect(panelSrc).toContain('data-testid="bot-settings-notifications"');
+    expect(panelSrc).toContain('data-testid="bs-row-dynamic-subagents"');
+    expect(panelSrc).toContain("Dynamic subagents");
   });
 
   it("enforces Cortex design-system invariants (zero native select/title, reuses shared services)", () => {

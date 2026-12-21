@@ -55,6 +55,7 @@ export async function previewSessionFile(baseUrl: string, sessionId: string, pat
 
 /** The session model's input capabilities; undefined when unknown (everything stays allowed). */
 export async function fetchInputCapabilities(baseUrl: string, sessionId: string, fetchImpl: typeof fetch = fetch): Promise<InputCapabilitiesLike | undefined> {
+  if (!sessionId.trim()) return undefined;
   try {
     const r = await fetchImpl(`${baseUrl}/api/chat/sessions/${encodeURIComponent(sessionId)}/input-capabilities`);
     if (!r.ok) return undefined;

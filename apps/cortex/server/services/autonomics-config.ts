@@ -6,6 +6,7 @@
  * without requiring any schema migration.
  */
 import { parseCron } from "@reactive-agents/gateway";
+import type { CortexDynamicSubAgentsConfig } from "./cortex-agent-config.js";
 
 /** Supported trigger modes for an Autonomic configured in Cortex. */
 export type AutonomicTriggerMode = "manual" | "schedule" | "event";
@@ -377,4 +378,66 @@ export function validateMcpServerIds(
     }
   }
   return { ok: true, value: out };
+}
+
+/**
+ * Validate an incoming `dynamicSubAgents` field (boolean or `{ enabled: boolean }`).
+ */
+export function validateDynamicSubAgents(
+  raw: unknown,
+): { ok: true; value?: boolean } | AutonomicValidationError {
+  if (raw === undefined) return { ok: true };
+  if (typeof raw === "boolean") return { ok: true, value: raw };
+  if (isRecord(raw) && typeof raw.enabled === "boolean") {
+    return { ok: true, value: raw.enabled };
+  }
+  return {
+    ok: false,
+    status: 400,
+    code: "invalid-dynamic-subagents",
+    error: 'Field "dynamicSubAgents" must be a boolean or { enabled: boolean }.',
+  };
+}
+
+/**
+ * Resolve effective `CortexDynamicSubAgentsConfig` for a Bot's stored config.
+ * Enabled when `config.dynamicSubAgents` is explicitly `true` / `{ enabled: true }`,
+ * OR when `config.role === "orchestrator"` and `dynamicSubAgents` was not explicitly
+ * disabled (`false` / `{ enabled: false }`).
+ */
+export function resolveBotDynamicSubAgents(
+  config: Record<string, unknown>,
+): CortexDynamicSubAgentsConfig | undefined {
+  const raw = config.dynamicSubAgents;
+  if (raw === false) return undefined;
+  if (isRecord(raw)) {
+    if (raw.enabled === false) return undefined;
+    if (raw.enabled === true) {
+      const maxIterations =
+        typeof raw.maxIterations === "number" && Number.isFinite(raw.maxIterations) && raw.maxIterations > 0
+          ? raw.maxIterations
+          : undefined;
+      const maxRecursionDepth =
+        typeof raw.maxRecursionDepth === "number" && Number.isFinite(raw.maxRecursionDepth) && raw.maxRecursionDepth > 0
+          ? raw.maxRecursionDepth
+          : undefined;
+      const model = typeof raw.model === "string" && raw.model.trim() ? raw.model.trim() : undefined;
+      const charter = raw.charter === true ? true : undefined;
+      return {
+        enabled: true,
+        ...(maxIterations !== undefined ? { maxIterations } : {}),
+        ...(maxRecursionDepth !== undefined ? { maxRecursionDepth } : {}),
+        ...(model !== undefined ? { model } : {}),
+        ...(charter !== undefined ? { charter } : {}),
+      };
+    }
+  }
+  if (raw === true) return { enabled: true };
+  if (config.role === "orchestrator") return { enabled: true };
+  return undefined;
+}
+
+/** Whether dynamic subagent spawning is effectively enabled for a Bot config. */
+export function readStoredDynamicSubAgents(config: Record<string, unknown>): boolean {
+  return resolveBotDynamicSubAgents(config) !== undefined;
 }

@@ -744,11 +744,11 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
       },
     )
     // The model's input capabilities for this chat (vision, audio in): the composer disables what it cannot take.
-    .get("/sessions/:sessionId/input-capabilities", ({ params, set }) => {
+    // Returns 200 `{ capabilities: null }` when the session was deleted or is switching so the browser logs no 404.
+    .get("/sessions/:sessionId/input-capabilities", ({ params }) => {
       const cfg = svc.sessionConfig(params.sessionId);
       if (!cfg) {
-        set.status = 404;
-        return { error: "Session not found" };
+        return { capabilities: null, reason: "session-not-found" as const };
       }
       const provider = typeof cfg["provider"] === "string" ? cfg["provider"] : "";
       const model = typeof cfg["model"] === "string" ? cfg["model"] : "";

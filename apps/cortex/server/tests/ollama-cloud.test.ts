@@ -135,7 +135,11 @@ describe("model list", () => {
     }) as unknown as typeof fetch;
     const deps: ModelsDeps = {
       fetch: inner,
-      storedKeys: { forAgent: (p) => providerKeyForAgent(p), has: () => false },
+      storedKeys: {
+        forAgent: (p) => providerKeyForAgent(p),
+        stored: (p) => store.storedKey(p),
+        has: () => false,
+      },
       resolve: async (_p, opts) => {
         await (opts.fetch ?? fetch)(`${opts.baseUrl}/api/tags`);
         // The shape the framework returns, trimmed to what Cortex reads.
@@ -178,6 +182,21 @@ describe("model list", () => {
     await buildModelsResponse("ollama", undefined, h.deps);
     expect(h.seen.every((s) => s.auth === null)).toBe(true);
     expect(ollamaListKey("http://localhost:11434", KEY)).toBeUndefined();
+  });
+
+  it("fetches Ollama Cloud models with the saved key even while the default endpoint is local", async () => {
+    // Effective endpoint is local (default), NOT cloud.
+    store.set("ollama", KEY);
+    const h = harness();
+    const r = await buildModelsResponse("ollama", OLLAMA_CLOUD_ENDPOINT, h.deps);
+    expect(r.live).toBe(true);
+    expect(h.seen[0]).toEqual({ url: `${OLLAMA_CLOUD_ENDPOINT}/api/tags`, auth: `Bearer ${KEY}` });
+
+    const h2 = harness();
+    const r2 = await buildModelsResponse("ollama-cloud", undefined, h2.deps);
+    expect(r2.live).toBe(true);
+    expect(h2.seen[0]).toEqual({ url: `${OLLAMA_CLOUD_ENDPOINT}/api/tags`, auth: `Bearer ${KEY}` });
+    expect(ollamaListKey("https://evil.example", KEY)).toBeUndefined();
   });
 
   it("a 401 reads 'Ollama Cloud key missing or invalid'", async () => {

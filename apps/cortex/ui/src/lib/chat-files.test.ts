@@ -28,4 +28,15 @@ describe("chat files client", () => {
     expect(await fetchInputCapabilities("", "s", json({ capabilities: { vision: true, audioIn: false, authoritative: true } }))).toEqual({ vision: true, audioIn: false, authoritative: true });
     expect(await fetchInputCapabilities("", "s", json({ capabilities: null }))).toBeUndefined();
   });
+
+  test("skips network fetch when sessionId is empty or whitespace", async () => {
+    let called = false;
+    const f = (async () => {
+      called = true;
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    expect(await fetchInputCapabilities("", "", f)).toBeUndefined();
+    expect(await fetchInputCapabilities("", "   ", f)).toBeUndefined();
+    expect(called).toBe(false);
+  });
 });

@@ -47,6 +47,7 @@ import {
   inferProviderForModel,
   isRecord,
   readStoredBudget,
+  readStoredDynamicSubAgents,
   readStoredMaxIterations,
   readStoredMcpServerIds,
   readStoredNotifications,
@@ -55,6 +56,7 @@ import {
   validateAutonomicId,
   validateAutonomicTrigger,
   validateBudget,
+  validateDynamicSubAgents,
   validateMaxIterations,
   validateMcpServerIds,
   validateNotifications,
@@ -120,6 +122,7 @@ export interface AutonomicEntry {
   readonly egress: NetworkEgressPolicyOptions | null;
   readonly maxIterations: number;
   readonly askBeforeRiskyTools: boolean;
+  readonly dynamicSubAgents: boolean;
   readonly budget: AutonomicBudgetConfig | null;
   readonly notifications: AutonomicNotificationsConfig;
   readonly mcpServerIds: readonly string[];
@@ -189,6 +192,7 @@ export interface CreateAutonomicInput {
   readonly egress?: unknown;
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
+  readonly dynamicSubAgents?: unknown;
   readonly budget?: unknown;
   readonly notifications?: unknown;
   readonly mcpServerIds?: unknown;
@@ -212,6 +216,7 @@ export interface UpdateAutonomicInput {
   readonly egress?: unknown;
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
+  readonly dynamicSubAgents?: unknown;
   readonly budget?: unknown;
   readonly notifications?: unknown;
   readonly mcpServerIds?: unknown;
@@ -262,20 +267,17 @@ function extractAutonomicBlock(config: Record<string, unknown>): StoredAutonomic
   const schedule = asOptionalString(triggerRaw.schedule);
   const event = asOptionalString(triggerRaw.event);
   const ruleId = asOptionalString(triggerRaw.ruleId);
-  const trigger: AutonomicTriggerConfig = {
-    mode,
-    ...(schedule !== undefined ? { schedule } : {}),
-    ...(event !== undefined ? { event } : {}),
-    ...(ruleId !== undefined ? { ruleId } : {}),
-    ...(typeof triggerRaw.dedupeTtlMs === "number" ? { dedupeTtlMs: triggerRaw.dedupeTtlMs } : {}),
-    ...(typeof triggerRaw.debounceMs === "number" ? { debounceMs: triggerRaw.debounceMs } : {}),
+  return {
+    manifest: raw.manifest as BotHomeManifest,
+    trigger: {
+      mode,
+      ...(schedule !== undefined ? { schedule } : {}),
+      ...(event !== undefined ? { event } : {}),
+      ...(ruleId !== undefined ? { ruleId } : {}),
+      ...(typeof triggerRaw.dedupeTtlMs === "number" ? { dedupeTtlMs: triggerRaw.dedupeTtlMs } : {}),
+      ...(typeof triggerRaw.debounceMs === "number" ? { debounceMs: triggerRaw.debounceMs } : {}),
+    },
   };
-  return { manifest: raw.manifest as BotHomeManifest, trigger };
-}
-
-function wakeModeForTrigger(trigger: AutonomicTriggerConfig): "event-driven" | "scheduled" | "hybrid" {
-  if (trigger.mode === "schedule") return "scheduled";
-  return "event-driven";
 }
 
 function buildCandidateManifest(
@@ -300,10 +302,9 @@ function buildCandidateManifest(
   const baseAutonomy: BotHomeAutonomy = isRecord(autonomyRaw)
     ? (autonomyRaw as BotHomeAutonomy)
     : { defaultAction: "deny" };
+  const wakeMode: "event-driven" | "scheduled" = trigger.mode === "schedule" ? "scheduled" : "event-driven";
   const autonomy: BotHomeAutonomy =
-    baseAutonomy.wake !== undefined
-      ? baseAutonomy
-      : { ...baseAutonomy, wake: { enabled: true, mode: wakeModeForTrigger(trigger) } };
+    baseAutonomy.wake !== undefined ? baseAutonomy : { ...baseAutonomy, wake: { enabled: true, mode: wakeMode } };
 
   return {
     schemaVersion: BOT_HOME_SCHEMA_VERSION,
@@ -311,9 +312,7 @@ function buildCandidateManifest(
     name,
     ...(description !== undefined ? { description } : {}),
     autonomy,
-    ...(model !== undefined
-      ? { models: { workModel: { provider, model } } }
-      : {}),
+    ...(model !== undefined ? { models: { workModel: { provider, model } } } : {}),
   };
 }
 
@@ -321,18 +320,11 @@ function compileManifestOrError(
   candidate: unknown,
 ): Effect.Effect<{ ok: true; compiled: CompiledBotHomePolicy } | AutonomicMutationError, never> {
   return Effect.either(compileBotHomePolicy(candidate)).pipe(
-    Effect.map((res) => {
-      if (Either.isLeft(res)) {
-        const err = res.left;
-        return {
-          ok: false as const,
-          status: 400 as const,
-          code: err.reason,
-          error: err.message,
-        };
-      }
-      return { ok: true as const, compiled: res.right };
-    }),
+    Effect.map((res) =>
+      Either.isLeft(res)
+        ? { ok: false as const, status: 400 as const, code: res.left.reason, error: res.left.message }
+        : { ok: true as const, compiled: res.right },
+    ),
   );
 }
 
@@ -373,6 +365,7 @@ async function rowToAutonomicEntry(
     egress: readStoredEgress(config),
     maxIterations: readStoredMaxIterations(config),
     askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
+    dynamicSubAgents: readStoredDynamicSubAgents(config),
     budget: readStoredBudget(config),
     notifications: readStoredNotifications(config),
     mcpServerIds: readStoredMcpServerIds(config),
@@ -438,6 +431,7 @@ export async function listAutonomics(
       egress: null,
       maxIterations: DEFAULT_AUTONOMIC_MAX_ITERATIONS,
       askBeforeRiskyTools: true,
+      dynamicSubAgents: false,
       budget: null,
       notifications: { muted: false },
       mcpServerIds: [],
@@ -537,6 +531,9 @@ export async function createAutonomic(
   const askBeforeRiskyTools =
     typeof input.askBeforeRiskyTools === "boolean" ? input.askBeforeRiskyTools : true;
 
+  const dsaRes = validateDynamicSubAgents(input.dynamicSubAgents);
+  if (!dsaRes.ok) return dsaRes;
+
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomyInput =
     input.autonomy !== undefined
@@ -566,6 +563,7 @@ export async function createAutonomic(
     toolPosture: effectivePosture,
     maxIterations,
     askBeforeRiskyTools,
+    ...(dsaRes.value !== undefined ? { dynamicSubAgents: dsaRes.value } : {}),
     notifications: notifRes.value,
     ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
     ...(budgetRes.value ? { budget: budgetRes.value } : {}),
@@ -690,6 +688,9 @@ export async function updateAutonomic(
       ? input.askBeforeRiskyTools
       : currentConfig.askBeforeRiskyTools !== false;
 
+  const dsaRes = validateDynamicSubAgents(input.dynamicSubAgents);
+  if (!dsaRes.ok) return dsaRes;
+
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomySource =
     input.autonomy !== undefined
@@ -721,6 +722,7 @@ export async function updateAutonomic(
     toolPosture: effectivePosture,
     maxIterations: nextMaxIterations,
     askBeforeRiskyTools: nextAskBeforeRiskyTools,
+    ...(dsaRes.value !== undefined ? { dynamicSubAgents: dsaRes.value } : {}),
     notifications: notifRes.value,
     ...(nextMcpServerIds.length > 0 ? { mcpServerIds: nextMcpServerIds } : {}),
     ...(nextBudget ? { budget: nextBudget } : {}),

@@ -147,11 +147,13 @@ export function sameOrigin(a: string, b: string): boolean {
 
 /**
  * The key to send to `endpoint` when listing models, or undefined. Only the host Cortex is
- * configured to use (`effectiveOllamaEndpoint`) ever gets it, so an `?endpoint=` the caller
- * typed cannot collect it. A saved key wins; else `OLLAMA_API_KEY` from the environment.
+ * configured to use (`effectiveOllamaEndpoint`) or Ollama Cloud (`https://ollama.com`) ever
+ * gets it, so an arbitrary `?endpoint=` the caller typed cannot collect it, and a local
+ * loopback host never gets it. A saved key wins; else `OLLAMA_API_KEY` from the environment.
  */
 export function ollamaListKey(endpoint: string, saved: string | undefined): string | undefined {
-  if (!ollamaKeyApplies(endpoint) || !sameOrigin(endpoint, effectiveOllamaEndpoint())) return undefined;
+  if (!ollamaKeyApplies(endpoint)) return undefined;
+  if (!sameOrigin(endpoint, effectiveOllamaEndpoint()) && !isOllamaCloud(endpoint)) return undefined;
   const env = process.env.OLLAMA_API_KEY?.trim();
   return saved ?? (env ? env : undefined);
 }

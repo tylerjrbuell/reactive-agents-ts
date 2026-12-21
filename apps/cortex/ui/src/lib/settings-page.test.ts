@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { aboutVersionsOf, keyBadgesOf, keyEnvOf, savePatchOf, SETTINGS_SECTIONS } from "./settings-page.js";
+import {
+  aboutVersionsOf,
+  formatPrunedRunsToast,
+  keyBadgesOf,
+  keyEnvOf,
+  pruneRunsPayload,
+  savePatchOf,
+  SETTINGS_SECTIONS,
+} from "./settings-page.js";
 
 describe("aboutVersionsOf", () => {
   test("reads cortex, commit and framework versions", () => {
@@ -59,5 +67,19 @@ describe("settings page", () => {
     expect("seenOnboarding" in patch).toBe(false);
     expect("lastSeenVersion" in patch).toBe(false);
     expect(patch.defaultModel).toBe("m");
+  });
+
+  test("pruneRunsPayload converts retention days to olderThanHours", () => {
+    expect(pruneRunsPayload(7)).toEqual({ olderThanHours: 168 });
+    expect(pruneRunsPayload(1)).toEqual({ olderThanHours: 24 });
+    expect(pruneRunsPayload(0)).toEqual({ olderThanHours: 24 });
+  });
+
+  test("formatPrunedRunsToast reads deleted count with proper pluralization and never shows undefined", () => {
+    expect(formatPrunedRunsToast({ ok: true, deleted: 0 })).toBe("No old runs to prune");
+    expect(formatPrunedRunsToast({ ok: true, deleted: 1 })).toBe("Pruned 1 old run");
+    expect(formatPrunedRunsToast({ ok: true, deleted: 5 })).toBe("Pruned 5 old runs");
+    expect(formatPrunedRunsToast({})).toBe("No old runs to prune");
+    expect(formatPrunedRunsToast(null)).toBe("No old runs to prune");
   });
 });

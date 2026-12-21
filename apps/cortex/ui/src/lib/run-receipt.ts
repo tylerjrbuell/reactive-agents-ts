@@ -29,6 +29,7 @@ const SIGNATURES: readonly ReceiptSignatureState[] = ["valid", "invalid", "unsig
  * A signature state the server did not name reads `unchecked`, never `valid`.
  */
 export async function fetchRunReceipt(runId: string, fetchImpl: (url: string) => Promise<Response> = (u) => fetch(u)): Promise<RunReceiptResult> {
+  if (!runId.trim()) return { receipt: null };
   const res = await fetchImpl(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/receipt`);
   if (res.status === 404) return { receipt: null };
   if (!res.ok) throw new Error(`Server returned ${res.status}`);
@@ -45,4 +46,31 @@ export async function fetchRunReceipt(runId: string, fetchImpl: (url: string) =>
  */
 export function receiptReloadKey(status: string, events: readonly { readonly type: string }[]): string {
   return `${status}:${events.reduce((n, e) => (e.type === RUN_RECEIPT_EVENT ? n + 1 : n), 0)}`;
+}
+
+const NON_TERMINAL_RECEIPT_STATUSES = new Set([
+  "",
+  "live",
+  "running",
+  "pending",
+  "queued",
+  "starting",
+  "active",
+  "in_progress",
+  "in-progress",
+]);
+
+/**
+ * Whether the UI should fetch `GET /api/runs/:runId/receipt`.
+ * Skips empty run ids and in-progress runs that have not yet recorded a
+ * `RunReceiptRecorded` event so active runs never produce unnecessary requests or 404 noise.
+ */
+export function shouldFetchRunReceipt(runId: string, reloadKey?: string): boolean {
+  if (!runId.trim()) return false;
+  if (reloadKey === undefined) return true;
+  const sep = reloadKey.lastIndexOf(":");
+  const status = (sep === -1 ? reloadKey : reloadKey.slice(0, sep)).trim().toLowerCase();
+  const count = sep === -1 ? 0 : Number(reloadKey.slice(sep + 1));
+  if (Number.isFinite(count) && count > 0) return true;
+  return !NON_TERMINAL_RECEIPT_STATUSES.has(status);
 }

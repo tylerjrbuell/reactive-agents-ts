@@ -31,7 +31,7 @@
   import type { BotInspectorContext } from "$lib/stores/inspector-host.js";
 
   interface Props {
-    context: BotInspectorContext;
+    context: BotInspectorContext | null | undefined;
     onInspectRun: (run: BotAutonomousRunCard) => void;
     onInspectDelegation: (batch: FleetDelegationBatch, legId: string | null) => void;
     onOpenTriggers?: () => void;
@@ -48,12 +48,13 @@
 
   let showAllCompleted = $state(false);
 
-  const statusBadge = $derived(autonomicStatusBadge(context.entry));
-  const postureText = $derived(postureLabel(context.entry.policySummary, context.entry.toolPosture));
-  const modelShort = $derived(context.entry.model?.trim() || context.entry.provider?.trim() || "Default");
-  const subtitleText = $derived(`${statusBadge.label} · ${modelShort} · ${postureText}`);
+  const entry = $derived(context?.entry ?? null);
+  const statusBadge = $derived(entry ? autonomicStatusBadge(entry) : null);
+  const postureText = $derived(entry ? postureLabel(entry.policySummary, entry.toolPosture) : "");
+  const modelShort = $derived(entry?.model?.trim() || entry?.provider?.trim() || "Default");
+  const subtitleText = $derived(statusBadge ? `${statusBadge.label} · ${modelShort} · ${postureText}` : modelShort);
   const avatarInitials = $derived(
-    (context.botName || context.entry.id)
+    ((context?.botName || entry?.id) ?? "")
       .split(/[\s_-]+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -61,9 +62,16 @@
       .join("") || "B",
   );
 
-  const grouped = $derived(groupBotRuns(context.autonomousRuns));
+  const autonomousRuns = $derived(Array.isArray(context?.autonomousRuns) ? context.autonomousRuns : []);
+  const delegationBatches = $derived(Array.isArray(context?.delegationBatches) ? context.delegationBatches : []);
+  const pendingGates = $derived(Array.isArray(context?.pendingGates) ? context.pendingGates : []);
+  const pendingWaits = $derived(Array.isArray(context?.pendingWaits) ? context.pendingWaits : []);
+  const triggers = $derived(Array.isArray(context?.triggers) ? context.triggers : []);
+  const workItemVersions = $derived(context?.workItemVersions ?? {});
+
+  const grouped = $derived(groupBotRuns(autonomousRuns));
   const completedSlice = $derived(sliceCompletedRuns(grouped.completed, showAllCompleted, 5));
-  const waitingCount = $derived(context.pendingGates.length + context.pendingWaits.length);
+  const waitingCount = $derived(pendingGates.length + pendingWaits.length);
 
   function runRowTitle(run: BotAutonomousRunCard): string {
     const summary = truncateRunSummary(run.summary, 80);
@@ -72,24 +80,25 @@
 </script>
 
 <div class="bot-overview" data-testid="bot-inspector-overview">
+  {#if context && entry}
   <!-- Unboxed ~48px Bot header -->
   <header class="ov-head" data-testid="overview-bot-header">
     <div class="ov-avatar" aria-hidden="true">{avatarInitials}</div>
     <div class="ov-head-meta">
-      <div class="ov-head-name" use:tooltip={context.entry.id}>{context.botName}</div>
+      <div class="ov-head-name" use:tooltip={entry.id}>{context.botName || entry.name || entry.id}</div>
       <div class="ov-head-sub" use:tooltip={subtitleText}>{subtitleText}</div>
     </div>
     <div class="ov-head-actions">
-      {#if context.entry.configured && context.onTogglePause}
+      {#if entry.configured && context.onTogglePause}
         <IconButton
-          icon={context.entry.status === "paused" ? "play" : "pause"}
+          icon={entry.status === "paused" ? "play" : "pause"}
           size="sm"
-          label={context.entry.status === "paused" ? "Resume bot" : "Pause bot"}
+          label={entry.status === "paused" ? "Resume bot" : "Pause bot"}
           disabled={context.busy}
           onclick={context.onTogglePause}
         />
       {/if}
-      {#if context.entry.configured && context.onRunNow}
+      {#if entry.configured && context.onRunNow}
         <IconButton
           icon="bolt"
           size="sm"
@@ -110,7 +119,7 @@
   </header>
 
   <!-- In progress -->
-  {#if grouped.inProgress.length > 0 || context.delegationBatches.length > 0}
+  {#if grouped.inProgress.length > 0 || delegationBatches.length > 0}
     <section class="ov-section" aria-label="In progress" data-testid="overview-in-progress">
       <h4 class="ov-heading">In progress</h4>
       {#if grouped.inProgress.length > 0}
@@ -133,9 +142,9 @@
           {/each}
         </ul>
       {/if}
-      {#if context.delegationBatches.length > 0}
+      {#if delegationBatches.length > 0}
         <div class="ov-delegations" data-testid="inspector-delegations">
-          {#each context.delegationBatches.slice(0, 5) as batch (batch.batchId)}
+          {#each delegationBatches.slice(0, 5) as batch (batch.batchId)}
             <FleetDelegationCard {batch} onInspectLeg={onInspectDelegation} />
           {/each}
         </div>
@@ -151,9 +160,9 @@
     {#if waitingCount === 0}
       <p class="ov-empty">Nothing waiting on you.</p>
     {:else}
-      {#if context.pendingGates.length > 0}
+      {#if pendingGates.length > 0}
         <ul class="ov-gate-list" data-testid="inspector-bot-gates">
-          {#each context.pendingGates as gate (gate.gateId)}
+          {#each pendingGates as gate (gate.gateId)}
             <li class="ov-gate-item" data-testid="inspector-gate-{gate.gateId}">
               <div class="ov-row ov-row-static">
                 <span class="ov-icon ov-tone-warn" aria-hidden="true">
@@ -167,7 +176,7 @@
               <div class="ov-gate-actions">
                 <GateAnswerActions
                   {gate}
-                  workItemVersion={context.workItemVersions[gate.workItemId]}
+                  workItemVersion={workItemVersions[gate.workItemId]}
                   compact
                 />
               </div>
@@ -176,9 +185,9 @@
         </ul>
       {/if}
 
-      {#if context.pendingWaits.length > 0}
+      {#if pendingWaits.length > 0}
         <ul class="ov-rows">
-          {#each context.pendingWaits as wait (wait.waitId)}
+          {#each pendingWaits as wait (wait.waitId)}
             <li class="ov-row ov-row-static">
               <span class="ov-icon ov-tone-warn" aria-hidden="true">
                 <Icon name="clock" size="sm" />
@@ -245,13 +254,13 @@
   </section>
 
   <!-- Dynamic Subagent Workers -->
-  <BotWorkersSection entry={context.entry} onNotice={context.onNotice} />
+  <BotWorkersSection {entry} onNotice={context.onNotice} />
 
   <!-- Triggers & Automations -->
   <section class="ov-section" aria-label="Triggers and automations" data-testid="inspector-triggers-summary">
     <div class="ov-heading-row">
       <h4 class="ov-heading">
-        Triggers &amp; Automations{#if context.triggers.length > 0}<span class="ov-heading-count">{context.triggers.length}</span>{/if}
+        Triggers &amp; Automations{#if triggers.length > 0}<span class="ov-heading-count">{triggers.length}</span>{/if}
       </h4>
       {#if onOpenTriggers}
         <button
@@ -264,11 +273,11 @@
         </button>
       {/if}
     </div>
-    {#if context.triggers.length === 0}
+    {#if triggers.length === 0}
       <p class="ov-empty">No triggers configured.</p>
     {:else}
       <ul class="ov-rows">
-        {#each context.triggers as trig (trig.id)}
+        {#each triggers as trig (trig.id)}
           <li class="ov-row ov-row-static" data-testid="overview-trigger-row-{trig.id}">
             <span
               class="ov-dot"
@@ -284,6 +293,9 @@
       </ul>
     {/if}
   </section>
+  {:else}
+    <p class="ov-empty">Loading bot overview…</p>
+  {/if}
 </div>
 
 <style>

@@ -279,6 +279,7 @@
     const id = activeSession;
     void model;
     void provider;
+    if (!id?.trim()) { inputCaps = undefined; return; }
     void fetchInputCapabilities(CORTEX_SERVER_URL, id).then((c) => {
       if (id === untrack(() => sessionId)) inputCaps = c;
     });

@@ -16,7 +16,15 @@
   import { THEME_OPTIONS, parseTheme } from "$lib/theme.js";
   import { providerModelsLink } from "$lib/provider-links.js";
   import { keyRowLabelOf } from "$lib/provider-keys.js";
-  import { aboutVersionsOf, keyEnvOf, savePatchOf, SETTINGS_SECTIONS, type AboutVersions } from "$lib/settings-page.js";
+  import {
+    aboutVersionsOf,
+    formatPrunedRunsToast,
+    keyEnvOf,
+    pruneRunsPayload,
+    savePatchOf,
+    SETTINGS_SECTIONS,
+    type AboutVersions,
+  } from "$lib/settings-page.js";
   import BudgetsSection from "$lib/components/budgets/BudgetsSection.svelte";
   import OllamaEndpointRow from "$lib/components/settings/OllamaEndpointRow.svelte";
   import ProviderKeysPanel from "$lib/components/settings/ProviderKeysPanel.svelte";
@@ -198,11 +206,11 @@
       const res = await fetch(`${CORTEX_SERVER_URL}/api/runs/prune`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ olderThanDays: localSettings.runRetentionDays }),
+        body: JSON.stringify(pruneRunsPayload(localSettings.runRetentionDays)),
       });
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
-      const { pruned } = (await res.json()) as { pruned: number };
-      toast.success(`Pruned ${pruned} old runs`);
+      const body: unknown = await res.json();
+      toast.success(formatPrunedRunsToast(body));
     } catch (e) {
       toast.error("Prune failed", String(e));
     }

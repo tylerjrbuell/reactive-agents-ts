@@ -17,7 +17,7 @@
 
   interface Props {
     tab: Exclude<BotRightPaneTab, "inspector">;
-    context: BotInspectorContext;
+    context: BotInspectorContext | null | undefined;
     onInspectRun: (run: BotAutonomousRunCard) => void;
     onInspectDelegation: (batch: FleetDelegationBatch, legId: string | null) => void;
     onSwitchTab: (tab: BotRightPaneTab) => void;
@@ -27,7 +27,11 @@
   let confirmingDelete = $state(false);
 </script>
 
-{#if tab === "home"}
+{#if !context || !context.entry}
+  <div class="rp-scroll">
+    <p class="rp-empty">Loading bot details…</p>
+  </div>
+{:else if tab === "home"}
   <BotInspectorOverview
     {context}
     {onInspectRun}

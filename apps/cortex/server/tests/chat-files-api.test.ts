@@ -86,6 +86,12 @@ describe("input capabilities and stream refusals", () => {
     expect(r.capabilities).toMatchObject({ provider: "ollama", model: "qwen3:4b", vision: false, authoritative: true });
   });
 
+  it("returns 200 with null capabilities for an unknown/deleted session (no 404 console noise)", async () => {
+    const res = await get("/sessions/no-such-session-id/input-capabilities");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ capabilities: null, reason: "session-not-found" });
+  });
+
   it("a picture for a text-only model is a 422 with the typed reason, before any run", async () => {
     const res = await post(`/sessions/${textOnlyId}/chat/stream`, { message: "see", attachments: { uploads: [{ name: "p.png", mediaType: "image/png", dataBase64: PNG }] } });
     expect(res.status).toBe(422);

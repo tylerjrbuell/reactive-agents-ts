@@ -20,8 +20,10 @@ import { Elysia } from "elysia";
 import {
   bearerFetch,
   effectiveOllamaEndpoint,
+  isOllamaCloud,
   normalizeOllamaEndpoint,
   OLLAMA_AUTH_MESSAGE,
+  OLLAMA_CLOUD_ENDPOINT,
   ollamaListKey,
 } from "../services/ollama-cloud.js";
 import { toolDisclosureDefaultFor, type DisclosureDefault } from "../services/tool-disclosure-default.js";
@@ -108,12 +110,14 @@ export interface ModelsDeps {
    */
   readonly storedKeys?: {
     readonly forAgent: (provider: string) => string | undefined;
+    readonly stored?: (provider: string) => string | undefined;
     readonly has: (provider: string) => boolean;
   };
 }
 
 const installedStoredKeys: NonNullable<ModelsDeps["storedKeys"]> = {
   forAgent: (p) => providerKeyForAgent(p),
+  stored: (p) => installedProviderKeyStore()?.storedKey(p),
   // Counts only where the key reaches agents (keyConfigured says whether runs can work).
   has: (p) => storedKeyAppliesToAgents(p) && installedProviderKeyStore()?.storedKey(p) !== undefined,
 };
@@ -269,17 +273,29 @@ const BAD_ENDPOINT = { error: "endpoint not allowed" } as const;
  * per-model `api/show` thinking probe (the capability table can't know local tags).
  */
 export async function buildModelsResponse(
-  provider: string,
+  rawProvider: string,
   endpoint: string | undefined,
   deps: ModelsDeps = defaultDeps,
 ): Promise<ModelsResponse> {
-  const baseUrl = provider === "ollama" ? endpoint || effectiveOllamaEndpoint() : provider === "litellm" ? endpoint || undefined : undefined;
+  const isCloudAlias = rawProvider === "ollama-cloud";
+  const provider = isCloudAlias ? "ollama" : rawProvider;
+  const baseUrl = isCloudAlias
+    ? OLLAMA_CLOUD_ENDPOINT
+    : provider === "ollama"
+      ? endpoint || effectiveOllamaEndpoint()
+      : provider === "litellm"
+        ? endpoint || undefined
+        : undefined;
   const apiKey = deps.storedKeys?.forAgent(provider);
+  const storedOllamaKey =
+    provider === "ollama" && baseUrl && isOllamaCloud(baseUrl)
+      ? (deps.storedKeys?.stored?.("ollama") ?? apiKey)
+      : apiKey;
   // Ollama Cloud: the framework's Ollama model listing sends no auth header (gap, reported), so the
-  // bearer rides a fetch that adds it for the configured host only (`ollamaListKey`).
+  // bearer rides a fetch that adds it for the configured host or Ollama Cloud only (`ollamaListKey`).
   // Discovery never follows a redirect: a 3xx must not move the request (or the bearer) to another host.
   const plainFetch = noRedirect(deps.fetch);
-  const ollamaKey = provider === "ollama" && baseUrl ? ollamaListKey(baseUrl, apiKey) : undefined;
+  const ollamaKey = provider === "ollama" && baseUrl ? ollamaListKey(baseUrl, storedOllamaKey) : undefined;
   const listFetch = ollamaKey && baseUrl ? bearerFetch(baseUrl, ollamaKey, plainFetch) : plainFetch;
   const resolved = await deps.resolve(provider, {
     ...(baseUrl ? { baseUrl } : {}),
