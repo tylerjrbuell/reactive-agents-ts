@@ -11,6 +11,7 @@ import type { ClaimsFilteredCounts } from "../memory-claims-filtered.js";
 import type { LiveApproval } from "../chat-live-approval.js";
 import type { LiveInteraction } from "../chat-live-interaction.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
+import type { AutonomicCreateProposal, ConnectorOfferProposal } from "../chat-inline-cards.js";
 
 /**
  * Re-exported for backward compat. The real, single-source-of-truth union
@@ -192,6 +193,10 @@ export type ChatTurn = StrategyRunHolder & IterationCount & {
   claimsFiltered?: ClaimsFilteredCounts;
   /** What the user attached to this (user) message: names and sizes, never bytes. */
   attachments?: readonly AttachmentMeta[];
+  /** Inline autonomic creation proposals surfaced by this assistant turn. Absent on ordinary turns. */
+  autonomicProposals?: readonly AutonomicCreateProposal[];
+  /** Inline MCP connector offers surfaced by this assistant turn. Absent on ordinary turns. */
+  connectorOffers?: readonly ConnectorOfferProposal[];
 };
 
 export type ChatSession = {

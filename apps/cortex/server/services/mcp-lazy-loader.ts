@@ -20,6 +20,7 @@ import {
   listCachedToolsForServer,
   listCachedToolsForServers,
   listMcpServers,
+  parseMcpConfig,
   type McpServerRow,
 } from "../db/mcp-queries.js";
 
@@ -110,16 +111,27 @@ export function formatMcpCatalogSystemLine(
   );
 }
 
-/** Resolve an enabled MCP server by `server_id` or case-insensitive `name`. */
-function findEnabledMcpServer(db: LazyMcpDb, ref: string): McpServerRow | null {
+/** Resolve any registered MCP server (enabled or disabled) by `server_id` or case-insensitive `name`. */
+function findRegisteredMcpServer(db: LazyMcpDb, ref: string): McpServerRow | null {
   const needle = ref.trim();
   if (!needle) return null;
   const lower = needle.toLowerCase();
   return (
     listMcpServers(db).find(
-      (s) => s.enabled !== 0 && (s.server_id === needle || s.name.toLowerCase() === lower),
+      (s) => s.server_id === needle || s.name.toLowerCase() === lower,
     ) ?? null
   );
+}
+
+const AUTH_ERROR_RE = /\b(401|403|unauthorized|unauthenticated|oauth|sign[- ]?in|auth(?:entication)?\s+required)\b/i;
+
+function transportOf(row: McpServerRow): string | undefined {
+  try {
+    const cfg = parseMcpConfig(row);
+    return typeof cfg.transport === "string" ? cfg.transport : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Build the flat `load_mcp_server` tool for on-demand MCP connection in `auto`/`read-only` sessions. */
@@ -139,19 +151,38 @@ export function makeLoadMcpServerTool(params: {
     riskLevel: "low",
     requiresApproval: false,
     handler: async (args) => {
-      const server = findEnabledMcpServer(params.db, args.server);
-      if (!server) {
+      const row = findRegisteredMcpServer(params.db, args.server);
+      if (!row) {
         return JSON.stringify({
           loaded: false,
+          offer: true,
+          name: args.server.trim() || args.server,
+          status: "not-connected",
+          toolCount: 0,
           error: `MCP server "${args.server}" was not found or is disabled.`,
         });
       }
-      params.onLoad(server.server_id);
-      const cached = listCachedToolsForServer(params.db, server.server_id);
+      if (row.enabled === 0) {
+        const cached = listCachedToolsForServer(params.db, row.server_id);
+        const transport = transportOf(row);
+        const needsSignIn = row.last_status === "error" && typeof row.last_error === "string" && AUTH_ERROR_RE.test(row.last_error);
+        return JSON.stringify({
+          loaded: false,
+          offer: true,
+          serverId: row.server_id,
+          name: row.name,
+          ...(transport ? { transport } : {}),
+          status: needsSignIn ? "needs-sign-in" : "disabled",
+          toolCount: cached.length,
+          error: `MCP server "${row.name}" is disabled. Enable and connect it to use its tools.`,
+        });
+      }
+      params.onLoad(row.server_id);
+      const cached = listCachedToolsForServer(params.db, row.server_id);
       return JSON.stringify({
         loaded: true,
-        serverId: server.server_id,
-        name: server.name,
+        serverId: row.server_id,
+        name: row.name,
         toolCount: cached.length,
         tools: cached.map((t) => ({
           name: t.tool_name,

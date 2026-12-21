@@ -12,6 +12,7 @@ import {
   LOAD_MCP_SERVER_TOOL_NAME,
   McpLazyTurnState,
   availableLazyServers,
+  makeLoadMcpServerTool,
 } from "../services/mcp-lazy-loader.js";
 
 function makeDb(): Database {
@@ -97,5 +98,46 @@ describe("availableLazyServers", () => {
       await Effect.runPromise(discover({ query: "notion search pages" })),
     );
     expect(after).not.toContain("Lazy MCP server 'notion'");
+  });
+});
+
+describe("makeLoadMcpServerTool connector offer metadata", () => {
+  it("returns structured connector offer metadata when a registered MCP server is disabled", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-slack", {
+      name: "slack",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "slack-mcp"],
+    });
+    setMcpServerEnabled(db, "srv-slack", false);
+    replaceMcpCachedTools(db, "srv-slack", [
+      { toolName: "slack/post_message", description: "Post message" },
+      { toolName: "slack/list_channels", description: "List channels" },
+    ]);
+
+    const tool = makeLoadMcpServerTool({ db, onLoad: () => {} });
+    const raw = await Effect.runPromise(tool.handler({ server: "slack" }));
+    const parsed = JSON.parse(String(raw)) as Record<string, unknown>;
+    expect(parsed.loaded).toBe(false);
+    expect(parsed.offer).toBe(true);
+    expect(parsed.serverId).toBe("srv-slack");
+    expect(parsed.name).toBe("slack");
+    expect(parsed.transport).toBe("stdio");
+    expect(parsed.status).toBe("disabled");
+    expect(parsed.toolCount).toBe(2);
+    expect(String(parsed.error)).toContain("disabled");
+  });
+
+  it("returns a not-connected connector offer when the requested server is not registered", async () => {
+    const db = makeDb();
+    const tool = makeLoadMcpServerTool({ db, onLoad: () => {} });
+    const raw = await Effect.runPromise(tool.handler({ server: "notion" }));
+    const parsed = JSON.parse(String(raw)) as Record<string, unknown>;
+    expect(parsed.loaded).toBe(false);
+    expect(parsed.offer).toBe(true);
+    expect(parsed.name).toBe("notion");
+    expect(parsed.status).toBe("not-connected");
+    expect(parsed.toolCount).toBe(0);
   });
 });

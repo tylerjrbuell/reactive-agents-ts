@@ -43,15 +43,18 @@
   import Select from "$lib/components/kit/Select.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
   import Textarea from "$lib/components/kit/Textarea.svelte";
+  import type { AutonomicDraftPrefill } from "$lib/chat-inline-cards.js";
 
   interface Props {
     open: boolean;
     editing?: AutonomicEntry | null;
+    /** Prefill values for Create mode (e.g. from Chat inline `AutonomicCreateCard` Edit action). */
+    prefill?: AutonomicDraftPrefill | null;
     onclose: () => void;
     onsaved?: (entry: AutonomicEntry) => void;
   }
 
-  let { open, editing = null, onclose, onsaved }: Props = $props();
+  let { open, editing = null, prefill = null, onclose, onsaved }: Props = $props();
 
   const isEditing = $derived(editing !== null);
 
@@ -138,6 +141,7 @@
   $effect(() => {
     const isOpen = open;
     const target = editing;
+    const draft = prefill;
     if (!isOpen) return;
 
     untrack(() => {
@@ -166,6 +170,25 @@
         eventName = target.trigger?.event ?? "";
         ruleId = target.trigger?.ruleId ?? "";
         enabled = target.status !== "paused";
+      } else if (draft) {
+        name = draft.name;
+        id = draft.id;
+        idTouched = Boolean(draft.id);
+        description = draft.description;
+        systemPrompt = draft.systemPrompt;
+        prompt = draft.prompt;
+        initialProvider = draft.provider || "anthropic";
+        provider = initialProvider;
+        model = draft.model;
+        hasExistingModel = Boolean(model.trim());
+        posture = draft.toolPosture;
+        triggerMode = draft.triggerMode;
+        const draftCron = draft.schedule || "0 9 * * 1-5";
+        schedulePreset = schedulePresetForCron(draftCron);
+        customCron = draftCron;
+        eventName = draft.event;
+        ruleId = draft.ruleId;
+        enabled = draft.enabled;
       } else {
         name = "";
         id = "";

@@ -21,6 +21,7 @@
   import { continuedFromLink } from "$lib/run-continuation.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
+  import ChatInlineCards from "./ChatInlineCards.svelte";
 
   interface Props {
     turn: ChatTurn;
@@ -110,6 +111,9 @@
   {:else}
     {@render transcript()}
   {/if}
+
+  <!-- Inline Autonomic Create & MCP Connector Offer cards (absent on ordinary turns). -->
+  <ChatInlineCards {turn} fallbackProvider={shownProvider || provider} fallbackModel={shownModel || model} />
 
   <!-- Skills the run had active and why (stored with the finished turn). -->
   <SkillActivationRow skills={turn.skills} />
