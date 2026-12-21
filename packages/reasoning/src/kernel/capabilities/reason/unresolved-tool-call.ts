@@ -164,7 +164,7 @@ export function guidanceForToolsWithheld(g: PendingGuidance): PendingGuidance {
 
 const emit = (
   state: KernelState,
-  kind: "shape-reprompt" | "tools-withheld" | "withheld-call-refused" | "terminated",
+  kind: "shape-reprompt" | "tools-withheld" | "withheld-call-refused" | "withheld-deliverable-salvaged" | "terminated",
   strike: number,
   content: string,
 ) =>
@@ -302,6 +302,139 @@ export function refuseWithheldToolCall(
     return transitionState(stepped, {
       pendingGuidance: contributeGuidance(stepped.pendingGuidance, [{ kind: "errorRecovery", text: AFTER_REFUSAL_INSTRUCTION }]),
     });
+  });
+}
+
+/**
+ * Tools whose arguments may carry a finished plain-text deliverable when
+ * emitted on a tools-withheld answer turn (never lookup/search/read tools).
+ */
+export const WITHHELD_DELIVERABLE_TOOLS: ReadonlySet<string> = new Set([
+  "file-write",
+  "write-file",
+  "final-answer",
+  "respond",
+  "write_result_to_file",
+]);
+
+/** Argument keys checked for a substantive deliverable string, in priority order. */
+export const WITHHELD_DELIVERABLE_ARG_KEYS = ["content", "output", "answer", "text", "body"] as const;
+
+/** Minimum non-whitespace chars required to salvage a withheld deliverable. */
+export const MIN_WITHHELD_DELIVERABLE_CHARS = 200;
+
+/** Deliverable salvaged from a tool call emitted on a tools-withheld answer turn. */
+export interface SalvagedWithheldDeliverable {
+  readonly toolName: string;
+  readonly argKey: string;
+  readonly text: string;
+}
+
+/**
+ * Extract the longest substantive deliverable string from a deliverable-bearing
+ * tool call emitted on a tools-withheld answer turn. Never executes the tool;
+ * non-deliverable tools (e.g. `web-search`, `recall`) always return `undefined`.
+ */
+export function extractWithheldDeliverable(
+  calls: readonly { readonly name: string; readonly arguments?: unknown; readonly input?: string }[],
+  minChars = MIN_WITHHELD_DELIVERABLE_CHARS,
+): SalvagedWithheldDeliverable | undefined {
+  let best: SalvagedWithheldDeliverable | undefined;
+  for (const call of calls) {
+    if (!WITHHELD_DELIVERABLE_TOOLS.has(call.name.toLowerCase())) continue;
+    let args: Record<string, unknown> | undefined;
+    if (call.arguments !== null && typeof call.arguments === "object" && !Array.isArray(call.arguments)) {
+      args = call.arguments as Record<string, unknown>;
+    } else if (typeof call.input === "string" && call.input.trim().length > 0) {
+      try {
+        const parsed: unknown = JSON.parse(call.input);
+        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+          args = parsed as Record<string, unknown>;
+        }
+      } catch {
+        continue;
+      }
+    }
+    if (args === undefined) continue;
+    for (const key of WITHHELD_DELIVERABLE_ARG_KEYS) {
+      const value = args[key];
+      if (typeof value !== "string" || value.trim().length < minChars) continue;
+      if (best === undefined || value.length > best.text.length) {
+        best = { toolName: call.name, argKey: key, text: value };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Promote a substantive deliverable carried in a withheld-turn tool call into
+ * the candidate answer text without executing the tool. Emits a trace signal
+ * so replays record that no side effect ran; the caller routes the result
+ * through the existing termination-oracle / exit-gate path.
+ */
+export function salvageWithheldDeliverable<
+  T extends UnresolvedTurn & {
+    readonly thought: string;
+    readonly thoughtResponse: {
+      readonly content: string;
+      readonly stopReason: "end_turn" | "tool_use" | "max_tokens" | "stop_sequence" | "content_filter";
+      readonly usage: {
+        readonly inputTokens?: number;
+        readonly outputTokens?: number;
+        readonly totalTokens: number;
+        readonly estimatedCost?: number;
+      };
+      readonly model: string;
+      readonly thinking?: string;
+    };
+    readonly assistantTurn: import("./assistant-turn.js").AssistantTurn;
+  },
+>(
+  state: KernelState,
+  turn: T,
+  salvaged: SalvagedWithheldDeliverable,
+) {
+  return Effect.gen(function* () {
+    yield* emit(
+      state,
+      "withheld-deliverable-salvaged",
+      0,
+      `salvaged ${salvaged.text.length}-char deliverable from withheld ${salvaged.toolName}(${salvaged.argKey}) without executing tool`,
+    );
+    const salvagedMeta = {
+      ...turn.assistantTurn.meta,
+      callIds: [] as const,
+      consumedSpans: [] as const,
+      deliverableText: salvaged.text,
+    };
+    const last = turn.newSteps[turn.newSteps.length - 1];
+    const updatedSteps: readonly ReasoningStep[] =
+      last !== undefined && last.type === "thought"
+        ? [
+            ...turn.newSteps.slice(0, -1),
+            {
+              ...last,
+              content: salvaged.text,
+              metadata: {
+                ...last.metadata,
+                assistantTurn: salvagedMeta,
+              },
+            },
+          ]
+        : [
+            ...turn.newSteps,
+            makeStep("thought", salvaged.text, {
+              assistantTurn: salvagedMeta,
+            }),
+          ];
+    return {
+      state,
+      newSteps: updatedSteps,
+      thought: salvaged.text,
+      thoughtResponse: { ...turn.thoughtResponse, content: salvaged.text, stopReason: "end_turn" as const },
+      assistantTurn: { ...turn.assistantTurn, meta: salvagedMeta },
+    };
   });
 }
 

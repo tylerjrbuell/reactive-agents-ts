@@ -6,6 +6,7 @@ import { contentChars } from "../content-chars.js";
 import { keepWithinHeadroom, textTokens, threadTokens, type CutResult } from "../result-headroom.js";
 import type { ProviderRequest } from "../types.js";
 import type { MessageContent } from "@reactive-agents/core";
+import { isDelegationTool } from "../../kernel/state/kernel-constants.js";
 
 /**
  * Build the provider-valid conversation thread and project each tool result.
@@ -140,10 +141,34 @@ function renderThread(
   // The slot is matched by event identity, not by a count of rendered results:
   // a result with no stored value is skipped below, and a count then lagged by
   // one and handed the slot to the event after the newest executed result.
-  const latestResult = c.log.events.reduce<AgentEvent | undefined>(
-    (last, e) => (e.kind === "tool_result" && e.notRun !== true && c.store.get(e.ref) !== undefined ? e : last),
-    undefined,
-  );
+  const toolCallsById = new Map<string, string>();
+  for (const ev of c.log.byKind("tool_called")) toolCallsById.set(ev.callId, ev.tool);
+
+  let lastResultIdx = -1;
+  for (let i = c.log.events.length - 1; i >= 0; i--) {
+    const e = c.log.events[i]!;
+    if (e.kind === "tool_result" && e.notRun !== true && c.store.get(e.ref) !== undefined) {
+      lastResultIdx = i;
+      break;
+    }
+  }
+  const latestBatchResults = new Set<AgentEvent>();
+  if (lastResultIdx >= 0) {
+    const lastEv = c.log.events[lastResultIdx]!;
+    latestBatchResults.add(lastEv);
+    if (lastEv.kind === "tool_result") {
+      const lastTool = toolCallsById.get(lastEv.callId) ?? c.store.get(lastEv.ref)?.tool ?? "";
+      if (isDelegationTool(lastTool)) {
+        for (let i = lastResultIdx - 1; i >= 0; i--) {
+          const e = c.log.events[i]!;
+          if (e.kind !== "tool_result") break;
+          if (e.notRun === true || c.store.get(e.ref) === undefined) continue;
+          const t = toolCallsById.get(e.callId) ?? c.store.get(e.ref)?.tool ?? "";
+          if (isDelegationTool(t)) latestBatchResults.add(e);
+        }
+      }
+    }
+  }
   // Tool-result pairing invariant: every tool_use is answered by a result.
   const answered = new Set<string>();
   const recoveredRefs: string[] = [];
@@ -168,7 +193,7 @@ function renderThread(
       answered.add(e.callId);
       const call = c.log.byKind("tool_called").find((x) => x.callId === e.callId);
       const fullText = c.store.materialize(e.ref, "bullets");
-      const isLatest = e === latestResult;
+      const isLatest = latestBatchResults.has(e);
       // Latest result keeps the generous attention budget so verbatim-style
       // tasks (transcribe / recall a specific sentinel) don't have their
       // content stripped by preview+ref. Older results compress aggressively
