@@ -4,6 +4,7 @@ export type {
   Claim,
   LayerResult,
   VerificationResult,
+  VerificationStatus,
   VerificationConfig,
   VerificationLLM,
   HallucinationClaim,
@@ -14,6 +15,7 @@ export {
   ClaimSchema,
   LayerResultSchema,
   VerificationResultSchema,
+  VerificationStatusSchema,
   VerificationConfigSchema,
   defaultVerificationConfig,
 } from "./types.js";

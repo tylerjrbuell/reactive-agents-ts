@@ -18,6 +18,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { VerificationService } from "@reactive-agents/verification";
+import { EventBus, type AgentEvent } from "@reactive-agents/core";
 import { verify } from "../src/engine/phases/verify.js";
 import type { PhaseDeps } from "../src/engine/runtime-context.js";
 import type { ExecutionContext } from "../src/types.js";
@@ -117,26 +118,50 @@ describe("verify phase", () => {
     expect(result.metadata["verificationScore"]).toBe(0.92);
   });
 
-  it("records synthetic high-risk fallback when verifier errors", async () => {
+  it("emits ErrorSwallowed and records status 'errored' without fabricating 0.45 when verifier errors", async () => {
+    const emitted: AgentEvent[] = [];
+    const MockEventBus = Layer.succeed(EventBus, {
+      publish: (event: AgentEvent) =>
+        Effect.sync(() => {
+          emitted.push(event);
+        }),
+      subscribe: () => Effect.succeed(() => {}),
+      on: () => Effect.succeed(() => {}),
+    } as any);
+
     const ctx = makeCtx();
     const deps = makeDeps();
 
     const result = await Effect.runPromise(
       (verify.run(ctx, deps) as Effect.Effect<ExecutionContext, never, never>).pipe(
-        Effect.provide(FailingVerifierLayer),
+        Effect.provide(Layer.mergeAll(FailingVerifierLayer, MockEventBus)),
       ) as Effect.Effect<ExecutionContext, never, never>,
     );
 
     const vr = result.metadata["verificationResult"] as {
-      overallScore: number;
+      status?: string;
+      overallScore?: number;
       passed: boolean;
+      riskLevel?: string;
       recommendation: string;
-      layerResults: ReadonlyArray<{ layerName: string; passed: boolean }>;
+      errorReason?: string;
+      layerResults: ReadonlyArray<{ layerName: string; passed: boolean; score?: number }>;
     };
-    expect(vr.overallScore).toBe(0.45);
+    expect(vr.status).toBe("errored");
+    expect(vr.overallScore).toBeUndefined();
     expect(vr.passed).toBe(false);
+    expect(vr.riskLevel).toBe("unknown");
     expect(vr.recommendation).toBe("review");
+    expect(vr.errorReason).toContain("verifier exploded");
     expect(vr.layerResults[0].layerName).toBe("verification_runtime");
-    expect(result.metadata["verificationScore"]).toBe(0.45);
+    expect(vr.layerResults[0].score).toBeUndefined();
+    expect(result.metadata["verificationScore"]).toBeUndefined();
+
+    const swallowed = emitted.find((e) => e._tag === "ErrorSwallowed") as
+      | { _tag: "ErrorSwallowed"; site: string; message?: string }
+      | undefined;
+    expect(swallowed).toBeDefined();
+    expect(swallowed?.site).toBe("runtime/src/engine/phases/verify.ts:verify");
+    expect(swallowed?.message).toContain("verifier exploded");
   });
 });

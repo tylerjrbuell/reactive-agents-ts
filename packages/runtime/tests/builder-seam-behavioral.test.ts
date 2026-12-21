@@ -613,10 +613,14 @@ describe("builder→runtime seam — wither batch 2 (#213, RED-ON-CUT)", () => {
     expect(names(without.req)).not.toContain("seam-subagent");
   });
 
-  // Wiring: `enableVerification: state._enableVerification`. Cut it → no verification LLM calls → RED.
-  it("withVerification() adds verification LLM calls", async () => {
+  // Wiring: `enableVerification: state._enableVerification` + opt-in `useLLMTier: true`.
+  // Bare `withVerification()` runs Tier-0 heuristic checks only (0 extra LLM calls);
+  // cut `enableVerification` or `useLLMTier` → `verified` no longer exceeds `base` → RED.
+  it("withVerification() adds verification LLM calls when useLLMTier is opted in", async () => {
     const base = await llmCallCount((b) => b);
-    const verified = await llmCallCount((b) => b.withVerification());
+    const heuristicOnly = await llmCallCount((b) => b.withVerification());
+    const verified = await llmCallCount((b) => b.withVerification({ useLLMTier: true }));
+    expect(heuristicOnly).toBe(base);
     expect(verified).toBeGreaterThan(base);
   });
 

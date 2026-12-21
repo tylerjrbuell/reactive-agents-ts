@@ -364,10 +364,10 @@ export interface ExecutionContextMetadata {
   // ── Verification ────────────────────────────────────────────────────────
   /** Result written by the verify phase (runtime VerificationService shape) */
   verificationResult?: {
-    passed?: boolean;
-    overallScore?: number;
-    recommendation?: string;
-    layerResults?: readonly { passed?: boolean; layerName?: string; details?: string }[];
+    status?: "verified" | "errored" | "skipped";
+    passed?: boolean; overallScore?: number; riskLevel?: string;
+    recommendation?: string; errorReason?: string;
+    layerResults?: readonly { passed?: boolean; layerName?: string; details?: string; score?: number }[];
   };
   /** How many verification retries have been attempted this run */
   verificationRetryCount?: number;
