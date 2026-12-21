@@ -63,7 +63,18 @@ export { MemoryDatabase, MemoryDatabaseLive } from "./database.js";
 export type { MemoryDatabaseService } from "./database.js";
 
 // ─── Search ───
-export { MemorySearchService, MemorySearchServiceLive } from "./search.js";
+export {
+  MemorySearchService,
+  MemorySearchServiceLive,
+  makeMemorySearchServiceLive,
+  MAX_VECTOR_SCAN_ROWS,
+} from "./search.js";
+export type {
+  VectorSearchBackend,
+  VectorSearchOptions,
+  VectorSearchMeta,
+  VectorSearchResult,
+} from "./search.js";
 
 // ─── Services ───
 export { MemoryService, MemoryServiceLive } from "./services/memory-service.js";

@@ -10,6 +10,56 @@ import { escapeLike } from "./path-safety.js";
 import { filterSemanticForRecall } from "./self-capability-claim.js";
 import { filterToolGateRefusals, scrubEpisodesToolGateRefusals } from "./tool-gate-error.js";
 
+/**
+ * Default maximum number of embedded `semantic_memory` rows scanned by the
+ * bounded pure-JS cosine fallback when `sqlite-vec` (`vec0`) is unavailable.
+ */
+export const MAX_VECTOR_SCAN_ROWS = 2_000;
+
+/** Active backend used to execute a vector similarity search. */
+export type VectorSearchBackend = "sqlite-vec" | "js-cosine";
+
+/** Options controlling vector similarity search execution. */
+export interface VectorSearchOptions {
+  /**
+   * Maximum number of rows scanned in the pure-JS cosine fallback.
+   * Rows are selected by `importance DESC, last_accessed_at DESC`.
+   * Defaults to {@link MAX_VECTOR_SCAN_ROWS}.
+   */
+  readonly maxScanRows?: number;
+}
+
+/** Explicit runtime telemetry describing how a vector search ran. */
+export interface VectorSearchMeta {
+  /** Backend executed for this query (`"sqlite-vec"` or `"js-cosine"`). */
+  readonly backend: VectorSearchBackend;
+  /** Number of candidate rows scanned before ranking and recall filtering. */
+  readonly scannedRows: number;
+  /** True when the pure-JS cosine fallback hit `maxScanRows` and capped the scan. */
+  readonly truncated: boolean;
+}
+
+/** Vector search entries paired with backend execution telemetry. */
+export interface VectorSearchResult {
+  readonly entries: SemanticEntry[];
+  readonly meta: VectorSearchMeta;
+}
+
+type SemanticMemoryRow = {
+  id: string;
+  agent_id: string;
+  content: string;
+  summary: string;
+  importance: number;
+  verified: number;
+  tags: string;
+  embedding: ArrayBuffer | null;
+  created_at: string;
+  updated_at: string;
+  access_count: number;
+  last_accessed_at: string;
+};
+
 // ─── Service Tag ───
 
 export class MemorySearchService extends Context.Tag("MemorySearchService")<
@@ -26,14 +76,37 @@ export class MemorySearchService extends Context.Tag("MemorySearchService")<
     ) => Effect.Effect<DailyLogEntry[], DatabaseError>;
 
     /**
-     * Vector KNN search across semantic memory (sqlite-vec). Tier 2 only.
-     * Returns DatabaseError if vec0 extension not loaded.
+     * Vector similarity search across semantic memory.
+     *
+     * Dual-mode runtime behavior:
+     * - When `MemoryDatabase.hasVec0` is `true` and a `semantic_vec` virtual table
+     *   exists, runs indexed `sqlite-vec` KNN (`backend: "sqlite-vec"`).
+     * - Otherwise (default slim installs without `sqlite-vec`), runs a bounded
+     *   pure-JS cosine similarity scan over `semantic_memory` ordered by
+     *   `importance DESC, last_accessed_at DESC` capped at `options.maxScanRows`
+     *   (default {@link MAX_VECTOR_SCAN_ROWS}), logging a warning when truncated.
+     *
+     * Recall-safety filters (`filterSemanticForRecall` and `filterToolGateRefusals`)
+     * are applied before taking the top `limit` entries. Does not fail when `vec0`
+     * is absent.
      */
     readonly searchVector: (
       queryEmbedding: readonly number[],
       agentId: string,
       limit: number,
+      options?: VectorSearchOptions,
     ) => Effect.Effect<SemanticEntry[], DatabaseError>;
+
+    /**
+     * Same dual-mode behavior as {@link searchVector}, returning explicit backend
+     * telemetry (`backend`, `scannedRows`, `truncated`) alongside the entries.
+     */
+    readonly searchVectorDetailed: (
+      queryEmbedding: readonly number[],
+      agentId: string,
+      limit: number,
+      options?: VectorSearchOptions,
+    ) => Effect.Effect<VectorSearchResult, DatabaseError>;
   }
 >() {}
 
@@ -48,6 +121,125 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
   MemorySearchService,
   Effect.gen(function* () {
     const db = yield* MemoryDatabase;
+
+    const searchVectorDetailed = (
+      queryEmbedding: readonly number[],
+      agentId: string,
+      limit: number,
+      options?: VectorSearchOptions,
+    ): Effect.Effect<VectorSearchResult, DatabaseError> =>
+      Effect.gen(function* () {
+        if (db.hasVec0) {
+          const tableRows = yield* db.query<{ name: string }>(
+            `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'semantic_vec'`,
+          );
+          if (tableRows.length > 0) {
+            const queryBuf = Buffer.from(new Float32Array(queryEmbedding).buffer);
+            const rows = yield* db.query<SemanticMemoryRow>(
+              `SELECT sm.*
+               FROM semantic_vec sv
+               JOIN semantic_memory sm ON sm.rowid = sv.rowid
+               WHERE sv.embedding MATCH ?
+                 AND sm.agent_id = ?
+               ORDER BY sv.distance
+               LIMIT ?`,
+              [queryBuf, agentId, limit],
+            );
+            const withoutClaims = filterSemanticForRecall(
+              rows.map(rowToSemanticEntry),
+              selfNames,
+            ).kept;
+            const entries = filterToolGateRefusals(withoutClaims).kept.slice(0, limit);
+            return {
+              entries,
+              meta: {
+                backend: "sqlite-vec",
+                scannedRows: rows.length,
+                truncated: false,
+              },
+            };
+          }
+        }
+
+        const maxScanRows = Math.max(
+          0,
+          Math.floor(options?.maxScanRows ?? MAX_VECTOR_SCAN_ROWS),
+        );
+        if (maxScanRows === 0) {
+          return {
+            entries: [],
+            meta: {
+              backend: "js-cosine",
+              scannedRows: 0,
+              truncated: false,
+            },
+          };
+        }
+
+        // Bounded pure-JS cosine fallback: fetch cap + 1 to detect truncation
+        // without issuing a separate COUNT(*) query.
+        const rawRows = yield* db.query<SemanticMemoryRow>(
+          `SELECT * FROM semantic_memory
+           WHERE agent_id = ? AND embedding IS NOT NULL
+           ORDER BY importance DESC, last_accessed_at DESC
+           LIMIT ?`,
+          [agentId, maxScanRows + 1],
+        );
+
+        const truncated = rawRows.length > maxScanRows;
+        const rows = truncated ? rawRows.slice(0, maxScanRows) : rawRows;
+
+        if (truncated) {
+          yield* Effect.logWarning(
+            `[memory] searchVector js-cosine scan truncated at ${maxScanRows} rows for agent "${agentId}" (ordered by importance DESC, last_accessed_at DESC). Install sqlite-vec for unbounded KNN.`,
+          );
+        }
+
+        if (rows.length === 0) {
+          return {
+            entries: [],
+            meta: {
+              backend: "js-cosine",
+              scannedRows: 0,
+              truncated: false,
+            },
+          };
+        }
+
+        const scored = rows
+          .map((r) => {
+            if (!r.embedding) return null;
+            const buf = r.embedding instanceof ArrayBuffer
+              ? r.embedding
+              : (r.embedding as unknown as Uint8Array).buffer;
+            const stored = Array.from(new Float32Array(buf));
+            const sim = cosineSimilarity(queryEmbedding, stored);
+            return { row: r, similarity: sim };
+          })
+          .filter(
+            (x): x is { row: SemanticMemoryRow; similarity: number } =>
+              x !== null,
+          );
+
+        // Sort by similarity descending. Recall boundary: drop claims about
+        // the agent's own tools/access (the same filter as searchSemantic,
+        // see self-capability-claim.ts) and blocked empty-arg tool-gate
+        // refusals (see tool-gate-error.ts) before taking the top N, so a
+        // dropped entry does not cost a result slot.
+        scored.sort((a, b) => b.similarity - a.similarity);
+        const ranked = scored.map(({ row }) => rowToSemanticEntry(row));
+        const withoutClaims = filterSemanticForRecall(ranked, selfNames).kept;
+        const entries = filterToolGateRefusals(withoutClaims).kept.slice(0, limit);
+
+        return {
+          entries,
+          meta: {
+            backend: "js-cosine",
+            scannedRows: rows.length,
+            truncated,
+          },
+        };
+      });
 
     return {
       searchSemantic: (options) => searchSemanticRows(db, options, selfNames),
@@ -103,57 +295,12 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
           return scrubEpisodesToolGateRefusals(episodes).kept;
         }),
 
-      // Tier 2 — cosine similarity KNN on embedding BLOBs
-      searchVector: (queryEmbedding, agentId, limit) =>
-        Effect.gen(function* () {
-          // Fetch all entries with embeddings for this agent
-          const rows = yield* db.query<{
-            id: string;
-            agent_id: string;
-            content: string;
-            summary: string;
-            importance: number;
-            verified: number;
-            tags: string;
-            embedding: ArrayBuffer | null;
-            created_at: string;
-            updated_at: string;
-            access_count: number;
-            last_accessed_at: string;
-          }>(
-            `SELECT * FROM semantic_memory
-             WHERE agent_id = ? AND embedding IS NOT NULL`,
-            [agentId],
-          );
+      searchVector: (queryEmbedding, agentId, limit, options) =>
+        searchVectorDetailed(queryEmbedding, agentId, limit, options).pipe(
+          Effect.map((result) => result.entries),
+        ),
 
-          if (rows.length === 0) return [];
-
-          // Compute cosine similarity for each row
-          const scored = rows
-            .map((r) => {
-              if (!r.embedding) return null;
-              const buf = r.embedding instanceof ArrayBuffer
-                ? r.embedding
-                : (r.embedding as unknown as Uint8Array).buffer;
-              const stored = Array.from(new Float32Array(buf));
-              const sim = cosineSimilarity(queryEmbedding, stored);
-              return { row: r, similarity: sim };
-            })
-            .filter(
-              (x): x is { row: (typeof rows)[0]; similarity: number } =>
-                x !== null,
-            );
-
-          // Sort by similarity descending. Recall boundary: drop claims about
-          // the agent's own tools/access (the same filter as searchSemantic,
-          // see self-capability-claim.ts) and blocked empty-arg tool-gate
-          // refusals (see tool-gate-error.ts) before taking the top N, so a
-          // dropped entry does not cost a result slot.
-          scored.sort((a, b) => b.similarity - a.similarity);
-          const ranked = scored.map(({ row }) => rowToSemanticEntry(row));
-          const withoutClaims = filterSemanticForRecall(ranked, selfNames).kept;
-          return filterToolGateRefusals(withoutClaims).kept.slice(0, limit);
-        }),
+      searchVectorDetailed,
     };
   }),
 );

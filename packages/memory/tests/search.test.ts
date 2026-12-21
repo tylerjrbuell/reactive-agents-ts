@@ -3,8 +3,10 @@ import { Effect, Layer } from "effect";
 import {
   MemorySearchService,
   MemorySearchServiceLive,
+  makeMemorySearchServiceLive,
   MemoryDatabaseLive,
   MemoryDatabase,
+  MAX_VECTOR_SCAN_ROWS,
 } from "../src/index.js";
 import type { MemoryId } from "../src/types.js";
 import { defaultMemoryConfig } from "../src/types.js";
@@ -225,5 +227,228 @@ describe("MemorySearchService", () => {
     );
 
     expect(results.length).toBe(3);
+  });
+
+  it("exposes hasVec0 as boolean false without crashing on default slim install", async () => {
+    const hasVec0 = await run(
+      Effect.gen(function* () {
+        const db = yield* MemoryDatabase;
+        return db.hasVec0;
+      }),
+    );
+
+    expect(typeof hasVec0).toBe("boolean");
+    expect(hasVec0).toBe(false);
+  });
+
+  it("reports js-cosine telemetry and truncated: false when rows fit within maxScanRows", async () => {
+    const res = await run(
+      Effect.gen(function* () {
+        const db = yield* MemoryDatabase;
+        const search = yield* MemorySearchService;
+        const now = new Date().toISOString();
+
+        for (let i = 0; i < 3; i++) {
+          const emb = Buffer.from(new Float32Array([1.0 - i * 0.1, i * 0.1, 0]).buffer);
+          yield* db.exec(
+            `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [`tel-${i}`, "test-agent", `Entry ${i}`, `E${i}`, 0.5, 0, "[]", emb, now, now, 0, now],
+          );
+        }
+
+        return yield* search.searchVectorDetailed([1.0, 0.0, 0.0], "test-agent", 2);
+      }),
+    );
+
+    expect(MAX_VECTOR_SCAN_ROWS).toBe(2000);
+    expect(res.meta).toEqual({
+      backend: "js-cosine",
+      scannedRows: 3,
+      truncated: false,
+    });
+    expect(res.entries.length).toBe(2);
+    expect(res.entries[0]!.id).toBe("tel-0");
+  });
+
+  it("bounds js-cosine scan to maxScanRows ordered by importance DESC, last_accessed_at DESC", async () => {
+    const res = await run(
+      Effect.gen(function* () {
+        const db = yield* MemoryDatabase;
+        const search = yield* MemorySearchService;
+        const older = "2025-01-01T00:00:00.000Z";
+        const newer = "2026-01-01T00:00:00.000Z";
+
+        // Low-importance row with an exact-match embedding — must be excluded by the cap.
+        const exactMatch = Buffer.from(new Float32Array([1.0, 0.0, 0.0]).buffer);
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["low-imp-exact", "test-agent", "Low importance exact", "Low", 0.1, 0, "[]", exactMatch, newer, newer, 0, newer],
+        );
+
+        // Two medium-importance rows differing only in last_accessed_at.
+        const medOlderEmb = Buffer.from(new Float32Array([0.99, 0.01, 0.0]).buffer);
+        const medNewerEmb = Buffer.from(new Float32Array([0.8, 0.2, 0.0]).buffer);
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["med-older", "test-agent", "Medium older", "MedOld", 0.5, 0, "[]", medOlderEmb, older, older, 0, older],
+        );
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["med-newer", "test-agent", "Medium newer", "MedNew", 0.5, 0, "[]", medNewerEmb, newer, newer, 0, newer],
+        );
+
+        // High-importance row — must always be included in the scan window.
+        const highEmb = Buffer.from(new Float32Array([0.7, 0.3, 0.0]).buffer);
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["high-imp", "test-agent", "High importance", "High", 0.9, 0, "[]", highEmb, older, older, 0, older],
+        );
+
+        return yield* search.searchVectorDetailed([1.0, 0.0, 0.0], "test-agent", 5, {
+          maxScanRows: 2,
+        });
+      }),
+    );
+
+    expect(res.meta).toEqual({
+      backend: "js-cosine",
+      scannedRows: 2,
+      truncated: true,
+    });
+    // Only high-imp (0.9) and med-newer (0.5, newer) are inside the scan window;
+    // within those two, med-newer has higher cosine similarity to [1, 0, 0].
+    expect(res.entries.map((e) => e.id)).toEqual(["med-newer", "high-imp"]);
+  });
+
+  it("uses sqlite-vec backend when hasVec0 is true and semantic_vec table exists", async () => {
+    const queries: string[] = [];
+    const now = new Date().toISOString();
+    const mockDb = {
+      hasFTS5: false,
+      hasVec0: true,
+      query: <T>(sql: string) => {
+        queries.push(sql);
+        if (sql.includes("sqlite_master")) {
+          return Effect.succeed([{ name: "semantic_vec" }] as T[]);
+        }
+        return Effect.succeed([
+          {
+            id: "vec-knn-1",
+            agent_id: "test-agent",
+            content: "Indexed KNN entry",
+            summary: "KNN",
+            importance: 0.8,
+            verified: 0,
+            tags: "[]",
+            embedding: null,
+            created_at: now,
+            updated_at: now,
+            access_count: 0,
+            last_accessed_at: now,
+          },
+        ] as T[]);
+      },
+      exec: () => Effect.succeed(0),
+      transaction: <T>(fn: (db: typeof mockDb) => Effect.Effect<T, never>) => fn(mockDb),
+      close: () => Effect.void,
+    };
+
+    const res = await Effect.runPromise(
+      Effect.gen(function* () {
+        const search = yield* MemorySearchService;
+        return yield* search.searchVectorDetailed([1.0, 0.0, 0.0], "test-agent", 3);
+      }).pipe(
+        Effect.provide(
+          MemorySearchServiceLive.pipe(
+            Layer.provide(Layer.succeed(MemoryDatabase, mockDb)),
+          ),
+        ),
+      ),
+    );
+
+    expect(res.meta).toEqual({
+      backend: "sqlite-vec",
+      scannedRows: 1,
+      truncated: false,
+    });
+    expect(res.entries.map((e) => e.id)).toEqual(["vec-knn-1"]);
+    expect(queries.some((q) => q.includes("semantic_vec"))).toBe(true);
+  });
+
+  it("falls back to bounded js-cosine when hasVec0 is true but semantic_vec table is absent", async () => {
+    const res = await run(
+      Effect.gen(function* () {
+        const real = yield* MemoryDatabase;
+        const now = new Date().toISOString();
+        const emb = Buffer.from(new Float32Array([1.0, 0.0, 0.0]).buffer);
+        yield* real.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["fb-1", "test-agent", "Fallback entry", "FB", 0.7, 0, "[]", emb, now, now, 0, now],
+        );
+
+        const vecEnabledNoTable = { ...real, hasVec0: true };
+        return yield* Effect.gen(function* () {
+          const search = yield* MemorySearchService;
+          return yield* search.searchVectorDetailed([1.0, 0.0, 0.0], "test-agent", 5);
+        }).pipe(
+          Effect.provide(
+            makeMemorySearchServiceLive().pipe(
+              Layer.provide(Layer.succeed(MemoryDatabase, vecEnabledNoTable)),
+            ),
+          ),
+        );
+      }),
+    );
+
+    expect(res.meta).toEqual({
+      backend: "js-cosine",
+      scannedRows: 1,
+      truncated: false,
+    });
+    expect(res.entries.map((e) => e.id)).toEqual(["fb-1"]);
+  });
+
+  it("filters self-capability claims in searchVectorDetailed without costing a result slot", async () => {
+    const res = await run(
+      Effect.gen(function* () {
+        const db = yield* MemoryDatabase;
+        const now = new Date().toISOString();
+        const emb1 = Buffer.from(new Float32Array([1.0, 0.0, 0.0]).buffer);
+        const emb2 = Buffer.from(new Float32Array([0.9, 0.1, 0.0]).buffer);
+
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["claim", "test-agent", "I do not have access to tools or files.", "claim", 0.9, 0, "[]", emb1, now, now, 0, now],
+        );
+        yield* db.exec(
+          `INSERT INTO semantic_memory (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ["fact", "test-agent", "The user prefers dark mode.", "fact", 0.8, 0, "[]", emb2, now, now, 0, now],
+        );
+
+        return yield* Effect.gen(function* () {
+          const search = yield* MemorySearchService;
+          return yield* search.searchVectorDetailed([1.0, 0.0, 0.0], "test-agent", 1);
+        }).pipe(
+          Effect.provide(
+            makeMemorySearchServiceLive().pipe(
+              Layer.provide(Layer.succeed(MemoryDatabase, db)),
+            ),
+          ),
+        );
+      }),
+    );
+
+    expect(res.entries.map((e) => e.id)).toEqual(["fact"]);
+    expect(res.meta.backend).toBe("js-cosine");
+    expect(res.meta.scannedRows).toBe(2);
+    expect(res.meta.truncated).toBe(false);
   });
 });

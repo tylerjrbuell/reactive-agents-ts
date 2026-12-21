@@ -36,6 +36,13 @@ export interface MemoryDatabaseService {
    * When false, search falls back to LIKE queries.
    */
   readonly hasFTS5: boolean;
+
+  /**
+   * Whether the optional sqlite-vec (`vec0`) virtual table module is available
+   * on this SQLite handle. False on default slim installs without sqlite-vec.
+   * When false, vector search falls back to bounded pure-JS cosine similarity.
+   */
+  readonly hasVec0: boolean;
 }
 
 // ─── Service Tag ───
@@ -357,6 +364,18 @@ export const MemoryDatabaseLive = (config: MemoryConfig) =>
         }
       });
 
+      // Probe optional sqlite-vec (vec0) virtual table support without throwing
+      // on default slim installs where sqlite-vec is not loaded.
+      const vec0Available = yield* Effect.sync(() => {
+        try {
+          db.exec("CREATE VIRTUAL TABLE temp.__ra_vec0_probe USING vec0(embedding float[1])");
+          db.exec("DROP TABLE IF EXISTS temp.__ra_vec0_probe");
+          return true;
+        } catch {
+          return false;
+        }
+      });
+
       // Register finalizer to close DB cleanly
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -370,6 +389,7 @@ export const MemoryDatabaseLive = (config: MemoryConfig) =>
 
       const service: MemoryDatabaseService = {
         hasFTS5: fts5Available,
+        hasVec0: vec0Available,
 
         query: <T>(sql: string, params: readonly unknown[] = []) =>
           Effect.try({
