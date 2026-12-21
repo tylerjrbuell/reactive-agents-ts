@@ -6,11 +6,14 @@ import { fetchPinned } from "@reactive-agents/runtime-shim";
 import type { AgentCard } from "../types.js";
 import { DiscoveryError } from "../errors.js";
 import { agentStrictEgressEnabled } from "../flags.js";
+import { verifyAgentCard, type AgentCardVerifyOptions } from "../jws.js";
 
 export interface AgentEgressConfig {
   readonly strictEgress?: boolean;
   /** Per-fetch time budget in ms for agent-card discovery (connect + headers + body). Default 10000. */
   readonly timeoutMs?: number;
+  /** Optional JWS verification policy applied to discovered Agent Cards. */
+  readonly signatureVerification?: AgentCardVerifyOptions;
 }
 
 export const DEFAULT_DISCOVERY_TIMEOUT_MS = 10_000;
@@ -67,22 +70,50 @@ export const fetchCardJson = async (
   }
 };
 
+const DISCOVERY_PATHS = [
+  "/.well-known/agent-card.json",
+  "/.well-known/agent.json",
+  "/agent/card",
+] as const;
+
 export const discoverAgent = (
   baseUrl: string,
   config?: AgentEgressConfig,
 ): Effect.Effect<AgentCard, DiscoveryError> =>
-  Effect.tryPromise({
-    try: async () => {
-      // Try .well-known/agent.json first (A2A standard), then fall back to /agent/card
-      const base = baseUrl.replace(/\/$/, "");
-      let result = await fetchCardJson(`${base}/.well-known/agent.json`, config);
-      if (!result.ok) result = await fetchCardJson(`${base}/agent/card`, config);
-      if (!result.ok || !result.card) {
-        throw new DiscoveryError({ message: `Agent discovery failed: HTTP ${result.status}`, url: baseUrl });
-      }
-      return result.card;
-    },
-    catch: (e) => new DiscoveryError({ message: String(e), url: baseUrl }),
+  Effect.gen(function* () {
+    const card = yield* Effect.tryPromise({
+      try: async () => {
+        // Try A2A v1.0 standard path first, then legacy .well-known/agent.json, then /agent/card
+        const base = baseUrl.replace(/\/$/, "");
+        let lastStatus = 0;
+        for (const path of DISCOVERY_PATHS) {
+          const result = await fetchCardJson(`${base}${path}`, config);
+          lastStatus = result.status;
+          if (result.ok && result.card) {
+            return result.card;
+          }
+        }
+        throw new DiscoveryError({ message: `Agent discovery failed: HTTP ${lastStatus}`, url: baseUrl });
+      },
+      catch: (e) =>
+        typeof e === "object" && e !== null && "_tag" in e && e._tag === "DiscoveryError"
+          ? (e as DiscoveryError)
+          : new DiscoveryError({ message: String(e), url: baseUrl }),
+    });
+
+    if (config?.signatureVerification) {
+      return yield* verifyAgentCard(card, config.signatureVerification).pipe(
+        Effect.mapError(
+          (err) =>
+            new DiscoveryError({
+              message: `Agent card signature verification failed: ${err.message}`,
+              url: baseUrl,
+            }),
+        ),
+      );
+    }
+
+    return card;
   });
 
 export const discoverMultipleAgents = (

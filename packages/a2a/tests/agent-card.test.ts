@@ -11,7 +11,7 @@ describe("AgentCard Generator", () => {
     expect(card.name).toBe("my-agent");
     expect(card.url).toBe("http://localhost:3000");
     expect(card.version).toBe("0.1.0");
-    expect(card.protocolVersion).toBe("0.3.0");
+    expect(card.protocolVersion).toBe("1.0.0");
     expect(card.provider.organization).toBe("Reactive Agents");
     // Default false: real SSE streaming isn't implemented (see agent-card.ts).
     expect(card.capabilities.streaming).toBe(false);
@@ -65,7 +65,7 @@ describe("AgentCard Generator", () => {
     });
 
     expect(card.version).toBe("0.1.0");
-    expect(card.protocolVersion).toBe("0.3.0");
+    expect(card.protocolVersion).toBe("1.0.0");
     expect(card.provider.organization).toBe("Reactive Agents");
     expect(card.provider.url).toBeUndefined();
     expect(card.description).toBeUndefined();

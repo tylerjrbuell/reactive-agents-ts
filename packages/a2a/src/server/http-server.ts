@@ -21,6 +21,7 @@ import type { ServerLike } from "@reactive-agents/runtime-shim";
 import { A2AServer } from "./a2a-server.js";
 import { createTaskHandler, type TaskExecutor } from "./task-handler.js";
 import { formatSSEEvent, type StreamEvent } from "./streaming.js";
+import { signAgentCard, type AgentCardSigningOptions } from "../jws.js";
 
 export class A2AHttpServer extends Context.Tag("A2AHttpServer")<
   A2AHttpServer,
@@ -56,6 +57,8 @@ export interface A2AHttpServerOptions {
   readonly token?: string;
   /** Maximum JSON-RPC request body in bytes, counted on the stream. Default 1 MiB. */
   readonly maxBodyBytes?: number;
+  /** Optional JWS signing options used to sign served Agent Cards on discovery routes and `agent/card`. */
+  readonly signingKey?: AgentCardSigningOptions;
 }
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
@@ -63,6 +66,8 @@ const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const PARAMS_SCHEMAS: Readonly<Record<string, Schema.Schema.AnyNoContext>> = {
   "message/send": SendMessageParamsSchema,
   "message/stream": SendMessageParamsSchema,
+  SendMessage: SendMessageParamsSchema,
+  SendStreamingMessage: SendMessageParamsSchema,
   "tasks/get": TaskQueryParamsSchema,
   "tasks/cancel": TaskCancelParamsSchema,
 };
@@ -125,6 +130,7 @@ export const createA2AHttpServer = (
       const rpcPath = base === "" ? "/" : base;
       const cardPath = `${base}/agent/card`;
       const wellKnownPath = `${base}/.well-known/agent.json`;
+      const wellKnownV1Path = `${base}/.well-known/agent-card.json`;
       // Single task store: the http server writes/reads through the
       // A2AServer service's own store (via TaskStore's getTask/setTask),
       // rather than keeping a second independent Ref. This is what makes
@@ -237,10 +243,20 @@ export const createA2AHttpServer = (
           }),
         );
 
+      const maybeSignCard = (card: AgentCard) =>
+        serverOptions?.signingKey
+          ? signAgentCard(card, serverOptions.signingKey)
+          : Effect.succeed(card);
+
       const handleAgentCard = (id: JsonRpcId) =>
         Effect.gen(function* () {
           const card = yield* server.getAgentCard();
-          return { jsonrpc: JSONRPC_VERSION, id, result: card };
+          const servedCard = yield* maybeSignCard(card).pipe(
+            Effect.mapError(
+              (err) => new A2AError({ code: "INTERNAL_ERROR", message: err.message }),
+            ),
+          );
+          return { jsonrpc: JSONRPC_VERSION, id, result: servedCard };
         });
 
       const routeRequest = (
@@ -248,6 +264,7 @@ export const createA2AHttpServer = (
       ): Effect.Effect<unknown, A2AError> => {
         switch (request.method) {
           case "message/send":
+          case "SendMessage":
             return handleMessageSend(request.params, request.id);
           case "tasks/get":
             return handleTasksGet(request.params, request.id);
@@ -270,7 +287,8 @@ export const createA2AHttpServer = (
 
         start: () =>
           Effect.gen(function* () {
-            const agentCard = yield* server.getAgentCard();
+            const rawAgentCard = yield* server.getAgentCard();
+            const agentCard = yield* maybeSignCard(rawAgentCard).pipe(Effect.orDie);
 
             // Secure-by-default ingress (F4): binds loopback unless a hostname
             // is given, and refuses a non-loopback bind without a token.
@@ -286,7 +304,14 @@ export const createA2AHttpServer = (
               fetch: async (req) => {
                 const url = new URL(req.url);
 
-                // GET {base}/.well-known/agent.json — A2A standard discovery
+                // GET {base}/.well-known/agent-card.json — A2A v1.0 standard discovery
+                if (req.method === "GET" && url.pathname === wellKnownV1Path) {
+                  return new Response(JSON.stringify(agentCard), {
+                    headers: { "Content-Type": "application/json" },
+                  });
+                }
+
+                // GET {base}/.well-known/agent.json — legacy A2A 0.3 discovery alias
                 if (req.method === "GET" && url.pathname === wellKnownPath) {
                   return new Response(JSON.stringify(agentCard), {
                     headers: { "Content-Type": "application/json" },
@@ -324,11 +349,11 @@ export const createA2AHttpServer = (
                       );
                     }
 
-                    // Handle message/stream — return SSE, or a JSON-RPC error
+                    // Handle message/stream and SendStreamingMessage — return SSE, or a JSON-RPC error
                     // if the task never started (e.g. no executor configured)
                     // — nothing has been written yet, so a plain JSON error
                     // response is correct here, not a malformed SSE body.
-                    if (body.method === "message/stream") {
+                    if (body.method === "message/stream" || body.method === "SendStreamingMessage") {
                       const streamOutcome = await Effect.runPromise(
                         handleMessageStream(body.params, agentCard).pipe(Effect.either),
                       );

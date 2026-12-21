@@ -81,3 +81,17 @@ export class AuthenticationError extends Data.TaggedError("AuthenticationError")
   readonly message: string;
   readonly scheme?: string;
 }> {}
+
+/** Agent Card JWS signing or signature verification failed. */
+export class SignatureVerificationError extends Data.TaggedError("SignatureVerificationError")<{
+  readonly message: string;
+  readonly reason:
+    | "malformed_jws"
+    | "invalid_signature"
+    | "unsupported_alg"
+    | "missing_signature"
+    | "key_not_found"
+    | "invalid_key";
+  readonly kid?: string;
+  readonly alg?: string;
+}> {}

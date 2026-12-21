@@ -1,6 +1,7 @@
 /**
  * AgentCard generator — pure functions to produce A2A-compliant Agent Cards.
  */
+import { A2A_PROTOCOL_VERSION } from "./types.js";
 import type { AgentCard, AgentSkill, AgentCapabilities } from "./types.js";
 
 export interface AgentCardGeneratorConfig {
@@ -19,7 +20,7 @@ export const generateAgentCard = (config: AgentCardGeneratorConfig): AgentCard =
     name: config.name,
     description: config.description,
     version: config.version ?? "0.1.0",
-    protocolVersion: "0.3.0",
+    protocolVersion: A2A_PROTOCOL_VERSION,
     url: config.url,
     provider: {
       organization: config.organization ?? "Reactive Agents",
