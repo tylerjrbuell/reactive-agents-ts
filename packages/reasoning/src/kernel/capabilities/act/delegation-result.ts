@@ -85,9 +85,115 @@ function allot(lengths: readonly number[], cap: number): number[] {
  * header per child is not counted. The child ledger carriers are stripped
  * (`subAgentResultForDisplay`), as for every delegation observation.
  */
+const BOUNDABLE_CONTROL_TEXT_FIELDS: ReadonlySet<string> = new Set([
+  "summary",
+  "output",
+  "stdout",
+  "stderr",
+  "tail",
+  "task",
+  "lastLine",
+  "command",
+]);
+
+const isControlPayloadEntry = (v: unknown): boolean =>
+  isRecord(v) &&
+  typeof v.id === "string" &&
+  typeof v.status === "string" &&
+  (typeof v.childState === "string" ||
+    typeof v.done === "boolean" ||
+    typeof v.activeCount === "number" ||
+    typeof v.elapsedMs === "number" ||
+    typeof v.next === "string");
+
+const isManageAgentsControlPayload = (raw: unknown): boolean => {
+  if (Array.isArray(raw)) {
+    return raw.length > 0 && raw.every(isControlPayloadEntry);
+  }
+  if (!isRecord(raw)) return false;
+  if (
+    typeof raw.childState === "string" &&
+    (typeof raw.status === "string" ||
+      typeof raw.activeCount === "number" ||
+      Array.isArray(raw.running) ||
+      typeof raw.next === "string")
+  ) {
+    return true;
+  }
+  if (
+    raw.status === "running" &&
+    (Array.isArray(raw.running) ||
+      typeof raw.activeCount === "number" ||
+      typeof raw.elapsedMs === "number" ||
+      typeof raw.childId === "string" ||
+      typeof raw.next === "string")
+  ) {
+    return true;
+  }
+  return (
+    Array.isArray(raw.results) &&
+    raw.results.length === 0 &&
+    Array.isArray(raw.running) &&
+    raw.running.length > 0
+  );
+};
+
+const isManageProcessesControlPayload = (raw: unknown): boolean => {
+  if (!isRecord(raw)) return false;
+  if (
+    Array.isArray(raw.processes) &&
+    raw.processes.every((p) => isRecord(p) && typeof p.processId === "string" && typeof p.status === "string")
+  ) {
+    return true;
+  }
+  return typeof raw.processId === "string" && typeof raw.status === "string";
+};
+
+function boundControlValue(value: unknown, maxFieldChars: number): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => boundControlValue(item, maxFieldChars));
+  }
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (BOUNDABLE_CONTROL_TEXT_FIELDS.has(k) && typeof v === "string" && v.length > maxFieldChars) {
+      out[k] = `${v.slice(0, maxFieldChars)}… [truncated: ${v.length} chars]`;
+    } else if (Array.isArray(v) || isRecord(v)) {
+      out[k] = boundControlValue(v, maxFieldChars);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Serialize `manage-agents` / `manage-processes` control payloads as valid JSON
+ * so `compressToolResult` never truncates live status fields (`status`,
+ * `childState`, `activeCount`, `elapsedMs`, `done`, `next`). When the payload
+ * exceeds `cap`, only large free-text fields (`summary`, `output`, `tail`,
+ * `task`, etc.) are bounded; control keys stay intact.
+ */
+function controlPayloadForDisplay(raw: unknown, cap: number): string {
+  const full = JSON.stringify(raw);
+  if (full.length <= cap) return full;
+  let fieldCap = Math.max(40, Math.floor(cap / 4));
+  let rendered = JSON.stringify(boundControlValue(raw, fieldCap));
+  while (rendered.length > cap && fieldCap > 24) {
+    fieldCap = Math.max(24, Math.floor(fieldCap / 2));
+    rendered = JSON.stringify(boundControlValue(raw, fieldCap));
+  }
+  return rendered;
+}
+
 export function delegationResultForDisplay(raw: unknown, cap: number): string | undefined {
   const batch = isRecord(raw) && Array.isArray(raw.results) && raw.results.length > 0 && raw.results.every(isChildResult);
-  if (!batch && !isChildResult(raw)) return undefined;
+  if (!batch && !isChildResult(raw)) {
+    if (isManageAgentsControlPayload(raw) || isManageProcessesControlPayload(raw)) {
+      return controlPayloadForDisplay(raw, cap);
+    }
+    return undefined;
+  }
   const shown = subAgentResultForDisplay(raw);
   const shownRecord = isRecord(shown) ? shown : {};
   // Stripping only removes ledger carriers, so every child still passes the guard.

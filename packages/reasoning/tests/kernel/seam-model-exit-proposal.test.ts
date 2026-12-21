@@ -50,7 +50,8 @@ import {
 } from "../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { artifactProduced } from "../../src/kernel/capabilities/verify/post-conditions.js";
-import { disposeExit, exitDeniedBefore } from "../../src/kernel/loop/exit-gate.js";
+import { modelSynthesisDeliverable } from "@reactive-agents/core";
+import { disposeExit, exitDeniedBefore, proposeExit } from "../../src/kernel/loop/exit-gate.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
 import { backgroundChildrenSlot } from "../../src/kernel/utils/background-children.js";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
@@ -514,5 +515,65 @@ describe("2b — the model's final answer is a proposal the exit gate disposes",
     expect(obs?.type).toBe("observation");
     expect(obs?.content).toContain("Worker found answer = 42.");
     expect(result.state.pendingGuidance?.qualityGateHint).toContain("Worker found answer = 42.");
+  });
+
+  it("proposeExit (stall_deliverable path) auto-joins pending background children before finalization (P0-2)", async () => {
+    const base = initialKernelState(10);
+    const input: KernelInput = {
+      task: "Run two waves of workers and synthesize results.",
+      systemPrompt: "",
+      requiredTools: [],
+    };
+    let pending = 1;
+    let joinCalls = 0;
+    const joiner = {
+      pendingCount: () => pending,
+      joinAll: () =>
+        Effect.sync(() => {
+          joinCalls += 1;
+          pending = 0;
+          return {
+            finished: [
+              {
+                id: "child-wave2",
+                name: "wave2-worker",
+                status: "completed" as const,
+                success: true,
+                summary: "Wave 2 completed with finding = 99.",
+              },
+            ],
+            stillRunning: [],
+            timedOut: false,
+          };
+        }),
+    };
+
+    const result = await Effect.runPromise(
+      proposeExit({
+        state: { ...base, iteration: 4 },
+        input,
+        maxIterations: 10,
+        taskId: "auto-join-propose-exit",
+        proposal: {
+          proposedBy: "stall_deliverable",
+          kind: "soft",
+          reason: "harness_deliverable",
+          deliverable: modelSynthesisDeliverable({
+            type: "thought",
+            content: "Partial Wave 1 answer only.",
+            iteration: 4,
+          }),
+          extraMeta: { terminalSite: "stall-deliverable" },
+        },
+      }).pipe(withRunScope(rootContext("auto-join-propose-exit", "agent"), bindRun(backgroundChildrenSlot, joiner))),
+    );
+
+    expect(joinCalls).toBe(1);
+    expect(result.decision).toBe("deny-once");
+    expect(result.state.status).toBe("thinking");
+    const obs = result.state.steps[result.state.steps.length - 1];
+    expect(obs?.type).toBe("observation");
+    expect(obs?.content).toContain("Wave 2 completed with finding = 99.");
+    expect(result.state.pendingGuidance?.qualityGateHint).toContain("Wave 2 completed with finding = 99.");
   });
 });
