@@ -63,6 +63,10 @@ export interface TokenSpend {
   readonly costComplete?: boolean;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  /** Cumulative prompt-cache read tokens across calls that reported them. */
+  readonly cacheReadTokens?: number;
+  /** Cumulative prompt-cache write tokens across calls that reported them. */
+  readonly cacheWriteTokens?: number;
 }
 
 /** Spend of no LLM work. */
@@ -98,6 +102,8 @@ export interface UsageLike {
   readonly estimatedCost?: number;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheCreationInputTokens?: number;
 }
 
 /**
@@ -110,7 +116,17 @@ export const usageSpend = (usage: UsageLike | undefined): TokenSpend => ({
   ...(usage === undefined ? { cost: 0 } : callCost(usage.estimatedCost)),
   ...(usage?.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
   ...(usage?.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
+  ...(typeof usage?.cacheReadInputTokens === "number" ? { cacheReadTokens: usage.cacheReadInputTokens } : {}),
+  ...(typeof usage?.cacheCreationInputTokens === "number" ? { cacheWriteTokens: usage.cacheCreationInputTokens } : {}),
 });
+
+/** Sum an optional cumulative count when either side reports a finite non-negative value. */
+const addOptionalCount = (a: number | undefined, b: number | undefined): number | undefined => {
+  const validA = typeof a === "number" && Number.isFinite(a) && a >= 0 ? a : undefined;
+  const validB = typeof b === "number" && Number.isFinite(b) && b >= 0 ? b : undefined;
+  if (validA === undefined && validB === undefined) return undefined;
+  return (validA ?? 0) + (validB ?? 0);
+};
 
 /**
  * Sum two spends. Totals add; a half stays known only while both sides knew
@@ -119,11 +135,15 @@ export const usageSpend = (usage: UsageLike | undefined): TokenSpend => ({
 export const addTokenSpend = (a: TokenSpend, b: TokenSpend): TokenSpend => {
   const inputTokens = addKnown(contributedHalf(a.inputTokens, a.tokens), contributedHalf(b.inputTokens, b.tokens));
   const outputTokens = addKnown(contributedHalf(a.outputTokens, a.tokens), contributedHalf(b.outputTokens, b.tokens));
+  const cacheReadTokens = addOptionalCount(a.cacheReadTokens, b.cacheReadTokens);
+  const cacheWriteTokens = addOptionalCount(a.cacheWriteTokens, b.cacheWriteTokens);
   return {
     tokens: a.tokens + b.tokens,
     ...costFields(addCostSums(costSumOf(a), costSumOf(b))),
     ...(inputTokens !== undefined ? { inputTokens } : {}),
     ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+    ...(cacheWriteTokens !== undefined ? { cacheWriteTokens } : {}),
   };
 };
 
@@ -134,6 +154,8 @@ export const tokenSpendOf = (r: TokenSpend): TokenSpend => ({
   ...(r.costComplete === false ? { costComplete: false } : {}),
   ...(r.inputTokens !== undefined ? { inputTokens: r.inputTokens } : {}),
   ...(r.outputTokens !== undefined ? { outputTokens: r.outputTokens } : {}),
+  ...(r.cacheReadTokens !== undefined ? { cacheReadTokens: r.cacheReadTokens } : {}),
+  ...(r.cacheWriteTokens !== undefined ? { cacheWriteTokens: r.cacheWriteTokens } : {}),
 });
 
 /**
@@ -161,6 +183,16 @@ export interface RunBudgetMeter {
   costComplete?: boolean;
   inputTokens?: number;
   outputTokens?: number;
+  /**
+   * Cumulative prompt-cache read tokens across metered calls that reported
+   * them (`cacheReadInputTokens`); absent until one does.
+   */
+  cacheReadTokens?: number;
+  /**
+   * Cumulative prompt-cache write tokens across metered calls that reported
+   * them (`cacheCreationInputTokens`); absent until one does.
+   */
+  cacheWriteTokens?: number;
   llmCalls?: number;
   /**
    * Set by the gateway's direct-call gate when a strict cost ceiling refused a
@@ -278,6 +310,10 @@ export const applyRunSpend = (meter: RunBudgetMeter, spend: RunBudgetSpend): voi
   if (!cost.complete) meter.costComplete = false;
   meter.inputTokens = addKnown(meter.inputTokens, contributedHalf(spend.inputTokens, spend.tokens));
   meter.outputTokens = addKnown(meter.outputTokens, contributedHalf(spend.outputTokens, spend.tokens));
+  const cacheReadTokens = addOptionalCount(meter.cacheReadTokens, spend.cacheReadTokens);
+  if (cacheReadTokens !== undefined) meter.cacheReadTokens = cacheReadTokens;
+  const cacheWriteTokens = addOptionalCount(meter.cacheWriteTokens, spend.cacheWriteTokens);
+  if (cacheWriteTokens !== undefined) meter.cacheWriteTokens = cacheWriteTokens;
   meter.llmCalls = (meter.llmCalls ?? 0) + (spend.llmCalls ?? 0);
 };
 

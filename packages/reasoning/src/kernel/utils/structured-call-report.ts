@@ -94,6 +94,8 @@ export function structuredCallSpend(usage: TokenUsage | null, estimate?: Structu
       ...callCost(usage.estimatedCost),
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
+      ...(typeof usage.cacheReadInputTokens === "number" ? { cacheReadTokens: usage.cacheReadInputTokens } : {}),
+      ...(typeof usage.cacheCreationInputTokens === "number" ? { cacheWriteTokens: usage.cacheCreationInputTokens } : {}),
       llmCalls: 1,
     };
   }

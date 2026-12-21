@@ -474,6 +474,12 @@ export const makeObservableLLM = (
               ...callCost(response.usage?.estimatedCost),
               inputTokens: response.usage?.inputTokens,
               outputTokens: response.usage?.outputTokens,
+              ...(typeof response.usage?.cacheReadInputTokens === "number"
+                ? { cacheReadTokens: response.usage.cacheReadInputTokens }
+                : {}),
+              ...(typeof response.usage?.cacheCreationInputTokens === "number"
+                ? { cacheWriteTokens: response.usage.cacheCreationInputTokens }
+                : {}),
               llmCalls: 1,
             });
             // Resource meter source: this call's prompt-cache reads, when reported.
@@ -691,6 +697,12 @@ export const makeObservableLLM = (
                       ...(failedHard && s.usage === undefined ? { cost: 0 } : callCost(s.usage?.estimatedCost)),
                       inputTokens,
                       outputTokens,
+                      ...(typeof s.usage?.cacheReadInputTokens === "number"
+                        ? { cacheReadTokens: s.usage.cacheReadInputTokens }
+                        : {}),
+                      ...(typeof s.usage?.cacheCreationInputTokens === "number"
+                        ? { cacheWriteTokens: s.usage.cacheCreationInputTokens }
+                        : {}),
                       // Same rule as complete(): a call that failed hard is not
                       // counted; an early-stop interrupt still billed, so counts.
                       llmCalls: failedHard ? 0 : 1,
