@@ -7,6 +7,7 @@ import type { InboxBadgeTone } from "./bot-inbox.js";
 import { cronProblem } from "./gateway-schedules.js";
 import { TOOL_POSTURE_OPTIONS, type ToolPosture } from "./tool-posture.js";
 import type { BotRole, BotTeamConfig } from "./fleet-team.js";
+import type { BotWorkerRecord } from "./bot-workers.js";
 export type { ToolPosture } from "./tool-posture.js";
 export type { SimulateTriggerResponse as TriggerSimulationResponse } from "./trigger-simulation.js";
 
@@ -111,6 +112,7 @@ export interface AutonomicEntry {
   readonly homeSessionId?: string | null;
   readonly role?: BotRole;
   readonly teamConfig?: BotTeamConfig | null;
+  readonly workers?: readonly BotWorkerRecord[];
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;

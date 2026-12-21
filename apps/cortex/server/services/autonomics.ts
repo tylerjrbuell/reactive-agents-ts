@@ -75,6 +75,7 @@ import {
 } from "./autonomics-policy.js";
 import { ensureBotHomeSession, syncBotHomeSessionConfig } from "./bot-home-chat.js";
 import { readStoredBotRole, readStoredBotTeam, type BotRole, type BotTeamConfig } from "./fleet-team.js";
+import { listAllBotWorkersByParent, listBotWorkers, type BotWorkerRecord } from "./bot-workers.js";
 export {
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
   inferProviderForModel,
@@ -129,6 +130,7 @@ export interface AutonomicEntry {
   readonly homeSessionId: string | null;
   readonly role: BotRole;
   readonly teamConfig: BotTeamConfig | null;
+  readonly workers: readonly BotWorkerRecord[];
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;
@@ -339,6 +341,7 @@ async function rowToAutonomicEntry(
   totals: AgentRunTotals | undefined,
   proc: { running: boolean; lastFiredAt: number | null } | undefined,
   summary: AutonomicRunSummary,
+  workers: readonly BotWorkerRecord[] = [],
 ): Promise<AutonomicEntry | null> {
   const config = parseAgentConfig(row.config);
   const block = extractAutonomicBlock(config);
@@ -380,6 +383,7 @@ async function rowToAutonomicEntry(
     homeSessionId: row.home_session_id ?? null,
     role: readStoredBotRole(config),
     teamConfig: readStoredBotTeam(config),
+    workers,
     processRunning: proc?.running ?? false,
     lastFiredAt: proc?.lastFiredAt ?? null,
     lastRunAt: shown.lastRunAt,
@@ -404,13 +408,14 @@ export async function listAutonomics(
   const summaryMap = buildAutonomicRunSummaryMap(projection);
   const totalsMap = runTotalsByAgent(db);
   const procsMap = new Map(gateway.listProcesses().map((p) => [p.agentId, p]));
+  const workersByParent = listAllBotWorkersByParent(db);
 
   const entries: AutonomicEntry[] = [];
   const seenIds = new Set<string>();
 
   for (const row of getGatewayAgents(db)) {
     const summary = summaryMap.get(row.agent_id) ?? EMPTY_AUTONOMIC_SUMMARY;
-    const entry = await rowToAutonomicEntry(row, totalsMap.get(row.agent_id), procsMap.get(row.agent_id), summary);
+    const entry = await rowToAutonomicEntry(row, totalsMap.get(row.agent_id), procsMap.get(row.agent_id), summary, workersByParent.get(row.agent_id) ?? []);
     if (!entry) continue;
     seenIds.add(entry.id);
     entries.push(entry);
@@ -443,6 +448,7 @@ export async function listAutonomics(
       homeSessionId: null,
       role: "specialist",
       teamConfig: null,
+      workers: [],
       processRunning: false,
       lastFiredAt: null,
       lastRunAt: summary.lastUpdatedAt,
@@ -754,7 +760,8 @@ export async function updateAutonomic(
     return { ok: false, status: 404, code: "not-found", error: `Autonomic "${id}" not found.` };
   }
   const proc = gateway.listProcesses().find((p) => p.agentId === id);
-  const entry = await rowToAutonomicEntry(updatedRow, runTotalsByAgent(db).get(id), proc, EMPTY_AUTONOMIC_SUMMARY);
+  const workersRes = listBotWorkers(db, id);
+  const entry = await rowToAutonomicEntry(updatedRow, runTotalsByAgent(db).get(id), proc, EMPTY_AUTONOMIC_SUMMARY, workersRes.ok ? workersRes.workers : []);
   if (!entry) {
     return { ok: false, status: 400, code: "invalid-manifest", error: "Failed to reload updated autonomic." };
   }

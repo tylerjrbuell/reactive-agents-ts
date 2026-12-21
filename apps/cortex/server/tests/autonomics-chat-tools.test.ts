@@ -89,7 +89,7 @@ describe("autonomics chat orchestration tools", () => {
   });
 
   describe("schema & safety metadata", () => {
-    it("exposes all 14 expected autonomic + trigger + fleet team tool names", () => {
+    it("exposes all 18 expected autonomic + trigger + fleet team + worker tool names", () => {
       const names = makeAutonomicsChatTools(deps).map((t) => t.definition.name);
       expect(names).toEqual([...AUTONOMICS_TOOL_NAMES]);
       expect(names).toEqual([
@@ -107,6 +107,10 @@ describe("autonomics chat orchestration tools", () => {
         "list_fleet_bots",
         "get_bot_team",
         "update_bot_team",
+        "spawn_worker",
+        "list_workers",
+        "message_worker",
+        "stop_worker",
       ]);
     });
 
@@ -163,6 +167,10 @@ describe("autonomics chat orchestration tools", () => {
         list_fleet_bots: [],
         get_bot_team: ["botId"],
         update_bot_team: ["botId"],
+        spawn_worker: ["parentBotId", "name"],
+        list_workers: ["parentBotId"],
+        message_worker: ["parentBotId", "workerId", "message"],
+        stop_worker: ["parentBotId", "workerId"],
       };
 
       for (const tool of makeAutonomicsChatTools(deps)) {

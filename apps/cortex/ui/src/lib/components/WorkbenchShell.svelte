@@ -35,6 +35,7 @@
   const isAutonomicsRoute = $derived(pathname.startsWith("/autonomics"));
   const showSidebar = $derived(hasLeftSidebar(pathname));
   const selectedAutonomicId = $derived(isAutonomicsRoute ? $page.url.searchParams.get("agentId")?.trim() || null : null);
+  const selectedWorkerId = $derived(isAutonomicsRoute ? $page.url.searchParams.get("workerId")?.trim() || null : null);
 
   let drawerEl = $state<HTMLDivElement | null>(null);
   let wide = $state(true);
@@ -132,6 +133,7 @@
       {:else if isAutonomicsRoute}
         <AutonomicsSidebarList
           selectedAgentId={selectedAutonomicId}
+          {selectedWorkerId}
           onSelect={() => chatSidebarOpen.set(false)}
         />
       {/if}

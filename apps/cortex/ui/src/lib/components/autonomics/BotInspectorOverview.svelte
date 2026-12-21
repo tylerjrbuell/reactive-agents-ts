@@ -16,6 +16,7 @@
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import FleetDelegationCard from "$lib/components/autonomics/FleetDelegationCard.svelte";
+  import BotWorkersSection from "$lib/components/autonomics/BotWorkersSection.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { autonomicStatusBadge, postureLabel } from "$lib/autonomics.js";
   import { formatWaitDeadline, gateKindLabel } from "$lib/bot-inbox.js";
@@ -242,6 +243,9 @@
       {/if}
     {/if}
   </section>
+
+  <!-- Dynamic Subagent Workers -->
+  <BotWorkersSection entry={context.entry} onNotice={context.onNotice} />
 
   <!-- Triggers & Automations -->
   <section class="ov-section" aria-label="Triggers and automations" data-testid="inspector-triggers-summary">

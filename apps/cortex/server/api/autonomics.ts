@@ -34,6 +34,14 @@ import {
   updateBotTeam,
   type UpdateBotTeamInput,
 } from "../services/fleet-team.js";
+import {
+  deleteBotWorker,
+  listBotWorkers,
+  resumeBotWorker,
+  spawnBotWorker,
+  stopBotWorker,
+  type SpawnBotWorkerInput,
+} from "../services/bot-workers.js";
 import { getGatewayAgent } from "../db/queries.js";
 
 /** Create the `/api/autonomics` Elysia router. */
@@ -106,6 +114,55 @@ export const autonomicsRouter = (
         parentPosture: res.parentPosture,
         teamConfig: res.teamConfig,
       };
+    })
+    .get("/:id/workers", ({ params, set }) => {
+      const res = listBotWorkers(db, params.id);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return { botId: res.botId, workers: res.workers };
+    })
+    .post("/:id/workers", ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = spawnBotWorker(db, params.id, body as SpawnBotWorkerInput);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      set.status = 201;
+      emitResourceChanged("autonomics", "update", params.id);
+      return { worker: res.worker };
+    })
+    .post("/:id/workers/:workerId/stop", ({ params, set }) => {
+      const res = stopBotWorker(db, params.id, params.workerId);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "update", params.id);
+      return { worker: res.worker };
+    })
+    .post("/:id/workers/:workerId/resume", ({ params, set }) => {
+      const res = resumeBotWorker(db, params.id, params.workerId);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "update", params.id);
+      return { worker: res.worker };
+    })
+    .delete("/:id/workers/:workerId", ({ params, set }) => {
+      const res = deleteBotWorker(db, params.id, params.workerId);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "update", params.id);
+      return { deleted: true, id: res.id, parentBotId: res.parentBotId };
     })
     .post("/", async ({ body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { backfillRunEndings, deleteRun } from "./queries.js";
+import { applyBotWorkersSchema } from "../services/bot-workers.js";
 
 /**
  * Make the data directory and database file private to the current user. The database holds
@@ -741,6 +742,7 @@ export function applySchema(db: Database): void {
     CREATE INDEX IF NOT EXISTS idx_delegation_legs_parent_bot
       ON cortex_delegation_legs(parent_bot_id, started_at DESC);
   `);
+  applyBotWorkersSchema(db);
 }
 
 /** Enforce retention: keep only the 50 most recent runs per agent. */

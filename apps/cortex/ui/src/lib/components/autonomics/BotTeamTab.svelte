@@ -17,6 +17,7 @@
   import FleetPeerContractCard, {
     type PeerDraft,
   } from "$lib/components/autonomics/FleetPeerContractCard.svelte";
+  import BotWorkersSection from "$lib/components/autonomics/BotWorkersSection.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import {
     policySummaryToPosture,
@@ -184,6 +185,10 @@
 </script>
 
 <div class="team-tab" data-testid="bot-team-tab" data-bot-role={role}>
+  <section class="team-card" aria-label="Dynamic subagent workers">
+    <BotWorkersSection {entry} {onNotice} />
+  </section>
+
   <section class="team-card" aria-label="Fleet role">
     <div class="card-head">
       <div class="card-title-row">

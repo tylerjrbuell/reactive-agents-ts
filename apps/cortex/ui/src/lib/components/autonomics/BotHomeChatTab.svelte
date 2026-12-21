@@ -18,10 +18,12 @@
   } from "$lib/bot-home-chat.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import type { AutonomicEntry } from "$lib/autonomics.js";
+  import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { chatStore } from "$lib/stores/chat-store.js";
 
   interface Props {
     entry: AutonomicEntry;
+    activeWorker?: BotWorkerRecord | null;
     refreshToken?: number;
     onHomeChatLoaded?: (payload: {
       homeSessionId: string;
@@ -32,6 +34,7 @@
 
   let {
     entry,
+    activeWorker = null,
     refreshToken = 0,
     onHomeChatLoaded,
   }: Props = $props();
@@ -42,8 +45,11 @@
   let loadError = $state("");
   let homeSessionId = $state<string | null>(null);
   let loadSeq = 0;
+  let workerSeq = 0;
 
-  async function loadHomeChat(botId: string): Promise<void> {
+  const targetSessionId = $derived(activeWorker?.sessionId ?? homeSessionId);
+
+  async function loadHomeChat(botId: string, selectHome: boolean): Promise<void> {
     const seq = ++loadSeq;
     loading = true;
     loadError = "";
@@ -62,6 +68,7 @@
     });
     loading = false;
 
+    if (!selectHome) return;
     // Ensure chatStore has the session in its list and selects it cleanly.
     await chatStore.loadSessions().catch(() => {
       // ignore transient network errors; selectSession still fetches directly
@@ -70,10 +77,20 @@
     await chatStore.selectSession(res.data.homeSessionId);
   }
 
+  async function selectWorkerSession(sessionId: string): Promise<void> {
+    const seq = ++workerSeq;
+    await chatStore.loadSessions().catch(() => {
+      // ignore transient network errors; selectSession still fetches directly
+    });
+    if (seq !== workerSeq) return;
+    await chatStore.selectSession(sessionId);
+  }
+
   $effect(() => {
     const botId = entry.id;
     const configured = entry.configured;
     const _token = refreshToken;
+    const hasWorker = Boolean(activeWorker);
     void _token;
     untrack(() => {
       if (!configured) {
@@ -81,12 +98,30 @@
         homeSessionId = null;
         return;
       }
-      void loadHomeChat(botId);
+      void loadHomeChat(botId, !hasWorker);
+    });
+  });
+
+  $effect(() => {
+    const workerSessionId = activeWorker?.sessionId ?? null;
+    const homeId = homeSessionId;
+    untrack(() => {
+      if (workerSessionId) {
+        void selectWorkerSession(workerSessionId);
+      } else if (homeId) {
+        void chatStore.selectSession(homeId);
+      }
     });
   });
 </script>
 
-<div class="home-chat-tab" data-testid="bot-home-chat-tab" data-home-session-id={homeSessionId ?? ""}>
+<div
+  class="home-chat-tab"
+  data-testid="bot-home-chat-tab"
+  data-home-session-id={homeSessionId ?? ""}
+  data-active-session-id={targetSessionId ?? ""}
+  data-worker-id={activeWorker?.id ?? ""}
+>
   <div class="chat-host">
     {#if !entry.configured}
       <div class="home-state">
@@ -95,29 +130,31 @@
           Create a configured Bot to enable its dedicated Home Chat.
         </p>
       </div>
-    {:else if loadError}
+    {:else if !activeWorker && loadError}
       <div class="home-state" role="alert">
         <Icon name="alert" size="sm" />
         <p class="state-copy">{loadError}</p>
-        <Button size="sm" variant="default" icon="retry" onclick={() => void loadHomeChat(entry.id)}>
+        <Button size="sm" variant="default" icon="retry" onclick={() => void loadHomeChat(entry.id, true)}>
           Retry
         </Button>
       </div>
-    {:else if loading || !homeSessionId}
+    {:else if (!activeWorker && loading) || !targetSessionId}
       <div class="home-state">
-        <p class="state-copy">Opening {entry.name || entry.id} Home Chat…</p>
+        <p class="state-copy">
+          Opening {activeWorker ? activeWorker.slug : `${entry.name || entry.id} Home Chat`}…
+        </p>
       </div>
     {:else}
-      {#key homeSessionId}
+      {#key targetSessionId}
         <ChatPanel
           embedded={true}
-          sessionId={homeSessionId}
-          turns={chat.activeSessionId === homeSessionId ? chat.activeTurns : []}
-          totals={chat.activeSessionId === homeSessionId ? chat.activeTotals : undefined}
-          todo={chat.activeSessionId === homeSessionId ? chat.activeTodo : []}
-          documentFailures={chat.activeSessionId === homeSessionId ? chat.activeDocumentFailures : []}
-          sending={chat.activeSessionId === homeSessionId ? chat.sending : false}
-          error={chat.activeSessionId === homeSessionId ? chat.error : null}
+          sessionId={targetSessionId}
+          turns={chat.activeSessionId === targetSessionId ? chat.activeTurns : []}
+          totals={chat.activeSessionId === targetSessionId ? chat.activeTotals : undefined}
+          todo={chat.activeSessionId === targetSessionId ? chat.activeTodo : []}
+          documentFailures={chat.activeSessionId === targetSessionId ? chat.activeDocumentFailures : []}
+          sending={chat.activeSessionId === targetSessionId ? chat.sending : false}
+          error={chat.activeSessionId === targetSessionId ? chat.error : null}
         />
       {/key}
     {/if}

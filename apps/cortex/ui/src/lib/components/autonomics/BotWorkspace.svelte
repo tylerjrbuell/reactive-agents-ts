@@ -24,6 +24,13 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import type { TriggerFiringRecord, TriggerRecord } from "$lib/triggers.js";
+  import {
+    resumeBotWorkerApi,
+    stopBotWorkerApi,
+    workerCanResume,
+    type BotWorkerRecord,
+  } from "$lib/bot-workers.js";
+  import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -81,6 +88,15 @@
   let autonomousRuns = $state<readonly BotAutonomousRunCard[]>([]);
   let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
   let lastNoticeRef = untrack(() => actionNotice);
+  let workerBusy = $state(false);
+
+  const selectedWorkerId = $derived($page.url.searchParams.get("workerId")?.trim() || null);
+  const activeWorker = $derived<BotWorkerRecord | null>(
+    selectedWorkerId
+      ? (entry.workers?.find((w) => w.id === selectedWorkerId || w.slug === selectedWorkerId) ?? null)
+      : null,
+  );
+  const activeSessionId = $derived(activeWorker?.sessionId ?? homeSessionId);
 
   function mapUrlTabToRightPane(raw: string | null | undefined): BotRightPaneTab | null {
     const v = (raw ?? "").trim().toLowerCase();
@@ -155,28 +171,51 @@
   });
 
   const exportDisabled = $derived(
-    !homeSessionId || chat.activeSessionId !== homeSessionId || chat.activeTurns.length === 0,
+    !activeSessionId || chat.activeSessionId !== activeSessionId || chat.activeTurns.length === 0,
   );
 
   async function handleExport(format: ExportFormat): Promise<void> {
-    if (!homeSessionId) return;
-    await exportChatConversation(CORTEX_SERVER_URL, homeSessionId, format, toast);
+    if (!activeSessionId) return;
+    await exportChatConversation(CORTEX_SERVER_URL, activeSessionId, format, toast);
+  }
+
+  async function handleToggleWorkerStop(): Promise<void> {
+    if (!activeWorker) return;
+    workerBusy = true;
+    const resuming = workerCanResume(activeWorker.status);
+    const res = resuming
+      ? await resumeBotWorkerApi(entry.id, activeWorker.id)
+      : await stopBotWorkerApi(entry.id, activeWorker.id);
+    workerBusy = false;
+    if (!res.ok) {
+      onNotice({ tone: "bad", text: res.error });
+      return;
+    }
+    onNotice({
+      tone: "ok",
+      text: resuming ? `Resumed ${activeWorker.slug}.` : `Stopped ${activeWorker.slug}.`,
+    });
+    await autonomicsStore.refresh();
   }
 </script>
 
 <div class="bot-workspace" data-testid="bot-workspace" data-bot-id={entry.id}>
   <BotWorkspaceHeader
     {entry}
+    {activeWorker}
     {busy}
+    {workerBusy}
     {exportDisabled}
     onExport={handleExport}
     {onTogglePause}
     {onRunNow}
+    onToggleWorkerStop={handleToggleWorkerStop}
   />
 
   <div class="ws-chat-panel">
     <BotHomeChatTab
       {entry}
+      {activeWorker}
       {refreshToken}
       onHomeChatLoaded={(payload) => {
         homeSessionId = payload.homeSessionId;

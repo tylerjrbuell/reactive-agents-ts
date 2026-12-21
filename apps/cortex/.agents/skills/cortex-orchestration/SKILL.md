@@ -11,14 +11,13 @@ Orchestrate persistent Autonomics (`BotHome` manifests in `cortex_agents`) with 
 
 Use these flat tools directly:
 
-- `list_autonomics` — read-only; call first to inspect ids and status
-- `create_autonomic` — create a new autonomic (5-field cron for schedules)
-- `update_autonomic` — modify prompt, model, trigger, policy, or pause/enable
-- `simulate_autonomic_trigger` — read-only, zero-token trigger dry-run
-- `run_autonomic_now` — trigger one manual run
-- `delete_autonomic` — permanently delete (**always requires user approval**)
-- `list_triggers` / `upsert_trigger` / `toggle_trigger` / `simulate_trigger` / `delete_trigger` (**approval-gated**) — multi-trigger rules & 0-token Test-Fire
-- `list_fleet_bots` / `get_bot_team` / `update_bot_team` (**approval-gated**) — Orchestrator role, pattern & peer contracts
+- `list_autonomics` — read-only; inspect ids and status first
+- `create_autonomic` / `update_autonomic` — create or modify autonomic (5-field cron, model, policy, pause/enable)
+- `simulate_autonomic_trigger` / `run_autonomic_now` — 0-token dry-run or manual run
+- `delete_autonomic` (**approval-gated**) — permanently delete
+- `list_triggers` / `upsert_trigger` / `toggle_trigger` / `simulate_trigger` / `delete_trigger` (**approval-gated**) — triggers & Test-Fire
+- `list_fleet_bots` / `get_bot_team` / `update_bot_team` (**approval-gated**) — Orchestrator role, pattern & peers
+- `spawn_worker` / `list_workers` / `message_worker` / `stop_worker` — dynamic subagent workers (`child <= parent`)
 
 Never invent or call `shell`/`rax` unless `shell-execute` is actually in your tool list.
 

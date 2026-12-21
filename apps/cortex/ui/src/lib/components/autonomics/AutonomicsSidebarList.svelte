@@ -1,8 +1,15 @@
 <script lang="ts">
   /**
-   * Route-scoped left sidebar for `/autonomics`: shows configured `BotHome`
-   * autonomics from `autonomicsStore` merged with live `botInboxStore`
-   * `runs.db` counts, plus a primary `+ New autonomic` action.
+   * Route-scoped left sidebar for `/autonomics`:
+   *
+   * Orca-caliber whisper-quiet nested tree:
+   *   Bot Name (avatar + status dot + right-aligned tabular-nums elapsed time)
+   *     Home Chat (with collapsible chevron when dynamic workers exist)
+   *       o worker-slug-1   sonnet-4
+   *       o worker-slug-2   qwen3:8b
+   *
+   * Clicking the chevron toggles collapse without navigating; clicking any
+   * worker drills straight into that worker's dedicated full-height Chat.
    */
   import { onMount } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -12,17 +19,25 @@
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import { AUTONOMICS_LABEL } from "$lib/activity-rail.js";
   import { summarizeLeftRail } from "$lib/bot-inbox.js";
+  import {
+    compactModelBadge,
+    formatWorkerElapsed,
+    workerStatusLabel,
+    type BotWorkerRecord,
+  } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
     selectedAgentId?: string | null;
-    onSelect?: (agentId: string) => void;
+    selectedWorkerId?: string | null;
+    onSelect?: (agentId: string, workerId?: string | null) => void;
   }
 
-  let { selectedAgentId = null, onSelect }: Props = $props();
+  let { selectedAgentId = null, selectedWorkerId = null, onSelect }: Props = $props();
 
   let query = $state("");
+  let collapsedByBot = $state<Record<string, boolean>>({});
   const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
@@ -32,6 +47,7 @@
     const rows: Array<{
       id: string;
       name: string;
+      configured: boolean;
       role: "specialist" | "orchestrator";
       status: "active" | "paused" | "external";
       processRunning: boolean;
@@ -39,6 +55,8 @@
       pendingWaitCount: number;
       activeCount: number;
       workItemCount: number;
+      lastTs: number | null;
+      workers: readonly BotWorkerRecord[];
     }> = [];
     const seen = new Set<string>();
 
@@ -48,6 +66,7 @@
       rows.push({
         id: item.id,
         name: item.name || item.id,
+        configured: item.configured,
         role: item.role === "orchestrator" ? "orchestrator" : "specialist",
         status: item.status,
         processRunning: item.processRunning,
@@ -55,6 +74,8 @@
         pendingWaitCount: live?.pendingWaitCount ?? item.summary.pendingWaitCount,
         activeCount: live?.activeCount ?? item.summary.activeCount,
         workItemCount: live?.workItemCount ?? item.summary.workItemCount,
+        lastTs: item.lastRunAt ?? item.updatedAt ?? item.summary.lastUpdatedAt ?? item.createdAt,
+        workers: item.workers ?? [],
       });
     }
 
@@ -63,6 +84,7 @@
       rows.push({
         id: bot.agentId,
         name: bot.agentId,
+        configured: false,
         role: "specialist",
         status: "external",
         processRunning: false,
@@ -70,6 +92,8 @@
         pendingWaitCount: bot.pendingWaitCount,
         activeCount: bot.activeCount,
         workItemCount: bot.workItemCount,
+        lastTs: bot.lastUpdatedAt,
+        workers: [],
       });
     }
 
@@ -80,9 +104,36 @@
     const q = query.trim().toLowerCase();
     if (!q) return mergedRows;
     return mergedRows.filter(
-      (b) => b.id.toLowerCase().includes(q) || b.name.toLowerCase().includes(q),
+      (b) =>
+        b.id.toLowerCase().includes(q) ||
+        b.name.toLowerCase().includes(q) ||
+        b.workers.some((w) => w.slug.toLowerCase().includes(q) || w.name.toLowerCase().includes(q)),
     );
   });
+
+  function initialsOf(name: string): string {
+    return (
+      name
+        .split(/[\s_-]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? "")
+        .join("") || "B"
+    );
+  }
+
+  function isCollapsed(botId: string): boolean {
+    return collapsedByBot[botId] === true;
+  }
+
+  function toggleWorkersCollapse(event: MouseEvent, botId: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    collapsedByBot = {
+      ...collapsedByBot,
+      [botId]: !isCollapsed(botId),
+    };
+  }
 
   onMount(() => {
     void autonomicsStore.ensureLoaded();
@@ -140,25 +191,31 @@
     {:else if filtered.length === 0}
       <p class="px-2 py-3 text-[12px] text-[var(--cortex-text-3)]">No match for “{query.trim()}”.</p>
     {:else}
-      <ul class="m-0 flex list-none flex-col gap-1 p-0">
+      <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
         {#each filtered as bot (bot.id)}
-          {@const active = selectedAgentId === bot.id}
-          <li>
+          {@const isSelectedBot = selectedAgentId === bot.id}
+          {@const isHomeActive = isSelectedBot && !selectedWorkerId}
+          {@const hasWorkers = bot.workers.length > 0}
+          {@const collapsed = isCollapsed(bot.id)}
+          {@const elapsed = formatWorkerElapsed(bot.lastTs)}
+          <li class="bot-tree-group" data-testid="sidebar-bot-group-{bot.id}">
             <a
               class="daemon-row"
-              class:active
+              class:active={isHomeActive && !bot.configured}
               class:paused={bot.status === "paused"}
               href="/autonomics?agentId={encodeURIComponent(bot.id)}"
               use:tooltip={bot.name !== bot.id ? `${bot.name} (${bot.id})` : bot.id}
-              onclick={() => onSelect?.(bot.id)}
+              onclick={() => onSelect?.(bot.id, null)}
             >
-              <span
-                class="status-dot"
-                class:dot-warn={bot.attentionCount > 0}
-                class:dot-running={bot.attentionCount === 0 && (bot.processRunning || bot.activeCount > 0)}
-                class:dot-active={bot.attentionCount === 0 && !bot.processRunning && bot.activeCount === 0 && bot.status === "active"}
-                aria-hidden="true"
-              ></span>
+              <span class="bot-avatar" aria-hidden="true">
+                {initialsOf(bot.name)}
+                <span
+                  class="avatar-dot"
+                  class:dot-warn={bot.attentionCount > 0}
+                  class:dot-running={bot.attentionCount === 0 && (bot.processRunning || bot.activeCount > 0)}
+                  class:dot-active={bot.attentionCount === 0 && !bot.processRunning && bot.activeCount === 0 && bot.status === "active"}
+                ></span>
+              </span>
               <span class="daemon-name">{bot.name || bot.id}</span>
               {#if bot.role === "orchestrator"}
                 <span class="orch-tag" use:tooltip={"Fleet Orchestrator"}>
@@ -167,16 +224,77 @@
               {/if}
               {#if bot.attentionCount > 0}
                 <Badge tone="warn">{bot.attentionCount}</Badge>
-              {:else if bot.pendingWaitCount > 0}
-                <span class="daemon-meta">{bot.pendingWaitCount} wait</span>
               {:else if bot.status === "paused"}
                 <span class="daemon-meta">paused</span>
-              {:else if bot.activeCount > 0}
-                <span class="daemon-meta">{bot.activeCount} active</span>
-              {:else if bot.workItemCount > 0}
-                <span class="daemon-meta">{bot.workItemCount}</span>
+              {:else if elapsed}
+                <span class="daemon-meta">{elapsed}</span>
               {/if}
             </a>
+
+            {#if bot.configured}
+              <div class="tree-children">
+                <div class="home-row-wrap" class:active={isHomeActive}>
+                  {#if hasWorkers}
+                    <button
+                      type="button"
+                      class="tree-chevron"
+                      aria-label={collapsed ? `Expand ${bot.name} workers` : `Collapse ${bot.name} workers`}
+                      aria-expanded={!collapsed}
+                      data-testid="sidebar-worker-toggle-{bot.id}"
+                      onclick={(e) => toggleWorkersCollapse(e, bot.id)}
+                    >
+                      <Icon name={collapsed ? "chevron" : "down"} size="sm" />
+                    </button>
+                  {:else}
+                    <span class="tree-chevron-spacer" aria-hidden="true"></span>
+                  {/if}
+                  <a
+                    class="home-chat-link"
+                    href="/autonomics?agentId={encodeURIComponent(bot.id)}"
+                    data-testid="sidebar-home-chat-{bot.id}"
+                    onclick={() => onSelect?.(bot.id, null)}
+                  >
+                    <span class="home-chat-icon" aria-hidden="true">
+                      <Icon name="chat" size="sm" />
+                    </span>
+                    <span class="home-chat-label">Home Chat</span>
+                    {#if hasWorkers}
+                      <span class="worker-count">{bot.workers.length}</span>
+                    {/if}
+                  </a>
+                </div>
+
+                {#if hasWorkers && !collapsed}
+                  <ul class="worker-list" data-testid="sidebar-worker-list-{bot.id}">
+                    {#each bot.workers as worker (worker.id)}
+                      {@const workerActive = isSelectedBot && (selectedWorkerId === worker.id || selectedWorkerId === worker.slug)}
+                      {@const badge = compactModelBadge(worker.provider, worker.model)}
+                      <li>
+                        <a
+                          class="worker-row"
+                          class:active={workerActive}
+                          href="/autonomics?agentId={encodeURIComponent(bot.id)}&workerId={encodeURIComponent(worker.id)}"
+                          data-testid="sidebar-worker-row-{worker.slug}"
+                          use:tooltip={`${worker.name} (${worker.slug}) · ${workerStatusLabel(worker.status)} · ${worker.provider}${worker.model ? `/${worker.model}` : ""}`}
+                          onclick={() => onSelect?.(bot.id, worker.id)}
+                        >
+                          <span
+                            class="worker-dot"
+                            class:w-running={worker.status === "running"}
+                            class:w-waiting={worker.status === "waiting"}
+                            class:w-completed={worker.status === "completed"}
+                            class:w-failed={worker.status === "failed"}
+                            aria-hidden="true"
+                          ></span>
+                          <span class="worker-slug">{worker.slug}</span>
+                          <span class="worker-model">{badge}</span>
+                        </a>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -185,15 +303,21 @@
 </aside>
 
 <style>
+  .bot-tree-group {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
   .daemon-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 5px 8px;
     border-radius: var(--cortex-r-ctl);
-    color: var(--cortex-text-2);
+    color: var(--cortex-text);
     text-decoration: none;
     font-size: var(--cortex-t-xs);
+    font-weight: 500;
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
   .daemon-row.paused {
@@ -201,16 +325,51 @@
   }
   .daemon-row:hover {
     background: var(--cortex-surface-2);
-    color: var(--cortex-text);
   }
   .daemon-row.active {
     background: var(--cortex-accent-tint);
-    color: var(--cortex-text);
     box-shadow: inset 2px 0 0 var(--cortex-accent);
   }
-  .daemon-row:focus-visible {
+  .daemon-row:focus-visible,
+  .home-chat-link:focus-visible,
+  .worker-row:focus-visible,
+  .tree-chevron:focus-visible {
     outline: 2px solid var(--cortex-focus);
     outline-offset: -2px;
+  }
+  .bot-avatar {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: var(--cortex-surface-2);
+    border: 1px solid var(--cortex-line);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cortex-text-2);
+    flex-shrink: 0;
+  }
+  .avatar-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    border: 1.5px solid var(--cortex-canvas);
+    background: var(--cortex-text-3);
+  }
+  .avatar-dot.dot-active {
+    background: var(--cortex-ok);
+  }
+  .avatar-dot.dot-running {
+    background: var(--cortex-accent);
+  }
+  .avatar-dot.dot-warn {
+    background: var(--cortex-warn);
   }
   .daemon-name {
     flex: 1;
@@ -221,6 +380,7 @@
   }
   .daemon-meta {
     flex-shrink: 0;
+    font-family: var(--cortex-font-data);
     font-size: var(--cortex-t-2xs);
     font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
@@ -231,24 +391,153 @@
     color: var(--cortex-accent);
     flex-shrink: 0;
   }
-  .status-dot {
-    width: 7px;
-    height: 7px;
+  .tree-children {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-left: 10px;
+  }
+  .home-row-wrap {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: var(--cortex-r-ctl);
+    transition: background var(--cortex-d-fast) ease;
+  }
+  .home-row-wrap:hover {
+    background: var(--cortex-surface-2);
+  }
+  .home-row-wrap.active {
+    background: var(--cortex-accent-tint);
+    box-shadow: inset 2px 0 0 var(--cortex-accent);
+  }
+  .tree-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: transparent;
+    color: var(--cortex-text-3);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .tree-chevron:hover {
+    color: var(--cortex-text);
+  }
+  .tree-chevron-spacer {
+    width: 20px;
+    flex-shrink: 0;
+  }
+  .home-chat-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px 4px 2px;
+    color: var(--cortex-text-2);
+    text-decoration: none;
+    font-size: var(--cortex-t-xs);
+  }
+  .home-row-wrap.active .home-chat-link {
+    color: var(--cortex-text);
+    font-weight: 500;
+  }
+  .home-chat-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cortex-text-3);
+    flex-shrink: 0;
+  }
+  .home-chat-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .worker-count {
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text-3);
+    flex-shrink: 0;
+  }
+  .worker-list {
+    list-style: none;
+    margin: 1px 0 2px 10px;
+    padding: 0 0 0 10px;
+    border-left: 1px solid var(--cortex-line);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .worker-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: var(--cortex-r-ctl);
+    color: var(--cortex-text-2);
+    text-decoration: none;
+    font-size: var(--cortex-t-xs);
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .worker-row:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .worker-row.active {
+    background: var(--cortex-accent-tint);
+    color: var(--cortex-text);
+    font-weight: 500;
+    box-shadow: inset 2px 0 0 var(--cortex-accent);
+  }
+  .worker-dot {
+    width: 6px;
+    height: 6px;
     border-radius: 999px;
     flex-shrink: 0;
     background: var(--cortex-text-3);
   }
-  .status-dot.dot-active {
-    background: var(--cortex-ok);
-  }
-  .status-dot.dot-running {
+  .worker-dot.w-running {
     background: var(--cortex-accent);
   }
-  .status-dot.dot-warn {
+  .worker-dot.w-waiting {
     background: var(--cortex-warn);
   }
+  .worker-dot.w-completed {
+    background: var(--cortex-ok);
+  }
+  .worker-dot.w-failed {
+    background: var(--cortex-bad);
+  }
+  .worker-slug {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .worker-model {
+    flex-shrink: 0;
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text-3);
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   @media (prefers-reduced-motion: reduce) {
-    .daemon-row {
+    .daemon-row,
+    .home-row-wrap,
+    .worker-row {
       transition: none;
     }
   }
