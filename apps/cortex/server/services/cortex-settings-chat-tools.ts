@@ -31,6 +31,7 @@ import { effectiveOllamaEndpoint, normalizeOllamaEndpoint } from "./ollama-cloud
 import { installedProviderKeyStore, type ProviderKeyStore } from "./provider-key-store.js";
 import type { DeskSkillPackName } from "./cortex-desk-skills.js";
 import type { CortexDb } from "../db/toolset-queries.js";
+import { AUTONOMIC_STRATEGIES, AUTONOMIC_TIER_PROFILES } from "./autonomics-policy.js";
 
 /** Dependencies needed by the `cortex-settings` chat tool pack. */
 export interface SettingsChatToolsDeps {
@@ -179,6 +180,8 @@ export function makeSettingsChatTools(deps: SettingsChatToolsDeps): readonly Def
         budgets,
         voice,
         webSearchEnabled,
+        supportedStrategies: [...AUTONOMIC_STRATEGIES],
+        tierProfiles: [...AUTONOMIC_TIER_PROFILES],
       });
     },
   });

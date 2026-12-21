@@ -26,6 +26,7 @@
   import RunSafety from "./RunSafety.svelte";
   import RunJudgments from "./RunJudgments.svelte";
   import RunReceipt from "./RunReceipt.svelte";
+  import RunAssessmentCard from "./RunAssessmentCard.svelte";
   import { receiptReloadKey } from "$lib/run-receipt.js";
   import type { JudgmentLedger, SafetyEntry } from "@reactive-agents/ui-core";
   import { tabPanelId, tabId } from "$lib/tablist.js";
@@ -108,7 +109,7 @@
   <Tabs items={tabs} value={tab} label="Run inspector" idBase={ID} {onchange} class="insp-tabs" />
   <div class="content" role="tabpanel" id={tabPanelId(ID, tab)} aria-labelledby={tabId(ID, tab)}>
     {#if tab === "summary"}
-      <RunOverview {vitals} {status} {signal} {entropy} {strategyLabel} />
+      <RunOverview {vitals} {status} {signal} {entropy} {strategyLabel} {launchParams} />
       {#if traceOnly}
         <p class="trace-only-note">{TRACE_ONLY_COST_NOTE}</p>
       {:else}
@@ -127,6 +128,7 @@
     {:else if tab === "signal"}
       <SignalMonitor data={signal} onselectIteration={onSelectIteration} />
     {:else if tab === "context"}
+      <RunAssessmentCard {runId} reloadKey={receiptReloadKey(status, events)} compact={true} />
       <ContextWindowPanel {timeline} window={contextWindow} live={status === "live"} loading={status === "loading"} onInspect={onInspectCall} />
       <ContextSources skills={runSkillsFromLive(events)} recall={runRecallFromLive(events)} claimsFiltered={runClaimsFilteredFromLive(events)} {agentId} {runId} settledKey={status === "live" ? "" : status} />
       <ContextGauge {events} />

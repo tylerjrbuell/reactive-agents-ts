@@ -25,6 +25,18 @@ export interface AgentSkillVersion {
   readonly useCountAtRefinement: number | null;
 }
 
+/** Deterministic `SkillGuard` status computed from `evaluateSkillGuard` + real skill fields. */
+export type SkillGuardStatus = "trusted" | "tentative" | "locked" | "blocked";
+
+/** Compact `SkillGuard` verdict attached to each {@link AgentSkill}. */
+export interface AgentSkillGuardInfo {
+  readonly status: SkillGuardStatus;
+  readonly action: "allow" | "block";
+  readonly matchedRuleIds: readonly string[];
+  readonly findingCount: number;
+  readonly rulesetVersion: string;
+}
+
 /** A stored skill (server `AgentSkillDto`). */
 export interface AgentSkill {
   readonly id: string;
@@ -33,6 +45,7 @@ export interface AgentSkill {
   readonly source: string;
   readonly confidence: string;
   readonly evolutionMode: string;
+  readonly guard?: AgentSkillGuardInfo;
   readonly version: number;
   readonly instructions: string;
   readonly useCount: number;
@@ -76,6 +89,52 @@ export interface RefineReport {
 /** Badge tone per confidence tier: expert reads as an outcome, tentative as quiet. */
 export function confidenceTone(confidence: string): "ok" | "accent" | "neutral" {
   return confidence === "expert" ? "ok" : confidence === "trusted" ? "accent" : "neutral";
+}
+
+/** Resolve the truthful `SkillGuard` badge status from server verdict or real skill fields. */
+export function skillGuardStatusOf(
+  skill: Pick<AgentSkill, "confidence" | "evolutionMode" | "guard">,
+): SkillGuardStatus {
+  if (skill.guard?.status) return skill.guard.status;
+  if (skill.evolutionMode === "locked") return "locked";
+  if (skill.confidence === "trusted" || skill.confidence === "expert") return "trusted";
+  return "tentative";
+}
+
+/** Semantic badge tone for a {@link SkillGuardStatus}. */
+export function skillGuardTone(status: SkillGuardStatus): "ok" | "neutral" | "io" | "bad" {
+  if (status === "blocked") return "bad";
+  if (status === "locked") return "io";
+  if (status === "trusted") return "ok";
+  return "neutral";
+}
+
+/** Human-readable label for a {@link SkillGuardStatus}. */
+export function skillGuardLabel(status: SkillGuardStatus): string {
+  if (status === "blocked") return "Blocked";
+  if (status === "locked") return "Locked";
+  if (status === "trusted") return "Trusted";
+  return "Tentative";
+}
+
+/** Tooltip text explaining a skill's real `SkillGuard` evaluation. */
+export function skillGuardTooltip(
+  skill: Pick<AgentSkill, "confidence" | "evolutionMode" | "guard">,
+): string {
+  const status = skillGuardStatusOf(skill);
+  const rules = skill.guard?.matchedRuleIds ?? [];
+  if (status === "blocked") {
+    return rules.length > 0
+      ? `SkillGuard blocked (${rules.join(", ")})`
+      : "SkillGuard blocked this skill from activation";
+  }
+  if (status === "locked") {
+    return "SkillGuard allowed · locked against automatic refinement";
+  }
+  if (status === "trusted") {
+    return "SkillGuard allowed · trusted skill";
+  }
+  return "SkillGuard allowed · tentative skill";
 }
 
 /** The confidence tier in words. */

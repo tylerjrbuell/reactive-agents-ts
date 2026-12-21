@@ -72,6 +72,17 @@ export interface AutonomicBudgetConfig {
   readonly tokenLimit?: number;
 }
 
+/** Model capability tier profile matching `@reactive-agents/reasoning` `TIER_PROFILES`. */
+export type AutonomicTierProfile = "local" | "mid" | "large" | "frontier";
+
+/** Declarative fail-closed network egress policy matching `@reactive-agents/runtime` `NetworkEgressPolicyOptions`. */
+export interface AutonomicEgressConfig {
+  readonly allowOutbound?: boolean;
+  readonly allowPrivate?: boolean;
+  readonly allowedHosts?: readonly string[];
+  readonly deniedHosts?: readonly string[];
+}
+
 /** Unified Autonomic record returned by `/api/autonomics`. */
 export interface AutonomicEntry {
   readonly id: string;
@@ -84,6 +95,9 @@ export interface AutonomicEntry {
   readonly toolPosture?: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
+  readonly strategy?: string | null;
+  readonly tierProfile?: AutonomicTierProfile | null;
+  readonly egress?: AutonomicEgressConfig | null;
   readonly maxIterations?: number;
   readonly askBeforeRiskyTools?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
@@ -111,6 +125,9 @@ export interface AutonomicMutationPayload {
   readonly prompt?: string | null;
   readonly provider?: string;
   readonly model?: string | null;
+  readonly strategy?: string | null;
+  readonly tierProfile?: AutonomicTierProfile | null;
+  readonly egress?: AutonomicEgressConfig | null;
   readonly maxIterations?: number;
   readonly askBeforeRiskyTools?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;

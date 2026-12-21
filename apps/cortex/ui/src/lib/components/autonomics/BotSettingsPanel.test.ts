@@ -12,7 +12,10 @@ describe("BotSettingsPanel suite structure & invariants", () => {
   const soulMemorySrc = read("BotSoulMemoryCard.svelte");
   const accessSrc = read("BotAccessCard.svelte");
   const memoryDrawerSrc = read("BotMemoryDrawer.svelte");
-  const allSrc = `${panelSrc}\n${soulMemorySrc}\n${accessSrc}\n${memoryDrawerSrc}`;
+  const strategyTierSrc = read("BotStrategyTierRow.svelte");
+  const egressSrc = read("BotEgressPolicyRow.svelte");
+  const auditSrc = read("BotAuditLogRow.svelte");
+  const allSrc = `${panelSrc}\n${soulMemorySrc}\n${accessSrc}\n${memoryDrawerSrc}\n${strategyTierSrc}\n${egressSrc}\n${auditSrc}`;
 
   it("renders all 6 Orca-caliber grouped sections", () => {
     expect(panelSrc).toContain('data-testid="bot-settings-agent"');

@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { AgentEvent, SkillEvolutionMode, SkillRecord, SkillVersion } from "@reactive-agents/core";
+import { evaluateSkillGuard } from "@reactive-agents/memory";
 import { SKILL_LIFECYCLE_TAGS } from "@reactive-agents/ui-core";
 import { ProviderNameSchema, ReactiveAgents, type ReactiveAgent } from "@reactive-agents/runtime";
 import type { MemoryInspector } from "./memory-inspector.js";
@@ -42,6 +43,18 @@ export interface AgentSkillVersionDto {
   readonly useCountAtRefinement: number | null;
 }
 
+/** Deterministic `SkillGuard` status computed from `evaluateSkillGuard` + real skill fields. */
+export type AgentSkillGuardStatus = "trusted" | "tentative" | "locked" | "blocked";
+
+/** Compact `SkillGuard` evaluation attached to each {@link AgentSkillDto}. */
+export interface AgentSkillGuardDto {
+  readonly status: AgentSkillGuardStatus;
+  readonly action: "allow" | "block";
+  readonly matchedRuleIds: readonly string[];
+  readonly findingCount: number;
+  readonly rulesetVersion: string;
+}
+
 /** A stored skill as the living-skills API returns it. */
 export interface AgentSkillDto {
   readonly id: string;
@@ -50,6 +63,7 @@ export interface AgentSkillDto {
   readonly source: string;
   readonly confidence: string;
   readonly evolutionMode: string;
+  readonly guard: AgentSkillGuardDto;
   readonly version: number;
   readonly instructions: string;
   readonly useCount: number;
@@ -84,8 +98,34 @@ const iso = (d: Date | string | null | undefined): string | null =>
 const useCountAt = (v: SkillVersion): number | null =>
   "useCountAtRefinement" in v && typeof v.useCountAtRefinement === "number" ? v.useCountAtRefinement : null;
 
-/** Map a framework skill record to its JSON shape. Pure. */
+/** Map a framework skill record to its JSON shape, including deterministic `SkillGuard` status. Pure. */
 export function agentSkillDto(r: SkillRecord): AgentSkillDto {
+  const safeSkill: SkillRecord = r.config
+    ? r
+    : {
+        ...r,
+        config: {
+          strategy: "reactive",
+          temperature: 0.7,
+          maxIterations: 10,
+          promptTemplateId: "default",
+          systemPromptTokens: 0,
+          compressionEnabled: false,
+        },
+      };
+  const verdict = evaluateSkillGuard({
+    skill: safeSkill,
+    phase: "retrieve",
+    provenance: { origin: r.source },
+  });
+  const guardStatus: AgentSkillGuardStatus =
+    verdict.action === "block"
+      ? "blocked"
+      : r.evolutionMode === "locked"
+        ? "locked"
+        : r.confidence === "trusted" || r.confidence === "expert"
+          ? "trusted"
+          : "tentative";
   return {
     id: r.id,
     name: r.name,
@@ -93,6 +133,13 @@ export function agentSkillDto(r: SkillRecord): AgentSkillDto {
     source: r.source,
     confidence: r.confidence,
     evolutionMode: r.evolutionMode,
+    guard: {
+      status: guardStatus,
+      action: verdict.action,
+      matchedRuleIds: [...verdict.matchedRuleIds],
+      findingCount: verdict.findings.length,
+      rulesetVersion: verdict.rulesetVersion,
+    },
     version: r.version,
     instructions: r.instructions,
     useCount: r.useCount,

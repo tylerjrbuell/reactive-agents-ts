@@ -9,6 +9,8 @@
   import Badge from "$lib/components/kit/Badge.svelte";
   import EntropyLine from "$lib/components/kit/EntropyLine.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import RunStrategyTierChip from "$lib/components/run/RunStrategyTierChip.svelte";
+  import { extractRunStrategyTier } from "$lib/run-assessment.js";
   import type { RunStatus, RunVitals } from "$lib/stores/run-store.js";
   import type { SignalData } from "$lib/stores/signal-store.js";
   import { trajectoryView } from "$lib/run-view.js";
@@ -21,10 +23,19 @@
     entropy: readonly number[];
     /** Strategy id to display name (framework manifest). */
     strategyLabel?: (id: string) => string;
+    /** Optional stored launch config snapshot for tier profile explainability. */
+    launchParams?: Record<string, unknown> | null;
   }
-  const { vitals, status, signal, entropy, strategyLabel = (id: string) => id }: Props = $props();
+  const { vitals, status, signal, entropy, strategyLabel = (id: string) => id, launchParams = null }: Props = $props();
 
   const trend = $derived(trajectoryView(vitals.trajectory));
+  const strategyTier = $derived(
+    extractRunStrategyTier({
+      strategy: vitals.strategy,
+      switchedStrategy: vitals.switchedStrategy,
+      launchParams,
+    }),
+  );
 
   const tools = $derived.by(() => {
     const map = new Map<string, { calls: number; errors: number; ms: number }>();
@@ -41,6 +52,12 @@
 
 <section class="sec">
   <h3>Configuration</h3>
+  <RunStrategyTierChip
+    strategy={strategyTier.strategy}
+    switchedStrategy={strategyTier.switchedStrategy}
+    tierProfile={strategyTier.tierProfile}
+    {strategyLabel}
+  />
   <dl>
     <dt>Provider</dt>
     <dd>{#if vitals.provider}<ModelLink provider={vitals.provider} />{#if vitals.fallbackProvider}<span class="warn"> → {vitals.fallbackProvider}</span>{/if}{:else}—{/if}</dd>

@@ -17,6 +17,7 @@ import { Elysia } from "elysia";
 import { Effect, Layer, Option } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { signatureStateOf, storedReceiptOf } from "../services/run-receipt.js";
+import { buildRunAssessment } from "../services/run-assessment.js";
 
 export const runReceiptRouter = (storeLayer: Layer.Layer<CortexStoreService>) =>
   new Elysia().get("/:runId/receipt", async ({ params, set }) => {
@@ -35,4 +36,26 @@ export const runReceiptRouter = (storeLayer: Layer.Layer<CortexStoreService>) =>
     }
     const signature = await signatureStateOf(found.receipt);
     return { receipt: found.receipt, signature, ...(found.redacted ? { reason: "redacted" as const } : {}) };
+  })
+  .get("/:runId/assessment", async ({ params, set }) => {
+    const res = await Effect.runPromise(
+      Effect.gen(function* () {
+        const store = yield* CortexStoreService;
+        const runOpt = yield* store.getRun(params.runId);
+        if (Option.isNone(runOpt)) return null;
+        const events = yield* store.getRunEvents(params.runId);
+        const stored = storedReceiptOf(events);
+        return buildRunAssessment({
+          runId: params.runId,
+          runRow: runOpt.value,
+          events,
+          storedReceipt: stored?.receipt,
+        });
+      }).pipe(Effect.provide(storeLayer)),
+    );
+    if (res === null) {
+      set.status = 404;
+      return { error: "Run not found", code: "run-not-found" };
+    }
+    return res;
   });

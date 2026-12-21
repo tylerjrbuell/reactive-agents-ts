@@ -14,9 +14,11 @@ import type { AvailableLazyServer, DefinedTool } from "@reactive-agents/tools";
 import {
   agentConfigToBuilder,
   type MCPServerConfig,
+  type NetworkEgressPolicyOptions,
   type PolicyOptions,
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
+import type { ModelTier } from "@reactive-agents/reasoning";
 
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
@@ -63,6 +65,10 @@ export interface BuildCortexAgentParams {
   /** Extended thinking: `true`/`false` forces it, absent leaves the framework's per-model default (auto). */
   readonly thinking?: boolean;
   readonly strategy?: string;
+  /** Optional model capability tier profile (`local` | `mid` | `large` | `frontier`) resolved via `resolveTierProfile`. */
+  readonly tierProfile?: ModelTier;
+  /** Optional declarative fail-closed network egress policy forwarded to `.withPolicy({ egress })`. */
+  readonly egress?: NetworkEgressPolicyOptions;
   readonly maxIterations?: number;
   readonly minIterations?: number;
   readonly systemPrompt?: string;
@@ -336,7 +342,12 @@ export async function cortexAgentBuilder(
   // interaction rail (`userInteraction`) ride the AgentConfig
   // (cortexParamsToAgentConfig); they are not overlays.
 
-  if (params.toolPolicy) b = b.withPolicy(params.toolPolicy);
+  if (params.toolPolicy || params.egress) {
+    b = b.withPolicy({
+      ...(params.toolPolicy ?? {}),
+      ...(params.egress ? { egress: params.egress } : {}),
+    });
+  }
 
   return b;
 }

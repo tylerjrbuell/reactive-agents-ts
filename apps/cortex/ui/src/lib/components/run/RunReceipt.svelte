@@ -8,6 +8,7 @@
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
   import { fetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
+  import RunAssessmentCard from "./RunAssessmentCard.svelte";
 
   interface Props {
     runId: string;
@@ -37,6 +38,7 @@
 </script>
 
 <section class="receipt" aria-label="Run receipt" data-testid="run-receipt">
+  <RunAssessmentCard {runId} {reloadKey} />
   {#if error}
     <p class="note" role="alert">The receipt could not be loaded: {error}</p>
   {:else if result === null}
@@ -49,6 +51,6 @@
 </section>
 
 <style>
-  .receipt { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .receipt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .note { margin: 0; font-size: 12px; color: var(--cortex-text-2); }
 </style>

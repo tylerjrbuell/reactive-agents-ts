@@ -9,6 +9,7 @@
    */
   import { formatRelativeTime } from "@reactive-agents/ui-core";
   import { skillDiffStats } from "@reactive-agents/ui-core";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import MarkdownRich from "$lib/components/MarkdownRich.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -34,6 +35,10 @@
     refineSummary,
     rollbackAgentSkill,
     setAgentSkillMode,
+    skillGuardLabel,
+    skillGuardStatusOf,
+    skillGuardTone,
+    skillGuardTooltip,
     skillTimeline,
     timelineOriginOf,
     successRateText,
@@ -241,8 +246,16 @@
     <div class="cols">
       <aside class="list" aria-label="Stored skills">
         {#each skills as s (s.id)}
+          {@const guardStatus = skillGuardStatusOf(s)}
           <button type="button" class="item" aria-current={s.name === selectedName ? "true" : undefined} onclick={() => pick(s.name)}>
-            <span class="item-name">{s.name} <Badge tone={confidenceTone(s.confidence)}>{confidenceLabel(s.confidence)}</Badge></span>
+            <span class="item-name">
+              <span>{s.name}</span>
+              <span class="item-badges">
+                <span data-testid="skill-guard-badge" use:tooltip={skillGuardTooltip(s)}>
+                  <Badge tone={skillGuardTone(guardStatus)}>{skillGuardLabel(guardStatus)}</Badge>
+                </span>
+              </span>
+            </span>
             <Meter value={s.useCount === 0 ? 0 : s.successRate} label={`${s.name} success rate`} />
             <span class="item-meta"><span class="mono">v{s.version}</span>, used {s.useCount} {s.useCount === 1 ? "time" : "times"}, {successRateText(s)} success</span>
           </button>
@@ -251,9 +264,13 @@
 
       <section class="doc" aria-label="Skill">
         {#if selected && shown}
+          {@const selectedGuard = skillGuardStatusOf(selected)}
           <div class="doc-h">
             <div class="title">
               <h2>{selected.name}</h2>
+              <span data-testid="skill-detail-guard-badge" use:tooltip={skillGuardTooltip(selected)}>
+                <Badge tone={skillGuardTone(selectedGuard)}>SkillGuard: {skillGuardLabel(selectedGuard)}</Badge>
+              </span>
               <Badge tone={confidenceTone(selected.confidence)}>{confidenceLabel(selected.confidence)}</Badge>
               <Badge>{selected.source}</Badge>
             </div>
@@ -366,6 +383,7 @@
   .item[aria-current="true"] { background: var(--cortex-surface-3); }
   .item:focus-visible, .ver:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
   .item-name { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--cortex-t-sm); font-weight: 500; color: var(--cortex-text); }
+  .item-badges { display: inline-flex; align-items: center; gap: 4px; flex: none; }
   .item-meta { font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .doc { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--cortex-line); }
   .doc-h { padding: 16px 20px; border-bottom: 1px solid var(--cortex-line); display: grid; gap: 10px; }

@@ -23,6 +23,7 @@ import {
   type AutonomicsDb,
   type AutonomicsGateway,
 } from "./autonomics.js";
+import { AUTONOMIC_STRATEGIES, AUTONOMIC_TIER_PROFILES } from "./autonomics-policy.js";
 import type { BotInboxOptions } from "./bot-inbox.js";
 import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
 import { makeSessionControlTool, SESSION_CONTROL_SYSTEM_LINE } from "./session-control-tool.js";
@@ -104,6 +105,12 @@ const CreateInput = Schema.Struct({
   prompt: optStr("Optional task prompt executed on each run."),
   provider: optStr("LLM provider id (e.g. ollama, anthropic, openai). Defaults to the active chat provider."),
   model: optStr("Optional model id for the chosen provider."),
+  strategy: optStr("Optional reasoning strategy (adaptive, reactive, plan-execute-reflect, tree-of-thought, reflexion)."),
+  tierProfile: optStr("Optional model tier profile (local, mid, large, frontier)."),
+  egressAllowOutbound: optBool("Network egress: whether outbound HTTP/network calls are allowed (default true; false blocks all outbound)."),
+  egressAllowPrivate: optBool("Network egress: whether private/loopback IP targets are allowed (default false, fail-closed)."),
+  egressAllowedHosts: optStrArr("Network egress: allowed target hostnames or *.domain wildcards."),
+  egressDeniedHosts: optStrArr("Network egress: denied target hostnames or *.domain wildcards (checked before allowedHosts)."),
   enabled: optBool("Start active (true, default) or paused (false)."),
   policyPosture: Schema.optional(
     Schema.Literal("deny", "allow").annotations({ description: 'Default tool policy posture: "deny" (default) or "allow".' }),
@@ -128,6 +135,12 @@ const UpdateInput = Schema.Struct({
   prompt: optStr("New task prompt."),
   provider: optStr("New LLM provider id. Pass provider when switching model across providers."),
   model: optStr("New model id."),
+  strategy: optStr("New reasoning strategy (adaptive, reactive, plan-execute-reflect, tree-of-thought, reflexion)."),
+  tierProfile: optStr("New model tier profile (local, mid, large, frontier)."),
+  egressAllowOutbound: optBool("Network egress: whether outbound HTTP/network calls are allowed (false blocks all outbound)."),
+  egressAllowPrivate: optBool("Network egress: whether private/loopback IP targets are allowed (default false)."),
+  egressAllowedHosts: optStrArr("Network egress: allowed target hostnames or *.domain wildcards."),
+  egressDeniedHosts: optStrArr("Network egress: denied target hostnames or *.domain wildcards."),
   enabled: optBool("Set true to enable/resume or false to pause."),
   status: Schema.optional(
     Schema.Literal("active", "paused").annotations({ description: 'Set "active" or "paused".' }),
@@ -231,6 +244,28 @@ function parseJsonObject(
   }
 }
 
+function buildEgress(args: {
+  readonly egressAllowOutbound?: boolean | undefined;
+  readonly egressAllowPrivate?: boolean | undefined;
+  readonly egressAllowedHosts?: readonly string[] | undefined;
+  readonly egressDeniedHosts?: readonly string[] | undefined;
+}): Record<string, unknown> | undefined {
+  if (
+    args.egressAllowOutbound === undefined &&
+    args.egressAllowPrivate === undefined &&
+    args.egressAllowedHosts === undefined &&
+    args.egressDeniedHosts === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(args.egressAllowOutbound !== undefined ? { allowOutbound: args.egressAllowOutbound } : {}),
+    ...(args.egressAllowPrivate !== undefined ? { allowPrivate: args.egressAllowPrivate } : {}),
+    ...(args.egressAllowedHosts !== undefined ? { allowedHosts: [...args.egressAllowedHosts] } : {}),
+    ...(args.egressDeniedHosts !== undefined ? { deniedHosts: [...args.egressDeniedHosts] } : {}),
+  };
+}
+
 function compactAutonomic(entry: Awaited<ReturnType<typeof listAutonomics>>["autonomics"][number]) {
   return {
     id: entry.id,
@@ -240,6 +275,9 @@ function compactAutonomic(entry: Awaited<ReturnType<typeof listAutonomics>>["aut
     status: entry.status,
     provider: entry.provider,
     model: entry.model,
+    strategy: entry.strategy,
+    tierProfile: entry.tierProfile,
+    egress: entry.egress,
     schedule: entry.schedule,
     trigger: entry.trigger,
     prompt: entry.prompt,
@@ -280,6 +318,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
       if (!manifestParsed.ok) return manifestParsed.error;
       const autonomy = buildAutonomy(args);
       const trigger = buildTrigger(args);
+      const egress = buildEgress(args);
       const res = await createAutonomic(db, gateway, {
         id: args.id,
         name: args.name,
@@ -292,6 +331,9 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
             ? { provider: defaultProvider }
             : {}),
         ...(args.model !== undefined ? { model: args.model } : {}),
+        ...(args.strategy !== undefined ? { strategy: args.strategy } : {}),
+        ...(args.tierProfile !== undefined ? { tierProfile: args.tierProfile } : {}),
+        ...(egress !== undefined ? { egress } : {}),
         ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
         ...(autonomy !== undefined ? { autonomy } : {}),
         ...(trigger !== undefined ? { trigger } : {}),
@@ -314,6 +356,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
       if (!manifestParsed.ok) return manifestParsed.error;
       const autonomy = buildAutonomy(args);
       const trigger = buildTrigger(args);
+      const egress = buildEgress(args);
       const res = await updateAutonomic(db, gateway, args.id, {
         ...(args.name !== undefined ? { name: args.name } : {}),
         ...(args.description !== undefined ? { description: args.description } : {}),
@@ -321,6 +364,9 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
         ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
         ...(args.provider !== undefined ? { provider: args.provider } : {}),
         ...(args.model !== undefined ? { model: args.model } : {}),
+        ...(args.strategy !== undefined ? { strategy: args.strategy } : {}),
+        ...(args.tierProfile !== undefined ? { tierProfile: args.tierProfile } : {}),
+        ...(egress !== undefined ? { egress } : {}),
         ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
         ...(args.status !== undefined ? { status: args.status } : {}),
         ...(autonomy !== undefined ? { autonomy } : {}),
@@ -395,6 +441,8 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     policyPosture: ["deny", "allow"],
     triggerMode: ["manual", "schedule", "event"],
     status: ["active", "paused"],
+    strategy: [...AUTONOMIC_STRATEGIES],
+    tierProfile: [...AUTONOMIC_TIER_PROFILES],
   };
 
   const withLocalModelHints = (tool: DefinedTool): DefinedTool => ({

@@ -22,6 +22,7 @@ import {
   type UpdateAutonomicInput,
 } from "../services/autonomics.js";
 import { emitResourceChanged } from "../services/resource-events.js";
+import { projectPolicyAuditLog } from "../services/policy-audit.js";
 
 /** Create the `/api/autonomics` Elysia router. */
 export const autonomicsRouter = (
@@ -31,6 +32,11 @@ export const autonomicsRouter = (
 ) =>
   new Elysia({ prefix: "/api/autonomics" })
     .get("/", async () => listAutonomics(db, gateway, inboxOpts))
+    .get("/:id/audit", ({ params, query }) => {
+      const rawLimit = typeof query.limit === "string" ? Number.parseInt(query.limit, 10) : undefined;
+      const limit = rawLimit !== undefined && Number.isFinite(rawLimit) ? rawLimit : 25;
+      return projectPolicyAuditLog(db, { agentId: params.id, limit });
+    })
     .post("/", async ({ body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
         set.status = 400;

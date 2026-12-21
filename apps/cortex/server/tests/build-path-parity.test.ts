@@ -36,7 +36,7 @@ const ALL_PATHS: readonly Path[] = ["runner", "chat", "gateway"];
 /** Every BuildCortexAgentParams key. `Record<keyof ...>` makes a new interface field a type error here. */
 const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   agentName: true, agentId: true, provider: true, model: true, temperature: true, maxTokens: true,
-  numCtx: true, thinking: true, strategy: true, maxIterations: true, minIterations: true,
+  numCtx: true, thinking: true, strategy: true, tierProfile: true, egress: true, maxIterations: true, minIterations: true,
   systemPrompt: true, taskContext: true, healthCheck: true, skills: true, mcpConfigs: true,
   tools: true, availableLazyServers: true, extraTools: true, additionalToolNames: true, agentTools: true, dynamicSubAgents: true,
   metaTools: true, observability: true, timeout: true, retryPolicy: true, fallbacks: true,
@@ -90,6 +90,14 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   toolPolicy: {
     paths: [],
     why: "derived from the session's 3-mode Tool Posture (`auto` | `read-only` | `explicit`); legacy maximal fixture omits toolPosture and resolves to explicit",
+  },
+  tierProfile: {
+    paths: [],
+    why: "configured per-autonomic in BotSettingsPanel (`tierProfile: local|mid|large|frontier`) and forwarded via gatewayConfigToBuildParams; legacy maximal fixture omits it",
+  },
+  egress: {
+    paths: [],
+    why: "configured per-autonomic in BotSettingsPanel (`NetworkEgressPolicyOptions`) and forwarded via gatewayConfigToBuildParams; legacy maximal fixture omits it",
   },
 };
 

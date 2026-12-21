@@ -16,7 +16,9 @@ import {
   type BotHomeAutonomy,
   type BotHomeManifest,
   type CompiledBotHomePolicy,
+  type NetworkEgressPolicyOptions,
 } from "@reactive-agents/runtime";
+import type { ModelTier } from "@reactive-agents/reasoning";
 import {
   createGatewayAgent,
   deleteGatewayAgent,
@@ -62,6 +64,15 @@ import {
   type AutonomicTriggerMode,
   type AutonomicValidationError,
 } from "./autonomics-config.js";
+import {
+  readStoredEgress,
+  readStoredStrategy,
+  readStoredTierProfile,
+  validateAutonomicEgress,
+  validateAutonomicStrategy,
+  validateAutonomicTierProfile,
+  type AutonomicStrategy,
+} from "./autonomics-policy.js";
 export {
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
   inferProviderForModel,
@@ -101,6 +112,9 @@ export interface AutonomicEntry {
   readonly toolPosture: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
+  readonly strategy: AutonomicStrategy | null;
+  readonly tierProfile: ModelTier | null;
+  readonly egress: NetworkEgressPolicyOptions | null;
   readonly maxIterations: number;
   readonly askBeforeRiskyTools: boolean;
   readonly budget: AutonomicBudgetConfig | null;
@@ -163,6 +177,9 @@ export interface CreateAutonomicInput {
   readonly prompt?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
+  readonly strategy?: unknown;
+  readonly tierProfile?: unknown;
+  readonly egress?: unknown;
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
   readonly budget?: unknown;
@@ -183,6 +200,9 @@ export interface UpdateAutonomicInput {
   readonly prompt?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
+  readonly strategy?: unknown;
+  readonly tierProfile?: unknown;
+  readonly egress?: unknown;
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
   readonly budget?: unknown;
@@ -340,6 +360,9 @@ async function rowToAutonomicEntry(
     toolPosture,
     provider: asOptionalString(config.provider) ?? null,
     model: asOptionalString(config.model) ?? null,
+    strategy: readStoredStrategy(config),
+    tierProfile: readStoredTierProfile(config),
+    egress: readStoredEgress(config),
     maxIterations: readStoredMaxIterations(config),
     askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
     budget: readStoredBudget(config),
@@ -397,6 +420,9 @@ export async function listAutonomics(
       toolPosture: "explicit",
       provider: null,
       model: null,
+      strategy: null,
+      tierProfile: null,
+      egress: null,
       maxIterations: DEFAULT_AUTONOMIC_MAX_ITERATIONS,
       askBeforeRiskyTools: true,
       budget: null,
@@ -472,6 +498,15 @@ export async function createAutonomic(
   if (!iterRes.ok) return iterRes;
   const maxIterations = iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS;
 
+  const strategyRes = validateAutonomicStrategy(input.strategy);
+  if (!strategyRes.ok) return strategyRes;
+
+  const tierRes = validateAutonomicTierProfile(input.tierProfile);
+  if (!tierRes.ok) return tierRes;
+
+  const egressRes = validateAutonomicEgress(input.egress);
+  if (!egressRes.ok) return egressRes;
+
   const budgetRes = validateBudget(input.budget);
   if (!budgetRes.ok) return budgetRes;
 
@@ -517,6 +552,9 @@ export async function createAutonomic(
     notifications: notifRes.value,
     ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
     ...(budgetRes.value ? { budget: budgetRes.value } : {}),
+    ...(strategyRes.value ? { strategy: strategyRes.value } : {}),
+    ...(tierRes.value ? { tierProfile: tierRes.value } : {}),
+    ...(egressRes.value ? { egress: egressRes.value } : {}),
     ...(model !== undefined ? { model } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
@@ -601,6 +639,21 @@ export async function updateAutonomic(
       ? (iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS)
       : readStoredMaxIterations(currentConfig);
 
+  const strategyRes = validateAutonomicStrategy(input.strategy);
+  if (!strategyRes.ok) return strategyRes;
+  const nextStrategy =
+    strategyRes.value === undefined ? readStoredStrategy(currentConfig) : strategyRes.value;
+
+  const tierRes = validateAutonomicTierProfile(input.tierProfile);
+  if (!tierRes.ok) return tierRes;
+  const nextTierProfile =
+    tierRes.value === undefined ? readStoredTierProfile(currentConfig) : tierRes.value;
+
+  const egressRes = validateAutonomicEgress(input.egress);
+  if (!egressRes.ok) return egressRes;
+  const nextEgress =
+    egressRes.value === undefined ? readStoredEgress(currentConfig) : egressRes.value;
+
   const budgetRes = validateBudget(input.budget);
   if (!budgetRes.ok) return budgetRes;
   const nextBudget =
@@ -653,12 +706,18 @@ export async function updateAutonomic(
     notifications: notifRes.value,
     ...(nextMcpServerIds.length > 0 ? { mcpServerIds: nextMcpServerIds } : {}),
     ...(nextBudget ? { budget: nextBudget } : {}),
+    ...(nextStrategy ? { strategy: nextStrategy } : {}),
+    ...(nextTierProfile ? { tierProfile: nextTierProfile } : {}),
+    ...(nextEgress ? { egress: nextEgress } : {}),
     ...(nextModel !== undefined ? { model: nextModel } : {}),
     ...(nextSystemPrompt !== undefined ? { systemPrompt: nextSystemPrompt } : {}),
     ...(nextPrompt !== undefined ? { prompt: nextPrompt } : {}),
     autonomic: { manifest: compiledRes.compiled.manifest, trigger: nextTrigger } satisfies StoredAutonomicBlock,
   };
   if (nextBudget === null) delete nextConfig.budget;
+  if (nextStrategy === null) delete nextConfig.strategy;
+  if (nextTierProfile === null) delete nextConfig.tierProfile;
+  if (nextEgress === null) delete nextConfig.egress;
   if (nextMcpServerIds.length === 0) delete nextConfig.mcpServerIds;
   if (input.model === null || input.model === "") delete nextConfig.model;
   if (input.systemPrompt === null || input.systemPrompt === "") delete nextConfig.systemPrompt;

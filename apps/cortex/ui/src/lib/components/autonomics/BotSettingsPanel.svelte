@@ -42,6 +42,9 @@
   import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
   import BotSoulMemoryCard from "$lib/components/autonomics/BotSoulMemoryCard.svelte";
   import BotAccessCard from "$lib/components/autonomics/BotAccessCard.svelte";
+  import BotStrategyTierRow from "$lib/components/autonomics/BotStrategyTierRow.svelte";
+  import BotEgressPolicyRow from "$lib/components/autonomics/BotEgressPolicyRow.svelte";
+  import BotAuditLogRow from "$lib/components/autonomics/BotAuditLogRow.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
@@ -379,6 +382,8 @@
         {/if}
       </div>
 
+      <BotStrategyTierRow {entry} {onnotice} />
+
       <div class="bs-item">
         <button
           type="button"
@@ -558,6 +563,9 @@
           </div>
         {/if}
       </div>
+
+      <BotEgressPolicyRow {entry} {onnotice} />
+      <BotAuditLogRow agentId={entry.id} />
     </div>
   </section>
 

@@ -50,6 +50,7 @@ import { resolveTemplate, unresolvedMessage, type VariableDef } from "./resolve-
 import { runtimeScopes } from "./global-variables.js";
 import { parseCortexGatewayConfig } from "./channel-config.js";
 import { GatewayChannelHost } from "./gateway-channel-host.js";
+import { readStoredEgress, readStoredTierProfile } from "./autonomics-policy.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 
 /**
@@ -134,6 +135,8 @@ export function gatewayConfigToBuildParams(input: {
   const model = str(config.model);
   const systemPrompt = str(config.systemPrompt);
   const strategy = str(config.strategy);
+  const tierProfile = readStoredTierProfile(config);
+  const egress = readStoredEgress(config);
   const additionalToolNames = str(config.additionalToolNames);
   const shellAdditional = str(config.terminalShellAdditionalCommands);
   const shellAllowed = str(config.terminalShellAllowedCommands);
@@ -156,6 +159,8 @@ export function gatewayConfigToBuildParams(input: {
     ...(numCtx !== undefined ? { numCtx } : {}),
     ...(typeof config.thinking === "boolean" ? { thinking: config.thinking } : {}),
     ...(strategy ? { strategy } : {}),
+    ...(tierProfile ? { tierProfile } : {}),
+    ...(egress ? { egress } : {}),
     ...(maxIterations !== undefined ? { maxIterations } : {}),
     ...(minIterations !== undefined ? { minIterations } : {}),
     ...(systemPrompt ? { systemPrompt } : {}),
