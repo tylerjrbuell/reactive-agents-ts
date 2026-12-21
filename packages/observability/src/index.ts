@@ -63,7 +63,18 @@ export {
 export type { ThoughtTracer, ThoughtNode } from "./debugging/thought-tracer.js";
 
 // ─── Exporters ───
-export { makeConsoleExporter, makeFileExporter, formatLogEntryLive, makeLiveLogWriter, setupOTLPExporter, setupOTLPExporterEffect, buildDashboardData, formatMetricsDashboard } from "./exporters/index.js";
+export {
+  makeConsoleExporter,
+  makeFileExporter,
+  formatLogEntryLive,
+  makeLiveLogWriter,
+  OBSERVABILITY_PACKAGE_VERSION,
+  OTLP_INSTALL_HINT,
+  setupOTLPExporter,
+  setupOTLPExporterEffect,
+  buildDashboardData,
+  formatMetricsDashboard,
+} from "./exporters/index.js";
 export type {
   ConsoleExporter,
   ConsoleExporterOptions,
@@ -81,12 +92,14 @@ export type {
 export {
   ObservabilityService,
   ObservabilityServiceLive,
+  ObservabilityServiceLiveStrict,
   resolveVerbosity,
   stdoutIsTTY,
 } from "./observability-service.js";
 export type {
   ExporterConfig,
   ObservabilityEnvironment,
+  OTLPStatus,
   VerbosityLevel,
 } from "./observability-service.js";
 
@@ -102,6 +115,7 @@ export {
   CortexReporterLive,
   CortexReporterError,
 } from "./cortex/cortex-reporter.js";
+export type { CortexReporterOptions } from "./cortex/cortex-reporter.js";
 
 // ─── Renderers ───
 export { renderCalibrationProvenance } from "./renderers/calibration-provenance.js";

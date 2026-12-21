@@ -123,10 +123,45 @@ const scrubReceiptEvent = (event: AgentEvent): AgentEvent => {
   return { ...event, receipt, redacted: true };
 };
 
-export const CortexReporterLive = (cortexUrl: string) =>
+/** Options for {@link CortexReporterLive}. */
+export interface CortexReporterOptions {
+  /**
+   * Pattern-redact string leaves (and keys) across ALL outbound `AgentEvent`
+   * payloads before sending them over WebSocket.
+   *
+   * Runs the default OWASP-aligned secret redactors (`0` LLM tokens, regex-only)
+   * while preserving `redacted: true` marking on modified `RunReceiptRecorded`
+   * events. Set to `false` only when forwarding to a trusted receiver that
+   * explicitly requires raw non-receipt events.
+   *
+   * @default true
+   */
+  readonly redactEvents?: boolean;
+}
+
+/**
+ * Scrub an outbound `AgentEvent` before WebSocket transmission.
+ * Always marks `RunReceiptRecorded` with `redacted: true` when its receipt changes.
+ * When `redactEvents` is `true` (default), scrubs every string leaf and key across
+ * the entire event payload.
+ */
+const scrubOutboundEvent = (event: AgentEvent, redactEvents: boolean): AgentEvent => {
+  if (!redactEvents) {
+    return scrubReceiptEvent(event);
+  }
+  const base = event._tag === "RunReceiptRecorded" ? scrubReceiptEvent(event) : event;
+  const redacted = redactLeaves(base);
+  return sameShape(base, redacted) ? redacted : base;
+};
+
+export const CortexReporterLive = (
+  cortexUrl: string,
+  options: CortexReporterOptions = {},
+) =>
   Layer.scoped(
     CortexReporter,
     Effect.gen(function* () {
+      const redactEvents = options.redactEvents ?? true;
       const eventBus = yield* EventBus;
       const connectedRef = yield* Ref.make(false);
       const socketRef = yield* Ref.make<WebSocket | null>(null);
@@ -190,7 +225,7 @@ export const CortexReporterLive = (cortexUrl: string) =>
         );
 
       const toIngestMessage = (rawEvent: AgentEvent): CortexIngestMessage => {
-        const event = scrubReceiptEvent(rawEvent);
+        const event = scrubOutboundEvent(rawEvent, redactEvents);
         const taskId =
           "taskId" in event && typeof event.taskId === "string"
             ? event.taskId
