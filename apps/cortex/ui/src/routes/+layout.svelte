@@ -193,6 +193,7 @@
         runs: () => refreshAgentsSoon(),
         inbox: () => void botInboxStore.refresh(),
         autonomics: () => void autonomicsStore.refresh(),
+        "bot-workers": () => void autonomicsStore.refresh(),
       },
       onEvent: (event) => {
         if (typeof window !== "undefined") {

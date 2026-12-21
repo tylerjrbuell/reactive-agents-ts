@@ -29,6 +29,8 @@ export interface BotWorkerRecord {
   readonly costUsd: number;
   readonly createdAt: number;
   readonly lastActiveAt: number;
+  readonly parentRunId?: string | null;
+  readonly subAgentId?: string | null;
 }
 
 /** Payload sent to `POST /api/autonomics/:id/workers`. */
@@ -136,6 +138,79 @@ export function formatWorkerElapsed(ts: number | null | undefined, now = Date.no
 /** Slim breadcrumb label for a worker drill-in header. */
 export function workerBreadcrumbText(parentName: string, workerSlug: string): string {
   return `${parentName} / ${workerSlug}`;
+}
+
+/**
+ * Match an inline `ChatSubAgent` card (`runId`, `key`, `name`) to a persisted
+ * `BotWorkerRecord` so clicking the card jumps directly into the worker's
+ * dedicated drill-in chat view.
+ */
+export function findWorkerForSubAgent(
+  workers: readonly BotWorkerRecord[],
+  agent: { readonly runId?: string; readonly key?: string; readonly name?: string },
+): BotWorkerRecord | null {
+  if (workers.length === 0) return null;
+  const runId = agent.runId?.trim();
+  const key = agent.key?.trim();
+  if (runId) {
+    const byRun = workers.find((w) => w.subAgentId === runId);
+    if (byRun) return byRun;
+  }
+  if (key) {
+    const byKey = workers.find((w) => w.subAgentId === key);
+    if (byKey) return byKey;
+  }
+  const rawName = agent.name?.trim();
+  if (rawName) {
+    const targetSlug = slugifyWorkerName(rawName);
+    const bySlug = workers.find(
+      (w) =>
+        w.slug === targetSlug ||
+        w.name.toLowerCase() === rawName.toLowerCase() ||
+        (targetSlug.length > 0 && w.slug.startsWith(`${targetSlug}-`)),
+    );
+    if (bySlug) return bySlug;
+  }
+  return null;
+}
+
+/**
+ * Reconcile per-bot sidebar collapse state: preserves explicit user collapses,
+ * but auto-expands a Bot's worker tree whenever a new worker spawns or an
+ * active/running worker appears so live subagents are immediately visible.
+ */
+export function reconcileWorkerTreeCollapse(params: {
+  readonly collapsedByBot: Readonly<Record<string, boolean>>;
+  readonly seenWorkerIdsByBot: Readonly<Record<string, readonly string[]>>;
+  readonly bots: readonly { readonly id: string; readonly workers: readonly BotWorkerRecord[] }[];
+}): {
+  readonly collapsedByBot: Record<string, boolean>;
+  readonly seenWorkerIdsByBot: Record<string, readonly string[]>;
+  readonly changed: boolean;
+} {
+  let changed = false;
+  const nextCollapsed: Record<string, boolean> = { ...params.collapsedByBot };
+  const nextSeen: Record<string, readonly string[]> = { ...params.seenWorkerIdsByBot };
+
+  for (const bot of params.bots) {
+    const prevIds = new Set(params.seenWorkerIdsByBot[bot.id] ?? []);
+    const curIds = bot.workers.map((w) => w.id);
+    const hasNewWorker = curIds.some((id) => !prevIds.has(id));
+    const hasRunning = bot.workers.some((w) => w.status === "running");
+
+    if (prevIds.size !== curIds.length || hasNewWorker) {
+      nextSeen[bot.id] = curIds;
+      changed = true;
+    }
+
+    // Auto-expand when a new worker spawns (or when a running worker appears for a collapsed bot).
+    if (nextCollapsed[bot.id] === true && (hasNewWorker || (prevIds.size === 0 && hasRunning))) {
+      nextCollapsed[bot.id] = false;
+      changed = true;
+    }
+  }
+
+  return { collapsedByBot: nextCollapsed, seenWorkerIdsByBot: nextSeen, changed };
 }
 
 // ─── HTTP Client ───

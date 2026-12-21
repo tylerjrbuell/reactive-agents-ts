@@ -55,12 +55,29 @@ export function applyBotWorkersSchema(db: BotWorkersDb): void {
       budget_cap_usd REAL,
       cost_usd       REAL    NOT NULL DEFAULT 0,
       created_at     INTEGER NOT NULL,
-      last_active_at INTEGER NOT NULL
+      last_active_at INTEGER NOT NULL,
+      parent_run_id  TEXT,
+      sub_agent_id   TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_bot_workers_parent
       ON cortex_bot_workers(parent_bot_id, last_active_at DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_workers_parent_slug
       ON cortex_bot_workers(parent_bot_id, slug);
+  `);
+  // Safe idempotent migration for databases created before runtime subagent bridging.
+  const cols = new Set(
+    (db.prepare("PRAGMA table_info(cortex_bot_workers)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  if (!cols.has("parent_run_id")) {
+    db.exec("ALTER TABLE cortex_bot_workers ADD COLUMN parent_run_id TEXT;");
+  }
+  if (!cols.has("sub_agent_id")) {
+    db.exec("ALTER TABLE cortex_bot_workers ADD COLUMN sub_agent_id TEXT;");
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_workers_parent_subagent
+      ON cortex_bot_workers(parent_bot_id, sub_agent_id)
+      WHERE sub_agent_id IS NOT NULL;
   `);
 }
 
@@ -92,6 +109,8 @@ export interface BotWorkerRecord {
   readonly costUsd: number;
   readonly createdAt: number;
   readonly lastActiveAt: number;
+  readonly parentRunId?: string | null;
+  readonly subAgentId?: string | null;
 }
 
 /** Input accepted by {@link spawnBotWorker} and `POST /api/autonomics/:id/workers`. */
@@ -104,6 +123,8 @@ export interface SpawnBotWorkerInput {
   readonly budgetCapUsd?: unknown;
   readonly systemPrompt?: unknown;
   readonly status?: unknown;
+  readonly parentRunId?: unknown;
+  readonly subAgentId?: unknown;
 }
 
 /** Validation or lookup error returned by worker operations. */
@@ -149,6 +170,8 @@ interface WorkerRow {
   readonly cost_usd: number;
   readonly created_at: number;
   readonly last_active_at: number;
+  readonly parent_run_id?: string | null;
+  readonly sub_agent_id?: string | null;
 }
 
 const VALID_WORKER_STATUSES = new Set<string>([
@@ -196,6 +219,8 @@ function rowToWorker(row: WorkerRow): BotWorkerRecord {
     costUsd: Number.isFinite(row.cost_usd) ? row.cost_usd : 0,
     createdAt: row.created_at,
     lastActiveAt: row.last_active_at,
+    ...(row.parent_run_id ? { parentRunId: row.parent_run_id } : {}),
+    ...(row.sub_agent_id ? { subAgentId: row.sub_agent_id } : {}),
   };
 }
 
@@ -292,7 +317,8 @@ export function listAllBotWorkersByParent(
   const rows = db
     .prepare(
       `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
-              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at
+              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
+              parent_run_id, sub_agent_id
        FROM cortex_bot_workers
        ORDER BY last_active_at DESC, created_at DESC`,
     )
@@ -315,7 +341,8 @@ export function listBotWorkers(db: BotWorkersDb, parentBotId: string): ListBotWo
   const rows = db
     .prepare(
       `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
-              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at
+              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
+              parent_run_id, sub_agent_id
        FROM cortex_bot_workers
        WHERE parent_bot_id = ?
        ORDER BY last_active_at DESC, created_at DESC`,
@@ -333,7 +360,8 @@ export function getBotWorker(
   const row = db
     .prepare(
       `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
-              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at
+              tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
+              parent_run_id, sub_agent_id
        FROM cortex_bot_workers
        WHERE parent_bot_id = ? AND (id = ? OR slug = ?)
        LIMIT 1`,
@@ -492,10 +520,13 @@ export function spawnBotWorker(
     stableAgentId: `${parentBotId}::${slug}`,
   });
 
+  const parentRunId = asOptionalString(input.parentRunId) ?? null;
+  const subAgentId = asOptionalString(input.subAgentId) ?? null;
+
   db.prepare(
     `INSERT INTO cortex_bot_workers
-       (id, parent_bot_id, name, slug, session_id, status, provider, model, tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+       (id, parent_bot_id, name, slug, session_id, status, provider, model, tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at, parent_run_id, sub_agent_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
   ).run(
     id,
     parentBotId,
@@ -509,9 +540,65 @@ export function spawnBotWorker(
     budgetCapUsd ?? null,
     now,
     now,
+    parentRunId,
+    subAgentId,
   );
 
   return getBotWorker(db, parentBotId, id);
+}
+
+/** Look up a single worker by its runtime `subAgentId` (optionally scoped to `parentBotId`). */
+export function findBotWorkerBySubAgentId(
+  db: BotWorkersDb,
+  subAgentId: string,
+  parentBotId?: string,
+): BotWorkerRecord | null {
+  const row = parentBotId
+    ? (db
+        .prepare(
+          `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
+                  tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
+                  parent_run_id, sub_agent_id
+           FROM cortex_bot_workers
+           WHERE parent_bot_id = ? AND sub_agent_id = ?
+           LIMIT 1`,
+        )
+        .get(parentBotId, subAgentId) as WorkerRow | null)
+    : (db
+        .prepare(
+          `SELECT id, parent_bot_id, name, slug, session_id, status, provider, model,
+                  tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
+                  parent_run_id, sub_agent_id
+           FROM cortex_bot_workers
+           WHERE sub_agent_id = ?
+           LIMIT 1`,
+        )
+        .get(subAgentId) as WorkerRow | null);
+  return row ? rowToWorker(row) : null;
+}
+
+/** Update a worker's status and optional cumulative cost without overwriting other fields. */
+export function updateBotWorkerRuntimeState(
+  db: BotWorkersDb,
+  parentBotId: string,
+  workerId: string,
+  patch: { readonly status?: BotWorkerStatus; readonly costUsd?: number; readonly lastActiveAt?: number },
+): BotWorkerRecord | null {
+  const existing = getBotWorker(db, parentBotId, workerId);
+  if (!existing.ok) return null;
+  const nextStatus = patch.status ?? existing.worker.status;
+  const nextCost =
+    typeof patch.costUsd === "number" && Number.isFinite(patch.costUsd) && patch.costUsd > existing.worker.costUsd
+      ? patch.costUsd
+      : existing.worker.costUsd;
+  const nextTs = patch.lastActiveAt ?? Date.now();
+  db.prepare(
+    `UPDATE cortex_bot_workers
+     SET status = ?, cost_usd = ?, last_active_at = ?
+     WHERE id = ? AND parent_bot_id = ?`,
+  ).run(nextStatus, nextCost, nextTs, existing.worker.id, parentBotId);
+  const updated = getBotWorker(db, parentBotId, existing.worker.id);
+  return updated.ok ? updated.worker : null;
 }
 
 /** Update a worker's lifecycle status (`stop` -> `"stopped"`, `resume` -> `"idle"`). */

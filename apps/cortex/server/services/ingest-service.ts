@@ -27,6 +27,7 @@ import { runCostPatchOf, type RunCostPatch } from "./run-cost.js";
 import { scrubSecrets } from "./secret-scrub.js";
 import { RUN_RECEIPT_EVENT, receiptEventToStore } from "./run-receipt.js";
 import { budgetAlertsAfter } from "./budget-ingest.js";
+import { syncRuntimeSubAgentIngestEvent } from "./bot-worker-runtime-bridge.js";
 
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
 const eventRecord = (event: AgentEvent): Record<string, unknown> => event as unknown as Record<string, unknown>;
@@ -289,6 +290,10 @@ export const CortexIngestServiceLive = (db: Database) =>
 
             yield* Effect.sync(() => {
               const canonicalAgentId = getRunAgentId(db, runId) ?? agentId;
+              syncRuntimeSubAgentIngestEvent(db, canonicalAgentId, runId, {
+                ...eventRecord(msg.event),
+                _tag: msg.event._tag,
+              });
               const count = db
                 .prepare("SELECT COUNT(*) as c FROM cortex_events WHERE agent_id = ?")
                 .get(canonicalAgentId) as { c: number } | null;

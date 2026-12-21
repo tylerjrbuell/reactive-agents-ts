@@ -89,7 +89,7 @@ import {
 } from "./chat-turn-trace.js";
 import { ChatTurnStops, cancelReasonOf } from "./chat-turn-stop.js";
 import type { RunErrorLog } from "./chat-run-errors.js";
-import { AutonomicsTurnState, composeChatControlExtensions, resolveChatOrchestrationSkills, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
+import { AutonomicsTurnState, composeChatControlExtensions, resolveChatOrchestrationSkills, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js"; import { syncChatSubAgentStreamEvent } from "./bot-worker-runtime-bridge.js";
 import { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import { composeAutonomicsTurnSkills } from "./cortex-orchestration-skill.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
@@ -821,7 +821,7 @@ let tokensUsed = 0;
           // A started call shows its arguments while it runs (bus args when the stream has none).
           const event = withStartedArgs(streamed, entry.ingest?.startedArgsOf);
           yield* this.turnStops.steering.announce(sessionId, entry.ingest?.liveRootRunId()); // the page names this run when it steers
-          recorder.record(event);
+          recorder.record(event); syncChatSubAgentStreamEvent(this.db, cfg, event as { readonly _tag: string } & Readonly<Record<string, unknown>>);
           if (event._tag === "ContextPressure") {
             // A guessed window is stored marked (windowEstimated) so a reload still reads it as unconfirmed.
             context = storedContextOfPressure(event);

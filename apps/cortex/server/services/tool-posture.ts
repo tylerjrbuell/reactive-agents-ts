@@ -296,7 +296,7 @@ export interface ToolPostureBundle {
   readonly posture: ToolPosture;
   readonly mergedTools: string[];
   readonly mcpConfigs: MCPServerConfig[];
-  readonly disclosure?: "discover" | undefined;
+  readonly disclosure?: "discover" | "all" | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly approvalPolicy?: CortexApprovalPolicy | undefined;
 }
@@ -364,11 +364,15 @@ export function resolveToolPostureBundle(
     names.add(LOAD_MCP_SERVER_TOOL_NAME);
   }
 
+  const isOrchestrator =
+    agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
+
   return {
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    disclosure: "discover",
+    // Orchestrator bots surface worker & subagent tools immediately instead of hiding them behind discover-tools.
+    disclosure: isOrchestrator ? "all" : "discover",
     toolPolicy: buildToolPosturePolicy(posture),
     approvalPolicy: posture === "auto" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
   };

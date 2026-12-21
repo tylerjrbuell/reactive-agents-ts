@@ -51,6 +51,7 @@ import {
 import { TRIGGER_CHAT_TOOL_NAMES, makeTriggersChatTools } from "./triggers-chat-tools.js";
 import { FLEET_TEAM_CHAT_TOOL_NAMES, makeFleetTeamChatTools } from "./fleet-team-chat-tools.js";
 import { BOT_WORKER_CHAT_TOOL_NAMES, makeBotWorkersChatTools } from "./bot-workers-chat-tools.js";
+import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 
 type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
 
@@ -509,7 +510,8 @@ export function composeChatControlExtensions(params: {
   const autonomicsActive = params.turnState
     ? params.turnState.isAutonomicsActive(params.sessionId, params.lazyMcp?.db)
     : params.autonomicsOnDemand === true;
-  if (params.autonomicsControl && (params.agentControl || autonomicsActive)) {
+  const fullAutonomicsAttached = Boolean(params.autonomicsControl && (params.agentControl || autonomicsActive));
+  if (fullAutonomicsAttached && params.autonomicsControl) {
     const mergedDeps: AutonomicsChatToolsDeps = {
       ...params.autonomicsControl,
       ...(params.defaultProvider !== undefined ? { defaultProvider: params.defaultProvider } : {}),
@@ -517,6 +519,36 @@ export function composeChatControlExtensions(params: {
     };
     extraTools.push(...makeAutonomicsChatTools(mergedDeps));
     systemLines.push(AUTONOMICS_SYSTEM_LINE);
+  }
+  const agentCfg = params.lazyMcp?.agentConfig;
+  const isBotHomeChat = agentCfg?.isBotHomeChat === true;
+  const botRole = typeof agentCfg?.botRole === "string" ? agentCfg.botRole : undefined;
+  const botId = typeof agentCfg?.botId === "string" ? agentCfg.botId : undefined;
+  const dsaRaw = agentCfg?.dynamicSubAgents;
+  const dynamicSubAgentsEnabled =
+    dsaRaw === true ||
+    (typeof dsaRaw === "object" && dsaRaw !== null && !Array.isArray(dsaRaw) && (dsaRaw as { enabled?: unknown }).enabled === true);
+  // Orchestrator Bots immediately surface worker tools without requiring explicit user keywords or discover-tools.
+  const attachOrchestratorWorkers = Boolean(
+    isBotHomeChat && botRole === "orchestrator" && params.autonomicsControl && !fullAutonomicsAttached,
+  );
+  if (attachOrchestratorWorkers && params.autonomicsControl) {
+    extraTools.push(
+      ...makeBotWorkersChatTools({
+        db: params.autonomicsControl.db,
+        onMutated: params.autonomicsControl.onMutated,
+      }),
+    );
+  }
+  if (isBotHomeChat && (botRole === "orchestrator" || dynamicSubAgentsEnabled)) {
+    systemLines.push(
+      ...buildBotDelegationSystemLines({
+        role: botRole,
+        dynamicSubAgents: dynamicSubAgentsEnabled,
+        botId,
+        hasWorkerTools: fullAutonomicsAttached || attachOrchestratorWorkers,
+      }),
+    );
   }
   const deskDeps = params.autonomicsControl?.desk;
   if (deskDeps && params.turnState) {

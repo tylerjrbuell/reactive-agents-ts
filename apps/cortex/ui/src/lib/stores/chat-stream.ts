@@ -605,6 +605,12 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         receivedContent = true;
         flushPending();
         foldIntoTurn(event);
+        if (
+          event._tag === "SubAgentActivity" &&
+          (event.event._tag === "PhaseStarted" || event.event._tag === "StreamCompleted")
+        ) {
+          void autonomicsStore.refresh();
+        }
         if (event._tag === "ToolCallCompleted" && event.success && MUTATING_AUTONOMIC_TOOLS.has(event.toolName)) {
           void autonomicsStore.refresh();
         }

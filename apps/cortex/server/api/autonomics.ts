@@ -134,6 +134,7 @@ export const autonomicsRouter = (
         return { error: res.error, code: res.code };
       }
       set.status = 201;
+      emitResourceChanged("bot-workers", "spawn", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
     })
@@ -143,6 +144,7 @@ export const autonomicsRouter = (
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      emitResourceChanged("bot-workers", "stop", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
     })
@@ -152,6 +154,7 @@ export const autonomicsRouter = (
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      emitResourceChanged("bot-workers", "resume", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
     })
@@ -161,6 +164,7 @@ export const autonomicsRouter = (
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      emitResourceChanged("bot-workers", "delete", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { deleted: true, id: res.id, parentBotId: res.parentBotId };
     })

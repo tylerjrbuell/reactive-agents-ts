@@ -1,12 +1,19 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { getContext, onMount } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { statusOfSubAgent, subAgentRollup, type ChecklistSnapshotWire } from "@reactive-agents/ui-core";
+  import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
   import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import ChatSubAgentDrawer from "$lib/components/ChatSubAgentDrawer.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+
+  interface BotSubAgentNavigator {
+    readonly getBotId: () => string;
+    readonly getWorkers: () => readonly BotWorkerRecord[];
+    readonly openWorker: (workerId: string) => void;
+  }
 
   interface Props {
     agents: readonly ChatSubAgent[];
@@ -25,10 +32,27 @@
     return () => clearInterval(id);
   });
 
-  const cards = $derived(agents.map((a) => ({ agent: a, card: subAgentCard(a, now, checklist) })));
+  const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
+  const activeBotWorkers = $derived<readonly BotWorkerRecord[]>(botNav ? botNav.getWorkers() : []);
+
+  const cards = $derived(
+    agents.map((a) => ({
+      agent: a,
+      card: subAgentCard(a, now, checklist),
+      worker: botNav ? findWorkerForSubAgent(activeBotWorkers, a) : null,
+    })),
+  );
   const rollup = $derived(subAgentRollup(cards.map((c) => c.card)));
   let openKey = $state<string | null>(null);
   const opened = $derived(cards.find((c) => c.agent.key === openKey));
+
+  function handleCardClick(agent: ChatSubAgent, worker: BotWorkerRecord | null): void {
+    if (botNav && worker) {
+      botNav.openWorker(worker.id);
+      return;
+    }
+    openKey = agent.key;
+  }
 
   const BADGE = { running: "accent", done: "ok", failed: "bad", abstained: "neutral" } as const;
   const BADGE_TEXT = { running: "running", done: "done", failed: "failed", abstained: "declined" } as const;
@@ -40,17 +64,20 @@
 <section class="agents" aria-label="Sub-agents" data-testid="sub-agent-cards">
   <p class="rollup"><Icon name="agents" size="sm" />{rollup.label}</p>
   <ul class="grid">
-    {#each cards as { agent, card } (agent.key)}
+    {#each cards as { agent, card, worker } (agent.key)}
       {@const status = statusOfSubAgent(card.state)}
       <li>
         <button
           type="button"
           class="card"
           data-state={card.state}
-          aria-haspopup="dialog"
-          aria-pressed={openKey === agent.key}
-          aria-label={`Open sub-agent ${card.title} (${status.label})`}
-          onclick={() => (openKey = agent.key)}
+          data-worker-id={worker?.id ?? ""}
+          aria-haspopup={worker ? undefined : "dialog"}
+          aria-pressed={worker ? undefined : openKey === agent.key}
+          aria-label={worker
+            ? `Open worker chat for ${card.title} (${status.label})`
+            : `Open sub-agent ${card.title} (${status.label})`}
+          onclick={() => handleCardClick(agent, worker)}
         >
           <span class="top">
             <Status tone={status.tone} label={status.label} dotOnly />

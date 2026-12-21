@@ -52,6 +52,7 @@ const BOT_MANAGED_HOME_CHAT_KEYS = [
   "systemPrompt",
   "memory",
   "botId",
+  "botRole",
   "isBotHomeChat",
 ] as const;
 
@@ -132,6 +133,7 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
   const mcpServerIds = readStoredMcpServerIds(cfg);
   const systemPrompt = asOptionalString(cfg.systemPrompt);
   const dynamicSubAgents = resolveBotDynamicSubAgents(cfg);
+  const botRole = cfg.role === "orchestrator" ? "orchestrator" : "specialist";
 
   return {
     provider,
@@ -148,6 +150,7 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     memory: { working: true, episodic: true, semantic: true },
     botId: row.agent_id,
+    botRole,
     isBotHomeChat: true,
   };
 }

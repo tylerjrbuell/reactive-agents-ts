@@ -11,7 +11,7 @@
    * Clicking the chevron toggles collapse without navigating; clicking any
    * worker drills straight into that worker's dedicated full-height Chat.
    */
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -22,6 +22,7 @@
   import {
     compactModelBadge,
     formatWorkerElapsed,
+    reconcileWorkerTreeCollapse,
     workerStatusLabel,
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
@@ -38,6 +39,7 @@
 
   let query = $state("");
   let collapsedByBot = $state<Record<string, boolean>>({});
+  let seenWorkerIdsByBot = $state<Record<string, readonly string[]>>({});
   const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
@@ -135,6 +137,23 @@
     };
   }
 
+  // Auto-expand a Bot's worker tree whenever a new worker spawns or goes active,
+  // while preserving explicit user collapse toggles for already-seen workers.
+  $effect(() => {
+    const bots = mergedRows.map((b) => ({ id: b.id, workers: b.workers }));
+    untrack(() => {
+      const next = reconcileWorkerTreeCollapse({
+        collapsedByBot,
+        seenWorkerIdsByBot,
+        bots,
+      });
+      if (next.changed) {
+        collapsedByBot = next.collapsedByBot;
+        seenWorkerIdsByBot = next.seenWorkerIdsByBot;
+      }
+    });
+  });
+
   onMount(() => {
     void autonomicsStore.ensureLoaded();
     void botInboxStore.ensureLoaded();
@@ -196,6 +215,7 @@
           {@const isSelectedBot = selectedAgentId === bot.id}
           {@const isHomeActive = isSelectedBot && !selectedWorkerId}
           {@const hasWorkers = bot.workers.length > 0}
+          {@const runningWorkers = bot.workers.filter((w) => w.status === "running").length}
           {@const collapsed = isCollapsed(bot.id)}
           {@const elapsed = formatWorkerElapsed(bot.lastTs)}
           <li class="bot-tree-group" data-testid="sidebar-bot-group-{bot.id}">
@@ -259,7 +279,18 @@
                     </span>
                     <span class="home-chat-label">Home Chat</span>
                     {#if hasWorkers}
-                      <span class="worker-count">{bot.workers.length}</span>
+                      {#if collapsed && runningWorkers > 0}
+                        <span
+                          class="worker-count worker-count-live"
+                          data-testid="sidebar-worker-live-badge-{bot.id}"
+                          use:tooltip={`${runningWorkers} running of ${bot.workers.length} workers`}
+                        >
+                          <span class="worker-dot w-running" aria-hidden="true"></span>
+                          {runningWorkers}
+                        </span>
+                      {:else}
+                        <span class="worker-count">{bot.workers.length}</span>
+                      {/if}
                     {/if}
                   </a>
                 </div>
@@ -286,7 +317,7 @@
                             class:w-failed={worker.status === "failed"}
                             aria-hidden="true"
                           ></span>
-                          <span class="worker-slug">{worker.slug}</span>
+                          <span class="worker-slug">{worker.name || worker.slug}</span>
                           <span class="worker-model">{badge}</span>
                         </a>
                       </li>
@@ -467,6 +498,16 @@
     color: var(--cortex-text-3);
     flex-shrink: 0;
   }
+  .worker-count-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 5px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--cortex-accent-tint);
+    color: var(--cortex-accent);
+  }
   .worker-list {
     list-style: none;
     margin: 1px 0 2px 10px;
@@ -506,6 +547,12 @@
   }
   .worker-dot.w-running {
     background: var(--cortex-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--cortex-accent) 28%, transparent);
+    animation: worker-pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes worker-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.86); }
   }
   .worker-dot.w-waiting {
     background: var(--cortex-warn);
@@ -539,6 +586,9 @@
     .home-row-wrap,
     .worker-row {
       transition: none;
+    }
+    .worker-dot.w-running {
+      animation: none;
     }
   }
 </style>

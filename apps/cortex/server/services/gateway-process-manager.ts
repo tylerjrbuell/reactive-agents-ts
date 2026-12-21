@@ -52,6 +52,7 @@ import { parseCortexGatewayConfig } from "./channel-config.js";
 import { GatewayChannelHost } from "./gateway-channel-host.js";
 import { readStoredEgress, readStoredTierProfile } from "./autonomics-policy.js";
 import { resolveBotDynamicSubAgents } from "./autonomics-config.js";
+import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 
 /**
@@ -134,7 +135,7 @@ export function gatewayConfigToBuildParams(input: {
   const outputSchema = obj(config.outputSchema);
   const harness = obj(config.harness);
   const model = str(config.model);
-  const systemPrompt = str(config.systemPrompt);
+  const baseSystemPrompt = str(config.systemPrompt);
   const strategy = str(config.strategy);
   const tierProfile = readStoredTierProfile(config);
   const egress = readStoredEgress(config);
@@ -150,6 +151,15 @@ export function gatewayConfigToBuildParams(input: {
   const minIterations = posNum(config.minIterations);
   const timeout = posNum(config.timeout);
   const dynamicSubAgents = resolveBotDynamicSubAgents(config);
+  const delegationLines = buildBotDelegationSystemLines({
+    role: str(config.role),
+    dynamicSubAgents: dynamicSubAgents?.enabled === true,
+    botId: agentId,
+  });
+  const systemPrompt =
+    delegationLines.length > 0
+      ? [baseSystemPrompt, ...delegationLines].filter(Boolean).join("\n\n")
+      : baseSystemPrompt;
 
   return {
     agentName: name,

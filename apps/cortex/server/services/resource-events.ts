@@ -18,6 +18,7 @@ export const CORTEX_RESOURCE_CHANGED_TYPE = "cortex.resource.changed";
 export const CORTEX_RESOURCE_NAMES = [
   "settings",
   "autonomics",
+  "bot-workers",
   "mcp",
   "runs",
   "inbox",

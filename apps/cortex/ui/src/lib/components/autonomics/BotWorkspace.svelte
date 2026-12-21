@@ -8,8 +8,9 @@
    *   (`Home` | `Settings` | `Triggers` | `Team` | `Inspector`) via
    *   `botWorkspaceInspectorContext`.
    */
+  import { goto } from "$app/navigation";
   import { page } from "$app/stores";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, setContext, untrack } from "svelte";
   import BotWorkspaceHeader from "$lib/components/autonomics/BotWorkspaceHeader.svelte";
   import BotHomeChatTab from "$lib/components/autonomics/BotHomeChatTab.svelte";
   import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
@@ -98,6 +99,16 @@
       : null,
   );
   const activeSessionId = $derived(activeWorker?.sessionId ?? homeSessionId);
+
+  setContext("botSubAgentNavigator", {
+    getBotId: () => entry.id,
+    getWorkers: () => entry.workers ?? [],
+    openWorker: (workerId: string) => {
+      void goto(
+        `/autonomics?agentId=${encodeURIComponent(entry.id)}&workerId=${encodeURIComponent(workerId)}`,
+      );
+    },
+  });
 
   function mapUrlTabToRightPane(raw: string | null | undefined): BotRightPaneTab | null {
     const v = (raw ?? "").trim().toLowerCase();
