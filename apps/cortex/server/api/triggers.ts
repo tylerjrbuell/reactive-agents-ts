@@ -20,6 +20,7 @@ import {
   updateTrigger,
 } from "../services/triggers.js";
 import { HttpDeltaPoller } from "../services/stimulus/http-delta-poller.js";
+import { McpToolDeltaPoller, type McpToolInvoker } from "../services/stimulus/mcp-tool-delta-poller.js";
 import { TRIGGER_PRESETS } from "../services/stimulus/presets.js";
 import { handleWebhookIngress } from "../services/stimulus/webhook-ingress.js";
 import { scrubStimulusOutput, type FetchFn, type SecretResolver, type Stimulus } from "../services/stimulus/types.js";
@@ -27,6 +28,7 @@ import { scrubStimulusOutput, type FetchFn, type SecretResolver, type Stimulus }
 export interface TriggersRouterIngressOptions {
   readonly secretResolver?: SecretResolver | undefined;
   readonly fetchFn?: FetchFn | undefined;
+  readonly invokeMcpTool?: McpToolInvoker | undefined;
   readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
 }
 
@@ -40,6 +42,10 @@ export const triggersRouter = (
     fetchFn: ingressOpts.fetchFn,
     secretResolver: ingressOpts.secretResolver,
     env: inboxOpts.env,
+    onStimulus: ingressOpts.onStimulus,
+  });
+  const mcpPoller = new McpToolDeltaPoller(db, {
+    invokeTool: ingressOpts.invokeMcpTool,
     onStimulus: ingressOpts.onStimulus,
   });
 
@@ -90,6 +96,24 @@ export const triggersRouter = (
         set.status = 404;
         return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
       }
+      if (trigger.kind === "mcp_poll") {
+        const pollRes = await Effect.runPromise(mcpPoller.pollOnce(trigger));
+        if (!pollRes.ok) {
+          set.status = pollRes.circuitOpen ? 429 : 502;
+        }
+        return scrubStimulusOutput({
+          ok: pollRes.ok,
+          transport: "mcp_poll",
+          notModified: pollRes.notModified,
+          circuitOpen: pollRes.circuitOpen,
+          matchedCount: pollRes.stimuli.length,
+          coalescedPending: pollRes.coalescedPending,
+          cursor: pollRes.cursor,
+          snapshotHash: pollRes.snapshotHash,
+          tokensUsed: 0,
+          ...(pollRes.error ? { error: pollRes.error } : {}),
+        });
+      }
       if (trigger.kind === "delta_poll") {
         const pollRes = await Effect.runPromise(poller.pollOnce(trigger));
         if (!pollRes.ok) {
@@ -121,6 +145,59 @@ export const triggersRouter = (
         matchedCount: sim.result.matched ? 1 : 0,
         outcome: sim.result.outcome,
         reason: sim.result.reason,
+        tokensUsed: 0,
+      });
+    })
+    .post("/:id/test-fire", async ({ params, body, set }) => {
+      const trigger = await Effect.runPromise(getTrigger(db, params.id));
+      if (!trigger) {
+        set.status = 404;
+        return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
+      }
+      if (trigger.kind === "mcp_poll") {
+        const pollRes = await Effect.runPromise(mcpPoller.pollOnce(trigger, { dryRun: true }));
+        if (!pollRes.ok) {
+          set.status = 502;
+        }
+        return scrubStimulusOutput({
+          ok: pollRes.ok,
+          transport: "mcp_poll",
+          dryRun: true,
+          readOnly: true,
+          notModified: pollRes.notModified,
+          matchedCount: pollRes.stimuli.length,
+          cursor: pollRes.cursor,
+          snapshotHash: pollRes.snapshotHash,
+          stimuli: pollRes.stimuli,
+          tokensUsed: 0,
+          ...(pollRes.error ? { error: pollRes.error } : {}),
+        });
+      }
+      const sampleBody =
+        typeof body === "object" && body !== null && !Array.isArray(body)
+          ? (body as Record<string, unknown>)
+          : {};
+      const sim = await Effect.runPromise(
+        simulateTrigger(
+          db,
+          { triggerId: params.id, ...(sampleBody.sampleEvent ? { sampleEvent: sampleBody.sampleEvent } : {}) },
+          inboxOpts,
+        ),
+      );
+      if (!sim.ok) {
+        set.status = sim.status;
+        return { error: sim.error, code: sim.code };
+      }
+      return scrubStimulusOutput({
+        ok: true,
+        transport: trigger.kind,
+        dryRun: true,
+        readOnly: true,
+        notModified: !sim.result.matched,
+        matchedCount: sim.result.matched ? 1 : 0,
+        outcome: sim.result.outcome,
+        reason: sim.result.reason,
+        renderedPrompt: sim.result.renderedPrompt,
         tokensUsed: 0,
       });
     })

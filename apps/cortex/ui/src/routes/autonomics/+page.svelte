@@ -193,8 +193,12 @@
     if (tabParam === "triggers") {
       activeTab = "triggers";
     }
+    const connectorParam = $page.url.searchParams.get("connector")?.trim();
     const newTriggerEvent = $page.url.searchParams.get("newTriggerEvent")?.trim();
-    if (newTriggerEvent) {
+    if (connectorParam) {
+      activeTab = "triggers";
+      triggersStore.openCreate(selectedAgentId ?? "", connectorParam);
+    } else if (newTriggerEvent) {
       activeTab = "triggers";
       triggersStore.openCreate(selectedAgentId ?? "");
     }
@@ -468,6 +472,7 @@
   open={trig.builderOpen}
   editing={trig.editingTrigger}
   defaultAutonomicId={trig.defaultAutonomicId}
+  defaultConnectorId={trig.defaultConnectorId}
   autonomics={configuredAutonomics}
   catalog={trig.catalog}
   onclose={() => triggersStore.closeBuilder()}

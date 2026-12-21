@@ -9,12 +9,14 @@ import { parseCron } from "@reactive-agents/gateway";
 import {
   DeltaPollConfigSchema,
   LocalWatchConfigSchema,
+  McpPollConfigSchema,
   SocketIngressConfigSchema,
   WebhookIngressConfigSchema,
   sanitizeHeadersForStorage,
 } from "./stimulus/types.js";
 
 export const TriggerKindSchema = Schema.Literal(
+  "mcp_poll",
   "schedule",
   "event",
   "webhook",
@@ -84,6 +86,7 @@ export const TriggerConfigSchema = Schema.Struct({
   webhookSigningHeader: Schema.optional(Schema.String),
   webhook: Schema.optional(WebhookIngressConfigSchema),
   deltaPoll: Schema.optional(DeltaPollConfigSchema),
+  mcpPoll: Schema.optional(McpPollConfigSchema),
   socket: Schema.optional(SocketIngressConfigSchema),
   localWatch: Schema.optional(LocalWatchConfigSchema),
   conditionMetric: Schema.optional(ConditionMetricSchema),
@@ -316,6 +319,34 @@ export function validateTriggerRuleFields(
         status: 400,
         code: "invalid-event",
         error: 'Event trigger requires a non-empty "config.eventName" (e.g. "github.pr.opened").',
+      };
+    }
+  } else if (kind === "mcp_poll") {
+    if (!config.mcpPoll?.serverId?.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-mcp-poll",
+        error: 'Connector trigger requires a non-empty "config.mcpPoll.serverId".',
+      };
+    }
+    if (!config.mcpPoll?.toolName?.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-mcp-poll",
+        error: 'Connector trigger requires a non-empty "config.mcpPoll.toolName".',
+      };
+    }
+    if (
+      config.mcpPoll.intervalSec !== undefined &&
+      (!Number.isFinite(config.mcpPoll.intervalSec) || config.mcpPoll.intervalSec <= 0)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-mcp-poll",
+        error: '"config.mcpPoll.intervalSec" must be a positive number.',
       };
     }
   } else if (kind === "delta_poll") {

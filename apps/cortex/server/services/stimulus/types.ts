@@ -13,6 +13,7 @@ import { registerRevealedSecrets, scrubSecrets } from "../secret-scrub.js";
 
 /** Transport kinds emitted into the unified Stimulus pipeline. */
 export const StimulusTransportSchema = Schema.Literal(
+  "mcp_poll",
   "delta_poll",
   "socket",
   "webhook",
@@ -82,6 +83,28 @@ export const LocalWatchConfigSchema = Schema.Struct({
   eventName: Schema.optional(Schema.String),
 });
 export type LocalWatchConfig = typeof LocalWatchConfigSchema.Type;
+
+/** Generic declarative config for `McpToolDeltaPoller` (5th stimulus ingress transport). */
+export const McpPollConfigSchema = Schema.Struct({
+  serverId: Schema.String,
+  serverName: Schema.optional(Schema.String),
+  toolName: Schema.String,
+  toolArgs: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
+  resourceId: Schema.optional(Schema.String),
+  resourceLabel: Schema.optional(Schema.String),
+  resourceKind: Schema.optional(Schema.String),
+  watchMode: Schema.optional(Schema.String),
+  itemsPath: Schema.optional(Schema.String),
+  itemIdPath: Schema.optional(Schema.String),
+  updatedAtPath: Schema.optional(Schema.String),
+  intervalSec: Schema.optional(Schema.Number),
+  eventName: Schema.optional(Schema.String),
+  coalesceWindowMs: Schema.optional(Schema.Number),
+  coalesceMaxBatchSize: Schema.optional(Schema.Number),
+  maxConsecutiveFailures: Schema.optional(Schema.Number),
+  maxRunsPerHour: Schema.optional(Schema.Number),
+});
+export type McpPollConfig = typeof McpPollConfigSchema.Type;
 
 /** Unified Stimulus envelope emitted by all 4 generic transport engines. */
 export interface Stimulus {

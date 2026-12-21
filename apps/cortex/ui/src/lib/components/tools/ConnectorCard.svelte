@@ -10,6 +10,7 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import ConnectorIcon from "$lib/components/tools/ConnectorIcon.svelte";
   import {
+    connectorAutomateHref,
     connectorStatusBadge,
     connectorTriggerHref,
     transportBadgeLabel,
@@ -181,6 +182,17 @@
         Recheck
       </Button>
     {:else}
+      {#if item.enabled && item.configuredServerId}
+        <a
+          class="cg-automate-link"
+          href={connectorAutomateHref(item.configuredServerId)}
+          use:tooltip={"Create a 0-webhook trigger watching live resources from this connector"}
+          data-testid="cg-automate-{item.id}"
+        >
+          <Icon name="bolt" size="sm" />
+          <span>Automate</span>
+        </a>
+      {/if}
       {#if item.configuredServerId && onOpenServer}
         <Button
           size="sm"
@@ -266,4 +278,13 @@
     margin-top: auto; padding-top: 8px; border-top: 1px solid var(--cortex-line);
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   }
+  .cg-automate-link {
+    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+    border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-ok);
+    background: var(--cortex-surface-2); color: var(--cortex-text);
+    font-family: var(--cortex-font-ui); font-size: var(--cortex-t-xs); font-weight: 500;
+    text-decoration: none;
+    transition: background var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease;
+  }
+  .cg-automate-link:hover { background: var(--cortex-surface-3); }
 </style>

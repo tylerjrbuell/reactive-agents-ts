@@ -24,6 +24,7 @@ import {
   type TriggerRecord,
   type TriggerUpsertPayload,
 } from "$lib/triggers.js";
+import { testFireTriggerApi } from "$lib/connector-triggers.js";
 
 export interface TriggersStoreState {
   readonly items: readonly TriggerRecord[];
@@ -37,12 +38,13 @@ export interface TriggersStoreState {
   readonly builderOpen: boolean;
   readonly editingTrigger: TriggerRecord | null;
   readonly defaultAutonomicId: string;
+  readonly defaultConnectorId: string;
 }
 
 export interface TriggersStore extends Readable<TriggersStoreState> {
   load: (autonomicId?: string) => Promise<void>;
   loadFirings: (filter?: { readonly autonomicId?: string; readonly triggerId?: string; readonly limit?: number }) => Promise<void>;
-  openCreate: (autonomicId?: string) => void;
+  openCreate: (autonomicId?: string, connectorId?: string) => void;
   openEdit: (trigger: TriggerRecord) => void;
   openClone: (trigger: TriggerRecord) => void;
   closeBuilder: () => void;
@@ -51,6 +53,7 @@ export interface TriggersStore extends Readable<TriggersStoreState> {
   toggle: (id: string, enabled: boolean) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
   remove: (id: string) => Promise<TriggerApiResult<{ deleted: boolean; id: string; autonomicId: string }>>;
   pollNow: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
+  testFire: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
   simulate: (body: {
     readonly triggerId?: string;
     readonly draft?: TriggerUpsertPayload;
@@ -72,6 +75,7 @@ export function createTriggersStore(): TriggersStore {
     builderOpen: false,
     editingTrigger: null,
     defaultAutonomicId: "",
+    defaultConnectorId: "",
   });
 
   let seq = 0;
@@ -178,12 +182,13 @@ export function createTriggersStore(): TriggersStore {
     subscribe: state.subscribe,
     load,
     loadFirings,
-    openCreate: (autonomicId = "") =>
+    openCreate: (autonomicId = "", connectorId = "") =>
       state.update((s) => ({
         ...s,
         builderOpen: true,
         editingTrigger: null,
         defaultAutonomicId: autonomicId,
+        defaultConnectorId: connectorId,
       })),
     openEdit: (trigger) =>
       state.update((s) => ({
@@ -191,6 +196,7 @@ export function createTriggersStore(): TriggersStore {
         builderOpen: true,
         editingTrigger: trigger,
         defaultAutonomicId: trigger.autonomicId,
+        defaultConnectorId: trigger.config.mcpPoll?.serverId ?? "",
       })),
     openClone: (trigger) =>
       state.update((s) => ({
@@ -202,18 +208,21 @@ export function createTriggersStore(): TriggersStore {
           name: `${trigger.name} (copy)`,
         },
         defaultAutonomicId: trigger.autonomicId,
+        defaultConnectorId: trigger.config.mcpPoll?.serverId ?? "",
       })),
     closeBuilder: () =>
       state.update((s) => ({
         ...s,
         builderOpen: false,
         editingTrigger: null,
+        defaultConnectorId: "",
       })),
     create,
     update,
     toggle,
     remove,
     pollNow: pollTriggerApi,
+    testFire: testFireTriggerApi,
     simulate: simulateTriggerApi,
   };
 }

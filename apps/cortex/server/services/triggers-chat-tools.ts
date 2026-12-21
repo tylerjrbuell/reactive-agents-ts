@@ -29,6 +29,11 @@ import {
 } from "./triggers.js";
 import { TRIGGER_PRESET_IDS, resolveTriggerPreset, type TriggerPresetId } from "./stimulus/presets.js";
 import { scrubStimulusOutput } from "./stimulus/types.js";
+import {
+  discoverConnectorResources,
+  resolveMcpServerRow,
+  type ConnectorResourceDiscoveryOptions,
+} from "./connector-resource-discovery.js";
 
 /** Chat tool names for multi-trigger management. */
 export const TRIGGER_CHAT_TOOL_NAMES = [
@@ -37,6 +42,8 @@ export const TRIGGER_CHAT_TOOL_NAMES = [
   "toggle_trigger",
   "simulate_trigger",
   "delete_trigger",
+  "list_connector_resources",
+  "create_connector_trigger",
 ] as const;
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -45,6 +52,7 @@ const optBool = (description: string) => Schema.optional(Schema.Boolean.annotati
 const optStrArr = (description: string) => Schema.optional(Schema.Array(Schema.String).annotations({ description }));
 
 const TriggerKindLiteral = Schema.Literal(
+  "mcp_poll",
   "schedule",
   "event",
   "webhook",
@@ -144,6 +152,35 @@ const DeleteTriggerInput = Schema.Struct({
   triggerId: Schema.String.annotations({ description: "Trigger id to delete permanently (requires user approval)." }),
 });
 
+const ListConnectorResourcesInput = Schema.Struct({
+  server: Schema.String.annotations({ description: 'Enabled MCP server id or name (e.g. "notion", "slack", "github", or custom server name).' }),
+  kind: optStr('Optional resource kind filter (e.g. "database", "page", "channel", "repository", "team").'),
+  query: optStr("Optional case-insensitive substring filter on resource label or id."),
+  refresh: optBool("Bypass the 60s discovery cache and query the MCP server live."),
+});
+
+const CreateConnectorTriggerInput = Schema.Struct({
+  autonomicId: Schema.String.annotations({ description: "Target autonomic id that owns this trigger." }),
+  server: Schema.String.annotations({ description: 'Enabled MCP server id or name (e.g. "notion", "slack", "github", or custom server name).' }),
+  name: Schema.String.annotations({ description: "Human-readable trigger name." }),
+  toolName: Schema.String.annotations({ description: "Read-only MCP tool name to poll on schedule (from list_connector_resources watchableTools)." }),
+  resourceId: optStr("Optional discovered resource id (e.g. Notion database id, Slack channel id, GitHub repo)."),
+  resourceLabel: optStr("Optional human-readable label for the selected resource."),
+  resourceKind: optStr("Optional resource kind (e.g. database, channel, repository)."),
+  resourceArgKey: optStr("Optional MCP tool argument key to bind resourceId into (e.g. database_id, channel_id)."),
+  toolArgsJson: optStr("Optional JSON object of additional read-only MCP tool arguments."),
+  watchMode: optStr('Optional watch mode label (e.g. "updates", "new_items", "mentions").'),
+  intervalSec: optNum("Polling interval in seconds (default 60)."),
+  itemsPath: optStr('Optional dot-path to items array in MCP tool response (e.g. "results", "messages").'),
+  itemIdPath: optStr('Optional dot-path to item id (default "id").'),
+  updatedAtPath: optStr('Optional dot-path to updated timestamp (e.g. "last_edited_time", "ts", "updated_at").'),
+  eventName: optStr('Optional stimulus event name (e.g. "notion.database.updated").'),
+  coalesceWindowMs: optNum("Optional burst coalesce window in milliseconds."),
+  maxConsecutiveFailures: optNum("Optional consecutive failure threshold for circuit breaker (default 3)."),
+  promptTemplate: optStr("Optional prompt template with {{event.name}}, {{event.payload.*}}, {{trigger.name}}, {{now}}."),
+  enabled: optBool("Whether the trigger starts enabled (default true)."),
+});
+
 function parseJsonObj(
   raw: string | undefined,
   field: string,
@@ -161,7 +198,7 @@ function parseJsonObj(
 }
 
 const ENUM_HINTS: Readonly<Record<string, string[]>> = {
-  kind: ["schedule", "event", "webhook", "delta_poll", "socket", "local_watch", "condition", "manual"],
+  kind: ["mcp_poll", "schedule", "event", "webhook", "delta_poll", "socket", "local_watch", "condition", "manual"],
   presetId: [...TRIGGER_PRESET_IDS],
   pollMethod: ["GET", "POST"],
   conditionMetric: ["failure_rate", "spend_usd", "stale_wait_minutes", "consecutive_failures"],
@@ -181,13 +218,14 @@ function withEnumHints(tool: DefinedTool): DefinedTool {
   };
 }
 
-/** Build the 5 `Effect.Schema`-validated Cortex Chat tools for multi-trigger management. */
+/** Build the `Effect.Schema`-validated Cortex Chat tools for multi-trigger & connector trigger management. */
 export function makeTriggersChatTools(deps: {
   readonly db: AutonomicsDb;
   readonly inboxOpts?: BotInboxOptions | undefined;
+  readonly discoveryOpts?: ConnectorResourceDiscoveryOptions | undefined;
   readonly onMutated?: ((event: { readonly action: "create" | "update" | "delete" | "run"; readonly id: string }) => void) | undefined;
 }): readonly DefinedTool[] {
-  const { db, inboxOpts, onMutated } = deps;
+  const { db, inboxOpts, discoveryOpts, onMutated } = deps;
 
   const listTool = defineTool({
     name: "list_triggers",
@@ -401,11 +439,98 @@ export function makeTriggersChatTools(deps: {
     },
   });
 
+  const listConnectorResourcesTool = defineTool({
+    name: "list_connector_resources",
+    description:
+      "Discover live resources (Notion databases/pages, Slack channels/users, GitHub repos, Linear teams, or auto-discovered custom MCP resources) and watchable read-only tools for an enabled MCP connector.",
+    input: ListConnectorResourcesInput,
+    riskLevel: "low",
+    mutatesExternalState: false,
+    handler: async (args) => {
+      const res = await Effect.runPromise(
+        discoverConnectorResources(
+          db,
+          {
+            serverIdOrName: args.server,
+            ...(args.kind ? { kind: args.kind } : {}),
+            ...(args.query ? { query: args.query } : {}),
+            ...(args.refresh !== undefined ? { refresh: args.refresh } : {}),
+          },
+          discoveryOpts,
+        ),
+      );
+      return JSON.stringify(scrubStimulusOutput(res));
+    },
+  });
+
+  const createConnectorTriggerTool = defineTool({
+    name: "create_connector_trigger",
+    description:
+      "Create a zero-webhook, zero-token MCP connector trigger (mcp_poll) for an autonomic using an already-authenticated MCP server and discovered resource.",
+    input: CreateConnectorTriggerInput,
+    riskLevel: "medium",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const parsedArgs = parseJsonObj(args.toolArgsJson, "toolArgsJson");
+      if (!parsedArgs.ok) return parsedArgs.error;
+
+      const serverRow = resolveMcpServerRow(db, args.server);
+      if (!serverRow) return `error: [not-found] MCP connector "${args.server}" not found.`;
+      if (serverRow.enabled === 0) {
+        return `error: [disabled] MCP connector "${serverRow.name}" is disabled.`;
+      }
+
+      const toolArgs: Record<string, unknown> = { ...(parsedArgs.value ?? {}) };
+      if (args.resourceId && args.resourceArgKey && toolArgs[args.resourceArgKey] === undefined) {
+        toolArgs[args.resourceArgKey] = args.resourceId;
+      }
+
+      const res = await Effect.runPromise(
+        createTrigger(db, {
+          autonomicId: args.autonomicId,
+          name: args.name,
+          kind: "mcp_poll",
+          ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+          config: {
+            mcpPoll: {
+              serverId: serverRow.server_id,
+              serverName: serverRow.name,
+              toolName: args.toolName,
+              ...(Object.keys(toolArgs).length > 0 ? { toolArgs } : {}),
+              ...(args.resourceId ? { resourceId: args.resourceId } : {}),
+              ...(args.resourceLabel ? { resourceLabel: args.resourceLabel } : {}),
+              ...(args.resourceKind ? { resourceKind: args.resourceKind } : {}),
+              ...(args.watchMode ? { watchMode: args.watchMode } : {}),
+              ...(args.itemsPath !== undefined ? { itemsPath: args.itemsPath } : {}),
+              ...(args.itemIdPath ? { itemIdPath: args.itemIdPath } : {}),
+              ...(args.updatedAtPath ? { updatedAtPath: args.updatedAtPath } : {}),
+              intervalSec: args.intervalSec ?? 60,
+              ...(args.eventName ? { eventName: args.eventName } : {}),
+              ...(args.coalesceWindowMs !== undefined ? { coalesceWindowMs: args.coalesceWindowMs } : {}),
+              ...(args.maxConsecutiveFailures !== undefined ? { maxConsecutiveFailures: args.maxConsecutiveFailures } : {}),
+            },
+          },
+          ...(args.promptTemplate !== undefined
+            ? { promptTemplate: args.promptTemplate }
+            : {
+                promptTemplate: `Review update from ${serverRow.name}${args.resourceLabel ? ` (${args.resourceLabel})` : ""}: {{event.name}} — {{event.payload.id}}`,
+              }),
+        }),
+      );
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      emitResourceChanged("autonomics", "trigger-create", res.trigger.id);
+      onMutated?.({ action: "create", id: res.trigger.autonomicId });
+      return JSON.stringify(scrubStimulusOutput({ ok: true, trigger: res.trigger }));
+    },
+  });
+
   return [
     listTool,
     withEnumHints(upsertTool),
     toggleTool,
     withEnumHints(simulateTool),
     deleteTool,
+    listConnectorResourcesTool,
+    createConnectorTriggerTool,
   ];
 }

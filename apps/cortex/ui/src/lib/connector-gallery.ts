@@ -222,6 +222,15 @@ export function connectorTriggerHref(eventName: string, webhookPath: string): st
   return `/autonomics?${params.toString()}`;
 }
 
+/** Build a 1-click deep-link into `/autonomics` Triggers with `TriggerBuilder` pre-selected for an enabled MCP connector. */
+export function connectorAutomateHref(serverId: string): string {
+  const params = new URLSearchParams({
+    tab: "triggers",
+    connector: serverId,
+  });
+  return `/autonomics?${params.toString()}`;
+}
+
 /** Compact live summary counts for the gallery header bar. */
 export function summarizeGalleryCounts(items: readonly ConnectorGalleryItem[]): {
   readonly total: number;

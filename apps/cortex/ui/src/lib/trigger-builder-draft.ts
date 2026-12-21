@@ -48,6 +48,21 @@ export interface TriggerBuilderDraft {
   pollIntervalSec: string;
   pollBodyJson: string;
   pollHeaders: Readonly<Record<string, string>> | undefined;
+  mcpServerId: string;
+  mcpServerName: string;
+  mcpToolName: string;
+  mcpToolArgsJson: string;
+  mcpResourceId: string;
+  mcpResourceLabel: string;
+  mcpResourceKind: string;
+  mcpWatchMode: string;
+  mcpItemsPath: string;
+  mcpItemIdPath: string;
+  mcpUpdatedAtPath: string;
+  mcpIntervalSec: string;
+  mcpEventName: string;
+  mcpCoalesceWindowMs: string;
+  mcpMaxConsecutiveFailures: string;
   socketConnectUrl: string;
   socketHandshakeUrl: string;
   socketAuthSecretRef: string;
@@ -109,6 +124,21 @@ export function createTriggerDraft(params: {
       pollIntervalSec: t.config.deltaPoll?.intervalSec !== undefined ? String(t.config.deltaPoll.intervalSec) : "60",
       pollBodyJson: t.config.deltaPoll?.bodyJson ?? "",
       pollHeaders: t.config.deltaPoll?.headers,
+      mcpServerId: t.config.mcpPoll?.serverId ?? "",
+      mcpServerName: t.config.mcpPoll?.serverName ?? "",
+      mcpToolName: t.config.mcpPoll?.toolName ?? "",
+      mcpToolArgsJson: t.config.mcpPoll?.toolArgs ? JSON.stringify(t.config.mcpPoll.toolArgs, null, 2) : "",
+      mcpResourceId: t.config.mcpPoll?.resourceId ?? "",
+      mcpResourceLabel: t.config.mcpPoll?.resourceLabel ?? "",
+      mcpResourceKind: t.config.mcpPoll?.resourceKind ?? "",
+      mcpWatchMode: t.config.mcpPoll?.watchMode ?? "updates",
+      mcpItemsPath: t.config.mcpPoll?.itemsPath ?? "",
+      mcpItemIdPath: t.config.mcpPoll?.itemIdPath ?? "id",
+      mcpUpdatedAtPath: t.config.mcpPoll?.updatedAtPath ?? "",
+      mcpIntervalSec: t.config.mcpPoll?.intervalSec !== undefined ? String(t.config.mcpPoll.intervalSec) : "60",
+      mcpEventName: t.config.mcpPoll?.eventName ?? "",
+      mcpCoalesceWindowMs: t.config.mcpPoll?.coalesceWindowMs !== undefined ? String(t.config.mcpPoll.coalesceWindowMs) : "",
+      mcpMaxConsecutiveFailures: t.config.mcpPoll?.maxConsecutiveFailures !== undefined ? String(t.config.mcpPoll.maxConsecutiveFailures) : "3",
       socketConnectUrl: t.config.socket?.connectUrl ?? "",
       socketHandshakeUrl: t.config.socket?.handshakeUrl ?? "",
       socketAuthSecretRef: t.config.socket?.authSecretRef ?? "",
@@ -164,6 +194,21 @@ export function createTriggerDraft(params: {
     pollIntervalSec: "60",
     pollBodyJson: "",
     pollHeaders: undefined,
+    mcpServerId: "",
+    mcpServerName: "",
+    mcpToolName: "",
+    mcpToolArgsJson: "",
+    mcpResourceId: "",
+    mcpResourceLabel: "",
+    mcpResourceKind: "",
+    mcpWatchMode: "updates",
+    mcpItemsPath: "",
+    mcpItemIdPath: "id",
+    mcpUpdatedAtPath: "",
+    mcpIntervalSec: "60",
+    mcpEventName: "",
+    mcpCoalesceWindowMs: "",
+    mcpMaxConsecutiveFailures: "3",
     socketConnectUrl: "",
     socketHandshakeUrl: "",
     socketAuthSecretRef: "",
@@ -270,6 +315,10 @@ export function validateTriggerDraft(draft: TriggerBuilderDraft): string | null 
   if (draft.kind === "event" && !draft.eventName.trim()) {
     return "Event trigger requires an event name or wildcard.";
   }
+  if (draft.kind === "mcp_poll") {
+    if (!draft.mcpServerId.trim()) return "Select an enabled MCP connector.";
+    if (!draft.mcpToolName.trim()) return "Select a read-only MCP tool to watch.";
+  }
   if (draft.kind === "delta_poll" && !draft.pollUrl.trim()) {
     return "Delta Poll trigger requires an endpoint URL.";
   }
@@ -287,8 +336,41 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
   const presetTag = draft.selectedPresetId ? { presetId: draft.selectedPresetId } : {};
   const effectiveCron = cronForPreset(draft.schedulePreset, draft.customCron);
 
+  let parsedMcpArgs: Record<string, unknown> | undefined;
+  if (draft.mcpToolArgsJson.trim()) {
+    try {
+      const p: unknown = JSON.parse(draft.mcpToolArgsJson);
+      if (typeof p === "object" && p !== null && !Array.isArray(p)) {
+        parsedMcpArgs = p as Record<string, unknown>;
+      }
+    } catch {
+      /* ignore invalid JSON */
+    }
+  }
+
   const config: TriggerConfig =
-    draft.kind === "delta_poll"
+    draft.kind === "mcp_poll"
+      ? {
+          ...presetTag,
+          mcpPoll: {
+            serverId: draft.mcpServerId.trim(),
+            ...(draft.mcpServerName.trim() ? { serverName: draft.mcpServerName.trim() } : {}),
+            toolName: draft.mcpToolName.trim(),
+            ...(parsedMcpArgs ? { toolArgs: parsedMcpArgs } : {}),
+            ...(draft.mcpResourceId.trim() ? { resourceId: draft.mcpResourceId.trim() } : {}),
+            ...(draft.mcpResourceLabel.trim() ? { resourceLabel: draft.mcpResourceLabel.trim() } : {}),
+            ...(draft.mcpResourceKind.trim() ? { resourceKind: draft.mcpResourceKind.trim() } : {}),
+            ...(draft.mcpWatchMode.trim() ? { watchMode: draft.mcpWatchMode.trim() } : {}),
+            ...(draft.mcpItemsPath.trim() ? { itemsPath: draft.mcpItemsPath.trim() } : {}),
+            itemIdPath: draft.mcpItemIdPath.trim() || "id",
+            ...(draft.mcpUpdatedAtPath.trim() ? { updatedAtPath: draft.mcpUpdatedAtPath.trim() } : {}),
+            intervalSec: Number(draft.mcpIntervalSec) > 0 ? Number(draft.mcpIntervalSec) : 60,
+            ...(draft.mcpEventName.trim() ? { eventName: draft.mcpEventName.trim() } : {}),
+            ...(Number(draft.mcpCoalesceWindowMs) > 0 ? { coalesceWindowMs: Number(draft.mcpCoalesceWindowMs) } : {}),
+            ...(Number(draft.mcpMaxConsecutiveFailures) > 0 ? { maxConsecutiveFailures: Number(draft.mcpMaxConsecutiveFailures) } : {}),
+          },
+        }
+      : draft.kind === "delta_poll"
       ? {
           ...presetTag,
           deltaPoll: {

@@ -71,6 +71,16 @@
 
   async function handleQuickTestFire(t: TriggerRecord): Promise<void> {
     testingId = t.id;
+    if (t.kind === "mcp_poll") {
+      const fireRes = await triggersStore.testFire(t.id);
+      testingId = null;
+      if (!fireRes.ok) {
+        onnotice?.({ tone: "bad", text: fireRes.error });
+        return;
+      }
+      quickPollById = { ...quickPollById, [t.id]: fireRes.data };
+      return;
+    }
     if (t.kind === "delta_poll") {
       const pollRes = await triggersStore.pollNow(t.id);
       testingId = null;

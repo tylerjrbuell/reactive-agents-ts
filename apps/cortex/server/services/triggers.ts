@@ -541,6 +541,8 @@ export const simulateTrigger = (
         ? "schedule.tick"
         : rule.kind === "webhook"
           ? rule.config.webhook?.eventName?.trim() || "webhook.received"
+          : rule.kind === "mcp_poll"
+          ? rule.config.mcpPoll?.eventName?.trim() || "mcp_poll.delta"
           : rule.kind === "delta_poll"
             ? rule.config.deltaPoll?.eventName?.trim() || "delta_poll.item"
             : rule.kind === "socket"

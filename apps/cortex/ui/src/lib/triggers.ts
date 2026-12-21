@@ -6,8 +6,11 @@ import { CORTEX_SERVER_URL } from "./constants.js";
 import { describeCron } from "./autonomics.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
 import type { IconName } from "./icons.js";
+import type { McpPollConfig } from "./connector-triggers.js";
+export type { McpPollConfig } from "./connector-triggers.js";
 
 export type TriggerKind =
+  | "mcp_poll"
   | "schedule"
   | "event"
   | "webhook"
@@ -160,6 +163,7 @@ export interface TriggerConfig {
   readonly webhookSigningHeader?: string;
   readonly webhook?: WebhookIngressConfig;
   readonly deltaPoll?: DeltaPollConfig;
+  readonly mcpPoll?: McpPollConfig;
   readonly socket?: SocketIngressConfig;
   readonly localWatch?: LocalWatchConfig;
   readonly conditionMetric?: ConditionMetric;
@@ -246,6 +250,7 @@ export const TRIGGER_KIND_META: readonly {
   readonly hint: string;
   readonly icon: IconName;
 }[] = [
+  { kind: "mcp_poll", label: "Connector", hint: "0-token MCP watch", icon: "server" },
   { kind: "delta_poll", label: "Delta Poll", hint: "0-token REST/GraphQL", icon: "retry" },
   { kind: "socket", label: "Socket", hint: "Outbound WSS / SSE", icon: "beacon" },
   { kind: "webhook", label: "Webhook", hint: "Signed HTTP ingress", icon: "external" },
@@ -497,6 +502,12 @@ export function triggerOutcomeLabel(outcome: TriggerOutcome): string {
 /** Concise one-line spec badge text for a trigger row. */
 export function formatTriggerSpec(trigger: Pick<TriggerRecord, "kind" | "config">): string {
   switch (trigger.kind) {
+    case "mcp_poll": {
+      const m = trigger.config.mcpPoll;
+      const target = m?.resourceLabel || m?.toolName || m?.serverName || "MCP connector";
+      const sec = m?.intervalSec ?? 60;
+      return `${target} · ${sec}s`;
+    }
     case "delta_poll": {
       const url = trigger.config.deltaPoll?.url || "https://…";
       const sec = trigger.config.deltaPoll?.intervalSec ?? 60;

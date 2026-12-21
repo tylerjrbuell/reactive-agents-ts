@@ -45,11 +45,13 @@
   import Textarea from "$lib/components/kit/Textarea.svelte";
   import TriggerTestFirePanel from "./TriggerTestFirePanel.svelte";
   import TriggerTransportFields from "./TriggerTransportFields.svelte";
+  import ConnectorTriggerSection from "./ConnectorTriggerSection.svelte";
 
   interface Props {
     open: boolean;
     editing?: TriggerRecord | null;
     defaultAutonomicId?: string;
+    defaultConnectorId?: string;
     autonomics: readonly { readonly id: string; readonly name: string }[];
     catalog: readonly EventCatalogItem[];
     presets?: readonly TriggerPresetDefinition[];
@@ -61,6 +63,7 @@
     open,
     editing = null,
     defaultAutonomicId = "",
+    defaultConnectorId = "",
     autonomics,
     catalog,
     presets = DEFAULT_TRIGGER_PRESETS,
@@ -230,6 +233,33 @@
         <span>{error}</span>
       </div>
     {/if}
+
+    <ConnectorTriggerSection
+      {open}
+      kind={draft.kind}
+      {defaultConnectorId}
+      bind:mcpServerId={draft.mcpServerId}
+      bind:mcpServerName={draft.mcpServerName}
+      bind:mcpToolName={draft.mcpToolName}
+      bind:mcpToolArgsJson={draft.mcpToolArgsJson}
+      bind:mcpResourceId={draft.mcpResourceId}
+      bind:mcpResourceLabel={draft.mcpResourceLabel}
+      bind:mcpResourceKind={draft.mcpResourceKind}
+      bind:mcpWatchMode={draft.mcpWatchMode}
+      bind:mcpIntervalSec={draft.mcpIntervalSec}
+      bind:mcpCoalesceWindowMs={draft.mcpCoalesceWindowMs}
+      bind:mcpMaxConsecutiveFailures={draft.mcpMaxConsecutiveFailures}
+      onselectconnector={() => {
+        draft.kind = "mcp_poll";
+      }}
+      onupdateeventname={(evName, suggestedName) => {
+        draft.mcpEventName = evName;
+        draft.sampleEventName = evName;
+        if (suggestedName && !draft.name.trim()) {
+          draft.name = suggestedName;
+        }
+      }}
+    />
 
     <section class="tb-sec">
       <span class="tb-sec-label">Trigger transport</span>
@@ -539,7 +569,7 @@
     border: 1px solid var(--cortex-bad); border-radius: var(--cortex-r-ctl);
     background: var(--cortex-bad-tint); color: var(--cortex-bad); font-size: var(--cortex-t-xs);
   }
-  .kind-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .kind-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .kind-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
     padding: 8px 9px; border-radius: var(--cortex-r-ctl);
