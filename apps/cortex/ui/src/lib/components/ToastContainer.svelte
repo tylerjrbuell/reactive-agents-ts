@@ -14,23 +14,27 @@
   let headerBottom = $state<number | null>(null);
   const placement = $derived(toastPlacementFor($page.url.pathname, headerBottom));
 
-  // On chat, follow the chat header's bottom edge: it appears after the route mounts and grows taller
+  // On chat & Autonomic Home Chat, follow the header's bottom edge (`.convo-h` on Chat,
+  // `.ws-header` on Autonomic Home Chat): it appears after the route mounts and grows taller
   // when it wraps on a narrow screen, so re-measure on resize and on the header's own size changes.
-  const onChat = $derived(toastPlacementFor($page.url.pathname).vertical === "top");
+  const HEADER_SELECTOR = ".convo-h, .ws-header";
+  const onTopChat = $derived(toastPlacementFor($page.url.pathname).vertical === "top");
   $effect(() => {
-    if (!onChat) { headerBottom = null; return; }
+    const _routeKey = `${$page.url.pathname}${$page.url.search}`;
+    void _routeKey;
+    if (!onTopChat) { headerBottom = null; return; }
     let ro: ResizeObserver | undefined;
     let frame = 0;
     const measure = (el: Element) => { headerBottom = el.getBoundingClientRect().bottom; };
     const attach = () => {
-      const el = document.querySelector(".convo-h");
+      const el = document.querySelector(HEADER_SELECTOR);
       if (!el) { frame = requestAnimationFrame(attach); return; }
       measure(el);
       ro = new ResizeObserver(() => measure(el));
       ro.observe(el);
     };
     attach();
-    const onResize = () => { const el = document.querySelector(".convo-h"); if (el) measure(el); };
+    const onResize = () => { const el = document.querySelector(HEADER_SELECTOR); if (el) measure(el); };
     window.addEventListener("resize", onResize);
     return () => { cancelAnimationFrame(frame); ro?.disconnect(); window.removeEventListener("resize", onResize); };
   });

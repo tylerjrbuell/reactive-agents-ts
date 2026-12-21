@@ -45,11 +45,22 @@ export function toastTopBelowHeader(headerBottom: number | null): number {
 }
 
 /**
- * Chat is bottom-heavy (composer, Send, quick bar), so its toasts go top-right just under the chat
- * header (`headerBottom`, measured by the container); every other route keeps the bottom-right
- * corner (Beacon lifted over its prompt bar).
+ * Chat and Autonomic Home Chat are bottom-heavy (composer, Send, quick bar), so
+ * their toasts go top-right just under the chat/workspace header (`headerBottom`,
+ * measured by the container); every other route keeps the bottom-right corner
+ * (Beacon lifted over its prompt bar).
  */
 export function toastPlacementFor(pathname: string, headerBottom: number | null = null): ToastPlacement {
-  const onChat = pathname === "/chat" || pathname.startsWith("/chat/") || pathname.startsWith("/chat?");
-  return { vertical: onChat ? "top" : "bottom", top: onChat ? toastTopBelowHeader(headerBottom) : HEADER_TOAST_TOP_PX, bottom: toastBottomFor(pathname) };
+  const onTopRightChat =
+    pathname === "/chat" ||
+    pathname.startsWith("/chat/") ||
+    pathname.startsWith("/chat?") ||
+    pathname === "/autonomics" ||
+    pathname.startsWith("/autonomics/") ||
+    pathname.startsWith("/autonomics?");
+  return {
+    vertical: onTopRightChat ? "top" : "bottom",
+    top: onTopRightChat ? toastTopBelowHeader(headerBottom) : HEADER_TOAST_TOP_PX,
+    bottom: toastBottomFor(pathname),
+  };
 }

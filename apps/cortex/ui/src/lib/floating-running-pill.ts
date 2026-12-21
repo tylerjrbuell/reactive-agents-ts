@@ -1,10 +1,11 @@
 /**
- * Pure state helper for the Orca-style floating `N running ^` pill and worker
- * popover positioned above the chat composer.
+ * Pure state helper for the Orca-style floating `N running ^` pill and unified
+ * popover (`Agents` | divider | `Background processes`) positioned above the
+ * chat composer in BOTH regular Cortex Chat and Autonomic Home Chat.
  *
- * Combines active & recent subagent workers, live autonomous runs, and running
- * delegation legs into compact popover rows so clicking any worker jumps
- * straight into its drill-in chat and clicking a run/leg opens the Inspector.
+ * Combines active & recent subagent workers, standalone chat subagents, live
+ * autonomous runs, running delegation legs, and active/recent background
+ * processes into two cleanly separated sections.
  */
 import type { StatusTone } from "@reactive-agents/ui-core";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
@@ -12,18 +13,20 @@ import { findWorkerForSubAgent, type BotWorkerRecord, type BotWorkerStatus } fro
 import { formatWaitingWorkersLabel, type ActiveWorkerWait } from "./bot-worker-wakeup.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { ChatSubAgent } from "./sub-agent-view.js";
+import type { BackgroundProcessWire } from "./stores/process-watcher.js";
 
 export type FloatingRunningTarget =
   | { readonly kind: "worker"; readonly workerId: string }
+  | { readonly kind: "subagent"; readonly key: string; readonly name: string }
   | { readonly kind: "run"; readonly run: BotAutonomousRunCard }
   | { readonly kind: "delegation"; readonly batch: FleetDelegationBatch; readonly legId: string | null };
 
 export type PopoverStatusTone = StatusTone;
 
-/** One row inside the floating worker/run popover above the composer. */
+/** One row inside the Agents section of the floating popover above the composer. */
 export interface FloatingWorkerPopoverRow {
   readonly id: string;
-  readonly kind: "worker" | "run" | "delegation";
+  readonly kind: "worker" | "subagent" | "run" | "delegation";
   readonly name: string;
   readonly status: BotWorkerStatus | string;
   readonly tone: PopoverStatusTone;
@@ -33,13 +36,34 @@ export interface FloatingWorkerPopoverRow {
   readonly target: FloatingRunningTarget;
 }
 
+/** One row inside the Background processes section of the floating popover. */
+export interface FloatingProcessPopoverRow {
+  readonly id: string;
+  readonly label: string;
+  readonly command: string;
+  readonly status: string;
+  readonly tone: PopoverStatusTone;
+  readonly active: boolean;
+  readonly elapsedLabel: string;
+  readonly exitCode?: number;
+  readonly lastLine: string;
+  readonly canStop: boolean;
+}
+
 export interface FloatingRunningSummary {
   readonly visible: boolean;
   readonly count: number;
   readonly runningCount: number;
+  readonly runningAgentCount: number;
+  readonly runningProcessCount: number;
   readonly label: string;
   readonly target: FloatingRunningTarget | null;
+  /** Alias for `agentRows` kept for backward compatibility. */
   readonly rows: readonly FloatingWorkerPopoverRow[];
+  readonly agentRows: readonly FloatingWorkerPopoverRow[];
+  readonly processRows: readonly FloatingProcessPopoverRow[];
+  /** True when both Agents and Background processes have rows (renders hairline divider). */
+  readonly hasBothSections: boolean;
 }
 
 const LIVE_STATUSES = new Set(["running", "live"]);
@@ -59,13 +83,13 @@ export function formatPopoverElapsed(ms: number): string {
 function toneForStatus(status: string): PopoverStatusTone {
   if (LIVE_STATUSES.has(status)) return "running";
   if (status === "completed" || status === "done") return "done";
-  if (status === "failed" || status === "error") return "failed";
+  if (status === "failed" || status === "error" || status === "timed_out") return "failed";
   if (status === "waiting") return "attention";
   if (status === "stopped") return "stopped";
   return "idle";
 }
 
-function liveStepSummaryForSubAgent(sa: ChatSubAgent | undefined, worker: BotWorkerRecord): string {
+function liveStepSummaryForSubAgent(sa: ChatSubAgent | undefined, worker?: BotWorkerRecord): string {
   if (sa) {
     const toolCalls = sa.turn.toolCalls ?? [];
     const runningTool = [...toolCalls].reverse().find((t) => t.status === "running");
@@ -80,6 +104,7 @@ function liveStepSummaryForSubAgent(sa: ChatSubAgent | undefined, worker: BotWor
     if (sa.status === "failed") return sa.reason || "Failed";
     if (sa.status === "done") return "Completed";
   }
+  if (!worker) return "Idle";
   if (worker.status === "running") return worker.model ? `Active · ${worker.model}` : "Running…";
   if (worker.status === "waiting") return "Waiting for input";
   if (worker.status === "completed") return "Completed · open chat";
@@ -88,27 +113,36 @@ function liveStepSummaryForSubAgent(sa: ChatSubAgent | undefined, worker: BotWor
   return worker.model ? `Idle · ${worker.model}` : "Idle";
 }
 
-/** Compute active & recent workers, autonomous runs, and delegation legs for the floating popover. */
+/**
+ * Compute active & recent agents (workers, standalone chat subagents, autonomous
+ * runs, delegation legs) and background processes for the unified floating popover.
+ */
 export function floatingRunningSummary(input: {
   readonly autonomousRuns: readonly BotAutonomousRunCard[];
   readonly delegationBatches: readonly FleetDelegationBatch[];
   readonly workers?: readonly BotWorkerRecord[];
   readonly subAgents?: readonly ChatSubAgent[];
   readonly activeWorkerWaits?: readonly ActiveWorkerWait[];
+  readonly processes?: readonly BackgroundProcessWire[];
   readonly now?: number;
 }): FloatingRunningSummary {
   const now = input.now ?? Date.now();
   const workers = input.workers ?? [];
   const subAgents = input.subAgents ?? [];
   const activeWorkerWaits = input.activeWorkerWaits ?? [];
+  const processes = input.processes ?? [];
   const waitingWorkerIds = new Set(activeWorkerWaits.map((w) => w.workerId));
-  const rows: FloatingWorkerPopoverRow[] = [];
+  const agentRows: FloatingWorkerPopoverRow[] = [];
 
   // Map subAgents to their persisted BotWorkerRecord so live tool steps appear on the worker row.
   const subAgentByWorkerId = new Map<string, ChatSubAgent>();
+  const matchedSubAgentKeys = new Set<string>();
   for (const sa of subAgents) {
     const match = findWorkerForSubAgent(workers, sa);
-    if (match) subAgentByWorkerId.set(match.id, sa);
+    if (match) {
+      subAgentByWorkerId.set(match.id, sa);
+      matchedSubAgentKeys.add(sa.key);
+    }
   }
 
   // Sort workers: running/waiting first, then most recently active (cap recent list to 8).
@@ -127,7 +161,7 @@ export function floatingRunningSummary(input: {
       ? now - w.createdAt
       : Math.max(0, w.lastActiveAt - w.createdAt);
     const baseSummary = liveStepSummaryForSubAgent(sa, w);
-    rows.push({
+    agentRows.push({
       id: `worker:${w.id}`,
       kind: "worker",
       name: w.name || w.slug,
@@ -140,9 +174,32 @@ export function floatingRunningSummary(input: {
     });
   }
 
+  // Standalone chat sub-agents (regular Cortex Chat sessions without a BotWorkerRecord).
+  let runningStandaloneSubAgents = 0;
+  const standaloneSubAgents = subAgents.filter((sa) => !matchedSubAgentKeys.has(sa.key));
+  for (const sa of standaloneSubAgents.slice(0, 8)) {
+    const active = LIVE_STATUSES.has(sa.status);
+    if (active) runningStandaloneSubAgents += 1;
+    const elapsedMs =
+      sa.startedAt > 0
+        ? Math.max(0, (active ? now : (sa.endedAt ?? now)) - sa.startedAt)
+        : 0;
+    agentRows.push({
+      id: `subagent:${sa.key}`,
+      kind: "subagent",
+      name: sa.name,
+      status: sa.status,
+      tone: toneForStatus(sa.status),
+      active,
+      elapsedLabel: formatPopoverElapsed(elapsedMs),
+      summary: liveStepSummaryForSubAgent(sa),
+      target: { kind: "subagent", key: sa.key, name: sa.name },
+    });
+  }
+
   const activeRuns = input.autonomousRuns.filter((r) => LIVE_STATUSES.has(r.status));
   for (const run of activeRuns) {
-    rows.push({
+    agentRows.push({
       id: `run:${run.runId}`,
       kind: "run",
       name: run.triggerLabel || "Autonomous run",
@@ -165,7 +222,7 @@ export function floatingRunningSummary(input: {
         if (!firstBatchTarget) {
           firstBatchTarget = { batch, legId: leg.legId };
         }
-        rows.push({
+        agentRows.push({
           id: `leg:${batch.batchId}:${leg.legId}`,
           kind: "delegation",
           name: leg.childBotName || leg.childBotId || "Delegated leg",
@@ -180,35 +237,87 @@ export function floatingRunningSummary(input: {
     }
   }
 
+  // Sort background processes: running first, then newest startedAt (cap to 8).
+  const sortedProcesses = [...processes].sort((a, b) => {
+    const aLive = a.status === "running" ? 0 : 1;
+    const bLive = b.status === "running" ? 0 : 1;
+    if (aLive !== bLive) return aLive - bLive;
+    return b.startedAt - a.startedAt;
+  });
+
+  const processRows: FloatingProcessPopoverRow[] = sortedProcesses.slice(0, 8).map((p) => {
+    const active = p.status === "running";
+    const elapsedMs = active ? Math.max(0, now - p.startedAt) : p.durationMs;
+    return {
+      id: p.id,
+      label: p.label || p.command || "Background process",
+      command: p.command,
+      status: p.status,
+      tone: toneForStatus(p.status),
+      active,
+      elapsedLabel: formatPopoverElapsed(elapsedMs),
+      ...(p.exitCode !== undefined ? { exitCode: p.exitCode } : {}),
+      lastLine: p.lastLine,
+      canStop: active && p.canStop,
+    };
+  });
+
   const runningWorkers = workers.filter((w) => LIVE_STATUSES.has(w.status)).length;
-  const runningCount = runningWorkers + activeRuns.length + activeLegCount;
-  const visible = rows.length > 0;
+  const runningAgentCount =
+    runningWorkers + runningStandaloneSubAgents + activeRuns.length + activeLegCount;
+  const runningProcessCount = processes.filter((p) => p.status === "running").length;
+  const runningCount = runningAgentCount + runningProcessCount;
+  const hasBothSections = agentRows.length > 0 && processRows.length > 0;
+  const visible = agentRows.length > 0 || processRows.length > 0;
+
   if (!visible) {
-    return { visible: false, count: 0, runningCount: 0, label: "", target: null, rows: [] };
+    return {
+      visible: false,
+      count: 0,
+      runningCount: 0,
+      runningAgentCount: 0,
+      runningProcessCount: 0,
+      label: "",
+      target: null,
+      rows: [],
+      agentRows: [],
+      processRows: [],
+      hasBothSections: false,
+    };
   }
 
-  const count = runningCount > 0 ? runningCount : rows.length;
+  const totalRows = agentRows.length + processRows.length;
+  const count = runningCount > 0 ? runningCount : totalRows;
   const label =
     runningCount > 0
       ? `${runningCount} running`
       : activeWorkerWaits.length > 0
         ? formatWaitingWorkersLabel(activeWorkerWaits)
-        : `${rows.length} ${rows.length === 1 ? "worker" : "workers"}`;
+        : hasBothSections
+          ? `${totalRows} recent`
+          : processRows.length > 0
+            ? `${processRows.length} ${processRows.length === 1 ? "process" : "processes"}`
+            : `${agentRows.length} ${agentRows.length === 1 ? "worker" : "workers"}`;
 
-  const target: FloatingRunningTarget | null = rows[0]?.target ?? (
-    activeRuns[0]
+  const target: FloatingRunningTarget | null =
+    agentRows[0]?.target ??
+    (activeRuns[0]
       ? { kind: "run", run: activeRuns[0] }
       : firstBatchTarget
         ? { kind: "delegation", batch: firstBatchTarget.batch, legId: firstBatchTarget.legId }
-        : null
-  );
+        : null);
 
   return {
     visible: true,
     count,
     runningCount,
+    runningAgentCount,
+    runningProcessCount,
     label,
     target,
-    rows,
+    rows: agentRows,
+    agentRows,
+    processRows,
+    hasBothSections,
   };
 }

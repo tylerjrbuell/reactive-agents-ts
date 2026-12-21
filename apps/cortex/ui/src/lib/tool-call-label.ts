@@ -9,6 +9,7 @@
  */
 
 import { isRecord } from "./gateway-api.js";
+import { loopArgs } from "./tool-result-display.js";
 
 /**
  * Delegation tool names, kept in this one module. Source of truth: `SUBAGENT_TOOL_NAMES` /
@@ -47,4 +48,17 @@ export function subAgentToolLabel(toolName: string | undefined, args: unknown): 
     return `${toolName} · background`;
   }
   return undefined;
+}
+
+/**
+ * Clean, human-readable label for a running tool summary pill in the chat
+ * transcript: uses {@link subAgentToolLabel} for delegation tools
+ * (`manage-agents` / `spawn-agent` / `spawn-agents`) and {@link loopArgs}
+ * (`key=value` pairs with secrets redacted, never raw JSON braces) for all
+ * other tools.
+ */
+export function runningToolLabel(toolName: string | undefined, args: unknown): string {
+  const subLabel = subAgentToolLabel(toolName, args);
+  if (subLabel !== undefined) return subLabel;
+  return loopArgs(args);
 }

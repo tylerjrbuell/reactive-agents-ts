@@ -2,7 +2,7 @@
   import { getContext } from "svelte";
   import type { ChatToolCall, ChatTurn } from "$lib/stores/chat-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
-  import { previewArgs, turnSteps, turnSummary, turnTranscript } from "$lib/stores/chat-timeline.js";
+  import { turnSteps, turnSummary, turnTranscript } from "$lib/stores/chat-timeline.js";
   import ChatLiveApproval from "$lib/components/ChatLiveApproval.svelte";
   import { groupToolNames } from "$lib/tool-groups.js";
   import { deliverablesOf, statusOfSubAgent, toolBadgesOf, type TranscriptTools } from "@reactive-agents/ui-core";
@@ -16,6 +16,7 @@
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
   import { planCardModel } from "$lib/checklist-view.js";
   import { loopArgs, withCleanResults } from "$lib/tool-result-display.js";
+  import { runningToolLabel } from "$lib/tool-call-label.js";
   import ChatRunEndingNote from "$lib/components/ChatRunEndingNote.svelte";
   import RunNotes from "$lib/components/run/RunNotes.svelte";
   import ChatRunFailedNote from "$lib/components/ChatRunFailedNote.svelte";
@@ -150,8 +151,9 @@
 {#snippet toolGroup(g: TranscriptTools<ChatToolCall>)}
   {@const isOpen = open[g.key] ?? false}
   {@const b = toolBadgesOf(g.steps)}
-  <!-- What the running call was called with, before it completes. -->
-  {@const runningArgs = g.running ? previewArgs(g.calls.findLast((c) => c.status === "running")?.args) : ""}
+  <!-- What the running call was called with, before it completes (never raw JSON). -->
+  {@const runningCall = g.running ? g.calls.findLast((c) => c.status === "running") : undefined}
+  {@const runningArgs = runningCall ? runningToolLabel(runningCall.name, runningCall.args) : ""}
   <div class="tool-group" data-testid="tool-group">
     <!-- One quiet row (spec section 8); expands into the step rows. -->
     <button
