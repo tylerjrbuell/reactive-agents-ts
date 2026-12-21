@@ -146,7 +146,7 @@ export const CONTEXT_PROFILES: Record<ModelTier, ContextProfile> = {
     toolResultMaxChars: 1200,
     toolResultPreviewItems: 8,
     toolSchemaDetail: "names-and-types",
-    maxIterations: 8,
+    maxIterations: 10,
     temperature: 0.3,
     // Modern local models (gemma3+, llama3.x+, qwen2.5+) ship 32K-128K context
     // windows. The dynamic Ollama probe returns 32K+ for almost everything;
