@@ -72,7 +72,7 @@ import { indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
 import { resolveThinkToolSurface } from "./resolve-think-surface.js";
-import { answerTurnSlips, emitToolsWithheld, guidanceForToolsWithheld, refuseWithheldToolCall, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
+import { answerTurnSlips, emitToolsWithheld, extractWithheldDeliverable, guidanceForToolsWithheld, refuseWithheldToolCall, salvageWithheldDeliverable, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
 import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answer-turn.js";
 import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
@@ -768,8 +768,35 @@ export function handleThinking(
     });
     if (response._tag === "handled") return keepLedger(response.state);
     // A tool call on a tools-withheld turn never runs (unresolved-tool-call.ts).
+    // On an answer turn, salvage a substantive deliverable carried inside an
+    // explicit write/answer tool call and route it through the exit-gate oracle.
     if (withheldTurnCalledTool(withholdTools, response.assistantTurn.meta, stream.accumulatedToolCalls)) {
-      return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, stream.accumulatedToolCalls.map((c) => c.name)));
+      const salvaged = !struck ? extractWithheldDeliverable(stream.accumulatedToolCalls) : undefined;
+      if (salvaged === undefined) {
+        return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, stream.accumulatedToolCalls.map((c) => c.name)));
+      }
+      const salvagedTurn = yield* salvageWithheldDeliverable(response.state, response, salvaged);
+      return yield* evaluateThinkTermination({
+        state: keepLedger(salvagedTurn.state),
+        context,
+        adapter,
+        toolSurface,
+        driverSchemas,
+        driverInstructions,
+        newSteps: salvagedTurn.newSteps,
+        newTokens: response.newTokens,
+        newInputTokens: response.newInputTokens,
+        newOutputTokens: response.newOutputTokens,
+        newCost: response.newCost,
+        thought: salvagedTurn.thought,
+        thinking: response.thinking,
+        thoughtResponse: salvagedTurn.thoughtResponse,
+        preparsedRationaleBlocks: response.preparsedRationaleBlocks,
+        assistantTurn: salvagedTurn.assistantTurn,
+        accumulatedContent: salvaged.text,
+        accumulatedToolCalls: [],
+        accumulatedStopReason: "end_turn",
+      });
     }
 
     // Shared turn context for the dispatch + oracle stages.
