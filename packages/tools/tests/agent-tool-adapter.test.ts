@@ -389,5 +389,34 @@ describe("createSubAgentExecutor — maxIterations respected", () => {
       );
       expect(JSON.stringify(result)).not.toContain("childDashboard");
     });
+
+    it("preserves full sub-agent output beyond 1200 chars without omitting the middle", () => {
+      const head = "HEAD_MARKER_" + "H".repeat(600);
+      const middle = "_MIDDLE_DATA_" + "M".repeat(3700) + "_END_MIDDLE_";
+      const tail = "T".repeat(600) + "_TAIL_MARKER";
+      const rawOutput = `${head}${middle}${tail}`;
+      expect(rawOutput.length).toBeGreaterThan(4900);
+
+      const result = finalizeSubAgentResult(
+        { name: "researcher" },
+        { output: `FINAL ANSWER: ${rawOutput}`, success: true, tokensUsed: 250, stepsCompleted: 3 },
+      );
+
+      expect(result.summary).toBe(rawOutput);
+      expect(result.summary).toContain("_MIDDLE_DATA_");
+      expect(result.summary).toContain("_END_MIDDLE_");
+      expect(result.summary).not.toContain("chars omitted");
+    });
+
+    it("keeps short sub-agent outputs (<= 1200 chars) unchanged after stripping ReAct prefixes", () => {
+      const shortOutput = "S".repeat(1200);
+      const result = finalizeSubAgentResult(
+        { name: "researcher" },
+        { output: `FINAL ANSWER: ${shortOutput}`, success: true, tokensUsed: 40, stepsCompleted: 1 },
+      );
+
+      expect(result.summary).toBe(shortOutput);
+      expect(result.summary).not.toContain("chars omitted");
+    });
   });
 });

@@ -46,11 +46,12 @@ describe("createSubAgentExecutor", () => {
     expect(result.summary).toContain("Runtime creation failed");
   });
 
-  it("truncates long summaries to 1500 chars", async () => {
+  it("preserves full long summaries (>1200 chars) for downstream projection and recall", async () => {
+    const output = `${"x".repeat(1000)}MIDDLE_MARKER${"y".repeat(4000)}`;
     const executor = createSubAgentExecutor(
       { name: "verbose-agent" },
       async () => ({
-        output: "x".repeat(2000),
+        output,
         success: true,
         tokensUsed: 500,
       }),
@@ -58,9 +59,9 @@ describe("createSubAgentExecutor", () => {
     );
     const result = await executor("test");
     expect(result.success).toBe(true);
-    // head (600) + omission marker + tail (400) — well under original 2000 chars
-    expect(result.summary.length).toBeLessThan(1200);
-    expect(result.summary).toContain("chars omitted");
+    expect(result.summary).toBe(output);
+    expect(result.summary).toContain("MIDDLE_MARKER");
+    expect(result.summary).not.toContain("chars omitted");
   });
 
   it("config fields are optional except name", () => {
