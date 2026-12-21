@@ -29,13 +29,28 @@ export class SemanticMemoryService extends Context.Tag("SemanticMemoryService")<
       patch: Partial<
         Pick<
           SemanticEntry,
-          "content" | "summary" | "importance" | "verified" | "tags"
+          "content" | "summary" | "importance" | "verified" | "pinned" | "tags"
         >
       >,
     ) => Effect.Effect<void, DatabaseError>;
 
     /** Delete an entry. */
     readonly delete: (id: MemoryId) => Effect.Effect<void, DatabaseError>;
+
+    /** Set or clear the pinned flag on a semantic entry. */
+    readonly setPinned: (
+      id: MemoryId,
+      pinned: boolean,
+    ) => Effect.Effect<void, DatabaseError>;
+
+    /**
+     * List pinned core entries for an agent, ordered by importance DESC,
+     * updated_at DESC.
+     */
+    readonly listPinned: (
+      agentId: string,
+      maxEntries?: number,
+    ) => Effect.Effect<SemanticEntry[], DatabaseError>;
 
     /**
      * Get all entries for an agent, sorted by importance desc. `filter`
@@ -88,8 +103,8 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
               : null;
           yield* db.exec(
             `INSERT OR REPLACE INTO semantic_memory
-             (id, agent_id, content, summary, importance, verified, tags, embedding, created_at, updated_at, access_count, last_accessed_at, task_id, run_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, agent_id, content, summary, importance, verified, pinned, tags, embedding, created_at, updated_at, access_count, last_accessed_at, task_id, run_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               entry.id,
               entry.agentId,
@@ -97,6 +112,7 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
               entry.summary,
               entry.importance,
               entry.verified ? 1 : 0,
+              entry.pinned ? 1 : 0,
               JSON.stringify(entry.tags),
               embBlob,
               entry.createdAt.toISOString(),
@@ -148,6 +164,10 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
             sets.push("verified = ?");
             params.push(patch.verified ? 1 : 0);
           }
+          if (patch.pinned !== undefined) {
+            sets.push("pinned = ?");
+            params.push(patch.pinned ? 1 : 0);
+          }
           if (patch.tags !== undefined) {
             sets.push("tags = ?");
             params.push(JSON.stringify(patch.tags));
@@ -167,6 +187,22 @@ export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => 
         db
           .exec(`DELETE FROM semantic_memory WHERE id = ?`, [id])
           .pipe(Effect.asVoid),
+
+      setPinned: (id, pinned) =>
+        db
+          .exec(`UPDATE semantic_memory SET pinned = ? WHERE id = ?`, [
+            pinned ? 1 : 0,
+            id,
+          ])
+          .pipe(Effect.asVoid),
+
+      listPinned: (agentId, maxEntries = 30) =>
+        db
+          .query(
+            `SELECT * FROM semantic_memory WHERE agent_id = ? AND pinned = 1 ORDER BY importance DESC, updated_at DESC LIMIT ?`,
+            [agentId, maxEntries],
+          )
+          .pipe(Effect.map((rows) => rows.map(rowToSemanticEntry))),
 
       listByAgent: (agentId, limit = 100, filter) => {
         const prov = provenanceClause(filter);

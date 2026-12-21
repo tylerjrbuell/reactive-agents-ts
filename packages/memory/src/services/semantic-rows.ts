@@ -35,6 +35,7 @@ export const rowToSemanticEntry = (r: Record<string, unknown>): SemanticEntry =>
     summary: r.summary as string,
     importance: r.importance as number,
     verified: Boolean(r.verified),
+    pinned: Boolean(r.pinned),
     tags: safeJsonParse<string[]>(r.tags as string | null, []),
     ...(embedding !== undefined ? { embedding } : {}),
     createdAt: new Date(r.created_at as string),
