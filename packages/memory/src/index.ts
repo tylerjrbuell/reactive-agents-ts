@@ -242,6 +242,17 @@ export type {
   SkillGuardTraceCorrelation,
   SkillGuardInput,
 } from "./skill-guard/index.js";
+export {
+  tidyMemory,
+  DEFAULT_MEMORY_TIDY_POLICY,
+  MemoryTidyPolicySchema,
+  MemoryTidyReportSchema,
+} from "./services/memory-tidy.js";
+export type {
+  MemoryTidyPolicy,
+  MemoryTidyReport,
+} from "./services/memory-tidy.js";
+
 /**
  * Tool-gate empty-arg refusal classifier: memory never stores, and never
  * recalls, transient blocked empty-argument tool-gate refusal messages.

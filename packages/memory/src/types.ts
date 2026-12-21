@@ -126,6 +126,8 @@ export const SemanticEntrySchema = Schema.Struct({
   importance: Schema.Number.pipe(Schema.between(0, 1)),
   /** Whether this fact has been verified (e.g., via VerificationService) */
   verified: Schema.Boolean,
+  /** Whether this fact is pinned in the agent's core memory (never pruned or auto-expired by tidyMemory) */
+  pinned: Schema.optional(Schema.Boolean),
   /** Tags for filtering and thematic grouping */
   tags: Schema.Array(Schema.String),
   /** Dense vector embedding for similarity search (undefined when embeddings are disabled) */

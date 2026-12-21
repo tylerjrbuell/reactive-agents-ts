@@ -67,6 +67,7 @@ const SCHEMA_CORE_SQL = `
     summary     TEXT NOT NULL,
     importance  REAL NOT NULL DEFAULT 0.5,
     verified    INTEGER NOT NULL DEFAULT 0,
+    pinned      INTEGER NOT NULL DEFAULT 0,
     tags        TEXT NOT NULL DEFAULT '[]',
     embedding   BLOB,
     created_at  TEXT NOT NULL,
@@ -342,6 +343,29 @@ export const MemoryDatabaseLive = (config: MemoryConfig) =>
         catch: (e) =>
           new DatabaseError({
             message: `Provenance migration failed: ${e}`,
+            operation: "migrate",
+            cause: e,
+          }),
+      });
+
+      // Pinned core column on semantic_memory — idempotent ALTER for older DBs
+      yield* Effect.try({
+        try: () => {
+          const cols = db.prepare("PRAGMA table_info(semantic_memory)").all() as Array<{
+            name?: string;
+          }>;
+          if (!cols.some((c) => c.name === "pinned")) {
+            db.exec(
+              "ALTER TABLE semantic_memory ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+            );
+          }
+          db.exec(
+            "CREATE INDEX IF NOT EXISTS idx_semantic_agent_pinned ON semantic_memory(agent_id, pinned, importance DESC, updated_at DESC)",
+          );
+        },
+        catch: (e) =>
+          new DatabaseError({
+            message: `Pinned column migration failed: ${e}`,
             operation: "migrate",
             cause: e,
           }),

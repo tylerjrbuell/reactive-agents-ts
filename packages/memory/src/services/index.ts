@@ -42,3 +42,14 @@ export {
   importSkillFromMarkdown,
   type ImportOverrides as SkillImportOverrides,
 } from "./skill-portability.js";
+
+export {
+  tidyMemory,
+  DEFAULT_MEMORY_TIDY_POLICY,
+  MemoryTidyPolicySchema,
+  MemoryTidyReportSchema,
+} from "./memory-tidy.js";
+export type {
+  MemoryTidyPolicy,
+  MemoryTidyReport,
+} from "./memory-tidy.js";
