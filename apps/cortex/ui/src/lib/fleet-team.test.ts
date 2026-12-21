@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
   allowedChildPostures,
   budgetUsagePct,
+  delegationPlanResponseToBatch,
   fetchBotTeam,
   fetchRunDelegations,
   formatBudgetMeter,
@@ -9,6 +12,7 @@ import {
   legStatusLabel,
   legStatusTone,
   narrowingBadgeLabel,
+  runDelegationPlanApi,
   TEAMWORK_PATTERNS,
   updateBotTeamApi,
   validateTeamDraft,
@@ -144,5 +148,82 @@ describe("fleet-team UI pure helpers", () => {
       "PATCH http://localhost:4321/api/autonomics/orch-1/team",
       "GET http://localhost:4321/api/runs/run-1/delegations",
     ]);
+  });
+
+  it("executes POST /api/autonomics/:id/delegate-plan and projects a FleetDelegationBatch", async () => {
+    const calls: string[] = [];
+    const fakeFetch = async (input: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${input}`);
+      return new Response(
+        JSON.stringify({
+          batchId: "batch-1",
+          parentRunId: "run-del-1",
+          parentBotId: "orch-1",
+          pattern: "fanout-synthesis",
+          status: "completed",
+          synthesizedSummary: "[peer-a] done",
+          totals: {
+            parentTokensUsed: 0,
+            childrenTokensUsed: 300,
+            totalTokensUsed: 300,
+            parentCostUsd: 0,
+            childrenCostUsd: 0.02,
+            totalCostUsd: 0.02,
+          },
+          legs: [
+            {
+              legId: "leg-1",
+              parentRunId: "run-del-1",
+              parentBotId: "orch-1",
+              childBotId: "peer-a",
+              childBotName: "Peer A",
+              childRunId: "child-1",
+              batchId: "batch-1",
+              pattern: "fanout-synthesis",
+              verb: "delegate_to_bot",
+              model: "mimo-v2.6:latest",
+              tierProfile: "local",
+              status: "completed",
+              costUsd: 0.02,
+              budgetCapUsd: 0.1,
+              tokensUsed: 300,
+              toolCount: 1,
+              parentPosture: "explicit",
+              childPosture: "read-only",
+              receiptVerified: true,
+              receiptStatus: "tool-grounded",
+              brief: "Summarize",
+              summary: "Done",
+              startedAt: 1000,
+              completedAt: 2000,
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await runDelegationPlanApi(
+      "orch-1",
+      { task: "Summarize release", pattern: "parallel" },
+      "http://localhost:4321",
+      fakeFetch,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const batch = delegationPlanResponseToBatch(res.data);
+    expect(batch.verifiedCount).toBe(1);
+    expect(batch.totalBudgetCapUsd).toBe(0.1);
+    expect(batch.totalCostUsd).toBe(0.02);
+    expect(calls).toEqual(["POST http://localhost:4321/api/autonomics/orch-1/delegate-plan"]);
+
+    const runnerSrc = readFileSync(
+      resolve(import.meta.dir, "components/autonomics/FleetDelegationRunner.svelte"),
+      "utf8",
+    );
+    expect(runnerSrc).toContain("run-delegation-plan-btn");
+    expect(runnerSrc).toContain("FleetDelegationCard");
+    expect(runnerSrc).not.toMatch(/<select[\s>]/);
+    expect(runnerSrc).not.toMatch(/<[a-z][a-z0-9-]*\b[^>]*\btitle=/);
   });
 });

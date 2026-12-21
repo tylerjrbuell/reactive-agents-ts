@@ -27,7 +27,7 @@ export function buildBotDelegationSystemLines(
 
   if (isOrchestrator) {
     const workerNote = opts.hasWorkerTools
-      ? ` You also have persistent worker tools (spawn_worker, list_workers, message_worker, stop_worker)${botRef}.`
+      ? ` You also have governed fleet & worker tools (delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, clear_completed_workers)${botRef}.`
       : "";
     return [
       "Orchestrator Operating Rule (MANDATORY): You are a Coordinator by default. " +

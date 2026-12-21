@@ -35,6 +35,12 @@ import {
   type UpdateBotTeamInput,
 } from "../services/fleet-team.js";
 import {
+  runGovernedDelegationPlan,
+  type RunDelegationPlanInput,
+} from "../services/fleet-delegation-runner.js";
+import {
+  archiveBotWorker,
+  clearCompletedBotWorkers,
   deleteBotWorker,
   listBotWorkers,
   resumeBotWorker,
@@ -42,7 +48,14 @@ import {
   stopBotWorker,
   type SpawnBotWorkerInput,
 } from "../services/bot-workers.js";
+import type { FleetLegExecutor } from "@reactive-agents/runtime";
 import { getGatewayAgent } from "../db/queries.js";
+
+/** Optional hooks for {@link autonomicsRouter}. */
+export interface AutonomicsRouterOptions {
+  /** Optional custom leg executor for `POST /api/autonomics/:id/delegate-plan` (tests/overrides). */
+  readonly executeDelegationLeg?: FleetLegExecutor;
+}
 
 /** Create the `/api/autonomics` Elysia router. */
 export const autonomicsRouter = (
@@ -50,6 +63,7 @@ export const autonomicsRouter = (
   gateway: AutonomicsGateway,
   inboxOpts: BotInboxOptions = {},
   onHomeSessionSynced?: (sessionId: string, config: Record<string, unknown>) => Promise<void>,
+  routerOpts: AutonomicsRouterOptions = {},
 ) =>
   new Elysia({ prefix: "/api/autonomics" })
     .get("/", async () => listAutonomics(db, gateway, inboxOpts))
@@ -115,6 +129,42 @@ export const autonomicsRouter = (
         teamConfig: res.teamConfig,
       };
     })
+    .post("/:id/delegate-plan", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const raw = body as Record<string, unknown>;
+      const input: RunDelegationPlanInput = {
+        task: typeof raw.task === "string" ? raw.task : "",
+        ...(typeof raw.pattern === "string" ? { pattern: raw.pattern as RunDelegationPlanInput["pattern"] } : {}),
+        ...(Array.isArray(raw.peerAssignments)
+          ? { peerAssignments: raw.peerAssignments as RunDelegationPlanInput["peerAssignments"] }
+          : {}),
+        ...(typeof raw.parentRunId === "string" ? { parentRunId: raw.parentRunId } : {}),
+        ...(typeof raw.maxParallelLegs === "number" ? { maxParallelLegs: raw.maxParallelLegs } : {}),
+        ...(typeof raw.parentBudget === "object" && raw.parentBudget !== null && !Array.isArray(raw.parentBudget)
+          ? { parentBudget: raw.parentBudget as RunDelegationPlanInput["parentBudget"] }
+          : {}),
+        ...(routerOpts.executeDelegationLeg ? { executeLeg: routerOpts.executeDelegationLeg } : {}),
+      };
+      const res = await runGovernedDelegationPlan(db, params.id, input);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return {
+        batchId: res.batchId,
+        parentRunId: res.parentRunId,
+        parentBotId: res.parentBotId,
+        pattern: res.pattern,
+        status: res.status,
+        synthesizedSummary: res.synthesizedSummary,
+        totals: res.totals,
+        remainingParentBudget: res.remainingParentBudget,
+        legs: res.legs,
+      };
+    })
     .get("/:id/workers", ({ params, set }) => {
       const res = listBotWorkers(db, params.id);
       if (!res.ok) {
@@ -137,6 +187,30 @@ export const autonomicsRouter = (
       emitResourceChanged("bot-workers", "spawn", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
+    })
+    .post("/:id/workers/clear-completed", ({ params, set }) => {
+      const res = clearCompletedBotWorkers(db, params.id);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("bot-workers", "clear-completed", params.id);
+      emitResourceChanged("autonomics", "update", params.id);
+      return {
+        botId: res.botId,
+        clearedCount: res.clearedCount,
+        clearedIds: res.clearedIds,
+      };
+    })
+    .post("/:id/workers/:workerId/archive", ({ params, set }) => {
+      const res = archiveBotWorker(db, params.id, params.workerId);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("bot-workers", "archive", params.id);
+      emitResourceChanged("autonomics", "update", params.id);
+      return { archived: true, id: res.id, parentBotId: res.parentBotId, archivedAt: res.archivedAt };
     })
     .post("/:id/workers/:workerId/stop", ({ params, set }) => {
       const res = stopBotWorker(db, params.id, params.workerId);

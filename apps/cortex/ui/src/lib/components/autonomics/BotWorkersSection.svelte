@@ -18,10 +18,14 @@
   } from "$lib/autonomics.js";
   import {
     allowedChildPostures,
+    archiveBotWorkerApi,
+    clearCompletedWorkersApi,
     compactModelBadge,
     formatWorkerElapsed,
+    isWorkerClearable,
     spawnBotWorkerApi,
     workerStatusLabel,
+    type BotWorkerRecord,
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
 
@@ -37,9 +41,12 @@
   let model = $state("");
   let posture = $state<ToolPosture>("read-only");
   let spawning = $state(false);
+  let clearing = $state(false);
+  let archivingId = $state<string | null>(null);
   let errorMsg = $state("");
 
   const workers = $derived(entry.workers ?? []);
+  const clearableCount = $derived(workers.filter((w) => isWorkerClearable(w)).length);
   const parentPosture = $derived<ToolPosture>(
     entry.toolPosture ?? policySummaryToPosture(entry.policySummary),
   );
@@ -85,6 +92,38 @@
     onNotice?.({ tone: "ok", text: `Spawned worker ${res.data.worker.slug}.` });
     await autonomicsStore.refresh();
   }
+
+  async function handleClearCompleted(): Promise<void> {
+    if (clearing || clearableCount === 0) return;
+    clearing = true;
+    const res = await clearCompletedWorkersApi(entry.id);
+    clearing = false;
+    if (!res.ok) {
+      onNotice?.({ tone: "bad", text: res.error });
+      return;
+    }
+    if (res.data.clearedCount > 0) {
+      onNotice?.({
+        tone: "ok",
+        text: `Cleared ${res.data.clearedCount} ${res.data.clearedCount === 1 ? "worker" : "workers"}.`,
+      });
+    }
+    await autonomicsStore.refresh();
+  }
+
+  async function handleArchiveWorker(event: MouseEvent, worker: BotWorkerRecord): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    if (archivingId || !isWorkerClearable(worker)) return;
+    archivingId = worker.id;
+    const res = await archiveBotWorkerApi(entry.id, worker.id);
+    archivingId = null;
+    if (!res.ok) {
+      onNotice?.({ tone: "bad", text: res.error });
+      return;
+    }
+    await autonomicsStore.refresh();
+  }
 </script>
 
 <section class="wk-section" aria-label="Subagent workers" data-testid="bot-workers-section">
@@ -92,17 +131,31 @@
     <h4 class="wk-heading">
       Workers{#if workers.length > 0}<span class="wk-count">{workers.length}</span>{/if}
     </h4>
-    {#if entry.configured}
-      <button
-        type="button"
-        class="wk-spawn-trigger"
-        data-testid="spawn-worker-trigger"
-        onclick={() => (formOpen ? (formOpen = false) : openForm())}
-      >
-        <Icon name="plus" size="sm" />
-        <span>Spawn worker</span>
-      </button>
-    {/if}
+    <div class="wk-head-actions">
+      {#if entry.configured && clearableCount > 0}
+        <button
+          type="button"
+          class="wk-clear-trigger"
+          disabled={clearing}
+          data-testid="workers-clear-completed-btn"
+          use:tooltip={`Clear ${clearableCount} non-running ${clearableCount === 1 ? "worker" : "workers"}`}
+          onclick={() => void handleClearCompleted()}
+        >
+          {clearing ? "Clearing…" : "Clear completed"}
+        </button>
+      {/if}
+      {#if entry.configured}
+        <button
+          type="button"
+          class="wk-spawn-trigger"
+          data-testid="spawn-worker-trigger"
+          onclick={() => (formOpen ? (formOpen = false) : openForm())}
+        >
+          <Icon name="plus" size="sm" />
+          <span>Spawn worker</span>
+        </button>
+      {/if}
+    </div>
   </div>
 
   {#if formOpen}
@@ -182,7 +235,7 @@
       {#each workers as worker (worker.id)}
         {@const badge = compactModelBadge(worker.provider, worker.model)}
         {@const age = formatWorkerElapsed(worker.lastActiveAt)}
-        <li>
+        <li class="wk-item">
           <a
             class="wk-row"
             href="/autonomics?agentId={encodeURIComponent(entry.id)}&workerId={encodeURIComponent(worker.id)}"
@@ -203,6 +256,19 @@
               <span class="wk-age">{age}</span>
             {/if}
           </a>
+          {#if isWorkerClearable(worker)}
+            <button
+              type="button"
+              class="wk-dismiss"
+              disabled={archivingId === worker.id}
+              aria-label={`Archive worker ${worker.name || worker.slug}`}
+              data-testid="overview-archive-worker-{worker.slug}"
+              use:tooltip={"Archive worker"}
+              onclick={(e) => void handleArchiveWorker(e, worker)}
+            >
+              <Icon name="x" size="sm" />
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -236,6 +302,13 @@
     font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
   }
+  .wk-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .wk-clear-trigger,
   .wk-spawn-trigger {
     display: inline-flex;
     align-items: center;
@@ -249,11 +322,17 @@
     cursor: pointer;
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
+  .wk-clear-trigger {
+    color: var(--cortex-text-3);
+  }
+  .wk-clear-trigger:hover:not(:disabled),
   .wk-spawn-trigger:hover {
     background: var(--cortex-surface-2);
     color: var(--cortex-text);
   }
+  .wk-clear-trigger:focus-visible,
   .wk-spawn-trigger:focus-visible,
+  .wk-dismiss:focus-visible,
   .wk-row:focus-visible {
     outline: 2px solid var(--cortex-focus);
     outline-offset: -2px;
@@ -305,10 +384,18 @@
     flex-direction: column;
     gap: 1px;
   }
+  .wk-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
   .wk-row {
     display: flex;
     align-items: center;
     gap: 7px;
+    flex: 1;
+    min-width: 0;
     min-height: 26px;
     padding: 3px 6px;
     border-radius: var(--cortex-r-ctl);
@@ -316,6 +403,32 @@
     text-decoration: none;
     font-size: var(--cortex-t-xs);
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .wk-dismiss {
+    position: absolute;
+    right: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-3);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .wk-item:hover .wk-dismiss,
+  .wk-item:focus-within .wk-dismiss {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .wk-dismiss:hover:not(:disabled) {
+    color: var(--cortex-text);
   }
   .wk-row:hover {
     background: var(--cortex-surface-2);

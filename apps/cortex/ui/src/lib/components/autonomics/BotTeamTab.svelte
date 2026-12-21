@@ -17,6 +17,7 @@
   import FleetPeerContractCard, {
     type PeerDraft,
   } from "$lib/components/autonomics/FleetPeerContractCard.svelte";
+  import FleetDelegationRunner from "$lib/components/autonomics/FleetDelegationRunner.svelte";
   import BotWorkersSection from "$lib/components/autonomics/BotWorkersSection.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import {
@@ -34,6 +35,7 @@
     type BotRole,
     type BotTeamConfig,
     type DelegationVerb,
+    type FleetDelegationBatch,
     type PeerDelegationContract,
     type TeamworkPattern,
   } from "$lib/fleet-team.js";
@@ -42,10 +44,11 @@
   interface Props {
     entry: AutonomicEntry;
     peers: readonly AutonomicEntry[];
+    onInspectDelegation?: (batch: FleetDelegationBatch, legId: string | null) => void;
     onNotice?: (notice: { tone: "ok" | "bad"; text: string }) => void;
   }
 
-  let { entry, peers, onNotice }: Props = $props();
+  let { entry, peers, onInspectDelegation, onNotice }: Props = $props();
 
   const parentPosture = $derived<ToolPosture>(
     entry.toolPosture ?? policySummaryToPosture(entry.policySummary),
@@ -343,6 +346,17 @@
         </ul>
       {/if}
     </section>
+
+    {#if enabledPeerContracts.length > 0 && entry.role === "orchestrator" && (entry.teamConfig?.peers?.length ?? 0) > 0}
+      <FleetDelegationRunner
+        botId={entry.id}
+        defaultPattern={pattern}
+        enabledPeers={entry.teamConfig?.peers ?? enabledPeerContracts}
+        disabled={dirty || saving}
+        {onInspectDelegation}
+        {onNotice}
+      />
+    {/if}
   {:else}
     <section class="team-card">
       <div class="card-head">

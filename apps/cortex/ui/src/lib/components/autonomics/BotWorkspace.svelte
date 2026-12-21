@@ -100,6 +100,13 @@
   );
   const activeSessionId = $derived(activeWorker?.sessionId ?? homeSessionId);
 
+  // Smoothly fall back to Bot Home Chat when the currently viewed worker is archived or cleared.
+  $effect(() => {
+    if (selectedWorkerId && entry.workers !== undefined && activeWorker === null) {
+      void goto(`/autonomics?agentId=${encodeURIComponent(entry.id)}`, { replaceState: true });
+    }
+  });
+
   setContext("botSubAgentNavigator", {
     getBotId: () => entry.id,
     getWorkers: () => entry.workers ?? [],

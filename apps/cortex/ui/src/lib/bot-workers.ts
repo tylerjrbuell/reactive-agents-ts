@@ -118,6 +118,64 @@ export function workerStatusTone(status: BotWorkerStatus): InboxBadgeTone {
   }
 }
 
+/** Default visible cap for completed/non-running workers in the sidebar tree. */
+export const DEFAULT_VISIBLE_COMPLETED_WORKERS = 4;
+
+/** Whether a worker is actively running or waiting and must never be hidden or bulk-cleared. */
+export function isWorkerActive(worker: BotWorkerRecord): boolean {
+  return worker.status === "running" || worker.status === "waiting";
+}
+
+/** Whether a worker can be archived/cleared without stopping first. */
+export function isWorkerClearable(worker: BotWorkerRecord): boolean {
+  return worker.status !== "running";
+}
+
+/**
+ * Partition a Bot's workers for the sidebar tree:
+ * always shows all active/running workers + up to `maxCompleted` (default 4)
+ * most recent non-active workers unless `showAll` is true.
+ */
+export function partitionVisibleWorkers(
+  workers: readonly BotWorkerRecord[],
+  options: { readonly maxCompleted?: number; readonly showAll?: boolean } = {},
+): {
+  readonly visible: readonly BotWorkerRecord[];
+  readonly hiddenCount: number;
+  readonly clearableCount: number;
+  readonly activeCount: number;
+  readonly completedCount: number;
+} {
+  const maxCompleted = options.maxCompleted ?? DEFAULT_VISIBLE_COMPLETED_WORKERS;
+  const active: BotWorkerRecord[] = [];
+  const rest: BotWorkerRecord[] = [];
+  let clearableCount = 0;
+
+  for (const w of workers) {
+    if (isWorkerClearable(w)) clearableCount += 1;
+    if (isWorkerActive(w)) active.push(w);
+    else rest.push(w);
+  }
+
+  if (options.showAll || rest.length <= maxCompleted) {
+    return {
+      visible: [...active, ...rest],
+      hiddenCount: 0,
+      clearableCount,
+      activeCount: active.length,
+      completedCount: rest.length,
+    };
+  }
+
+  return {
+    visible: [...active, ...rest.slice(0, maxCompleted)],
+    hiddenCount: rest.length - maxCompleted,
+    clearableCount,
+    activeCount: active.length,
+    completedCount: rest.length,
+  };
+}
+
 /** Whether the header action button should offer Resume instead of Stop. */
 export function workerCanResume(status: BotWorkerStatus): boolean {
   return status === "stopped" || status === "completed" || status === "failed";
@@ -308,6 +366,53 @@ export async function resumeBotWorkerApi(
       return { ok: false, status: res.status, ...err };
     }
     const data = (await res.json()) as { worker: BotWorkerRecord };
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}
+
+export async function archiveBotWorkerApi(
+  botId: string,
+  workerId: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<BotWorkerApiResult<{ archived: boolean; id: string; archivedAt: number }>> {
+  try {
+    const res = await fetcher(
+      `${baseUrl}/api/autonomics/${encodeURIComponent(botId)}/workers/${encodeURIComponent(workerId)}/archive`,
+      { method: "POST" },
+    );
+    if (!res.ok) {
+      const err = await parseWorkerError(res);
+      return { ok: false, status: res.status, ...err };
+    }
+    const data = (await res.json()) as { archived: boolean; id: string; archivedAt: number };
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}
+
+export async function clearCompletedWorkersApi(
+  botId: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<BotWorkerApiResult<{ botId: string; clearedCount: number; clearedIds: readonly string[] }>> {
+  try {
+    const res = await fetcher(
+      `${baseUrl}/api/autonomics/${encodeURIComponent(botId)}/workers/clear-completed`,
+      { method: "POST" },
+    );
+    if (!res.ok) {
+      const err = await parseWorkerError(res);
+      return { ok: false, status: res.status, ...err };
+    }
+    const data = (await res.json()) as {
+      botId: string;
+      clearedCount: number;
+      clearedIds: readonly string[];
+    };
     return { ok: true, data };
   } catch (err) {
     return { ok: false, status: 0, error: String(err) };

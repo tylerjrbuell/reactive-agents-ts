@@ -8,6 +8,7 @@
 import { Schema } from "effect";
 import { defineTool, type DefinedTool } from "@reactive-agents/tools";
 import {
+  clearCompletedBotWorkers,
   listBotWorkers,
   messageBotWorker,
   spawnBotWorker,
@@ -21,6 +22,7 @@ export const BOT_WORKER_CHAT_TOOL_NAMES = [
   "list_workers",
   "message_worker",
   "stop_worker",
+  "clear_completed_workers",
 ] as const;
 
 /** Dependencies for {@link makeBotWorkersChatTools}. */
@@ -63,7 +65,11 @@ const StopWorkerInput = Schema.Struct({
   workerId: Schema.String.annotations({ description: "Worker id or slug to stop." }),
 });
 
-/** Build the 4 flat `Effect.Schema` chat parity tools for dynamic subagent workers. */
+const ClearCompletedWorkersInput = Schema.Struct({
+  parentBotId: Schema.String.annotations({ description: "Parent Bot id whose non-running workers to archive/clear." }),
+});
+
+/** Build the 5 flat `Effect.Schema` chat parity tools for dynamic subagent workers. */
 export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly DefinedTool[] {
   const { db, onMutated } = deps;
 
@@ -135,5 +141,31 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
     },
   });
 
-  return [spawnWorkerTool, listWorkersTool, messageWorkerTool, stopWorkerTool];
+  const clearCompletedWorkersTool = defineTool({
+    name: "clear_completed_workers",
+    description:
+      "Archive all completed, failed, stopped, or idle subagent workers under a parent Bot while preserving currently running workers.",
+    input: ClearCompletedWorkersInput,
+    riskLevel: "low",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const res = clearCompletedBotWorkers(db, args.parentBotId);
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      onMutated?.({ action: "update", id: args.parentBotId });
+      return JSON.stringify({
+        ok: true,
+        botId: res.botId,
+        clearedCount: res.clearedCount,
+        clearedIds: res.clearedIds,
+      });
+    },
+  });
+
+  return [
+    spawnWorkerTool,
+    listWorkersTool,
+    messageWorkerTool,
+    stopWorkerTool,
+    clearCompletedWorkersTool,
+  ];
 }

@@ -7,6 +7,8 @@ import { applySchema } from "../db/schema.js";
 import { getChatSession, getChatTurns } from "../db/chat-queries.js";
 import { createAutonomic, listAutonomics, type AutonomicsGateway } from "../services/autonomics.js";
 import {
+  archiveBotWorker,
+  clearCompletedBotWorkers,
   deleteBotWorker,
   listBotWorkers,
   messageBotWorker,
@@ -312,5 +314,114 @@ describe("bot-workers service (Item 179)", () => {
     expect(stopOut.worker.status).toBe("stopped");
 
     expect(mutations.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("archives single completed/errored workers, preserves running workers on clear-completed, and emits bot-workers resource events", async () => {
+    const emitted: Array<{ resource: string; action: string | undefined; id: string | undefined }> = [];
+    installResourceEventEmitter((resource, action, id) => {
+      emitted.push({ resource, action, id });
+    });
+
+    const wRunning = spawnBotWorker(db, "alpha-bot", {
+      name: "Live Runner",
+      slug: "live-runner",
+      status: "running",
+    });
+    const wCompleted = spawnBotWorker(db, "alpha-bot", {
+      name: "Done Worker",
+      slug: "done-worker",
+      status: "completed",
+    });
+    const wFailed = spawnBotWorker(db, "alpha-bot", {
+      name: "Errored Worker",
+      slug: "errored-worker",
+      status: "failed",
+    });
+    const wIdle = spawnBotWorker(db, "alpha-bot", {
+      name: "Idle Worker",
+      slug: "idle-worker",
+      status: "idle",
+    });
+    expect(wRunning.ok && wCompleted.ok && wFailed.ok && wIdle.ok).toBe(true);
+    if (!wRunning.ok || !wCompleted.ok || !wFailed.ok || !wIdle.ok) return;
+
+    const app = new Elysia().use(autonomicsRouter(db, gw, { db }));
+
+    // Refuses archiving a running worker
+    const denyRunning = await app.handle(
+      new Request(`http://localhost/api/autonomics/alpha-bot/workers/${wRunning.worker.id}/archive`, {
+        method: "POST",
+      }),
+    );
+    expect(denyRunning.status).toBe(409);
+
+    // Archives a single completed worker
+    const archRes = await app.handle(
+      new Request(`http://localhost/api/autonomics/alpha-bot/workers/${wCompleted.worker.id}/archive`, {
+        method: "POST",
+      }),
+    );
+    expect(archRes.status).toBe(200);
+    expect(emitted.some((e) => e.resource === "bot-workers" && e.action === "archive" && e.id === "alpha-bot")).toBe(
+      true,
+    );
+
+    const afterSingle = listBotWorkers(db, "alpha-bot");
+    expect(afterSingle.ok).toBe(true);
+    if (afterSingle.ok) {
+      expect(afterSingle.workers.map((w) => w.slug).sort()).toEqual([
+        "errored-worker",
+        "idle-worker",
+        "live-runner",
+      ]);
+    }
+
+    // Clear-completed removes errored + idle while preserving running
+    const clearRes = await app.handle(
+      new Request("http://localhost/api/autonomics/alpha-bot/workers/clear-completed", {
+        method: "POST",
+      }),
+    );
+    expect(clearRes.status).toBe(200);
+    const clearBody = (await clearRes.json()) as { clearedCount: number; clearedIds: string[] };
+    expect(clearBody.clearedCount).toBe(2);
+    expect(clearBody.clearedIds.sort()).toEqual([wFailed.worker.id, wIdle.worker.id].sort());
+    expect(
+      emitted.some((e) => e.resource === "bot-workers" && e.action === "clear-completed" && e.id === "alpha-bot"),
+    ).toBe(true);
+
+    const remaining = listBotWorkers(db, "alpha-bot");
+    expect(remaining.ok).toBe(true);
+    if (remaining.ok) {
+      expect(remaining.workers.map((w) => w.slug)).toEqual(["live-runner"]);
+    }
+
+    // listAutonomics also omits archived workers
+    const listedBots = await listAutonomics(db, gw, { db });
+    const alpha = listedBots.autonomics.find((b) => b.id === "alpha-bot");
+    expect(alpha?.workers?.map((w) => w.slug)).toEqual(["live-runner"]);
+
+    // Direct service helper + chat parity tool
+    expect(AUTONOMICS_TOOL_NAMES).toContain("clear_completed_workers");
+    const wExtra = spawnBotWorker(db, "alpha-bot", {
+      name: "Extra Done",
+      slug: "extra-done",
+      status: "completed",
+    });
+    expect(wExtra.ok).toBe(true);
+    const tools = makeAutonomicsChatTools({ db, gateway: gw });
+    const clearTool = tools.find((t) => t.definition.name === "clear_completed_workers")!;
+    const toolOut = JSON.parse(
+      String(await Effect.runPromise(clearTool.handler({ parentBotId: "alpha-bot" }))),
+    ) as { ok: boolean; clearedCount: number };
+    expect(toolOut.ok).toBe(true);
+    expect(toolOut.clearedCount).toBe(1);
+
+    // Direct service check: archiveBotWorker + clearCompletedBotWorkers idempotency
+    const archRunning = archiveBotWorker(db, "alpha-bot", wRunning.worker.id);
+    expect(archRunning.ok).toBe(false);
+    const clearAgain = clearCompletedBotWorkers(db, "alpha-bot");
+    expect(clearAgain.ok).toBe(true);
+    if (clearAgain.ok) expect(clearAgain.clearedCount).toBe(0);
   });
 });

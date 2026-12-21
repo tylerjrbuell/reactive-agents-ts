@@ -92,6 +92,7 @@
     <BotTeamTab
       entry={context.entry}
       peers={context.allEntries}
+      {onInspectDelegation}
       onNotice={context.onNotice}
     />
   </div>

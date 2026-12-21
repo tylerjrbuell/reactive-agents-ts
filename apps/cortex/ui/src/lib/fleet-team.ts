@@ -356,3 +356,94 @@ export async function fetchRunDelegations(
     return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+/** Pattern selector accepted by `POST /api/autonomics/:id/delegate-plan`. */
+export type DelegationPlanPatternInput = "parallel" | "sequential" | TeamworkPattern;
+
+/** Payload sent to `POST /api/autonomics/:id/delegate-plan`. */
+export interface RunDelegationPlanPayload {
+  readonly task: string;
+  readonly pattern?: DelegationPlanPatternInput;
+  readonly peerAssignments?: readonly {
+    readonly peerBotId: string;
+    readonly objective?: string;
+    readonly verb?: DelegationVerb;
+    readonly maxCostUsd?: number;
+    readonly toolPosture?: ToolPosture;
+  }[];
+  readonly parentRunId?: string;
+}
+
+/** Response returned by `POST /api/autonomics/:id/delegate-plan`. */
+export interface RunDelegationPlanResponse {
+  readonly batchId: string;
+  readonly parentRunId: string;
+  readonly parentBotId: string;
+  readonly pattern: TeamworkPattern;
+  readonly status: "completed" | "partial" | "failed";
+  readonly synthesizedSummary: string;
+  readonly totals: {
+    readonly parentTokensUsed: number;
+    readonly childrenTokensUsed: number;
+    readonly totalTokensUsed: number;
+    readonly parentCostUsd: number;
+    readonly childrenCostUsd: number;
+    readonly totalCostUsd: number;
+  };
+  readonly legs: readonly DelegationLegRecord[];
+}
+
+/** Convert a {@link RunDelegationPlanResponse} into a {@link FleetDelegationBatch} for `FleetDelegationCard`. */
+export function delegationPlanResponseToBatch(res: RunDelegationPlanResponse): FleetDelegationBatch {
+  const startedAt = res.legs.reduce(
+    (min, leg) => (leg.startedAt < min ? leg.startedAt : min),
+    res.legs[0]?.startedAt ?? Date.now(),
+  );
+  let totalBudgetCapUsd = 0;
+  let hasCap = false;
+  for (const leg of res.legs) {
+    if (leg.budgetCapUsd !== null) {
+      totalBudgetCapUsd += leg.budgetCapUsd;
+      hasCap = true;
+    }
+  }
+  return {
+    batchId: res.batchId,
+    parentRunId: res.parentRunId,
+    parentBotId: res.parentBotId,
+    pattern: res.pattern,
+    startedAt,
+    totalCostUsd: res.totals.totalCostUsd,
+    totalBudgetCapUsd: hasCap ? totalBudgetCapUsd : null,
+    totalTokens: res.totals.totalTokensUsed,
+    verifiedCount: res.legs.filter((l) => l.receiptVerified).length,
+    legs: res.legs,
+  };
+}
+
+/** Execute a governed delegation plan via `POST /api/autonomics/:id/delegate-plan`. */
+export async function runDelegationPlanApi(
+  botId: string,
+  payload: RunDelegationPlanPayload,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<FleetTeamApiResult<RunDelegationPlanResponse>> {
+  try {
+    const res = await fetcher(
+      `${baseUrl}/api/autonomics/${encodeURIComponent(botId)}/delegate-plan`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
+    if (!res.ok) {
+      const err = await parseApiError(res);
+      return { ok: false, status: res.status, ...err };
+    }
+    const data = (await res.json()) as RunDelegationPlanResponse;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: err instanceof Error ? err.message : String(err) };
+  }
+}

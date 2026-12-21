@@ -11,6 +11,7 @@
    * Clicking the chevron toggles collapse without navigating; clicking any
    * worker drills straight into that worker's dedicated full-height Chat.
    */
+  import { goto } from "$app/navigation";
   import { onMount, untrack } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -20,14 +21,20 @@
   import { AUTONOMICS_LABEL } from "$lib/activity-rail.js";
   import { summarizeLeftRail } from "$lib/bot-inbox.js";
   import {
+    archiveBotWorkerApi,
+    clearCompletedWorkersApi,
     compactModelBadge,
+    DEFAULT_VISIBLE_COMPLETED_WORKERS,
     formatWorkerElapsed,
+    isWorkerClearable,
+    partitionVisibleWorkers,
     reconcileWorkerTreeCollapse,
     workerStatusLabel,
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { toast } from "$lib/stores/toast-store.js";
 
   interface Props {
     selectedAgentId?: string | null;
@@ -39,7 +46,10 @@
 
   let query = $state("");
   let collapsedByBot = $state<Record<string, boolean>>({});
+  let expandedOlderByBot = $state<Record<string, boolean>>({});
   let seenWorkerIdsByBot = $state<Record<string, readonly string[]>>({});
+  let busyWorkerId = $state<string | null>(null);
+  let clearingBotId = $state<string | null>(null);
   const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
@@ -137,6 +147,68 @@
     };
   }
 
+  function toggleShowOlder(event: MouseEvent, botId: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    expandedOlderByBot = {
+      ...expandedOlderByBot,
+      [botId]: expandedOlderByBot[botId] !== true,
+    };
+  }
+
+  async function handleArchiveWorker(
+    event: MouseEvent,
+    botId: string,
+    worker: BotWorkerRecord,
+  ): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busyWorkerId || !isWorkerClearable(worker)) return;
+    busyWorkerId = worker.id;
+    const res = await archiveBotWorkerApi(botId, worker.id);
+    busyWorkerId = null;
+    if (!res.ok) {
+      toast.error("Could not archive worker", res.error);
+      return;
+    }
+    const wasSelected =
+      selectedAgentId === botId &&
+      (selectedWorkerId === worker.id || selectedWorkerId === worker.slug);
+    if (wasSelected) {
+      onSelect?.(botId, null);
+      void goto(`/autonomics?agentId=${encodeURIComponent(botId)}`);
+    }
+    await autonomicsStore.refresh();
+  }
+
+  async function handleClearCompleted(event: MouseEvent, botId: string): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    if (clearingBotId) return;
+    clearingBotId = botId;
+    const res = await clearCompletedWorkersApi(botId);
+    clearingBotId = null;
+    if (!res.ok) {
+      toast.error("Could not clear workers", res.error);
+      return;
+    }
+    const clearedSet = new Set(res.data.clearedIds);
+    const activeBot = mergedRows.find((b) => b.id === botId);
+    const selectedWorker = activeBot?.workers.find(
+      (w) => w.id === selectedWorkerId || w.slug === selectedWorkerId,
+    );
+    if (selectedAgentId === botId && selectedWorker && clearedSet.has(selectedWorker.id)) {
+      onSelect?.(botId, null);
+      void goto(`/autonomics?agentId=${encodeURIComponent(botId)}`);
+    }
+    if (res.data.clearedCount > 0) {
+      toast.success(
+        `Cleared ${res.data.clearedCount} ${res.data.clearedCount === 1 ? "worker" : "workers"}`,
+      );
+    }
+    await autonomicsStore.refresh();
+  }
+
   // Auto-expand a Bot's worker tree whenever a new worker spawns or goes active,
   // while preserving explicit user collapse toggles for already-seen workers.
   $effect(() => {
@@ -216,6 +288,11 @@
           {@const isHomeActive = isSelectedBot && !selectedWorkerId}
           {@const hasWorkers = bot.workers.length > 0}
           {@const runningWorkers = bot.workers.filter((w) => w.status === "running").length}
+          {@const showAllOlder = expandedOlderByBot[bot.id] === true}
+          {@const partitioned = partitionVisibleWorkers(bot.workers, {
+            maxCompleted: DEFAULT_VISIBLE_COMPLETED_WORKERS,
+            showAll: showAllOlder,
+          })}
           {@const collapsed = isCollapsed(bot.id)}
           {@const elapsed = formatWorkerElapsed(bot.lastTs)}
           <li class="bot-tree-group" data-testid="sidebar-bot-group-{bot.id}">
@@ -293,14 +370,28 @@
                       {/if}
                     {/if}
                   </a>
+                  {#if hasWorkers && !collapsed && partitioned.clearableCount > 0}
+                    <button
+                      type="button"
+                      class="clear-completed-btn"
+                      disabled={clearingBotId === bot.id}
+                      aria-label={`Clear ${partitioned.clearableCount} completed workers for ${bot.name}`}
+                      data-testid="sidebar-clear-completed-{bot.id}"
+                      use:tooltip={`Clear ${partitioned.clearableCount} non-running ${partitioned.clearableCount === 1 ? "worker" : "workers"}`}
+                      onclick={(e) => void handleClearCompleted(e, bot.id)}
+                    >
+                      Clear
+                    </button>
+                  {/if}
                 </div>
 
                 {#if hasWorkers && !collapsed}
                   <ul class="worker-list" data-testid="sidebar-worker-list-{bot.id}">
-                    {#each bot.workers as worker (worker.id)}
+                    {#each partitioned.visible as worker (worker.id)}
                       {@const workerActive = isSelectedBot && (selectedWorkerId === worker.id || selectedWorkerId === worker.slug)}
                       {@const badge = compactModelBadge(worker.provider, worker.model)}
-                      <li>
+                      {@const canArchive = isWorkerClearable(worker)}
+                      <li class="worker-item">
                         <a
                           class="worker-row"
                           class:active={workerActive}
@@ -320,9 +411,41 @@
                           <span class="worker-slug">{worker.name || worker.slug}</span>
                           <span class="worker-model">{badge}</span>
                         </a>
+                        {#if canArchive}
+                          <button
+                            type="button"
+                            class="worker-dismiss-btn"
+                            disabled={busyWorkerId === worker.id}
+                            aria-label={`Archive worker ${worker.name || worker.slug}`}
+                            data-testid="sidebar-archive-worker-{worker.slug}"
+                            use:tooltip={"Archive worker"}
+                            onclick={(e) => void handleArchiveWorker(e, bot.id, worker)}
+                          >
+                            <Icon name="x" size="sm" />
+                          </button>
+                        {/if}
                       </li>
                     {/each}
                   </ul>
+                  {#if partitioned.hiddenCount > 0}
+                    <button
+                      type="button"
+                      class="show-older-btn"
+                      data-testid="sidebar-show-older-{bot.id}"
+                      onclick={(e) => toggleShowOlder(e, bot.id)}
+                    >
+                      Show {partitioned.hiddenCount} older
+                    </button>
+                  {:else if showAllOlder && partitioned.completedCount > DEFAULT_VISIBLE_COMPLETED_WORKERS}
+                    <button
+                      type="button"
+                      class="show-older-btn"
+                      data-testid="sidebar-show-fewer-{bot.id}"
+                      onclick={(e) => toggleShowOlder(e, bot.id)}
+                    >
+                      Show fewer
+                    </button>
+                  {/if}
                 {/if}
               </div>
             {/if}
@@ -517,16 +640,90 @@
     flex-direction: column;
     gap: 1px;
   }
+  .clear-completed-btn {
+    flex-shrink: 0;
+    margin-right: 4px;
+    padding: 1px 6px;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: transparent;
+    color: var(--cortex-text-3);
+    font-size: 11px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .clear-completed-btn:hover:not(:disabled) {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .clear-completed-btn:focus-visible,
+  .worker-dismiss-btn:focus-visible,
+  .show-older-btn:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: -2px;
+  }
+  .worker-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
   .worker-row {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: 1;
+    min-width: 0;
     padding: 4px 8px;
     border-radius: var(--cortex-r-ctl);
     color: var(--cortex-text-2);
     text-decoration: none;
     font-size: var(--cortex-t-xs);
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .worker-dismiss-btn {
+    position: absolute;
+    right: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-3);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
+  }
+  .worker-item:hover .worker-dismiss-btn,
+  .worker-item:focus-within .worker-dismiss-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .worker-dismiss-btn:hover:not(:disabled) {
+    color: var(--cortex-text);
+    background: var(--cortex-surface-3, var(--cortex-line));
+  }
+  .show-older-btn {
+    align-self: flex-start;
+    margin: 2px 0 2px 20px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: transparent;
+    color: var(--cortex-text-3);
+    font-size: 11px;
+    cursor: pointer;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .show-older-btn:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-2);
   }
   .worker-row:hover {
     background: var(--cortex-surface-2);

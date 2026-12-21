@@ -14,8 +14,8 @@ Scaffold persistent Autonomics (`BotHome` manifests in `cortex_agents`) in minim
 - `simulate_autonomic_trigger` / `run_autonomic_now` — 0-token dry-run or manual run
 - `delete_autonomic` (**approval-gated**) — permanently delete
 - `list_triggers` / `upsert_trigger` / `toggle_trigger` / `simulate_trigger` / `delete_trigger` (**approval-gated**) — zero-token triggers (`presetId`: `notion-delta-poll`, `notion-webhook`, `github-etag-poll`, `linear-delta-poll`, `slack-socket`, `local-fs-watch`; kinds: `delta_poll`, `socket`, `webhook`, `local_watch`, `schedule`)
-- `list_fleet_bots` / `get_bot_team` / `update_bot_team` (**approval-gated**) — peers & handoffs
-- `spawn_worker` / `list_workers` / `message_worker` / `stop_worker` — subagent workers (`child <= parent`)
+- `list_fleet_bots` / `get_bot_team` / `update_bot_team` (**approval-gated**) / `delegate_plan` — peers & governed delegation
+- `spawn_worker` / `list_workers` / `message_worker` / `stop_worker` / `clear_completed_workers` — subagent workers (`child <= parent`)
 
 Never invent or call `shell`/`rax` unless `shell-execute` is actually in your tool list.
 

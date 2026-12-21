@@ -70,7 +70,7 @@ export const AUTONOMICS_TOOL_NAMES = [
 
 /** System prompt line added when `/agent` (`agentControl: true`) enables Autonomics orchestration tools. */
 export const AUTONOMICS_SYSTEM_LINE =
-  "You can orchestrate persistent Autonomics, their multi-trigger rules, fleet team routing, and dynamic subagent workers via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, delete_trigger, list_fleet_bots, get_bot_team, update_bot_team, spawn_worker, list_workers, message_worker, and stop_worker. " +
+  "You can orchestrate persistent Autonomics, their multi-trigger rules, fleet team routing, governed delegation plans, and dynamic subagent workers via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, delete_trigger, list_fleet_bots, get_bot_team, update_bot_team, delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, and clear_completed_workers. " +
   "Call list_autonomics, list_fleet_bots, or list_triggers first to check existing ids and status. " +
   'Use 5-field cron strings for schedules (e.g. "0 9 * * 1-5"). ' +
   "Use simulate_trigger / simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +

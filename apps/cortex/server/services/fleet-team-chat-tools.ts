@@ -15,12 +15,18 @@ import {
   updateBotTeam,
   type FleetTeamDb,
 } from "./fleet-team.js";
+import {
+  runGovernedDelegationPlan,
+  type DelegationPlanPatternInput,
+  type PeerLegAssignmentInput,
+} from "./fleet-delegation-runner.js";
 
 /** Tool names registered for fleet team chat parity. */
 export const FLEET_TEAM_CHAT_TOOL_NAMES = [
   "list_fleet_bots",
   "get_bot_team",
   "update_bot_team",
+  "delegate_plan",
 ] as const;
 
 /** Dependencies for {@link makeFleetTeamChatTools}. */
@@ -58,6 +64,25 @@ const UpdateBotTeamInput = Schema.Struct({
   ),
 });
 
+const DelegatePlanInput = Schema.Struct({
+  botId: Schema.String.annotations({ description: "Orchestrator Bot id executing the governed delegation plan." }),
+  task: Schema.String.annotations({ description: "Overall objective to delegate across configured peer Bots." }),
+  pattern: Schema.optional(
+    Schema.Literal("parallel", "sequential", "router", "fanout-synthesis", "maker-checker").annotations({
+      description: 'Execution pattern: "parallel" (fanout-synthesis), "sequential" (router), or "maker-checker".',
+    }),
+  ),
+  peerAssignmentsJson: Schema.optional(
+    Schema.String.annotations({
+      description:
+        "Optional JSON array [{ peerBotId, objective?, verb?, maxCostUsd?, toolPosture? }]. Defaults to all peers.",
+    }),
+  ),
+  parentRunId: Schema.optional(
+    Schema.String.annotations({ description: "Optional parent run id to link the Delegation Tree in Inspector." }),
+  ),
+});
+
 function parsePeersJson(
   raw: string | undefined,
 ): { readonly ok: true; readonly value: unknown[] | undefined } | { readonly ok: false; readonly error: string } {
@@ -77,7 +102,7 @@ function parsePeersJson(
   }
 }
 
-/** Build the 3 flat `Effect.Schema` chat parity tools for fleet teamwork. */
+/** Build the 4 flat `Effect.Schema` chat parity tools for fleet teamwork. */
 export function makeFleetTeamChatTools(deps: FleetTeamChatToolsDeps): readonly DefinedTool[] {
   const { db, onMutated } = deps;
 
@@ -156,5 +181,51 @@ export function makeFleetTeamChatTools(deps: FleetTeamChatToolsDeps): readonly D
     },
   });
 
-  return [listFleetBotsTool, getBotTeamTool, updateBotTeamTool];
+  const delegatePlanTool = defineTool({
+    name: "delegate_plan",
+    description:
+      "Execute a governed multi-leg delegation plan from an Orchestrator Bot to its configured peer Bots via executeGovernedDelegationPlan, enforcing monotonic child <= parent posture narrowing, carved child budgets, and verified C5 child receipts.",
+    input: DelegatePlanInput,
+    riskLevel: "medium",
+    mutatesExternalState: true,
+    handler: async (args) => {
+      const assignmentsParsed = parsePeersJson(args.peerAssignmentsJson);
+      if (!assignmentsParsed.ok) return assignmentsParsed.error;
+
+      const res = await runGovernedDelegationPlan(db, args.botId, {
+        task: args.task,
+        ...(args.pattern !== undefined ? { pattern: args.pattern as DelegationPlanPatternInput } : {}),
+        ...(assignmentsParsed.value !== undefined
+          ? { peerAssignments: assignmentsParsed.value as readonly PeerLegAssignmentInput[] }
+          : {}),
+        ...(args.parentRunId !== undefined ? { parentRunId: args.parentRunId } : {}),
+      });
+      if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      onMutated?.({ action: "update", id: res.parentBotId });
+      return JSON.stringify({
+        ok: true,
+        batchId: res.batchId,
+        parentRunId: res.parentRunId,
+        pattern: res.pattern,
+        status: res.status,
+        synthesizedSummary: res.synthesizedSummary,
+        totals: res.totals,
+        verifiedLegs: res.legs.filter((l) => l.receiptVerified).length,
+        totalLegs: res.legs.length,
+        legs: res.legs.map((l) => ({
+          legId: l.legId,
+          childBotId: l.childBotId,
+          status: l.status,
+          childPosture: l.childPosture,
+          receiptVerified: l.receiptVerified,
+          receiptStatus: l.receiptStatus,
+          costUsd: l.costUsd,
+          tokensUsed: l.tokensUsed,
+          summary: l.summary,
+        })),
+      });
+    },
+  });
+
+  return [listFleetBotsTool, getBotTeamTool, updateBotTeamTool, delegatePlanTool];
 }

@@ -74,6 +74,9 @@ export function applyBotWorkersSchema(db: BotWorkersDb): void {
   if (!cols.has("sub_agent_id")) {
     db.exec("ALTER TABLE cortex_bot_workers ADD COLUMN sub_agent_id TEXT;");
   }
+  if (!cols.has("archived_at")) {
+    db.exec("ALTER TABLE cortex_bot_workers ADD COLUMN archived_at INTEGER;");
+  }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_workers_parent_subagent
       ON cortex_bot_workers(parent_bot_id, sub_agent_id)
@@ -154,6 +157,19 @@ export type MessageBotWorkerResult =
 
 export type DeleteBotWorkerResult =
   | { readonly ok: true; readonly id: string; readonly parentBotId: string; readonly sessionId: string }
+  | BotWorkerError;
+
+export type ArchiveBotWorkerResult =
+  | { readonly ok: true; readonly id: string; readonly parentBotId: string; readonly archivedAt: number }
+  | BotWorkerError;
+
+export type ClearCompletedWorkersResult =
+  | {
+      readonly ok: true;
+      readonly botId: string;
+      readonly clearedCount: number;
+      readonly clearedIds: readonly string[];
+    }
   | BotWorkerError;
 
 interface WorkerRow {
@@ -310,7 +326,7 @@ function buildWorkerSessionConfig(
   };
 }
 
-/** Batch-load all workers grouped by `parentBotId` for `listAutonomics` (avoids N+1 queries). */
+/** Batch-load all active (non-archived) workers grouped by `parentBotId` for `listAutonomics` (avoids N+1 queries). */
 export function listAllBotWorkersByParent(
   db: BotWorkersDb,
 ): ReadonlyMap<string, readonly BotWorkerRecord[]> {
@@ -320,6 +336,7 @@ export function listAllBotWorkersByParent(
               tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
               parent_run_id, sub_agent_id
        FROM cortex_bot_workers
+       WHERE archived_at IS NULL
        ORDER BY last_active_at DESC, created_at DESC`,
     )
     .all() as WorkerRow[];
@@ -334,7 +351,7 @@ export function listAllBotWorkersByParent(
   return map;
 }
 
-/** List all dynamic workers belonging to a configured parent Bot. */
+/** List all active (non-archived) dynamic workers belonging to a configured parent Bot. */
 export function listBotWorkers(db: BotWorkersDb, parentBotId: string): ListBotWorkersResult {
   const parent = loadConfiguredParent(db, parentBotId);
   if (!parent.ok) return parent;
@@ -344,14 +361,14 @@ export function listBotWorkers(db: BotWorkersDb, parentBotId: string): ListBotWo
               tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
               parent_run_id, sub_agent_id
        FROM cortex_bot_workers
-       WHERE parent_bot_id = ?
+       WHERE parent_bot_id = ? AND archived_at IS NULL
        ORDER BY last_active_at DESC, created_at DESC`,
     )
     .all(parentBotId) as WorkerRow[];
   return { ok: true, botId: parentBotId, workers: rows.map(rowToWorker) };
 }
 
-/** Look up a single worker belonging to `parentBotId` by id or slug. */
+/** Look up a single non-archived worker belonging to `parentBotId` by id or slug. */
 export function getBotWorker(
   db: BotWorkersDb,
   parentBotId: string,
@@ -363,7 +380,7 @@ export function getBotWorker(
               tool_posture, budget_cap_usd, cost_usd, created_at, last_active_at,
               parent_run_id, sub_agent_id
        FROM cortex_bot_workers
-       WHERE parent_bot_id = ? AND (id = ? OR slug = ?)
+       WHERE parent_bot_id = ? AND archived_at IS NULL AND (id = ? OR slug = ?)
        LIMIT 1`,
     )
     .get(parentBotId, workerIdOrSlug, workerIdOrSlug) as WorkerRow | null;
@@ -689,6 +706,64 @@ export function messageBotWorker(
     worker: updated.worker,
     sessionId: updated.worker.sessionId,
     message: trimmed,
+  };
+}
+
+/** Archive a single non-running worker so it leaves the active sidebar tree without losing its transcript. */
+export function archiveBotWorker(
+  db: BotWorkersDb,
+  parentBotId: string,
+  workerId: string,
+): ArchiveBotWorkerResult {
+  const existing = getBotWorker(db, parentBotId, workerId);
+  if (!existing.ok) return existing;
+  if (existing.worker.status === "running") {
+    return {
+      ok: false,
+      status: 409,
+      code: "worker-running",
+      error: `Worker "${existing.worker.slug}" is running. Stop it before archiving.`,
+    };
+  }
+  const archivedAt = Date.now();
+  db.prepare(
+    `UPDATE cortex_bot_workers SET archived_at = ? WHERE id = ? AND parent_bot_id = ?`,
+  ).run(archivedAt, existing.worker.id, parentBotId);
+  return {
+    ok: true,
+    id: existing.worker.id,
+    parentBotId,
+    archivedAt,
+  };
+}
+
+/** Archive all non-running workers under `parentBotId` while preserving active running workers. */
+export function clearCompletedBotWorkers(
+  db: BotWorkersDb,
+  parentBotId: string,
+): ClearCompletedWorkersResult {
+  const parent = loadConfiguredParent(db, parentBotId);
+  if (!parent.ok) return parent;
+  const rows = db
+    .prepare(
+      `SELECT id FROM cortex_bot_workers
+       WHERE parent_bot_id = ? AND archived_at IS NULL AND status != 'running'`,
+    )
+    .all(parentBotId) as Array<{ id: string }>;
+  const clearedIds = rows.map((r) => r.id);
+  if (clearedIds.length > 0) {
+    const now = Date.now();
+    db.prepare(
+      `UPDATE cortex_bot_workers
+       SET archived_at = ?
+       WHERE parent_bot_id = ? AND archived_at IS NULL AND status != 'running'`,
+    ).run(now, parentBotId);
+  }
+  return {
+    ok: true,
+    botId: parentBotId,
+    clearedCount: clearedIds.length,
+    clearedIds,
   };
 }
 

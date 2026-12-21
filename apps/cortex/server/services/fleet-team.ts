@@ -27,6 +27,17 @@ export {
   type RecordDelegationLegInput,
   type RunDelegationsProjection,
 } from "./fleet-delegations.js";
+export {
+  runGovernedDelegationPlan,
+  toolPostureToDelegationPolicy,
+  normalizeDelegationPattern,
+  type DelegationPlanPatternInput,
+  type PeerLegAssignmentInput,
+  type RunDelegationPlanError,
+  type RunDelegationPlanInput,
+  type RunDelegationPlanResult,
+  type RunDelegationPlanSuccess,
+} from "./fleet-delegation-runner.js";
 
 /** SQLite handle matching `db/queries.ts` (zero new `bun:sqlite` imports). */
 export type FleetTeamDb = Parameters<typeof getGatewayAgents>[0];
