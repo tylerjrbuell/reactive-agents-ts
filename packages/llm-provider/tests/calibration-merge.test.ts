@@ -140,6 +140,21 @@ describe("commitCalibration (the --commit write path)", () => {
     expect(outcome.ok).toBe(false);
     expect(existsSync(join(dir, "new-model.json"))).toBe(false);
   });
+
+  it("defaults to the user calibration cache under HOME when dir is omitted", async () => {
+    const prevHome = process.env.HOME;
+    dir = mkdtempSync(join(tmpdir(), "cal-home-"));
+    process.env.HOME = dir;
+    try {
+      const outcome = await commitCalibration(FULL);
+      const expectedPath = join(dir, ".reactive-agents", "calibrations", "qwen3-4b.json");
+      expect(outcome).toEqual({ ok: true, path: expectedPath, stamped: true, kept: [] });
+      expect(existsSync(expectedPath)).toBe(true);
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+    }
+  });
 });
 
 describe("measureCalibration probe subset, timeout and progress", () => {

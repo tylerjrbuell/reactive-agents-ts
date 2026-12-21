@@ -8,12 +8,18 @@
 // `bun run gate:check` invocations don't re-glob.
 
 import { readdirSync } from "node:fs";
-import { join, dirname, basename } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, basename } from "node:path";
+import { REPO_ROOT } from "./repo-root.js";
 import type { ScenarioModule } from "./types.js";
 
+// Anchored to the workspace root (same pattern as runner.ts) because the gate's
+// scenario files are repo-only TypeScript modules, not shipped in dist/.
 const SCENARIOS_DIR = join(
-  dirname(fileURLToPath(import.meta.url)),
+  REPO_ROOT,
+  "packages",
+  "testing",
+  "src",
+  "gate",
   "scenarios",
 );
 
