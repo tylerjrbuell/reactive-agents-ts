@@ -58,6 +58,85 @@ const AFFIRMED_ABILITY =
 /** Names this short ("AI", "Al") match too much ordinary text to count as the agent. */
 const MIN_SELF_NAME_LENGTH = 3;
 
+/** Tags that mark an entry as a capability/tool limitation record. */
+const CAPABILITY_LIMITATION_TAGS = new Set([
+  "capability-limitation",
+  "capability-limitations",
+  "tool-limitation",
+  "tool-availability",
+  "no-tools",
+]);
+
+/**
+ * Subjectless tool-availability / capability-limitation patterns emitted by
+ * broken or no-tool runs (e.g. `crypto-bot` with only `brief` attached).
+ * Evaluated only when no `OTHER_SUBJECT` precedes the match.
+ */
+const EPHEMERAL_NO_TOOLS_AVAILABLE =
+  /\bno\s+(?:(?:external|live|market[\s-]data|price|crypto(?:[\s-]price)?|web(?:[\s-]search)?|search|lookup|api|data|file|shell|available|configured|attached|active|extra|additional|other)\s+)*(?:[\w-]+\s+or\s+(?:[\w-]+\s+){0,2})?tools?(?:\s+or\s+[\w-]+(?:\s+[\w-]+)?\s+tools?)?\s+(?:(?:are|were|is|was)\s+)?(?:available|attached|configured|enabled|equipped|present|provided|loaded|registered|accessible)\b|\bno\s+tools?\s+(?:available|to\s+\w+)\b/i;
+
+const EPHEMERAL_ONLY_BRIEF_ATTACHED =
+  /\bonly\s+(?:the\s+)?["'`]?brief["'`]?(?:\s+tool)?\s+(?:is|was|are|were)\s+(?:attached|available|enabled|loaded|configured|provided|present|accessible)\b/i;
+
+const EPHEMERAL_DROPPED_PRONOUN_ACCESS =
+  /\b(?:do\s+not|don't|does\s+not|doesn't|did\s+not|didn't)\s+have\s+access\s+to\b|\b(?:have|has)\s+no\s+access\s+to\b/i;
+
+const EPHEMERAL_CANNOT_FETCH_LIVE =
+  /\b(?:cannot|can't|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:fetch|retrieve|look\s*up|get|query|check|pull|access)\s+(?:live|real[\s-]?time|current)\s+(?:[\w-]+\s+){0,3}(?:prices?|data|info|information|quotes?|rates?|results?|web)\b/i;
+
+const EPHEMERAL_CANNOT_USE_TOOL =
+  /\b(?:cannot|can't|can\s+not|unable\s+to|not\s+able\s+to)\s+(?:access|use|call|run|invoke)\s+(?:(?:any|the|a|live|external|price|crypto(?:[\s-]price)?|web(?:[\s-]search)?|search|lookup|market[\s-]data)\s+)*tools?\b/i;
+
+const EPHEMERAL_PASSIVE_UNAVAILABLE =
+  /\b(?:live|real[\s-]?time|current)\s+(?:[\w-]+\s+){0,3}(?:prices?|data|quotes?|rates?|lookup)\s+(?:cannot|can't|can\s+not|could\s+not|couldn't)\s+be\s+(?:fetched|retrieved|accessed|looked\s+up|obtained|queried)\b/i;
+
+const EPHEMERAL_CAPABILITY_LIMITATION_LABEL =
+  /\bcapability\s+limitations?\b[\s:–—-]+.*\b(?:no|not|cannot|can't|unable|unavailable|lack(?:s|ing)?|missing|without|only)\b/i;
+
+const EPHEMERAL_PATTERNS: readonly RegExp[] = [
+  EPHEMERAL_NO_TOOLS_AVAILABLE,
+  EPHEMERAL_ONLY_BRIEF_ATTACHED,
+  EPHEMERAL_DROPPED_PRONOUN_ACCESS,
+  EPHEMERAL_CANNOT_FETCH_LIVE,
+  EPHEMERAL_CANNOT_USE_TOOL,
+  EPHEMERAL_PASSIVE_UNAVAILABLE,
+  EPHEMERAL_CAPABILITY_LIMITATION_LABEL,
+];
+
+/**
+ * Tool-absence / inability phrasing paired with a `capability-limitation` tag.
+ * Pure factual constraints (e.g. API rate limits) carrying the tag pass through.
+ */
+const TAGGED_TOOL_ABSENCE =
+  /\b(?:lack(?:s|ing)?\s+of|missing|no|without|unavailable)\b[\s\S]{0,60}\b(?:tools?|api|access|lookup|live\s+data|market[\s-]data)\b|\b(?:cannot|can't|unable\s+to|not\s+(?:available|attached|configured|enabled|equipped))\b/i;
+
+const hasCapabilityLimitationTag = (tags: readonly string[] | undefined): boolean =>
+  tags !== undefined &&
+  tags.some((t) => CAPABILITY_LIMITATION_TAGS.has(t.trim().toLowerCase()));
+
+/**
+ * True when a sentence states an ephemeral tool-availability or
+ * capability-limitation claim without a first-person subject.
+ */
+const isEphemeralLimitationClaim = (
+  sentence: string,
+  tags?: readonly string[],
+): boolean => {
+  for (const pattern of EPHEMERAL_PATTERNS) {
+    const match = pattern.exec(sentence);
+    if (match && !OTHER_SUBJECT.test(sentence.slice(0, match.index))) {
+      return true;
+    }
+  }
+  if (hasCapabilityLimitationTag(tags)) {
+    const match = TAGGED_TOOL_ABSENCE.exec(sentence);
+    if (match && !OTHER_SUBJECT.test(sentence.slice(0, match.index))) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Compile the agent's own names (agent name, persona name) into one
  * self-subject pattern: whole word, case-insensitive, regex characters
@@ -94,7 +173,12 @@ const selfSubjectEnd = (sentence: string, namePattern: RegExp | undefined): numb
   return first.index + first[0].length;
 };
 
-const classify = (sentence: string, namePattern: RegExp | undefined): boolean => {
+const classify = (
+  sentence: string,
+  namePattern: RegExp | undefined,
+  tags?: readonly string[],
+): boolean => {
+  if (isEphemeralLimitationClaim(sentence, tags)) return true;
   const end = selfSubjectEnd(sentence, namePattern);
   if (end === undefined) return false;
   const predicate = sentence.slice(end);
@@ -104,18 +188,22 @@ const classify = (sentence: string, namePattern: RegExp | undefined): boolean =>
 
 /**
  * True when one sentence claims something about the agent's own tools,
- * access, abilities or permissions. Positive and negative claims both count:
+ * access, abilities or permissions, or states an ephemeral capability
+ * limitation / tool-absence claim. Positive and negative claims both count:
  * availability is a property of the live turn, not a fact to remember.
  *
  * @param sentence - one sentence of memory text
  * @param selfNames - the agent's own names (agent name, persona name); a
  *   sentence with one of them as subject counts as first person. Names
  *   shorter than 3 characters are ignored.
+ * @param tags - optional memory tags; a `capability-limitation` tag pairs
+ *   with tool-absence phrasing to catch entries stored without a self subject.
  */
 export const isSelfCapabilityClaim = (
   sentence: string,
   selfNames?: readonly string[],
-): boolean => classify(sentence, selfNamePattern(selfNames));
+  tags?: readonly string[],
+): boolean => classify(sentence, selfNamePattern(selfNames), tags);
 
 /** Split memory text into sentences (terminal punctuation or line breaks). */
 const sentencesOf = (text: string): string[] =>
@@ -126,13 +214,15 @@ const sentencesOf = (text: string): string[] =>
  *
  * @param text - memory content (one or more sentences)
  * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
+ * @param tags - optional memory tags (see {@link isSelfCapabilityClaim})
  */
 export const containsSelfCapabilityClaim = (
   text: string,
   selfNames?: readonly string[],
+  tags?: readonly string[],
 ): boolean => {
   const namePattern = selfNamePattern(selfNames);
-  return sentencesOf(text).some((s) => classify(s, namePattern));
+  return sentencesOf(text).some((s) => classify(s, namePattern, tags));
 };
 
 /**
@@ -141,15 +231,17 @@ export const containsSelfCapabilityClaim = (
  *
  * @param text - memory content
  * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
+ * @param tags - optional memory tags (see {@link isSelfCapabilityClaim})
  * @returns the remaining text and how many sentences were removed
  */
 export const stripSelfCapabilityClaims = (
   text: string,
   selfNames?: readonly string[],
+  tags?: readonly string[],
 ): { readonly text: string; readonly removed: number } => {
   const namePattern = selfNamePattern(selfNames);
   const sentences = sentencesOf(text);
-  const kept = sentences.filter((s) => !classify(s, namePattern));
+  const kept = sentences.filter((s) => !classify(s, namePattern, tags));
   const removed = sentences.length - kept.length;
   return removed === 0 ? { text, removed: 0 } : { text: kept.join(" "), removed };
 };
@@ -162,14 +254,16 @@ export const stripSelfCapabilityClaims = (
  * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
  * @returns the entries to recall and the ids that were dropped
  */
-export const filterSemanticForRecall = <E extends { readonly id: string; readonly content: string }>(
+export const filterSemanticForRecall = <
+  E extends { readonly id: string; readonly content: string; readonly tags?: readonly string[] },
+>(
   entries: readonly E[],
   selfNames?: readonly string[],
 ): { readonly kept: E[]; readonly droppedIds: string[] } => {
   const kept: E[] = [];
   const droppedIds: string[] = [];
   for (const e of entries) {
-    if (containsSelfCapabilityClaim(e.content, selfNames)) droppedIds.push(e.id);
+    if (containsSelfCapabilityClaim(e.content, selfNames, e.tags)) droppedIds.push(e.id);
     else kept.push(e);
   }
   return { kept, droppedIds };

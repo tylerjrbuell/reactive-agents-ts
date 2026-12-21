@@ -237,7 +237,7 @@ export const formatSemanticMarkdown = (
   // blocked empty-arg tool-gate refusals are never projected.
   const recallable = entries.filter(
     (e) =>
-      !containsSelfCapabilityClaim(e.content, selfNames) &&
+      !containsSelfCapabilityClaim(e.content, selfNames, e.tags) &&
       !containsToolGateRefusal(e.content),
   );
   if (recallable.length === 0) return "";

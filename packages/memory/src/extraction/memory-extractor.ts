@@ -18,7 +18,7 @@ const withoutNoise = (
 ): SemanticEntry[] =>
   entries.filter(
     (e) =>
-      !containsSelfCapabilityClaim(e.content, selfNames) &&
+      !containsSelfCapabilityClaim(e.content, selfNames, e.tags) &&
       !containsToolGateRefusal(e.content),
   );
 
