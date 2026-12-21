@@ -620,6 +620,7 @@ export {
 export {
   discoverToolsTool,
   makeDiscoverToolsHandler,
+  type AvailableLazyServer,
   type DiscoverToolsState,
 } from "./skills/discover-tools.js";
 export {

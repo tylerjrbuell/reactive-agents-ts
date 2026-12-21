@@ -675,3 +675,214 @@ describe("discover-tools handler — Item 141 regressions", () => {
     expect(secondOut).toContain("heavy/tool-2");
   });
 });
+
+// Item 161 regressions (2026-12-20 live Cortex traces):
+// 1. Rediscovery loop redirect (01MAB0GC1B8CGC8CH2N0NB7ZAK)
+// 2. Noisy file/code appendix suppression on non-code queries
+// 3. Additive optional availableLazyServers hint seam (01MAB0PXRGKGWQ1ZH94QCK3AAA, 01MAB0SCCV9WX5GC4EET8M1BNT)
+describe("discover-tools handler — Item 161 regressions", () => {
+  const CRYPTO_CATALOG: DiscoverableTool[] = [
+    {
+      name: "crypto-price",
+      description: "Get current crypto prices for a coin symbol like BTC, ETH, or XRP.",
+      parameters: [{ name: "symbol", type: "string", required: true }],
+    },
+    {
+      name: "web-search",
+      description: "Search the web and return the top results for a query.",
+      parameters: [{ name: "query", type: "string", required: true }],
+    },
+    {
+      name: "grep",
+      description: "Search file contents for a regex pattern to find where something is defined.",
+      parameters: [{ name: "pattern", type: "string", required: true }],
+    },
+    {
+      name: "file-read",
+      description: "Read the contents of a file from disk.",
+      parameters: [{ name: "path", type: "string", required: true }],
+    },
+    {
+      name: "code-execute",
+      description: "Execute code in a sandboxed environment.",
+      parameters: [{ name: "code", type: "string", required: true }],
+    },
+  ];
+
+  async function runWithRef(
+    args: Record<string, unknown>,
+    discoveredRef: Ref.Ref<Set<string>>,
+    extra: Partial<DiscoverToolsState> = {},
+  ): Promise<{ out: string; discovered: Set<string> }> {
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => CRYPTO_CATALOG,
+      discoveredRef,
+      ...extra,
+    });
+    const out = String(await Effect.runPromise(handler(args)));
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    return { out, discovered };
+  }
+
+  it("emits imperative redirect when all requested names[] are already discovered", async () => {
+    const discoveredRef = await Effect.runPromise(
+      Ref.make(new Set(["crypto-price", "web-search"])),
+    );
+    const { out, discovered } = await runWithRef(
+      { names: ["crypto-price", "web-search"] },
+      discoveredRef,
+    );
+    expect(out.split("\n")[0]).toBe(
+      "ALREADY DISCOVERED & CALLABLE: crypto-price, web-search — call them directly now. Do NOT call discover-tools again for these names.",
+    );
+    expect([...discovered].sort()).toEqual(["crypto-price", "web-search"]);
+  });
+
+  it("handles partial mix in names[]: redirects already-discovered and promotes new tools", async () => {
+    const discoveredRef = await Effect.runPromise(
+      Ref.make(new Set(["crypto-price"])),
+    );
+    const { out, discovered } = await runWithRef(
+      { names: ["crypto-price", "web-search"] },
+      discoveredRef,
+    );
+    expect(out.split("\n")[0]).toContain("ALREADY DISCOVERED & CALLABLE: crypto-price");
+    expect(out.split("\n")[0]).toContain("do NOT call discover-tools again");
+    expect(out).toContain("- web-search(query: string)");
+    expect(out).toContain("[already discovered]");
+    expect([...discovered].sort()).toEqual(["crypto-price", "web-search"]);
+  });
+
+  it("emits imperative redirect for multi-name query rediscovery", async () => {
+    const discoveredRef = await Effect.runPromise(
+      Ref.make(new Set(["crypto-price", "web-search"])),
+    );
+    const { out } = await runWithRef(
+      { query: "crypto-price web-search" },
+      discoveredRef,
+    );
+    expect(out.split("\n")[0]).toBe(
+      "ALREADY DISCOVERED & CALLABLE: crypto-price, web-search — call them directly now. Do NOT call discover-tools again for these names.",
+    );
+  });
+
+  it("emits imperative redirect on keyword query whose top matches are already discovered and skips appendix", async () => {
+    const discoveredRef = await Effect.runPromise(
+      Ref.make(new Set(["crypto-price"])),
+    );
+    const { out, discovered } = await runWithRef(
+      { query: "crypto price" },
+      discoveredRef,
+      { getTaskRelevantTools: () => ["crypto-price", "web-search", "grep"] },
+    );
+    expect(out.split("\n")[0]).toBe(
+      "ALREADY DISCOVERED & CALLABLE: crypto-price — call them directly now. Do NOT call discover-tools again for these names.",
+    );
+    expect(out).not.toContain("Also needed for this task");
+    expect([...discovered]).toEqual(["crypto-price"]);
+  });
+
+  it("suppresses unrelated file/code tools from appendix when query matched non-code tools", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const { out, discovered } = await runWithRef(
+      { query: "price of xrp" },
+      discoveredRef,
+      { getTaskRelevantTools: () => ["crypto-price", "grep", "file-read", "code-execute", "web-search"] },
+    );
+    expect(out).toContain("- crypto-price(");
+    expect(out).toContain("- web-search(");
+    expect(out).not.toContain("- grep(");
+    expect(out).not.toContain("- file-read(");
+    expect(out).not.toContain("- code-execute(");
+    expect([...discovered].sort()).toEqual(["crypto-price", "web-search"]);
+  });
+
+  it("keeps file/code tools in appendix when the query itself matched a file/code tool", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const { out, discovered } = await runWithRef(
+      { query: "read file contents" },
+      discoveredRef,
+      { getTaskRelevantTools: () => ["file-read", "grep"] },
+    );
+    expect(out).toContain("- file-read(");
+    expect(out).toContain("- grep(");
+    expect([...discovered].sort()).toEqual(["file-read", "grep"]);
+  });
+
+  it("appends lazy MCP server hint on miss for unloaded airbnb and notion servers", async () => {
+    const lazyServers = [
+      { name: "airbnb", toolCount: 12 },
+      { name: "notion", toolCount: 77 },
+    ];
+    const ref1 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const airbnb = await runWithRef(
+      { query: "airbnb" },
+      ref1,
+      { availableLazyServers: () => lazyServers },
+    );
+    expect(airbnb.out).toContain(
+      "Lazy MCP server 'airbnb' (12 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'airbnb' }) to load it, then call discover-tools.",
+    );
+    expect(airbnb.out).not.toContain("Lazy MCP server 'notion'");
+
+    const ref2 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const notion = await runWithRef(
+      { query: "notion search pages" },
+      ref2,
+      { availableLazyServers: () => lazyServers },
+    );
+    expect(notion.out).toContain(
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+    );
+  });
+
+  it("appends lazy MCP server hint on unmatched server-prefix names[] and supports custom loadToolName", async () => {
+    const ref1 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const prefixed = await runWithRef(
+      { names: ["notion/search-pages"] },
+      ref1,
+      { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
+    );
+    expect(prefixed.out).toContain(
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+    );
+
+    const ref2 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const custom = await runWithRef(
+      { query: "slack messages" },
+      ref2,
+      { availableLazyServers: () => [{ name: "slack", loadToolName: "load_server" }] },
+    );
+    expect(custom.out).toContain(
+      "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it, then call discover-tools.",
+    );
+  });
+
+  it("appends lazy MCP server hint when catalog is empty or query hits an unrelated tool with server prefix", async () => {
+    const emptyHandler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => [],
+      discoveredRef: await Effect.runPromise(Ref.make(new Set<string>())),
+      availableLazyServers: () => [{ name: "notion", toolCount: 77 }],
+    });
+    const emptyOut = String(await Effect.runPromise(emptyHandler({ query: "notion/search" })));
+    expect(emptyOut).toContain(
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+    );
+
+    const ref = await Effect.runPromise(Ref.make(new Set<string>()));
+    const mixed = await runWithRef(
+      { query: "notion search web" },
+      ref,
+      { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
+    );
+    expect(mixed.out).toContain(
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it, then call discover-tools.",
+    );
+  });
+
+  it("omits lazy MCP server hints when availableLazyServers is not provided", async () => {
+    const ref = await Effect.runPromise(Ref.make(new Set<string>()));
+    const { out } = await runWithRef({ query: "airbnb" }, ref);
+    expect(out).not.toContain("Lazy MCP server");
+  });
+});

@@ -26,6 +26,17 @@ export interface DiscoverableTool {
 }
 
 /**
+ * Descriptor for an unloaded lazy MCP server that can be loaded on demand.
+ * Additive seam for hosts (such as Cortex) to surface unloaded servers when
+ * discover-tools misses or sees a server prefix.
+ */
+export interface AvailableLazyServer {
+  readonly name: string;
+  readonly toolCount?: number;
+  readonly loadToolName?: string;
+}
+
+/**
  * Per-run state for discover-tools.
  *
  * The curator gates which tool schemas reach the model each iteration. When
@@ -76,10 +87,32 @@ export interface DiscoverToolsState {
    * least one). Estimate: serialized descriptor length / 4.
    */
   readonly schemaBudget?: number;
+  /**
+   * Optional provider of unloaded lazy MCP servers. When a query misses (or
+   * matches a server prefix such as `notion/*` or `airbnb`), discover-tools
+   * appends a hint telling the model which server to load and how.
+   */
+  readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
 }
 
 /** Maximum task-relevant tools appended to a query answer. */
 const TASK_RELEVANT_APPENDIX_CAP = 4;
+
+/**
+ * File/code tools suppressed from the task-relevant appendix when a query
+ * already has confident matches for non-code tools (e.g. "Find the price of
+ * xrp." matching `crypto-price` should not pull in `grep` just because the
+ * task contains the word "find").
+ */
+const FILE_CODE_TOOLS = new Set([
+  "grep",
+  "file-read",
+  "file-write",
+  "file-edit",
+  "list-directory",
+  "code-execute",
+  "shell-execute",
+]);
 
 /**
  * Default cap on tools one discover-tools call marks discovered.
@@ -139,11 +172,14 @@ function taskRelevantAppendix(
 ): readonly DiscoverableTool[] {
   const names = state.getTaskRelevantTools?.() ?? [];
   if (names.length === 0) return [];
+  const suppressFileCode =
+    matches.length > 0 && !matches.some((t) => FILE_CODE_TOOLS.has(t.name));
   const byName = new Map(all.map((t) => [t.name, t] as const));
   const taken = new Set(matches.map((t) => t.name));
   const out: DiscoverableTool[] = [];
   for (const name of names) {
     if (out.length >= TASK_RELEVANT_APPENDIX_CAP) break;
+    if (suppressFileCode && FILE_CODE_TOOLS.has(name)) continue;
     const tool = byName.get(name);
     if (tool === undefined || taken.has(name)) continue;
     taken.add(name);
@@ -229,7 +265,12 @@ export const makeDiscoverToolsHandler =
 
       const all = state.getAllToolDefinitions();
       if (all.length === 0) {
-        return emptyCatalogAnswer(state.getUnlistedToolCount?.());
+        const empty = emptyCatalogAnswer(state.getUnlistedToolCount?.());
+        const hints = lazyServerHints(
+          state,
+          query ? [...requestedNames, query] : requestedNames,
+        );
+        return hints.length > 0 ? [empty, ...hints].join("\n") : empty;
       }
 
       // ── Explicit `names` array: normalized exact lookup only. ──
@@ -239,20 +280,22 @@ export const makeDiscoverToolsHandler =
           return [
             `No tools matched the requested name(s): ${unmatched.join(", ")}.`,
             TOOLS_ONLY_NOTE,
+            ...lazyServerHints(state, unmatched),
             `Call discover-tools with no arguments to see every available tool by name, or with a sharper keyword as query.`,
           ].join("\n");
         }
         const exactSet = new Set(matched.map((t) => t.name));
         const result = yield* disclose(state, all, matched, exactSet, requestedLimit);
         const lines = [
+          ...alreadyDiscoveredNotice(matched, result.alreadyLoaded),
           `Top ${matched.length} TOOLS matching requested name(s) (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
-          ...catalogLines(matched, result.loaded),
+          ...catalogLines(matched, result.loaded, result.alreadyLoaded),
           ...loadHint(matched, result.loaded),
           ...budgetNote(result),
         ];
         if (unmatched.length > 0) {
-          lines.push(`Not found: ${unmatched.join(", ")}.`);
+          lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched));
         }
         return lines.join("\n");
       }
@@ -284,14 +327,15 @@ export const makeDiscoverToolsHandler =
           const exactSet = new Set(matched.map((t) => t.name));
           const result = yield* disclose(state, all, matched, exactSet, requestedLimit);
           const lines = [
+            ...alreadyDiscoveredNotice(matched, result.alreadyLoaded),
             `Top ${matched.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
             TOOLS_ONLY_NOTE,
-            ...catalogLines(matched, result.loaded),
+            ...catalogLines(matched, result.loaded, result.alreadyLoaded),
             ...loadHint(matched, result.loaded),
             ...budgetNote(result),
           ];
           if (unmatched.length > 0) {
-            lines.push(`Not found: ${unmatched.join(", ")}.`);
+            lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched));
           }
           return lines.join("\n");
         }
@@ -341,6 +385,7 @@ export const makeDiscoverToolsHandler =
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
             `available to you — scan it below for the one you need before concluding ` +
             `nothing fits; a real match can still be here even without a keyword hit.`,
+          ...lazyServerHints(state, [query]),
           ...body,
           `If, after checking, genuinely none of the above can do what you need, that ` +
             `capability is NOT available as a tool; do not assume a hidden tool exists ` +
@@ -351,18 +396,30 @@ export const makeDiscoverToolsHandler =
 
       const matches = confident.map((r) => r.tool);
       const exact = exactlyNamed(all, query);
+      const priorDiscovered = yield* Effect.flatMap(
+        resolveStore(state.discoveredRef, currentDiscoveredToolsStore),
+        Ref.get,
+      );
+      const allMatchesAlreadyDiscovered = matches.every((t) => priorDiscovered.has(t.name));
       // Item 141: when the caller named a specific tool, do not append
       // unrelated task-relevant tools.
+      // Item 161: when all matched tools are already discovered, do not append
+      // extra task-relevant tools on a rediscovery call.
       const hasExactMatch = matches.some((t) => exact.has(t.name));
-      const appendix = hasExactMatch ? [] : taskRelevantAppendix(state, all, matches);
+      const appendix =
+        hasExactMatch || allMatchesAlreadyDiscovered
+          ? []
+          : taskRelevantAppendix(state, all, matches);
       const result = yield* disclose(state, all, [...matches, ...appendix], exact, requestedLimit);
       const loadedAppendix = appendix.filter((t) => result.loaded.has(t.name));
       const lines = [
+        ...alreadyDiscoveredNotice(matches, result.alreadyLoaded),
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
         TOOLS_ONLY_NOTE,
-        ...catalogLines(matches, result.loaded),
+        ...catalogLines(matches, result.loaded, result.alreadyLoaded),
         ...loadHint(matches, result.loaded),
         ...budgetNote(result),
+        ...lazyServerHints(state, [query]),
       ];
       if (loadedAppendix.length > 0) {
         lines.push("Also needed for this task (now callable):", ...loadedAppendix.map(formatToolLine));
@@ -386,6 +443,7 @@ function estimateSchemaTokens(t: DiscoverableTool): number {
 
 interface DiscloseResult {
   readonly loaded: ReadonlySet<string>;
+  readonly alreadyLoaded: ReadonlySet<string>;
   readonly deferred: readonly DiscoverableTool[];
   readonly usedTokens: number;
   readonly budget?: number;
@@ -421,6 +479,7 @@ function disclose(
       const picked: DiscoverableTool[] = [];
       const deferred: DiscoverableTool[] = [];
       const loaded = new Set<string>();
+      const alreadyLoaded = new Set<string>();
       const seen = new Set<string>();
       // Tools the query names exactly load first: the model asked for them by
       // name, so they get priority over ranked extras.
@@ -433,6 +492,7 @@ function disclose(
         seen.add(t.name);
         if (alreadyDiscovered.has(t.name)) {
           loaded.add(t.name);
+          alreadyLoaded.add(t.name);
           continue;
         }
         if (picked.length >= cap) continue;
@@ -463,6 +523,7 @@ function disclose(
         : Effect.void;
       return Effect.as(update, {
         loaded,
+        alreadyLoaded,
         deferred,
         usedTokens: cumulativeSpent,
         ...(budget === undefined ? {} : { budget }),
@@ -583,9 +644,74 @@ function exactlyNamed(tools: readonly DiscoverableTool[], query: string): Readon
   );
 }
 
+/**
+ * Imperative redirect emitted at the top of a response when requested names or
+ * returned top matches were already discovered in an earlier call.
+ */
+function alreadyDiscoveredNotice(
+  tools: readonly DiscoverableTool[],
+  alreadyLoaded: ReadonlySet<string>,
+): readonly string[] {
+  const names = tools.filter((t) => alreadyLoaded.has(t.name)).map((t) => t.name);
+  if (names.length === 0) return [];
+  if (names.length === tools.length) {
+    return [
+      `ALREADY DISCOVERED & CALLABLE: ${names.join(", ")} — call them directly now. Do NOT call discover-tools again for these names.`,
+    ];
+  }
+  return [
+    `ALREADY DISCOVERED & CALLABLE: ${names.join(", ")} — call those directly now (do NOT call discover-tools again for them). Newly loaded tools are shown below.`,
+  ];
+}
+
+/**
+ * Hint lines for unloaded lazy MCP servers matching the query or requested
+ * names (exact name, server prefix before `/`, or word token).
+ */
+function lazyServerHints(
+  state: DiscoverToolsState,
+  inputs: readonly string[],
+): readonly string[] {
+  const servers = state.availableLazyServers?.() ?? [];
+  if (servers.length === 0 || inputs.length === 0) return [];
+  const needles = new Set<string>();
+  for (const raw of inputs) {
+    const lower = raw.toLowerCase().trim();
+    if (lower.length === 0) continue;
+    needles.add(lower);
+    const slash = lower.indexOf("/");
+    if (slash > 0) needles.add(lower.slice(0, slash));
+    for (const tok of lower.split(/[\s,/_\-*]+/)) {
+      if (tok.length >= 2) needles.add(tok);
+    }
+  }
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const s of servers) {
+    const key = s.name.toLowerCase().trim();
+    if (key.length === 0 || seen.has(key) || !needles.has(key)) continue;
+    seen.add(key);
+    const countPart = s.toolCount !== undefined ? ` (${s.toolCount} tools)` : "";
+    const loadTool = s.loadToolName ?? "load_mcp_server";
+    lines.push(
+      `Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. ` +
+        `Call ${loadTool}({ name: '${s.name}' }) to load it, then call discover-tools.`,
+    );
+  }
+  return lines;
+}
+
 /** A loaded tool with its parameters, any other as one index line with no schema. */
-function catalogLines(tools: readonly DiscoverableTool[], loaded: ReadonlySet<string>): readonly string[] {
-  return tools.map((t) => (loaded.has(t.name) ? formatToolLine(t) : indexLine(t)));
+function catalogLines(
+  tools: readonly DiscoverableTool[],
+  loaded: ReadonlySet<string>,
+  alreadyLoaded: ReadonlySet<string> = new Set(),
+): readonly string[] {
+  return tools.map((t) => {
+    if (!loaded.has(t.name)) return indexLine(t);
+    const line = formatToolLine(t);
+    return alreadyLoaded.has(t.name) ? `${line} [already discovered]` : line;
+  });
 }
 
 /** How to load an index-listed tool. Empty when every listed tool is loaded. */
