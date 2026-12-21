@@ -671,6 +671,7 @@ export const startSubAgentTask = (
       name: t.name,
       task: t.task,
       taskId: String(childTaskId),
+      correlationId: agentId,
       context: childCtx,
       effect: childEffect,
     });

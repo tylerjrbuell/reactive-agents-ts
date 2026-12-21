@@ -72,6 +72,34 @@ describe("1. writers merge by kind (a prior kind they do not own survives)", () 
     keepsPrior(out.pendingGuidance)
   })
 
+  it("continue-thinking narrows gateBlockedTools when stuck with missing required tools", () => {
+    const s = base({
+      steps: [
+        makeStep("observation", "Continue working on the task. Remaining required tools: web-search."),
+        makeStep("observation", "Continue working on the task. Remaining required tools: web-search."),
+      ],
+    })
+    const out = continueThinking({
+      state: s,
+      input: makeKernelInput({
+        requiredTools: ["web-search"],
+        availableToolSchemas: [WEB_SEARCH, { name: "file-read", description: "read", parameters: [] }],
+      }),
+      profile: CONTEXT_PROFILES.local,
+      adapter: {},
+      turn: turn(s),
+      thinkingContent: "",
+      shaped: false,
+      reqTools: ["web-search"],
+      missingReq: ["web-search"],
+      unavailableHint: undefined,
+    })
+    expect(out.meta.gateBlockedTools).toContain("file-read")
+    expect(out.meta.gateBlockedTools).not.toContain("web-search")
+    expect(out.pendingGuidance?.errorRecovery).not.toContain("RIGHT NOW")
+    expect(out.pendingGuidance?.errorRecovery).toContain("web-search")
+  })
+
   it("strike-2 plain-text instruction (unresolved-tool-call.ts)", async () => {
     const s = base({ steps: [makeStep("thought", "{bad", UNRESOLVED_STEP_META)] })
     const out = await Effect.runPromise(guardUnresolvedToolCall(s, turn(s), "{bad again"))

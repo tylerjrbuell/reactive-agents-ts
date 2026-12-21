@@ -397,6 +397,7 @@ export const createLocalAgentToolRegistration = (
           name: subName,
           task,
           taskId: String(taskObj.id),
+          correlationId: childAgentId,
           context: childCtx,
           effect: childEffect,
         });

@@ -194,4 +194,67 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(steerEnded).toContain("already ended");
     expect(steerEnded).toContain("reported back automatically");
   }, 15_000);
+
+  it("includes structured childState and activeCount on list and await results", async () => {
+    const reg = makeChildAgents();
+    const a = makeController();
+    const b = makeController();
+    reg.register({ id: "p.a-1", name: "alpha", task: "alpha", controller: a });
+    reg.expectBackground("p.a-1");
+    const relB = reg.register({ id: "p.b-2", name: "beta", task: "beta", controller: b });
+    reg.expectBackground("p.b-2");
+    relB.release();
+    reg.finish({
+      id: "p.b-2",
+      name: "beta",
+      task: "beta",
+      status: "completed",
+      result: okResult("beta", "beta done"),
+      startedAt: Date.now() - 500,
+      finishedAt: Date.now(),
+    });
+
+    const rows = (await runWithRegistry(reg, { action: "list" })) as Array<{
+      id: string;
+      status: string;
+      childState: string;
+      activeCount: number;
+    }>;
+    const alphaRow = rows.find((r) => r.id === "p.a-1");
+    const betaRow = rows.find((r) => r.id === "p.b-2");
+    expect(alphaRow?.childState).toBe("running");
+    expect(alphaRow?.activeCount).toBe(1);
+    expect(betaRow?.childState).toBe("completed");
+    expect(betaRow?.activeCount).toBe(1);
+
+    const timedOut = (await runWithRegistry(reg, { action: "await", id: "p.a-1", timeoutMs: 20 })) as {
+      childState: string;
+      activeCount: number;
+    };
+    expect(timedOut.childState).toBe("running");
+    expect(timedOut.activeCount).toBe(1);
+
+    const partialBatch = (await runWithRegistry(reg, { action: "await", timeoutMs: 20 })) as {
+      childState: string;
+      activeCount: number;
+    };
+    expect(partialBatch.childState).toBe("running");
+    expect(partialBatch.activeCount).toBe(1);
+
+    reg.finish({
+      id: "p.a-1",
+      name: "alpha",
+      task: "alpha",
+      status: "completed",
+      result: okResult("alpha", "alpha done"),
+      startedAt: Date.now() - 600,
+      finishedAt: Date.now(),
+    });
+    const settledBatch = (await runWithRegistry(reg, { action: "await", timeoutMs: 20 })) as {
+      childState: string;
+      activeCount: number;
+    };
+    expect(settledBatch.childState).toBe("completed");
+    expect(settledBatch.activeCount).toBe(0);
+  }, 15_000);
 });

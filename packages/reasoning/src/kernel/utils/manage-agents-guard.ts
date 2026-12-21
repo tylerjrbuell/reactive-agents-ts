@@ -49,6 +49,27 @@ export type ManageAgentsGuardDecision =
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Structured child lifecycle state emitted by `manage-agents`. */
+export type ManageAgentsChildState = "running" | "completed" | "failed" | "stopped" | "not_found";
+
+const TERMINAL_CHILD_STATES: ReadonlySet<string> = new Set([
+  "completed",
+  "failed",
+  "stopped",
+  "not_found",
+]);
+
+function tryParseJson(content: string | undefined): unknown {
+  if (typeof content !== "string") return undefined;
+  const trimmed = content.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
 /** True when `toolName` is the `manage-agents` delegation companion tool. */
 export const isManageAgentsTool = (toolName: string): boolean => toolName === DELEGATION_COMPANION;
 
@@ -87,6 +108,10 @@ export function isTransientSteerObservation(content: string | undefined): boolea
 /** True when a `manage-agents` observation explicitly reports a dead, missing, or invalid target. */
 export function isDeadChildObservation(content: string | undefined): boolean {
   if (typeof content !== "string") return false;
+  const parsed = tryParseJson(content);
+  if (isRecord(parsed) && typeof parsed.childState === "string") {
+    return TERMINAL_CHILD_STATES.has(parsed.childState);
+  }
   return (
     /already ended/i.test(content) ||
     /no such (?:background )?sub-agent/i.test(content) ||
@@ -112,24 +137,26 @@ export function isActiveManageAgentsObservation(
     return isTransientSteerObservation(trimmed);
   }
 
-  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.some((item) => isRecord(item) && (item.done === false || item.status === "running"));
-      }
-      if (isRecord(parsed)) {
-        if (parsed.status === "running") return true;
-        if (Array.isArray(parsed.running) && parsed.running.length > 0) return true;
-        return false;
-      }
-    } catch {
-      // Truncated/previewed JSON falls through to text markers below.
-    }
+  const parsed = tryParseJson(trimmed);
+  if (Array.isArray(parsed)) {
+    return parsed.some((item) => {
+      if (!isRecord(item)) return false;
+      if (typeof item.activeCount === "number") return item.activeCount > 0;
+      if (typeof item.childState === "string") return item.childState === "running";
+      return item.done === false || item.status === "running";
+    });
+  }
+  if (isRecord(parsed)) {
+    if (typeof parsed.activeCount === "number") return parsed.activeCount > 0;
+    if (typeof parsed.childState === "string") return parsed.childState === "running";
+    if (parsed.status === "running") return true;
+    if (Array.isArray(parsed.running) && parsed.running.length > 0) return true;
+    return false;
   }
 
   return (
     /Still running \(\d+\):/.test(trimmed) ||
+    /"childState"\s*:\s*"running"/.test(trimmed) ||
     /"status"\s*:\s*"running"/.test(trimmed) ||
     /"done"\s*:\s*false/.test(trimmed) ||
     /"running"\s*:\s*\[\s*\{/.test(trimmed)
