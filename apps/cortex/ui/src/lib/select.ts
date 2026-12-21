@@ -13,6 +13,8 @@ export interface SelectOption {
   readonly description?: string;
   /** Section heading; options with the same group are shown together. */
   readonly group?: string;
+  /** Optional tiny status dot rendered beside the label (e.g. "ok" green dot for ready connectors). */
+  readonly dot?: "ok" | "warn" | "bad" | "neutral";
   readonly disabled?: boolean;
 }
 

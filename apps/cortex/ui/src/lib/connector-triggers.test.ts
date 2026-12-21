@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   buildConnectorToolArgs,
+  clampOptionDescription,
   pickDefaultWatchableTool,
+  toConnectorSelectOptions,
   toResourceSelectOptions,
   toToolSelectOptions,
 } from "./connector-triggers.js";
@@ -101,7 +103,48 @@ describe("Connector-to-Trigger UI helpers & agent-created trigger editing", () =
     expect(payload.config?.mcpPoll?.toolArgs).toEqual({ database_id: "db-roadmap" });
   });
 
-  it("enforces TriggerBuilder + ConnectorCard design-system invariants (Ready badge, kit Select, zero native select/title)", () => {
+  it("clamps multi-line MCP tool descriptions to 1 crisp line and formats connector Select options with green ready dot", () => {
+    const longDesc = [
+      "Searches all Notion pages and databases shared with the integration.",
+      "Supports filtering by object type, sorting by last_edited_time,",
+      "and paginating through large workspaces with start_cursor.",
+      "Returns structured page objects with parent metadata.",
+    ].join("\n");
+
+    const clamped = clampOptionDescription(longDesc);
+    expect(clamped).toBeDefined();
+    expect(clamped).not.toContain("\n");
+    expect(clamped!.length).toBeLessThanOrEqual(75);
+    expect(clamped!.endsWith("…")).toBe(true);
+
+    const toolOpts = toToolSelectOptions([
+      { toolName: "notion/API-post-search", rawName: "API-post-search", description: longDesc },
+    ]);
+    expect(toolOpts[0]?.description?.length).toBeLessThanOrEqual(75);
+    expect(toolOpts[0]?.description).not.toContain("\n");
+
+    const connOpts = toConnectorSelectOptions([
+      {
+        serverId: "srv-notion",
+        name: "Notion",
+        presetId: "notion",
+        tagline: "Workspace pages, databases, and comments",
+        cachedToolCount: 77,
+        status: "connected",
+        ready: true,
+      },
+    ]);
+    expect(connOpts).toEqual([
+      {
+        value: "srv-notion",
+        label: "Notion · 77 tools · Ready",
+        description: "Workspace pages, databases, and comments",
+        dot: "ok",
+      },
+    ]);
+  });
+
+  it("enforces TriggerBuilder + ConnectorTriggerSection progressive-disclosure & design-system invariants", () => {
     const sectionSrc = readFileSync(
       resolve(UI_ROOT, "lib/components/autonomics/ConnectorTriggerSection.svelte"),
       "utf-8",
@@ -110,18 +153,47 @@ describe("Connector-to-Trigger UI helpers & agent-created trigger editing", () =
       resolve(UI_ROOT, "lib/components/autonomics/TriggerBuilder.svelte"),
       "utf-8",
     );
+    const advancedSrc = readFileSync(
+      resolve(UI_ROOT, "lib/components/autonomics/TriggerAdvancedSection.svelte"),
+      "utf-8",
+    );
+    const selectSrc = readFileSync(
+      resolve(UI_ROOT, "lib/components/kit/Select.svelte"),
+      "utf-8",
+    );
     const cardSrc = readFileSync(
       resolve(UI_ROOT, "lib/components/tools/ConnectorCard.svelte"),
       "utf-8",
     );
 
+    // Compact searchable Connector Select (no 8-card grid)
     expect(sectionSrc).toContain("Ready — no external setup");
+    expect(sectionSrc).toContain("tb-mcp-connector-select");
     expect(sectionSrc).toContain("tb-mcp-resource-select");
+    expect(sectionSrc).toContain("tb-mcp-watch-mode");
     expect(sectionSrc).toContain("<Select");
+    expect(sectionSrc).not.toContain("ct-grid");
     expect(sectionSrc).not.toMatch(/<select[\s>]/);
     expect(sectionSrc).not.toMatch(/\btitle=/);
 
+    // Compact 1-row segmented source bar (no 9-card kind-grid) + collapsed-by-default Advanced disclosure
+    expect(builderSrc).toContain("tb-source-bar");
+    expect(builderSrc).not.toContain("kind-grid");
     expect(builderSrc).toContain("ConnectorTriggerSection");
+    expect(builderSrc).toContain("TriggerAdvancedSection");
+    expect(builderSrc).toContain("let advancedOpen = $state(false)");
+    expect(builderSrc).not.toMatch(/<select[\s>]/);
+
+    expect(advancedSrc).toContain("tb-advanced-toggle");
+    expect(advancedSrc).toContain("tb-advanced-panel");
+    expect(advancedSrc).toContain("tb-mcp-tool-select");
+    expect(advancedSrc).toContain("tb-mcp-cadence");
+    expect(advancedSrc).not.toMatch(/<select[\s>]/);
+
+    // Select clamps descriptions to 1 crisp line
+    expect(selectSrc).toContain("-webkit-line-clamp: 1");
+    expect(selectSrc).toContain("use:tooltip");
+
     expect(cardSrc).toContain("cg-automate-");
     expect(cardSrc).toContain("connectorAutomateHref");
   });

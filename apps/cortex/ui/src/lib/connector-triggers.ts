@@ -82,6 +82,40 @@ export const CONNECTOR_WATCH_MODE_OPTIONS: readonly SelectOption[] = [
   { value: "mentions", label: "Mentions & activity", description: "Watches channel/thread activity deltas" },
 ];
 
+/** Max characters shown for a single-line option description in `Select` menus. */
+export const MAX_OPTION_DESC_CHARS = 75;
+
+/**
+ * Collapse multi-line whitespace into a single crisp line and clamp to `maxLen`
+ * characters so raw MCP tool docs never blow up `Select` dropdown height.
+ */
+export function clampOptionDescription(
+  text: string | undefined,
+  maxLen = MAX_OPTION_DESC_CHARS,
+): string | undefined {
+  if (!text) return undefined;
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return undefined;
+  if (normalized.length <= maxLen) return normalized;
+  return `${normalized.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+/** Convert enabled MCP connectors into compact searchable `SelectOption` items with a green ready dot. */
+export function toConnectorSelectOptions(
+  connectors: readonly EnabledConnectorSummary[],
+): readonly SelectOption[] {
+  return connectors.map((c) => {
+    const toolLabel = `${c.cachedToolCount} ${c.cachedToolCount === 1 ? "tool" : "tools"}`;
+    const desc = clampOptionDescription(c.tagline);
+    return {
+      value: c.serverId,
+      label: `${c.name} · ${toolLabel} · Ready`,
+      ...(desc ? { description: desc } : {}),
+      dot: "ok" as const,
+    };
+  });
+}
+
 /** Convert discovered MCP resources into grouped searchable `SelectOption` items. */
 export function toResourceSelectOptions(
   resources: readonly DiscoveredConnectorResource[],
@@ -89,20 +123,23 @@ export function toResourceSelectOptions(
   return resources.map((r) => ({
     value: r.id,
     label: r.label,
-    description: r.id !== r.label ? `${r.kind} · ${r.id}` : r.kind,
+    description: clampOptionDescription(r.id !== r.label ? `${r.kind} · ${r.id}` : r.kind),
     group: r.kind.charAt(0).toUpperCase() + r.kind.slice(1) + "s",
   }));
 }
 
-/** Convert watchable read-only MCP tools into searchable `SelectOption` items. */
+/** Convert watchable read-only MCP tools into searchable `SelectOption` items with 1-line clamped descriptions. */
 export function toToolSelectOptions(
   tools: readonly WatchableMcpTool[],
 ): readonly SelectOption[] {
-  return tools.map((t) => ({
-    value: t.toolName,
-    label: t.rawName,
-    ...(t.description ? { description: t.description } : {}),
-  }));
+  return tools.map((t) => {
+    const desc = clampOptionDescription(t.description);
+    return {
+      value: t.toolName,
+      label: t.rawName,
+      ...(desc ? { description: desc } : {}),
+    };
+  });
 }
 
 /** Build read-only MCP tool arguments binding a selected resource id into its inferred arg key. */

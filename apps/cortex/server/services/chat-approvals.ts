@@ -32,6 +32,7 @@ import type { StrategyStepLog } from "./strategy-steps.js";
 import { decodePausedLeg, encodePausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
 import { durableApprovals, type ApprovalDecision, type PendingGate } from "./durable-approvals.js";
+import { emitResourceChanged } from "./resource-events.js";
 import { checkInteractionAnswer, questionsOfPending } from "./interaction-answers.js";
 
 /** A paused chat turn, as the REST API returns it. */
@@ -288,6 +289,7 @@ export class ChatApprovals {
            kind = excluded.kind, prompt = excluded.prompt, schema_json = excluded.schema_json`,
       )
       .run(p.runId, sessionId, userMessage, p.interactionId, p.kind, p.prompt, JSON.stringify(p.schema ?? {}), this.now());
+    emitResourceChanged("interactions", "paused", p.runId);
     return this.getInteraction(sessionId, p.runId)!;
   }
 
@@ -527,6 +529,7 @@ export class ChatApprovals {
     let said = userMessage;
     if (asked) {
       this.host.persistExchange(sessionId, userMessage, asked.question, undefined, []);
+      emitResourceChanged("interactions", "answered", runId);
       said = asked.answer;
     }
     let outcome: ChatApprovalOutcome;

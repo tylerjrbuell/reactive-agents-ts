@@ -24,6 +24,7 @@ import {
   updateBudget,
 } from "../db/budget-queries.js";
 import { allBudgetStatuses, evaluateAlerts } from "../services/budget-alerts.js";
+import { emitResourceChanged } from "../services/resource-events.js";
 import { budgetLabel, MAX_BUDGETS, validateBudgetInput, type Budget, type BudgetStatus } from "../services/budget-evaluator.js";
 
 const EVENT_PAGE = 100;
@@ -119,6 +120,7 @@ export const budgetsRouter = (db: Database) =>
         }
         const row = insertBudget(db, `bud-${randomUUID().slice(0, 8)}`, checked.value, Date.now());
         evaluateAlerts(db, Date.now());
+        emitResourceChanged("budgets", "created", row.id);
         return viewsOf(db, Date.now()).find((v) => v.id === row.id) ?? row;
       },
       { body: BudgetBody },
@@ -142,6 +144,7 @@ export const budgetsRouter = (db: Database) =>
         }
         updateBudget(db, params.id, checked.value, Date.now());
         evaluateAlerts(db, Date.now());
+        emitResourceChanged("budgets", "updated", params.id);
         return viewsOf(db, Date.now()).find((v) => v.id === params.id) ?? current;
       },
       { body: t.Partial(BudgetBody) },
@@ -151,5 +154,6 @@ export const budgetsRouter = (db: Database) =>
         set.status = 404;
         return { error: "Budget not found" };
       }
+      emitResourceChanged("budgets", "deleted", params.id);
       return { ok: true as const };
     });

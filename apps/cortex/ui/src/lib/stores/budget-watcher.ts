@@ -3,8 +3,8 @@
  *
  * Reads `GET /api/budgets` into {@link budgetState} (the Costs page, the top-bar badge and the banner
  * all read it) and raises a toast for each alert that is new since the last read. It refreshes on
- * start, every {@link POLL_MS} while the tab is visible, on window focus, and at once when the server
- * says a new alert happened (a `CortexBudgetAlert` message on the desk channel, `refreshBudgets`).
+ * start, on `cortex.resource.changed` (`resource: "budgets"`) and `CortexBudgetAlert` WebSocket push
+ * events, on WebSocket reconnect, and on window focus — with zero idle `setInterval` polling.
  */
 import { writable } from "svelte/store";
 import { toast } from "./toast-store.js";
@@ -12,9 +12,6 @@ import { alertToast, COSTS_HREF, fetchBudgets, freshEvents, type BudgetsResponse
 
 /** The last budgets read, or null before the first. */
 export const budgetState = writable<BudgetsResponse | null>(null);
-
-/** Poll interval while the tab is visible. */
-export const POLL_MS = 30_000;
 
 let lastSeen: number | undefined;
 let inFlight: Promise<void> | null = null;
@@ -36,7 +33,7 @@ export function refreshBudgets(): Promise<void> {
       }
     })
     .catch(() => {
-      /* the server is away: keep the last state, the next poll tries again */
+      /* the server is away: keep the last state, reconnect or focus resync retries */
     })
     .finally(() => {
       inFlight = null;
@@ -44,17 +41,39 @@ export function refreshBudgets(): Promise<void> {
   return inFlight;
 }
 
-/** Start watching; returns the stop. */
-export function startBudgetWatcher(): () => void {
-  void refreshBudgets();
-  const tick = () => {
-    if (typeof document === "undefined" || document.visibilityState !== "hidden") void refreshBudgets();
+/** Options for {@link startBudgetWatcher}. */
+export interface BudgetWatcherOptions {
+  /** Optional push subscription (e.g. from a test or custom WS bridge) that triggers a refresh. */
+  readonly subscribe?: (onPush: () => void) => () => void;
+}
+
+/** Start watching via initial fetch + WS push invalidation + reconnect/focus resync; returns the stop. */
+export function startBudgetWatcher(opts?: BudgetWatcherOptions): () => void {
+  const onResourceChanged = (e: Event): void => {
+    const detail = (e as CustomEvent<{ resource?: string }>).detail;
+    if (detail?.resource === "budgets") void refreshBudgets();
   };
-  const timer = setInterval(tick, POLL_MS);
-  const onFocus = () => void refreshBudgets();
-  window.addEventListener("focus", onFocus);
+  const onReconnected = (): void => {
+    void refreshBudgets();
+  };
+  const onFocus = (): void => {
+    void refreshBudgets();
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("cortex:resource-changed", onResourceChanged);
+    window.addEventListener("cortex:ws-reconnected", onReconnected);
+    window.addEventListener("focus", onFocus);
+  }
+  const offCustom = opts?.subscribe?.(() => void refreshBudgets());
+
+  void refreshBudgets();
   return () => {
-    clearInterval(timer);
-    window.removeEventListener("focus", onFocus);
+    offCustom?.();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("cortex:resource-changed", onResourceChanged);
+      window.removeEventListener("cortex:ws-reconnected", onReconnected);
+      window.removeEventListener("focus", onFocus);
+    }
   };
 }

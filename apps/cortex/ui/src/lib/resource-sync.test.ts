@@ -93,4 +93,21 @@ describe("resource-sync (UI cortex.resource.changed listener)", () => {
     sync.flush();
     expect(called).toBe(0);
   });
+
+  it("dispatches approvals, interactions, and budgets invalidations", () => {
+    const fired: string[] = [];
+    const sync = createResourceSyncHandler({
+      debounceMs: 0,
+      handlers: {
+        approvals: () => fired.push("approvals"),
+        interactions: () => fired.push("interactions"),
+        budgets: () => fired.push("budgets"),
+      },
+    });
+    expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "approvals", ts: 1 } })).toBe(true);
+    expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "interactions", ts: 2 } })).toBe(true);
+    expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "budgets", ts: 3 } })).toBe(true);
+    expect(fired).toEqual(["approvals", "interactions", "budgets"]);
+    sync.dispose();
+  });
 });

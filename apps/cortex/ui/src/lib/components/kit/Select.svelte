@@ -17,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import { portal } from "../../actions/portal.js";
   import { clickOutside } from "../../actions/click-outside.js";
+  import { tooltip } from "../../actions/tooltip.js";
   import {
     displayOrder,
     edgeActive,
@@ -82,6 +83,7 @@
   const shown = $derived(displayOrder(filterSelectOptions(options, query)));
   const sections = $derived(groupSelectOptions(shown));
   const label = $derived(selectedLabel(options, value, placeholder));
+  const selectedOption = $derived(options.find((o) => o.value === value));
   const chosen = $derived(value !== "" || options.some((o) => o.value === ""));
 
   function reposition(): void {
@@ -227,7 +229,12 @@
   onkeydown={onKeydown}
   {...rest}
 >
-  <span class="sel-label" class:sel-placeholder={!chosen}>{label}</span>
+  <span class="sel-trigger-main">
+    {#if selectedOption?.dot}
+      <span class="sel-dot sel-dot-{selectedOption.dot}" aria-hidden="true"></span>
+    {/if}
+    <span class="sel-label" class:sel-placeholder={!chosen}>{label}</span>
+  </span>
   <Icon name="down" size="sm" class="sel-chev" />
 </button>
 {#if name}<input type="hidden" {name} {value} />{/if}
@@ -285,8 +292,18 @@
               onclick={() => pick(o)}
             >
               <span class="sel-text">
-                <span class="sel-name">{o.label}</span>
-                {#if o.description}<span class="sel-desc">{o.description}</span>{/if}
+                <span class="sel-name-row">
+                  {#if o.dot}
+                    <span class="sel-dot sel-dot-{o.dot}" aria-hidden="true"></span>
+                  {/if}
+                  <span class="sel-name">{o.label}</span>
+                </span>
+                {#if o.description}
+                  <span
+                    class="sel-desc"
+                    use:tooltip={o.description.length > 60 ? o.description : undefined}
+                  >{o.description}</span>
+                {/if}
               </span>
               {#if o.value === value}<Icon name="check" size="sm" class="sel-check" />{/if}
             </div>
@@ -309,7 +326,13 @@
     cursor: pointer;
   }
   .sel-trigger:disabled { cursor: not-allowed; }
+  .sel-trigger-main { display: inline-flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 auto; }
   .sel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; }
+  .sel-dot-ok { background: var(--cortex-ok); }
+  .sel-dot-warn { background: var(--cortex-warn); }
+  .sel-dot-bad { background: var(--cortex-bad); }
+  .sel-dot-neutral { background: var(--cortex-text-3); }
   .sel-placeholder { color: var(--cortex-text-3); }
   .sel-trigger :global(.sel-chev) { color: var(--cortex-text-3); transition: rotate 120ms ease; }
   .sel-trigger[aria-expanded="true"] :global(.sel-chev) { rotate: 180deg; }
@@ -336,10 +359,20 @@
   .sel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .sel-row.sel-active { background: var(--cortex-surface-3); }
   .sel-row[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
-  .sel-text { display: flex; flex-direction: column; min-width: 0; }
-  .sel-name { font-size: var(--cortex-t-sm); color: var(--cortex-text); overflow-wrap: anywhere; }
+  .sel-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .sel-name-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .sel-name { font-size: var(--cortex-t-sm); color: var(--cortex-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sel-chosen .sel-name { color: var(--cortex-accent); }
-  .sel-desc { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); overflow-wrap: anywhere; }
+  .sel-desc {
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-3);
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .sel-row :global(.sel-check) { color: var(--cortex-accent); }
   .sel-empty { margin: 0; padding: 8px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
 </style>

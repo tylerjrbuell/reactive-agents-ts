@@ -288,6 +288,7 @@ export const runsRouter = (
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
           yield* runner.approveApproval(params.runId as RunId, body?.reason, body?.gateId);
+          emitResourceChanged("approvals", "approved", params.runId);
           return { ok: true as const };
         });
         try {
@@ -306,6 +307,7 @@ export const runsRouter = (
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
           yield* runner.denyApproval(params.runId as RunId, body?.reason ?? "Denied from Cortex", body?.gateId);
+          emitResourceChanged("approvals", "denied", params.runId);
           return { ok: true as const };
         });
         try {
@@ -355,6 +357,7 @@ export const runsRouter = (
             set.status = 422;
             return { error: out.rejected };
           }
+          emitResourceChanged("interactions", "answered", params.runId);
           return out;
         } catch (e) {
           set.status = 500;

@@ -1,10 +1,12 @@
 /**
  * approval-watcher.ts — app-wide approval prompts (durable pauses and live waits).
  *
- * Polls `/api/runs/pending-approvals` into `pendingApprovals` and raises an
- * interactive toast (Approve / Deny) for a pending approval only while its run or
- * chat is NOT on screen (`showToast`, `lib/approval-surface.ts`): the open chat
- * and the run view show it inline instead. Pages report what is on screen with
+ * Fetches `/api/runs/pending-approvals` into `pendingApprovals` on mount, on
+ * `cortex.resource.changed` (`resource: "approvals"`) WebSocket invalidation, and
+ * on WebSocket reconnect (zero idle `setInterval` polling). Raises an interactive
+ * toast (Approve / Deny) for a pending approval only while its run or chat is NOT
+ * on screen (`showToast`, `lib/approval-surface.ts`): the open chat and the run
+ * view show it inline instead. Pages report what is on screen with
  * {@link setApprovalView}; opening the approval's chat or run removes its toast.
  * Answering from any surface calls {@link clearApproval}, which drops it from the
  * shared store and removes its toast at once; a toast also clears when its
@@ -123,22 +125,37 @@ function reconcile(approvals: readonly Pending[], view: ApprovalView): void {
   }
 }
 
-/**
- * Start polling for pending approvals and prompting via toasts. Returns a stop fn.
- */
-export function startApprovalWatcher(pollMs = 2500): () => void {
-  async function poll(): Promise<void> {
-    let approvals: Pending[] = [];
+let inFlight: Promise<void> | null = null;
+
+/** Fetch `/api/runs/pending-approvals` once. Concurrent calls share one request. Never throws. */
+export function refreshApprovals(): Promise<void> {
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
     try {
       const res = await fetch(`${CORTEX_SERVER_URL}/api/runs/pending-approvals`);
       if (!res.ok) return;
-      approvals = ((await res.json()) as { approvals?: Pending[] }).approvals ?? [];
+      const approvals = ((await res.json()) as { approvals?: Pending[] }).approvals ?? [];
+      pendingApprovals.set(approvals);
     } catch {
-      return;
+      /* server unreachable — reconnect resync will retry */
+    } finally {
+      inFlight = null;
     }
-    pendingApprovals.set(approvals);
-  }
+  })();
+  return inFlight;
+}
 
+/** Options for {@link startApprovalWatcher}. */
+export interface ApprovalWatcherOptions {
+  /** Optional push subscription (e.g. from a test or custom WS bridge) that triggers a refresh. */
+  readonly subscribe?: (onPush: () => void) => () => void;
+}
+
+/**
+ * Start watching pending approvals via initial fetch + `cortex.resource.changed`
+ * WS push invalidation + reconnect resync (zero `setInterval` polling). Returns a stop fn.
+ */
+export function startApprovalWatcher(opts?: ApprovalWatcherOptions): () => void {
   // Re-decide the toasts whenever the pending list or the view changes (opening the chat removes its toast).
   let latest: readonly Pending[] = [];
   let view: ApprovalView = get(approvalView);
@@ -151,10 +168,27 @@ export function startApprovalWatcher(pollMs = 2500): () => void {
     reconcile(latest, view);
   });
 
-  void poll();
-  const timer = setInterval(() => void poll(), pollMs);
+  const onResourceChanged = (e: Event): void => {
+    const detail = (e as CustomEvent<{ resource?: string }>).detail;
+    if (detail?.resource === "approvals") void refreshApprovals();
+  };
+  const onReconnected = (): void => {
+    void refreshApprovals();
+  };
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("cortex:resource-changed", onResourceChanged);
+    window.addEventListener("cortex:ws-reconnected", onReconnected);
+  }
+  const offCustom = opts?.subscribe?.(() => void refreshApprovals());
+
+  void refreshApprovals();
   return () => {
-    clearInterval(timer);
+    offCustom?.();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("cortex:resource-changed", onResourceChanged);
+      window.removeEventListener("cortex:ws-reconnected", onReconnected);
+    }
     offPending();
     offView();
   };

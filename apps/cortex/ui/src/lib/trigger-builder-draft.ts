@@ -175,7 +175,7 @@ export function createTriggerDraft(params: {
   return {
     autonomicId: defaultAutonomicId || firstAutonomicId || "",
     name: "",
-    kind: "delta_poll",
+    kind: "mcp_poll",
     selectedPresetId: "",
     enabled: true,
     schedulePreset: "weekdays-9am",

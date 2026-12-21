@@ -1,31 +1,35 @@
 <script lang="ts">
   /**
-   * 1-Click Enabled MCP Connector → Trigger section mounted at the top of
-   * `TriggerBuilder.svelte`. Surfaces every enabled MCP server with a green
-   * `Ready — no external setup` badge and populates live searchable kit
-   * `Select.svelte` dropdowns directly from `/api/connectors/:serverId/resources`.
+   * Compact Connector trigger section for `TriggerBuilder.svelte`.
+   * Happy path exposes just 3 clean inputs:
+   *   1. Searchable `Connector` Select (with green ready dot & tool count)
+   *   2. Searchable `Resource to watch` Select (populated from `/api/connectors/:serverId/resources`)
+   *   3. `When` Select (`New or updated items`, etc.)
+   * Advanced overrides (`Read-only MCP tool`, `Poll cadence`, `Coalesce window`,
+   * `Circuit breaker`) are exposed via `ontoolschange` / `ConnectorAdvancedFields`
+   * inside `TriggerBuilder`'s collapsed-by-default `Advanced` disclosure.
    */
   import { untrack } from "svelte";
-  import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
-  import ConnectorIcon from "$lib/components/tools/ConnectorIcon.svelte";
   import {
-    CONNECTOR_CADENCE_OPTIONS,
     CONNECTOR_WATCH_MODE_OPTIONS,
     buildConnectorToolArgs,
     fetchConnectorResourcesApi,
     fetchEnabledConnectorsApi,
     pickDefaultWatchableTool,
+    toConnectorSelectOptions,
     toResourceSelectOptions,
     toToolSelectOptions,
     type ConnectorResourcesResponse,
     type EnabledConnectorSummary,
+    type WatchableMcpTool,
   } from "$lib/connector-triggers.js";
+  import type { SelectOption } from "$lib/select.js";
   import type { TriggerKind } from "$lib/triggers.js";
 
   interface Props {
@@ -40,11 +44,9 @@
     mcpResourceLabel: string;
     mcpResourceKind: string;
     mcpWatchMode: string;
-    mcpIntervalSec: string;
-    mcpCoalesceWindowMs: string;
-    mcpMaxConsecutiveFailures: string;
     onselectconnector: (connector: EnabledConnectorSummary) => void;
     onupdateeventname?: (eventName: string, suggestedName?: string) => void;
+    ontoolschange?: (tools: readonly WatchableMcpTool[], options: readonly SelectOption[]) => void;
   }
 
   let {
@@ -59,11 +61,9 @@
     mcpResourceLabel = $bindable(""),
     mcpResourceKind = $bindable(""),
     mcpWatchMode = $bindable("updates"),
-    mcpIntervalSec = $bindable("60"),
-    mcpCoalesceWindowMs = $bindable(""),
-    mcpMaxConsecutiveFailures = $bindable("3"),
     onselectconnector,
     onupdateeventname,
+    ontoolschange,
   }: Props = $props();
 
   let enabledConnectors = $state<readonly EnabledConnectorSummary[]>([]);
@@ -72,6 +72,7 @@
   let loadingResources = $state(false);
   let discoveryError = $state("");
 
+  const connectorOptions = $derived(toConnectorSelectOptions(enabledConnectors));
   const resourceOptions = $derived(
     discovery ? toResourceSelectOptions(discovery.resources) : [],
   );
@@ -81,6 +82,10 @@
   const activeTool = $derived(
     discovery?.watchableTools.find((t) => t.toolName === mcpToolName || t.rawName === mcpToolName),
   );
+
+  $effect(() => {
+    ontoolschange?.(discovery?.watchableTools ?? [], toolOptions);
+  });
 
   async function loadResources(serverId: string, refresh = false): Promise<void> {
     if (!serverId.trim()) {
@@ -109,7 +114,7 @@
     }
   }
 
-  function handleConnectorClick(conn: EnabledConnectorSummary): void {
+  function applyConnector(conn: EnabledConnectorSummary): void {
     mcpServerId = conn.serverId;
     mcpServerName = conn.name;
     mcpResourceId = "";
@@ -123,6 +128,16 @@
       `${conn.name} updates`,
     );
     void loadResources(conn.serverId);
+  }
+
+  function handleConnectorSelect(serverId: string): void {
+    const conn = enabledConnectors.find((c) => c.serverId === serverId);
+    if (conn) {
+      applyConnector(conn);
+    } else {
+      mcpServerId = serverId;
+      void loadResources(serverId);
+    }
   }
 
   function handleResourceChange(nextId: string): void {
@@ -146,17 +161,6 @@
     }
   }
 
-  function handleToolChange(nextTool: string): void {
-    mcpToolName = nextTool;
-    const tool = discovery?.watchableTools.find((t) => t.toolName === nextTool);
-    if (mcpResourceId.trim() && tool) {
-      const nextArgs = buildConnectorToolArgs(tool, mcpResourceId, mcpToolArgsJson);
-      if (Object.keys(nextArgs).length > 0) {
-        mcpToolArgsJson = JSON.stringify(nextArgs, null, 2);
-      }
-    }
-  }
-
   $effect(() => {
     const isOpen = open;
     const preselect = defaultConnectorId;
@@ -176,11 +180,14 @@
             );
             if (matched) {
               if (preselect && !currentServer) {
-                handleConnectorClick(matched);
+                applyConnector(matched);
               } else {
                 void loadResources(matched.serverId);
               }
             }
+          } else if (kind === "mcp_poll" && !currentServer && res.data.connectors.length > 0) {
+            // Auto-select the first ready connector so the 3-input happy path is immediately populated.
+            applyConnector(res.data.connectors[0]!);
           }
         }
       });
@@ -188,56 +195,12 @@
   });
 </script>
 
-{#if loadingConnectors || enabledConnectors.length > 0}
-  <section class="ct-sec" data-testid="tb-enabled-connectors">
-    <div class="ct-head">
-      <div class="ct-head-left">
-        <span class="ct-label">Connected MCP sources</span>
-        <Badge tone="ok" data>Ready — no external setup</Badge>
-      </div>
-      <span class="ct-hint">0 webhooks · 0 tokens on unchanged polls</span>
-    </div>
-
-    {#if loadingConnectors && enabledConnectors.length === 0}
-      <p class="ct-muted">Loading enabled connectors…</p>
-    {:else}
-      <div class="ct-grid">
-        {#each enabledConnectors as conn (conn.serverId)}
-          {@const selected = kind === "mcp_poll" && mcpServerId === conn.serverId}
-          <button
-            type="button"
-            class="ct-card"
-            class:active={selected}
-            use:tooltip={conn.tagline}
-            onclick={() => handleConnectorClick(conn)}
-            data-testid="tb-connector-{conn.serverId}"
-          >
-            <span class="ct-ico">
-              {#if conn.presetId}
-                <ConnectorIcon id={conn.presetId} size={15} />
-              {:else}
-                <Icon name="server" size="sm" />
-              {/if}
-            </span>
-            <span class="ct-card-text">
-              <span class="ct-card-name">{conn.name}</span>
-              <span class="ct-card-sub">{conn.cachedToolCount} {conn.cachedToolCount === 1 ? "tool" : "tools"}</span>
-            </span>
-            <Badge tone="ok" data>Ready</Badge>
-          </button>
-        {/each}
-      </div>
-    {/if}
-  </section>
-{/if}
-
 {#if kind === "mcp_poll"}
   <section class="ct-well" data-testid="tb-mcp-poll-config">
     <div class="ct-well-head">
       <div class="ct-head-left">
-        <span class="ct-label">
-          {mcpServerName ? `${mcpServerName} live watch` : "MCP connector watch"}
-        </span>
+        <span class="ct-label">Connector source</span>
+        <Badge tone="ok" data>Ready — no external setup</Badge>
         {#if discovery?.cached}
           <Badge tone="neutral" data>Cached</Badge>
         {/if}
@@ -260,6 +223,23 @@
         <span>{discoveryError}</span>
       </div>
     {/if}
+
+    <Field
+      id="tb-mcp-connector"
+      label="Connector"
+      hint={loadingConnectors ? "Loading enabled MCP connectors…" : enabledConnectors.length === 0 ? "Enable an MCP connector in Tools to watch it here" : "0 webhooks · 0 tokens on unchanged polls"}
+    >
+      <Select
+        id="tb-mcp-connector"
+        value={mcpServerId}
+        options={connectorOptions}
+        searchable={true}
+        disabled={loadingConnectors && connectorOptions.length === 0}
+        placeholder={loadingConnectors ? "Loading connectors…" : "Choose connected MCP source…"}
+        onchange={handleConnectorSelect}
+        data-testid="tb-mcp-connector-select"
+      />
+    </Field>
 
     <div class="ct-two-col">
       <Field
@@ -288,35 +268,7 @@
         {/if}
       </Field>
 
-      <Field
-        id="tb-mcp-tool"
-        label="Read-only MCP tool"
-        hint="Invoked on schedule with 0 LLM tokens"
-      >
-        {#if toolOptions.length > 0}
-          <Select
-            id="tb-mcp-tool"
-            value={mcpToolName}
-            options={toolOptions}
-            searchable={true}
-            placeholder="Choose read tool…"
-            onchange={handleToolChange}
-            data-testid="tb-mcp-tool-select"
-          />
-        {:else}
-          <Input
-            id="tb-mcp-tool"
-            bind:value={mcpToolName}
-            mono
-            placeholder="server/list_items"
-            data-testid="tb-mcp-tool-input"
-          />
-        {/if}
-      </Field>
-    </div>
-
-    <div class="ct-two-col">
-      <Field id="tb-mcp-watch-mode" label="Watch mode">
+      <Field id="tb-mcp-watch-mode" label="When">
         <Select
           id="tb-mcp-watch-mode"
           value={mcpWatchMode}
@@ -325,86 +277,61 @@
           data-testid="tb-mcp-watch-mode"
         />
       </Field>
-      <Field id="tb-mcp-cadence" label="Poll cadence">
-        <Select
-          id="tb-mcp-cadence"
-          value={mcpIntervalSec}
-          options={CONNECTOR_CADENCE_OPTIONS}
-          onchange={(v) => { mcpIntervalSec = v; }}
-          data-testid="tb-mcp-cadence"
-        />
-      </Field>
-    </div>
-
-    <div class="ct-two-col">
-      <Field
-        id="tb-mcp-coalesce"
-        label="Coalesce window (ms)"
-        hint="Optional burst batching window"
-      >
-        <Input
-          id="tb-mcp-coalesce"
-          bind:value={mcpCoalesceWindowMs}
-          mono
-          placeholder="0 (immediate)"
-        />
-      </Field>
-      <Field
-        id="tb-mcp-breaker"
-        label="Circuit breaker failures"
-        hint="Auto-pause after N consecutive errors"
-      >
-        <Input
-          id="tb-mcp-breaker"
-          bind:value={mcpMaxConsecutiveFailures}
-          mono
-          placeholder="3"
-        />
-      </Field>
     </div>
   </section>
 {/if}
 
 <style>
-  .ct-sec { display: flex; flex-direction: column; gap: 8px; }
-  .ct-head, .ct-well-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  }
-  .ct-head-left { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .ct-label { font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text); }
-  .ct-hint, .ct-muted { margin: 0; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
-  .ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
-  .ct-card {
-    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
-    border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-line);
-    background: var(--cortex-surface-2); color: var(--cortex-text-2);
-    cursor: pointer; text-align: left; min-width: 0;
-    transition: border-color var(--cortex-d-fast) ease, background-color var(--cortex-d-fast) ease;
-  }
-  .ct-card:hover { border-color: var(--cortex-line-strong); color: var(--cortex-text); }
-  .ct-card.active { border-color: var(--cortex-ok); background: var(--cortex-surface-3); color: var(--cortex-text); }
-  .ct-ico {
-    width: 24px; height: 24px; flex: none; display: inline-flex; align-items: center; justify-content: center;
-    border-radius: 5px; border: 1px solid var(--cortex-line); background: var(--cortex-surface-1); color: var(--cortex-text);
-  }
-  .ct-card-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
-  .ct-card-name {
-    font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .ct-card-sub { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .ct-well {
-    display: flex; flex-direction: column; gap: 10px; padding: 12px;
-    border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
     background: var(--cortex-surface-2);
   }
-  .ct-warn {
-    display: flex; align-items: center; gap: 7px; padding: 7px 9px;
-    border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-warn);
-    background: var(--cortex-surface-1); color: var(--cortex-warn); font-size: var(--cortex-t-2xs);
+  .ct-well-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
   }
-  .ct-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ct-head-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .ct-label {
+    font-size: var(--cortex-t-xs);
+    font-weight: 600;
+    color: var(--cortex-text);
+  }
+  .ct-warn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: var(--cortex-r-ctl);
+    border: 1px solid var(--cortex-warn);
+    background: var(--cortex-surface-1);
+    color: var(--cortex-warn);
+    font-size: var(--cortex-t-xs);
+  }
+  .ct-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ct-two-col > :global(*) {
+    min-width: 0;
+  }
   @media (max-width: 600px) {
-    .ct-two-col { grid-template-columns: 1fr; }
+    .ct-two-col {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

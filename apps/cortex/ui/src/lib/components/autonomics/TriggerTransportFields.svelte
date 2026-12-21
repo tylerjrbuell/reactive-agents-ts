@@ -98,8 +98,12 @@
     { value: "sha1", label: "HMAC-SHA1" },
     { value: "sha512", label: "HMAC-SHA512" },
   ];
+  const showPresets = $derived(
+    kind === "delta_poll" || kind === "socket" || kind === "webhook" || kind === "local_watch",
+  );
 </script>
 
+{#if showPresets}
 <section class="tp-presets" data-testid="tb-preset-picker">
   <div class="tp-preset-head">
     <span class="tp-label">Declarative presets</span>
@@ -121,6 +125,7 @@
     {/each}
   </div>
 </section>
+{/if}
 
 {#if kind === "delta_poll"}
   <section class="tp-well" data-testid="tb-delta-poll-config">

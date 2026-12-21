@@ -29,6 +29,7 @@
 import type { ReactiveAgent } from "@reactive-agents/runtime";
 import type { InteractionQuestion } from "@reactive-agents/core";
 import { cortexLog } from "../cortex-log.js";
+import { emitResourceChanged } from "./resource-events.js";
 import { runCostSettled } from "./run-cost-settled.js";
 
 /** The paused gate as the framework reports it (`AgentResult.pendingApproval`). */
@@ -167,6 +168,8 @@ export const durableApprovals = {
   /** Retain a paused run keyed by its durable runId (re-registering replaces). */
   register(entry: PendingApprovalEntry): void {
     pending.set(entry.durableRunId, entry);
+    emitResourceChanged("approvals", "registered", entry.durableRunId);
+    emitResourceChanged("interactions", "registered", entry.durableRunId);
   },
   get(durableRunId: string): PendingApprovalEntry | undefined {
     return pending.get(durableRunId);
@@ -266,6 +269,7 @@ export const durableApprovals = {
           error: e instanceof Error ? e.message : String(e),
         });
       });
+      emitResourceChanged("approvals", decision, runId);
       return { ok: true };
     }
     return {
@@ -317,6 +321,7 @@ export const durableApprovals = {
           error: e instanceof Error ? e.message : String(e),
         });
       });
+      emitResourceChanged("interactions", "answered", runId);
       return { ok: true };
     }
     return { ok: false, code: "not-found", message: `Run ${runId} is not waiting for an answer in this process` };
@@ -333,7 +338,9 @@ export const durableApprovals = {
       if (gateId !== undefined && entry.owner.gate.gateId !== gateId) {
         return { ok: false, code: "not-found", message: `Run ${durableRunId} is not waiting at gate ${gateId}` };
       }
-      return entry.owner.decide(decision, reason);
+      const res = await entry.owner.decide(decision, reason);
+      if (res.ok) emitResourceChanged("approvals", decision, durableRunId);
+      return res;
     }
     const agent = entry.agent;
     // The resumed run's RunCostFinalized fires after its debrief: it is forwarded before the dispose.
@@ -344,7 +351,10 @@ export const durableApprovals = {
           ...(reason ? { reason } : {}),
           ...(gateId !== undefined ? { gateId } : {}),
         });
-        if (result.status === "awaiting-approval") return { ok: true };
+        if (result.status === "awaiting-approval") {
+          emitResourceChanged("approvals", "re-paused", durableRunId);
+          return { ok: true };
+        }
         entry.onResult?.(result);
         costSettled = runCostSettled(result);
       } else {
@@ -374,6 +384,8 @@ export const durableApprovals = {
   async finalize(durableRunId: string): Promise<void> {
     const entry = pending.get(durableRunId);
     pending.delete(durableRunId);
+    emitResourceChanged("approvals", "finalized", durableRunId);
+    emitResourceChanged("interactions", "finalized", durableRunId);
     if (entry?.agent) {
       try {
         await entry.agent.dispose();

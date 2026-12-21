@@ -22,8 +22,8 @@
   import { commandPalette } from "$lib/stores/command-palette.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { runEndToast } from "$lib/run-toast.js";
-  import { pendingApprovals, startApprovalWatcher } from "$lib/stores/approval-watcher.js";
-  import { pendingInteractions, startInteractionWatcher } from "$lib/stores/interaction-watcher.js";
+  import { pendingApprovals, refreshApprovals, startApprovalWatcher } from "$lib/stores/approval-watcher.js";
+  import { pendingInteractions, refreshInteractions, startInteractionWatcher } from "$lib/stores/interaction-watcher.js";
   import { notifyRunEnd, setNotificationNavigator, startDesktopNotifier } from "$lib/stores/desktop-notifier.js";
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
@@ -194,12 +194,27 @@
         inbox: () => void botInboxStore.refresh(),
         autonomics: () => void autonomicsStore.refresh(),
         "bot-workers": () => void autonomicsStore.refresh(),
+        approvals: () => void refreshApprovals(),
+        interactions: () => void refreshInteractions(),
+        budgets: () => void refreshBudgets(),
       },
       onEvent: (event) => {
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("cortex:resource-changed", { detail: event }));
         }
       },
+    });
+
+    let sawWsDisconnect = false;
+    const offWsStatus = wsStatus.subscribe((status) => {
+      if (status === "reconnecting" || status === "disconnected") {
+        sawWsDisconnect = true;
+      } else if (status === "connected" && sawWsDisconnect) {
+        sawWsDisconnect = false;
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("cortex:ws-reconnected"));
+        }
+      }
     });
 
     wsUnsub = wsClient.onMessage((raw) => {
@@ -292,6 +307,7 @@
       document.removeEventListener("visibilitychange", refreshAgentsSoon);
       wsUnsub?.();
       wsUnsub = null;
+      offWsStatus();
       resourceSync.dispose();
       stopApprovalWatcher?.();
       stopApprovalWatcher = null;
