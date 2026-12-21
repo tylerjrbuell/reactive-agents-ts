@@ -247,4 +247,94 @@ describe("/api/autonomics", () => {
     expect(body.autonomics[1]?.configured).toBe(true);
     expect(body.autonomics[1]?.status).toBe("active");
   });
+
+  it("persists Bot Settings fields (maxIterations, Soul, askBeforeRiskyTools, budget, notifications.muted)", async () => {
+    const { app } = makeTestApp();
+
+    const createRes = await req(app, "POST", "/api/autonomics", {
+      id: "crypto-bot",
+      name: "Crypto Bot",
+      provider: "ollama",
+      model: "qwen3:8b",
+      systemPrompt: "Initial soul instructions.",
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      autonomic: {
+        maxIterations: number;
+        askBeforeRiskyTools: boolean;
+        systemPrompt: string | null;
+        budget: { costLimit?: number; tokenLimit?: number } | null;
+        notifications: { muted: boolean };
+      };
+    };
+    expect(created.autonomic.maxIterations).toBe(25);
+    expect(created.autonomic.askBeforeRiskyTools).toBe(true);
+    expect(created.autonomic.systemPrompt).toBe("Initial soul instructions.");
+    expect(created.autonomic.budget).toBeNull();
+    expect(created.autonomic.notifications).toEqual({ muted: false });
+
+    // Invalid maxIterations → 400
+    const badIter = await req(app, "PATCH", "/api/autonomics/crypto-bot", { maxIterations: 0 });
+    expect(badIter.status).toBe(400);
+
+    // Update Soul, maxIterations, askBeforeRiskyTools, budget, and notifications.muted
+    const patchRes = await req(app, "PATCH", "/api/autonomics/crypto-bot", {
+      maxIterations: 40,
+      systemPrompt: "Track BTC & ETH spot prices using live web search; never rely on stale notes.",
+      askBeforeRiskyTools: false,
+      budget: { costLimit: 1.5, tokenLimit: 64000 },
+      notifications: { muted: true },
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as {
+      autonomic: {
+        maxIterations: number;
+        askBeforeRiskyTools: boolean;
+        systemPrompt: string | null;
+        budget: { costLimit?: number; tokenLimit?: number } | null;
+        notifications: { muted: boolean };
+      };
+    };
+    expect(patched.autonomic.maxIterations).toBe(40);
+    expect(patched.autonomic.askBeforeRiskyTools).toBe(false);
+    expect(patched.autonomic.systemPrompt).toBe(
+      "Track BTC & ETH spot prices using live web search; never rely on stale notes.",
+    );
+    expect(patched.autonomic.budget).toEqual({ costLimit: 1.5, tokenLimit: 64000 });
+    expect(patched.autonomic.notifications).toEqual({ muted: true });
+
+    // Re-read via GET to verify SQLite config JSON persistence
+    const listRes = await req(app, "GET", "/api/autonomics");
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      autonomics: Array<{
+        id: string;
+        maxIterations: number;
+        askBeforeRiskyTools: boolean;
+        systemPrompt: string | null;
+        budget: { costLimit?: number; tokenLimit?: number } | null;
+        notifications: { muted: boolean };
+      }>;
+    };
+    const found = listBody.autonomics.find((a) => a.id === "crypto-bot");
+    expect(found?.maxIterations).toBe(40);
+    expect(found?.askBeforeRiskyTools).toBe(false);
+    expect(found?.systemPrompt).toBe(
+      "Track BTC & ETH spot prices using live web search; never rely on stale notes.",
+    );
+    expect(found?.budget).toEqual({ costLimit: 1.5, tokenLimit: 64000 });
+    expect(found?.notifications).toEqual({ muted: true });
+
+    // Unmute notifications without clobbering other fields
+    const unmuteRes = await req(app, "PATCH", "/api/autonomics/crypto-bot", {
+      notifications: { muted: false },
+    });
+    expect(unmuteRes.status).toBe(200);
+    const unmuted = (await unmuteRes.json()) as {
+      autonomic: { maxIterations: number; notifications: { muted: boolean } };
+    };
+    expect(unmuted.autonomic.maxIterations).toBe(40);
+    expect(unmuted.autonomic.notifications).toEqual({ muted: false });
+  });
 });

@@ -15,6 +15,7 @@
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
+  import BotSettingsPanel from "$lib/components/autonomics/BotSettingsPanel.svelte";
   import CreateAutonomicModal from "$lib/components/autonomics/CreateAutonomicModal.svelte";
   import TriggerBuilder from "$lib/components/autonomics/TriggerBuilder.svelte";
   import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
@@ -200,12 +201,18 @@
 <CortexDeskShell>
 <div class="daemons-page" data-testid="autonomics-page">
   <PageHeader
-    title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
+    title={selectedAgentId ? (selectedEntry?.name || selectedAgentId) : AUTONOMICS_LABEL}
     description={selectedEntry?.description || "Persistent autonomous agents with schedules, triggers, WorkItems, DecisionGates, and durable waits."}
   >
+    {#snippet meta()}
+      {#if selectedEntry}
+        {@const badge = autonomicStatusBadge(selectedEntry)}
+        <Badge tone={badge.tone}>{badge.label}</Badge>
+      {/if}
+    {/snippet}
     {#snippet actions()}
       {#if selectedAgentId}
-        <Button size="sm" variant="ghost" href="/autonomics">All {AUTONOMICS_LABEL.toLowerCase()}</Button>
+        <Button size="sm" variant="ghost" icon="back" href="/autonomics">All {AUTONOMICS_LABEL.toLowerCase()}</Button>
         {#if selectedEntry?.configured}
           <Button
             size="sm"
@@ -215,18 +222,6 @@
             onclick={() => void handleRunNow(selectedEntry)}
           >
             Run now
-          </Button>
-          <Button
-            size="sm"
-            variant="default"
-            icon={selectedEntry.status === "paused" ? "play" : "pause"}
-            disabled={Boolean(auto.busyById[selectedEntry.id])}
-            onclick={() => void handleTogglePause(selectedEntry)}
-          >
-            {selectedEntry.status === "paused" ? "Enable" : "Pause"}
-          </Button>
-          <Button size="sm" variant="default" icon="edit" onclick={() => autonomicsStore.openEdit(selectedEntry)}>
-            Edit
           </Button>
           {#if confirmingDeleteId === selectedEntry.id}
             <Button
@@ -319,34 +314,12 @@
     {:else if selectedAgentId && selectedEntry}
       <div class="detail-stack">
         {#if selectedEntry.configured}
-          <section class="config-strip" aria-label="Configuration">
-            <div class="config-cell">
-              <span class="config-label">Status</span>
-              <Badge tone={autonomicStatusBadge(selectedEntry).tone}>
-                {autonomicStatusBadge(selectedEntry).label}
-              </Badge>
-            </div>
-            <div class="config-cell">
-              <span class="config-label">Trigger</span>
-              <span class="config-val">{formatTriggerSummary(selectedEntry.trigger, selectedEntry.schedule)}</span>
-            </div>
-            <div class="config-cell">
-              <span class="config-label">Policy</span>
-              <span class="config-val">{postureLabel(selectedEntry.policySummary, selectedEntry.toolPosture)}</span>
-            </div>
-            <div class="config-cell">
-              <span class="config-label">Model</span>
-              <span class="config-val">
-                {selectedEntry.provider ?? "default"}{selectedEntry.model ? ` / ${selectedEntry.model}` : ""}
-              </span>
-            </div>
-          </section>
-
-          <TriggersPanel
+          <BotSettingsPanel
+            entry={selectedEntry}
             triggers={scopedTriggers}
             firings={scopedFirings}
-            scopedAutonomicId={selectedEntry.id}
-            busyById={trig.busyById}
+            busy={Boolean(auto.busyById[selectedEntry.id])}
+            triggersBusyById={trig.busyById}
             autonomicNames={autonomicNamesMap}
             onnotice={(n) => { actionNotice = n; }}
           />
@@ -489,7 +462,7 @@
                 </div>
                 <div class="card-meta">
                   <span>
-                    {postureLabel(entry.policySummary)} · {entry.summary.workItemCount} {entry.summary.workItemCount === 1 ? "thread" : "threads"}{#if entry.summary.pendingWaitCount > 0} · {entry.summary.pendingWaitCount} {entry.summary.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
+                    {postureLabel(entry.policySummary, entry.toolPosture)} · {entry.summary.workItemCount} {entry.summary.workItemCount === 1 ? "thread" : "threads"}{#if entry.summary.pendingWaitCount > 0} · {entry.summary.pendingWaitCount} {entry.summary.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
                   </span>
                   {#if entry.summary.lastUpdatedAt !== null}
                     <span>{formatInboxTimestamp(entry.summary.lastUpdatedAt)}</span>
@@ -616,14 +589,14 @@
 
 <style>
   .daemons-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--cortex-canvas); color: var(--cortex-text); }
-  .daemons-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
-  .notice-banner, .err-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 14px; border-radius: var(--cortex-r-ctl); font-size: var(--cortex-t-xs); }
+  .daemons-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 32px 48px; }
+  .notice-banner, .err-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 14px; border-radius: var(--cortex-r-ctl); font-size: var(--cortex-t-xs); max-width: 860px; }
   .notice-banner { border: 1px solid var(--cortex-line-strong); background: var(--cortex-surface-2); color: var(--cortex-text); }
   .notice-banner.bad, .err-banner { border: 1px solid var(--cortex-bad); background: var(--cortex-bad-tint); color: var(--cortex-bad); }
   .muted-copy { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-3); }
   .empty-actions { display: flex; align-items: center; gap: 8px; }
-  .daemon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .daemon-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-card, 10px); background: var(--cortex-surface-1); transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease; }
+  .daemon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .daemon-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease; }
   .daemon-card:hover { border-color: var(--cortex-line-strong); }
   .card-link { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -633,11 +606,7 @@
   .dot-sep { color: var(--cortex-text-3); }
   .card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .card-actions { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--cortex-line); flex-wrap: wrap; }
-  .config-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); max-width: 820px; }
-  .config-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .config-label { font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
-  .config-val { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .thread-section { display: flex; flex-direction: column; gap: 10px; max-width: 820px; }
+  .thread-section { display: flex; flex-direction: column; gap: 10px; max-width: 860px; }
   .sec-head { display: flex; align-items: center; gap: 8px; }
   .sec-title { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; }
   .sec-count { font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); font-variant-numeric: tabular-nums; }
@@ -656,4 +625,7 @@
   .wait-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .inline-link { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-accent); text-decoration: none; }
   .inline-link:hover { text-decoration: underline; }
+  @media (max-width: 680px) {
+    .daemons-scroll { padding: 12px 16px 32px; }
+  }
 </style>

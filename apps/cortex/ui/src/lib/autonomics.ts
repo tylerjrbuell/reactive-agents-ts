@@ -61,6 +61,17 @@ export interface AutonomicRunSummary {
   readonly lastUpdatedAt: number | null;
 }
 
+/** Per-bot notification preferences stored in `cortex_agents.config.notifications`. */
+export interface AutonomicNotificationsConfig {
+  readonly muted: boolean;
+}
+
+/** Per-run spend/token caps stored in `cortex_agents.config.budget`. */
+export interface AutonomicBudgetConfig {
+  readonly costLimit?: number;
+  readonly tokenLimit?: number;
+}
+
 /** Unified Autonomic record returned by `/api/autonomics`. */
 export interface AutonomicEntry {
   readonly id: string;
@@ -73,6 +84,10 @@ export interface AutonomicEntry {
   readonly toolPosture?: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
+  readonly maxIterations?: number;
+  readonly askBeforeRiskyTools?: boolean;
+  readonly budget?: AutonomicBudgetConfig | null;
+  readonly notifications?: AutonomicNotificationsConfig;
   readonly systemPrompt: string | null;
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
@@ -91,10 +106,14 @@ export interface AutonomicMutationPayload {
   readonly id?: string;
   readonly name?: string;
   readonly description?: string;
-  readonly systemPrompt?: string;
-  readonly prompt?: string;
+  readonly systemPrompt?: string | null;
+  readonly prompt?: string | null;
   readonly provider?: string;
-  readonly model?: string;
+  readonly model?: string | null;
+  readonly maxIterations?: number;
+  readonly askBeforeRiskyTools?: boolean;
+  readonly budget?: AutonomicBudgetConfig | null;
+  readonly notifications?: AutonomicNotificationsConfig;
   readonly enabled?: boolean;
   readonly toolPosture?: ToolPosture;
   readonly autonomy?: AutonomicAutonomyConfig;

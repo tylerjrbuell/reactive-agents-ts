@@ -293,7 +293,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 0 24px 32px;
+    padding: 0 32px 40px;
     width: 100%;
     box-sizing: border-box;
   }

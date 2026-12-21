@@ -17,7 +17,6 @@ import {
   type BotHomeManifest,
   type CompiledBotHomePolicy,
 } from "@reactive-agents/runtime";
-import { parseCron } from "@reactive-agents/gateway";
 import {
   createGatewayAgent,
   deleteGatewayAgent,
@@ -40,22 +39,40 @@ import {
   postureFromAutonomicPolicy,
   type ToolPosture,
 } from "./tool-posture.js";
+import {
+  asOptionalString,
+  DEFAULT_AUTONOMIC_MAX_ITERATIONS,
+  inferProviderForModel,
+  isRecord,
+  readStoredBudget,
+  readStoredMaxIterations,
+  readStoredNotifications,
+  resolveProviderForModel,
+  VALID_TRIGGER_MODES,
+  validateAutonomicId,
+  validateAutonomicTrigger,
+  validateBudget,
+  validateMaxIterations,
+  validateNotifications,
+  type AutonomicBudgetConfig,
+  type AutonomicNotificationsConfig,
+  type AutonomicTriggerConfig,
+  type AutonomicTriggerMode,
+  type AutonomicValidationError,
+} from "./autonomics-config.js";
+export {
+  DEFAULT_AUTONOMIC_MAX_ITERATIONS,
+  inferProviderForModel,
+  validateAutonomicId,
+  validateAutonomicTrigger,
+  type AutonomicBudgetConfig,
+  type AutonomicNotificationsConfig,
+  type AutonomicTriggerConfig,
+  type AutonomicTriggerMode,
+} from "./autonomics-config.js";
 
 /** SQLite database handle matching the existing `db/queries.ts` functions (avoids adding new `bun:sqlite` imports). */
 export type AutonomicsDb = Parameters<typeof getGatewayAgents>[0];
-
-/** Supported trigger modes for an Autonomic configured in Cortex. */
-export type AutonomicTriggerMode = "manual" | "schedule" | "event";
-
-/** Validated trigger configuration stored alongside the `BotHomeManifest`. */
-export interface AutonomicTriggerConfig {
-  readonly mode: AutonomicTriggerMode;
-  readonly schedule?: string;
-  readonly event?: string;
-  readonly ruleId?: string;
-  readonly dedupeTtlMs?: number;
-  readonly debounceMs?: number;
-}
 
 /** Compact summary of the compiled `BotHome` tool policy for UI cards. */
 export interface AutonomicPolicySummary {
@@ -82,6 +99,10 @@ export interface AutonomicEntry {
   readonly toolPosture: ToolPosture;
   readonly provider: string | null;
   readonly model: string | null;
+  readonly maxIterations: number;
+  readonly askBeforeRiskyTools: boolean;
+  readonly budget: AutonomicBudgetConfig | null;
+  readonly notifications: AutonomicNotificationsConfig;
   readonly systemPrompt: string | null;
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
@@ -123,8 +144,7 @@ interface StoredAutonomicBlock {
 }
 
 /** Validation error returned by create/update operations. */
-export type AutonomicMutationError =
-  | { readonly ok: false; readonly status: 400 | 404 | 409; readonly code: string; readonly error: string };
+export type AutonomicMutationError = AutonomicValidationError;
 
 /** Successful mutation result carrying the updated `AutonomicEntry`. */
 export type AutonomicMutationResult =
@@ -140,6 +160,10 @@ export interface CreateAutonomicInput {
   readonly prompt?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
+  readonly maxIterations?: unknown;
+  readonly askBeforeRiskyTools?: unknown;
+  readonly budget?: unknown;
+  readonly notifications?: unknown;
   readonly enabled?: unknown;
   readonly toolPosture?: unknown;
   readonly autonomy?: unknown;
@@ -155,180 +179,16 @@ export interface UpdateAutonomicInput {
   readonly prompt?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
+  readonly maxIterations?: unknown;
+  readonly askBeforeRiskyTools?: unknown;
+  readonly budget?: unknown;
+  readonly notifications?: unknown;
   readonly enabled?: unknown;
   readonly status?: unknown;
   readonly toolPosture?: unknown;
   readonly autonomy?: unknown;
   readonly manifest?: unknown;
   readonly trigger?: unknown;
-}
-
-const AUTONOMIC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-const VALID_TRIGGER_MODES: ReadonlySet<string> = new Set(["manual", "schedule", "event"]);
-const OLLAMA_TAG_RE = /^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._-]*$/i;
-
-/**
- * Best-effort provider inference for unambiguous model IDs so changing `model`
- * without `provider` never leaves a broken mismatched default (e.g. `anthropic` + `qwen3:8b`).
- */
-export function inferProviderForModel(model: string | undefined): string | undefined {
-  const m = model?.trim();
-  if (!m) return undefined;
-  const lower = m.toLowerCase();
-  if (lower.startsWith("claude-")) return "anthropic";
-  if (lower.startsWith("gemini-")) return "gemini";
-  if (
-    lower.startsWith("gpt-") ||
-    lower.startsWith("chatgpt-") ||
-    /^o[134](?:-|$)/.test(lower)
-  ) {
-    return "openai";
-  }
-  if (!m.includes("/") && !lower.startsWith("anthropic.") && !lower.startsWith("amazon.") && !lower.startsWith("meta.") && OLLAMA_TAG_RE.test(m)) {
-    return "ollama";
-  }
-  return undefined;
-}
-
-function resolveProviderForModel(
-  explicitProvider: string | undefined,
-  model: string | undefined,
-  fallbackProvider: string,
-): { ok: true; provider: string } | AutonomicMutationError {
-  const inferred = inferProviderForModel(model);
-  if (explicitProvider !== undefined) {
-    if (inferred !== undefined && inferred !== explicitProvider) {
-      return {
-        ok: false,
-        status: 400,
-        code: "provider-model-mismatch",
-        error: `Model "${model}" belongs to provider "${inferred}", not "${explicitProvider}". Pass provider "${inferred}" or choose a ${explicitProvider} model.`,
-      };
-    }
-    return { ok: true, provider: explicitProvider };
-  }
-  return { ok: true, provider: inferred ?? fallbackProvider };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function asOptionalString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function asNonNegativeMs(value: unknown, field: string): { ok: true; value?: number } | AutonomicMutationError {
-  if (value === undefined || value === null || value === "") return { ok: true };
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: "invalid-trigger",
-      error: `Trigger field "${field}" must be a non-negative finite number.`,
-    };
-  }
-  return { ok: true, value: Math.floor(value) };
-}
-
-/** Validate an Autonomic id slug (matching CLI/BotHome conventions). */
-export function validateAutonomicId(raw: unknown): { ok: true; id: string } | AutonomicMutationError {
-  if (typeof raw !== "string") {
-    return { ok: false, status: 400, code: "invalid-id", error: 'Field "id" must be a string.' };
-  }
-  const id = raw.trim();
-  if (!AUTONOMIC_ID_RE.test(id)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "invalid-id",
-      error: 'Field "id" must be 1–64 lowercase letters, digits, hyphens, or underscores, starting with a letter or digit.',
-    };
-  }
-  return { ok: true, id };
-}
-
-/** Validate and normalize a trigger configuration. */
-export function validateAutonomicTrigger(
-  raw: unknown,
-  agentId: string,
-): { ok: true; trigger: AutonomicTriggerConfig } | AutonomicMutationError {
-  if (raw === undefined || raw === null) {
-    return { ok: true, trigger: { mode: "manual" } };
-  }
-  if (!isRecord(raw)) {
-    return { ok: false, status: 400, code: "invalid-trigger", error: 'Field "trigger" must be an object.' };
-  }
-  const mode = typeof raw.mode === "string" ? raw.mode.trim() : "manual";
-  if (!VALID_TRIGGER_MODES.has(mode)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "invalid-trigger",
-      error: 'Trigger "mode" must be one of: manual, schedule, event.',
-    };
-  }
-
-  const dedupe = asNonNegativeMs(raw.dedupeTtlMs, "dedupeTtlMs");
-  if (!dedupe.ok) return dedupe;
-  const debounce = asNonNegativeMs(raw.debounceMs, "debounceMs");
-  if (!debounce.ok) return debounce;
-
-  if (mode === "schedule") {
-    const schedule = asOptionalString(raw.schedule);
-    if (!schedule) {
-      return {
-        ok: false,
-        status: 400,
-        code: "invalid-trigger",
-        error: 'Schedule trigger requires a non-empty cron expression in "trigger.schedule".',
-      };
-    }
-    if (!parseCron(schedule)) {
-      return {
-        ok: false,
-        status: 400,
-        code: "invalid-trigger",
-        error: `Invalid cron expression "${schedule}". Expected 5-field cron (e.g. "0 9 * * 1-5").`,
-      };
-    }
-    return {
-      ok: true,
-      trigger: {
-        mode: "schedule",
-        schedule,
-        ...(dedupe.value !== undefined ? { dedupeTtlMs: dedupe.value } : {}),
-        ...(debounce.value !== undefined ? { debounceMs: debounce.value } : {}),
-      },
-    };
-  }
-
-  if (mode === "event") {
-    const event = asOptionalString(raw.event);
-    if (!event) {
-      return {
-        ok: false,
-        status: 400,
-        code: "invalid-trigger",
-        error: 'Event trigger requires a non-empty event name in "trigger.event".',
-      };
-    }
-    const ruleId = asOptionalString(raw.ruleId) ?? `${agentId}-event`;
-    return {
-      ok: true,
-      trigger: {
-        mode: "event",
-        event,
-        ruleId,
-        ...(dedupe.value !== undefined ? { dedupeTtlMs: dedupe.value } : {}),
-        ...(debounce.value !== undefined ? { debounceMs: debounce.value } : {}),
-      },
-    };
-  }
-
-  return { ok: true, trigger: { mode: "manual" } };
 }
 
 function summarizePolicy(compiled: CompiledBotHomePolicy): AutonomicPolicySummary {
@@ -475,6 +335,10 @@ async function rowToAutonomicEntry(
     toolPosture,
     provider: asOptionalString(config.provider) ?? null,
     model: asOptionalString(config.model) ?? null,
+    maxIterations: readStoredMaxIterations(config),
+    askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
+    budget: readStoredBudget(config),
+    notifications: readStoredNotifications(config),
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
     prompt: asOptionalString(config.prompt) ?? null,
     trigger: effectiveTrigger,
@@ -527,6 +391,10 @@ export async function listAutonomics(
       toolPosture: "explicit",
       provider: null,
       model: null,
+      maxIterations: DEFAULT_AUTONOMIC_MAX_ITERATIONS,
+      askBeforeRiskyTools: true,
+      budget: null,
+      notifications: { muted: false },
       systemPrompt: null,
       prompt: null,
       trigger: null,
@@ -593,6 +461,19 @@ export async function createAutonomic(
   if (!triggerRes.ok) return triggerRes;
   const trigger = triggerRes.trigger;
 
+  const iterRes = validateMaxIterations(input.maxIterations);
+  if (!iterRes.ok) return iterRes;
+  const maxIterations = iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS;
+
+  const budgetRes = validateBudget(input.budget);
+  if (!budgetRes.ok) return budgetRes;
+
+  const notifRes = validateNotifications(input.notifications, { muted: false });
+  if (!notifRes.ok) return notifRes;
+
+  const askBeforeRiskyTools =
+    typeof input.askBeforeRiskyTools === "boolean" ? input.askBeforeRiskyTools : true;
+
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomyInput =
     input.autonomy !== undefined
@@ -620,6 +501,10 @@ export async function createAutonomic(
   const config: Record<string, unknown> = {
     provider,
     toolPosture: effectivePosture,
+    maxIterations,
+    askBeforeRiskyTools,
+    notifications: notifRes.value,
+    ...(budgetRes.value ? { budget: budgetRes.value } : {}),
     ...(model !== undefined ? { model } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
@@ -697,6 +582,26 @@ export async function updateAutonomic(
     nextTrigger = triggerRes.trigger;
   }
 
+  const iterRes = validateMaxIterations(input.maxIterations);
+  if (!iterRes.ok) return iterRes;
+  const nextMaxIterations =
+    input.maxIterations !== undefined
+      ? (iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS)
+      : readStoredMaxIterations(currentConfig);
+
+  const budgetRes = validateBudget(input.budget);
+  if (!budgetRes.ok) return budgetRes;
+  const nextBudget =
+    budgetRes.value === undefined ? readStoredBudget(currentConfig) : budgetRes.value;
+
+  const notifRes = validateNotifications(input.notifications, readStoredNotifications(currentConfig));
+  if (!notifRes.ok) return notifRes;
+
+  const nextAskBeforeRiskyTools =
+    typeof input.askBeforeRiskyTools === "boolean"
+      ? input.askBeforeRiskyTools
+      : currentConfig.askBeforeRiskyTools !== false;
+
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomySource =
     input.autonomy !== undefined
@@ -726,11 +631,16 @@ export async function updateAutonomic(
     ...currentConfig,
     provider: nextProvider,
     toolPosture: effectivePosture,
+    maxIterations: nextMaxIterations,
+    askBeforeRiskyTools: nextAskBeforeRiskyTools,
+    notifications: notifRes.value,
+    ...(nextBudget ? { budget: nextBudget } : {}),
     ...(nextModel !== undefined ? { model: nextModel } : {}),
     ...(nextSystemPrompt !== undefined ? { systemPrompt: nextSystemPrompt } : {}),
     ...(nextPrompt !== undefined ? { prompt: nextPrompt } : {}),
     autonomic: { manifest: compiledRes.compiled.manifest, trigger: nextTrigger } satisfies StoredAutonomicBlock,
   };
+  if (nextBudget === null) delete nextConfig.budget;
   if (input.model === null || input.model === "") delete nextConfig.model;
   if (input.systemPrompt === null || input.systemPrompt === "") delete nextConfig.systemPrompt;
   if (input.prompt === null || input.prompt === "") delete nextConfig.prompt;

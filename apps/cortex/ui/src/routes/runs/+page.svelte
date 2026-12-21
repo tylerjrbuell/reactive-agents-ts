@@ -260,8 +260,10 @@
 {/if}
 
 <style>
-  .page { position: relative; z-index: 1; height: 100%; min-height: 0; overflow-y: auto; }  .wrap { max-width: 1280px; margin: 0 auto; }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 24px 48px; }
+  .page { position: relative; z-index: 1; height: 100%; min-height: 0; overflow-y: auto; }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 32px 48px; }
+  @media (max-width: 680px) { .body { padding: 0 16px 32px; } }
   .bulk {
     display: flex;
     align-items: center;
