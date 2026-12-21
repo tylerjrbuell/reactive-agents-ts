@@ -24,6 +24,7 @@
   import { runEndToast } from "$lib/run-toast.js";
   import { pendingApprovals, refreshApprovals, startApprovalWatcher } from "$lib/stores/approval-watcher.js";
   import { pendingInteractions, refreshInteractions, startInteractionWatcher } from "$lib/stores/interaction-watcher.js";
+  import { refreshProcesses, startProcessWatcher } from "$lib/stores/process-watcher.js";
   import { notifyRunEnd, setNotificationNavigator, startDesktopNotifier } from "$lib/stores/desktop-notifier.js";
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
@@ -57,6 +58,7 @@
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let stopApprovalWatcher: (() => void) | null = null;
   let stopInteractionWatcher: (() => void) | null = null;
+  let stopProcessWatcher: (() => void) | null = null;
   let stopDesktopNotifier: (() => void) | null = null;
   // Spend budgets: state, alerts, and the "override once" flow for a refused start (lib/stores/budget-start.ts).
   // Started here, not in onMount: a store created by a child (the run view's) keeps the `fetch` it saw at
@@ -176,6 +178,8 @@
     stopApprovalWatcher = startApprovalWatcher();
     // Durable-HITL: app-wide `request_user_input` polling (feeds the Runs "Waiting on you" strip).
     stopInteractionWatcher = startInteractionWatcher();
+    // Background processes: WS-driven live projection for FloatingRunningPill (zero polling).
+    stopProcessWatcher = startProcessWatcher();
     setNotificationNavigator((href) => void goto(href));
     stopDesktopNotifier = startDesktopNotifier();
     window.addEventListener("keydown", handleGlobalKeydown);
@@ -197,6 +201,7 @@
         approvals: () => void refreshApprovals(),
         interactions: () => void refreshInteractions(),
         budgets: () => void refreshBudgets(),
+        processes: () => void refreshProcesses(),
       },
       onEvent: (event) => {
         if (typeof window !== "undefined") {
@@ -313,6 +318,8 @@
       stopApprovalWatcher = null;
       stopInteractionWatcher?.();
       stopInteractionWatcher = null;
+      stopProcessWatcher?.();
+      stopProcessWatcher = null;
       stopDesktopNotifier?.();
       stopDesktopNotifier = null;
       if (refreshTimer) {

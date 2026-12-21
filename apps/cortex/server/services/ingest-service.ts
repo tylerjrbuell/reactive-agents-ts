@@ -28,6 +28,7 @@ import { scrubSecrets } from "./secret-scrub.js";
 import { RUN_RECEIPT_EVENT, receiptEventToStore } from "./run-receipt.js";
 import { budgetAlertsAfter } from "./budget-ingest.js";
 import { emitResourceChanged } from "./resource-events.js";
+import { getBackgroundProcessRegistry } from "./background-process-registry.js";
 import { syncRuntimeSubAgentIngestEvent } from "./bot-worker-runtime-bridge.js";
 
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
@@ -297,6 +298,20 @@ export const CortexIngestServiceLive = (db: Database) =>
               emitResourceChanged("approvals", eventTag, runId);
             } else if (eventTag === "InteractionRequested") {
               emitResourceChanged("interactions", eventTag, runId);
+            } else if (msg.event._tag === "BackgroundProcessStarted") {
+              const canonicalBotId = getRunAgentId(db, runId) ?? agentId;
+              getBackgroundProcessRegistry()?.recordStarted(msg.event, {
+                ...(msg.sessionId ? { sessionId: msg.sessionId } : {}),
+                ...(canonicalBotId ? { botId: canonicalBotId } : {}),
+                runId,
+              });
+            } else if (msg.event._tag === "BackgroundProcessCompleted") {
+              const canonicalBotId = getRunAgentId(db, runId) ?? agentId;
+              getBackgroundProcessRegistry()?.recordCompleted(msg.event, {
+                ...(msg.sessionId ? { sessionId: msg.sessionId } : {}),
+                ...(canonicalBotId ? { botId: canonicalBotId } : {}),
+                runId,
+              });
             }
 
             yield* Effect.sync(() => {

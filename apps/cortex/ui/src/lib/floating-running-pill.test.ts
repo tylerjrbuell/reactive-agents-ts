@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { floatingRunningSummary } from "./floating-running-pill.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
+import type { BackgroundProcessWire } from "./stores/process-watcher.js";
+import type { ChatSubAgent } from "./sub-agent-view.js";
 
 function makeRun(runId: string, status: string): BotAutonomousRunCard {
   return {
@@ -95,5 +99,105 @@ describe("floating-running-pill", () => {
     expect(out.visible).toBe(true);
     expect(out.count).toBe(1);
     expect(out.target?.kind).toBe("delegation");
+  });
+
+  test("combines Agents and Background processes into two sections with total running count", () => {
+    const subAgent: ChatSubAgent = {
+      key: "sa-1",
+      name: "Market researcher",
+      depth: 1,
+      status: "running",
+      startedAt: 1_000,
+      turn: {
+        id: 1,
+        role: "assistant",
+        content: "",
+        tokensUsed: 0,
+        ts: 1_000,
+        toolCalls: [{ id: "tc-1", name: "web-search", status: "running", iteration: 1 }],
+      } as unknown as ChatSubAgent["turn"],
+    };
+    const procs: BackgroundProcessWire[] = [
+      {
+        id: "proc-live",
+        label: "Vite dev server",
+        command: "bun run dev",
+        isDaemon: true,
+        status: "running",
+        startedAt: 1_000,
+        durationMs: 5_000,
+        lastLine: "ready",
+        tail: "ready",
+        truncated: false,
+        canStop: true,
+      },
+      {
+        id: "proc-done",
+        label: "Test suite",
+        command: "bun test",
+        isDaemon: false,
+        status: "completed",
+        exitCode: 0,
+        startedAt: 500,
+        endedAt: 1_500,
+        durationMs: 1_000,
+        lastLine: "42 pass",
+        tail: "42 pass",
+        truncated: false,
+        canStop: false,
+      },
+    ];
+
+    const out = floatingRunningSummary({
+      autonomousRuns: [],
+      delegationBatches: [],
+      subAgents: [subAgent],
+      processes: procs,
+      now: 11_000,
+    });
+
+    expect(out.visible).toBe(true);
+    expect(out.runningAgentCount).toBe(1);
+    expect(out.runningProcessCount).toBe(1);
+    expect(out.runningCount).toBe(2);
+    expect(out.label).toBe("2 running");
+    expect(out.hasBothSections).toBe(true);
+    expect(out.agentRows).toHaveLength(1);
+    expect(out.agentRows[0]?.kind).toBe("subagent");
+    expect(out.processRows).toHaveLength(2);
+    expect(out.processRows[0]?.id).toBe("proc-live");
+    expect(out.processRows[0]?.canStop).toBe(true);
+    expect(out.processRows[1]?.exitCode).toBe(0);
+    expect(out.processRows[1]?.canStop).toBe(false);
+  });
+
+  test("renders unified popover with Agents, hairline divider, Background processes, log viewer, and Stop", () => {
+    const pillSrc = readFileSync(
+      resolve(import.meta.dir, "components/chat/FloatingRunningPill.svelte"),
+      "utf8",
+    );
+    const procRowSrc = readFileSync(
+      resolve(import.meta.dir, "components/chat/FloatingProcessRow.svelte"),
+      "utf8",
+    );
+    const overlaysSrc = readFileSync(
+      resolve(import.meta.dir, "components/chat/ChatComposerOverlays.svelte"),
+      "utf8",
+    );
+    const homeChatSrc = readFileSync(
+      resolve(import.meta.dir, "components/autonomics/BotHomeChatTab.svelte"),
+      "utf8",
+    );
+
+    expect(pillSrc).toContain('data-testid="floating-popover-agents-section"');
+    expect(pillSrc).toContain('data-testid="floating-popover-divider"');
+    expect(pillSrc).toContain('data-testid="floating-popover-processes-section"');
+    expect(pillSrc).toContain("FloatingProcessRow");
+    expect(procRowSrc).toContain('data-testid="process-log-viewer-');
+    expect(procRowSrc).toContain('data-testid="process-stop-btn-');
+    expect(procRowSrc).toContain("fetchProcessOutput");
+    expect(procRowSrc).toContain("stopBackgroundProcess");
+    expect(overlaysSrc).toContain("<FloatingRunningPill");
+    expect(homeChatSrc).toContain("<ChatPanel");
   });
 });

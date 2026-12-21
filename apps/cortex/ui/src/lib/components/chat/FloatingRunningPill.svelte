@@ -1,15 +1,19 @@
 <script lang="ts">
   /**
-   * Orca-style floating `N running ^` pill + worker popover anchored right above
-   * the chat composer. Shows active & recent subagent workers, autonomous runs,
-   * and delegation legs with status dot, worker name, elapsed time, and live
-   * latest tool/step summary. Clicking a worker jumps straight into its drill-in
-   * chat; clicking a run/leg opens it in the unified Inspector.
+   * Orca-style floating `N running ^` pill + unified popover anchored right above
+   * the chat composer in BOTH regular Cortex Chat and Autonomic Home Chat.
+   *
+   * Renders two crisp sections separated by a hairline divider when both exist:
+   *   1. Agents (active & recent subagent workers, standalone chat subagents,
+   *      autonomous runs, and delegation legs)
+   *   2. Background processes (live status dot, elapsed time / exit code,
+   *      inline expandable log tail viewer, and Stop control)
    */
   import { getContext, onMount } from "svelte";
   import { goto } from "$app/navigation";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
+  import FloatingProcessRow from "$lib/components/chat/FloatingProcessRow.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import {
     floatingRunningSummary,
@@ -23,6 +27,7 @@
   } from "$lib/stores/inspector-host.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { backgroundProcesses } from "$lib/stores/process-watcher.js";
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
 
   interface BotSubAgentNavigator {
@@ -34,6 +39,7 @@
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
   const botCtx = $derived($botWorkspaceInspectorContext);
   const chat = $derived($chatStore);
+  const processes = $derived($backgroundProcesses);
 
   let open = $state(false);
   let now = $state(Date.now());
@@ -53,6 +59,7 @@
       workers,
       subAgents: liveSubAgents,
       activeWorkerWaits: botCtx?.entry.activeWorkerWaits ?? [],
+      processes,
       now,
     }),
   );
@@ -80,7 +87,7 @@
     };
   });
 
-  // Close popover if all rows disappear (e.g. bot switch with no workers).
+  // Close popover if all rows disappear (e.g. bot switch with no workers or processes).
   $effect(() => {
     if (!summary.visible && open) open = false;
   });
@@ -109,6 +116,14 @@
       }
       return;
     }
+    if (t.kind === "subagent") {
+      const chip = document.querySelector<HTMLElement>(
+        `[data-testid="work-subagent-chips"] button`,
+      );
+      chip?.scrollIntoView({ behavior: "smooth", block: "center" });
+      chip?.click();
+      return;
+    }
     if (t.kind === "run") {
       inspectedDelegation.set(null);
       inspectedAutonomousRun.set(t.run);
@@ -127,43 +142,70 @@
       <div
         class="worker-popover"
         role="dialog"
-        aria-label="Active and recent workers"
+        aria-label="Active agents and background processes"
         data-testid="floating-worker-popover"
       >
-        <div class="pop-head">
-          <span class="pop-title">
-            <Icon name="agents" size="sm" />
-            <span>Workers &amp; runs</span>
-          </span>
-          <span class="pop-count">{summary.rows.length}</span>
+        <div class="pop-scroll">
+          {#if summary.agentRows.length > 0}
+            <section class="pop-section" data-testid="floating-popover-agents-section">
+              <div class="pop-head">
+                <span class="pop-title">
+                  <Icon name="agents" size="sm" />
+                  <span>Agents</span>
+                </span>
+                <span class="pop-count">{summary.agentRows.length}</span>
+              </div>
+              <ul class="pop-list">
+                {#each summary.agentRows as row (row.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class="pop-row"
+                      data-testid="floating-worker-row-{row.id}"
+                      data-kind={row.kind}
+                      onclick={() => handleSelectRow(row)}
+                    >
+                      <span class="pop-dot">
+                        <Status tone={row.tone} label={String(row.status)} dotOnly />
+                      </span>
+                      <span class="pop-main">
+                        <span class="pop-top">
+                          <span class="pop-name" use:tooltip={row.name}>{row.name}</span>
+                          <span class="pop-elapsed">{row.elapsedLabel}</span>
+                        </span>
+                        <span class="pop-summary" use:tooltip={row.summary}>{row.summary}</span>
+                      </span>
+                      <span class="pop-chev" aria-hidden="true">
+                        <Icon name="chevron" size="sm" />
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+
+          {#if summary.hasBothSections}
+            <div class="pop-divider" role="separator" data-testid="floating-popover-divider"></div>
+          {/if}
+
+          {#if summary.processRows.length > 0}
+            <section class="pop-section" data-testid="floating-popover-processes-section">
+              <div class="pop-head">
+                <span class="pop-title">
+                  <Icon name="tool" size="sm" />
+                  <span>Background processes</span>
+                </span>
+                <span class="pop-count">{summary.processRows.length}</span>
+              </div>
+              <ul class="pop-list">
+                {#each summary.processRows as proc (proc.id)}
+                  <FloatingProcessRow row={proc} />
+                {/each}
+              </ul>
+            </section>
+          {/if}
         </div>
-        <ul class="pop-list">
-          {#each summary.rows as row (row.id)}
-            <li>
-              <button
-                type="button"
-                class="pop-row"
-                data-testid="floating-worker-row-{row.id}"
-                data-kind={row.kind}
-                onclick={() => handleSelectRow(row)}
-              >
-                <span class="pop-dot">
-                  <Status tone={row.tone} label={String(row.status)} dotOnly />
-                </span>
-                <span class="pop-main">
-                  <span class="pop-top">
-                    <span class="pop-name" use:tooltip={row.name}>{row.name}</span>
-                    <span class="pop-elapsed">{row.elapsedLabel}</span>
-                  </span>
-                  <span class="pop-summary" use:tooltip={row.summary}>{row.summary}</span>
-                </span>
-                <span class="pop-chev" aria-hidden="true">
-                  <Icon name="chevron" size="sm" />
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
       </div>
     {/if}
 
@@ -174,8 +216,8 @@
       data-testid="floating-running-pill"
       aria-expanded={open}
       aria-haspopup="dialog"
-      aria-label="{summary.label}. Toggle active workers popover"
-      use:tooltip={"Show active & recent subagent workers"}
+      aria-label="{summary.label}. Toggle active agents and background processes popover"
+      use:tooltip={"Show active agents & background processes"}
       onclick={togglePopover}
     >
       <span class="live-dot" class:idle={summary.runningCount === 0} aria-hidden="true"></span>
@@ -202,8 +244,8 @@
     bottom: calc(100% + 4px);
     left: 50%;
     transform: translateX(-50%);
-    width: min(380px, calc(100vw - 32px));
-    max-height: 280px;
+    width: min(440px, calc(100vw - 32px));
+    max-height: 380px;
     display: flex;
     flex-direction: column;
     border: 1px solid var(--cortex-line-strong);
@@ -211,6 +253,20 @@
     background: var(--cortex-surface-1);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
     overflow: hidden;
+  }
+  .pop-scroll {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .pop-section {
+    display: flex;
+    flex-direction: column;
+  }
+  .pop-divider {
+    height: 1px;
+    background: var(--cortex-line-strong);
+    flex: none;
   }
   .pop-head {
     display: flex;
@@ -231,14 +287,14 @@
   }
   .pop-count {
     font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
   }
   .pop-list {
     list-style: none;
     margin: 0;
     padding: 4px;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -294,13 +350,13 @@
   }
   .pop-elapsed {
     font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
     flex: none;
   }
   .pop-summary {
-    font-size: var(--cortex-t-2xs);
+    font-size: 11px;
     color: var(--cortex-text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -323,7 +379,7 @@
     background: var(--cortex-surface-1);
     color: var(--cortex-text-2);
     font-family: var(--cortex-font-ui);
-    font-size: var(--cortex-t-2xs);
+    font-size: 11px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;

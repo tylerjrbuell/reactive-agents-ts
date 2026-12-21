@@ -81,6 +81,7 @@ import { autonomicsRouter } from "./api/autonomics.js";
 import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
+import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
@@ -495,6 +496,7 @@ export async function startCortexServer(
         )
         .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
         .use(reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
+        .use(processesRouter(runtime.processes))
         .use(
           externalMcpRouter({
             config: mcpConfig,
@@ -631,6 +633,7 @@ export async function startCortexServer(
       chatGoalService.dispose();
       await chatSessionService.disposeAll();
       await memoryInspector.disposeAll();
+      await runtime.processes.stopAll();
       await runtime.hub.stop();
       await app.stop(true);
       installBotWorkerWakeupService(null);
