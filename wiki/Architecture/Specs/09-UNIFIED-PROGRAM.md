@@ -25,6 +25,13 @@ LOC counts); §6.2 and §6.3 marked RESOLVED, §6.7 and §6.10 updated; §7.1 an
 re-sequenced for Trains 4.2 → 8. Proposal & audit evidence:
 [[../Design-Specs/2026-12-19-unified-program-v2-proposal]].
 
+**Amended 2026-12-21** (ratification event; owner approval, item 190): §4 refreshed to
+`origin/dev` (`de56a7b01`, 148 commits post-`v0.22.0`; audited at `05d5539b9`); §4.3
+updated recording Trains 4.2–8 landed on `dev`; §7.1 re-ranked to **Differentiator
+Hardening & Cortex Convergence (Waves 1–3)** ahead of `v0.23.0` release cut and Arc 4
+flywheel. Decision doc:
+[[../../Decisions/2026-12-21-differentiators-polish-and-trains-4-8-closure]].
+
 **Supersedes:** 08's arc sequencing (§3). **Governs:** every plan, spec and decision doc.
 **Do not write another north-star document. Amend this one.** Three proposals hit this
 wall (2026-08-10 ×2, absorbed by
@@ -249,6 +256,13 @@ PR #367 (release truthfulness for 0.22.0) was open at this writing.
 | **K — Kernel & Convergence** | **Step 2 closed end-to-end (C7, `6.2`, `6.3`):** A2A `tasks/cancel` interrupts active run via scoped `FiberMap` + `AbortSignal` (`#397` `#383`, S1); `execute-stream.ts` producer moved from `forkDaemon` to stream-owned scope (`#401`, S2); `deriveTaskOutcome` projects reconciled `TerminalOutcome` + `RunLedger` `tool-invocation` entries, deleting `builder/helpers.ts` `reasoningSteps` reconstruction (`#407`, S3). `BackgroundWork` registry joins detached memory-flush and learning fibers on `dispose()` (`#386` `#382`). Root-cause fixes for empty-arg recovery, listed-entity false positives, orphaned traces (`#412`), input-prefetch path/hyphen exclusions (`#380`, `#396`), Ollama malformed tool-arg JSON recovery (`#411`), and pulse loop detection on kernel action steps (`#405`). Bedrock + `.withModel({ cacheSystemPrompt })` explicit prompt-cache breakpoints (`#377`, `#393`). | `#377`, `#380`, `#385`, `#386`, `#391`, `#393`, `#396`, `#397`, `#401`, `#405`, `#407`, `#411`, `#412` |
 | **P — Product (Arc 2 + Train 4 + Cortex)** | **Arc 2 slices 2–3:** fail-closed `ToolPolicyGate` in `ToolService.execute` (`#417`) and `.withPolicy()` wiring `ToolPolicyGate`, `IdentityService`, `CostService`, and `BotLifecycleHooks.runOnEscalate` (`#419`).<br>**Train 4 slices 1–5 + 4.1:** `BotHome` manifest & compiler (`#420`), `WorkItem`/`DecisionGate`/`StimulusEvaluated` facts on `runs.db` (`#421`), `StimulusEnvelope` + `StimulusPipeline` + `WaitService` (`#422`), `BotLifecycleHooks` + 1-hop `BotSendService` + `WakeupBoundary` (`#423`), Cortex Bot Inbox projection (`#424`), `simulateTriggerRule` + `rax trigger simulate` (`#425`).<br>**Cortex 3-Pane Workbench:** app-wide 3-pane shell, collapsible `ActivityRail`, Chat left-rail Inbox & Bots group, inline `DecisionGate` approve/deny/answer, queued steering card + inline compaction (`#408`, `#413`), honest context popover + ledger policy/budget card, `ChatPanel` decomposed `<800 LOC`. | `#408`, `#413`, `#416`, `#417`, `#419`, `#420`, `#421`, `#422`, `#423`, `#424`, `#425`, `50e9a0397`..`306494b96` |
 | **T — Truth, Safety & Tooling** | **P1 learning-evidence split** (`#403`). **P2 skill write/retrieve guard spike** (`#414`, unwired). **P3 memory-flush token accounting & Q3–Q6 repo audit** (`#406`). `rax diagnose dossier` ranking harness-attributable failures (`#398`). `context.harnessTail` trace recording (`#381`). Provider-agnostic warden persistent memory (`#364`, `#415`). Explicit CI build + docs prerender job (`#402` `#374`), recaptured golden traces (`#388`, `#400`), refreshed model price snapshot (`#395`), Effect floor `^3.15.0` (`#389`). | `#364`, `#373`, `#381`, `#384`, `#388`, `#389`, `#390`, `#392`, `#395`, `#398`, `#399`, `#400`, `#402`, `#403`, `#404`, `#406`, `#409`, `#410`, `#414`, `#415` |
+
+#### Trains 4.2–8: landed on `dev` post-v0.22.0 (recorded 2026-12-21)
+
+- **Train 4.2 (Persistent Bot & Cortex Workbench):** `BotHome` compiler, `WorkItem`/`DecisionGate`/`StimulusPipeline`/`WaitService`/`WakeupBoundary`/`BotLifecycleHooks`/`BotSendService` (`#420`–`#425`), `Gateway`→`StimulusPipeline` (`#429`), `rax bot`/`trigger simulate` (`#430`, `#434`), Cortex 3-Pane Bot Home Chat, Connector Gallery, Multi-Trigger Engine (`05d5539b9`), Dynamic Subagent Workers (Item 179), Orchestrator/Team tab (`#470`).
+- **Train 5 (Safety, Cost Truth & Arc 2):** `ToolPolicyGate` in `ToolService.execute` + `.withPolicy()` (`#417`, `#419`, `#438`), `SkillGuard` (`#414`, `#441`), `CustomDetector` & `checkOutput` ablation (`#459`), memory-flush cost tracking (`#442`), H3 seed rotation + `BTpS` (`#447`).
+- **Train 6 (Phase 7A Plumbing Convergence):** `RunEnvelope` + `direct.ts` collapse (`#439`), `plan-execute`/`blueprint` unification (`#443`), RI observer + `RunScope` budget (`#446`), `compileHarnessPlan` + `code-action` via `executeToolAndObserve` (`#448`), Bedrock + `cacheSystemPrompt` (`#377`, `#393`, `#453`).
+- **Trains 7–8 (C5, Arc 3 Foundations & A2A v1.0):** Canonical Tier Profiles (`#450`), `Artifact` + C5 `RunAssessment` (`#454`), canonical `AgentConfig` compiler (`#456`), C5-safe governed delegation & `executeGovernedDelegationPlan` (`#457`, `#463`, `#473`), A2A v1.0 alignment (`#368`, `#474`), 30-task BFCL v4 local receipt (`#458`).
 
 ## 5. Measurement rulings that close open questions
 
@@ -557,34 +571,32 @@ primitives (`#420`–`#425`) and the Cortex 3-Pane Workbench landed on `dev`, wi
 Gateway/CLI/Trace last-mile wiring scheduled immediately as **Train 4.2**. Arc 3 stays
 behind C5; its A2A v1 alignment half of #328 is deferred there (PR #367).
 
-### 7.1 Re-ranked next work (amended 2026-12-19)
+### 7.1 Re-ranked next work (amended 2026-12-21)
 
-Order, highest first. This replaces any earlier "what is next" reading of this section.
+Order, highest first. This replaces the 2026-12-19 Train 4.2→8 stack (now landed on `dev`)
+and any earlier "what is next" reading of this section.
 
-1. **DONE 2026-12-17 — Ship the combined release (Trains 1-3).** v0.22.0 tagged and
-   published 2026-12-17 (tag `v0.22.0`; GitHub release published 08:59 UTC).
-2. **DONE 2026-12-17 — Frontier cost and correctness** (#355 and #357 closed by PR #370,
-   #356 closed by PR #381; issues closed 2026-12-16/17). Original item: #355 (Anthropic prompt cache never reads on Haiku:
-   every call writes the whole input), #357 (Haiku runs end with `stop_reason=max_tokens`
-   and no content at `maxTokens` 2000), #356 (trace cuts message text at 2000 chars,
-   hiding the resource meter line). All three were open on 2026-12-16.
-3. **Train 4.2 — Persistent Bot & Gateway Last-Mile Convergence** (wire `Gateway` →
-   `StimulusPipeline` → `WakeupBoundary` → `WorkItem`; wire `ruleConfig` in
-   `rax trigger simulate`; project bot facts to `TraceEvent`/`rax diagnose`; expose
-   `WaitService`/`DecisionGate`/`bot:send` tools & `rax bot` CLI).
-4. **Train 5 — Safety, Cost Truth & Arc 2 Closure** (wire P2 `SkillGuard` `#414` +
-   skill-collision precedence; close Arc 2 milestone gate; fix P3 `memory-flush.ts:105`
-   off-ledger LLM call; run P3/P5 gates and delete `6.7` recall seam if `0.0pp`; add H3
-   held-out seed rotation + `BTpS`).
-5. **Train 6 — Phase 7A `Strategy->Policy` Plumbing Elimination** (Slices 7A.1–7A.4 ahead
-   of Arc 3: complete `RunEnvelope`, unify `plan-execute`/`blueprint` DAG wave executor,
-   unify outer-loop RI observer + `RunScope` budget, collapse 4 strategy selectors into
-   `compileHarnessPlan`, route `code-action` Worker tools through
-   `ToolPolicyGate`/`executeToolAndObserve`).
-6. **Train 7 — Steps 4–5 Tier Profiles, Context Economy, Modality-Neutral Artifacts & C5
-   `RunAssessment`** (unlocks Arc 3).
-7. **Train 8 — Arc 3 Governed Teams & A2A v1.0 (`#368`) + §6.10 Thin-Sugar Config AST**
-   (followed by Arc 4 + Phase 7B learned flywheel behind P1 `#403` + P2 `#414`).
+1. **DONE (on `dev`, unreleased) — Trains 4.2 through 8 foundations** (recorded in §4.3
+   above; awaiting `v0.23.0` cut).
+2. **Wave 1 — Differentiator Truthfulness & Single-Instrument Unification (Item 190):**
+   close root bugs and Honest-Claims / C4 gaps in `cost` (dead `budget.record`/`hydrate`,
+   `checkBudget(0)`, cache tokens, `PROVIDER_TIERS`), `observability` (OTLP `Effect.orDie`,
+   `"0.6.3"` version, `CortexReporter` default redaction, OTLP E2E), `memory` (honest
+   `sqlite-vec`/bounded JS-cosine `searchVector`), `verification` (remove synthetic `0.45`,
+   2-tier split into C5 `RunAssessment`), `reactive-intelligence` (Lift-Rule default audit
+   + `scoresEntropyInline`-gated non-kernel subscriber), and `eval` ↔ Cortex `/api/evals`
+   C4 unification.
+3. **Wave 2 — Cortex Full-Potential Surfacing, Live Fleet Execution & Hardening:** wire
+   `executeGovernedDelegationPlan` into Cortex Orchestrator/Peer Bots (Item 185); surface
+   Cost cache-savings, RI Entropy/Calibration/SkillGuard, Memory Zettelkasten Graph, and
+   C5 Verification in Cortex (UI + Chat parity); decompose `chat-session-service.ts`
+   (1,406 LOC) and add repeatable local-Ollama E2E smoke harness (Item 186).
+4. **Wave 3 — External Cortex MCP Facade & `v0.23.0` Release:** ship opt-in thin External
+   Cortex MCP Server over shared Cortex services (Item 187); cut `v0.23.0` with full docs
+   truthfulness refresh (Item 188).
+5. **Post-`v0.23.0` — Arc 4 Validated Flywheel & Remaining Owner-Gated Proof:** Phase 7B
+   learned policies/skills behind P1 (`#403`) + P2 (`#414`), `τ-bench` multi-turn receipt,
+   Postgres `RunStore` (`#313`), and semver window decision (`#288`).
 
 ## 8. What is NOT the path
 
