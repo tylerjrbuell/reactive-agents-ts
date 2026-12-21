@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { makeTracer, _setOtelApiLoaderForTesting } from "../src/tracing/tracer.js";
 import {
+  OBSERVABILITY_PACKAGE_VERSION,
   setupOTLPExporterEffect,
   _setOtelExporterLoaderForTesting,
 } from "../src/exporters/otlp-exporter.js";
-import { ObservabilityService } from "../src/observability-service.js";
+import { ObservabilityService, ObservabilityServiceLiveStrict } from "../src/observability-service.js";
 import { makeObservabilityTestLayer } from "./_observability-test-layer.js";
 
 const makeMissingPkgError = (pkgName: string): Error => {
@@ -73,7 +74,36 @@ describe("optional @opentelemetry/* peer dependencies in @reactive-agents/observ
     expect(err.message).toContain("@opentelemetry/");
   }, 15000);
 
-  it("ObservabilityServiceLive({ otlp }) surfaces actionable ExporterError when OTel peers are missing", async () => {
+  it("ObservabilityServiceLive({ otlp }) degrades gracefully with warning and status when OTel peers are missing", async () => {
+    _setOtelExporterLoaderForTesting(() =>
+      Promise.reject(makeMissingPkgError("@opentelemetry/sdk-trace-base")),
+    );
+
+    const result = await Effect.gen(function* () {
+      const obs = yield* ObservabilityService;
+      const otlpStatus = obs.getOTLPStatus ? yield* obs.getOTLPStatus() : undefined;
+      yield* obs.withSpan("local.after.otlp-miss", Effect.succeed("ok"));
+      const spans = yield* obs.getSpans();
+      return { otlpStatus, spans };
+    }).pipe(
+      Effect.provide(
+        makeObservabilityTestLayer({
+          verbosity: "minimal",
+          console: false,
+          otlp: { endpoint: "http://127.0.0.1:4318" },
+        }),
+      ),
+      Effect.runPromise,
+    );
+
+    expect(result.otlpStatus).toBeDefined();
+    expect(result.otlpStatus?.active).toBe(false);
+    expect(result.otlpStatus?.error).toContain("@reactive-agents/observe");
+    expect(result.spans).toHaveLength(1);
+    expect(result.spans[0]!.name).toBe("local.after.otlp-miss");
+  }, 15000);
+
+  it("ObservabilityServiceLiveStrict({ otlp }) fails on the typed ExporterError channel when OTel peers are missing", async () => {
     _setOtelExporterLoaderForTesting(() =>
       Promise.reject(makeMissingPkgError("@opentelemetry/sdk-trace-base")),
     );
@@ -82,7 +112,7 @@ describe("optional @opentelemetry/* peer dependencies in @reactive-agents/observ
       return yield* ObservabilityService;
     }).pipe(
       Effect.provide(
-        makeObservabilityTestLayer({
+        ObservabilityServiceLiveStrict({
           verbosity: "minimal",
           console: false,
           otlp: { endpoint: "http://127.0.0.1:4318" },
@@ -93,12 +123,22 @@ describe("optional @opentelemetry/* peer dependencies in @reactive-agents/observ
 
     expect(exit._tag).toBe("Failure");
     if (exit._tag === "Failure") {
-      const err = Cause.squash(exit.cause) as { _tag?: string; exporter?: string; message?: string };
-      expect(err._tag).toBe("ExporterError");
-      expect(err.exporter).toBe("otlp");
-      expect(err.message).toContain("@reactive-agents/observe");
+      const typedErr = Cause.failureOption(exit.cause);
+      expect(typedErr._tag).toBe("Some");
+      if (typedErr._tag === "Some") {
+        expect(typedErr.value._tag).toBe("ExporterError");
+        expect(typedErr.value.exporter).toBe("otlp");
+        expect(typedErr.value.message).toContain("@reactive-agents/observe");
+      }
     }
   }, 15000);
+
+  it("OBSERVABILITY_PACKAGE_VERSION resolves dynamically from package.json and is not hardcoded 0.6.3", () => {
+    const pkgPath = resolve(import.meta.dir, "../package.json");
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version: string };
+    expect(OBSERVABILITY_PACKAGE_VERSION).toBe(pkg.version);
+    expect(OBSERVABILITY_PACKAGE_VERSION).not.toBe("0.6.3");
+  });
 
   it("packages/observability/package.json moves all @opentelemetry/* to optional peerDependencies", () => {
     const pkgPath = resolve(import.meta.dir, "../package.json");

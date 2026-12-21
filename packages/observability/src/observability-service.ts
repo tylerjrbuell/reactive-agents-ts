@@ -5,7 +5,13 @@ import { makeTracer } from "./tracing/tracer.js";
 import { makeStructuredLogger } from "./logging/structured-logger.js";
 import { makeMetricsCollector, MetricsCollectorTag } from "./metrics/metrics-collector.js";
 import { makeStateInspector } from "./debugging/state-inspector.js";
-import { makeConsoleExporter, makeFileExporter, makeLiveLogWriter, setupOTLPExporterEffect } from "./exporters/index.js";
+import {
+  makeConsoleExporter,
+  makeFileExporter,
+  makeLiveLogWriter,
+  OTLP_INSTALL_HINT,
+  setupOTLPExporterEffect,
+} from "./exporters/index.js";
 import type { ConsoleExporterOptions, FileExporterOptions, OTLPExporterConfig } from "./exporters/index.js";
 import { buildDashboardData, type DashboardData } from "./exporters/console-exporter.js";
 import { defaultRedactors } from "./redaction/index.js";
@@ -119,6 +125,12 @@ export type ExporterConfig = {
 };
 
 // ─── Service Tag ───
+
+/** Runtime status of the optional OTLP exporter configured on this service. */
+export type OTLPStatus = {
+  readonly active: boolean;
+  readonly error?: string;
+};
 
 /**
  * Observability service for tracing, logging, metrics collection, and state snapshots.
@@ -469,6 +481,12 @@ export class ObservabilityService extends Context.Tag("ObservabilityService")<
         readonly parentName?: string;
       }[],
     ) => Effect.Effect<void, never>;
+
+    /**
+     * Report the initialization status of the optional OTLP exporter.
+     * Returns `undefined` when OTLP was not configured.
+     */
+    readonly getOTLPStatus?: () => Effect.Effect<OTLPStatus | undefined, never>;
   }
 >() {}
 
@@ -537,27 +555,54 @@ const warningsOnlyConsoleOptions = (
  * });
  * ```
  */
-export const ObservabilityServiceLive = (
-  exporterConfig: ExporterConfig = {},
-  environment: ObservabilityEnvironment = {},
-) =>
-  Layer.effect(
-    ObservabilityService,
-    Effect.gen(function* () {
-      const isTTY = (environment.stdoutIsTTY ?? stdoutIsTTY)();
-      const verbosityLevel: VerbosityLevel = resolveVerbosity(exporterConfig.verbosity, isTTY);
-      // Unset verbosity on a non-TTY stdout: narration is off ("minimal") but
-      // warn/error entries still print. Explicit "minimal" stays fully silent.
-      const warningsOnly = exporterConfig.verbosity === undefined && !isTTY;
-      const consoleOptions =
-        typeof exporterConfig.console === "object" ? exporterConfig.console : undefined;
+const makeObservabilityService = <E extends ExporterError | never>(
+  exporterConfig: ExporterConfig,
+  environment: ObservabilityEnvironment,
+  strictOtlp: boolean,
+): Effect.Effect<Context.Tag.Service<ObservabilityService>, E> =>
+  Effect.gen(function* () {
+    const isTTY = (environment.stdoutIsTTY ?? stdoutIsTTY)();
+    const verbosityLevel: VerbosityLevel = resolveVerbosity(exporterConfig.verbosity, isTTY);
+    // Unset verbosity on a non-TTY stdout: narration is off ("minimal") but
+    // warn/error entries still print. Explicit "minimal" stays fully silent.
+    const warningsOnly = exporterConfig.verbosity === undefined && !isTTY;
+    const consoleOptions =
+      typeof exporterConfig.console === "object" ? exporterConfig.console : undefined;
 
-      // Setup OTLP exporter before tracer so global OTel provider is registered.
-      // Preserves ObservabilityServiceLive's infallible Layer error channel while
-      // failing immediately with the actionable ExporterError when OTel peers are absent.
-      const otlpShutdown = exporterConfig.otlp
-        ? yield* setupOTLPExporterEffect(exporterConfig.otlp).pipe(Effect.orDie)
-        : undefined;
+    // Setup OTLP exporter before tracer so global OTel provider is registered.
+    // Non-strict mode degrades gracefully with a structured warning and records
+    // `otlpStatus` so missing optional peers never crash the fiber with a defect.
+    let otlpShutdown: (() => Promise<void>) | undefined;
+    let otlpStatus: OTLPStatus | undefined;
+
+    if (exporterConfig.otlp) {
+      if (strictOtlp) {
+        otlpShutdown = yield* setupOTLPExporterEffect(exporterConfig.otlp);
+        otlpStatus = { active: true };
+      } else {
+        const initResult = yield* setupOTLPExporterEffect(exporterConfig.otlp).pipe(
+          Effect.map((shutdown) => ({ ok: true as const, shutdown })),
+          Effect.catchAll((err) =>
+            Effect.gen(function* () {
+              const hintSuffix = err.message.includes(OTLP_INSTALL_HINT)
+                ? ""
+                : ` ${OTLP_INSTALL_HINT}`;
+              yield* Effect.logWarning(
+                `[observability] OTLP exporter disabled — continuing with local exporters. ` +
+                  `${err.message}${hintSuffix}`,
+              );
+              return { ok: false as const, error: err.message };
+            }),
+          ),
+        );
+        if (initResult.ok) {
+          otlpShutdown = initResult.shutdown;
+          otlpStatus = { active: true };
+        } else {
+          otlpStatus = { active: false, error: initResult.error };
+        }
+      }
+    }
 
       // Build live writer when live mode is enabled — but never at "minimal",
       // which promises no output except the final result. Without this gate,
@@ -671,6 +716,8 @@ export const ObservabilityServiceLive = (
 
         attachChildren: (children) => Ref.set(childrenRef, children),
 
+        getOTLPStatus: () => Effect.succeed(otlpStatus),
+
         flush: () =>
           Effect.gen(function* () {
             const [logs, spans, allMetrics, children] = yield* Effect.all([
@@ -708,7 +755,29 @@ export const ObservabilityServiceLive = (
             }
           }) as Effect.Effect<void, ExporterError>,
       };
-    }),
+    }) as Effect.Effect<Context.Tag.Service<ObservabilityService>, E>;
+
+export const ObservabilityServiceLive = (
+  exporterConfig: ExporterConfig = {},
+  environment: ObservabilityEnvironment = {},
+): Layer.Layer<ObservabilityService, never> =>
+  Layer.effect(
+    ObservabilityService,
+    makeObservabilityService<never>(exporterConfig, environment, false),
+  );
+
+/**
+ * Strict variant of {@link ObservabilityServiceLive} that surfaces OTLP
+ * initialization failures on the typed {@link ExporterError} channel instead
+ * of degrading gracefully or throwing a fiber defect.
+ */
+export const ObservabilityServiceLiveStrict = (
+  exporterConfig: ExporterConfig = {},
+  environment: ObservabilityEnvironment = {},
+): Layer.Layer<ObservabilityService, ExporterError> =>
+  Layer.effect(
+    ObservabilityService,
+    makeObservabilityService<ExporterError>(exporterConfig, environment, true),
   );
 
 // ─── Backwards-compat default export (no exporters) ───

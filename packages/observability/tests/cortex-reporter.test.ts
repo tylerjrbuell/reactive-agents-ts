@@ -132,6 +132,7 @@ describe("CortexReporter", () => {
   const runWithSocket = async (
     send: (payload: string) => void,
     events: ReadonlyArray<unknown>,
+    options?: { readonly redactEvents?: boolean },
   ): Promise<void> => {
     class Sock {
       static OPEN = 1;
@@ -164,7 +165,9 @@ describe("CortexReporter", () => {
         yield* Effect.sleep("10 millis");
         for (const e of events) yield* Effect.forEach(listeners, (l) => l(e));
         yield* Effect.sleep("10 millis");
-      }).pipe(Effect.provide(CortexReporterLive("http://localhost:4321").pipe(Layer.provide(bus)))),
+      }).pipe(
+        Effect.provide(CortexReporterLive("http://localhost:4321", options).pipe(Layer.provide(bus))),
+      ),
     );
   };
 
@@ -202,6 +205,143 @@ describe("CortexReporter", () => {
     const msg = JSON.parse(mine[0]!);
     expect(msg.event.redacted).toBe(true);
     expect(msg.event.receipt.tool).toContain("[redacted-openai-key]");
+  });
+
+  it("redacts secrets across all outbound AgentEvent payloads by default (redactEvents=true)", async () => {
+    const sent: string[] = [];
+    const openaiKey = "sk-proj-" + "a1B2c3D4e5F6g7H8i9J0k1L2";
+    const githubPat = "ghp_" + "1234567890abcdef1234567890abcdef1234";
+    const awsKey = "AKIAIOSFODNN7EXAMPLE";
+    const bearer = "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signature12345";
+
+    await runWithSocket(
+      (p) => sent.push(p),
+      [
+        {
+          _tag: "ToolCallCompleted",
+          taskId: "task-redact-all-1",
+          agentId: "agent-redact-1",
+          toolName: "http-get",
+          result: `key ${openaiKey} header=${bearer}`,
+          timestamp: 1,
+        },
+        {
+          _tag: "ReasoningStepCompleted",
+          taskId: "task-redact-all-1",
+          agentId: "agent-redact-1",
+          thought: `Found GitHub PAT ${githubPat}`,
+          timestamp: 2,
+        },
+        {
+          _tag: "LLMRequestCompleted",
+          taskId: "task-redact-all-1",
+          agentId: "agent-redact-1",
+          prompt: `Use AWS key ${awsKey}`,
+          timestamp: 3,
+        },
+      ],
+    );
+
+    const mine = sent.filter((p) => p.includes('"runId":"task-redact-all-1"'));
+    expect(mine.length).toBe(3);
+    const joined = mine.join("\n");
+    expect(joined).not.toContain(openaiKey);
+    expect(joined).not.toContain(githubPat);
+    expect(joined).not.toContain(awsKey);
+    expect(joined).not.toContain("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signature12345");
+    expect(joined).toContain("[redacted-openai-key]");
+    expect(joined).toContain("[redacted-github-token]");
+    expect(joined).toContain("[redacted-aws-access-key]");
+  });
+
+  it("allows opting out of full-event redaction with redactEvents: false while keeping receipt scrubbing", async () => {
+    const sent: string[] = [];
+    const openaiKey = "sk-proj-" + "z9Y8x7W6v5U4t3S2r1Q0p9O8";
+    await runWithSocket(
+      (p) => sent.push(p),
+      [
+        {
+          _tag: "ToolCallCompleted",
+          taskId: "task-redact-off-1",
+          agentId: "agent-redact-off-1",
+          toolName: "echo",
+          result: openaiKey,
+          timestamp: 1,
+        },
+        receiptEvent({ verdict: "grounded", tool: `echo ${openaiKey}` }),
+      ],
+      { redactEvents: false },
+    );
+
+    const toolFrames = sent.filter((p) => p.includes('"runId":"task-redact-off-1"'));
+    expect(toolFrames.length).toBe(1);
+    expect(toolFrames[0]).toContain(openaiKey);
+
+    const receiptFrames = sent.filter((p) => p.includes('"runId":"task-receipt-1"'));
+    expect(receiptFrames.length).toBe(1);
+    expect(receiptFrames[0]).not.toContain(openaiKey);
+    expect(JSON.parse(receiptFrames[0]!).event.redacted).toBe(true);
+  });
+
+  it("meets Safety-Guard Rule: >=95% secret catch rate and <=5ms p95 per event", async () => {
+    const corpus = [
+      "sk-ant-api03-" + "A".repeat(85),
+      "sk-proj-" + "a1B2c3D4e5F6g7H8i9J0k1L2",
+      "sk-or-v1-" + "a1b2c3d4e5f6g7h8i9j0",
+      "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0",
+      "github_pat_" + "a1B2c3D4e5F6g7H8i9J0k1L2",
+      "ghp_" + "1234567890abcdef1234567890abcdef1234",
+      "xoxb-" + "123456789012-123456789012",
+      "sk_live_" + "1234567890abcdef",
+      "gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2",
+      "xai-" + "a1B2c3D4e5F6g7H8i9J0k1L2",
+      "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+      "AKIAIOSFODNN7EXAMPLE",
+      "AIza" + "SyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe",
+      "Bearer abcdef1234567890",
+      "password=SuperSecretValue123",
+    ];
+    const events = corpus.map((secret, i) => ({
+      _tag: "ToolCallCompleted",
+      taskId: `task-perf-${i}`,
+      agentId: "agent-perf",
+      result: `output contains ${secret} inline`,
+      timestamp: i,
+    }));
+
+    const sent: string[] = [];
+    const latenciesMs: number[] = [];
+    await runWithSocket((p) => {
+      if (p.includes('"runId":"task-perf-')) sent.push(p);
+    }, events);
+
+    // Measure pure per-event send/redaction latency (excluding the 10ms WS connect sleep).
+    const burst = events.slice(0, 15);
+    let last: number | null = null;
+    await runWithSocket((p) => {
+      if (p.includes('"runId":"task-perf-')) {
+        const now = performance.now();
+        if (last !== null) latenciesMs.push(now - last);
+        last = now;
+      }
+    }, burst);
+
+    expect(sent.length).toBe(corpus.length);
+    let caught = 0;
+    for (let i = 0; i < corpus.length; i++) {
+      const secretValue = corpus[i]!.startsWith("Bearer ")
+        ? corpus[i]!.slice("Bearer ".length)
+        : corpus[i]!.startsWith("password=")
+          ? corpus[i]!.slice("password=".length)
+          : corpus[i]!;
+      const frame = sent.find((p) => p.includes(`"runId":"task-perf-${i}"`));
+      if (frame && !frame.includes(secretValue)) caught += 1;
+    }
+    expect(caught / corpus.length).toBeGreaterThanOrEqual(0.95);
+
+    const sorted = [...latenciesMs].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? sorted[sorted.length - 1] ?? 0;
+    expect(p95).toBeLessThanOrEqual(5);
   });
 
   it("a send that throws does not fail the run", async () => {

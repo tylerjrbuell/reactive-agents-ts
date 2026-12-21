@@ -19,9 +19,35 @@
  * await shutdown(); // flush and shut down
  * ```
  */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { errorMessage } from "@reactive-agents/core";
 import { ExporterError } from "../errors.js";
+
+const resolvePackageVersion = (): string => {
+  try {
+    const startDir = dirname(fileURLToPath(import.meta.url));
+    for (const rel of ["../../package.json", "../package.json"]) {
+      const candidate = resolve(startDir, rel);
+      if (!existsSync(candidate)) continue;
+      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as {
+        readonly name?: unknown;
+        readonly version?: unknown;
+      };
+      if (parsed.name === "@reactive-agents/observability" && typeof parsed.version === "string") {
+        return parsed.version;
+      }
+    }
+  } catch {
+    // Bundled or restricted filesystem environment without readable package.json.
+  }
+  return "0.0.0";
+};
+
+/** Package version resolved dynamically from `@reactive-agents/observability/package.json`. */
+export const OBSERVABILITY_PACKAGE_VERSION: string = resolvePackageVersion();
 
 /** Configuration for the OTLP exporter. */
 export interface OTLPExporterConfig {
@@ -29,7 +55,7 @@ export interface OTLPExporterConfig {
   readonly endpoint: string;
   /** Service name reported in OTel resource attributes. @default "reactive-agents" */
   readonly serviceName?: string;
-  /** Service version. @default "0.6.3" */
+  /** Service version. @default {@link OBSERVABILITY_PACKAGE_VERSION} */
   readonly serviceVersion?: string;
   /** Optional HTTP headers for authentication (e.g., API keys). */
   readonly headers?: Record<string, string>;
@@ -37,6 +63,12 @@ export interface OTLPExporterConfig {
   readonly batch?: boolean;
   /** Metric export interval in milliseconds. @default 60000 */
   readonly metricIntervalMs?: number;
+  /**
+   * When `true`, callers such as `ObservabilityServiceLiveStrict` propagate
+   * `ExporterError` on the typed error channel instead of degrading gracefully.
+   * @default false
+   */
+  readonly strict?: boolean;
 }
 
 interface OtelExporterModules {
@@ -91,7 +123,7 @@ const loadOtelExporterModules = async (): Promise<OtelExporterModules> => {
   };
 };
 
-const OTLP_INSTALL_HINT =
+export const OTLP_INSTALL_HINT =
   "Install @reactive-agents/observe (or @opentelemetry/api, @opentelemetry/sdk-trace-base, " +
   "@opentelemetry/sdk-metrics, @opentelemetry/resources, " +
   "@opentelemetry/exporter-trace-otlp-http, and @opentelemetry/exporter-metrics-otlp-http) " +
@@ -130,7 +162,7 @@ export const setupOTLPExporterEffect = (
       } = await loadOtelExporterModules();
 
       const serviceName = config.serviceName ?? "reactive-agents";
-      const serviceVersion = config.serviceVersion ?? "0.6.3";
+      const serviceVersion = config.serviceVersion ?? OBSERVABILITY_PACKAGE_VERSION;
       const useBatch = config.batch !== false;
 
       const resource = resourceFromAttributes({
