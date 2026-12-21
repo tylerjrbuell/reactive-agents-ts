@@ -37,12 +37,15 @@ export const isBackgroundSpawnResult = (value: unknown): value is BackgroundSpaw
 
 /**
  * The fixed `next` text for a background spawn result: tells the model the child
- * is running and that it must `await` it before answering.
+ * is running and that it will report back automatically when done.
  */
 export const backgroundNextStep = (childId: string): string =>
-  `Running in the background. Call manage-agents with action "await" (id: ${childId}) before you answer; your answer must use its result.`;
+  `Running in the background (id: ${childId}). It will report back automatically when finished — do NOT poll or await it. Finish your turn when you have no more work, or use manage-agents to steer or stop it if needed.`;
 
-/** The actions `manage-agents` accepts. */
+/** The control actions advertised to models on `manage-agents`. */
+export const MANAGE_AGENTS_PUBLIC_ACTIONS = ["list", "steer", "stop"] as const;
+
+/** All actions `manage-agents` accepts (includes legacy `await` for backward compatibility). */
 export const MANAGE_AGENTS_ACTIONS = ["list", "steer", "stop", "await"] as const;
 export type ManageAgentsAction = (typeof MANAGE_AGENTS_ACTIONS)[number];
 
@@ -124,8 +127,8 @@ export const parseManageAgentsArgs = (
       (e) =>
         new ToolExecutionError({
           message:
-            `Invalid manage-agents arguments: action must be one of ${MANAGE_AGENTS_ACTIONS.join(", ")}; ` +
-            `steer needs a non-empty message; await timeoutMs must be 1..${MANAGE_AGENTS_MAX_TIMEOUT_MS}.`,
+            `Invalid manage-agents arguments: action must be one of ${MANAGE_AGENTS_PUBLIC_ACTIONS.join(", ")}; ` +
+            `steer needs a non-empty message.`,
           toolName: MANAGE_AGENTS_TOOL_NAME,
           input,
           cause: e,
@@ -143,30 +146,29 @@ export const createManageAgentsHandler =
   (input: Record<string, unknown>): Effect.Effect<unknown, Error> =>
     parseManageAgentsArgs(input).pipe(Effect.flatMap(handler));
 
-/** The `manage-agents` tool definition: one tool to steer this run's sub-agents. */
+/** The `manage-agents` tool definition: control-only tool for this run's sub-agents. */
 export const createManageAgentsTool = (): ToolDefinition => ({
   name: MANAGE_AGENTS_TOOL_NAME,
   description:
     "Manage the sub-agents you started in this run. " +
-    "list: show all sub-agents (id, name, status, task, elapsedMs, done, next action). " +
+    "Background agents report back automatically when done — never poll or await them; " +
+    "only use manage-agents to list, steer, or stop a running agent. " +
+    "list: show all sub-agents (id, name, status, task, elapsedMs, done). " +
     "steer: send a message (id, message) a running child reads at its next iteration. " +
     "stop: end one running child (id, optional reason). " +
-    "await: block until one child (id) or all background children (no id) finish, returning their results " +
-    "in the same shape spawn-agent returns (or immediately if already finished). Prefer await over repeatedly polling list; " +
-    "if await times out, still-running children keep running so you can await again, steer, or stop. " +
-    "A background child returns only its id: call await before you answer and use its result. Only your own children are reachable.",
+    "Only your own children are reachable.",
   parameters: [
     {
       name: "action",
       type: "string" as const,
-      description: "What to do: list, steer, stop or await.",
+      description: "What to do: list, steer, or stop.",
       required: true,
-      enum: [...MANAGE_AGENTS_ACTIONS],
+      enum: [...MANAGE_AGENTS_PUBLIC_ACTIONS],
     },
     {
       name: "id",
       type: "string" as const,
-      description: "Child id (from list or a background spawn). Needed for steer and stop; optional for await.",
+      description: "Child id (from list or a background spawn). Needed for steer and stop.",
       required: false,
     },
     {
@@ -180,13 +182,6 @@ export const createManageAgentsTool = (): ToolDefinition => ({
       type: "string" as const,
       description: "stop only, optional: why the child is being stopped.",
       required: false,
-    },
-    {
-      name: "timeoutMs",
-      type: "number" as const,
-      description: `await only: longest wait in ms (default ${MANAGE_AGENTS_DEFAULT_TIMEOUT_MS}, max ${MANAGE_AGENTS_MAX_TIMEOUT_MS}).`,
-      required: false,
-      default: MANAGE_AGENTS_DEFAULT_TIMEOUT_MS,
     },
   ],
   returnType: "object" as const,

@@ -284,35 +284,35 @@ describe("manage-agents guard — degenerate loop protection", () => {
   }, 15_000);
 
   it("catches endless unchanged polling of a hung child after the generous active poll limit, and resets after stop or progress", () => {
-    const sixPolls: ReasoningStep[] = Array.from({ length: 6 }, (_, i) =>
+    const threePolls: ReasoningStep[] = Array.from({ length: 3 }, (_, i) =>
       ran(
         call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }),
         runningAwaitJson(BTC_ID, "btc", (i + 1) * 30_000),
       ),
     ).flat();
 
-    // 5 polls still pass; 6 unchanged polls block the 7th poll.
-    expect(repetitionGuard(call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }), stateOf(sixPolls.slice(0, 10)), input)).toEqual({ pass: true });
+    // 2 polls still pass; 3 unchanged polls block the 4th poll (tighter limit now that harness auto-joins).
+    expect(repetitionGuard(call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }), stateOf(threePolls.slice(0, 4)), input)).toEqual({ pass: true });
 
-    const blocked = repetitionGuard(call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }), stateOf(sixPolls), input);
+    const blocked = repetitionGuard(call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }), stateOf(threePolls), input);
     expect(blocked.pass).toBe(false);
     if (!blocked.pass) {
       expect(blocked.guard).toBe("repetition_guard");
-      expect(blocked.observation).toStartWith("⚠️ You have already called manage-agents 6 times.");
-      expect(blocked.observation).toContain("stop");
+      expect(blocked.observation).toStartWith("⚠️ You have already called manage-agents 3 times.");
+      expect(blocked.observation).toContain("auto-join");
     }
 
-    // Calling stop on that hung child still passes, AND resets the await poll streak so collecting its final result passes.
-    expect(repetitionGuard(call("manage-agents", { action: "stop", id: BTC_ID, reason: "stuck" }), stateOf(sixPolls), input)).toEqual({ pass: true });
+    // Calling stop on that hung child still passes, AND resets the poll streak.
+    expect(repetitionGuard(call("manage-agents", { action: "stop", id: BTC_ID, reason: "stuck" }), stateOf(threePolls), input)).toEqual({ pass: true });
     const afterStop = [
-      ...sixPolls,
-      ...ran(call("manage-agents", { action: "stop", id: BTC_ID, reason: "stuck" }), `Stop requested for btc (${BTC_ID}); it ends at its next boundary. Use await to read its result.`),
+      ...threePolls,
+      ...ran(call("manage-agents", { action: "stop", id: BTC_ID, reason: "stuck" }), `Stop requested for btc (${BTC_ID}); it ends at its next boundary and reports back automatically.`),
     ];
     expect(repetitionGuard(call("manage-agents", { action: "await", id: BTC_ID, timeoutMs: 30_000 }), stateOf(afterStop), input)).toEqual({ pass: true });
   }, 15_000);
 
   it("catches endless unchanged list polling even when elapsedMs ticks, and resets when a child finishes", () => {
-    const sixUnchangedLists: ReasoningStep[] = Array.from({ length: 6 }, (_, i) =>
+    const threeUnchangedLists: ReasoningStep[] = Array.from({ length: 3 }, (_, i) =>
       ran(
         call("manage-agents", { action: "list" }),
         listJson([
@@ -322,17 +322,17 @@ describe("manage-agents guard — degenerate loop protection", () => {
       ),
     ).flat();
 
-    expect(repetitionGuard(call("manage-agents", { action: "list" }), stateOf(sixUnchangedLists.slice(0, 10)), input)).toEqual({ pass: true });
-    expect(repetitionGuard(call("manage-agents", { action: "list" }), stateOf(sixUnchangedLists), input).pass).toBe(false);
+    expect(repetitionGuard(call("manage-agents", { action: "list" }), stateOf(threeUnchangedLists.slice(0, 4)), input)).toEqual({ pass: true });
+    expect(repetitionGuard(call("manage-agents", { action: "list" }), stateOf(threeUnchangedLists), input).pass).toBe(false);
 
-    // If ETH finishes on the 6th list call, status changed -> next list passes.
+    // If ETH finishes on the 3rd list call, status changed -> next list passes.
     const withProgress: ReasoningStep[] = [
-      ...sixUnchangedLists.slice(0, 10),
+      ...threeUnchangedLists.slice(0, 4),
       ...ran(
         call("manage-agents", { action: "list" }),
         listJson([
-          { id: BTC_ID, name: "btc", status: "running", done: false, elapsedMs: 12_000 },
-          { id: ETH_ID, name: "eth", status: "completed", done: true, elapsedMs: 11_500 },
+          { id: BTC_ID, name: "btc", status: "running", done: false, elapsedMs: 6_000 },
+          { id: ETH_ID, name: "eth", status: "completed", done: true, elapsedMs: 5_500 },
         ]),
       ),
     ];
@@ -373,16 +373,16 @@ describe("manage-agents guard — degenerate loop protection", () => {
 });
 
 describe("loop-detector — active manage-agents polling tolerance", () => {
-  it("does not flag 2-3 consecutive identical active await polls as a loop, but still flags 6+ identical polls", () => {
+  it("does not flag 2 consecutive identical active await polls as a loop, but still flags 3+ identical polls", () => {
+    const twoPolls = Array.from({ length: 2 }, () =>
+      ran(call("manage-agents", { action: "await", id: BTC_ID }), runningAwaitJson(BTC_ID, "btc")),
+    ).flat();
+    expect(detectLoopPattern(twoPolls, 2, 3, 3)).toBeNull();
+
     const threePolls = Array.from({ length: 3 }, () =>
       ran(call("manage-agents", { action: "await", id: BTC_ID }), runningAwaitJson(BTC_ID, "btc")),
     ).flat();
-    expect(detectLoopPattern(threePolls, 2, 3, 3)).toBeNull();
-
-    const sixPolls = Array.from({ length: 6 }, () =>
-      ran(call("manage-agents", { action: "await", id: BTC_ID }), runningAwaitJson(BTC_ID, "btc")),
-    ).flat();
-    expect(detectLoopPattern(sixPolls, 2, 3, 3)?.pattern.id).toBe("a");
+    expect(detectLoopPattern(threePolls, 2, 3, 3)?.pattern.id).toBe("a");
   }, 15_000);
 });
 

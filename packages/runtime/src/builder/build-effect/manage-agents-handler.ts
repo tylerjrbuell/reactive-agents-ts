@@ -39,7 +39,7 @@ const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): strin
     empty: "the message is empty",
     "too-long": "the message is too long",
     "queue-full": "its steering queue is full; wait for it to read what is queued",
-    "no-live-run": "it has already ended; use await with this id to read its result",
+    "no-live-run": "it has already ended and its result is reported back automatically",
   }[receipt.reason];
   return `Not delivered to ${name} (${id}): ${why}.`;
 };
@@ -47,7 +47,7 @@ const steerOutcome = (name: string, id: string, receipt: SteeringReceipt): strin
 const noSuchChild = (reg: ChildAgents, id: string): string => {
   const ended = reg.finished().find((f) => f.id === id);
   return ended !== undefined
-    ? `Sub-agent ${id} (${ended.name}) already ended (${ended.status}); use await with this id to read its result.`
+    ? `Sub-agent ${id} (${ended.name}) already ended (${ended.status}); its result is delivered automatically.`
     : `No such sub-agent of this run: ${id}. Live sub-agents: ${liveIds(reg)}.${finishedIdsSuffix(reg)}`;
 };
 
@@ -55,7 +55,7 @@ const needsId = (action: "steer" | "stop", reg: ChildAgents): string => {
   const finishedSuffix = finishedIdsSuffix(reg);
   const finishedHint =
     finishedSuffix.length > 0 && reg.list().length === 0
-      ? " Do not steer or stop finished sub-agents; use await to collect their results."
+      ? " Do not steer or stop finished sub-agents; their results are reported back automatically."
       : "";
   return `manage-agents ${action} needs an id. Live sub-agents: ${liveIds(reg)}.${finishedSuffix}${finishedHint}`;
 };
@@ -82,7 +82,7 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
         elapsedMs,
         next:
           `Still running after ${timeoutMs}ms wait (total elapsed ${elapsedMs}ms). ` +
-          `Call manage-agents with action "await" (id: ${id}) to keep waiting, "steer" to redirect it, or "stop" to cancel it.`,
+          `Background sub-agents (id: ${id}) are auto-joined when your turn ends — do not poll; use "steer" to redirect or "stop" to cancel if stuck.`,
       };
     }
     if (results.length === 0 && running.length === 0) return "There are no background sub-agents to await.";
@@ -99,7 +99,7 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
             timedOutAfterMs: timeoutMs,
             next:
               `${running.length} sub-agent(s) still running (${running.map((c) => `${c.name} [${c.id}]`).join(", ")}). ` +
-              `Call manage-agents with action "await" to keep waiting, "steer" to redirect, or "stop" to cancel.`,
+              `They are auto-joined when your turn ends — do not poll; use "steer" to redirect or "stop" to cancel if stuck.`,
           }
         : {}),
     };
@@ -124,7 +124,7 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
             task: cut(c.task),
             elapsedMs: Math.max(0, now - c.startedAt),
             done: false,
-            next: `Still running. Call manage-agents with action "await" (id: ${c.id}) to wait for its result, "steer" to redirect it, or "stop" to cancel it.`,
+            next: `Still running. It will report back automatically when finished — do not poll; use "steer" to redirect it or "stop" to cancel it.`,
           }));
         const ended = endedList.map((f) => ({
           id: f.id,
@@ -133,7 +133,7 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
           task: cut(f.task),
           elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
           done: true,
-          next: `Finished (${f.status}). Call manage-agents with action "await" (id: ${f.id}) to collect its result; do not steer or stop it.`,
+          next: `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it.`,
         }));
         return [...running, ...ended];
       }
@@ -147,7 +147,7 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
         const child = reg.get(args.id);
         if (child === undefined) return noSuchChild(reg, args.id);
         child.stop(args.reason);
-        return `Stop requested for ${child.name} (${child.id}); it ends at its next boundary. Use await to read its result.`;
+        return `Stop requested for ${child.name} (${child.id}); it ends at its next boundary and reports back automatically.`;
       }
       case "await":
         return yield* awaitOutcome(args.id, args.timeoutMs, reg);

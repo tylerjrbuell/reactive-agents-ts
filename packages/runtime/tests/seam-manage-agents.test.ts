@@ -110,7 +110,7 @@ describe("background spawn", () => {
     expect(Date.now() - t0).toBeLessThan(250);
     expect(out).toEqual({ childId: out.childId, name: "bgjob", status: "running", next: backgroundNextStep(out.childId) });
     expect(out.next).toContain(out.childId);
-    expect(out.next).toContain('action "await"');
+    expect(out.next).toContain("report back automatically");
     expect(out.childId).toMatch(/^parent-task\.bgjob-[0-9a-f]{8}$/);
     // The spawn call's own scope has closed; the child is still registered and running.
     expect(h.registry.list().map((c) => c.id)).toEqual([out.childId]);
@@ -441,7 +441,7 @@ describe("wired through the builder", () => {
       .withTestScenario([
         { match: "PARENTMARK", toolCall: { name: "spawn-agent", args: { task: "CHILDWORK do the probing", name: "worker", background: true } } },
         { match: "PARENTMARK", toolCall: { name: "mid-tool", args: { input: "x" } } },
-        { match: "PARENTMARK", toolCall: { name: "manage-agents", args: { action: "await", timeoutMs: 20000 } } },
+        { match: "PARENTMARK", text: "FINAL ANSWER: waiting for worker" },
         { match: "PARENTMARK", text: "FINAL ANSWER: parent done" },
         { match: "CHILDWORK", toolCall: { name: "child-probe", args: { input: "a" } } },
         { match: "CHILDWORK", toolCall: { name: "child-probe", args: { input: "b" } } },
@@ -462,16 +462,16 @@ describe("wired through the builder", () => {
       // spawn-agent answered at once with the child's id.
       const spawned = completed.find((c) => c.toolName === "spawn-agent");
       expect(String(JSON.stringify(spawned?.result))).toMatch(/status\\*":\\*"running/);
-      // manage-agents list (from the tool) saw the one running child.
+      // manage-agents list (from the handler) saw the one running child.
       expect(rowsOf(seen.list)).toHaveLength(1);
       expect(String(seen.steer)).toContain("Steering message queued for worker");
       // The steer reached the child's NEXT model call.
       const first = exchanges.findIndex((m) => m.includes("STEER-CHILD"));
       expect(first).toBeGreaterThan(0);
-      // manage-agents (the registered tool) awaited the child and returned a blocking-shaped result.
-      const awaited = completed.find((c) => c.toolName === "manage-agents");
-      expect(JSON.stringify(awaited?.result)).toContain("worker");
-      expect(JSON.stringify(awaited?.result)).not.toContain("childId");
+      // No manage-agents await poll was needed: the harness auto-joined worker and delivered its result before parent finished.
+      expect(completed.some((c) => c.toolName === "manage-agents")).toBe(false);
+      expect(exchanges.some((m) => m.includes("child done"))).toBe(true);
+      expect(result.output).toContain("parent done");
     } finally {
       await agent.dispose();
     }

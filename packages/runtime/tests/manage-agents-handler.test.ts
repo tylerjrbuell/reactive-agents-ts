@@ -73,9 +73,9 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     const ethRow = rows.find((r) => r.id === "p.eth-2222");
     expect(btcRow).toMatchObject({ id: "p.btc-1111", status: "running", done: false });
     expect(btcRow?.elapsedMs).toBeGreaterThanOrEqual(0);
-    expect(btcRow?.next).toContain('action "await"');
+    expect(btcRow?.next).toContain("report back automatically");
     expect(ethRow).toMatchObject({ id: "p.eth-2222", status: "completed", done: true });
-    expect(ethRow?.next).toContain('action "await"');
+    expect(ethRow?.next).toContain("reported back automatically");
     expect(ethRow?.next).toContain("do not steer or stop");
   }, 15_000);
 
@@ -113,7 +113,7 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(partial.running).toEqual([{ id: "p.slow-2", name: "slow", status: "running" }]);
     expect(partial.timedOutAfterMs).toBe(25);
     expect(partial.next).toContain("p.slow-2");
-    expect(partial.next).toContain('action "await"');
+    expect(partial.next).toContain("auto-joined");
 
     // Now `slow` also finishes with failure; bare await must still return BOTH settled children (not "no background sub-agents").
     reg.finish({
@@ -154,7 +154,7 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     expect(timedOut.timedOutAfterMs).toBe(20);
     expect(timedOut.elapsedMs).toBeGreaterThanOrEqual(0);
     expect(timedOut.next).toContain("p.slow-1");
-    expect(timedOut.next).toContain('action "await"');
+    expect(timedOut.next).toContain("auto-joined");
   }, 15_000);
 
   it("surfaces finished sub-agent ids on unknown/missing ids and gives await guidance when steer hits an ended child", async () => {
@@ -192,6 +192,6 @@ describe("manageAgentsHandler — hardened multi-agent orchestration", () => {
     reg.register({ id: "p.ended-2", name: "ended", task: "ended", controller: endedLive });
     const steerEnded = String(await runWithRegistry(reg, { action: "steer", id: "p.ended-2", message: "hello" }));
     expect(steerEnded).toContain("already ended");
-    expect(steerEnded).toContain("await");
+    expect(steerEnded).toContain("reported back automatically");
   }, 15_000);
 });

@@ -17,7 +17,8 @@
 import { Effect, type Fiber, type Scope } from "effect";
 import { EventBus, type RunContext, type RunControllerLike, type RunControlKind } from "@reactive-agents/core";
 import { bindRun, childRunScope, getRunSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
-import { childAgentsSlot, makeChildAgents, type ChildAgentHandle } from "../../child-agents.js";
+import { backgroundChildrenSlot } from "@reactive-agents/reasoning";
+import { childAgentsSlot, makeChildAgents, toBackgroundChildrenJoiner, type ChildAgentHandle } from "../../child-agents.js";
 import { bindSteeringEvents } from "../../engine/steering-events.js";
 import { publishRunControlEvents } from "../../engine/run-control-events.js";
 import type { EbLike } from "../../engine/runtime-context.js";
@@ -116,7 +117,12 @@ export const startChildRun = <A, E, R>(
     yield* Effect.addFinalizer(() => Effect.sync(leave));
     const fiber = yield* Effect.forkScoped(
       spec.effect.pipe(
-        childRunScope({ ...spec.context, taskId: spec.taskId }, bindRun(runControllerSlot, controller), bindRun(childAgentsSlot, ownChildren)),
+        childRunScope(
+          { ...spec.context, taskId: spec.taskId },
+          bindRun(runControllerSlot, controller),
+          bindRun(childAgentsSlot, ownChildren),
+          bindRun(backgroundChildrenSlot, toBackgroundChildrenJoiner(ownChildren)),
+        ),
         Effect.ensuring(Effect.sync(leave)),
       ),
     );
