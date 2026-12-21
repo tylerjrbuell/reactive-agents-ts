@@ -119,6 +119,7 @@ export {
   RunAssessmentLedgerFactsSchema,
   RunAssessmentBtpsFactsSchema,
   RunAssessmentFactsSchema,
+  RunAssessmentVerificationSchema,
   RunAssessmentSchema,
   deriveRunAssessment,
 } from "./contracts/run-assessment.js";
@@ -136,6 +137,7 @@ export type {
   RunAssessmentLedgerFacts,
   RunAssessmentBtpsFacts,
   RunAssessmentFacts,
+  RunAssessmentVerification,
   RunAssessmentContract,
 } from "./contracts/run-assessment.js";
 

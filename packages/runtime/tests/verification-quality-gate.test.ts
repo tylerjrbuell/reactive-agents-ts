@@ -459,4 +459,50 @@ describe("Verification Quality Gate", () => {
     expect(String(result.output)).toContain("This answer is wrong");
     expect(String(result.output).toLowerCase()).not.toContain("withheld");
   });
+
+  it("does not trigger retry when verification status is 'errored'", async () => {
+    const reasoning = makeMockReasoning(["Paris is the capital of France."]);
+    let verifyCallCount = 0;
+
+    const ErroredVerification = Layer.succeed(VerificationService as any, {
+      verify: () => {
+        verifyCallCount++;
+        return Effect.succeed({
+          status: "errored" as const,
+          overallScore: undefined,
+          passed: false,
+          riskLevel: "unknown" as const,
+          layerResults: [
+            {
+              layerName: "verification_runtime",
+              passed: false,
+              details: "boom",
+            },
+          ],
+          recommendation: "review" as const,
+          errorReason: "boom",
+          verifiedAt: new Date(),
+        });
+      },
+    });
+
+    const config = defaultReactiveAgentsConfig("agent-001", {
+      enableVerification: true,
+      maxVerificationRetries: 2,
+    });
+    const hookLayer = LifecycleHookRegistryLive;
+    const engineLayer = ExecutionEngineLive(config).pipe(Layer.provide(hookLayer));
+    const testLayer = Layer.mergeAll(hookLayer, engineLayer, reasoning.layer, ErroredVerification);
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const engine = yield* ExecutionEngine;
+        return yield* engine.execute(mockTask);
+      }).pipe(Effect.provide(testLayer)),
+    );
+
+    expect(result.success).toBe(true);
+    expect(verifyCallCount).toBe(1);
+    expect(reasoning.callCount()).toBe(1);
+  });
 });

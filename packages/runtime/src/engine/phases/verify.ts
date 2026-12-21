@@ -10,9 +10,9 @@
  *      lastResponse and a richer "input" bundle (task text + tool/observation
  *      evidence). Stores `verificationResult` + `verificationScore` in metadata
  *      and transitions agentState to "verifying".
- *   3. If service errors → fall back to synthetic high-risk result
- *      (score 0.45, recommendation "review") so downstream gates know the
- *      output is unverified.
+ *   3. If service errors → emit `emitErrorSwallowed` and record an honest
+ *      `status: "errored"` result with `overallScore: undefined`, `passed: false`,
+ *      `riskLevel: "unknown"`, and `recommendation: "review"` (never a fabricated score).
  *
  * Used at TWO sites in the original `execution-engine.ts`: the primary verify
  * after the agent loop, and the post-retry verify when verification rejection
@@ -22,6 +22,7 @@
  * (Phase 6: VERIFY).
  */
 import { Effect } from "effect";
+import { emitErrorSwallowed, errorMessage, errorTag } from "@reactive-agents/core";
 import { VerificationService } from "@reactive-agents/verification";
 import type { Phase } from "../phase.js";
 import type { ExecutionContext } from "../../types.js";
@@ -100,23 +101,33 @@ export const verify: Phase = {
       const input = buildVerificationInput(deps.task.input, ctx);
 
       const result = yield* verifyOpt.value.verify(response, input).pipe(
-        Effect.catchAll(() =>
-          Effect.succeed({
-            overallScore: 0.45,
-            passed: false,
-            riskLevel: "high" as const,
-            layerResults: [
-              {
-                layerName: "verification_runtime",
-                score: 0.45,
-                passed: false,
-                details: "Verification pipeline failed internally — output is unverified.",
-              },
-            ],
-            recommendation: "review" as const,
-            verifiedAt: new Date(),
-          }),
-        ),
+        Effect.catchAll((err) => {
+          const reason = errorMessage(err);
+          return emitErrorSwallowed({
+            site: "runtime/src/engine/phases/verify.ts:verify",
+            tag: errorTag(err),
+            taskId: deps.task.id,
+            message: reason,
+          }).pipe(
+            Effect.as({
+              status: "errored" as const,
+              overallScore: undefined,
+              passed: false,
+              riskLevel: "unknown" as const,
+              layerResults: [
+                {
+                  layerName: "verification_runtime",
+                  score: undefined,
+                  passed: false,
+                  details: `Verification pipeline failed internally — output is unverified (${reason}).`,
+                },
+              ],
+              recommendation: "review" as const,
+              errorReason: reason,
+              verifiedAt: new Date(),
+            }),
+          );
+        }),
       );
 
       return {
@@ -125,7 +136,7 @@ export const verify: Phase = {
         metadata: {
           ...ctx.metadata,
           verificationResult: result,
-          verificationScore: result.overallScore,
+          ...(result.overallScore !== undefined ? { verificationScore: result.overallScore } : {}),
         },
       };
     }),

@@ -199,6 +199,22 @@ export const RunAssessmentBtpsFactsSchema = Schema.Struct({
 /** BTpS / cost-accounting input facts type. */
 export type RunAssessmentBtpsFacts = typeof RunAssessmentBtpsFactsSchema.Type;
 
+/** Verification summary projected into C5 RunAssessment (C3 One Trust Spine). */
+export const RunAssessmentVerificationSchema = Schema.Struct({
+  /** Execution status of verification: verified, errored, or skipped. */
+  status: Schema.Literal("verified", "errored", "skipped"),
+  /** Verification tier that produced this result (`tier0` deterministic, `tier1` LLM-backed). */
+  tier: Schema.Literal("tier0", "tier1"),
+  /** Overall verification score in `[0, 1]`, omitted when errored or skipped. */
+  overallScore: Schema.optional(Schema.Number),
+  /** Recommendation from verification (e.g. `"accept"`, `"review"`, `"reject"`). */
+  recommendation: Schema.optional(Schema.String),
+  /** Error reason when `status === "errored"`. */
+  errorReason: Schema.optional(Schema.String),
+});
+/** Verification summary type. */
+export type RunAssessmentVerification = typeof RunAssessmentVerificationSchema.Type;
+
 /** Combined input fact bundle passed to {@link deriveRunAssessment}. */
 export const RunAssessmentFactsSchema = Schema.Struct({
   /** Identifier of the assessed run. */
@@ -213,6 +229,8 @@ export const RunAssessmentFactsSchema = Schema.Struct({
   ledger: Schema.optional(Schema.NullOr(RunAssessmentLedgerFactsSchema)),
   /** BTpS/cost facts, or `null`/`undefined` when token accounting is unavailable. */
   btps: Schema.optional(Schema.NullOr(RunAssessmentBtpsFactsSchema)),
+  /** Optional verification projection (C3 One Trust Spine). */
+  verification: Schema.optional(RunAssessmentVerificationSchema),
 });
 /** Combined input fact bundle type. */
 export type RunAssessmentFacts = typeof RunAssessmentFactsSchema.Type;
@@ -257,6 +275,8 @@ export const RunAssessmentSchema = Schema.Struct({
   missingSources: Schema.Array(RunAssessmentSourceSchema),
   /** Completeness grade derived from `missingSources`. */
   completeness: RunAssessmentCompletenessSchema,
+  /** Optional verification summary projected from Tier-0 / Tier-1 verification. */
+  verification: Schema.optional(RunAssessmentVerificationSchema),
 });
 /** Canonical C5 RunAssessment output type. */
 export type RunAssessmentContract = typeof RunAssessmentSchema.Type;
@@ -384,5 +404,6 @@ export function deriveRunAssessment(facts: RunAssessmentFacts): RunAssessmentCon
     },
     missingSources,
     completeness,
+    ...(facts.verification !== undefined ? { verification: facts.verification } : {}),
   };
 }

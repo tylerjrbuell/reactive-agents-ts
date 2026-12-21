@@ -2,8 +2,13 @@ import { Schema } from "effect";
 
 // ─── Risk Level ───
 
-export const RiskLevel = Schema.Literal("low", "medium", "high", "critical");
+export const RiskLevel = Schema.Literal("low", "medium", "high", "critical", "unknown");
 export type RiskLevel = typeof RiskLevel.Type;
+
+// ─── Verification Status ───
+
+export const VerificationStatusSchema = Schema.Literal("verified", "errored", "skipped");
+export type VerificationStatus = typeof VerificationStatusSchema.Type;
 
 // ─── Confidence Score ───
 
@@ -37,11 +42,15 @@ export type LayerResult = typeof LayerResultSchema.Type;
 // ─── Verification Result ───
 
 export const VerificationResultSchema = Schema.Struct({
+  /** Execution status of the verification pass. Absent on legacy results implies `"verified"`. */
+  status: Schema.optional(VerificationStatusSchema),
   overallScore: Schema.Number, // 0-1
   passed: Schema.Boolean,
   riskLevel: RiskLevel,
   layerResults: Schema.Array(LayerResultSchema),
   recommendation: Schema.Literal("accept", "review", "reject"),
+  /** Populated when `status === "errored"`. */
+  errorReason: Schema.optional(Schema.String),
   verifiedAt: Schema.DateFromSelf,
 });
 export type VerificationResult = typeof VerificationResultSchema.Type;

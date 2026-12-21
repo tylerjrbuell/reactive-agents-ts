@@ -31,9 +31,14 @@ export const logVerifySummary = (
         .map((l) => l.layerName ?? "?")
         .join(", ");
       const failHint = failedLayers.length > 0 ? ` | failed layers: ${failedLayers}` : "";
+      const scoreLabel =
+        vr.status === "errored" || vr.overallScore === undefined
+          ? "unverified"
+          : vr.overallScore.toFixed(2);
+      const statusHint = vr.status === "errored" ? ` status=errored` : "";
       yield* obs
         .info(
-          `◉ [verify]     score=${(vr.overallScore ?? 0).toFixed(2)} passed=${String(vr.passed)} recommendation=${String(vr.recommendation ?? "?")}${failHint}`,
+          `◉ [verify]     score=${scoreLabel}${statusHint} passed=${String(vr.passed)} recommendation=${String(vr.recommendation ?? "?")}${failHint}`,
         )
         .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/phases/verify-summary-log.ts:log-summary", tag: errorTag(err) })));
     } else {

@@ -96,6 +96,7 @@ export const makeVerificationService = (
         "reject" as const;
 
       return {
+        status: "verified" as const,
         overallScore,
         passed: overallScore >= config.passThreshold,
         riskLevel,

@@ -44,6 +44,7 @@ export const runVerificationQualityGate = (
 
     if (
       !vResult ||
+      vResult.status === "errored" ||
       vResult.passed !== false ||
       vResult.recommendation !== "reject" ||
       vRetryCount >= maxVRetries

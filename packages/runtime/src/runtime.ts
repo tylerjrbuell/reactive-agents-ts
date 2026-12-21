@@ -554,7 +554,7 @@ export const createRuntime = (options: RuntimeOptions) => {
           hallucinationThreshold: vc?.hallucinationThreshold,
           passThreshold: vc?.passThreshold ?? 0.7,
           riskThreshold: vc?.riskThreshold ?? 0.5,
-          useLLMTier: vc?.useLLMTier !== false,
+          useLLMTier: vc?.useLLMTier === true,
         };
         return verificationConfig.useLLMTier === true
           ? createVerificationLayerWithRuntimeLlm(verificationConfig).pipe(

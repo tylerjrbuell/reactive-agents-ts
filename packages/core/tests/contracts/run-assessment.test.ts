@@ -202,4 +202,51 @@ describe("deriveRunAssessment", () => {
     expect(result.efficiency.btps).toBeNull();
     expect(result.efficiency.solvedTasks).toBe(3);
   });
+
+  it("projects verification cleanly for verified, errored, and skipped states", () => {
+    const verified = deriveRunAssessment({
+      runId: "run-v-ok",
+      verification: {
+        status: "verified",
+        tier: "tier0",
+        overallScore: 0.91,
+        recommendation: "accept",
+      },
+    });
+    expect(decodeAssessment(verified)).toEqual(verified);
+    expect(verified.verification).toEqual({
+      status: "verified",
+      tier: "tier0",
+      overallScore: 0.91,
+      recommendation: "accept",
+    });
+
+    const errored = deriveRunAssessment({
+      runId: "run-v-err",
+      verification: {
+        status: "errored",
+        tier: "tier1",
+        recommendation: "review",
+        errorReason: "verifier exploded",
+      },
+    });
+    expect(decodeAssessment(errored)).toEqual(errored);
+    expect(errored.verification).toEqual({
+      status: "errored",
+      tier: "tier1",
+      recommendation: "review",
+      errorReason: "verifier exploded",
+    });
+    expect(errored.verification?.overallScore).toBeUndefined();
+
+    const skipped = deriveRunAssessment({
+      runId: "run-v-skip",
+      verification: {
+        status: "skipped",
+        tier: "tier0",
+      },
+    });
+    expect(decodeAssessment(skipped)).toEqual(skipped);
+    expect(skipped.verification?.status).toBe("skipped");
+  });
 });
