@@ -69,19 +69,15 @@ describe("sub-agent result formatting", () => {
     expect(result.summary.includes("omitted")).toBe(false);
   });
 
-  test("long output (>1200 chars) keeps head + tail with omission marker", async () => {
-    const longOutput = "B".repeat(2000);
+  test("long output (>1200 chars) is preserved in full without silent omission", async () => {
+    const longOutput = `${"H".repeat(600)}MIDDLE_SENTINEL${"M".repeat(3800)}${"T".repeat(600)}`;
     const executor = makeExecutor(longOutput);
     const result = await executor("Long output task");
 
-    // Should contain head (first 600 chars)
-    expect(result.summary.startsWith("B".repeat(600))).toBe(true);
-    // Should contain the omission marker
-    expect(result.summary).toContain("chars omitted");
-    // Should contain tail (last 400 chars)
-    expect(result.summary.endsWith("B".repeat(400))).toBe(true);
-    // Total length should be well under the original 2000 chars
-    expect(result.summary.length).toBeLessThan(1200);
+    expect(result.summary).toBe(longOutput);
+    expect(result.summary).toContain("MIDDLE_SENTINEL");
+    expect(result.summary).not.toContain("chars omitted");
+    expect(result.summary.length).toBe(longOutput.length);
   });
 
   test("output between 501 and 1200 chars is kept as-is", async () => {

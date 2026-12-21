@@ -376,8 +376,9 @@ export const subAgentDepthRefusal = (
 
 /**
  * Turn a raw sub-agent execution result into the structured `SubAgentResult`
- * the parent sees: strip ReAct markers, cap the summary, forward scratchpad
- * keys. Shared by both delegation entry points.
+ * the parent sees: strip ReAct markers, preserve the full output for kernel
+ * `delegationResultForDisplay` / `result_ref` projection and `recall`, and
+ * forward scratchpad keys. Shared by both delegation entry points.
  */
 export const finalizeSubAgentResult = (
   config: { readonly name: string },
@@ -398,13 +399,6 @@ export const finalizeSubAgentResult = (
     .replace(/^(?:\*{0,2})final\s*answer(?:\*{0,2})\s*[:：]?\s*/i, "")
     .replace(/^(Thought:\s*|Answer:\s*)/i, "")
     .trim();
-  if (summary.length <= 500) {
-    // already clean
-  } else if (summary.length > 1200) {
-    const head = summary.slice(0, 600);
-    const tail = summary.slice(-400);
-    summary = `${head}\n...[${summary.length - 1000} chars omitted]...\n${tail}`;
-  }
 
   if (forwardedKeys.length > 0) {
     summary += `\n\n[Scratchpad keys forwarded to parent: ${forwardedKeys.join(", ")}]`;
@@ -529,7 +523,7 @@ export const createSubAgentExecutor = (
         allowedTools: effectiveTools,
       });
 
-      // Finalize: forward scratchpad keys, strip ReAct artifacts, cap summary.
+      // Finalize: forward scratchpad keys and strip ReAct artifacts without discarding output.
       return finalizeSubAgentResult(config, result, parentScratchpadWriter);
     } catch (error) {
       return {
