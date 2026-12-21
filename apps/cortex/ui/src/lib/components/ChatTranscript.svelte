@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { getContext } from "svelte";
   import type { ChatToolCall, ChatTurn } from "$lib/stores/chat-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { previewArgs, turnSteps, turnSummary, turnTranscript } from "$lib/stores/chat-timeline.js";
   import ChatLiveApproval from "$lib/components/ChatLiveApproval.svelte";
   import { groupToolNames } from "$lib/tool-groups.js";
-  import { deliverablesOf, toolBadgesOf, type TranscriptTools } from "@reactive-agents/ui-core";
+  import { deliverablesOf, statusOfSubAgent, toolBadgesOf, type TranscriptTools } from "@reactive-agents/ui-core";
   import ChatModelWait from "$lib/components/ChatModelWait.svelte";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
-  import ChatSubAgentCards from "$lib/components/ChatSubAgentCards.svelte";
+  import ChatSubAgentDrawer from "$lib/components/ChatSubAgentDrawer.svelte";
+  import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
+  import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
   import ChatPlanCard from "$lib/components/ChatPlanCard.svelte";
   import StrategyCard from "$lib/components/strategy/StrategyCard.svelte";
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
@@ -74,7 +77,8 @@
   let workPinned = $state<boolean | null>(null);
   const workToolGroups = $derived(body.filter((s): s is TranscriptTools<ChatToolCall> => s.kind === "tools"));
   const workSummary = $derived.by(() => {
-    const toolCallCount = workToolGroups.reduce((acc, g) => acc + g.calls.length, 0) || (turn.toolsUsed?.length ?? 0);
+    const subCount = turn.subAgents?.length ?? 0;
+    const toolCallCount = (workToolGroups.reduce((acc, g) => acc + g.calls.length, 0) || (turn.toolsUsed?.length ?? 0)) + subCount;
     const failedCount = workToolGroups.reduce((acc, g) => acc + toolBadgesOf(g.steps).unfixed, 0);
     const totalDur = workToolGroups.reduce((acc, g) => acc + (g.durationMs ?? 0), 0);
     const durationMs =
@@ -87,7 +91,7 @@
       streaming: turn.streaming === true,
       hasThinking: thinking !== undefined,
       toolCallCount,
-      stepCount: steps.length,
+      stepCount: steps.length + subCount,
       failedCount,
       durationMs,
     });
@@ -96,6 +100,34 @@
     shouldCollapseWorkAccordion({ live: workSummary.live, pinnedOpen: workPinned }),
   );
   const workExpanded = $derived(!workCollapsed);
+
+  interface BotSubAgentNavigator {
+    readonly getBotId: () => string;
+    readonly getWorkers: () => readonly BotWorkerRecord[];
+    readonly openWorker: (workerId: string) => void;
+  }
+  const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
+  const subAgentChips = $derived.by(() => {
+    const list = turn.subAgents ?? [];
+    if (list.length === 0) return [];
+    const workers = botNav ? botNav.getWorkers() : [];
+    const nowMs = Date.now();
+    return list.map((agent) => ({
+      agent,
+      card: subAgentCard(agent, nowMs, turn.checklist),
+      worker: botNav ? findWorkerForSubAgent(workers, agent) : null,
+    }));
+  });
+  let openSubAgentKey = $state<string | null>(null);
+  const openedSubAgent = $derived(subAgentChips.find((c) => c.agent.key === openSubAgentKey));
+
+  function openSubAgentChip(agent: ChatSubAgent, worker: BotWorkerRecord | null): void {
+    if (botNav && worker) {
+      botNav.openWorker(worker.id);
+      return;
+    }
+    openSubAgentKey = agent.key;
+  }
 
   /** Where the agent is when no tool runs and no text streams yet. */
   const stepLine = $derived(
@@ -214,6 +246,25 @@
               {/each}
             </div>
           {/if}
+          {#if subAgentChips.length > 0}
+            <div class="subagent-chips" data-testid="work-subagent-chips">
+              {#each subAgentChips as { agent, card, worker } (agent.key)}
+                {@const st = statusOfSubAgent(card.state)}
+                <button
+                  type="button"
+                  class="subagent-chip"
+                  data-testid="work-subagent-chip-{agent.key}"
+                  data-worker-id={worker?.id ?? ""}
+                  use:tooltip={worker ? `Open worker chat: ${card.title}` : `Inspect sub-agent: ${card.title}`}
+                  onclick={() => openSubAgentChip(agent, worker)}
+                >
+                  <Status tone={st.tone} label={st.label} dotOnly />
+                  <span class="subagent-chip-name">{card.title}</span>
+                  <Icon name="chevron" size="sm" />
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>
@@ -235,8 +286,8 @@
     {/if}
   {/each}
 
-  {#if (turn.subAgents?.length ?? 0) > 0}
-    <ChatSubAgentCards agents={turn.subAgents ?? []} checklist={turn.checklist} />
+  {#if openedSubAgent}
+    <ChatSubAgentDrawer agent={openedSubAgent.agent} card={openedSubAgent.card} onClose={() => (openSubAgentKey = null)} />
   {/if}
 
   <!-- One question at a time: the run waits on one thing, and the amber card says which. -->
@@ -415,6 +466,23 @@
   /* Reasoning streams in muted colour, never in the answer's. */
   .think-text { margin: 4px 0; font-size: var(--cortex-t-sm); line-height: var(--cortex-lh-read); color: var(--cortex-text-3); white-space: pre-wrap; overflow-wrap: anywhere; max-width: var(--cortex-prose-measure); }
   .names { display: flex; flex-wrap: wrap; gap: 4px; }
+  .subagent-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+  .subagent-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border: 1px solid var(--cortex-line);
+    border-radius: 999px;
+    background: var(--cortex-surface-1);
+    color: var(--cortex-text-2);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-2xs);
+    cursor: pointer;
+    transition: border-color var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .subagent-chip:hover { border-color: var(--cortex-line-strong); color: var(--cortex-text); }
+  .subagent-chip-name { max-width: 14rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .thinking { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .wait { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }

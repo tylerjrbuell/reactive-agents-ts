@@ -13,7 +13,22 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { defaultUserMemoryPath } from "@reactive-agents/memory";
+import {
+  defaultUserMemoryPath,
+  type LinkType,
+  type MemoryTidyPolicy,
+  type MemoryTidyReport,
+} from "@reactive-agents/memory";
+import {
+  addMemoryZettelLink,
+  deleteMemoryZettelLink,
+  getMemoryGraph,
+  listPinnedSemantic,
+  runAgentTidyMemory,
+  setSemanticPinned,
+  type MemoryGraphEdge,
+  type MemoryGraphView,
+} from "./memory-tidy-service.js";
 import {
   ReactiveAgents,
   type ReactiveAgent,
@@ -32,6 +47,7 @@ export interface MemorySemanticDto {
   readonly summary: string;
   readonly importance: number;
   readonly verified: boolean;
+  readonly pinned: boolean;
   readonly tags: readonly string[];
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -90,6 +106,7 @@ export function semanticDto(e: SemanticMemoryItem): MemorySemanticDto {
     summary: e.summary,
     importance: e.importance,
     verified: e.verified,
+    pinned: Boolean(e.pinned),
     tags: [...e.tags],
     createdAt: iso(e.createdAt),
     updatedAt: iso(e.updatedAt),
@@ -329,6 +346,68 @@ export class MemoryInspector {
     return this.call(agentId, async (m) => {
       await m.procedural.delete(id);
       return true as const;
+    });
+  }
+
+  /** Run a dbPath-backed `@reactive-agents/memory` operation without creating a missing database. */
+  private async withExistingDb<A>(agentId: string, f: (dbPath: string) => Promise<A>): Promise<MemoryResult<A>> {
+    if (!isSafeAgentId(agentId)) {
+      return { ok: false, reason: "missing", error: `Invalid agent id "${agentId}"` };
+    }
+    const dbPath = this.dbPathOf(agentId);
+    if (!existsSync(dbPath)) {
+      return { ok: false, reason: "missing", error: `No memory database for agent "${agentId}"` };
+    }
+    try {
+      return { ok: true, value: await f(dbPath) };
+    } catch (e) {
+      return { ok: false, reason: isNotFound(e) ? "missing" : "error", error: errorText(e) };
+    }
+  }
+
+  /** Pin or unpin a semantic memory entry via `@reactive-agents/memory` (`setPinned`). */
+  setPinned(agentId: string, id: string, pinned: boolean): Promise<MemoryResult<MemorySemanticDto>> {
+    return this.withExistingDb(agentId, async (dbPath) =>
+      semanticDto(await setSemanticPinned(dbPath, agentId, id, pinned)),
+    );
+  }
+
+  /** List pinned semantic entries for an agent via `@reactive-agents/memory` (`listPinned`). */
+  listPinned(agentId: string): Promise<MemoryResult<MemorySemanticDto[]>> {
+    return this.withExistingDb(agentId, async (dbPath) =>
+      (await listPinnedSemantic(dbPath, agentId)).map(semanticDto),
+    );
+  }
+
+  /** Run `@reactive-agents/memory`'s zero-token `tidyMemory` engine directly. */
+  tidy(agentId: string, policy?: MemoryTidyPolicy): Promise<MemoryResult<MemoryTidyReport>> {
+    return this.withExistingDb(agentId, (dbPath) => runAgentTidyMemory(dbPath, agentId, policy));
+  }
+
+  /** Read an agent's Zettelkasten graph (nodes + typed edges) via `ZettelkastenService`. */
+  getGraph(
+    agentId: string,
+    opts: { readonly startId?: string; readonly depth?: number } = {},
+  ): Promise<MemoryResult<MemoryGraphView>> {
+    return this.withExistingDb(agentId, (dbPath) => getMemoryGraph(dbPath, agentId, opts));
+  }
+
+  /** Add a typed Zettelkasten link between two semantic entries. */
+  addLink(
+    agentId: string,
+    input: { readonly source: string; readonly target: string; readonly type?: LinkType; readonly strength?: number },
+  ): Promise<MemoryResult<MemoryGraphEdge>> {
+    return this.withExistingDb(agentId, (dbPath) => addMemoryZettelLink(dbPath, agentId, input));
+  }
+
+  /** Remove a Zettelkasten link between two semantic entries. */
+  deleteLink(
+    agentId: string,
+    input: { readonly source: string; readonly target: string },
+  ): Promise<MemoryResult<{ readonly deleted: boolean; readonly count: number }>> {
+    return this.withExistingDb(agentId, async (dbPath) => {
+      const count = await deleteMemoryZettelLink(dbPath, agentId, input);
+      return { deleted: count > 0, count };
     });
   }
 

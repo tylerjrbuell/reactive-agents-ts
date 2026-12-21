@@ -9,7 +9,7 @@
   import Panel from "$lib/components/kit/Panel.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import StatGrid from "$lib/components/settings/StatGrid.svelte";
-  import { allLocalModels, mixedLocalNote, COST_GROUPS, GROUP_LABEL, partialNote, spendText, tokensText, type CostGroup, type CostRollup } from "$lib/cost-rollup.js";
+  import { allLocalModels, cacheSavingsSummary, mixedLocalNote, COST_GROUPS, GROUP_LABEL, partialNote, spendText, tokensText, type CostGroup, type CostRollup } from "$lib/cost-rollup.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import CostBars from "./CostBars.svelte";
 
@@ -30,9 +30,11 @@
   const local = $derived(allLocalModels(rollup.byModel));
   const note = $derived(partialNote(t, local));
   const mixedNote = $derived(mixedLocalNote(rollup.byModel, group));
+  const cacheLine = $derived(cacheSavingsSummary(t));
   const stats = $derived([
     { label: "Spend", value: spendText(t, local), title: note || "Framework-priced spend over the period" },
     { label: "Tokens", value: tokensText(t) },
+    ...(cacheLine ? [{ label: "Cache savings", value: cacheLine, title: "Prompt-cache read/write tokens and estimated USD saved" }] : []),
     { label: "Model calls", value: String(t.calls) },
     { label: "Runs", value: String(rollup.sample.runs) },
   ]);

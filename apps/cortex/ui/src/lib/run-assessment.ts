@@ -38,12 +38,28 @@ export interface RunAssessmentPayload {
   readonly completeness: "complete" | "partial" | "minimal";
 }
 
+/** Honest verification status derived from recorded events/receipt (zero fabricated scores). */
+export type RunVerificationStatus = "verified" | "errored" | "skipped";
+
 /** Response envelope from `GET /api/runs/:runId/assessment`. */
 export interface RunAssessmentResult {
   readonly evaluated: boolean;
   readonly assessment: RunAssessmentPayload;
   readonly strategy: string | null;
   readonly tierProfile: "local" | "mid" | "large" | "frontier" | null;
+  readonly verificationStatus?: RunVerificationStatus;
+  readonly entropySeries?: readonly number[];
+  readonly trajectoryShape?: string | null;
+}
+
+/** Honest badge view for C5 verification status (`verified` / `errored` / `skipped`). */
+export function verificationBadgeView(status: RunVerificationStatus | undefined): {
+  readonly label: string;
+  readonly tone: "ok" | "bad" | "neutral";
+} {
+  if (status === "verified") return { label: "verified", tone: "ok" };
+  if (status === "errored") return { label: "errored", tone: "bad" };
+  return { label: "skipped", tone: "neutral" };
 }
 
 /** Badge tone for a C5 assessment verdict or outcome. */

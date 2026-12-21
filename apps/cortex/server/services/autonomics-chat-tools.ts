@@ -51,6 +51,8 @@ import {
 import { TRIGGER_CHAT_TOOL_NAMES, makeTriggersChatTools } from "./triggers-chat-tools.js";
 import { FLEET_TEAM_CHAT_TOOL_NAMES, makeFleetTeamChatTools } from "./fleet-team-chat-tools.js";
 import { BOT_WORKER_CHAT_TOOL_NAMES, makeBotWorkersChatTools } from "./bot-workers-chat-tools.js";
+import { MEMORY_CHAT_TOOL_NAMES, makeMemoryChatTools } from "./memory-chat-tools.js";
+import { MemoryInspector } from "./memory-inspector.js";
 import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 
 type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
@@ -66,11 +68,12 @@ export const AUTONOMICS_TOOL_NAMES = [
   ...TRIGGER_CHAT_TOOL_NAMES,
   ...FLEET_TEAM_CHAT_TOOL_NAMES,
   ...BOT_WORKER_CHAT_TOOL_NAMES,
+  ...MEMORY_CHAT_TOOL_NAMES,
 ] as const;
 
 /** System prompt line added when `/agent` (`agentControl: true`) enables Autonomics orchestration tools. */
 export const AUTONOMICS_SYSTEM_LINE =
-  "You can orchestrate persistent Autonomics, their multi-trigger rules, fleet team routing, governed delegation plans, and dynamic subagent workers via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, delete_trigger, list_fleet_bots, get_bot_team, update_bot_team, delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, and clear_completed_workers. " +
+  "You can orchestrate persistent Autonomics, their multi-trigger rules, fleet team routing, governed delegation plans, dynamic subagent workers, and Bot memory (Pinned Core, Tier-0 tidyMemory, Zettelkasten graph) via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, delete_trigger, list_fleet_bots, get_bot_team, update_bot_team, delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, clear_completed_workers, pin_memory, tidy_memory, and memory_graph. " +
   "Call list_autonomics, list_fleet_bots, or list_triggers first to check existing ids and status. " +
   'Use 5-field cron strings for schedules (e.g. "0 9 * * 1-5"). ' +
   "Use simulate_trigger / simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
@@ -87,6 +90,7 @@ export interface AutonomicsChatToolsDeps {
   readonly db: AutonomicsDb;
   readonly gateway: AutonomicsGateway;
   readonly inboxOpts?: BotInboxOptions;
+  readonly memoryInspector?: MemoryInspector | undefined;
   readonly onMutated?: (event: AutonomicChatMutationEvent) => void;
   /** Active chat session provider inherited when `create_autonomic` omits `provider`. */
   readonly defaultProvider?: string | undefined;
@@ -477,6 +481,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     ...makeTriggersChatTools({ db, inboxOpts, onMutated }),
     ...makeFleetTeamChatTools({ db, onMutated }),
     ...makeBotWorkersChatTools({ db, onMutated }),
+    ...makeMemoryChatTools({ inspector: deps.memoryInspector ?? new MemoryInspector(), db }),
   ];
 }
 

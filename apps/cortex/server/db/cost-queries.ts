@@ -51,6 +51,8 @@ export function getCostEvents(db: Database, runs: readonly CostRunRow[]): RawCos
        COALESCE(json_extract(payload, '$.response.tokensIn'), json_extract(payload, '$.tokensIn')) AS tokensIn,
        COALESCE(json_extract(payload, '$.response.tokensOut'), json_extract(payload, '$.tokensOut')) AS tokensOut,
        json_extract(payload, '$.tokensUsed') AS tokensTotal,
+       COALESCE(json_extract(payload, '$.response.cacheReadTokensIn'), json_extract(payload, '$.cacheReadTokensIn')) AS cacheReadTokens,
+       COALESCE(json_extract(payload, '$.response.cacheCreationTokensIn'), json_extract(payload, '$.cacheCreationTokensIn')) AS cacheWriteTokens,
        COALESCE(json_extract(payload, '$.response.costUsd'), json_extract(payload, '$.estimatedCost')) AS costUsd,
        json_extract(payload, '$.priceSource') AS priceSource
      FROM cortex_events

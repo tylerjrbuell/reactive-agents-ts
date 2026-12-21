@@ -179,6 +179,11 @@
       onDelete,
       onTogglePause,
       onRunNow,
+      onOpenWorker: (workerId: string) => {
+        void goto(
+          `/autonomics?agentId=${encodeURIComponent(entry.id)}&workerId=${encodeURIComponent(workerId)}`,
+        );
+      },
     });
   });
 

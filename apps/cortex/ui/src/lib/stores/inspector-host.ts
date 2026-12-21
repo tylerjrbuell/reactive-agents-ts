@@ -44,6 +44,7 @@ export interface BotInspectorContext {
   readonly onDelete: () => void;
   readonly onTogglePause?: () => void;
   readonly onRunNow?: () => void;
+  readonly onOpenWorker?: (workerId: string) => void;
 }
 
 /** Count of mounted `ChatTraceDrawerHost` instances (> 0 hides shell's duplicate right drawer). */

@@ -25,6 +25,7 @@ export const CORTEX_RESOURCE_NAMES = [
   "lab",
   "skills",
   "evals",
+  "memory",
 ] as const;
 
 /** Union of resource names invalidated over WS. */

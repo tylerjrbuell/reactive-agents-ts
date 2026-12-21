@@ -89,7 +89,7 @@ describe("autonomics chat orchestration tools", () => {
   });
 
   describe("schema & safety metadata", () => {
-    it("exposes all 20 expected autonomic + trigger + fleet team + worker tool names", () => {
+    it("exposes all 23 expected autonomic + trigger + fleet team + worker + memory tool names", () => {
       const names = makeAutonomicsChatTools(deps).map((t) => t.definition.name);
       expect(names).toEqual([...AUTONOMICS_TOOL_NAMES]);
       expect(names).toEqual([
@@ -113,6 +113,9 @@ describe("autonomics chat orchestration tools", () => {
         "message_worker",
         "stop_worker",
         "clear_completed_workers",
+        "pin_memory",
+        "tidy_memory",
+        "memory_graph",
       ]);
     });
 
@@ -175,6 +178,9 @@ describe("autonomics chat orchestration tools", () => {
         message_worker: ["parentBotId", "workerId", "message"],
         stop_worker: ["parentBotId", "workerId"],
         clear_completed_workers: ["parentBotId"],
+        pin_memory: ["agentId", "entryId", "pinned"],
+        tidy_memory: ["agentId"],
+        memory_graph: ["agentId"],
       };
 
       for (const tool of makeAutonomicsChatTools(deps)) {

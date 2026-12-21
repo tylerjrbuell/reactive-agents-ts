@@ -17,6 +17,9 @@ export interface CostBucket {
   readonly tokensIn: number;
   readonly tokensOut: number;
   readonly tokens: number;
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
+  readonly estimatedCacheSavingsUsd?: number;
   readonly costUsd: number;
   readonly costComplete: boolean;
 }
@@ -122,6 +125,21 @@ export function mixedLocalNote(byModel: readonly Pick<CostBucket, "key">[], grou
 export function tokensText(b: Pick<CostBucket, "tokens" | "tokensIn" | "tokensOut">): string {
   const split = b.tokensIn + b.tokensOut > 0 ? ` (${formatTokens(b.tokensIn)} in, ${formatTokens(b.tokensOut)} out)` : "";
   return `${formatTokens(b.tokens)}${split}`;
+}
+
+/** Honest prompt-cache savings summary (`$0.042 saved · 12.4k read`), or `""` when no cache tokens exist. */
+export function cacheSavingsSummary(
+  b: Pick<CostBucket, "cacheReadTokens" | "cacheWriteTokens" | "estimatedCacheSavingsUsd">,
+): string {
+  const read = b.cacheReadTokens ?? 0;
+  const write = b.cacheWriteTokens ?? 0;
+  const saved = b.estimatedCacheSavingsUsd ?? 0;
+  if (read <= 0 && write <= 0) return "";
+  const parts: string[] = [];
+  if (saved > 0) parts.push(`~$${saved < 0.01 ? saved.toFixed(4) : saved.toFixed(2)} saved`);
+  if (read > 0) parts.push(`${formatTokens(read)} cache read`);
+  if (write > 0) parts.push(`${formatTokens(write)} cache write`);
+  return parts.join(" · ");
 }
 
 /**

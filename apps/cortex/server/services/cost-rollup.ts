@@ -52,6 +52,10 @@ export interface RawCostEvent {
   readonly tokensOut: number | null;
   /** Completed only: `tokensUsed`. */
   readonly tokensTotal: number | null;
+  /** Cached input tokens served from prompt cache. */
+  readonly cacheReadTokens?: number | null;
+  /** Input tokens written into prompt cache. */
+  readonly cacheWriteTokens?: number | null;
   /** Exchange: `response.costUsd`; completed: `estimatedCost`. */
   readonly costUsd: number | null;
   /** Completed only: `priceSource`. */
@@ -71,6 +75,12 @@ export interface CostBucket {
   readonly tokensOut: number;
   /** Total tokens: in + out, or the stored total for the remainder. */
   readonly tokens: number;
+  /** Prompt-cache read tokens across attributed calls. */
+  readonly cacheReadTokens: number;
+  /** Prompt-cache creation/write tokens across attributed calls. */
+  readonly cacheWriteTokens: number;
+  /** Estimated USD saved by prompt cache reads (0 for local/unpriced/no-cache calls). */
+  readonly estimatedCacheSavingsUsd: number;
   /** Known spend in USD; a lower bound when `costComplete` is false. */
   readonly costUsd: number;
   /** False when a call had no known price or a contributing run's total is partial. */
@@ -88,8 +98,31 @@ interface Item {
   readonly tokensIn: number;
   readonly tokensOut: number;
   readonly tokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly estimatedCacheSavingsUsd: number;
   readonly costUsd: number;
   readonly complete: boolean;
+}
+
+/**
+ * Deterministic prompt-cache savings estimate in USD from a single priced call.
+ * Returns 0 for local ($0), unpriced, or zero-cache-read calls (never fabricated).
+ */
+export function estimateCallCacheSavingsUsd(input: {
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  readonly cacheReadTokens: number;
+  readonly costUsd: number | undefined;
+}): number {
+  const { tokensIn, tokensOut, cacheReadTokens, costUsd } = input;
+  if (!costUsd || costUsd <= 0 || cacheReadTokens <= 0) return 0;
+  const uncachedIn = Math.max(0, tokensIn - cacheReadTokens);
+  // Standard prompt-cache read discount (~90% off input rate) with ~4x output weight.
+  const billedInputUnits = uncachedIn + 0.1 * cacheReadTokens + 4 * Math.max(0, tokensOut);
+  if (billedInputUnits <= 0) return 0;
+  const estInputUnitUsd = costUsd / billedInputUnits;
+  return cacheReadTokens * estInputUnitUsd * 0.9;
 }
 
 const fin = (v: number | null): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -118,6 +151,8 @@ function itemsOfRun(run: CostRunRow, events: readonly RawCostEvent[]): Item[] {
   const items: Item[] = source.map((e) => {
     const tokensIn = fin(e.tokensIn) ?? 0;
     const tokensOut = fin(e.tokensOut) ?? 0;
+    const cacheReadTokens = fin(e.cacheReadTokens ?? null) ?? 0;
+    const cacheWriteTokens = fin(e.cacheWriteTokens ?? null) ?? 0;
     const cost = callCostOf(e);
     return {
       runId: run.runId,
@@ -130,6 +165,14 @@ function itemsOfRun(run: CostRunRow, events: readonly RawCostEvent[]): Item[] {
       tokensOut,
       // A completed call with no split still has a total.
       tokens: tokensIn + tokensOut > 0 ? tokensIn + tokensOut : (fin(e.tokensTotal) ?? 0),
+      cacheReadTokens,
+      cacheWriteTokens,
+      estimatedCacheSavingsUsd: estimateCallCacheSavingsUsd({
+        tokensIn,
+        tokensOut,
+        cacheReadTokens,
+        costUsd: cost,
+      }),
       costUsd: cost ?? 0,
       complete: cost !== undefined && run.costComplete,
     };
@@ -149,6 +192,9 @@ function itemsOfRun(run: CostRunRow, events: readonly RawCostEvent[]): Item[] {
       tokensIn: 0,
       tokensOut: 0,
       tokens: Math.max(0, remainderTokens),
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      estimatedCacheSavingsUsd: 0,
       costUsd: Math.max(0, remainderUsd),
       complete: run.costComplete,
     });
@@ -158,15 +204,43 @@ function itemsOfRun(run: CostRunRow, events: readonly RawCostEvent[]): Item[] {
 }
 
 function bucketsOf(items: readonly Item[], keyOf: (i: Item) => string, labels?: ReadonlyMap<string, string>): CostBucket[] {
-  const acc = new Map<string, { calls: number; runs: Set<string>; tin: number; tout: number; tok: number; usd: number; complete: boolean }>();
+  const acc = new Map<
+    string,
+    {
+      calls: number;
+      runs: Set<string>;
+      tin: number;
+      tout: number;
+      tok: number;
+      cacheRead: number;
+      cacheWrite: number;
+      cacheSavingsUsd: number;
+      usd: number;
+      complete: boolean;
+    }
+  >();
   for (const i of items) {
     const k = keyOf(i);
-    const b = acc.get(k) ?? { calls: 0, runs: new Set<string>(), tin: 0, tout: 0, tok: 0, usd: 0, complete: true };
+    const b = acc.get(k) ?? {
+      calls: 0,
+      runs: new Set<string>(),
+      tin: 0,
+      tout: 0,
+      tok: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cacheSavingsUsd: 0,
+      usd: 0,
+      complete: true,
+    };
     b.calls += i.calls;
     b.runs.add(i.runId);
     b.tin += i.tokensIn;
     b.tout += i.tokensOut;
     b.tok += i.tokens;
+    b.cacheRead += i.cacheReadTokens;
+    b.cacheWrite += i.cacheWriteTokens;
+    b.cacheSavingsUsd += i.estimatedCacheSavingsUsd;
     b.usd += i.costUsd;
     if (!i.complete) b.complete = false;
     acc.set(k, b);
@@ -181,6 +255,9 @@ function bucketsOf(items: readonly Item[], keyOf: (i: Item) => string, labels?: 
       tokensIn: b.tin,
       tokensOut: b.tout,
       tokens: b.tok,
+      cacheReadTokens: b.cacheRead,
+      cacheWriteTokens: b.cacheWrite,
+      estimatedCacheSavingsUsd: b.cacheSavingsUsd,
       costUsd: b.usd,
       costComplete: b.complete,
     };
@@ -226,7 +303,19 @@ export function runCostBreakdownOf(run: CostRunRow, events: readonly RawCostEven
 }
 
 function emptyBucket(key: string): CostBucket {
-  return { key, calls: 0, runs: 0, tokensIn: 0, tokensOut: 0, tokens: 0, costUsd: 0, costComplete: true };
+  return {
+    key,
+    calls: 0,
+    runs: 0,
+    tokensIn: 0,
+    tokensOut: 0,
+    tokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCacheSavingsUsd: 0,
+    costUsd: 0,
+    costComplete: true,
+  };
 }
 
 /** `GET /api/costs/rollup` response. */

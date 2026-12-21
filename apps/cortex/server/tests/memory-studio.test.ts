@@ -209,8 +209,8 @@ describe("listingForRun", () => {
       available: true,
       dbPath: "",
       semantic: [
-        { id: "s1", content: "", summary: "", importance: 0.5, verified: false, tags: [], createdAt: "", updatedAt: "", accessCount: 0, lastAccessedAt: "", taskId: "t1", runId: "r1" },
-        { id: "s2", content: "", summary: "", importance: 0.5, verified: false, tags: [], createdAt: "", updatedAt: "", accessCount: 0, lastAccessedAt: "", runId: "r2" },
+        { id: "s1", content: "", summary: "", importance: 0.5, verified: false, pinned: false, tags: [], createdAt: "", updatedAt: "", accessCount: 0, lastAccessedAt: "", taskId: "t1", runId: "r1" },
+        { id: "s2", content: "", summary: "", importance: 0.5, verified: false, pinned: false, tags: [], createdAt: "", updatedAt: "", accessCount: 0, lastAccessedAt: "", runId: "r2" },
       ],
       procedural: [],
       episodic: [

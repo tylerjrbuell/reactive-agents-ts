@@ -13,6 +13,7 @@ export interface SemanticMemory {
   readonly summary: string;
   readonly importance: number;
   readonly verified: boolean;
+  readonly pinned?: boolean;
   readonly tags: readonly string[];
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -294,4 +295,197 @@ export async function deleteMemoryEntry(
   fetchFn: typeof fetch = fetch,
 ): Promise<void> {
   await readJson<{ deleted: boolean }>(await fetchFn(memoryUrl(agentId, `/${layer}/${encodeURIComponent(id)}`), { method: "DELETE" }));
+}
+
+// ── Pinned Core, Tier-0 Tidy & Zettelkasten Graph API ────────────────────
+
+/** Structured summary returned by `POST /api/memory/:agentId/tidy`. */
+export interface MemoryTidyReport {
+  readonly agentId: string;
+  readonly dryRun: boolean;
+  readonly deduped: number;
+  readonly expiredEpisodic: number;
+  readonly prunedStaleSemantic: number;
+  readonly cappedSemantic: number;
+  readonly cappedEpisodic: number;
+  readonly poisonPurged: number;
+  readonly orphanLinksRemoved: number;
+  readonly keptSemantic: number;
+  readonly keptEpisodic: number;
+  readonly keptPinned: number;
+  readonly estimatedCharsFreed: number;
+  readonly durationMs: number;
+}
+
+/** Policy options sent to `POST /api/memory/:agentId/tidy`. */
+export interface MemoryTidyPolicyInput {
+  readonly maxSemanticEntries?: number;
+  readonly maxEpisodicEntries?: number;
+  readonly episodicRetentionDays?: number;
+  readonly staleSemanticDays?: number;
+  readonly deduplicate?: boolean;
+  readonly scrubPoison?: boolean;
+  readonly cleanOrphanLinks?: boolean;
+  readonly dryRun?: boolean;
+}
+
+/** Cadence for Scheduled `Tidy memory`. */
+export type TidyCadence = "daily" | "weekly" | "manual";
+
+/** Persisted per-bot Scheduled `Tidy memory` config. */
+export interface MemoryTidySchedule {
+  readonly agentId: string;
+  readonly enabled: boolean;
+  readonly cadence: TidyCadence;
+  readonly maxSemanticEntries: number;
+  readonly episodicRetentionDays: number;
+  readonly scrubPoison: boolean;
+  readonly updatedAt: number;
+  readonly lastRunAt: number | null;
+  readonly lastReport: MemoryTidyReport | null;
+}
+
+/** One node in a Zettelkasten memory graph. */
+export interface MemoryGraphNode {
+  readonly id: string;
+  readonly summary: string;
+  readonly content: string;
+  readonly importance: number;
+  readonly pinned: boolean;
+  readonly tags: readonly string[];
+  readonly updatedAt: string;
+}
+
+/** One typed edge in a Zettelkasten memory graph. */
+export interface MemoryGraphEdge {
+  readonly source: string;
+  readonly target: string;
+  readonly type: "similar" | "supports" | "contradicts" | "elaborates" | "causes" | "part-of";
+  readonly strength: number;
+  readonly createdAt: string;
+}
+
+/** Response from `GET /api/memory/:agentId/graph`. */
+export interface MemoryGraphView {
+  readonly agentId: string;
+  readonly startId?: string;
+  readonly depth: number;
+  readonly nodes: readonly MemoryGraphNode[];
+  readonly edges: readonly MemoryGraphEdge[];
+}
+
+/** Partition semantic entries into pinned core (ordered first) and regular facts. Pure. */
+export function partitionPinnedSemantic(entries: readonly SemanticMemory[]): {
+  readonly pinned: SemanticMemory[];
+  readonly regular: SemanticMemory[];
+} {
+  const pinned: SemanticMemory[] = [];
+  const regular: SemanticMemory[] = [];
+  for (const e of entries) {
+    if (e.pinned) pinned.push(e);
+    else regular.push(e);
+  }
+  return { pinned, regular };
+}
+
+/** Pin or unpin a semantic memory entry. */
+export async function pinMemoryEntry(
+  agentId: string,
+  id: string,
+  pinned: boolean,
+  fetchFn: typeof fetch = fetch,
+): Promise<SemanticMemory> {
+  const res = await fetchFn(memoryUrl(agentId, `/entries/${encodeURIComponent(id)}/pin`), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pinned }),
+  });
+  return readJson<SemanticMemory>(res);
+}
+
+/** Run zero-token Tier-0 `tidyMemory` (preview with `dryRun: true` or live). */
+export async function runMemoryTidy(
+  agentId: string,
+  opts: { readonly policy?: MemoryTidyPolicyInput; readonly dryRun?: boolean } = {},
+  fetchFn: typeof fetch = fetch,
+): Promise<MemoryTidyReport> {
+  const res = await fetchFn(memoryUrl(agentId, "/tidy"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+  return readJson<MemoryTidyReport>(res);
+}
+
+/** Read a bot's persisted Scheduled `Tidy memory` config. */
+export async function fetchMemoryTidySchedule(
+  agentId: string,
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<MemoryTidySchedule> {
+  const body = await readJson<{ schedule: MemoryTidySchedule }>(
+    await fetchFn(memoryUrl(agentId, "/tidy-schedule"), signal ? { signal } : undefined),
+  );
+  return body.schedule;
+}
+
+/** Save a bot's Scheduled `Tidy memory` config. */
+export async function saveMemoryTidySchedule(
+  agentId: string,
+  patch: Partial<Pick<MemoryTidySchedule, "enabled" | "cadence" | "maxSemanticEntries" | "episodicRetentionDays" | "scrubPoison">>,
+  fetchFn: typeof fetch = fetch,
+): Promise<MemoryTidySchedule> {
+  const res = await fetchFn(memoryUrl(agentId, "/tidy-schedule"), {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  const body = await readJson<{ schedule: MemoryTidySchedule }>(res);
+  return body.schedule;
+}
+
+/** Fetch an agent's Zettelkasten memory graph. */
+export async function fetchMemoryGraph(
+  agentId: string,
+  opts: { readonly startId?: string; readonly depth?: number } = {},
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<MemoryGraphView> {
+  return readJson<MemoryGraphView>(
+    await fetchFn(
+      memoryUrl(agentId, "/graph", {
+        startId: opts.startId,
+        depth: opts.depth !== undefined ? String(opts.depth) : undefined,
+      }),
+      signal ? { signal } : undefined,
+    ),
+  );
+}
+
+/** Add a Zettelkasten link between two semantic entries. */
+export async function addMemoryLink(
+  agentId: string,
+  input: { readonly source: string; readonly target: string; readonly type?: MemoryGraphEdge["type"]; readonly strength?: number },
+  fetchFn: typeof fetch = fetch,
+): Promise<MemoryGraphEdge> {
+  const res = await fetchFn(memoryUrl(agentId, "/links"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return readJson<MemoryGraphEdge>(res);
+}
+
+/** Delete a Zettelkasten link between two semantic entries. */
+export async function deleteMemoryLink(
+  agentId: string,
+  input: { readonly source: string; readonly target: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ readonly deleted: boolean; readonly count: number }> {
+  const res = await fetchFn(memoryUrl(agentId, "/links"), {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return readJson<{ readonly deleted: boolean; readonly count: number }>(res);
 }

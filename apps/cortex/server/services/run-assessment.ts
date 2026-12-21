@@ -32,12 +32,18 @@ export interface RunAssessmentEventLike {
   readonly payload: string | Record<string, unknown>;
 }
 
+/** Honest verification status derived from recorded events/receipt (zero fabricated scores). */
+export type RunVerificationStatus = "verified" | "errored" | "skipped";
+
 /** API response payload for `GET /api/runs/:runId/assessment`. */
 export interface CortexRunAssessmentResult {
   readonly evaluated: boolean;
   readonly assessment: RunAssessmentContract;
   readonly strategy: string | null;
   readonly tierProfile: ModelTier | null;
+  readonly verificationStatus: RunVerificationStatus;
+  readonly entropySeries: readonly number[];
+  readonly trajectoryShape: string | null;
 }
 
 const VALID_VERDICTS: ReadonlySet<string> = new Set([
@@ -212,10 +218,48 @@ export function buildRunAssessment(input: {
 
   const evaluated = assessment.missingSources.length < 4 && (receipt !== null || trace !== null);
 
+  // Extract recorded EntropyScored trajectory (honest empty array / null when unrecorded).
+  const entropySeries: number[] = [];
+  let trajectoryShape: string | null = null;
+  let sawVerificationPassed = false;
+  let sawVerificationErrored = false;
+
+  for (const ev of events) {
+    const p = asRecord(ev.payload);
+    if (!p) continue;
+    if (ev.type === "EntropyScored") {
+      const composite = asFiniteNum(p.composite) ?? asFiniteNum(p.score) ?? asFiniteNum(p.eta);
+      if (composite !== null) entropySeries.push(composite);
+      const traj = asRecord(p.trajectory);
+      const shape =
+        (typeof traj?.shape === "string" && traj.shape.trim() ? traj.shape.trim() : null) ??
+        (typeof p.trajectoryShape === "string" && p.trajectoryShape.trim() ? p.trajectoryShape.trim() : null);
+      if (shape) trajectoryShape = shape;
+    } else if (ev.type === "VerificationCompleted") {
+      if (p.passed === false || p.status === "errored" || p.status === "failed") {
+        sawVerificationErrored = true;
+      } else if (p.passed === true || p.status === "verified" || p.status === "passed") {
+        sawVerificationPassed = true;
+      }
+    } else if (ev.type === "VerificationFailed") {
+      sawVerificationErrored = true;
+    }
+  }
+
+  let verificationStatus: RunVerificationStatus = "skipped";
+  if (sawVerificationErrored || receiptVerdict === "failed" || outcome === "failed") {
+    verificationStatus = "errored";
+  } else if (sawVerificationPassed || receiptVerdict === "tool-grounded" || receiptVerdict === "partially-grounded") {
+    verificationStatus = "verified";
+  }
+
   return {
     evaluated,
     assessment,
     strategy,
     tierProfile,
+    verificationStatus,
+    entropySeries,
+    trajectoryShape,
   };
 }

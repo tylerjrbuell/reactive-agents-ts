@@ -301,6 +301,7 @@ export async function startCortexServer(
     db: runtime.rawDb,
     gateway: runtime.gateway,
     inboxOpts: { db: runtime.rawDb, env: env.raw },
+    memoryInspector,
     onMutated: (ev) => {
       emitResourceChanged("autonomics", ev.action, ev.id);
     },

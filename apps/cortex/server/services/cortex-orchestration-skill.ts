@@ -62,7 +62,7 @@ export function loadCortexOrchestrationSkillCatalog(
 }
 
 const DIRECT_TOOL_RE =
-  /\b(?:list_autonomics|create_autonomic|update_autonomic|simulate_autonomic_trigger|run_autonomic_now|delete_autonomic|list_triggers|upsert_trigger|toggle_trigger|simulate_trigger|delete_trigger|list_fleet_bots|get_bot_team|update_bot_team|delegate_plan|spawn_worker|list_workers|message_worker|stop_worker|clear_completed_workers|cortex-orchestration)\b/i;
+  /\b(?:list_autonomics|create_autonomic|update_autonomic|simulate_autonomic_trigger|run_autonomic_now|delete_autonomic|list_triggers|upsert_trigger|toggle_trigger|simulate_trigger|delete_trigger|list_fleet_bots|get_bot_team|update_bot_team|delegate_plan|spawn_worker|list_workers|message_worker|stop_worker|clear_completed_workers|pin_memory|tidy_memory|memory_graph|cortex-orchestration)\b/i;
 
 const AUTONOMIC_ACTION_RE =
   /\b(?:list|show|get|view|check|find|inspect|create|make|add|new|build|set\s*up|configure|update|edit|modify|change|pause|stop|disable|enable|resume|start|simulate|dry[- ]?run|test|run|trigger|fire|execute|delete|remove|drop|schedule|manage|orchestrate)\b/i;

@@ -10,6 +10,7 @@
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import BotMemoryDrawer from "$lib/components/autonomics/BotMemoryDrawer.svelte";
+  import BotMemoryTidyCard from "$lib/components/autonomics/BotMemoryTidyCard.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -36,6 +37,7 @@
 
   let soulOpen = $state(false);
   let memoryOpen = $state(false);
+  let tidyOpen = $state(false);
   let draftSoul = $state("");
   let draftPrompt = $state("");
   let savingSoul = $state(false);
@@ -149,6 +151,33 @@
             loading={memoryLoading}
             error={memoryError}
             onrefresh={onrefreshMemory}
+            {onnotice}
+          />
+        </div>
+      {/if}
+    </div>
+
+    <div class="bs-item">
+      <button
+        type="button"
+        class="bs-row-btn"
+        aria-expanded={tidyOpen}
+        onclick={() => { tidyOpen = !tidyOpen; }}
+        data-testid="bs-row-tidy"
+      >
+        <span class="bs-ico"><Icon name="bolt" size="sm" /></span>
+        <span class="bs-label-col">
+          <span class="bs-row-title">Tidy memory</span>
+          <span class="bs-row-sub">Scheduled zero-token dedupe, expiry, and poison scrub</span>
+        </span>
+        <span class="bs-summary-text">0-token</span>
+        <span class="bs-chev" class:open={tidyOpen}><Icon name="chevron" size="sm" /></span>
+      </button>
+      {#if tidyOpen}
+        <div class="bs-drawer" data-testid="bs-drawer-tidy">
+          <BotMemoryTidyCard
+            agentId={entry.id}
+            {onrefreshMemory}
             {onnotice}
           />
         </div>

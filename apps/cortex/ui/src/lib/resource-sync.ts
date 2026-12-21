@@ -17,6 +17,7 @@ export const CORTEX_RESOURCE_NAMES = [
   "lab",
   "skills",
   "evals",
+  "memory",
 ] as const;
 
 /** Union of valid resource names. */

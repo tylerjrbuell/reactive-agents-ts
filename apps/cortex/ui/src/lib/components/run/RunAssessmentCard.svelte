@@ -12,6 +12,7 @@
     assessmentBadgeView,
     fetchRunAssessment,
     formatOptionalMetric,
+    verificationBadgeView,
     type RunAssessmentResult,
   } from "$lib/run-assessment.js";
   import { formatTierProfileLabel } from "$lib/bot-policy.js";
@@ -50,6 +51,7 @@
   });
 
   const badge = $derived(assessmentBadgeView(result));
+  const verification = $derived(verificationBadgeView(result?.verificationStatus));
   const a = $derived(result?.assessment ?? null);
   const toolSummary = $derived.by(() => {
     if (!a || (a.toolCalls.ok === null && a.toolCalls.failed === null)) return "Not recorded";
@@ -76,6 +78,9 @@
         <Badge tone="neutral">Loading…</Badge>
       {:else}
         <span data-testid="run-assessment-badge"><Badge tone={badge.tone}>{badge.label}</Badge></span>
+        {#if result?.verificationStatus}
+          <span data-testid="run-verification-badge"><Badge tone={verification.tone}>{verification.label}</Badge></span>
+        {/if}
         {#if result?.evaluated && a}
           <Badge tone="neutral" data>{a.completeness}</Badge>
         {/if}

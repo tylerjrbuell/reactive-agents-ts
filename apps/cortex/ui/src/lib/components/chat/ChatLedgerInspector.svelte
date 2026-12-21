@@ -14,6 +14,7 @@
   import LedgerEmptyState from "$lib/components/kit/LedgerEmptyState.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import TriggerInspectorSection from "$lib/components/chat/TriggerInspectorSection.svelte";
+  import InspectorRunIntelligence from "$lib/components/chat/InspectorRunIntelligence.svelte";
   import {
     formatInboxTimestamp,
     formatWaitDeadline,
@@ -129,6 +130,7 @@
             Open trace
           </Button>
         </div>
+        <InspectorRunIntelligence runId={focusedRun.runId} status={focusedRun.status} />
       </section>
     {/if}
 
