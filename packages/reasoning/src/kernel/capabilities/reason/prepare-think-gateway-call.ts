@@ -11,7 +11,8 @@
  */
 import { Effect } from "effect";
 import { LLMService, resolveCapability } from "@reactive-agents/llm-provider";
-import { gatewayStream, reservesThinkingHeadroom, resolveOutputBudget, type LlmCallIntent } from "../../llm-gateway.js";
+import { applyPlanBudgetClass, gatewayStream, reservesThinkingHeadroom, resolveOutputBudget, type LlmCallIntent } from "../../llm-gateway.js";
+import { toGatewayBudgetClass } from "../../policy/harness-plan.js";
 import { downshiftBudgetBand } from "../../assessment/pace-actions.js";
 import { nextNumCtx } from "../../../assembly/capability.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
@@ -107,7 +108,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     // only when a window ceiling is resolvable (profile.maxTokens, bound to
     // recommendedNumCtx by resolveProfileWithWindow/applyCapabilityMaxTokens);
     // identity-preserving no-op on fit. Pure arithmetic — no LLM call.
-    const thinkIntent: LlmCallIntent = {
+    const baseThinkIntent: LlmCallIntent = {
       purpose: "think",
       tier: profile.tier,
       thinkingModel: reservesThinkingHeadroom(profile.thinkingModel, input.providerName) && params.answerOnlyBudget !== true,
@@ -116,6 +117,10 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
         ? { budgetTokens: state.maxOutputTokensOverride }
         : {}),
     };
+    const thinkIntent: LlmCallIntent =
+      state.meta.harnessPlan !== undefined
+        ? applyPlanBudgetClass(baseThinkIntent, toGatewayBudgetClass(state.meta.harnessPlan.budget.budgetClass))
+        : baseThinkIntent;
     // Schema term reflects ONLY what actually ships: text-parse mode sends no
     // `tools:` param at all, so charging it would over-fire on a phantom cost.
     const shippedWireTools =

@@ -77,6 +77,12 @@ export interface AssemblyInput {
    * systemPromptStage in a labeled section separate from the tool reference.
    */
   readonly skillsContext?: SkillsContext;
+  /**
+   * Fraction in `[0.25, 1.0]` of the available input budget at which
+   * `compactHistoryStage` triggers compaction. Default / absent → `1.0`
+   * (byte-identical full-budget threshold).
+   */
+  readonly compactionTriggerRatio?: number;
   readonly tools: {
     schemas: readonly unknown[];
     /** Tools the dispatcher requires — drives the tier-adaptive in-prompt

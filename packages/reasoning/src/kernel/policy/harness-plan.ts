@@ -32,6 +32,7 @@
 
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import type { ModelTier } from "../../context/context-profile.js";
+import type { BudgetClass } from "../llm-gateway.js";
 import type { TaskClassification } from "../capabilities/comprehend/task-classification.js";
 import type { TaskHorizon } from "../capabilities/comprehend/task-horizon.js";
 import type { RunAssessment } from "../assessment/assess.js";
@@ -51,6 +52,53 @@ export type PlanStrategy =
 
 /** Budget posture — how generous the run's iteration/token envelope should be. */
 export type PlanBudgetClass = "lean" | "standard" | "generous";
+
+/**
+ * Bridge the Policy Compiler's `PlanBudgetClass` vocabulary into the LLM
+ * Gateway's `BudgetClass` vocabulary. Exhaustive over all three plan classes.
+ */
+export function toGatewayBudgetClass(planClass: PlanBudgetClass): BudgetClass {
+  switch (planClass) {
+    case "lean":
+      return "terse";
+    case "standard":
+      return "standard";
+    case "generous":
+      return "generous";
+  }
+}
+
+/** Discrete scaffolding tier derived from `HarnessPlan.guard.scaffoldingLevel`. */
+export type ScaffoldingTier = "minimal" | "standard" | "full";
+
+/**
+ * Deterministic, non-LLM guard and hint posture derived from
+ * `HarnessPlan.guard.scaffoldingLevel` when `adaptiveHarness === true`.
+ */
+export interface ScaffoldingPolicy {
+  readonly tier: ScaffoldingTier;
+  readonly level: number;
+  readonly extraGuidance: boolean;
+  readonly strictLoopGuard: boolean;
+}
+
+/**
+ * Pure reader mapping `plan.guard.scaffoldingLevel` (clamped to
+ * `[0, MAX_SCAFFOLDING]`) to a deterministic {@link ScaffoldingPolicy}.
+ *  - level 0     → `"minimal"`  (extraGuidance: false, strictLoopGuard: false)
+ *  - level 1     → `"standard"` (extraGuidance: true,  strictLoopGuard: false)
+ *  - level >= 2  → `"full"`     (extraGuidance: true,  strictLoopGuard: true)
+ */
+export function resolveScaffoldingPolicy(plan: HarnessPlan): ScaffoldingPolicy {
+  const level = clamp(Math.floor(plan.guard.scaffoldingLevel), 0, MAX_SCAFFOLDING);
+  if (level <= 0) {
+    return Object.freeze({ tier: "minimal", level, extraGuidance: false, strictLoopGuard: false });
+  }
+  if (level === 1) {
+    return Object.freeze({ tier: "standard", level, extraGuidance: true, strictLoopGuard: false });
+  }
+  return Object.freeze({ tier: "full", level, extraGuidance: true, strictLoopGuard: true });
+}
 
 /** Wave 7.4: `VerifierTier` deleted — the ladder had no consumer (no band
  * concept exists for the planned "deepen on amber/red" actuation, and no

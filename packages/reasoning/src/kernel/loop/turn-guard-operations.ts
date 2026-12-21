@@ -44,7 +44,7 @@ import { detectLoopPattern, lastDeliverableText } from "../capabilities/reflect/
 import { buildOracleNudge } from "../capabilities/decide/oracle-nudge.js";
 import { shouldInjectOracleNudge } from "../utils/lane-controller.js";
 import { emitHarnessSignalInjected } from "../utils/diagnostics.js";
-import { recompileOnAssessment } from "../policy/harness-plan.js";
+import { recompileOnAssessment, resolveScaffoldingPolicy } from "../policy/harness-plan.js";
 import { recordHarnessRecompiled } from "../ledger/emit.js";
 import {
   getToolFailureRecovery,
@@ -143,10 +143,11 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         ) {
           const recompiled = recompileOnAssessment(t.state.meta.harnessPlan, assessment);
           if (recompiled.changed) {
+            const scaffolding = resolveScaffoldingPolicy(recompiled.plan);
             const ledgerWithSignal = recordHarnessRecompiled(
               t.state.ledger,
               t.state.iteration,
-              recompiled.reason,
+              `${recompiled.reason} scaffolding=${scaffolding.tier}`,
             );
             t.state = transitionState(t.state, {
               ledger: ledgerWithSignal,

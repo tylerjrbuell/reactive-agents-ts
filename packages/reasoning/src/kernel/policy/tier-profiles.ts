@@ -13,6 +13,7 @@ import {
   type ModelTier,
 } from "../../context/context-profile.js";
 import { DEFAULT_TOOL_SCHEMA_BUDGET } from "../../harness-config.js";
+import { clampCompactionTriggerRatio } from "../../assembly/stages/compact-history.js";
 import { classifyTask } from "../capabilities/comprehend/task-classification.js";
 import {
   applyExplicitOverrides,
@@ -145,13 +146,6 @@ export function isModelTier(value: unknown): value is ModelTier {
   );
 }
 
-const normalizeCompactionRatio = (value: number | undefined, fallback: number): number => {
-  if (value === undefined || !Number.isFinite(value) || value <= 0) {
-    return fallback;
-  }
-  return Math.min(1.0, value);
-};
-
 /**
  * Pure resolver mapping `(tier, overrides?, planInputs?)` to a frozen
  * `ResolvedTierProfile` containing both context-economy settings and the
@@ -173,7 +167,7 @@ export function resolveTierProfile(
   const contextEconomy: ResolvedContextEconomy = Object.freeze({
     toolDisclosureMode: overrides?.toolDisclosureMode ?? base.toolDisclosureMode,
     toolSchemaBudget: overrides?.toolSchemaBudget ?? base.toolSchemaBudget,
-    compactionTriggerRatio: normalizeCompactionRatio(
+    compactionTriggerRatio: clampCompactionTriggerRatio(
       overrides?.compactionTriggerRatio,
       base.compactionTriggerRatio,
     ),
