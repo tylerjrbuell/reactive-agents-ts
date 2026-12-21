@@ -8,6 +8,7 @@ import { cronProblem } from "./gateway-schedules.js";
 import { TOOL_POSTURE_OPTIONS, type ToolPosture } from "./tool-posture.js";
 import type { BotRole, BotTeamConfig } from "./fleet-team.js";
 import type { BotWorkerRecord } from "./bot-workers.js";
+import type { ActiveWorkerWait } from "./bot-worker-wakeup.js";
 export type { ToolPosture } from "./tool-posture.js";
 export type { SimulateTriggerResponse as TriggerSimulationResponse } from "./trigger-simulation.js";
 
@@ -114,6 +115,7 @@ export interface AutonomicEntry {
   readonly role?: BotRole;
   readonly teamConfig?: BotTeamConfig | null;
   readonly workers?: readonly BotWorkerRecord[];
+  readonly activeWorkerWaits?: readonly ActiveWorkerWait[];
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;

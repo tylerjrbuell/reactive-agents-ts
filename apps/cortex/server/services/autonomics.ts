@@ -78,6 +78,7 @@ import {
 import { ensureBotHomeSession, syncBotHomeSessionConfig } from "./bot-home-chat.js";
 import { readStoredBotRole, readStoredBotTeam, type BotRole, type BotTeamConfig } from "./fleet-team.js";
 import { listAllBotWorkersByParent, listBotWorkers, type BotWorkerRecord } from "./bot-workers.js";
+import { listInstalledWorkerWaitsByParent, type ActiveWorkerWait } from "./bot-worker-wakeup.js";
 export {
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
   inferProviderForModel,
@@ -134,6 +135,7 @@ export interface AutonomicEntry {
   readonly role: BotRole;
   readonly teamConfig: BotTeamConfig | null;
   readonly workers: readonly BotWorkerRecord[];
+  readonly activeWorkerWaits?: readonly ActiveWorkerWait[];
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;
@@ -377,6 +379,7 @@ async function rowToAutonomicEntry(
     role: readStoredBotRole(config),
     teamConfig: readStoredBotTeam(config),
     workers,
+    activeWorkerWaits: listInstalledWorkerWaitsByParent().get(row.agent_id) ?? [],
     processRunning: proc?.running ?? false,
     lastFiredAt: proc?.lastFiredAt ?? null,
     lastRunAt: shown.lastRunAt,

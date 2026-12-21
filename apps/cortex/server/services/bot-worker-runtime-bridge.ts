@@ -36,6 +36,7 @@ import {
   type RecordedWorkerReasoningStep,
   type RecordedWorkerToolCall,
 } from "./bot-worker-live-stream.js";
+import { getBotWorkerWakeupService } from "./bot-worker-wakeup.js";
 
 interface RecordedChildToolCall {
   readonly id: string;
@@ -293,6 +294,14 @@ export function upsertRuntimeSubAgentWorker(
       sessionId: res.worker.sessionId,
       task,
     });
+    const wakeup = getBotWorkerWakeupService();
+    if (wakeup) {
+      void wakeup.registerWorkerWaits({
+        parentBotId: input.parentBotId,
+        workerId: res.worker.id,
+        parentRunId: input.parentRunId,
+      });
+    }
   }
   emitWorkerChanged(input.parentBotId, "spawn");
   return res.worker;
@@ -361,6 +370,15 @@ export function settleRuntimeSubAgentWorker(
   toolCallsBySubAgent.delete(opts.subAgentId);
 
   emitWorkerChanged(updated.parentBotId, opts.status === "failed" ? "fail" : "complete");
+  const wakeup = getBotWorkerWakeupService();
+  if (wakeup) {
+    void wakeup.deliverWorkerWakeEvent({
+      parentBotId: updated.parentBotId,
+      workerId: updated.id,
+      kind: opts.status === "failed" ? "failed" : "completed",
+      summary: finalContent,
+    });
+  }
   return updated;
 }
 

@@ -52,6 +52,7 @@
       delegationBatches: botCtx?.delegationBatches ?? [],
       workers,
       subAgents: liveSubAgents,
+      activeWorkerWaits: botCtx?.entry.activeWorkerWaits ?? [],
       now,
     }),
   );

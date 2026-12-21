@@ -247,11 +247,17 @@
   <BotWorkspaceHeader
     {entry}
     {activeWorker}
+    activeWorkerWaits={entry.activeWorkerWaits ?? []}
     {busy}
     {workerBusy}
     {exportDisabled}
     meter={activeSessionId ? contextMeter : undefined}
     onOpenContext={handleOpenContext}
+    onOpenWaitingWorker={(workerId) => {
+      void goto(
+        `/autonomics?agentId=${encodeURIComponent(entry.id)}&workerId=${encodeURIComponent(workerId)}`,
+      );
+    }}
     onCompact={activeTurns.length > 0 && !chat.sending ? () => void handleCompact() : undefined}
     compacting={chat.compacting}
     onExport={handleExport}

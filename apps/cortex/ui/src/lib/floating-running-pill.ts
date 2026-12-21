@@ -9,6 +9,7 @@
 import type { StatusTone } from "@reactive-agents/ui-core";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import { findWorkerForSubAgent, type BotWorkerRecord, type BotWorkerStatus } from "./bot-workers.js";
+import { formatWaitingWorkersLabel, type ActiveWorkerWait } from "./bot-worker-wakeup.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { ChatSubAgent } from "./sub-agent-view.js";
 
@@ -93,11 +94,14 @@ export function floatingRunningSummary(input: {
   readonly delegationBatches: readonly FleetDelegationBatch[];
   readonly workers?: readonly BotWorkerRecord[];
   readonly subAgents?: readonly ChatSubAgent[];
+  readonly activeWorkerWaits?: readonly ActiveWorkerWait[];
   readonly now?: number;
 }): FloatingRunningSummary {
   const now = input.now ?? Date.now();
   const workers = input.workers ?? [];
   const subAgents = input.subAgents ?? [];
+  const activeWorkerWaits = input.activeWorkerWaits ?? [];
+  const waitingWorkerIds = new Set(activeWorkerWaits.map((w) => w.workerId));
   const rows: FloatingWorkerPopoverRow[] = [];
 
   // Map subAgents to their persisted BotWorkerRecord so live tool steps appear on the worker row.
@@ -118,18 +122,20 @@ export function floatingRunningSummary(input: {
   for (const w of sortedWorkers.slice(0, 8)) {
     const sa = subAgentByWorkerId.get(w.id);
     const active = LIVE_STATUSES.has(w.status);
+    const isWaitingForParent = waitingWorkerIds.has(w.id);
     const elapsedMs = active
       ? now - w.createdAt
       : Math.max(0, w.lastActiveAt - w.createdAt);
+    const baseSummary = liveStepSummaryForSubAgent(sa, w);
     rows.push({
       id: `worker:${w.id}`,
       kind: "worker",
       name: w.name || w.slug,
       status: w.status,
-      tone: toneForStatus(w.status),
+      tone: isWaitingForParent && !active ? "attention" : toneForStatus(w.status),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
-      summary: liveStepSummaryForSubAgent(sa, w),
+      summary: isWaitingForParent ? `${baseSummary} · Wakes parent on done` : baseSummary,
       target: { kind: "worker", workerId: w.id },
     });
   }
@@ -185,7 +191,9 @@ export function floatingRunningSummary(input: {
   const label =
     runningCount > 0
       ? `${runningCount} running`
-      : `${rows.length} ${rows.length === 1 ? "worker" : "workers"}`;
+      : activeWorkerWaits.length > 0
+        ? formatWaitingWorkersLabel(activeWorkerWaits)
+        : `${rows.length} ${rows.length === 1 ? "worker" : "workers"}`;
 
   const target: FloatingRunningTarget | null = rows[0]?.target ?? (
     activeRuns[0]

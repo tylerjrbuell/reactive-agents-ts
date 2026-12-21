@@ -128,6 +128,7 @@ export interface SpawnBotWorkerInput {
   readonly status?: unknown;
   readonly parentRunId?: unknown;
   readonly subAgentId?: unknown;
+  readonly wakeParentOnDone?: unknown;
 }
 
 /** Validation or lookup error returned by worker operations. */

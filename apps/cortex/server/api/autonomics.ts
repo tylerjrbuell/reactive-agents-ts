@@ -48,6 +48,7 @@ import {
   stopBotWorker,
   type SpawnBotWorkerInput,
 } from "../services/bot-workers.js";
+import { getBotWorkerWakeupService } from "../services/bot-worker-wakeup.js";
 import type { FleetLegExecutor } from "@reactive-agents/runtime";
 import { getGatewayAgent } from "../db/queries.js";
 
@@ -173,15 +174,25 @@ export const autonomicsRouter = (
       }
       return { botId: res.botId, workers: res.workers };
     })
-    .post("/:id/workers", ({ params, body, set }) => {
+    .post("/:id/workers", async ({ params, body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
         set.status = 400;
         return { error: "Request body must be a JSON object.", code: "invalid-body" };
       }
-      const res = spawnBotWorker(db, params.id, body as SpawnBotWorkerInput);
+      const input = body as SpawnBotWorkerInput;
+      const res = spawnBotWorker(db, params.id, input);
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
+      }
+      if (input.wakeParentOnDone !== false) {
+        const wakeup = getBotWorkerWakeupService();
+        if (wakeup) {
+          await wakeup.registerWorkerWaits({
+            parentBotId: params.id,
+            workerId: res.worker.id,
+          });
+        }
       }
       set.status = 201;
       emitResourceChanged("bot-workers", "spawn", params.id);
@@ -212,15 +223,38 @@ export const autonomicsRouter = (
       emitResourceChanged("autonomics", "update", params.id);
       return { archived: true, id: res.id, parentBotId: res.parentBotId, archivedAt: res.archivedAt };
     })
-    .post("/:id/workers/:workerId/stop", ({ params, set }) => {
+    .post("/:id/workers/:workerId/stop", async ({ params, set }) => {
       const res = stopBotWorker(db, params.id, params.workerId);
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      const wakeup = getBotWorkerWakeupService();
+      if (wakeup) await wakeup.cancelWorkerWaits(res.worker.id);
       emitResourceChanged("bot-workers", "stop", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
+    })
+    .post("/:id/workers/:workerId/report", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const raw = body as Record<string, unknown>;
+      const kind = raw.kind === "question" ? "question" : raw.kind === "failed" ? "failed" : "completed";
+      const summary = typeof raw.summary === "string" ? raw.summary : "";
+      const wakeup = getBotWorkerWakeupService();
+      if (!wakeup) {
+        set.status = 503;
+        return { error: "Worker wakeup service is not initialized.", code: "wakeup-unavailable" };
+      }
+      const res = await wakeup.deliverWorkerWakeEvent({
+        parentBotId: params.id,
+        workerId: params.workerId,
+        kind,
+        summary,
+      });
+      return res;
     })
     .post("/:id/workers/:workerId/resume", ({ params, set }) => {
       const res = resumeBotWorker(db, params.id, params.workerId);
@@ -232,12 +266,14 @@ export const autonomicsRouter = (
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
     })
-    .delete("/:id/workers/:workerId", ({ params, set }) => {
+    .delete("/:id/workers/:workerId", async ({ params, set }) => {
       const res = deleteBotWorker(db, params.id, params.workerId);
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
+      const wakeup = getBotWorkerWakeupService();
+      if (wakeup) await wakeup.cancelWorkerWaits(res.id);
       emitResourceChanged("bot-workers", "delete", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { deleted: true, id: res.id, parentBotId: res.parentBotId };
@@ -271,6 +307,10 @@ export const autonomicsRouter = (
         if (updatedRow) {
           await onHomeSessionSynced(res.entry.homeSessionId, buildBotHomeChatConfig(updatedRow));
         }
+      }
+      if (res.entry.status === "active") {
+        const wakeup = getBotWorkerWakeupService();
+        if (wakeup) void wakeup.drainQueuedWakes(res.entry.id);
       }
       emitResourceChanged("autonomics", "update", res.entry.id);
       return { autonomic: res.entry };

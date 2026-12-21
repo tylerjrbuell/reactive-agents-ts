@@ -92,6 +92,10 @@ import {
   installBotWorkerDetachedTurns,
   installBotWorkerStreamBroadcaster,
 } from "./services/bot-worker-live-stream.js";
+import {
+  installBotWorkerWakeupService,
+  makeBotWorkerWakeupService,
+} from "./services/bot-worker-wakeup.js";
 import { makeDetachedRunner } from "./services/chat-detached-run.js";
 import { ChatProposalService } from "./services/chat-proposal-service.js";
 import { createProposalHost } from "./services/proposal-host.js";
@@ -230,6 +234,14 @@ export async function startCortexServer(
   installBotWorkerDetachedTurns(detachedTurns);
   installBotWorkerStreamBroadcaster(createBridgeWorkerStreamBroadcaster(bridgeSvc));
   const runDetached = makeDetachedRunner(chatSessionService, detachedTurns);
+
+  // Reactive Bot Worker suspend & wake via WaitService.deliverEvent + WakeupBoundary (Item 212).
+  installBotWorkerWakeupService(
+    makeBotWorkerWakeupService({
+      db: runtime.rawDb,
+      runHomeChatTurn: (sessionId, message) => runDetached(sessionId, message),
+    }),
+  );
 
   const chatGoalService = new ChatGoalService(runtime.rawDb, runDetached);
   chatGoalService.recoverOnBoot();
@@ -595,6 +607,7 @@ export async function startCortexServer(
       await memoryInspector.disposeAll();
       await runtime.hub.stop();
       await app.stop(true);
+      installBotWorkerWakeupService(null);
       installOllamaEndpointStore(null); // restores the env the server started with
     },
   };

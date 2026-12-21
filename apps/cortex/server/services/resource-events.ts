@@ -19,6 +19,7 @@ export const CORTEX_RESOURCE_NAMES = [
   "settings",
   "autonomics",
   "bot-workers",
+  "chat",
   "mcp",
   "runs",
   "inbox",

@@ -1,12 +1,19 @@
 <script lang="ts">
+  import { getContext } from "svelte";
   import type { ChatTurn } from "$lib/stores/chat-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import ChatTurnActions from "$lib/components/ChatTurnActions.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import Icon from "$lib/components/kit/Icon.svelte";
   import ChatSentAttachments from "$lib/components/chat/ChatSentAttachments.svelte";
   import { endingBadge } from "$lib/turn-ending.js";
   import { userTurnView } from "$lib/chat-edit-restore.js";
+  import { parseWorkerWakeTurn } from "$lib/bot-worker-wakeup.js";
   import { fade } from "svelte/transition";
+
+  interface BotSubAgentNavigator {
+    readonly openWorker: (workerId: string) => void;
+  }
 
   interface Props {
     turn: ChatTurn;
@@ -25,6 +32,8 @@
   const TONE = { error: "bad", warn: "warn", quiet: "neutral" } as const;
   // Tags show as chips; an attached-file block in the text never renders (chat-edit-restore.ts).
   const view = $derived(userTurnView(turn));
+  const workerWake = $derived(parseWorkerWakeTurn(turn.content));
+  const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
 </script>
 
 <!-- A quiet right-aligned bubble; time and actions under it (spec section 8). -->
@@ -43,8 +52,23 @@
       {/if}
     </div>
   {/if}
+  {#if workerWake}
+    <button
+      type="button"
+      class="worker-wake-badge"
+      data-testid="worker-wake-badge"
+      data-worker-id={workerWake.workerId}
+      use:tooltip={`Open ${workerWake.workerName} worker chat`}
+      onclick={() => botNav?.openWorker(workerWake.workerId)}
+    >
+      <Icon name="agents" size="sm" />
+      <span>
+        {workerWake.kind === "question" ? "Worker question" : "Worker reported"}: {workerWake.workerName}
+      </span>
+    </button>
+  {/if}
   {#if view.attachments.length > 0}<ChatSentAttachments attachments={view.attachments} />{/if}
-  <div class="bubble">{view.text}</div>
+  <div class="bubble">{workerWake ? workerWake.summary : view.text}</div>
   <ChatTurnActions
     {turn}
     showActions={!turn.streaming && idle}
@@ -70,5 +94,23 @@
     line-height: var(--cortex-lh-read);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .worker-wake-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--cortex-line-strong);
+    background: var(--cortex-surface-1);
+    color: var(--cortex-text-2);
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .worker-wake-badge:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
   }
 </style>

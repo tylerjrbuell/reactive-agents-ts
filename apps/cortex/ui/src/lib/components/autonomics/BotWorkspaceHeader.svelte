@@ -27,11 +27,16 @@
     workerStatusTone,
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
+  import {
+    formatWaitingWorkersLabel,
+    type ActiveWorkerWait,
+  } from "$lib/bot-worker-wakeup.js";
   import type { ExportFormat } from "$lib/chat-export.js";
 
   interface Props {
     entry: AutonomicEntry;
     activeWorker?: BotWorkerRecord | null;
+    activeWorkerWaits?: readonly ActiveWorkerWait[];
     busy?: boolean;
     workerBusy?: boolean;
     exportDisabled?: boolean;
@@ -39,6 +44,8 @@
     meter?: Omit<ComponentProps<typeof ChatContextMeter>, "onOpenPanel" | "onCompact" | "compacting"> | undefined;
     /** Open the unified right-hand Inspector tab on click. */
     onOpenContext?: () => void;
+    /** Jump to a waiting worker's drill-in chat on click. */
+    onOpenWaitingWorker?: (workerId: string) => void;
     /** One-click manual `/compact` offered in the meter when context is filling. */
     onCompact?: () => void;
     /** Manual `/compact` is currently running. */
@@ -52,11 +59,13 @@
   let {
     entry,
     activeWorker = null,
+    activeWorkerWaits = [],
     busy = false,
     workerBusy = false,
     exportDisabled = true,
     meter,
     onOpenContext,
+    onOpenWaitingWorker,
     onCompact,
     compacting = false,
     onExport,
@@ -85,6 +94,12 @@
     return `${parts.join(" / ")} · Posture: ${activeWorker.toolPosture}`;
   });
   const canResumeWorker = $derived(activeWorker ? workerCanResume(activeWorker.status) : false);
+  const waitingLabel = $derived(formatWaitingWorkersLabel(activeWorkerWaits));
+  const waitingTooltip = $derived(
+    activeWorkerWaits.length > 0
+      ? `Suspended at 0 tokens · wakes automatically when ${activeWorkerWaits.map((w) => w.workerName || w.workerSlug).join(", ")} reports`
+      : "",
+  );
 </script>
 
 <header class="ws-header" data-testid="bot-workspace-header">
@@ -166,6 +181,21 @@
       {/if}
       <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
       <span class="ws-model-pill" use:tooltip={modelTooltip}>{modelText}</span>
+      {#if waitingLabel}
+        <button
+          type="button"
+          class="ws-waiting-pill"
+          data-testid="bot-waiting-workers-indicator"
+          use:tooltip={waitingTooltip}
+          onclick={() => {
+            const first = activeWorkerWaits[0];
+            if (first && onOpenWaitingWorker) onOpenWaitingWorker(first.workerId);
+          }}
+        >
+          <span class="ws-waiting-dot" aria-hidden="true"></span>
+          <span>{waitingLabel}</span>
+        </button>
+      {/if}
     </div>
 
     <div class="ws-actions">
@@ -289,6 +319,32 @@
     display: inline-flex;
     align-items: center;
     margin-right: 2px;
+  }
+  .ws-waiting-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--cortex-line-strong);
+    background: var(--cortex-surface-1);
+    color: var(--cortex-text-2);
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .ws-waiting-pill:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .ws-waiting-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--cortex-warn, #f59e0b);
+    flex-shrink: 0;
   }
   @media (max-width: 820px) {
     .ws-model-pill {

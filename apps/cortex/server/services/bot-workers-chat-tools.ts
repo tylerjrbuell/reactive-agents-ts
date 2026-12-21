@@ -15,6 +15,7 @@ import {
   stopBotWorker,
   type BotWorkersDb,
 } from "./bot-workers.js";
+import { getBotWorkerWakeupService } from "./bot-worker-wakeup.js";
 
 /** Tool names registered for dynamic subagent worker chat parity. */
 export const BOT_WORKER_CHAT_TOOL_NAMES = [
@@ -48,6 +49,12 @@ const SpawnWorkerInput = Schema.Struct({
     Schema.Number.annotations({ description: "Optional per-worker spend cap in USD (positive number)." }),
   ),
   systemPrompt: optStr("Optional custom system instructions for this worker."),
+  wakeParentOnDone: Schema.optional(
+    Schema.Boolean.annotations({
+      description:
+        "Register a reactive WaitService wait so the parent Bot wakes automatically when this worker completes or asks a question (default true).",
+    }),
+  ),
 });
 
 const ListWorkersInput = Schema.Struct({
@@ -89,10 +96,20 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
         ...(args.toolPosture !== undefined ? { toolPosture: args.toolPosture } : {}),
         ...(args.budgetCapUsd !== undefined ? { budgetCapUsd: args.budgetCapUsd } : {}),
         ...(args.systemPrompt !== undefined ? { systemPrompt: args.systemPrompt } : {}),
+        ...(args.wakeParentOnDone !== undefined ? { wakeParentOnDone: args.wakeParentOnDone } : {}),
       });
       if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      if (args.wakeParentOnDone !== false) {
+        const wakeup = getBotWorkerWakeupService();
+        if (wakeup) {
+          await wakeup.registerWorkerWaits({
+            parentBotId: args.parentBotId,
+            workerId: res.worker.id,
+          });
+        }
+      }
       onMutated?.({ action: "update", id: args.parentBotId });
-      return JSON.stringify({ ok: true, worker: res.worker });
+      return JSON.stringify({ ok: true, worker: res.worker, wakeRegistered: args.wakeParentOnDone !== false });
     },
   });
 
@@ -136,6 +153,8 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
     handler: async (args) => {
       const res = stopBotWorker(db, args.parentBotId, args.workerId);
       if (!res.ok) return `error: [${res.code}] ${res.error}`;
+      const wakeup = getBotWorkerWakeupService();
+      if (wakeup) await wakeup.cancelWorkerWaits(res.worker.id);
       onMutated?.({ action: "update", id: args.parentBotId });
       return JSON.stringify({ ok: true, worker: res.worker });
     },
