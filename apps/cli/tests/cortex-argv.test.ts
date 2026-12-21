@@ -16,6 +16,20 @@ describe("rax cortex --help", () => {
       log.mockRestore();
     }
   });
+
+  it("documents --mcp, --mcp-scopes, CORTEX_MCP_ENABLED, and CORTEX_MCP_SCOPES", () => {
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      printCortexHelp();
+      const text = log.mock.calls.map((c) => c.join(" ")).join("\n");
+      expect(text).toContain("--mcp");
+      expect(text).toContain("--mcp-scopes <scopes>");
+      expect(text).toContain("CORTEX_MCP_ENABLED");
+      expect(text).toContain("CORTEX_MCP_SCOPES");
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("rax cortex argv", () => {
@@ -41,5 +55,47 @@ describe("rax cortex argv", () => {
   it("--host without a value is an error", () => {
     expect(() => parseCortexArgv(["--host"])).toThrow("--host requires a value");
     expect(() => parseCortexArgv(["--host", "--no-open"])).toThrow("--host requires a value");
+  });
+
+  it("leaves mcp and mcpScopes unset by default", () => {
+    const plain = parseCortexArgv([]);
+    expect(plain.mcp).toBeUndefined();
+    expect(plain.mcpScopes).toBeUndefined();
+  });
+
+  it("--mcp enables MCP and --mcp-scopes parses comma-separated read/write scopes", () => {
+    const mcpOnly = parseCortexArgv(["--mcp"]);
+    expect(mcpOnly.mcp).toBe(true);
+    expect(mcpOnly.mcpScopes).toBeUndefined();
+
+    const both = parseCortexArgv(["--mcp", "--mcp-scopes", "read,write"]);
+    expect(both.mcp).toBe(true);
+    expect(both.mcpScopes).toEqual(["read", "write"]);
+
+    expect(parseCortexArgv(["--mcp-scopes", "read"]).mcpScopes).toEqual(["read"]);
+    expect(parseCortexArgv(["--mcp-scopes", "write"]).mcpScopes).toEqual(["write"]);
+    expect(parseCortexArgv(["--mcp-scopes", "read, write, read"]).mcpScopes).toEqual([
+      "read",
+      "write",
+    ]);
+  });
+
+  it("rejects missing or invalid --mcp-scopes values", () => {
+    expect(() => parseCortexArgv(["--mcp-scopes"])).toThrow("--mcp-scopes requires a value");
+    expect(() => parseCortexArgv(["--mcp-scopes", "--no-open"])).toThrow(
+      "--mcp-scopes requires a value",
+    );
+    expect(() => parseCortexArgv(["--mcp-scopes", ""])).toThrow(
+      "--mcp-scopes must be a comma-separated list of 'read' and/or 'write'",
+    );
+    expect(() => parseCortexArgv(["--mcp-scopes", "read,"])).toThrow(
+      "--mcp-scopes must be a comma-separated list of 'read' and/or 'write'",
+    );
+    expect(() => parseCortexArgv(["--mcp-scopes", "admin"])).toThrow(
+      "--mcp-scopes must be a comma-separated list of 'read' and/or 'write'",
+    );
+    expect(() => parseCortexArgv(["--mcp-scopes", "read,delete"])).toThrow(
+      "--mcp-scopes must be a comma-separated list of 'read' and/or 'write'",
+    );
   });
 });

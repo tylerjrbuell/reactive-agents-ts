@@ -100,7 +100,12 @@ export function isAllowedOrigin(originHeader: string | null, cfg: RequestGuardCo
 }
 
 /** Paths the guard covers. */
-export const isGuardedPath = (pathname: string): boolean => pathname.startsWith("/api/") || pathname === "/api" || pathname.startsWith("/ws/");
+export const isGuardedPath = (pathname: string): boolean =>
+  pathname.startsWith("/api/") ||
+  pathname === "/api" ||
+  pathname.startsWith("/ws/") ||
+  pathname === "/mcp" ||
+  pathname.startsWith("/mcp/");
 
 /** Name of the cookie that carries the access token for the browser UI. */
 export const TOKEN_COOKIE = "cortex_token";

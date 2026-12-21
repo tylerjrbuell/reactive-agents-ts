@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 
 const DEFAULT_PORT = 4321;
 
+export type CortexMcpScope = "read" | "write";
+
 export interface CortexCommandOptions {
   readonly port?: number;
   /** Listen address; loopback (127.0.0.1) unless set. */
@@ -15,6 +17,10 @@ export interface CortexCommandOptions {
   readonly dataDir?: string;
   /** `--migrate`: copy a legacy `./.cortex` into the per-user data dir first. */
   readonly migrate?: boolean;
+  /** `--mcp`: enable the External Cortex MCP Server facade at `/mcp`. */
+  readonly mcp?: boolean;
+  /** `--mcp-scopes`: comma-separated scopes (`read`, `write`) for the MCP facade. */
+  readonly mcpScopes?: readonly CortexMcpScope[];
 }
 
 export function printCortexHelp(): void {
@@ -35,6 +41,10 @@ ${section("Options")}
                  default ~/.reactive-agents/cortex, or a legacy ./.cortex)
   --migrate      Copy a legacy ./.cortex into the per-user data directory
                  first; never deletes it (or REACTIVE_AGENTS_CORTEX_MIGRATE=1)
+  --mcp          Enable the External Cortex MCP Server at /mcp
+                 (or env CORTEX_MCP_ENABLED=1)
+  --mcp-scopes <scopes>  Comma-separated MCP scopes: read, write (default: read,
+                 or env CORTEX_MCP_SCOPES)
   -h, --help     Show this help
 
 ${section("Example")}
@@ -50,9 +60,32 @@ ${section("Environment")}
   CORTEX_TOKEN      Access token; required when --host is not loopback
   CORTEX_NO_OPEN    Set to 1 to skip opening the browser
   CORTEX_URL        Base URL agents use to reach ingest
+  CORTEX_MCP_ENABLED  Set to 1 or true to enable the External MCP Server at /mcp
+  CORTEX_MCP_SCOPES   Comma-separated MCP scopes: read, write (default read)
   REACTIVE_AGENTS_CORTEX_DIR      Data directory (like --data-dir)
   REACTIVE_AGENTS_CORTEX_MIGRATE  Set to 1 to migrate (like --migrate)
 `.trimEnd());
+}
+
+function parseMcpScopes(raw: string): readonly CortexMcpScope[] {
+  const parts = raw.split(",").map((part) => part.trim());
+  if (parts.length === 0 || parts.some((part) => part.length === 0)) {
+    throw new Error(
+      `--mcp-scopes must be a comma-separated list of 'read' and/or 'write', got: ${raw}`,
+    );
+  }
+  const scopes: CortexMcpScope[] = [];
+  for (const part of parts) {
+    if (part !== "read" && part !== "write") {
+      throw new Error(
+        `--mcp-scopes must be a comma-separated list of 'read' and/or 'write', got: ${raw}`,
+      );
+    }
+    if (!scopes.includes(part)) {
+      scopes.push(part);
+    }
+  }
+  return scopes;
 }
 
 export function parseCortexArgv(
@@ -64,6 +97,8 @@ export function parseCortexArgv(
   let showHelp = false;
   let dataDir: string | undefined;
   let migrate = false;
+  let mcp = false;
+  let mcpScopes: readonly CortexMcpScope[] | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -109,6 +144,20 @@ export function parseCortexArgv(
       case "--migrate":
         migrate = true;
         break;
+      case "--mcp":
+        mcp = true;
+        break;
+      case "--mcp-scopes": {
+        const next = argv[i + 1];
+        if (next === undefined || next.startsWith("-")) {
+          throw new Error(
+            "--mcp-scopes requires a value (e.g. --mcp-scopes read,write)",
+          );
+        }
+        mcpScopes = parseMcpScopes(next);
+        i += 1;
+        break;
+      }
       default:
         throw new Error(`Unknown option: ${arg}. Run 'rax cortex --help' for usage.`);
     }
@@ -121,6 +170,8 @@ export function parseCortexArgv(
     showHelp,
     ...(dataDir !== undefined ? { dataDir } : {}),
     ...(migrate ? { migrate } : {}),
+    ...(mcp ? { mcp } : {}),
+    ...(mcpScopes !== undefined ? { mcpScopes } : {}),
   };
 }
 
@@ -158,6 +209,10 @@ export async function runCortexCli(argv: readonly string[]): Promise<void> {
       dataDir?: string;
       migrateLegacyData?: boolean;
       staticAssetsPath?: string;
+      mcp?: {
+        readonly enabled: boolean;
+        readonly scopes?: readonly ("read" | "write")[];
+      };
     }) => Promise<unknown>;
   };
   let cortex: CortexModule;
@@ -178,10 +233,17 @@ export async function runCortexCli(argv: readonly string[]): Promise<void> {
   }
 
   const baseUrl = `http://127.0.0.1:${port}`;
+  const mcpEnabled =
+    parsed.mcp === true ||
+    process.env.CORTEX_MCP_ENABLED === "true" ||
+    process.env.CORTEX_MCP_ENABLED === "1";
   banner("Cortex studio", "UI + API for visual agent inspection");
   console.log();
   console.log(kv("URL", baseUrl));
   console.log(kv("Ingest (WS)", `ws://127.0.0.1:${port}/ws/ingest`));
+  if (mcpEnabled) {
+    console.log(kv("MCP (HTTP)", `${baseUrl}/mcp`));
+  }
   console.log();
   console.log(info("Starting server… (Ctrl+C to stop)"));
   console.log();
@@ -202,6 +264,14 @@ export async function runCortexCli(argv: readonly string[]): Promise<void> {
     // Unset: Cortex reads REACTIVE_AGENTS_CORTEX_DIR / REACTIVE_AGENTS_CORTEX_MIGRATE itself.
     ...(parsed.dataDir !== undefined ? { dataDir: parsed.dataDir } : {}),
     ...(parsed.migrate === true ? { migrateLegacyData: true } : {}),
+    ...(parsed.mcp === true
+      ? {
+          mcp: {
+            enabled: true,
+            ...(parsed.mcpScopes !== undefined ? { scopes: parsed.mcpScopes } : {}),
+          },
+        }
+      : {}),
     // staticAssetsPath auto-resolves inside startCortexServer to ../ui/build
     // relative to the bundled module — both source layout and npm-installed layout work.
   });
