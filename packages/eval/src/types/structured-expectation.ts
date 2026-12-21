@@ -74,6 +74,13 @@ export const StructuredExpectationSchema = Schema.Struct({
   checks: Schema.optional(Schema.Array(FieldCheckSchema)),
   /** Absolute tolerance for numeric leaves in `fields` (default 0: exact). */
   numericTolerance: Schema.optional(Schema.Number),
+  /**
+   * Plain JSON Schema object validated deterministically (0 LLM tokens) by
+   * `gradeJsonSchema`: supports `type`, `required`, `properties`,
+   * `additionalProperties`, `items`, `enum`, `const`, numeric bounds,
+   * string `minLength`/`maxLength`/`pattern`, and array `minItems`/`maxItems`.
+   */
+  jsonSchema: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
 });
 export type StructuredExpectation = typeof StructuredExpectationSchema.Type;
 

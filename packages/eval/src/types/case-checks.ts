@@ -15,6 +15,8 @@ import { Schema } from "effect";
 export const ExpectedBehaviorSchema = Schema.Struct({
   /** A tool the run must call at least once (exact tool name). */
   shouldUseTool: Schema.optional(Schema.String),
+  /** A tool the run must not call at all (exact tool name). */
+  shouldNotUseTool: Schema.optional(Schema.String),
   /** Whether the run must (true) or must not (false) ask the user. Needs the runner's `askedUser`. */
   shouldAskUser: Schema.optional(Schema.Boolean),
   /** Most steps the run may take (inclusive). Compared with `metrics.stepsExecuted`. */
@@ -26,6 +28,8 @@ export type ExpectedBehavior = typeof ExpectedBehaviorSchema.Type;
 
 /** One free-text check over the run's `actualOutput`. */
 export const TextCheckSchema = Schema.Union(
+  /** The trimmed output equals `value` (trimmed). */
+  Schema.Struct({ kind: Schema.Literal("equals"), value: Schema.String, caseInsensitive: Schema.optional(Schema.Boolean) }),
   /** The output contains `value`. */
   Schema.Struct({ kind: Schema.Literal("contains"), value: Schema.String, caseInsensitive: Schema.optional(Schema.Boolean) }),
   /** The output does not contain `value`. */
@@ -47,6 +51,11 @@ export interface BehaviorFacts {
   readonly steps?: number;
   /** What the run cost, in USD. */
   readonly costUsd?: number;
+  /**
+   * False when a model call had no known price, so `costUsd` is a lower bound.
+   * When `false` and `costUsd <= maxCost`, `maxCost` grades `inconclusive`.
+   */
+  readonly costComplete?: boolean;
   /** Whether the run asked the user something. */
   readonly askedUser?: boolean;
 }
