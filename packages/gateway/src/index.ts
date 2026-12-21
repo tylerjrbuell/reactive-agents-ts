@@ -62,3 +62,4 @@ export type {
   OutputDispatchResult,
   SilentCompletionEvent,
 } from "./silence.js";
+export * from "./automation/index.js";
