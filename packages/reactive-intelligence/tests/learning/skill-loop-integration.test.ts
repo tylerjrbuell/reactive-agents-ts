@@ -212,7 +212,9 @@ function runWithService(
     const svc = yield* LearningEngineService;
     return yield* svc.onRunCompleted(data);
   });
-  const layer = LearningEngineServiceLive(calibrationStore, banditStore, skillStore);
+  const layer = LearningEngineServiceLive(calibrationStore, banditStore, skillStore, {
+    skillSynthesis: true,
+  });
   return Effect.runPromise(Effect.provide(program, layer));
 }
 

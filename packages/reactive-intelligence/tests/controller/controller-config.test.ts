@@ -79,18 +79,18 @@ describe("ReactiveControllerServiceLive honors its config", () => {
 });
 
 describe("resolveControllerConfig (the one rule the layer composes by)", () => {
-  it("default: composed, every decision on", () => {
-    expect(resolveControllerConfig()).toEqual({ composed: true, earlyStop: true, strategySwitch: true, toolFailureRedirect: true });
+  it("default: composed for toolFailureRedirect; earlyStop and strategySwitch opt-in", () => {
+    expect(resolveControllerConfig()).toEqual({ composed: true, earlyStop: false, strategySwitch: false, toolFailureRedirect: true });
   });
 
   it("merges per key", () => {
-    expect(resolveControllerConfig({ earlyStop: false })).toEqual({
-      composed: true, earlyStop: false, strategySwitch: true, toolFailureRedirect: true,
+    expect(resolveControllerConfig({ earlyStop: true })).toEqual({
+      composed: true, earlyStop: true, strategySwitch: false, toolFailureRedirect: true,
     });
   });
 
   it("every layer-enabling key off: not composed", () => {
-    expect(resolveControllerConfig({ earlyStop: false, contextCompression: false, strategySwitch: false }).composed).toBe(false);
+    expect(resolveControllerConfig({ earlyStop: false, contextCompression: false, strategySwitch: false, toolFailureRedirect: false }).composed).toBe(false);
   });
 });
 
@@ -109,27 +109,27 @@ const layerDecisions = (config: Partial<ReactiveIntelligenceConfig>) =>
   );
 
 describe("createReactiveIntelligenceLayer: the builder's controller object", () => {
-  it("default: the controller is composed and every decision is on", async () => {
+  it("default: the controller is composed with toolFailureRedirect on and earlyStop off", async () => {
     const out = await layerDecisions({});
-    expect(out).toContain("early-stop");
-    expect(out).toContain("tool-failure-redirect");
-  });
-
-  it("{ earlyStop: false }: only early stop is off; the controller stays composed", async () => {
-    const out = await layerDecisions({ controller: { earlyStop: false } });
-    expect(out).not.toBeNull();
     expect(out).not.toContain("early-stop");
     expect(out).toContain("tool-failure-redirect");
   });
 
+  it("{ earlyStop: true }: early stop turns on alongside toolFailureRedirect", async () => {
+    const out = await layerDecisions({ controller: { earlyStop: true } });
+    expect(out).not.toBeNull();
+    expect(out).toContain("early-stop");
+    expect(out).toContain("tool-failure-redirect");
+  });
+
   it("{ toolFailureRedirect: false }: only the redirect is off", async () => {
-    const out = await layerDecisions({ controller: { toolFailureRedirect: false } });
+    const out = await layerDecisions({ controller: { earlyStop: true, toolFailureRedirect: false } });
     expect(out).toContain("early-stop");
     expect(out).not.toContain("tool-failure-redirect");
   });
 
-  it("every layer-enabling decision off: no controller is composed (unchanged)", async () => {
-    const out = await layerDecisions({ controller: { earlyStop: false, contextCompression: false, strategySwitch: false } });
+  it("every layer-enabling decision off: no controller is composed", async () => {
+    const out = await layerDecisions({ controller: { earlyStop: false, contextCompression: false, strategySwitch: false, toolFailureRedirect: false } });
     expect(out).toBeNull();
   });
 

@@ -68,7 +68,9 @@ describe("HS-109 — skill persistence failure surfaces a SkillPersistenceFailed
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
-            LearningEngineServiceLive(mockCalibrationStore, mockBanditStore, failingSkillStore),
+            LearningEngineServiceLive(mockCalibrationStore, mockBanditStore, failingSkillStore, {
+              skillSynthesis: true,
+            }),
             EventBusLive,
           ),
         ),

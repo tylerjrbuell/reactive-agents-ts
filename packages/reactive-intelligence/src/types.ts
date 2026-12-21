@@ -151,7 +151,7 @@ export type ReactiveIntelligenceConfig = {
    * `toolFailureRedirect` is set to `true`.
    */
   readonly controller: {
-    /** Early stop on converged entropy. Default `true`. */
+    /** Early stop on converged entropy. Default `false` (opt-in until Lift-Rule receipt passes). */
     readonly earlyStop?: boolean;
     readonly branching?: boolean;
     /**
@@ -161,8 +161,9 @@ export type ReactiveIntelligenceConfig = {
      */
     readonly contextCompression?: boolean;
     /**
-     * Strategy switch on a stuck run. Default `true`; it takes effect only
-     * where the runtime allows strategy switching (opt-in there).
+     * Strategy switch on a stuck run. Default `false` (opt-in until Lift-Rule
+     * receipt passes); it takes effect only where the runtime allows strategy
+     * switching (opt-in there).
      */
     readonly strategySwitch?: boolean;
     /**
@@ -462,14 +463,15 @@ export const defaultReactiveIntelligenceConfig: ReactiveIntelligenceConfig = {
     trajectoryTracking: true,
   },
   controller: {
-    earlyStop: true,
+    earlyStop: false,
     branching: false,
     contextCompression: true,
-    strategySwitch: true,
+    strategySwitch: false,
+    toolFailureRedirect: true,
     causalAttribution: false,
   },
   learning: {
-    skillSynthesis: true,
+    skillSynthesis: false,
   },
   telemetry: false,
   calibrationDbPath: "~/.reactive-agents/calibration.db",

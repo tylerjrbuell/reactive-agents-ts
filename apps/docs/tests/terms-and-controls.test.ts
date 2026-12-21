@@ -89,9 +89,9 @@ describe("Reactive Intelligence defaults in the docs match the code", () => {
     expect(read("packages/runtime/src/builder.ts")).toMatch(/_enableReactiveIntelligence:\s*boolean\s*=\s*true/);
   });
 
-  it("controller defaults: early stop, strategy switch on; the flags are the ones the page names", () => {
-    expect(defaultReactiveIntelligenceConfig.controller.earlyStop).toBe(true);
-    expect(defaultReactiveIntelligenceConfig.controller.strategySwitch).toBe(true);
+  it("controller defaults: early stop, strategy switch off (opt-in); the flags are the ones the page names", () => {
+    expect(defaultReactiveIntelligenceConfig.controller.earlyStop).toBe(false);
+    expect(defaultReactiveIntelligenceConfig.controller.strategySwitch).toBe(false);
     expect(defaultReactiveIntelligenceConfig.controller.causalAttribution).toBe(false);
     expect(defaultReactiveIntelligenceConfig.controller.branching).toBe(false);
   });

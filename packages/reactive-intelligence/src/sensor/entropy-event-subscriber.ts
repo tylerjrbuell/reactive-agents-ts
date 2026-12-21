@@ -13,7 +13,7 @@
  * Dedup: The kernel-runner already scores inline for reactive/ToT strategies.
  * We track `(taskId, iteration)` pairs to avoid double-scoring.
  */
-import { Effect } from "effect";
+import { Effect, Option, Scope } from "effect";
 import {
   EventBus,
   EntropySensorService,
@@ -50,7 +50,7 @@ export function subscribeEntropyScoring(config: {
       }
     >();
 
-    yield* eventBus.on("ReasoningStepCompleted", (event) =>
+    const unsub = yield* eventBus.on("ReasoningStepCompleted", (event) =>
       Effect.gen(function* () {
         // Only score events that carry a thought
         if (!event.thought) return;
@@ -145,5 +145,10 @@ export function subscribeEntropyScoring(config: {
         });
       }).pipe(Effect.catchAllCause(() => Effect.void)),
     );
+
+    const scopeOpt = yield* Effect.serviceOption(Scope.Scope);
+    if (Option.isSome(scopeOpt)) {
+      yield* Scope.addFinalizer(scopeOpt.value, Effect.sync(unsub));
+    }
   });
 }

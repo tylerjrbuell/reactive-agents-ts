@@ -173,8 +173,8 @@ describe("Living Intelligence System integration", () => {
     it("all 10 controller decision types are valid", async () => {
       const { defaultReactiveIntelligenceConfig } = await import("@reactive-agents/reactive-intelligence");
 
-      // Verify new defaults
-      expect(defaultReactiveIntelligenceConfig.learning.skillSynthesis).toBe(true);
+      // Verify opt-in defaults (Lift-Rule / P1 transfer gate)
+      expect(defaultReactiveIntelligenceConfig.learning.skillSynthesis).toBe(false);
       // Bandit-driven strategy selection is opt-in (must clear an
       // ablation-warden pass before ever defaulting on) — see
       // ReactiveIntelligenceConfig.learning.banditStrategySelection.

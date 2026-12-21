@@ -14,6 +14,7 @@ import type { SkillResolverConfig } from "./skills/skill-resolver.js";
 import { makeSkillDistillerService } from "./skills/skill-distiller.js";
 import type { SkillDistillerDeps } from "./skills/skill-distiller.js";
 import { subscribeCalibrationUpdates } from "./sensor/calibration-update-subscriber.js";
+import { subscribeEntropyScoring } from "./sensor/entropy-event-subscriber.js";
 
 export type SkillLayerConfig = {
   readonly resolver?: SkillResolverConfig;
@@ -111,24 +112,17 @@ export const createReactiveIntelligenceLayer = (
     // subscriptions are unsubscribed via the finalizers the subscriber
     // registers when this layer's scope closes.
     //
-    // NOTE: `subscribeEntropyScoring` (entropy-event-subscriber.ts) is
-    // deliberately NOT wired here. Its in-memory `(taskId, iteration)` dedup
-    // set only guards against re-scoring within itself — it has no visibility
-    // into the `EntropyScored` events kernel-runner strategies (direct,
-    // reactive, reflexion, tree-of-thought, plan-execute-reflect) already publish
-    // inline via `reactive-observer.ts`'s `runReactiveObserver` whenever
-    // `EntropySensorService` is present. Since it subscribes to the generic
-    // `ReasoningStepCompleted` event that ALL strategies emit (including
-    // kernel-runner ones, via `kernel-hooks.ts`'s `onThought`), wiring it
-    // unconditionally would double-score and double-publish `EntropyScored`
-    // for every kernel-runner-strategy step, corrupting calibration with
-    // duplicate samples. It remains genuinely useful for the strategies that
-    // have NO entropy coverage today (blueprint, code-action, adaptive), and
-    // now skips kernel-scored strategies via `scoresEntropyInline`, so it is
-    // safe to wire for those uncovered strategies.
+    // Non-kernel strategies (`blueprint`, `code-action`, `adaptive`) have no
+    // inline `reactive-observer` scoring. `subscribeEntropyScoring` guards with
+    // `scoresEntropyInline(event.strategy)` so kernel-runner strategies are
+    // skipped (zero FM-C3 double-scoring).
+    const entropyScoringSubscriberLayer = Layer.scopedDiscard(
+      subscribeEntropyScoring({}),
+    ).pipe(Layer.provide(entropyLayer));
     const calibrationSubscriberLayer = Layer.scopedDiscard(subscribeCalibrationUpdates()).pipe(
       Layer.provide(entropyLayer),
     );
+    combined = widen(Layer.merge(combined, entropyScoringSubscriberLayer));
     combined = widen(Layer.merge(combined, calibrationSubscriberLayer));
   }
 

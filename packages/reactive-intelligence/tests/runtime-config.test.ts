@@ -34,34 +34,10 @@ function makeRecordingSkillStore(): { store: SkillStore; entries: unknown[] } {
 }
 
 describe("createReactiveIntelligenceLayer — learning.skillSynthesis", () => {
-  test("default (true) synthesizes and persists skill on high-signal run", async () => {
+  test("default (false) skips skill synthesis while calibration and bandit still update", async () => {
     const { store, entries } = makeRecordingSkillStore();
     const layer = createReactiveIntelligenceLayer(
       { calibrationDbPath: ":memory:" },
-      store,
-    ).pipe(Layer.provide(EventBusLive));
-
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const learning = yield* LearningEngineService;
-        return yield* learning.onRunCompleted(highSignalRun);
-      }).pipe(Effect.provide(layer)),
-    );
-
-    expect(result.calibrationUpdated).toBe(true);
-    expect(result.banditUpdated).toBe(true);
-    expect(result.skillSynthesized).toBe(true);
-    expect(result.skillFragment).toBeDefined();
-    expect(entries.length).toBe(1);
-  });
-
-  test("learning.skillSynthesis: false skips skill synthesis while calibration and bandit still update", async () => {
-    const { store, entries } = makeRecordingSkillStore();
-    const layer = createReactiveIntelligenceLayer(
-      {
-        calibrationDbPath: ":memory:",
-        learning: { skillSynthesis: false },
-      },
       store,
     ).pipe(Layer.provide(EventBusLive));
 
@@ -79,7 +55,31 @@ describe("createReactiveIntelligenceLayer — learning.skillSynthesis", () => {
     expect(entries.length).toBe(0);
   });
 
-  test("partial learning config preserves default skillSynthesis: true", async () => {
+  test("learning.skillSynthesis: true synthesizes and persists skill on high-signal run", async () => {
+    const { store, entries } = makeRecordingSkillStore();
+    const layer = createReactiveIntelligenceLayer(
+      {
+        calibrationDbPath: ":memory:",
+        learning: { skillSynthesis: true },
+      },
+      store,
+    ).pipe(Layer.provide(EventBusLive));
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const learning = yield* LearningEngineService;
+        return yield* learning.onRunCompleted(highSignalRun);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    expect(result.calibrationUpdated).toBe(true);
+    expect(result.banditUpdated).toBe(true);
+    expect(result.skillSynthesized).toBe(true);
+    expect(result.skillFragment).toBeDefined();
+    expect(entries.length).toBe(1);
+  });
+
+  test("partial learning config preserves default skillSynthesis: false", async () => {
     const { store, entries } = makeRecordingSkillStore();
     const layer = createReactiveIntelligenceLayer(
       {
@@ -96,8 +96,8 @@ describe("createReactiveIntelligenceLayer — learning.skillSynthesis", () => {
       }).pipe(Effect.provide(layer)),
     );
 
-    expect(result.skillSynthesized).toBe(true);
-    expect(entries.length).toBe(1);
+    expect(result.skillSynthesized).toBe(false);
+    expect(entries.length).toBe(0);
   });
 });
 

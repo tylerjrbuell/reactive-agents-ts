@@ -29,12 +29,13 @@ function runWithService(
   calibrationStore: CalibrationStore,
   banditStore: BanditStore,
   data: any,
+  options?: { readonly skillSynthesis?: boolean },
 ) {
   const program = Effect.gen(function* () {
     const svc = yield* LearningEngineService;
     return yield* svc.onRunCompleted(data);
   });
-  const layer = LearningEngineServiceLive(calibrationStore, banditStore);
+  const layer = LearningEngineServiceLive(calibrationStore, banditStore, undefined, options);
   return Effect.runPromise(Effect.provide(program, layer));
 }
 
@@ -134,15 +135,22 @@ describe("LearningEngineService", () => {
     const cal = computeCalibration("claude-3.5", scores);
     calibrationStore.save(cal);
 
-    // Converging + success + low mean entropy → should synthesize
-    const result = await runWithService(calibrationStore, banditStore, baseData);
+    // Converging + success + low mean entropy → should synthesize when opted in
+    const result = await runWithService(calibrationStore, banditStore, baseData, {
+      skillSynthesis: true,
+    });
     expect(result.skillSynthesized).toBe(true);
 
     // Failure outcome → should not synthesize
-    const result2 = await runWithService(calibrationStore, banditStore, {
-      ...baseData,
-      outcome: "failure" as const,
-    });
+    const result2 = await runWithService(
+      calibrationStore,
+      banditStore,
+      {
+        ...baseData,
+        outcome: "failure" as const,
+      },
+      { skillSynthesis: true },
+    );
     expect(result2.skillSynthesized).toBe(false);
   });
 });

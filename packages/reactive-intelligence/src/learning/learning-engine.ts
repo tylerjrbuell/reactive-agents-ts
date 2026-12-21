@@ -74,7 +74,7 @@ export type SkillStore = {
 
 /** Options controlling `LearningEngineServiceLive` behavior. */
 export type LearningEngineOptions = {
-  /** Whether to synthesize and persist skills from high-signal completed runs. Default `true`. */
+  /** Whether to synthesize and persist skills from high-signal completed runs. Default `false` (opt-in until Lift-Rule / P1 transfer receipt passes). */
   readonly skillSynthesis?: boolean;
 };
 
@@ -95,7 +95,7 @@ export const LearningEngineServiceLive = (
   skillStore?: SkillStore,
   options?: LearningEngineOptions,
 ): Layer.Layer<LearningEngineService> => {
-  const skillSynthesisEnabled = options?.skillSynthesis !== false;
+  const skillSynthesisEnabled = options?.skillSynthesis === true;
 
   return Layer.succeed(LearningEngineService, {
     onRunCompleted: (data) =>

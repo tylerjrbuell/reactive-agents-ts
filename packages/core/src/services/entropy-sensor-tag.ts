@@ -86,6 +86,7 @@ export const KERNEL_INLINE_ENTROPY_STRATEGIES = new Set([
   "react",
   "reflexion",
   "tree-of-thought",
+  "plan-execute",
   "plan-execute-reflect",
 ]) as ReadonlySet<string>;
 

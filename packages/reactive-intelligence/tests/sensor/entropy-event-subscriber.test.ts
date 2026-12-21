@@ -3,20 +3,18 @@ import { Effect, Layer } from "effect";
 import { EventBus, EntropySensorService } from "@reactive-agents/core";
 import { EventBusLive } from "@reactive-agents/core";
 import { subscribeEntropyScoring } from "../../src/sensor/entropy-event-subscriber.js";
-import { createReactiveIntelligenceLayer } from "../../src/runtime.js";
+import { EntropySensorServiceLive } from "../../src/sensor/entropy-sensor-service.js";
+import { CalibrationStore } from "../../src/calibration/calibration-store.js";
+import { defaultReactiveIntelligenceConfig } from "../../src/types.js";
 
 describe("EntropyEventSubscriber", () => {
-  // Compose a test layer with both EventBus and EntropySensorService.
-  // `Layer.provide` (not `Layer.merge`) so `riLayer`'s own `EventBus`
-  // requirement (from its calibration-update subscriber) is actually
-  // satisfied by the same bus instance the test observes below — plain
-  // `merge` only unions outputs, it does not cross-wire sibling requirements.
-  // calibrationDbPath: ":memory:" — CalibrationStore defaults to a REAL disk
-  // path (~/.reactive-agents/calibration.db); tests must never touch it.
-  const riLayer = createReactiveIntelligenceLayer({ calibrationDbPath: ":memory:" }).pipe(
-    Layer.provide(EventBusLive),
+  // Isolate the subscriber from `createReactiveIntelligenceLayer`, which now
+  // wires `subscribeEntropyScoring` itself (tested in lift-rule-defaults.test.ts).
+  const sensorLayer = EntropySensorServiceLive(
+    { ...defaultReactiveIntelligenceConfig, calibrationDbPath: ":memory:" },
+    new CalibrationStore(":memory:"),
   );
-  const testLayer = Layer.merge(EventBusLive, riLayer);
+  const testLayer = Layer.merge(EventBusLive, sensorLayer);
 
   test("scores ReasoningStepCompleted events with thoughts", async () => {
     const program = Effect.gen(function* () {
