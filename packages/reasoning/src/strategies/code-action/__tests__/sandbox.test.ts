@@ -154,4 +154,71 @@ describe("runInSandbox — fiber-supervised cancellation (#35)", () => {
       }),
     );
   });
+
+  it("aborts the AbortSignal passed to toolHandlers on fiber interruption mid-tool-call", async () => {
+    let seenSignal: AbortSignal | undefined;
+    let started = false;
+    const handlers = new Map<string, (args: unknown, ctx?: { readonly signal: AbortSignal }) => Promise<unknown>>([
+      [
+        "slow-tool",
+        async (_args, ctx) => {
+          seenSignal = ctx?.signal;
+          started = true;
+          return new Promise((resolve) => {
+            if (ctx?.signal.aborted) {
+              resolve("aborted");
+              return;
+            }
+            const timer = setTimeout(() => resolve("completed"), 2_000);
+            ctx?.signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              resolve("aborted");
+            });
+          });
+        },
+      ],
+    ]);
+    const code = `(async () => { return await slow_tool({}); })()`;
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(runInSandbox(code, handlers));
+        const waitForStart: Effect.Effect<void> = Effect.suspend(() =>
+          started ? Effect.void : Effect.sleep("15 millis").pipe(Effect.flatMap(() => waitForStart)),
+        );
+        yield* Effect.race(waitForStart, Effect.sleep("2 seconds"));
+
+        expect(started).toBe(true);
+        expect(seenSignal).toBeDefined();
+        expect(seenSignal?.aborted).toBe(false);
+
+        yield* Fiber.interrupt(fiber);
+        expect(seenSignal?.aborted).toBe(true);
+      }),
+    );
+  });
+
+  it("aborts the AbortSignal passed to toolHandlers when runInSandbox times out", async () => {
+    let seenSignal: AbortSignal | undefined;
+    const handlers = new Map<string, (args: unknown, ctx?: { readonly signal: AbortSignal }) => Promise<unknown>>([
+      [
+        "hanging-tool",
+        async (_args, ctx) => {
+          seenSignal = ctx?.signal;
+          return new Promise((resolve) => {
+            const timer = setTimeout(() => resolve("completed"), 2_000);
+            ctx?.signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              resolve("aborted");
+            });
+          });
+        },
+      ],
+    ]);
+    const code = `(async () => { return await hanging_tool({}); })()`;
+
+    await expect(run(runInSandbox(code, handlers, 100))).rejects.toThrow(/timed out/i);
+    expect(seenSignal).toBeDefined();
+    expect(seenSignal?.aborted).toBe(true);
+  });
 });

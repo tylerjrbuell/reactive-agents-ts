@@ -9,6 +9,15 @@ export interface ToolCallRecord {
   durationMs?: number;
 }
 
+export interface SandboxToolCallContext {
+  readonly signal: AbortSignal;
+}
+
+export type SandboxToolHandler = (
+  args: unknown,
+  context?: SandboxToolCallContext,
+) => Promise<unknown>;
+
 export interface SandboxResult {
   finalResult: unknown;
   toolCalls: ToolCallRecord[];
@@ -66,22 +75,20 @@ export function sandboxWorkerUrl(moduleUrl: string = import.meta.url): URL {
  * potentially completing a side-effecting tool (`shell-execute`,
  * `file-write`) after the run was supposed to have stopped (#35).
  *
- * Residual limitation, not fixed here: a tool call already mid-execution
- * (inside a `toolHandlers` closure's own `Runtime.runPromise`, dispatched
- * from the Worker's `"message"` listener — itself outside any Effect fiber)
- * is not itself interrupted by terminating the Worker. It may still finish
- * in the background; its result is simply discarded, since nothing is
- * listening for the Worker's messages anymore. True cancellation of an
- * in-flight tool call would need an interrupt signal threaded into
- * `ToolService.execute` itself — cross-cutting beyond this sandbox.
+ * An `AbortController` is created per execution and aborted immediately on
+ * timeout, worker termination, or fiber interruption; its signal is passed to
+ * `toolHandlers` via the optional second `{ signal }` argument so existing
+ * 1-argument handlers remain backwards-compatible while cancellation-aware
+ * handlers can abort in-flight work.
  */
 export function runInSandbox(
   code: string,
-  toolHandlers: Map<string, (args: unknown) => Promise<unknown>>,
+  toolHandlers: ReadonlyMap<string, SandboxToolHandler>,
   timeoutMs = 30_000,
 ): Effect.Effect<SandboxResult, Error> {
   return Effect.async<SandboxResult, Error>((resume) => {
     const worker = new Worker(sandboxWorkerUrl());
+    const abortController = new AbortController();
     const toolCalls: ToolCallRecord[] = [];
     // `worker.on("message", ...)` is a Node EventEmitter listener — Node
     // neither awaits nor catches the promise it returns. Once the Worker has
@@ -92,7 +99,11 @@ export function runInSandbox(
     // unhandled promise rejection rather than surfacing through `resume`.
     // This flag makes every post-termination message send a no-op instead.
     let terminated = false;
+    const abortInFlight = () => {
+      if (!abortController.signal.aborted) abortController.abort();
+    };
     const safeTerminate = async () => {
+      abortInFlight();
       if (terminated) return;
       terminated = true;
       await worker.terminate();
@@ -125,7 +136,7 @@ export function runInSandbox(
         }
         try {
           const startedAt = Date.now();
-          const result = await handler(msg.args);
+          const result = await handler(msg.args, { signal: abortController.signal });
           toolCalls.push({
             name: msg.name,
             args: msg.args,
@@ -159,6 +170,7 @@ export function runInSandbox(
 
     worker.on("error", (err) => {
       clearTimeout(killTimer);
+      abortInFlight();
       terminated = true;
       resume(Effect.fail(err instanceof Error ? err : new Error(String(err))));
     });

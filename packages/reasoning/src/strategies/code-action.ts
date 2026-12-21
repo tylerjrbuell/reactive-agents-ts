@@ -33,7 +33,7 @@ import type { SucceededToolCall } from "./code-action/result-shape.js";
 import { writeCodeActionAnswer } from "./code-action/answer-synthesis.js";
 import type { ToolParamPropertySchema, ToolSpec } from "./code-action/tool-binding.js";
 import { buildPlanPrompt, extractCodeBlock } from "./code-action/code-action-plan.js";
-import { runInSandbox } from "./code-action/sandbox.js";
+import { runInSandbox, type SandboxToolHandler } from "./code-action/sandbox.js";
 import { codeActionApprovalConflict, codeActionApprovalRefusal } from "./code-action/approval-scope.js";
 import type { ToolCallRecord } from "./code-action/code-action-observe.js";
 import { formatObservationMessage } from "./code-action/code-action-observe.js";
@@ -231,7 +231,7 @@ export const executeCodeAction = (
       ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
       forbiddenTools: forbiddenToolList,
     };
-    const toolHandlers = new Map<string, (args: unknown) => Promise<unknown>>();
+    const toolHandlers = new Map<string, SandboxToolHandler>();
     // Tool calls the code made this iteration and the last failure, reset per
     // iteration; the sandbox records only the calls that succeeded.
     const toolAttempts = { attempted: 0, lastFailure: undefined as string | undefined };
@@ -263,7 +263,10 @@ export const executeCodeAction = (
       callableSchemas.forEach((schema, i) => {
         const toolName = schema.name;
         const fnName = fnNames[i] ?? toolName;
-        toolHandlers.set(toolName, async (args: unknown) => {
+        toolHandlers.set(toolName, async (args: unknown, context) => {
+          if (context?.signal.aborted) {
+            return failCall(`Tool call "${toolName}" aborted`);
+          }
           toolAttempts.attempted++;
           // `fn()` / `fn(null)` dispatch as `{}`; a non-object argument throws
           // a message naming the call shape and spends no budget.
