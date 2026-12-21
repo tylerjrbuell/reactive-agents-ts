@@ -80,6 +80,8 @@ An older Cortex kept its data in `.cortex/` under the folder you started it in. 
 | `REACTIVE_AGENTS_CORTEX_MIGRATE` | unset | `1` copies an older `./.cortex` (data and keys) into the per-user folders on this start |
 | `REACTIVE_AGENTS_KEYS_DIR` | `~/.reactive-agents/keys` | Provider key store (shared with `rax keys`) |
 | `CORTEX_UI_PORT` | unset | Port of a separately served UI (the Vite dev server); the API accepts a `localhost` page only from Cortex's own port and this one |
+| `CORTEX_MCP_ENABLED` | `false` | Set to `true` or `1` (or start with `--mcp`) to enable the opt-in external MCP server facade at `POST /mcp` (returns 404 when disabled) |
+| `CORTEX_MCP_SCOPES` | `read` | Comma-separated scopes (`read`, `write`) for `POST /mcp` (or `--mcp-scopes`). Read-only by default; add `write` to opt in to mutations |
 
 ### Security note (Lab: host shell)
 

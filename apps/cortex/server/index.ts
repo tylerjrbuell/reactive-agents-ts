@@ -80,6 +80,7 @@ import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
 import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { triggersRouter } from "./api/triggers.js";
+import { externalMcpRouter } from "./api/external-mcp.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
 import { getCase } from "./db/eval-queries.js";
@@ -114,10 +115,10 @@ import {
   installResourceEventEmitter,
   packToResource,
 } from "./services/resource-events.js";
-import type { CortexConfig } from "./types.js";
+import type { CortexConfig, CortexMcpConfig } from "./types.js";
 import { defaultCortexConfig } from "./types.js";
 import { cortexBanner, cortexLog } from "./cortex-log.js";
-import { applyCortexProcessDefaults, cortexEnv } from "./env-config.js";
+import { applyCortexProcessDefaults, cortexEnv, parseCortexMcpScopes } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
 import { closeOrphanedChatRuns, getGatewayAgent, runStartedByCortex } from "./db/queries.js";
 import { closePhantomChatRun } from "./db/held-run-close.js";
@@ -308,6 +309,13 @@ export async function startCortexServer(
   const scopedTraceDirs = () => traceDirs(hasExplicitStorage ? storage.placement.dir : undefined);
   const runCauseReader = makeRunCauseReader({ dirs: scopedTraceDirs });
   const runFactsReader = makeRunFactsReader({ analyzer: runCauseReader, dirs: scopedTraceDirs });
+  const mcpConfig: CortexMcpConfig =
+    config.mcp ??
+    (env.mcpEnabled ? { enabled: true, scopes: env.mcpScopes } : { enabled: false });
+  if (mcpConfig.enabled) {
+    const resolvedScopes = mcpConfig.scopes?.includes("write") ? ["read", "write"] : ["read"];
+    cortexLog("info", "mcp", `external MCP facade enabled at POST /mcp (scopes: ${resolvedScopes.join(",")})`);
+  }
   const mcpServerTester = makeMcpServerTester(runtime.rawDb, defaultMcpProbeDeps);
   chatSessionService.attachAutonomicsControl({
     db: runtime.rawDb,
@@ -484,7 +492,23 @@ export async function startCortexServer(
             (sessionId, config) => chatSessionService.updateSessionConfig(sessionId, config),
           ),
         )
-        .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw })),
+        .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
+        .use(
+          externalMcpRouter({
+            config: mcpConfig,
+            deps: {
+              db: runtime.rawDb,
+              gateway: runtime.gateway,
+              storeLayer: runtime.storeLayer,
+              runnerLayer: runtime.runnerLayer,
+              runCauseReader,
+              runFactsReader,
+              inboxOpts: { db: runtime.rawDb, env: env.raw },
+              providerKeys,
+              ollamaEndpoint,
+            },
+          }),
+        ),
     )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,
@@ -625,11 +649,33 @@ export interface StartedCortexServer {
 if (import.meta.main) {
   const entryEnv = cortexEnv();
   const staticFromEnv = entryEnv.staticPath;
+  const argv = process.argv.slice(2);
+  let cliMcp = false;
+  let cliMcpScopesRaw: string | undefined;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--mcp") {
+      cliMcp = true;
+    } else if (arg === "--mcp-scopes" && i + 1 < argv.length) {
+      cliMcpScopesRaw = argv[i + 1];
+      i += 1;
+    } else if (arg?.startsWith("--mcp-scopes=")) {
+      cliMcpScopesRaw = arg.slice("--mcp-scopes=".length);
+    }
+  }
+  const mcpFromCli: CortexMcpConfig | undefined =
+    cliMcp || (cliMcpScopesRaw !== undefined && entryEnv.mcpEnabled)
+      ? {
+          enabled: true,
+          scopes: parseCortexMcpScopes(cliMcpScopesRaw ?? entryEnv.raw.CORTEX_MCP_SCOPES),
+        }
+      : undefined;
   startCortexServer({
     ...defaultCortexConfig,
     port: entryEnv.port,
     openBrowser: entryEnv.openBrowser,
     // Honor explicit env override; otherwise startCortexServer auto-resolves to ../ui/build.
     ...(staticFromEnv ? { staticAssetsPath: staticFromEnv } : {}),
+    ...(mcpFromCli ? { mcp: mcpFromCli } : {}),
   });
 }

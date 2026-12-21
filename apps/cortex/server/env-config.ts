@@ -6,6 +6,8 @@
  * that gate and move here as they are touched.
  */
 
+import type { CortexMcpScope } from "./types.js";
+
 /** The resolved entry-point settings. */
 export interface CortexEnv {
   /** `CORTEX_URL`, trimmed; undefined when unset or blank. */
@@ -20,6 +22,10 @@ export interface CortexEnv {
   readonly port: number;
   /** False when `CORTEX_NO_OPEN=1`. */
   readonly openBrowser: boolean;
+  /** `CORTEX_MCP_ENABLED=true|1`: opt-in external MCP server facade (`POST /mcp`), default `false`. */
+  readonly mcpEnabled: boolean;
+  /** `CORTEX_MCP_SCOPES`: comma-separated scopes (`read`, `write`), default `["read"]`. */
+  readonly mcpScopes: readonly CortexMcpScope[];
   /** The environment itself, for resolvers that take an `env` argument (`resolveCortexHostname`, `guardConfigFromEnv`). */
   readonly raw: Readonly<Record<string, string | undefined>>;
 }
@@ -29,8 +35,23 @@ const trimmed = (value: string | undefined): string | undefined => {
   return t ? t : undefined;
 };
 
+/**
+ * Parse a comma-separated list of external MCP scopes (`read`, `write`).
+ * Defaults to `["read"]` when unset or empty; granting `"write"` always retains `"read"`.
+ */
+export function parseCortexMcpScopes(raw: string | undefined): readonly CortexMcpScope[] {
+  if (raw === undefined || raw.trim() === "") return ["read"];
+  let hasWrite = false;
+  for (const part of raw.split(",")) {
+    const token = part.trim().toLowerCase();
+    if (token === "write") hasWrite = true;
+  }
+  return hasWrite ? ["read", "write"] : ["read"];
+}
+
 /** Read the entry-point settings from `env` (default `process.env`, read on every call). */
 export function cortexEnv(env: Readonly<Record<string, string | undefined>> = process.env): CortexEnv {
+  const mcpRaw = env.CORTEX_MCP_ENABLED?.trim().toLowerCase();
   return {
     url: trimmed(env.CORTEX_URL),
     token: trimmed(env.CORTEX_TOKEN),
@@ -38,6 +59,8 @@ export function cortexEnv(env: Readonly<Record<string, string | undefined>> = pr
     staticPath: trimmed(env.CORTEX_STATIC_PATH),
     port: parseInt(env.CORTEX_PORT ?? "4321", 10),
     openBrowser: env.CORTEX_NO_OPEN !== "1",
+    mcpEnabled: mcpRaw === "true" || mcpRaw === "1",
+    mcpScopes: parseCortexMcpScopes(env.CORTEX_MCP_SCOPES),
     raw: env,
   };
 }

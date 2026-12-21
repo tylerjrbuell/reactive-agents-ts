@@ -10,6 +10,17 @@ export type AgentId = string & { readonly _brand: "AgentId" };
 
 // ─── Config ─────────────────────────────────────────────────────────────────
 
+/** Access scope for the opt-in external Cortex MCP server (`/mcp`). */
+export type CortexMcpScope = "read" | "write";
+
+/** Opt-in external MCP server configuration (`POST /mcp`). */
+export interface CortexMcpConfig {
+  /** Whether the external MCP facade is enabled (default: `false`). */
+  readonly enabled: boolean;
+  /** Enabled scopes (default: `["read"]`). */
+  readonly scopes?: readonly CortexMcpScope[];
+}
+
 export interface CortexConfig {
   readonly port: number;
   /**
@@ -46,6 +57,8 @@ export interface CortexConfig {
   readonly migrateLegacyData?: boolean;
   readonly staticAssetsPath?: string;
   readonly openBrowser: boolean;
+  /** Opt-in external MCP server facade (`POST /mcp`). Disabled by default. */
+  readonly mcp?: CortexMcpConfig;
 }
 
 /**
