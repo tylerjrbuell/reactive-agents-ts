@@ -19,19 +19,41 @@ import {
   toggleTrigger,
   updateTrigger,
 } from "../services/triggers.js";
+import { HttpDeltaPoller } from "../services/stimulus/http-delta-poller.js";
+import { TRIGGER_PRESETS } from "../services/stimulus/presets.js";
+import { handleWebhookIngress } from "../services/stimulus/webhook-ingress.js";
+import { scrubStimulusOutput, type FetchFn, type SecretResolver, type Stimulus } from "../services/stimulus/types.js";
+
+export interface TriggersRouterIngressOptions {
+  readonly secretResolver?: SecretResolver | undefined;
+  readonly fetchFn?: FetchFn | undefined;
+  readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
+}
 
 /** Create the `/api/triggers` Elysia router. */
-export const triggersRouter = (db: AutonomicsDb, inboxOpts: BotInboxOptions = {}) =>
-  new Elysia({ prefix: "/api/triggers" })
+export const triggersRouter = (
+  db: AutonomicsDb,
+  inboxOpts: BotInboxOptions = {},
+  ingressOpts: TriggersRouterIngressOptions = {},
+) => {
+  const poller = new HttpDeltaPoller(db, {
+    fetchFn: ingressOpts.fetchFn,
+    secretResolver: ingressOpts.secretResolver,
+    env: inboxOpts.env,
+    onStimulus: ingressOpts.onStimulus,
+  });
+
+  return new Elysia({ prefix: "/api/triggers" })
     .get("/", async ({ query }) => {
       const q = query as Readonly<Record<string, string | undefined>>;
       const autonomicId = q.autonomicId?.trim() || undefined;
       const triggers = await Effect.runPromise(
         listTriggers(db, autonomicId ? { autonomicId } : {}),
       );
-      return { triggers, catalog: EVENT_CATALOG };
+      return { triggers, catalog: EVENT_CATALOG, presets: TRIGGER_PRESETS };
     })
     .get("/catalog", () => ({ catalog: EVENT_CATALOG }))
+    .get("/presets", () => ({ presets: TRIGGER_PRESETS }))
     .get("/firings", async ({ query }) => {
       const q = query as Readonly<Record<string, string | undefined>>;
       const autonomicId = q.autonomicId?.trim() || undefined;
@@ -45,6 +67,62 @@ export const triggersRouter = (db: AutonomicsDb, inboxOpts: BotInboxOptions = {}
         }),
       );
       return { firings };
+    })
+    .post(
+      "/webhook/:id",
+      async ({ params, body, request, set }) => {
+        const rawBody = typeof body === "string" ? body : JSON.stringify(body ?? {});
+        const res = await Effect.runPromise(
+          handleWebhookIngress(db, params.id, rawBody, request.headers, {
+            secretResolver: ingressOpts.secretResolver,
+            env: inboxOpts.env,
+            onStimulus: ingressOpts.onStimulus,
+          }),
+        );
+        set.status = res.status;
+        return res.body;
+      },
+      { parse: "text" },
+    )
+    .post("/:id/poll", async ({ params, set }) => {
+      const trigger = await Effect.runPromise(getTrigger(db, params.id));
+      if (!trigger) {
+        set.status = 404;
+        return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
+      }
+      if (trigger.kind === "delta_poll") {
+        const pollRes = await Effect.runPromise(poller.pollOnce(trigger));
+        if (!pollRes.ok) {
+          set.status = pollRes.status >= 400 ? pollRes.status : 502;
+        }
+        return scrubStimulusOutput({
+          ok: pollRes.ok,
+          transport: "delta_poll",
+          status: pollRes.status,
+          notModified: pollRes.notModified,
+          matchedCount: pollRes.stimuli.length,
+          cursor: pollRes.cursor,
+          etag: pollRes.etag,
+          tokensUsed: 0,
+          ...(pollRes.error ? { error: pollRes.error } : {}),
+        });
+      }
+      const sim = await Effect.runPromise(
+        simulateTrigger(db, { triggerId: params.id }, inboxOpts),
+      );
+      if (!sim.ok) {
+        set.status = sim.status;
+        return { error: sim.error, code: sim.code };
+      }
+      return scrubStimulusOutput({
+        ok: true,
+        transport: trigger.kind,
+        notModified: !sim.result.matched,
+        matchedCount: sim.result.matched ? 1 : 0,
+        outcome: sim.result.outcome,
+        reason: sim.result.reason,
+        tokensUsed: 0,
+      });
     })
     .get("/:id", async ({ params, set }) => {
       const trigger = await Effect.runPromise(getTrigger(db, params.id));
@@ -118,3 +196,4 @@ export const triggersRouter = (db: AutonomicsDb, inboxOpts: BotInboxOptions = {}
       }
       return res.result;
     });
+};

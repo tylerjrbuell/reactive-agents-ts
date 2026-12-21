@@ -13,6 +13,7 @@
     triggerKindLabel,
     triggerOutcomeLabel,
     triggerOutcomeTone,
+    type PollTriggerResult,
     type SimulateTriggerResult,
     type TriggerFiringRecord,
     type TriggerRecord,
@@ -45,7 +46,9 @@
 
   let confirmingDeleteId = $state<string | null>(null);
   let testingId = $state<string | null>(null);
+  let copiedWebhookId = $state<string | null>(null);
   let quickSimById = $state<Record<string, SimulateTriggerResult>>({});
+  let quickPollById = $state<Record<string, PollTriggerResult>>({});
 
   const grouped = $derived.by(() => {
     const map = new Map<string, TriggerRecord[]>();
@@ -68,6 +71,16 @@
 
   async function handleQuickTestFire(t: TriggerRecord): Promise<void> {
     testingId = t.id;
+    if (t.kind === "delta_poll") {
+      const pollRes = await triggersStore.pollNow(t.id);
+      testingId = null;
+      if (!pollRes.ok) {
+        onnotice?.({ tone: "bad", text: pollRes.error });
+        return;
+      }
+      quickPollById = { ...quickPollById, [t.id]: pollRes.data };
+      return;
+    }
     const res = await triggersStore.simulate({
       triggerId: t.id,
       sampleEvent: {
@@ -81,6 +94,17 @@
       return;
     }
     quickSimById = { ...quickSimById, [t.id]: res.data };
+  }
+
+  async function copyWebhookUrl(t: TriggerRecord): Promise<void> {
+    const path = t.config.webhookPath || `/api/triggers/webhook/${t.id}`;
+    try {
+      await navigator.clipboard.writeText(path);
+      copiedWebhookId = t.id;
+      setTimeout(() => { if (copiedWebhookId === t.id) copiedWebhookId = null; }, 1600);
+    } catch {
+      /* clipboard may be unavailable in headless tests */
+    }
   }
 
   async function handleDelete(t: TriggerRecord): Promise<void> {
@@ -147,6 +171,7 @@
             {#each groupTriggers as t (t.id)}
               {@const busy = Boolean(busyById[t.id])}
               {@const sim = quickSimById[t.id]}
+              {@const poll = quickPollById[t.id]}
               <li class="tp-row" class:paused={!t.enabled} data-testid="trigger-row-{t.id}">
                 <div class="tp-row-main">
                   <div class="tp-row-info">
@@ -156,8 +181,21 @@
                     <div class="tp-row-text">
                       <div class="tp-row-top">
                         <span class="tp-name">{t.name}</span>
-                        <Badge tone={t.enabled ? "neutral" : "warn"}>{triggerKindLabel(t.kind)}</Badge>
+                        <span data-testid="trigger-transport-{t.id}">
+                          <Badge tone={t.enabled ? "io" : "warn"}>
+                            {triggerKindLabel(t.kind)}
+                          </Badge>
+                        </span>
                         <code class="tp-spec" use:tooltip={formatTriggerSpec(t)}>{formatTriggerSpec(t)}</code>
+                        {#if t.kind === "webhook"}
+                          <IconButton
+                            icon={copiedWebhookId === t.id ? "check" : "copy"}
+                            label="Copy webhook URL"
+                            size="sm"
+                            onclick={() => void copyWebhookUrl(t)}
+                            data-testid="trigger-copy-webhook-{t.id}"
+                          />
+                        {/if}
                         {#if t.matchers.conditions.length > 0}
                           <Badge tone="io" data>
                             {t.matchers.conditions.length} {t.matchers.logic.toUpperCase()}
@@ -191,12 +229,14 @@
                     <Button
                       size="sm"
                       variant="default"
-                      icon="play"
+                      icon={t.kind === "delta_poll" ? "retry" : "play"}
                       disabled={testingId === t.id}
                       onclick={() => void handleQuickTestFire(t)}
                       data-testid="trigger-testfire-{t.id}"
                     >
-                      {testingId === t.id ? "Testing…" : "Test-Fire"}
+                      {testingId === t.id
+                        ? t.kind === "delta_poll" ? "Polling…" : "Testing…"
+                        : t.kind === "delta_poll" ? "Poll / Test now (0 tokens)" : "Test-Fire (0 tokens)"}
                     </Button>
                     <IconButton icon="edit" label="Edit trigger" size="sm" onclick={() => triggersStore.openEdit(t)} />
                     <IconButton icon="copy" label="Clone trigger" size="sm" onclick={() => triggersStore.openClone(t)} />
@@ -218,7 +258,26 @@
                   </div>
                 </div>
 
-                {#if sim}
+                {#if poll}
+                  <div
+                    class="tp-sim-strip"
+                    class:matched={poll.ok && poll.matchedCount > 0}
+                    class:suppressed={!poll.ok || poll.notModified}
+                    data-testid="trigger-poll-strip-{t.id}"
+                  >
+                    <Badge tone={poll.ok ? (poll.notModified ? "neutral" : "ok") : "warn"}>
+                      {poll.notModified ? "304 / Unchanged" : poll.ok ? `${poll.matchedCount} new` : `HTTP ${poll.status ?? 0}`}
+                    </Badge>
+                    <span class="tp-sim-reason">
+                      {poll.error
+                        ? poll.error
+                        : poll.notModified
+                          ? "No delta since last cursor — 0 firings."
+                          : `Polled ${poll.matchedCount} new stimulus item(s)${poll.cursor ? ` · cursor ${poll.cursor}` : ""}.`}
+                    </span>
+                    <span class="tp-mono-dim">0 tokens</span>
+                  </div>
+                {:else if sim}
                   <div
                     class="tp-sim-strip"
                     class:matched={sim.matched}

@@ -6,17 +6,21 @@
 import { writable, type Readable } from "svelte/store";
 import {
   DEFAULT_EVENT_CATALOG,
+  DEFAULT_TRIGGER_PRESETS,
   createTriggerApi,
   deleteTriggerApi,
   fetchTriggerFiringsApi,
   fetchTriggersApi,
+  pollTriggerApi,
   simulateTriggerApi,
   toggleTriggerApi,
   updateTriggerApi,
   type EventCatalogItem,
+  type PollTriggerResult,
   type SimulateTriggerResult,
   type TriggerApiResult,
   type TriggerFiringRecord,
+  type TriggerPresetDefinition,
   type TriggerRecord,
   type TriggerUpsertPayload,
 } from "$lib/triggers.js";
@@ -25,6 +29,7 @@ export interface TriggersStoreState {
   readonly items: readonly TriggerRecord[];
   readonly firings: readonly TriggerFiringRecord[];
   readonly catalog: readonly EventCatalogItem[];
+  readonly presets: readonly TriggerPresetDefinition[];
   readonly loading: boolean;
   readonly loaded: boolean;
   readonly error: string;
@@ -45,6 +50,7 @@ export interface TriggersStore extends Readable<TriggersStoreState> {
   update: (id: string, payload: Partial<TriggerUpsertPayload>) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
   toggle: (id: string, enabled: boolean) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
   remove: (id: string) => Promise<TriggerApiResult<{ deleted: boolean; id: string; autonomicId: string }>>;
+  pollNow: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
   simulate: (body: {
     readonly triggerId?: string;
     readonly draft?: TriggerUpsertPayload;
@@ -58,6 +64,7 @@ export function createTriggersStore(): TriggersStore {
     items: [],
     firings: [],
     catalog: DEFAULT_EVENT_CATALOG,
+    presets: DEFAULT_TRIGGER_PRESETS,
     loading: false,
     loaded: false,
     error: "",
@@ -91,6 +98,7 @@ export function createTriggersStore(): TriggersStore {
         ...s,
         items: trigRes.data.triggers,
         catalog: trigRes.data.catalog.length > 0 ? trigRes.data.catalog : DEFAULT_EVENT_CATALOG,
+        presets: trigRes.data.presets && trigRes.data.presets.length > 0 ? trigRes.data.presets : DEFAULT_TRIGGER_PRESETS,
         firings: fireRes.ok ? fireRes.data.firings : s.firings,
         loading: false,
         loaded: true,
@@ -205,6 +213,7 @@ export function createTriggersStore(): TriggersStore {
     update,
     toggle,
     remove,
+    pollNow: pollTriggerApi,
     simulate: simulateTriggerApi,
   };
 }

@@ -13,6 +13,7 @@ import { getGatewayAgent, getGatewayAgents } from "../db/queries.js";
 import type { AutonomicsDb } from "./autonomics.js";
 import type { BotInboxOptions } from "./bot-inbox.js";
 import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
+import { sanitizeHeadersForStorage, scrubStimulusOutput } from "./stimulus/types.js";
 import {
   CreateTriggerInputSchema,
   DEFAULT_MATCHERS,
@@ -171,14 +172,25 @@ function syncLegacyTriggersIfNeeded(db: AutonomicsDb, autonomicId?: string): voi
   }
 }
 
+function sanitizeConfigForRead(config: TriggerConfig): TriggerConfig {
+  if (!config.deltaPoll?.headers) return scrubStimulusOutput(config);
+  const cleanHeaders = sanitizeHeadersForStorage(config.deltaPoll.headers);
+  const { headers: _drop, ...restDelta } = config.deltaPoll;
+  return scrubStimulusOutput({
+    ...config,
+    deltaPoll: cleanHeaders ? { ...restDelta, headers: cleanHeaders } : restDelta,
+  });
+}
+
 function hydrateTriggerRow(row: TriggerDbRow, stats?: FiringStatsRow): TriggerRecord {
+  const rawConfig = parseJsonSafe<TriggerConfig>(row.config_json, {});
   return {
     id: row.trigger_id,
     autonomicId: row.autonomic_id,
     name: row.name,
     kind: row.kind as TriggerKind,
     enabled: row.enabled === 1,
-    config: parseJsonSafe<TriggerConfig>(row.config_json, {}),
+    config: sanitizeConfigForRead(rawConfig),
     matchers: parseJsonSafe<TriggerMatcherGroup>(row.matchers_json, DEFAULT_MATCHERS),
     flowControl: parseJsonSafe<TriggerFlowControl>(row.flow_control_json, {}),
     promptTemplate: row.prompt_template,
@@ -528,10 +540,16 @@ export const simulateTrigger = (
       (rule.kind === "schedule"
         ? "schedule.tick"
         : rule.kind === "webhook"
-          ? "webhook.received"
-          : rule.kind === "condition"
-            ? `condition.${rule.config.conditionMetric ?? "metric"}`
-            : "manual.trigger");
+          ? rule.config.webhook?.eventName?.trim() || "webhook.received"
+          : rule.kind === "delta_poll"
+            ? rule.config.deltaPoll?.eventName?.trim() || "delta_poll.item"
+            : rule.kind === "socket"
+              ? rule.config.socket?.eventName?.trim() || "socket.event"
+              : rule.kind === "local_watch"
+                ? rule.config.localWatch?.eventName?.trim() || "local_watch.changed"
+                : rule.kind === "condition"
+                  ? `condition.${rule.config.conditionMetric ?? "metric"}`
+                  : "manual.trigger");
     const payload = (input.sampleEvent?.payload ?? {}) as Record<string, unknown>;
 
     const promptEval = renderTriggerPromptTemplate(rule.promptTemplate, {

@@ -24,8 +24,11 @@ import {
   updateTrigger,
   type TriggerConfig,
   type TriggerFlowControl,
+  type TriggerKind,
   type TriggerMatcherGroup,
 } from "./triggers.js";
+import { TRIGGER_PRESET_IDS, resolveTriggerPreset, type TriggerPresetId } from "./stimulus/presets.js";
+import { scrubStimulusOutput } from "./stimulus/types.js";
 
 /** Chat tool names for multi-trigger management. */
 export const TRIGGER_CHAT_TOOL_NAMES = [
@@ -39,6 +42,27 @@ export const TRIGGER_CHAT_TOOL_NAMES = [
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
 const optNum = (description: string) => Schema.optional(Schema.Number.annotations({ description }));
 const optBool = (description: string) => Schema.optional(Schema.Boolean.annotations({ description }));
+const optStrArr = (description: string) => Schema.optional(Schema.Array(Schema.String).annotations({ description }));
+
+const TriggerKindLiteral = Schema.Literal(
+  "schedule",
+  "event",
+  "webhook",
+  "delta_poll",
+  "socket",
+  "local_watch",
+  "condition",
+  "manual",
+);
+
+const TriggerPresetLiteral = Schema.Literal(
+  "notion-delta-poll",
+  "notion-webhook",
+  "github-etag-poll",
+  "linear-delta-poll",
+  "slack-socket",
+  "local-fs-watch",
+);
 
 const ListTriggersInput = Schema.Struct({
   autonomicId: optStr("Optional autonomic id to filter triggers."),
@@ -48,15 +72,38 @@ const UpsertTriggerInput = Schema.Struct({
   id: optStr("Existing trigger id to update, or omit to create a new trigger."),
   autonomicId: Schema.String.annotations({ description: "Target autonomic id that owns this trigger." }),
   name: Schema.String.annotations({ description: "Human-readable trigger name." }),
-  kind: Schema.Literal("schedule", "event", "webhook", "condition", "manual").annotations({
-    description: 'Trigger kind: "schedule", "event", "webhook", "condition", or "manual".',
+  kind: TriggerKindLiteral.annotations({
+    description: 'Transport kind: schedule, event, webhook, delta_poll, socket, local_watch, condition, manual.',
   }),
+  presetId: Schema.optional(
+    TriggerPresetLiteral.annotations({
+      description: "Preset: notion-delta-poll, notion-webhook, github-etag-poll, linear-delta-poll, slack-socket, local-fs-watch.",
+    }),
+  ),
   enabled: optBool("Whether the trigger is active (default true)."),
   cron: optStr('5-field cron expression when kind is "schedule" (e.g. "0 9 * * 1-5").'),
   timezone: optStr("Optional IANA timezone for schedule triggers."),
   quietHoursStart: optStr('Optional quiet hours start "HH:MM" (UTC).'),
   quietHoursEnd: optStr('Optional quiet hours end "HH:MM" (UTC).'),
   eventName: optStr('Event name or wildcard when kind is "event" (e.g. "github.pr.opened", "github.pr.*").'),
+  pollUrl: optStr('Target HTTP/GraphQL URL when kind is "delta_poll" (or overriding a poll preset).'),
+  pollMethod: Schema.optional(Schema.Literal("GET", "POST").annotations({ description: 'HTTP method for delta_poll: "GET" or "POST".' })),
+  authSecretRef: optStr("Secret key ref name (never raw secret) for delta_poll or socket auth."),
+  intervalSec: optNum("Polling interval in seconds for delta_poll (default 60)."),
+  itemsPath: optStr('Dot-path to items array in delta_poll response (e.g. "results" or "").'),
+  itemIdPath: optStr('Dot-path to item id in delta_poll (default "id").'),
+  updatedAtPath: optStr('Dot-path to updated timestamp in delta_poll (e.g. "last_edited_time").'),
+  etagHeader: optStr('Optional conditional header name (e.g. "If-None-Match").'),
+  webhookSecretRef: optStr("Secret key ref name (never raw secret) for webhook HMAC verification."),
+  webhookSignatureHeader: optStr('HMAC signature header name (e.g. "x-hub-signature-256", "x-notion-signature").'),
+  webhookChallengeField: optStr('Optional handshake challenge field (e.g. "verification_token").'),
+  socketUrl: optStr("Direct wss:// or SSE URL when kind is socket."),
+  socketHandshakeUrl: optStr("Optional HTTP handshake URL returning a dynamic wss:// URL."),
+  socketAckTemplate: optStr('Optional JSON ack template (e.g. \'{"envelope_id":"{{envelope_id}}"}\').'),
+  socketEventPath: optStr('Optional dot-path to extract event payload (e.g. "payload.event").'),
+  watchPaths: optStrArr("Local filesystem paths to watch when kind is local_watch."),
+  watchGlob: optStr('Optional glob filter for local_watch (e.g. "**/*.md").'),
+  watchDebounceMs: optNum("Debounce window in ms for local_watch (default 300)."),
   conditionMetric: Schema.optional(
     Schema.Literal("failure_rate", "spend_usd", "stale_wait_minutes", "consecutive_failures").annotations({
       description: 'Metric for condition triggers: "failure_rate", "spend_usd", "stale_wait_minutes", or "consecutive_failures".',
@@ -81,8 +128,8 @@ const SimulateTriggerToolInput = Schema.Struct({
   autonomicId: optStr("Autonomic id when simulating an unsaved draft rule."),
   name: optStr("Draft trigger name when triggerId is omitted."),
   kind: Schema.optional(
-    Schema.Literal("schedule", "event", "webhook", "condition", "manual").annotations({
-      description: 'Draft trigger kind when triggerId is omitted.',
+    TriggerKindLiteral.annotations({
+      description: "Draft trigger kind when triggerId is omitted.",
     }),
   ),
   eventName: optStr("Draft event pattern when kind is event."),
@@ -114,7 +161,9 @@ function parseJsonObj(
 }
 
 const ENUM_HINTS: Readonly<Record<string, string[]>> = {
-  kind: ["schedule", "event", "webhook", "condition", "manual"],
+  kind: ["schedule", "event", "webhook", "delta_poll", "socket", "local_watch", "condition", "manual"],
+  presetId: [...TRIGGER_PRESET_IDS],
+  pollMethod: ["GET", "POST"],
   conditionMetric: ["failure_rate", "spend_usd", "stale_wait_minutes", "consecutive_failures"],
 };
 
@@ -125,7 +174,8 @@ function withEnumHints(tool: DefinedTool): DefinedTool {
       ...tool.definition,
       parameters: tool.definition.parameters.map((p) => {
         const hint = ENUM_HINTS[p.name];
-        return hint && !p.enum ? { ...p, enum: [...hint] } : p;
+        const next = p.type === "array" && !p.items ? { ...p, items: { type: "string" } } : p;
+        return hint && !next.enum ? { ...next, enum: [...hint] } : next;
       }),
     },
   };
@@ -163,7 +213,21 @@ export function makeTriggersChatTools(deps: {
       const parsedMatchers = parseJsonObj(args.matchersJson, "matchersJson");
       if (!parsedMatchers.ok) return parsedMatchers.error;
 
+      const preset = args.presetId
+        ? resolveTriggerPreset(args.presetId as TriggerPresetId, {
+            ...(args.pollUrl ? { url: args.pollUrl } : args.socketUrl ? { url: args.socketUrl } : {}),
+            ...(args.authSecretRef ? { authSecretRef: args.authSecretRef } : {}),
+            ...(args.webhookSecretRef ? { secretRef: args.webhookSecretRef } : {}),
+            ...(args.intervalSec !== undefined ? { intervalSec: args.intervalSec } : {}),
+            ...(args.watchPaths ? { paths: args.watchPaths } : {}),
+            ...(args.watchGlob ? { glob: args.watchGlob } : {}),
+          })
+        : undefined;
+
+      const resolvedKind: TriggerKind = preset?.kind ?? args.kind;
+      const baseConfig: TriggerConfig = preset?.config ?? {};
       const config: TriggerConfig = {
+        ...baseConfig,
         ...(args.cron !== undefined ? { cron: args.cron } : {}),
         ...(args.timezone !== undefined ? { timezone: args.timezone } : {}),
         ...(args.quietHoursStart !== undefined ? { quietHoursStart: args.quietHoursStart } : {}),
@@ -171,6 +235,53 @@ export function makeTriggersChatTools(deps: {
         ...(args.eventName !== undefined ? { eventName: args.eventName } : {}),
         ...(args.conditionMetric !== undefined ? { conditionMetric: args.conditionMetric } : {}),
         ...(args.conditionThreshold !== undefined ? { conditionThreshold: args.conditionThreshold } : {}),
+        ...(resolvedKind === "delta_poll"
+          ? {
+              deltaPoll: {
+                ...(baseConfig.deltaPoll ?? { url: "" }),
+                ...(args.pollUrl !== undefined ? { url: args.pollUrl } : {}),
+                ...(args.pollMethod !== undefined ? { method: args.pollMethod } : {}),
+                ...(args.authSecretRef !== undefined ? { authSecretRef: args.authSecretRef } : {}),
+                ...(args.intervalSec !== undefined ? { intervalSec: args.intervalSec } : {}),
+                ...(args.itemsPath !== undefined ? { itemsPath: args.itemsPath } : {}),
+                ...(args.itemIdPath !== undefined ? { itemIdPath: args.itemIdPath } : {}),
+                ...(args.updatedAtPath !== undefined ? { updatedAtPath: args.updatedAtPath } : {}),
+                ...(args.etagHeader !== undefined ? { etagHeader: args.etagHeader } : {}),
+              },
+            }
+          : {}),
+        ...(resolvedKind === "webhook" && (baseConfig.webhook || args.webhookSecretRef || args.webhookSignatureHeader || args.webhookChallengeField)
+          ? {
+              webhook: {
+                ...(baseConfig.webhook ?? {}),
+                ...(args.webhookSecretRef !== undefined ? { secretRef: args.webhookSecretRef } : {}),
+                ...(args.webhookSignatureHeader !== undefined ? { signatureHeader: args.webhookSignatureHeader } : {}),
+                ...(args.webhookChallengeField !== undefined ? { challengeField: args.webhookChallengeField } : {}),
+              },
+            }
+          : {}),
+        ...(resolvedKind === "socket"
+          ? {
+              socket: {
+                ...(baseConfig.socket ?? {}),
+                ...(args.socketUrl !== undefined ? { connectUrl: args.socketUrl } : {}),
+                ...(args.socketHandshakeUrl !== undefined ? { handshakeUrl: args.socketHandshakeUrl } : {}),
+                ...(args.authSecretRef !== undefined ? { authSecretRef: args.authSecretRef } : {}),
+                ...(args.socketAckTemplate !== undefined ? { ackTemplate: args.socketAckTemplate } : {}),
+                ...(args.socketEventPath !== undefined ? { eventPath: args.socketEventPath } : {}),
+              },
+            }
+          : {}),
+        ...(resolvedKind === "local_watch"
+          ? {
+              localWatch: {
+                ...(baseConfig.localWatch ?? { paths: ["."] }),
+                ...(args.watchPaths !== undefined ? { paths: [...args.watchPaths] } : {}),
+                ...(args.watchGlob !== undefined ? { glob: args.watchGlob } : {}),
+                ...(args.watchDebounceMs !== undefined ? { debounceMs: args.watchDebounceMs } : {}),
+              },
+            }
+          : {}),
       };
       const flowControl: TriggerFlowControl = {
         ...(args.cooldownSeconds !== undefined ? { cooldownSeconds: args.cooldownSeconds } : {}),
@@ -179,18 +290,19 @@ export function makeTriggersChatTools(deps: {
         ...(args.rateLimitPerHour !== undefined ? { rateLimitPerHour: args.rateLimitPerHour } : {}),
       };
       const matchers = parsedMatchers.value as TriggerMatcherGroup | undefined;
+      const promptTemplate = args.promptTemplate ?? preset?.defaultPromptTemplate;
 
       const existing = args.id ? await Effect.runPromise(getTrigger(db, args.id)) : null;
       const res = existing
         ? await Effect.runPromise(
             updateTrigger(db, existing.id, {
               name: args.name,
-              kind: args.kind,
+              kind: resolvedKind,
               ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
               config,
               ...(matchers !== undefined ? { matchers } : {}),
               flowControl,
-              ...(args.promptTemplate !== undefined ? { promptTemplate: args.promptTemplate } : {}),
+              ...(promptTemplate !== undefined ? { promptTemplate } : {}),
             }),
           )
         : await Effect.runPromise(
@@ -198,12 +310,12 @@ export function makeTriggersChatTools(deps: {
               ...(args.id ? { id: args.id } : {}),
               autonomicId: args.autonomicId,
               name: args.name,
-              kind: args.kind,
+              kind: resolvedKind,
               ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
               config,
               ...(matchers !== undefined ? { matchers } : {}),
               flowControl,
-              ...(args.promptTemplate !== undefined ? { promptTemplate: args.promptTemplate } : {}),
+              ...(promptTemplate !== undefined ? { promptTemplate } : {}),
             }),
           );
 
@@ -211,7 +323,7 @@ export function makeTriggersChatTools(deps: {
       const action = existing ? "update" : "create";
       emitResourceChanged("autonomics", existing ? "trigger-update" : "trigger-create", res.trigger.id);
       onMutated?.({ action, id: res.trigger.autonomicId });
-      return JSON.stringify({ ok: true, trigger: res.trigger });
+      return JSON.stringify(scrubStimulusOutput({ ok: true, trigger: res.trigger }));
     },
   });
 

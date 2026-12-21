@@ -6,8 +6,24 @@
  */
 import { Schema } from "effect";
 import { parseCron } from "@reactive-agents/gateway";
+import {
+  DeltaPollConfigSchema,
+  LocalWatchConfigSchema,
+  SocketIngressConfigSchema,
+  WebhookIngressConfigSchema,
+  sanitizeHeadersForStorage,
+} from "./stimulus/types.js";
 
-export const TriggerKindSchema = Schema.Literal("schedule", "event", "webhook", "condition", "manual");
+export const TriggerKindSchema = Schema.Literal(
+  "schedule",
+  "event",
+  "webhook",
+  "delta_poll",
+  "socket",
+  "local_watch",
+  "condition",
+  "manual",
+);
 export type TriggerKind = typeof TriggerKindSchema.Type;
 
 export const MatcherOperatorSchema = Schema.Literal(
@@ -55,6 +71,7 @@ export const ConditionMetricSchema = Schema.Literal(
 export type ConditionMetric = typeof ConditionMetricSchema.Type;
 
 export const TriggerConfigSchema = Schema.Struct({
+  presetId: Schema.optional(Schema.String),
   cron: Schema.optional(Schema.String),
   intervalSeconds: Schema.optional(Schema.Number),
   timezone: Schema.optional(Schema.String),
@@ -65,6 +82,10 @@ export const TriggerConfigSchema = Schema.Struct({
   webhookPath: Schema.optional(Schema.String),
   webhookSecretHint: Schema.optional(Schema.String),
   webhookSigningHeader: Schema.optional(Schema.String),
+  webhook: Schema.optional(WebhookIngressConfigSchema),
+  deltaPoll: Schema.optional(DeltaPollConfigSchema),
+  socket: Schema.optional(SocketIngressConfigSchema),
+  localWatch: Schema.optional(LocalWatchConfigSchema),
   conditionMetric: Schema.optional(ConditionMetricSchema),
   conditionThreshold: Schema.optional(Schema.Number),
   conditionWindowMinutes: Schema.optional(Schema.Number),
@@ -297,6 +318,45 @@ export function validateTriggerRuleFields(
         error: 'Event trigger requires a non-empty "config.eventName" (e.g. "github.pr.opened").',
       };
     }
+  } else if (kind === "delta_poll") {
+    if (!config.deltaPoll?.url?.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-delta-poll",
+        error: 'Delta Poll trigger requires a non-empty "config.deltaPoll.url".',
+      };
+    }
+    if (
+      config.deltaPoll.intervalSec !== undefined &&
+      (!Number.isFinite(config.deltaPoll.intervalSec) || config.deltaPoll.intervalSec <= 0)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-delta-poll",
+        error: '"config.deltaPoll.intervalSec" must be a positive number.',
+      };
+    }
+  } else if (kind === "socket") {
+    if (!config.socket?.connectUrl?.trim() && !config.socket?.handshakeUrl?.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-socket",
+        error: 'Socket trigger requires "config.socket.connectUrl" or "config.socket.handshakeUrl".',
+      };
+    }
+  } else if (kind === "local_watch") {
+    const validPaths = (config.localWatch?.paths ?? []).map((p) => p.trim()).filter(Boolean);
+    if (validPaths.length === 0) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-local-watch",
+        error: 'Local Watch trigger requires at least one path in "config.localWatch.paths".',
+      };
+    }
   } else if (kind === "condition") {
     if (!config.conditionMetric) {
       return { ok: false, status: 400, code: "invalid-condition", error: 'Condition trigger requires "config.conditionMetric".' };
@@ -316,14 +376,34 @@ export function validateTriggerRuleFields(
     }
   }
 
+  const sanitizedDeltaPoll = config.deltaPoll
+    ? {
+        ...config.deltaPoll,
+        url: config.deltaPoll.url.trim(),
+        ...(sanitizeHeadersForStorage(config.deltaPoll.headers)
+          ? { headers: sanitizeHeadersForStorage(config.deltaPoll.headers) }
+          : { headers: undefined }),
+      }
+    : undefined;
+  const cleanDeltaPoll = sanitizedDeltaPoll
+    ? (() => {
+        const { headers, ...rest } = sanitizedDeltaPoll;
+        return headers ? { ...rest, headers } : rest;
+      })()
+    : undefined;
+
   const normalizedConfig: TriggerConfig = {
     ...config,
     ...(config.cron ? { cron: config.cron.trim().replace(/\s+/g, " ") } : {}),
     ...(config.eventName ? { eventName: config.eventName.trim() } : {}),
+    ...(cleanDeltaPoll ? { deltaPoll: cleanDeltaPoll } : {}),
     ...(kind === "webhook"
       ? {
-          webhookPath: config.webhookPath?.trim() || `/api/webhooks/triggers/${triggerId}`,
-          webhookSigningHeader: config.webhookSigningHeader?.trim() || "x-cortex-signature-256",
+          webhookPath: config.webhookPath?.trim() || `/api/triggers/webhook/${triggerId}`,
+          webhookSigningHeader:
+            config.webhook?.signatureHeader?.trim() ||
+            config.webhookSigningHeader?.trim() ||
+            "x-cortex-signature-256",
         }
       : {}),
   };

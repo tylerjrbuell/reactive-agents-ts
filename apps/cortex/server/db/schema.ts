@@ -708,6 +708,18 @@ export function applySchema(db: Database): void {
     CREATE INDEX IF NOT EXISTS idx_cortex_trigger_firings_autonomic
       ON cortex_trigger_firings(autonomic_id, created_at DESC);
 
+    -- Persisted restart-safe cursors & ETags for HttpDeltaPoller (services/stimulus/http-delta-poller.ts).
+    CREATE TABLE IF NOT EXISTS cortex_trigger_cursors (
+      trigger_id     TEXT PRIMARY KEY REFERENCES cortex_triggers(trigger_id) ON DELETE CASCADE,
+      etag           TEXT,
+      cursor         TEXT,
+      last_item_id   TEXT,
+      seen_ids_json  TEXT    NOT NULL DEFAULT '[]',
+      last_polled_at INTEGER,
+      last_status    INTEGER,
+      updated_at     INTEGER NOT NULL
+    );
+
     -- Governed fleet delegation legs (Issue #470, Slice B-2: services/fleet-team.ts).
     CREATE TABLE IF NOT EXISTS cortex_delegation_legs (
       leg_id           TEXT PRIMARY KEY,
