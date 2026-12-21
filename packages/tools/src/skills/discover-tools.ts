@@ -34,6 +34,8 @@ export interface AvailableLazyServer {
   readonly name: string;
   readonly toolCount?: number;
   readonly loadToolName?: string;
+  /** Parameter name expected by `loadToolName` (default `"name"`). Hosts such as Cortex pass `"server"`. */
+  readonly loadToolParam?: string;
 }
 
 /**
@@ -693,9 +695,10 @@ function lazyServerHints(
     seen.add(key);
     const countPart = s.toolCount !== undefined ? ` (${s.toolCount} tools)` : "";
     const loadTool = s.loadToolName ?? "load_mcp_server";
+    const loadParam = s.loadToolParam ?? "name";
     lines.push(
       `Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. ` +
-        `Call ${loadTool}({ name: '${s.name}' }) to load it, then call discover-tools.`,
+        `Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it, then call discover-tools.`,
     );
   }
   return lines;

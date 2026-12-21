@@ -97,6 +97,7 @@ const TOOLS_OPTION_KEYS: Readonly<Record<keyof ToolsOptions, true>> = {
   resultCompression: true,
   allowedTools: true,
   focusedTools: true,
+  availableLazyServers: true,
   adaptive: true,
   builtins: true,
   disclosure: true,

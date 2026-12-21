@@ -713,7 +713,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * focusedTools (soft guidance) → allowedTools (hard restriction) → all tools.
    * Default: undefined (no soft focus)
    */
-  focusedTools?: readonly string[];
+  focusedTools?: readonly string[]; availableLazyServers?: () => ReadonlyArray<import("@reactive-agents/tools").AvailableLazyServer>;
 
   /**
    * Tool names a `.withContract({ tools: [{ kind: "forbidden", name }] })`

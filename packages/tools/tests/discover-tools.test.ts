@@ -856,6 +856,16 @@ describe("discover-tools handler — Item 161 regressions", () => {
     expect(custom.out).toContain(
       "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it, then call discover-tools.",
     );
+
+    const ref3 = await Effect.runPromise(Ref.make(new Set<string>()));
+    const cortexStyle = await runWithRef(
+      { query: "linear issues" },
+      ref3,
+      { availableLazyServers: () => [{ name: "linear", toolCount: 9, loadToolParam: "server" }] },
+    );
+    expect(cortexStyle.out).toContain(
+      "Lazy MCP server 'linear' (9 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'linear' }) to load it, then call discover-tools.",
+    );
   });
 
   it("appends lazy MCP server hint when catalog is empty or query hits an unrelated tool with server prefix", async () => {

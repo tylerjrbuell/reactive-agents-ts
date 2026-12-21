@@ -240,6 +240,9 @@ export const resolveExecutableToolCapabilities = (input: {
               getAllToolDefinitions: () => catalog,
               getTaskRelevantTools: taskRelevantToolNames(input.task, catalog),
               schemaBudget,
+              ...(envelope?.rails.availableLazyServers !== undefined
+                ? { availableLazyServers: envelope.rails.availableLazyServers }
+                : {}),
             }),
           )
           .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/capabilities/act/tool-capabilities.ts:discover-tools", tag: errorTag(err) })));

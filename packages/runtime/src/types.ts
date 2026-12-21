@@ -839,7 +839,7 @@ export type ReactiveAgentsConfig = Schema.Schema.Type<typeof ReactiveAgentsConfi
    * Prompt-only tool guidance: only these appear in the prompt, always with full schema
    * (allocator pin); never blocks execution. Wins over allowedTools for prompt visibility.
    */
-  readonly focusedTools?: readonly string[];
+  readonly focusedTools?: readonly string[]; readonly availableLazyServers?: () => ReadonlyArray<import("@reactive-agents/tools").AvailableLazyServer>;
   /**
    * Tool names a `.withContract({ tools: [{ kind: "forbidden", name }] })`
    * declares MUST NOT be visible to the LLM (TaskContract definition,
