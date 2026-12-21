@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { parseCron, shouldFireAt, type CronExpression } from "@reactive-agents/gateway";
 import { ChatSessionBusyError, type CortexChatResult } from "./chat-session-service.js";
 import { generateTaskId } from "@reactive-agents/core";
+import { ManagedIntervalScheduler } from "./cortex-scheduler.js";
 
 /** Max live schedules per chat session (design decision 6). */
 export const MAX_SCHEDULES_PER_SESSION = 3;
@@ -146,7 +147,7 @@ export type ScheduleTurnRunner = (sessionId: string, message: string) => Promise
  * is skipped, not queued. One unref'd ticker; call {@link dispose} on shutdown.
  */
 export class ChatScheduleService {
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private readonly scheduler: ManagedIntervalScheduler;
   private ticking = false;
   private readonly now: () => number;
   private readonly tickMs: number;
@@ -158,21 +159,21 @@ export class ChatScheduleService {
   ) {
     this.now = opts?.now ?? Date.now;
     this.tickMs = opts?.tickMs ?? 60_000;
+    this.scheduler = new ManagedIntervalScheduler({
+      name: "chat-schedule-service",
+      intervalMs: this.tickMs,
+      onTick: () => this.tick(),
+    });
   }
 
-  /** Start the single ticker. Idempotent; the timer is unref'd so it never holds the process open. */
+  /** Start the single Effect-managed ticker. Idempotent. */
   start(): void {
-    if (this.timer) return;
-    this.timer = setInterval(() => {
-      void this.tick();
-    }, this.tickMs);
-    this.timer.unref();
+    this.scheduler.start();
   }
 
-  /** Stop the ticker. Safe to call repeatedly. */
+  /** Stop the ticker and cancel pending timers. Safe to call repeatedly. */
   dispose(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = undefined;
+    this.scheduler.stop();
   }
 
   /** Create a schedule, or return why not (invalid spec, cap reached, unknown session). */

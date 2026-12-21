@@ -33,6 +33,7 @@
  * with the cache nearly full) is reported as Docker's disk being full.
  */
 import { execFile } from "node:child_process";
+import { ManagedIntervalScheduler } from "../cortex-scheduler.js";
 import { diskFullSentence, isDiskFullText, MIN_FREE_FOR_DOWNLOAD_BYTES, parseDfAvailableBytes } from "./speech-disk.js";
 import { classifyDockerStartFailure, cudaFailureSentence, fallbackFor, type SpeechFallback } from "./speech-failure.js";
 import { applyLocalSpeechConfig, type LocalSpeechConfigPatch } from "./local-speech-config.js";
@@ -227,7 +228,13 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
   let serverUp: boolean | null = null;
   let policyChecked = false;
   let inflight: Promise<SpeechStatus> | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  const scheduler = new ManagedIntervalScheduler({
+    name: "speech-supervisor",
+    intervalMs,
+    onTick: () => {
+      void ensure("timer");
+    },
+  });
   let cache: { freeBytes: number; checkedAt: number } | null = null;
   /** Set while the server runs on the CPU image because the GPU container would not start (device `auto` only). */
   let fallback: SpeechFallback | null = null;
@@ -692,14 +699,12 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
       if (keepRunning() && now() - lastCheckAt >= TOUCH_GAP_MS) void ensure("use");
     },
     start() {
-      if (timer !== null) return;
+      if (scheduler.isRunning) return;
       if (keepRunning()) void ensure("startup");
-      timer = setInterval(() => void ensure("timer"), intervalMs);
-      timer.unref?.();
+      scheduler.start();
     },
     stop() {
-      if (timer !== null) clearInterval(timer);
-      timer = null;
+      scheduler.stop();
     },
   };
 }
