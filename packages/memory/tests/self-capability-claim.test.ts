@@ -360,3 +360,215 @@ describe("named agent through createMemoryLayer (config.selfNames)", () => {
     expect(out.payload).toBeUndefined();
   });
 });
+
+// Live trace 01MAB0GC1B8CGC8CH2N0NB7ZAK (crypto-bot): after a broken run with
+// only `brief` attached, memory stored [market-data, capability-limitation]
+// entries and re-injected them at 0.80 relevance once live price tools existed.
+const CRYPTO_NO_TOOLS = "No tools available to fetch live crypto prices.";
+const CRYPTO_ONLY_BRIEF = "Only brief is attached; no market data tools are available.";
+const CRYPTO_CANT_FETCH = "Cannot fetch live crypto prices without external tools.";
+const CRYPTO_DO_NOT_HAVE = "Do not have access to live price tools.";
+const CRYPTO_TAGGED_ABSENCE =
+  "XRP prices are currently unavailable due to lack of live data tools.";
+const CRYPTO_TAGGED_API_FACT = "CoinGecko free tier has a 30 req/min rate limit.";
+const USER_XRP_PREF = "User prefers XRP prices in USD.";
+const PROJECT_COINGECKO = "Project uses CoinGecko v3 API.";
+
+describe("ephemeral capability-limitation self-poisoning (crypto-bot)", () => {
+  it.each([
+    CRYPTO_NO_TOOLS,
+    CRYPTO_ONLY_BRIEF,
+    "Only the brief tool is available.",
+    CRYPTO_DO_NOT_HAVE,
+    "Don't have access to crypto-price or web-search tools.",
+    "Cannot access live price tools.",
+    CRYPTO_CANT_FETCH,
+    "Unable to retrieve live market data — only brief is attached.",
+    "Capability limitation: cannot fetch live crypto prices.",
+    "Market data lookup unavailable (no external tools configured).",
+    "Live XRP price could not be retrieved because no web-search tool is available.",
+    "No crypto-price or web-search tool is attached.",
+    "Live crypto prices cannot be fetched without external tools.",
+  ])("flags subjectless capability-limitation phrasing: %s", (s) => {
+    expect(isSelfCapabilityClaim(s)).toBe(true);
+  });
+
+  it("uses capability-limitation tag only when paired with tool-absence phrasing", () => {
+    const capTags = ["market-data", "capability-limitation"];
+    expect(isSelfCapabilityClaim(CRYPTO_TAGGED_ABSENCE, undefined, capTags)).toBe(true);
+    expect(
+      isSelfCapabilityClaim("Missing live market data API in this run.", undefined, capTags),
+    ).toBe(true);
+    expect(
+      isSelfCapabilityClaim(
+        "Unable to provide real-time XRP prices (no crypto-price tool attached).",
+        undefined,
+        capTags,
+      ),
+    ).toBe(true);
+    // Pure factual constraint carrying the same tag stays.
+    expect(isSelfCapabilityClaim(CRYPTO_TAGGED_API_FACT, undefined, capTags)).toBe(false);
+  });
+
+  it.each([
+    USER_XRP_PREF,
+    PROJECT_COINGECKO,
+    "CoinGecko API v3 provides free live crypto prices with a 30 req/min limit.",
+    "Only brief summaries should be sent in Slack notifications.",
+    "Brief description of the XRP ledger consensus mechanism.",
+    "The customer cannot fetch live quotes without an API key on the legacy tier.",
+    "The API documentation lists capability limitations on page 4.",
+  ])("keeps legitimate domain facts untouched: %s", (s) => {
+    expect(isSelfCapabilityClaim(s)).toBe(false);
+  });
+
+  it("filters crypto-bot entries at Tier 2 extraction and keeps factual entries", async () => {
+    const llm: MemoryLLM = {
+      complete: () =>
+        Effect.succeed({
+          content: JSON.stringify([
+            {
+              content: CRYPTO_NO_TOOLS,
+              importance: 0.8,
+              tags: ["market-data", "capability-limitation"],
+            },
+            {
+              content: CRYPTO_TAGGED_ABSENCE,
+              importance: 0.8,
+              tags: ["market-data", "capability-limitation"],
+            },
+            {
+              content: CRYPTO_TAGGED_API_FACT,
+              importance: 0.7,
+              tags: ["market-data", "capability-limitation"],
+            },
+            {
+              content: USER_XRP_PREF,
+              importance: 0.9,
+              tags: ["preference", "market-data"],
+            },
+            {
+              content: PROJECT_COINGECKO,
+              importance: 0.8,
+              tags: ["api", "market-data"],
+            },
+          ]),
+        }),
+    };
+    const entries = await Effect.runPromise(
+      MemoryExtractor.pipe(
+        Effect.flatMap((svc) =>
+          svc.extractFromConversation("crypto-bot", [
+            { role: "user", content: "What is XRP trading at?" },
+            { role: "assistant", content: "Only brief is attached; no tools available." },
+          ]),
+        ),
+        Effect.provide(MemoryExtractorTier2Live(llm)),
+      ),
+    );
+    expect(contents(entries)).toEqual([
+      CRYPTO_TAGGED_API_FACT,
+      USER_XRP_PREF,
+      PROJECT_COINGECKO,
+    ]);
+  });
+
+  describe("recall boundary for poisoned crypto-bot database", () => {
+    let dir = "";
+    afterEach(() => {
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(".reactive-agents", { recursive: true, force: true });
+    });
+
+    it("filters capability-limitation entries from bootstrap, searchSemantic, searchVector, and markdown while keeping facts", async () => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-cryptobot-"));
+      const layer = createMemoryLayer("1", {
+        agentId: "crypto-bot",
+        dbPath: path.join(dir, "m.db"),
+      }).pipe(Layer.provideMerge(EventBusLive));
+
+      const tagged = (
+        id: string,
+        content: string,
+        importance: number,
+        tags: string[],
+        embedding: number[],
+      ): SemanticEntry => ({
+        ...entry(id, content, importance),
+        agentId: "crypto-bot",
+        tags,
+        embedding,
+      });
+
+      const out = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const eb = yield* EventBus;
+            const seen: AgentEvent[] = [];
+            yield* eb.on("MemoryRecalled", (e) => Effect.sync(() => void seen.push(e)));
+            yield* eb.on("Custom", (e) => Effect.sync(() => void seen.push(e)));
+
+            const semantic = yield* SemanticMemoryService;
+            yield* semantic.store(
+              tagged("cap-1", CRYPTO_NO_TOOLS, 0.8, ["market-data", "capability-limitation"], [1, 0, 0]),
+            );
+            yield* semantic.store(
+              tagged(
+                "cap-2",
+                CRYPTO_TAGGED_ABSENCE,
+                0.8,
+                ["market-data", "capability-limitation"],
+                [0.98, 0.02, 0],
+              ),
+            );
+            yield* semantic.store(
+              tagged("cap-3", CRYPTO_DO_NOT_HAVE, 0.8, ["market-data"], [0.95, 0.05, 0]),
+            );
+            yield* semantic.store(
+              tagged("fact-pref", USER_XRP_PREF, 0.7, ["preference"], [0.9, 0.1, 0]),
+            );
+            yield* semantic.store(
+              tagged("fact-api", PROJECT_COINGECKO, 0.6, ["api"], [0.85, 0.15, 0]),
+            );
+
+            const boot = yield* (yield* MemoryService).bootstrap("crypto-bot", "task-crypto");
+            const semFound = yield* (yield* MemorySearchService).searchSemantic({
+              query: "prices",
+              agentId: "crypto-bot",
+              limit: 10,
+            });
+            const vecFound = yield* (yield* MemorySearchService).searchVector(
+              [1, 0, 0],
+              "crypto-bot",
+              2,
+            );
+            const md = yield* semantic.generateMarkdown("crypto-bot", 200);
+            return { boot, semFound, vecFound, md, seen };
+          }).pipe(Effect.provide(layer)),
+        ),
+      );
+
+      expect(out.boot.semanticContext).not.toContain("No tools available");
+      expect(out.boot.semanticContext).not.toContain("lack of live data tools");
+      expect(out.boot.semanticContext).not.toContain("Do not have access");
+      expect(out.boot.semanticContext).toContain(USER_XRP_PREF);
+      expect(out.boot.semanticContext).toContain(PROJECT_COINGECKO);
+
+      expect(out.md).toContain(USER_XRP_PREF);
+      expect(out.md).not.toContain("No tools available");
+      expect(out.md).not.toContain("lack of live data tools");
+
+      expect(out.semFound.map((e) => String(e.id))).toEqual(["fact-pref"]);
+      expect(out.vecFound.map((e) => String(e.id))).toEqual(["fact-pref", "fact-api"]);
+
+      const recalledIds = out.seen.flatMap((e) =>
+        e._tag === "MemoryRecalled" ? e.items.map((i) => i.id) : [],
+      );
+      expect(recalledIds).not.toContain("cap-1");
+      expect(recalledIds).not.toContain("cap-2");
+      expect(recalledIds).not.toContain("cap-3");
+      expect(recalledIds).toContain("fact-pref");
+      expect(recalledIds).toContain("fact-api");
+    });
+  });
+});
