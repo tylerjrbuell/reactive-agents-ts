@@ -118,12 +118,20 @@ describe("background spawn", () => {
     await h.registry.close().pipe(Effect.runPromise);
   }, 30_000);
 
-  it("blocking spawn is unchanged: no background flag, the result comes back whole", async () => {
+  it("blocking spawn returns whole result and retains finished snapshot for continuation", async () => {
     const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: sync done" }] });
     const out = (await h.spawn({ task: "blocking job", name: "blocker" })) as SubAgentResult;
     expect(out.subAgentName).toBe("blocker");
     expect(out.success).toBe(true);
-    expect(h.registry.finished()).toEqual([]);
+    expect(h.registry.runningBackground()).toBe(0);
+    const finished = h.registry.finished();
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({
+      name: "blocker",
+      task: "blocking job",
+      status: "completed",
+    });
+    expect(finished[0]?.snapshot?.resultSummary).toBeDefined();
   }, 30_000);
 
   it("a spawn-agents batch where every task is background returns an array of BackgroundSpawnResult", async () => {

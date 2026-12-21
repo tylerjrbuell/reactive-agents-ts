@@ -68,6 +68,7 @@ export const startBackgroundSubAgent = (
           result,
           startedAt: started.handle?.startedAt ?? Date.now(),
           finishedAt: Date.now(),
+          snapshot: registry.getSnapshot(id),
         });
       }),
       lifetime,

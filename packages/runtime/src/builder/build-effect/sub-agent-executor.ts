@@ -26,7 +26,7 @@
  * so a child failure can never cascade to fail the parent.
  */
 
-import { Effect, type Context, type Scope, Schema } from "effect";
+import { Effect, type Context, Scope, Schema } from "effect";
 import type { Task, RunContext } from "@reactive-agents/core";
 import {
   generateTaskId,
@@ -35,12 +35,12 @@ import {
   rootContext,
   childContext,
 } from "@reactive-agents/core";
-import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
-import type { ChildAgentHandle } from "../../child-agents.js";
+import { currentRunContext, getRunSlot } from "@reactive-agents/core/internal/run-scope";
+import { childAgentsSlot, type ChildAgentHandle, type ChildContinuationRunner, type ChildHistorySnapshot, type ContinueChildResult } from "../../child-agents.js";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
-import { MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
+import { backgroundNextStep, MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
@@ -667,6 +667,131 @@ export const startSubAgentTask = (
     // Fork into the PARENT's fiber tree: parent interruption reaches the
     // child. `Fiber.await` returns an Exit, so a child FAILURE is contained
     // in `settleChild` and mapped to a structured result — it never cascades.
+    const registry = yield* getRunSlot(childAgentsSlot);
+    const resolvedProvider = parentProvider ?? "test";
+    const resolvedModel = t.model ?? subAgentModel ?? parentModel;
+    const formatContinuationTask = (
+      originalTask: string,
+      snapshot: ChildHistorySnapshot,
+      followUpMessage: string,
+    ): string => {
+      const historyLines: string[] = [];
+      if (snapshot.messages && snapshot.messages.length > 0) {
+        for (const m of snapshot.messages.slice(-16)) {
+          const role = typeof m["role"] === "string" ? m["role"] : "message";
+          const content =
+            typeof m["content"] === "string"
+              ? m["content"]
+              : m["content"] !== undefined
+                ? JSON.stringify(m["content"])
+                : "";
+          if (content.trim().length > 0) {
+            historyLines.push(`[${role}]: ${content.slice(0, 2_000)}`);
+          }
+        }
+      } else if (snapshot.resultSummary && snapshot.resultSummary.trim().length > 0) {
+        historyLines.push(`[previous-result]: ${snapshot.resultSummary.slice(0, 4_000)}`);
+      }
+      const priorContext =
+        historyLines.length > 0
+          ? `Prior conversation history:\n${historyLines.join("\n")}\n\n`
+          : "";
+      return (
+        `Continuing prior sub-agent task: ${originalTask}\n\n` +
+        priorContext +
+        `Follow-up request from parent:\n${followUpMessage}`
+      );
+    };
+    const continueRunner: ChildContinuationRunner = ({ child, snapshot, message, background, continuedFrom }) =>
+      Effect.gen(function* () {
+        const continuationTask = formatContinuationTask(child.task, snapshot, message);
+        const continuationArgs: SubAgentTaskArgs = {
+          ...t,
+          name: child.name,
+          task: continuationTask,
+          ...(snapshot.model !== undefined ? { model: snapshot.model } : {}),
+        };
+        if (background) {
+          const lifetime = registry.lifetime();
+          const nextStarted = yield* startSubAgentTask(continuationArgs, deps, runtimeShared).pipe(
+            Effect.provideService(Scope.Scope, lifetime),
+          );
+          const nextId = nextStarted.childId;
+          if (nextId === undefined) {
+            const refused = yield* nextStarted.await;
+            return {
+              ok: true,
+              id: continuedFrom,
+              name: child.name,
+              status: refused.success ? "completed" : "failed",
+              childState: refused.success ? "completed" : "failed",
+              continued: true,
+              continuedFrom,
+              result: refused,
+            } satisfies ContinueChildResult;
+          }
+          registry.expectBackground(nextId);
+          yield* Effect.forkIn(
+            Effect.map(nextStarted.await, (result) => {
+              const ended = nextStarted.handle?.status();
+              const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
+              registry.finish({
+                id: nextId,
+                name: child.name,
+                task: continuationTask,
+                status,
+                result,
+                startedAt: nextStarted.handle?.startedAt ?? Date.now(),
+                finishedAt: Date.now(),
+                continuedFrom,
+                snapshot: registry.getSnapshot(nextId),
+              });
+            }),
+            lifetime,
+          );
+          return {
+            ok: true,
+            id: nextId,
+            name: child.name,
+            status: "running",
+            childState: "running",
+            continued: true,
+            continuedFrom,
+            next: backgroundNextStep(nextId),
+          } satisfies ContinueChildResult;
+        }
+        return yield* Effect.scoped(
+          Effect.gen(function* () {
+            const nextStarted = yield* startSubAgentTask(continuationArgs, deps, runtimeShared);
+            const result = yield* nextStarted.await;
+            const ended = nextStarted.handle?.status();
+            const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
+            const nextId = nextStarted.childId ?? continuedFrom;
+            registry.finish({
+              id: nextId,
+              name: child.name,
+              task: continuationTask,
+              status,
+              result,
+              startedAt: nextStarted.handle?.startedAt ?? Date.now(),
+              finishedAt: Date.now(),
+              continuedFrom,
+              snapshot: registry.getSnapshot(nextId),
+            });
+            return {
+              ok: true,
+              id: nextId,
+              name: child.name,
+              status,
+              childState: status,
+              continued: true,
+              continuedFrom,
+              result,
+            } satisfies ContinueChildResult;
+          }),
+        );
+      });
+
     const started = yield* startChildRun({
       name: t.name,
       task: t.task,
@@ -674,6 +799,13 @@ export const startSubAgentTask = (
       correlationId: agentId,
       context: childCtx,
       effect: childEffect,
+      snapshotMeta: {
+        systemPrompt: composedSystemPrompt,
+        ...(childAllowed !== undefined ? { toolNames: childAllowed } : {}),
+        ...(resolvedModel !== undefined ? { model: resolvedModel } : {}),
+        provider: resolvedProvider,
+      },
+      continueRunner,
     });
     const settle = settleChild({
       name: t.name,
@@ -689,6 +821,23 @@ export const startSubAgentTask = (
       childId: started.id,
       handle: started.handle,
       // Interrupted while waiting (a background child stopped at run end): fold what the child spent so far.
-      await: Effect.map(Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)), (result): SubAgentResult => ({ ...result, childId: started.id })),
+      await: Effect.map(
+        Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)),
+        (result): SubAgentResult => {
+          const ended = started.handle.status();
+          const status = ended === "stopped" || ended === "terminated" ? "stopped" : result.success ? "completed" : "failed";
+          registry.finish({
+            id: started.id,
+            name: t.name,
+            task: t.task,
+            status,
+            result: { ...result, childId: started.id },
+            startedAt: started.handle.startedAt,
+            finishedAt: Date.now(),
+            snapshot: registry.getSnapshot(started.id),
+          });
+          return { ...result, childId: started.id };
+        },
+      ),
     };
   });

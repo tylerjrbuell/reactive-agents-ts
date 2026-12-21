@@ -253,7 +253,7 @@ function lifecycleChangedBetween(
     if (isDelegationTool(act.name)) return true;
     if (isManageAgentsTool(act.name)) {
       const actName = normalizeAction(act.args);
-      if (actName !== "stop" && actName !== "steer") continue;
+      if (actName !== "stop" && actName !== "steer" && actName !== "continue") continue;
       const actId = normalizeId(act.args);
       if (targetId === undefined || actId === targetId) return true;
     }
@@ -292,6 +292,9 @@ export function shouldBypassDuplicateReplayForManageAgents(
   }
   if (action === "steer") {
     return isTransientSteerObservation(priorContent);
+  }
+  if (action === "continue") {
+    return true;
   }
   return false;
 }
@@ -385,6 +388,10 @@ export function evaluateManageAgentsRepetition(
       };
     }
 
+    return { pass: true };
+  }
+
+  if (action === "continue") {
     return { pass: true };
   }
 
