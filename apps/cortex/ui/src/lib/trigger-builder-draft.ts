@@ -11,6 +11,8 @@ import type {
   EventCatalogItem,
   MatcherLogic,
   MatcherOperator,
+  ReflexDeliveryTarget,
+  ReflexRunContext,
   TriggerConfig,
   TriggerFlowControl,
   TriggerKind,
@@ -85,6 +87,15 @@ export interface TriggerBuilderDraft {
   cooldownSeconds: string;
   rateLimitPerHour: string;
   dedupeKeyTemplate: string;
+  precheckEnabled: boolean;
+  coalesceWindowMs: string;
+  maxConsecutiveFailures: string;
+  runContext: ReflexRunContext;
+  modelOverrideMode: "inherit" | "override";
+  overrideProvider: string;
+  overrideModel: string;
+  deliveryTarget: ReflexDeliveryTarget;
+  letAutonomicReact: boolean;
   promptTemplate: string;
   sampleEventName: string;
   samplePayloadText: string;
@@ -165,6 +176,25 @@ export function createTriggerDraft(params: {
       cooldownSeconds: t.flowControl.cooldownSeconds !== undefined ? String(t.flowControl.cooldownSeconds) : "",
       rateLimitPerHour: t.flowControl.rateLimitPerHour !== undefined ? String(t.flowControl.rateLimitPerHour) : "",
       dedupeKeyTemplate: t.flowControl.dedupeKeyTemplate ?? "",
+      precheckEnabled: t.flowControl.precheckEnabled !== false,
+      coalesceWindowMs:
+        t.flowControl.coalesceWindowMs !== undefined
+          ? String(t.flowControl.coalesceWindowMs)
+          : t.config.mcpPoll?.coalesceWindowMs !== undefined
+            ? String(t.config.mcpPoll.coalesceWindowMs)
+            : "",
+      maxConsecutiveFailures:
+        t.flowControl.maxConsecutiveFailures !== undefined
+          ? String(t.flowControl.maxConsecutiveFailures)
+          : t.config.mcpPoll?.maxConsecutiveFailures !== undefined
+            ? String(t.config.mcpPoll.maxConsecutiveFailures)
+            : "3",
+      runContext: t.config.runContext ?? "new-thread",
+      modelOverrideMode: t.config.modelOverride?.model || t.config.modelOverride?.provider ? "override" : "inherit",
+      overrideProvider: t.config.modelOverride?.provider ?? "",
+      overrideModel: t.config.modelOverride?.model ?? "",
+      deliveryTarget: t.config.delivery?.target ?? "home-chat",
+      letAutonomicReact: t.config.delivery?.letAutonomicReact ?? true,
       promptTemplate: t.promptTemplate,
       sampleEventName: t.kind === "event" ? evName : "",
       samplePayloadText: catMatch ? JSON.stringify(catMatch.samplePayload, null, 2) : "{}",
@@ -231,6 +261,15 @@ export function createTriggerDraft(params: {
     cooldownSeconds: "",
     rateLimitPerHour: "",
     dedupeKeyTemplate: "",
+    precheckEnabled: true,
+    coalesceWindowMs: "",
+    maxConsecutiveFailures: "3",
+    runContext: "new-thread",
+    modelOverrideMode: "inherit",
+    overrideProvider: "",
+    overrideModel: "",
+    deliveryTarget: "home-chat",
+    letAutonomicReact: true,
     promptTemplate: "Inspect {{event.name}} triggered by {{trigger.name}} at {{now}}.",
     sampleEventName: "github.pr.opened",
     samplePayloadText: firstCat ? JSON.stringify(firstCat.samplePayload, null, 2) : "{}",
@@ -441,6 +480,21 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
                     }
                   : {};
 
+  const reflexExecConfig: Partial<TriggerConfig> = {
+    runContext: draft.runContext,
+    modelOverride:
+      draft.modelOverrideMode === "override" && (draft.overrideProvider.trim() || draft.overrideModel.trim())
+        ? {
+            ...(draft.overrideProvider.trim() ? { provider: draft.overrideProvider.trim() } : {}),
+            ...(draft.overrideModel.trim() ? { model: draft.overrideModel.trim() } : {}),
+          }
+        : null,
+    delivery: {
+      target: draft.deliveryTarget,
+      letAutonomicReact: draft.letAutonomicReact,
+    },
+  };
+
   const flowControl: TriggerFlowControl = {
     ...(draft.cooldownSeconds.trim() !== "" && Number.isFinite(Number(draft.cooldownSeconds))
       ? { cooldownSeconds: Number(draft.cooldownSeconds) }
@@ -449,6 +503,13 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
       ? { rateLimitPerHour: Number(draft.rateLimitPerHour) }
       : {}),
     ...(draft.dedupeKeyTemplate.trim() ? { dedupeKeyTemplate: draft.dedupeKeyTemplate.trim() } : {}),
+    precheckEnabled: draft.precheckEnabled,
+    ...(draft.coalesceWindowMs.trim() !== "" && Number.isFinite(Number(draft.coalesceWindowMs)) && Number(draft.coalesceWindowMs) > 0
+      ? { coalesceWindowMs: Number(draft.coalesceWindowMs) }
+      : {}),
+    ...(draft.maxConsecutiveFailures.trim() !== "" && Number.isFinite(Number(draft.maxConsecutiveFailures)) && Number(draft.maxConsecutiveFailures) > 0
+      ? { maxConsecutiveFailures: Number(draft.maxConsecutiveFailures) }
+      : {}),
   };
 
   const validConditions: TriggerMatcherCondition[] = draft.conditions
@@ -464,7 +525,7 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
     name: draft.name.trim(),
     kind: draft.kind,
     enabled: draft.enabled,
-    config,
+    config: { ...config, ...reflexExecConfig },
     matchers: { logic: draft.matcherLogic, conditions: validConditions },
     flowControl,
     promptTemplate: draft.promptTemplate,

@@ -95,6 +95,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    max-width: 100%;
     max-height: 100%;
     background: var(--cortex-surface-1);
     color: var(--cortex-text);

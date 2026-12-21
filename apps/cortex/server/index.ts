@@ -80,6 +80,7 @@ import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
 import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { triggersRouter } from "./api/triggers.js";
+import { reflexesRouter } from "./api/reflexes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
@@ -493,6 +494,7 @@ export async function startCortexServer(
           ),
         )
         .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
+        .use(reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
         .use(
           externalMcpRouter({
             config: mcpConfig,

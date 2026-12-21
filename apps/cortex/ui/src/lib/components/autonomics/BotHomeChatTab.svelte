@@ -20,6 +20,7 @@
   import type { AutonomicEntry } from "$lib/autonomics.js";
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { pendingReflexChatDraft } from "$lib/reflexes.js";
 
   interface Props {
     entry: AutonomicEntry;
@@ -40,6 +41,10 @@
   }: Props = $props();
 
   const chat = $derived($chatStore);
+  const pendingDraft = $derived($pendingReflexChatDraft);
+  const activeInitialDraft = $derived(
+    !activeWorker && pendingDraft && pendingDraft.autonomicId === entry.id ? pendingDraft.prompt : "",
+  );
 
   let loading = $state(true);
   let loadError = $state("");
@@ -175,6 +180,7 @@
         <ChatPanel
           embedded={true}
           sessionId={targetSessionId}
+          initialDraft={activeInitialDraft}
           turns={chat.activeSessionId === targetSessionId ? chat.activeTurns : []}
           totals={chat.activeSessionId === targetSessionId ? chat.activeTotals : undefined}
           todo={chat.activeSessionId === targetSessionId ? chat.activeTodo : []}

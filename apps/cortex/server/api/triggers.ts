@@ -32,12 +32,61 @@ export interface TriggersRouterIngressOptions {
   readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
 }
 
-/** Create the `/api/triggers` Elysia router. */
-export const triggersRouter = (
+/**
+ * Normalize clean Reflex payload aliases (`title` -> `name`, `prompt` -> `promptTemplate`,
+ * top-level `runContext` / `modelOverride` / `delivery` -> `config.*`, `guardrails` -> `flowControl.*`)
+ * so `/api/reflexes` and `/api/triggers` share one single source of truth without breaking existing callers.
+ */
+export function normalizeReflexMutationBody(raw: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...raw };
+  if (typeof next.name !== "string" && typeof next.title === "string") {
+    next.name = next.title;
+  }
+  if (typeof next.promptTemplate !== "string" && typeof next.prompt === "string") {
+    next.promptTemplate = next.prompt;
+  }
+  const hasTopConfigFields =
+    next.runContext !== undefined || next.modelOverride !== undefined || next.delivery !== undefined;
+  if (hasTopConfigFields) {
+    const baseConfig =
+      typeof next.config === "object" && next.config !== null && !Array.isArray(next.config)
+        ? { ...(next.config as Record<string, unknown>) }
+        : {};
+    if (next.runContext !== undefined && baseConfig.runContext === undefined) {
+      baseConfig.runContext = next.runContext;
+    }
+    if (next.modelOverride !== undefined && baseConfig.modelOverride === undefined) {
+      baseConfig.modelOverride = next.modelOverride;
+    }
+    if (next.delivery !== undefined && baseConfig.delivery === undefined) {
+      baseConfig.delivery = next.delivery;
+    }
+    next.config = baseConfig;
+  }
+  if (typeof next.guardrails === "object" && next.guardrails !== null && !Array.isArray(next.guardrails)) {
+    const baseFc =
+      typeof next.flowControl === "object" && next.flowControl !== null && !Array.isArray(next.flowControl)
+        ? { ...(next.flowControl as Record<string, unknown>) }
+        : {};
+    next.flowControl = { ...(next.guardrails as Record<string, unknown>), ...baseFc };
+  }
+  delete next.title;
+  delete next.prompt;
+  delete next.runContext;
+  delete next.modelOverride;
+  delete next.delivery;
+  delete next.guardrails;
+  return next;
+}
+
+/** Shared route builder mounted at both `/api/triggers` and `/api/reflexes`. */
+export const createStimulusRouter = <const P extends "/api/triggers" | "/api/reflexes">(
+  prefix: P,
   db: AutonomicsDb,
   inboxOpts: BotInboxOptions = {},
   ingressOpts: TriggersRouterIngressOptions = {},
 ) => {
+  const includeReflexKeys = prefix === "/api/reflexes";
   const poller = new HttpDeltaPoller(db, {
     fetchFn: ingressOpts.fetchFn,
     secretResolver: ingressOpts.secretResolver,
@@ -49,14 +98,16 @@ export const triggersRouter = (
     onStimulus: ingressOpts.onStimulus,
   });
 
-  return new Elysia({ prefix: "/api/triggers" })
+  return new Elysia({ prefix })
     .get("/", async ({ query }) => {
       const q = query as Readonly<Record<string, string | undefined>>;
       const autonomicId = q.autonomicId?.trim() || undefined;
       const triggers = await Effect.runPromise(
         listTriggers(db, autonomicId ? { autonomicId } : {}),
       );
-      return { triggers, catalog: EVENT_CATALOG, presets: TRIGGER_PRESETS };
+      return includeReflexKeys
+        ? { reflexes: triggers, triggers, catalog: EVENT_CATALOG, presets: TRIGGER_PRESETS }
+        : { triggers, catalog: EVENT_CATALOG, presets: TRIGGER_PRESETS };
     })
     .get("/catalog", () => ({ catalog: EVENT_CATALOG }))
     .get("/presets", () => ({ presets: TRIGGER_PRESETS }))
@@ -207,34 +258,36 @@ export const triggersRouter = (
         set.status = 404;
         return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
       }
-      return { trigger };
+      return includeReflexKeys ? { reflex: trigger, trigger } : { trigger };
     })
     .post("/", async ({ body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
         set.status = 400;
         return { error: "Request body must be a JSON object.", code: "invalid-body" };
       }
-      const res = await Effect.runPromise(createTrigger(db, body));
+      const normalized = normalizeReflexMutationBody(body as Record<string, unknown>);
+      const res = await Effect.runPromise(createTrigger(db, normalized));
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
       set.status = 201;
       emitResourceChanged("autonomics", "trigger-create", res.trigger.id);
-      return { trigger: res.trigger };
+      return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .patch("/:id", async ({ params, body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
         set.status = 400;
         return { error: "Request body must be a JSON object.", code: "invalid-body" };
       }
-      const res = await Effect.runPromise(updateTrigger(db, params.id, body));
+      const normalized = normalizeReflexMutationBody(body as Record<string, unknown>);
+      const res = await Effect.runPromise(updateTrigger(db, params.id, normalized));
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
       }
       emitResourceChanged("autonomics", "trigger-update", res.trigger.id);
-      return { trigger: res.trigger };
+      return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .post("/:id/toggle", async ({ params, body, set }) => {
       const raw = typeof body === "object" && body !== null && !Array.isArray(body)
@@ -250,7 +303,7 @@ export const triggersRouter = (
         return { error: res.error, code: res.code };
       }
       emitResourceChanged("autonomics", "trigger-toggle", res.trigger.id);
-      return { trigger: res.trigger };
+      return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .delete("/:id", async ({ params, set }) => {
       const res = await Effect.runPromise(deleteTrigger(db, params.id));
@@ -274,3 +327,10 @@ export const triggersRouter = (
       return res.result;
     });
 };
+
+/** Create the `/api/triggers` Elysia router. */
+export const triggersRouter = (
+  db: AutonomicsDb,
+  inboxOpts: BotInboxOptions = {},
+  ingressOpts: TriggersRouterIngressOptions = {},
+) => createStimulusRouter("/api/triggers", db, inboxOpts, ingressOpts);

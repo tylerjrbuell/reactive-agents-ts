@@ -52,7 +52,8 @@ describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
     expect(overview).toContain("In progress");
     expect(overview).toContain("Waiting");
     expect(overview).toContain("Completed");
-    expect(overview).toContain("Triggers &amp; Automations");
+    expect(overview).toContain("Reflexes");
+    expect(overview).toContain("inspector-add-reflex-btn");
     expect(overview).toContain("overview-show-more-runs");
     expect(overview).toContain("GateAnswerActions");
 

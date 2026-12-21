@@ -5,7 +5,7 @@
  * Re-exported by `services/triggers.ts` as the single shared trigger contract.
  */
 import { Schema } from "effect";
-import { parseCron } from "@reactive-agents/gateway";
+import { parseCron, shouldFireAt } from "@reactive-agents/gateway";
 import {
   DeltaPollConfigSchema,
   LocalWatchConfigSchema,
@@ -61,8 +61,29 @@ export const TriggerFlowControlSchema = Schema.Struct({
   dedupeKeyTemplate: Schema.optional(Schema.String),
   debounceSeconds: Schema.optional(Schema.Number),
   rateLimitPerHour: Schema.optional(Schema.Number),
+  precheckEnabled: Schema.optional(Schema.Boolean),
+  coalesceWindowMs: Schema.optional(Schema.Number),
+  maxConsecutiveFailures: Schema.optional(Schema.Number),
 });
 export type TriggerFlowControl = typeof TriggerFlowControlSchema.Type;
+
+export const ReflexRunContextSchema = Schema.Literal("new-thread", "home-chat", "reuse-thread");
+export type ReflexRunContext = typeof ReflexRunContextSchema.Type;
+
+export const ReflexModelOverrideSchema = Schema.Struct({
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+});
+export type ReflexModelOverride = typeof ReflexModelOverrideSchema.Type;
+
+export const ReflexDeliveryTargetSchema = Schema.Literal("home-chat", "inbox", "silent-unless-alert");
+export type ReflexDeliveryTarget = typeof ReflexDeliveryTargetSchema.Type;
+
+export const ReflexDeliveryConfigSchema = Schema.Struct({
+  target: ReflexDeliveryTargetSchema,
+  letAutonomicReact: Schema.Boolean,
+});
+export type ReflexDeliveryConfig = typeof ReflexDeliveryConfigSchema.Type;
 
 export const ConditionMetricSchema = Schema.Literal(
   "failure_rate",
@@ -92,6 +113,9 @@ export const TriggerConfigSchema = Schema.Struct({
   conditionMetric: Schema.optional(ConditionMetricSchema),
   conditionThreshold: Schema.optional(Schema.Number),
   conditionWindowMinutes: Schema.optional(Schema.Number),
+  runContext: Schema.optional(ReflexRunContextSchema),
+  modelOverride: Schema.optional(Schema.NullOr(ReflexModelOverrideSchema)),
+  delivery: Schema.optional(ReflexDeliveryConfigSchema),
 });
 export type TriggerConfig = typeof TriggerConfigSchema.Type;
 
@@ -144,6 +168,9 @@ export const TriggerRecordSchema = Schema.Struct({
   suppressedCount: Schema.Number,
   lastFiredAt: Schema.NullOr(Schema.Number),
   lastOutcome: Schema.NullOr(TriggerOutcomeSchema),
+  nextRunAt: Schema.optional(Schema.NullOr(Schema.Number)),
+  lastVerdict: Schema.optional(Schema.NullOr(TriggerOutcomeSchema)),
+  lastCostUsd: Schema.optional(Schema.NullOr(Schema.Number)),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
 });
@@ -600,4 +627,36 @@ export function isInQuietHours(start: string, end: string, ts: number): boolean 
   const curMins = d.getUTCHours() * 60 + d.getUTCMinutes();
   if (startMins <= endMins) return curMins >= startMins && curMins < endMins;
   return curMins >= startMins || curMins < endMins;
+}
+
+/**
+ * Deterministically compute the next scheduled run timestamp (ms) for an
+ * enabled schedule Reflex using `@reactive-agents/gateway`'s `parseCron` +
+ * `shouldFireAt`. Returns `null` when paused or non-scheduled.
+ */
+export function computeNextRunAt(
+  kind: TriggerKind,
+  enabled: boolean,
+  config: TriggerConfig,
+  lastFiredAt: number | null,
+  nowMs = Date.now(),
+): number | null {
+  if (!enabled || kind !== "schedule") return null;
+  const intervalSec = config.intervalSeconds;
+  if (typeof intervalSec === "number" && Number.isFinite(intervalSec) && intervalSec > 0) {
+    const base = lastFiredAt && Number.isFinite(lastFiredAt) ? lastFiredAt : nowMs;
+    const candidate = base + intervalSec * 1000;
+    return candidate > nowMs ? candidate : nowMs + intervalSec * 1000;
+  }
+  const cron = config.cron?.trim();
+  if (!cron) return null;
+  const parsed = parseCron(cron);
+  if (!parsed) return null;
+  const startMin = Math.floor(nowMs / 60_000) * 60_000 + 60_000;
+  const maxMinutes = 8 * 24 * 60;
+  for (let i = 0; i < maxMinutes; i++) {
+    const ts = startMin + i * 60_000;
+    if (shouldFireAt(parsed, new Date(ts))) return ts;
+  }
+  return null;
 }

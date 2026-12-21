@@ -120,7 +120,7 @@
   function mapUrlTabToRightPane(raw: string | null | undefined): BotRightPaneTab | null {
     const v = (raw ?? "").trim().toLowerCase();
     if (v === "team") return "team";
-    if (v === "triggers") return "triggers";
+    if (v === "triggers" || v === "reflexes") return "triggers";
     if (v === "config" || v === "settings") return "settings";
     if (v === "inspector") return "inspector";
     if (v === "home" || v === "overview") return "home";

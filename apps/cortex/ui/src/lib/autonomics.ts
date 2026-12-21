@@ -69,10 +69,18 @@ export interface AutonomicNotificationsConfig {
   readonly muted: boolean;
 }
 
-/** Per-run spend/token caps stored in `cortex_agents.config.budget`. */
+/** Per-run / daily spend and token caps stored in `cortex_agents.config.budget`. */
 export interface AutonomicBudgetConfig {
   readonly costLimit?: number;
+  readonly dailyCostLimit?: number;
   readonly tokenLimit?: number;
+}
+
+/** Memory defaults stored in `cortex_agents.config.memory`. */
+export interface AutonomicMemoryConfig {
+  readonly enabled: boolean;
+  readonly pinnedCore: boolean;
+  readonly autoTidy: boolean;
 }
 
 /** Model capability tier profile matching `@reactive-agents/reasoning` `TIER_PROFILES`. */
@@ -105,6 +113,7 @@ export interface AutonomicEntry {
   readonly askBeforeRiskyTools?: boolean;
   readonly dynamicSubAgents?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
+  readonly memory?: AutonomicMemoryConfig;
   readonly notifications?: AutonomicNotificationsConfig;
   readonly mcpServerIds?: readonly string[];
   readonly systemPrompt: string | null;
@@ -141,6 +150,7 @@ export interface AutonomicMutationPayload {
   readonly askBeforeRiskyTools?: boolean;
   readonly dynamicSubAgents?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
+  readonly memory?: AutonomicMemoryConfig;
   readonly notifications?: AutonomicNotificationsConfig;
   readonly mcpServerIds?: readonly string[];
   readonly enabled?: boolean;

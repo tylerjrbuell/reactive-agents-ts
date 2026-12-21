@@ -106,8 +106,15 @@
   );
   const overviewTabs = $derived([
     { id: "autonomics", label: AUTONOMICS_LABEL, count: mergedEntries.length },
-    { id: "triggers", label: "Triggers", count: trig.items.length },
+    { id: "triggers", label: "Reflexes", count: trig.items.length },
   ]);
+  const reflexCountByAutonomic = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const r of trig.items) {
+      counts.set(r.autonomicId, (counts.get(r.autonomicId) ?? 0) + 1);
+    }
+    return counts;
+  });
 
   const workItemAgentById = $derived.by(() => {
     const map = new Map<string, string>();
@@ -190,7 +197,7 @@
     void botInboxStore.ensureLoaded();
     void triggersStore.load();
     const tabParam = $page.url.searchParams.get("tab")?.trim();
-    if (tabParam === "triggers") {
+    if (tabParam === "triggers" || tabParam === "reflexes") {
       activeTab = "triggers";
     }
     const connectorParam = $page.url.searchParams.get("connector")?.trim();
@@ -234,7 +241,7 @@
   {:else}
   <PageHeader
     title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
-    description="Persistent autonomous agents with schedules, triggers, WorkItems, DecisionGates, and durable waits."
+    description="Persistent autonomous agents (Autonomics) and their stimulus-driven Reflexes."
   >
     {#snippet actions()}
       {#if selectedAgentId}
@@ -248,6 +255,15 @@
           onclick={refreshAll}
         >
           {auto.loading || inbox.loading ? "Refreshing…" : "Refresh"}
+        </Button>
+        <Button
+          size="sm"
+          variant="default"
+          icon="bolt"
+          onclick={() => triggersStore.openCreate(configuredAutonomics[0]?.id ?? "")}
+          data-testid="new-reflex-btn"
+        >
+          New reflex
         </Button>
         <Button
           size="sm"
@@ -322,6 +338,7 @@
               busyById={trig.busyById}
               autonomicNames={autonomicNamesMap}
               onnotice={(n) => { actionNotice = n; }}
+              oneditinchat={(autonomicId) => { void goto(`/autonomics?agentId=${encodeURIComponent(autonomicId)}`); }}
             />
           </div>
         {:else}
@@ -335,6 +352,8 @@
           {#each visibleEntries as entry (entry.id)}
             {@const badge = autonomicStatusBadge(entry)}
             {@const busy = Boolean(auto.busyById[entry.id])}
+            {@const reflexCount = reflexCountByAutonomic.get(entry.id) ?? 0}
+            {@const activeWorkers = (entry.workers ?? []).filter((w) => w.status === "running" || w.status === "waiting").length}
             <div class="daemon-card" data-testid="autonomic-card-{entry.id}">
               <a class="card-link" href="/autonomics?agentId={encodeURIComponent(entry.id)}">
                 <div class="card-head">
@@ -346,12 +365,25 @@
                 </div>
                 <div class="card-sub">
                   <span class="thread-mono">{entry.id}</span>
-                  <span class="dot-sep">·</span>
-                  <span>{formatTriggerSummary(entry.trigger, entry.schedule)}</span>
+                  {#if entry.description}
+                    <span class="dot-sep">·</span>
+                    <span>{entry.description}</span>
+                  {:else}
+                    <span class="dot-sep">·</span>
+                    <span>{formatTriggerSummary(entry.trigger, entry.schedule)}</span>
+                  {/if}
                 </div>
                 <div class="card-meta">
-                  <span>
-                    {postureLabel(entry.policySummary, entry.toolPosture)} · {entry.summary.workItemCount} {entry.summary.workItemCount === 1 ? "thread" : "threads"}{#if entry.summary.pendingWaitCount > 0} · {entry.summary.pendingWaitCount} {entry.summary.pendingWaitCount === 1 ? "wait" : "waits"}{/if}
+                  <span class="card-pills">
+                    <span>{postureLabel(entry.policySummary, entry.toolPosture)}</span>
+                    <span class="dot-sep">·</span>
+                    <span class="reflex-pill" data-testid="autonomic-reflex-count-{entry.id}">
+                      {reflexCount} {reflexCount === 1 ? "reflex" : "reflexes"}
+                    </span>
+                    {#if activeWorkers > 0}
+                      <span class="dot-sep">·</span>
+                      <span>{activeWorkers} {activeWorkers === 1 ? "worker" : "workers"}</span>
+                    {/if}
                   </span>
                   {#if entry.summary.lastUpdatedAt !== null}
                     <span>{formatInboxTimestamp(entry.summary.lastUpdatedAt)}</span>
@@ -364,11 +396,10 @@
                   <Button
                     size="sm"
                     variant="default"
-                    icon="play"
-                    disabled={busy}
-                    onclick={() => void handleRunNow(entry)}
+                    icon="chat"
+                    href="/autonomics?agentId={encodeURIComponent(entry.id)}"
                   >
-                    Run now
+                    Home Chat
                   </Button>
                   <Button
                     size="sm"
@@ -476,8 +507,9 @@
   autonomics={configuredAutonomics}
   catalog={trig.catalog}
   onclose={() => triggersStore.closeBuilder()}
+  oneditinchat={(autonomicId) => { void goto(`/autonomics?agentId=${encodeURIComponent(autonomicId)}`); }}
   onsaved={(saved) => {
-    actionNotice = { tone: "ok", text: `Saved trigger "${saved.name}".` };
+    actionNotice = { tone: "ok", text: `Saved reflex "${saved.name}".` };
   }}
 />
 
@@ -499,6 +531,8 @@
   .card-sub { display: flex; align-items: center; gap: 6px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .dot-sep { color: var(--cortex-text-3); }
   .card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .card-pills { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .reflex-pill { padding: 1px 6px; border-radius: var(--cortex-r-pill); border: 1px solid var(--cortex-line); background: var(--cortex-surface-2); font-family: var(--cortex-font-data); font-size: 11px; color: var(--cortex-text-2); }
   .card-actions { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--cortex-line); flex-wrap: wrap; }
   .thread-section { display: flex; flex-direction: column; gap: 10px; max-width: 860px; }
   .sec-head { display: flex; align-items: center; gap: 8px; }
