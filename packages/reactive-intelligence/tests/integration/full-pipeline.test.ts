@@ -131,7 +131,9 @@ describe("Reactive Intelligence Pipeline Integration", () => {
     function makeLearningLayer() {
       const calibrationStore = new CalibrationStore(":memory:");
       const banditStore = new BanditStore(":memory:");
-      const layer = LearningEngineServiceLive(calibrationStore, banditStore);
+      const layer = LearningEngineServiceLive(calibrationStore, banditStore, undefined, {
+        skillSynthesis: true,
+      });
       return { calibrationStore, banditStore, layer };
     }
 
