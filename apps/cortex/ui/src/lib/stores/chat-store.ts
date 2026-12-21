@@ -6,7 +6,16 @@ import { hydrateTurn } from "./chat-hydrate.js";
 import { chatSteering } from "./chat-steering.js";
 import { failTurn, requestTurnStopAnswer, streamAssistantTurn } from "./chat-stream.js";
 import { friendlyChatError, interruptTurn, releaseHeldInterrupt, whenInterruptIdle } from "./chat-interrupt.js";
-import { ATTACH_ACTIVE_TURN, chatStreamEndpoint, fetchActiveTurn, resumedTurns, shouldResume } from "./chat-resume.js";
+import {
+  ATTACH_ACTIVE_TURN,
+  chatStreamEndpoint,
+  fetchActiveTurn,
+  needsResumedUserTurn,
+  parseActiveTurnInfo,
+  resumedTurns,
+  shouldResume,
+  type ActiveTurnInfo,
+} from "./chat-resume.js";
 import type { ChatTotals } from "./chat-cost.js";
 import { turnModelOf } from "../chat-live-config.js";
 import { metaOf, requestOf, taggedDraftsOf, type DraftAttachment } from "../composer-attachments.js";
@@ -79,22 +88,106 @@ function createChatStore() {
     return sessions;
   }
 
+  let selectSeq = 0;
+  let selectAbortController: AbortController | null = null;
+  let streamSeq = 0;
+
+  /** Detach the active SSE reader (without stopping the server's detached turn). */
+  function detachActiveStream(): void {
+    streamSeq += 1;
+    const prev = activeController;
+    activeController = null;
+    prev?.abort();
+  }
+
   async function selectSession(sessionId: string) {
-    update((s) => ({ ...s, activeSessionId: sessionId, loadingSession: true, compacting: false, error: null }));
-    const res = await fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}`);
+    const current = get({ subscribe });
+    // Already viewing and actively streaming this exact session: don't tear down or blank live progress.
+    if (current.activeSessionId === sessionId && current.sending && activeController !== null) {
+      if (current.loadingSession) {
+        update((s) => (s.activeSessionId === sessionId ? { ...s, loadingSession: false } : s));
+      }
+      return;
+    }
+
+    const seq = ++selectSeq;
+    selectAbortController?.abort();
+    const fetchController = new AbortController();
+    selectAbortController = fetchController;
+
+    // Detach any SSE reader belonging to the previous session (server detached turn keeps running).
+    if (activeController !== null || current.sending) {
+      detachActiveStream();
+    }
+
+    const switching = current.activeSessionId !== sessionId;
+    update((s) => ({
+      ...s,
+      activeSessionId: sessionId,
+      loadingSession: true,
+      sending: false,
+      compacting: false,
+      error: null,
+      ...(switching
+        ? {
+            activeTurns: [],
+            activeTotals: undefined,
+            activeTodo: [],
+            activeDocumentFailures: [],
+            activePendingApprovals: [],
+            activePendingInteractions: [],
+          }
+        : {}),
+    }));
+
+    let res: Response;
+    try {
+      res = await fetch(
+        `${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+        { signal: fetchController.signal },
+      );
+    } catch {
+      if (seq !== selectSeq) return;
+      update((s) => (s.activeSessionId === sessionId ? { ...s, loadingSession: false, error: "Failed to load session" } : s));
+      return;
+    }
+
+    if (seq !== selectSeq) return;
+
     if (!res.ok) {
       update((s) => (s.activeSessionId === sessionId ? { ...s, loadingSession: false, error: "Session not found" } : s));
       return;
     }
-    const session = (await res.json()) as ChatSession & { turns: ChatTurn[] };
+    const session = (await res.json()) as ChatSession & { turns: ChatTurn[]; activeTurn?: unknown };
+    if (seq !== selectSeq) return;
+
     let stillActive = false;
     update((s) => {
       if (s.activeSessionId !== sessionId) return s;
       stillActive = true;
-      return { ...s, activeTurns: session.turns.map(hydrateTurn), activeTotals: session.totals, activeTodo: session.todo ?? [], activeDocumentFailures: session.documentFailures ?? [], activePendingApprovals: session.pendingApprovals ?? [], activePendingInteractions: session.pendingInteractions ?? [], loadingSession: false, streamReasoningSteps: session.agentConfig?.streamReasoningSteps === true, structuredOutput: session.agentConfig?.outputSchema != null };
+      return {
+        ...s,
+        activeTurns: session.turns.map(hydrateTurn),
+        activeTotals: session.totals,
+        activeTodo: session.todo ?? [],
+        activeDocumentFailures: session.documentFailures ?? [],
+        activePendingApprovals: session.pendingApprovals ?? [],
+        activePendingInteractions: session.pendingInteractions ?? [],
+        loadingSession: false,
+        streamReasoningSteps: session.agentConfig?.streamReasoningSteps === true,
+        structuredOutput: session.agentConfig?.outputSchema != null,
+      };
     });
-    // A turn still running server-side (the page was reloaded mid-wait) is attached to, not lost.
-    if (stillActive) void resumeActiveTurn(sessionId);
+    if (!stillActive || seq !== selectSeq) return;
+
+    // If the session response already carries an active live turn snapshot, hydrate and attach immediately;
+    // otherwise fall back to GET /chat/active (covers servers/tests that only serve /chat/active).
+    const inlineActive = parseActiveTurnInfo(session.activeTurn);
+    if (inlineActive) {
+      attachResumedTurn(sessionId, inlineActive, seq, session.agentConfig);
+    } else {
+      void resumeActiveTurn(sessionId, seq, fetchController.signal, session.agentConfig);
+    }
   }
 
   async function createSession(opts: { name?: string } & ChatSessionConfigInput): Promise<string> {
@@ -426,8 +519,10 @@ function createChatStore() {
     sessionId: string,
     assistantTurnId: number,
     structuredOutput: boolean,
-    source: { readonly body?: Record<string, unknown> },
+    source: { readonly body?: Record<string, unknown>; readonly insertedUserTurnId?: number },
   ): Promise<void> {
+    const myStreamSeq = ++streamSeq;
+    const isCurrentStream = (): boolean => myStreamSeq === streamSeq && get({ subscribe }).activeSessionId === sessionId;
     try {
       const controller = new AbortController();
       activeController = controller;
@@ -438,43 +533,93 @@ function createChatStore() {
         signal: controller.signal,
         assistantTurnId,
         structuredOutput,
-        apply: (f) => update((s) => (s.activeSessionId === sessionId ? { ...s, activeTurns: f(s.activeTurns) } : s)),
-        onChecklist: (c) => update((s) => (s.activeSessionId === sessionId ? { ...s, activeTodo: todoFromChecklist(c) } : s)),
-        onSteering: (signal) => chatSteering.signal(sessionId, signal),
+        apply: (f) =>
+          update((s) => (myStreamSeq === streamSeq && s.activeSessionId === sessionId ? { ...s, activeTurns: f(s.activeTurns) } : s)),
+        onChecklist: (c) =>
+          update((s) => (myStreamSeq === streamSeq && s.activeSessionId === sessionId ? { ...s, activeTodo: todoFromChecklist(c) } : s)),
+        onSteering: (signal) => {
+          if (myStreamSeq === streamSeq) chatSteering.signal(sessionId, signal);
+        },
       });
+      // If detached because the user switched to another session, exit silently without touching the new session's state.
+      if (!isCurrentStream()) return;
+
       chatSteering.clearChips(sessionId); // a stream that closed without its end event leaves no chip behind
-      activeController = null;
+      if (activeController === controller) activeController = null;
       releaseHeldInterrupt(); // a Stop / Pause waiting on this stream is answered by its end
 
       if (outcome.preStreamFailure !== undefined) {
         if (source.body === undefined) {
           // A resumed turn that cannot be attached to ended while the page was away: its stored
           // exchange is in the history, so drop the placeholder bubbles and read it.
-          update((s) => (s.activeSessionId === sessionId ? { ...s, sending: false, activeTurns: s.activeTurns.filter((t) => t.id !== assistantTurnId && t.id !== assistantTurnId - 1) } : s));
+          const dropIds = new Set<number>([assistantTurnId]);
+          if (source.insertedUserTurnId !== undefined) dropIds.add(source.insertedUserTurnId);
+          update((s) =>
+            myStreamSeq === streamSeq && s.activeSessionId === sessionId
+              ? { ...s, sending: false, activeTurns: s.activeTurns.filter((t) => !dropIds.has(t.id)) }
+              : s,
+          );
           await refreshTurns(sessionId);
           return;
         }
         // Nothing streamed: the message stays and the reply ends as a failed turn with the
         // cause and Retry (B1), never an empty bubble or a banner that loses the text.
         const failed = outcome.preStreamFailure;
-        update((s) => (s.activeSessionId === sessionId ? { ...s, sending: false, activeTurns: failTurn(s.activeTurns, assistantTurnId, failed) } : s));
+        update((s) =>
+          myStreamSeq === streamSeq && s.activeSessionId === sessionId
+            ? { ...s, sending: false, activeTurns: failTurn(s.activeTurns, assistantTurnId, failed) }
+            : s,
+        );
         return;
       }
-      update((s) => (s.activeSessionId === sessionId ? { ...s, sending: false, ...(outcome.streamError !== undefined ? { error: outcome.streamError } : {}) } : s));
+      update((s) =>
+        myStreamSeq === streamSeq && s.activeSessionId === sessionId
+          ? { ...s, sending: false, ...(outcome.streamError !== undefined ? { error: outcome.streamError } : {}) }
+          : s,
+      );
       // A stopped or broken turn is persisted too (incomplete): re-sync so rewind / edit use the stored
       // row ids, not the optimistic client ones ("Turn <id> not found"). Keeps the local view when rows differ.
       await refreshTurns(sessionId, { onlyIfSameLength: true });
       // Auto-naming lands server-side just after the first exchange (instant title, then a model-written one).
-      if (outcome.streamError === undefined && get({ subscribe }).activeTurns.length <= 2) {
+      if (outcome.streamError === undefined && isCurrentStream() && get({ subscribe }).activeTurns.length <= 2) {
         for (const delay of [0, 5_000, 12_000]) setTimeout(() => { void loadSessions().catch(() => {}); }, delay);
       }
     } catch (e) {
+      if (!isCurrentStream()) return;
       const errorMsg = String(e);
       console.error("[Chat Stream] Exception:", errorMsg, e);
       activeController = null;
       releaseHeldInterrupt();
-      update((s) => (s.activeSessionId === sessionId ? { ...s, sending: false, activeTurns: failTurn(s.activeTurns, assistantTurnId, e) } : s));
+      update((s) =>
+        myStreamSeq === streamSeq && s.activeSessionId === sessionId
+          ? { ...s, sending: false, activeTurns: failTurn(s.activeTurns, assistantTurnId, e) }
+          : s,
+      );
     }
+  }
+
+  function attachResumedTurn(
+    sessionId: string,
+    info: ActiveTurnInfo,
+    expectedSelectSeq?: number,
+    agentConfig?: ChatSession["agentConfig"],
+  ): boolean {
+    if (expectedSelectSeq !== undefined && expectedSelectSeq !== selectSeq) return false;
+    const snapshot = get({ subscribe });
+    if (snapshot.activeSessionId !== sessionId || !shouldResume(info, { sending: snapshot.sending, turns: snapshot.activeTurns })) {
+      return false;
+    }
+    const resolvedConfig = agentConfig ?? snapshot.sessions.find((x) => x.sessionId === sessionId)?.agentConfig;
+    const { user, assistant } = resumedTurns(info, Date.now(), turnModelOf(resolvedConfig));
+    const includeUser = needsResumedUserTurn(snapshot.activeTurns, info);
+    const appended = includeUser ? [user, assistant] : [assistant];
+    update((s) =>
+      s.activeSessionId === sessionId ? { ...s, activeTurns: [...s.activeTurns, ...appended], sending: true, error: null } : s,
+    );
+    void consumeTurnStream(sessionId, assistant.id, snapshot.structuredOutput, {
+      ...(includeUser ? { insertedUserTurnId: user.id } : {}),
+    });
+    return true;
   }
 
   /**
@@ -483,14 +628,15 @@ function createChatStore() {
    * start, which brings back its pending card, then follow it live to its end. A no-op when nothing
    * runs or this page is already streaming.
    */
-  async function resumeActiveTurn(sessionId: string): Promise<boolean> {
-    const info = await fetchActiveTurn(sessionId);
-    const snapshot = get({ subscribe });
-    if (snapshot.activeSessionId !== sessionId || !shouldResume(info, { sending: snapshot.sending, turns: snapshot.activeTurns })) return false;
-    const { user, assistant } = resumedTurns(info, Date.now(), turnModelOf(snapshot.sessions.find((x) => x.sessionId === sessionId)?.agentConfig));
-    update((s) => ({ ...s, activeTurns: [...s.activeTurns, user, assistant], sending: true, error: null }));
-    void consumeTurnStream(sessionId, assistant.id, snapshot.structuredOutput, {});
-    return true;
+  async function resumeActiveTurn(
+    sessionId: string,
+    expectedSelectSeq?: number,
+    signal?: AbortSignal,
+    agentConfig?: ChatSession["agentConfig"],
+  ): Promise<boolean> {
+    const info = await fetchActiveTurn(sessionId, fetch, signal);
+    if (info === undefined) return false;
+    return attachResumedTurn(sessionId, info, expectedSelectSeq, agentConfig);
   }
 
   /** Replace the conversation's to-do list (user edit); the next turn is seeded from it. Reverts on failure. */

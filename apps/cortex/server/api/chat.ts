@@ -435,7 +435,8 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         set.status = 404;
         return { error: "Session not found" };
       }
-      return session;
+      const running = detachedTurns.running(params.sessionId);
+      return running ? { ...session, activeTurn: running.info() } : session;
     })
     // Real framework trace (JSONL) of one assistant turn: root run, then each sub-agent run it spawned.
     .get("/sessions/:sessionId/turns/:turnId/trace", ({ params, set }) => {
@@ -649,7 +650,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
     // `message` is the user message the turn answers: it is stored with the turn only when it ends.
     .get("/sessions/:sessionId/chat/active", ({ params }) => {
       const turn = detachedTurns.running(params.sessionId);
-      return turn ? { active: true as const, message: turn.message, startedAt: turn.startedAt } : { active: false as const };
+      return turn ? turn.info() : { active: false as const };
     })
     // Attach to the session's turn: replay its buffered events, then follow it live. `cursor` is the
     // last event id the client saw (SSE `id:`); events after it are sent. 404 when there is no turn

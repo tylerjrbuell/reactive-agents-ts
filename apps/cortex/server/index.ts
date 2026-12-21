@@ -87,6 +87,11 @@ import { ChatSessionBusyError, ChatSessionService } from "./services/chat-sessio
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
 import { ChatGoalService } from "./services/chat-goal-service.js";
 import { DetachedTurns } from "./services/chat-detached-turn.js";
+import {
+  createBridgeWorkerStreamBroadcaster,
+  installBotWorkerDetachedTurns,
+  installBotWorkerStreamBroadcaster,
+} from "./services/bot-worker-live-stream.js";
 import { makeDetachedRunner } from "./services/chat-detached-run.js";
 import { ChatProposalService } from "./services/chat-proposal-service.js";
 import { createProposalHost } from "./services/proposal-host.js";
@@ -222,6 +227,8 @@ export async function startCortexServer(
   // Goal segments, schedule fires and loop ticks run as detached streamed turns in this shared buffer,
   // so the open chat shows them live and a reload re-attaches (chat-detached-run.ts).
   const detachedTurns = new DetachedTurns();
+  installBotWorkerDetachedTurns(detachedTurns);
+  installBotWorkerStreamBroadcaster(createBridgeWorkerStreamBroadcaster(bridgeSvc));
   const runDetached = makeDetachedRunner(chatSessionService, detachedTurns);
 
   const chatGoalService = new ChatGoalService(runtime.rawDb, runDetached);

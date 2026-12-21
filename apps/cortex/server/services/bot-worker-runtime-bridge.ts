@@ -29,6 +29,13 @@ import {
 } from "./bot-workers.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { parseToolPosture, type ToolPosture } from "./tool-posture.js";
+import {
+  openLiveWorkerStream,
+  pushLiveWorkerEvent,
+  settleLiveWorkerStream,
+  type RecordedWorkerReasoningStep,
+  type RecordedWorkerToolCall,
+} from "./bot-worker-live-stream.js";
 
 interface RecordedChildToolCall {
   readonly id: string;
@@ -156,24 +163,26 @@ function upsertWorkerAssistantSeed(
     readonly content: string;
     readonly tokensUsed?: number | undefined;
     readonly toolsUsed?: readonly string[] | undefined;
-    readonly toolCalls?: readonly RecordedChildToolCall[] | undefined;
+    readonly toolCalls?: readonly RecordedWorkerToolCall[] | undefined;
+    readonly reasoningSteps?: readonly RecordedWorkerReasoningStep[] | undefined;
   },
 ): void {
   const content = opts.content.trim();
   const toolCalls = opts.toolCalls ?? [];
+  const reasoningSteps = opts.reasoningSteps ?? [];
   const toolsUsed =
     opts.toolsUsed && opts.toolsUsed.length > 0
       ? [...new Set(opts.toolsUsed)]
       : [...new Set(toolCalls.map((c) => c.name))];
   const trace =
-    toolCalls.length > 0
-      ? { reasoningSteps: [], toolCalls }
+    toolCalls.length > 0 || reasoningSteps.length > 0
+      ? { reasoningSteps, toolCalls }
       : undefined;
 
   const existing = getChatTurns(db, sessionId);
   const lastAssistant = [...existing].reverse().find((t) => t.role === "assistant");
   if (!lastAssistant) {
-    if (!content && toolCalls.length === 0) return;
+    if (!content && toolCalls.length === 0 && reasoningSteps.length === 0) return;
     appendChatTurn(db, {
       sessionId,
       role: "assistant",
@@ -186,10 +195,17 @@ function upsertWorkerAssistantSeed(
     return;
   }
 
-  // Upgrade an earlier placeholder assistant turn when richer output or tool calls arrive.
+  // Upgrade an earlier placeholder assistant turn when richer output, tool calls, or reasoning steps arrive.
   const prevEmpty = !lastAssistant.content.trim() || lastAssistant.content.trim() === "Subagent completed.";
   const shouldUpdateContent = prevEmpty && content.length > 0;
-  const shouldUpdateTrace = !lastAssistant.trace && trace !== undefined;
+  const prevTrace = lastAssistant.trace as
+    | { reasoningSteps?: readonly unknown[]; toolCalls?: readonly unknown[] }
+    | undefined;
+  const prevStepsLen = prevTrace?.reasoningSteps?.length ?? 0;
+  const prevCallsLen = prevTrace?.toolCalls?.length ?? 0;
+  const shouldUpdateTrace =
+    trace !== undefined &&
+    (!prevTrace || reasoningSteps.length > prevStepsLen || toolCalls.length > prevCallsLen);
   if (!shouldUpdateContent && !shouldUpdateTrace) return;
 
   const nextContent = shouldUpdateContent ? content : lastAssistant.content;
@@ -239,6 +255,13 @@ export function upsertRuntimeSubAgentWorker(
   if (existing) {
     if (task) ensureWorkerTaskSeed(db, existing.sessionId, task);
     const nextStatus = input.status ?? existing.status;
+    if (nextStatus === "running") {
+      openLiveWorkerStream(input.subAgentId, {
+        parentBotId: input.parentBotId,
+        sessionId: existing.sessionId,
+        task,
+      });
+    }
     if (nextStatus !== existing.status) {
       const updated = updateBotWorkerRuntimeState(db, input.parentBotId, existing.id, {
         status: nextStatus,
@@ -264,6 +287,13 @@ export function upsertRuntimeSubAgentWorker(
   if (!res.ok) return null;
 
   if (task) ensureWorkerTaskSeed(db, res.worker.sessionId, task);
+  if ((input.status ?? "running") === "running") {
+    openLiveWorkerStream(input.subAgentId, {
+      parentBotId: input.parentBotId,
+      sessionId: res.worker.sessionId,
+      task,
+    });
+  }
   emitWorkerChanged(input.parentBotId, "spawn");
   return res.worker;
 }
@@ -302,17 +332,31 @@ export function settleRuntimeSubAgentWorker(
       ...(opts.costUsd !== undefined ? { costUsd: opts.costUsd } : {}),
     }) ?? worker;
 
-  const recordedCalls = toolCallsBySubAgent.get(opts.subAgentId) ?? [];
+  const settledLive = settleLiveWorkerStream(opts.subAgentId, {
+    status: opts.status,
+    output: opts.output,
+    error: opts.error,
+    tokensUsed: opts.tokensUsed,
+    costUsd: opts.costUsd,
+    toolsUsed: opts.toolsUsed,
+  });
+
+  const recordedCalls =
+    settledLive && settledLive.toolCalls.length > 0
+      ? settledLive.toolCalls
+      : (toolCallsBySubAgent.get(opts.subAgentId) ?? []);
+  const reasoningSteps = settledLive?.reasoningSteps ?? [];
   const finalContent =
     opts.status === "failed"
-      ? (opts.error?.trim() || opts.output?.trim() || "Subagent failed.")
-      : (opts.output?.trim() || "Subagent completed.");
+      ? (opts.error?.trim() || opts.output?.trim() || settledLive?.accumulatedText.trim() || "Subagent failed.")
+      : (opts.output?.trim() || settledLive?.accumulatedText.trim() || "Subagent completed.");
 
   upsertWorkerAssistantSeed(db, updated.sessionId, {
     content: finalContent,
-    tokensUsed: opts.tokensUsed,
+    tokensUsed: Math.max(opts.tokensUsed ?? 0, settledLive?.tokensUsed ?? 0),
     toolsUsed: opts.toolsUsed,
     toolCalls: recordedCalls,
+    reasoningSteps,
   });
   toolCallsBySubAgent.delete(opts.subAgentId);
 
@@ -368,6 +412,12 @@ export function syncRuntimeSubAgentIngestEvent(
       const toolName = asOptionalString(event.toolName);
       if (toolName && SPAWN_TOOL_NAMES.has(toolName) && isConfiguredBot(db, agentId)) {
         captureSpawnToolArgs(agentId, toolName, event.args);
+      }
+      const subId = asOptionalString(event.subAgentId) ?? runId;
+      const childWorker = findBotWorkerBySubAgentId(db, subId);
+      if (childWorker) {
+        openLiveWorkerStream(subId, { parentBotId: childWorker.parentBotId, sessionId: childWorker.sessionId });
+        pushLiveWorkerEvent(subId, "ingest", event);
       }
       return;
     }
@@ -431,21 +481,42 @@ export function syncRuntimeSubAgentIngestEvent(
       return;
     }
 
-    if (tag === "ToolCallCompleted") {
+    if (tag === "ToolCallCompleted" || tag === "ToolCallFailed") {
       const toolName = asOptionalString(event.toolName);
       if (!toolName) return;
       // Record child tool call if this run is a tracked subagent worker
-      const childWorker = findBotWorkerBySubAgentId(db, runId);
+      const subId = asOptionalString(event.subAgentId) ?? runId;
+      const childWorker = findBotWorkerBySubAgentId(db, subId);
       if (childWorker) {
         const resStr = event.result !== undefined ? truncateToolResult(event.result) : undefined;
-        recordSubAgentToolCall(runId, {
+        recordSubAgentToolCall(subId, {
           id: asOptionalString(event.callId) ?? `${toolName}-${Date.now()}`,
           name: toolName,
-          status: event.success === false ? "failed" : "done",
+          status: tag === "ToolCallFailed" || event.success === false ? "failed" : "done",
           iteration: typeof event.iteration === "number" ? event.iteration : 1,
           ...(event.args !== undefined ? { args: event.args } : {}),
           ...(resStr !== undefined ? { result: resStr } : {}),
         });
+        openLiveWorkerStream(subId, { parentBotId: childWorker.parentBotId, sessionId: childWorker.sessionId });
+        pushLiveWorkerEvent(subId, "ingest", event);
+      }
+      return;
+    }
+
+    if (
+      tag === "TextDelta" ||
+      tag === "ThoughtEmitted" ||
+      tag === "ThinkingEmitted" ||
+      tag === "ReasoningStepCompleted" ||
+      tag === "IterationProgress" ||
+      tag === "LLMRequestCompleted" ||
+      tag === "TokenUsage"
+    ) {
+      const subId = asOptionalString(event.subAgentId) ?? runId;
+      const childWorker = findBotWorkerBySubAgentId(db, subId);
+      if (childWorker) {
+        openLiveWorkerStream(subId, { parentBotId: childWorker.parentBotId, sessionId: childWorker.sessionId });
+        pushLiveWorkerEvent(subId, "ingest", event);
       }
       return;
     }
@@ -515,9 +586,35 @@ export function syncChatSubAgentStreamEvent(
       return;
     }
 
+    if (
+      innerTag === "TextDelta" ||
+      innerTag === "ThoughtEmitted" ||
+      innerTag === "ThinkingEmitted" ||
+      innerTag === "IterationProgress" ||
+      innerTag === "ToolCallStarted" ||
+      innerTag === "TokenUsage"
+    ) {
+      upsertRuntimeSubAgentWorker(db, {
+        parentBotId,
+        subAgentId,
+        parentRunId,
+        name,
+        status: "running",
+      });
+      pushLiveWorkerEvent(subAgentId, "stream", { ...inner, _tag: innerTag });
+      return;
+    }
+
     if (innerTag === "ToolCallCompleted") {
       const toolName = asOptionalString(inner.toolName);
       if (toolName) {
+        upsertRuntimeSubAgentWorker(db, {
+          parentBotId,
+          subAgentId,
+          parentRunId,
+          name,
+          status: "running",
+        });
         const resStr = inner.result !== undefined ? truncateToolResult(inner.result) : undefined;
         recordSubAgentToolCall(subAgentId, {
           id: asOptionalString(inner.callId) ?? `${toolName}-${Date.now()}`,
@@ -527,6 +624,7 @@ export function syncChatSubAgentStreamEvent(
           ...(inner.args !== undefined ? { args: inner.args } : {}),
           ...(resStr !== undefined ? { result: resStr } : {}),
         });
+        pushLiveWorkerEvent(subAgentId, "stream", { ...inner, _tag: innerTag });
       }
       return;
     }

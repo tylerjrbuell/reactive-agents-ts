@@ -44,22 +44,28 @@
   let loading = $state(true);
   let loadError = $state("");
   let homeSessionId = $state<string | null>(null);
+  let loadedBotId = $state<string | null>(null);
   let loadSeq = 0;
-  let workerSeq = 0;
+  let selectTargetSeq = 0;
 
   const targetSessionId = $derived(activeWorker?.sessionId ?? homeSessionId);
 
-  async function loadHomeChat(botId: string, selectHome: boolean): Promise<void> {
+  async function loadHomeChat(botId: string, isBackgroundRefresh: boolean): Promise<void> {
     const seq = ++loadSeq;
-    loading = true;
-    loadError = "";
+    if (!isBackgroundRefresh) {
+      loading = true;
+      loadError = "";
+    }
     const res = await fetchBotHomeChat(botId);
     if (seq !== loadSeq) return;
     if (!res.ok) {
-      loading = false;
-      loadError = res.error;
+      if (!isBackgroundRefresh) {
+        loading = false;
+        loadError = res.error;
+      }
       return;
     }
+    loadedBotId = botId;
     homeSessionId = res.data.homeSessionId;
     onHomeChatLoaded?.({
       homeSessionId: res.data.homeSessionId,
@@ -67,22 +73,14 @@
       delegationBatches: res.data.delegationBatches ?? [],
     });
     loading = false;
-
-    if (!selectHome) return;
-    // Ensure chatStore has the session in its list and selects it cleanly.
-    await chatStore.loadSessions().catch(() => {
-      // ignore transient network errors; selectSession still fetches directly
-    });
-    if (seq !== loadSeq) return;
-    await chatStore.selectSession(res.data.homeSessionId);
   }
 
-  async function selectWorkerSession(sessionId: string): Promise<void> {
-    const seq = ++workerSeq;
-    await chatStore.loadSessions().catch(() => {
-      // ignore transient network errors; selectSession still fetches directly
+  async function selectTargetSession(sessionId: string): Promise<void> {
+    const seq = ++selectTargetSeq;
+    void chatStore.loadSessions().catch(() => {
+      // ignore transient network errors; selectSession fetches the target directly
     });
-    if (seq !== workerSeq) return;
+    if (seq !== selectTargetSeq) return;
     await chatStore.selectSession(sessionId);
   }
 
@@ -90,27 +88,30 @@
     const botId = entry.id;
     const configured = entry.configured;
     const _token = refreshToken;
-    const hasWorker = Boolean(activeWorker);
     void _token;
     untrack(() => {
       if (!configured) {
         loading = false;
+        loadedBotId = null;
         homeSessionId = null;
         return;
       }
-      void loadHomeChat(botId, !hasWorker);
+      const switchedBot = loadedBotId !== botId;
+      if (switchedBot) {
+        // Clear stale homeSessionId from previous bot immediately so targetSessionId never points at it.
+        homeSessionId = null;
+        loadedBotId = null;
+      }
+      void loadHomeChat(botId, !switchedBot && homeSessionId !== null);
     });
   });
 
+  // Single authoritative session-selection effect: switches cleanly across Bot Home Chats & Subagent Workers.
   $effect(() => {
-    const workerSessionId = activeWorker?.sessionId ?? null;
-    const homeId = homeSessionId;
+    const sid = targetSessionId;
     untrack(() => {
-      if (workerSessionId) {
-        void selectWorkerSession(workerSessionId);
-      } else if (homeId) {
-        void chatStore.selectSession(homeId);
-      }
+      if (!sid) return;
+      void selectTargetSession(sid);
     });
   });
 
@@ -159,7 +160,7 @@
       <div class="home-state" role="alert">
         <Icon name="alert" size="sm" />
         <p class="state-copy">{loadError}</p>
-        <Button size="sm" variant="default" icon="retry" onclick={() => void loadHomeChat(entry.id, true)}>
+        <Button size="sm" variant="default" icon="retry" onclick={() => void loadHomeChat(entry.id, false)}>
           Retry
         </Button>
       </div>
