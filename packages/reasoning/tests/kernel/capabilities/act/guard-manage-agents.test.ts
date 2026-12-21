@@ -7,7 +7,8 @@ import {
   duplicateGuard,
   repetitionGuard,
 } from "../../../../src/kernel/capabilities/act/guard.js";
-import { delegationResultForDisplay } from "../../../../src/kernel/capabilities/act/delegation-result.js";
+import { compressOrDelegation, delegationResultForDisplay } from "../../../../src/kernel/capabilities/act/delegation-result.js";
+import { isActiveManageAgentsObservation } from "../../../../src/kernel/utils/manage-agents-guard.js";
 import { detectLoopPattern } from "../../../../src/kernel/capabilities/reflect/loop-detector.js";
 import { makeStep } from "../../../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../../../src/kernel/utils/observation-helpers.js";
@@ -455,5 +456,122 @@ describe("delegationResultForDisplay — preserves running children and next gui
     expect(rendered).toContain("Still running (1)");
     expect(rendered).toContain(BTC_ID);
     expect(rendered).toContain('action "await"');
+  }, 15_000);
+});
+
+describe("delegationResultForDisplay — preserves structured manage-agents & manage-processes control payloads (P0-1)", () => {
+  it("keeps manage-agents(list) array as valid JSON under a tight budget and allows duplicateGuard live-state bypass", () => {
+    const raw = [
+      {
+        id: BTC_ID,
+        name: "crypto-researcher-btc",
+        status: "running",
+        childState: "running",
+        activeCount: 1,
+        task: "Collect comprehensive BTC price, market cap, volume, and ETF flow data across sources. ".repeat(8),
+        elapsedMs: 14_250,
+        done: false,
+        next: 'Still running. It will report back automatically when finished — do not poll; use "steer" to redirect it or "stop" to cancel it.',
+      },
+      {
+        id: ETH_ID,
+        name: "crypto-researcher-eth",
+        status: "completed",
+        childState: "completed",
+        activeCount: 1,
+        task: "Collect ETH staking yield data.",
+        elapsedMs: 9_100,
+        done: true,
+        next: "Finished (completed). Its result is reported back automatically; do not steer or stop it.",
+      },
+    ];
+    const displayed = delegationResultForDisplay(raw, 400);
+    expect(displayed).toBeDefined();
+    expect(displayed).not.toContain("status=runn");
+    const parsed = JSON.parse(displayed!) as Array<Record<string, unknown>>;
+    expect(Array.isArray(parsed)).toBe(true);
+    expect(parsed[0]).toMatchObject({
+      id: BTC_ID,
+      name: "crypto-researcher-btc",
+      status: "running",
+      childState: "running",
+      activeCount: 1,
+      elapsedMs: 14_250,
+      done: false,
+    });
+    expect(typeof parsed[0]!.next).toBe("string");
+    expect(parsed[0]!.next as string).toContain("do not poll");
+
+    // compressOrDelegation must not fall through to compressToolResult.
+    const viaCompress = compressOrDelegation(raw, JSON.stringify(raw), "manage-agents", 400, 3, undefined, 32_768);
+    expect(viaCompress.stored).toBeUndefined();
+    expect(() => JSON.parse(viaCompress.content)).not.toThrow();
+    expect(isActiveManageAgentsObservation("list", viaCompress.content)).toBe(true);
+
+    // duplicateGuard must bypass stale replay because the preserved JSON still shows running.
+    const listCall = call("manage-agents", { action: "list" });
+    const steps = ran(listCall, viaCompress.content);
+    const decision = duplicateGuard(call("manage-agents", { action: "list" }), stateOf(steps), makeKernelInput("wait"));
+    expect(decision.pass).toBe(true);
+  }, 15_000);
+
+  it("keeps manage-agents single running status object as valid JSON", () => {
+    const raw = {
+      status: "running",
+      childState: "running",
+      activeCount: 1,
+      running: [{ id: BTC_ID, name: "crypto-researcher-btc", status: "running" }],
+      timedOutAfterMs: 60_000,
+      elapsedMs: 12_000,
+      next: "Still running after 60000ms wait. Do not poll.",
+    };
+    const displayed = delegationResultForDisplay(raw, 200);
+    expect(displayed).toBeDefined();
+    const parsed = JSON.parse(displayed!) as Record<string, unknown>;
+    expect(parsed.status).toBe("running");
+    expect(parsed.childState).toBe("running");
+    expect(parsed.activeCount).toBe(1);
+    expect(parsed.elapsedMs).toBe(12_000);
+    expect(parsed.next).toBe(raw.next);
+    expect(isActiveManageAgentsObservation("await", displayed)).toBe(true);
+  }, 15_000);
+
+  it("keeps manage-processes(list) payload as valid JSON while bounding huge tail text", () => {
+    const raw = {
+      processes: [
+        {
+          processId: "proc-1",
+          pid: 4242,
+          taskId: "task-1",
+          command: "bun test",
+          isDaemon: false,
+          status: "running",
+          startedAt: 1000,
+          durationMs: 5500,
+          lastLine: "Running tests...",
+          tail: "stdout line with progress update\n".repeat(120),
+          truncated: true,
+        },
+      ],
+    };
+    const displayed = delegationResultForDisplay(raw, 600);
+    expect(displayed).toBeDefined();
+    expect(displayed).not.toContain("status=runn");
+    const parsed = JSON.parse(displayed!) as { processes: Array<Record<string, unknown>> };
+    expect(parsed.processes).toHaveLength(1);
+    expect(parsed.processes[0]).toMatchObject({
+      processId: "proc-1",
+      pid: 4242,
+      status: "running",
+      durationMs: 5500,
+    });
+    expect((parsed.processes[0]!.tail as string).length).toBeLessThan(raw.processes[0]!.tail.length);
+  }, 15_000);
+
+  it("isActiveManageAgentsObservation recognizes running status even if activeCount is stale 0", () => {
+    const stale = JSON.stringify([
+      { id: BTC_ID, name: "btc", status: "running", childState: "running", activeCount: 0, done: false },
+    ]);
+    expect(isActiveManageAgentsObservation("list", stale)).toBe(true);
   }, 15_000);
 });

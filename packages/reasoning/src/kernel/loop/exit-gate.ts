@@ -80,6 +80,7 @@ import { unresolvedThoughtSet } from "../capabilities/reflect/unresolved-steps.j
 import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
+import { tryAutoJoinBackgroundChildren } from "../utils/background-children.js";
 import { terminate, type TerminateOptions, type TerminateReason } from "./terminate.js";
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import { inspectDecline, type DeclineCheck } from "./honest-decline-exit.js";
@@ -614,6 +615,10 @@ export function proposeExit(args: {
         error: null,
         meta: { ...state.meta, terminatedBy: undefined },
       }));
+    }
+    const autoJoined = yield* tryAutoJoinBackgroundChildren(state, args.taskId);
+    if (autoJoined !== null) {
+      return disposed(proposal.proposedBy === "model" ? "deny" : "deny-once", autoJoined);
     }
     // A passthrough of an empty `state.output` (low-delta, early-stop, switch
     // exhaustion) is judged by the answer the run would actually ship: the

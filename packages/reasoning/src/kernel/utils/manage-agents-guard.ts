@@ -141,16 +141,15 @@ export function isActiveManageAgentsObservation(
   if (Array.isArray(parsed)) {
     return parsed.some((item) => {
       if (!isRecord(item)) return false;
+      if (item.childState === "running" || item.done === false || item.status === "running") return true;
       if (typeof item.activeCount === "number") return item.activeCount > 0;
-      if (typeof item.childState === "string") return item.childState === "running";
-      return item.done === false || item.status === "running";
+      return false;
     });
   }
   if (isRecord(parsed)) {
-    if (typeof parsed.activeCount === "number") return parsed.activeCount > 0;
-    if (typeof parsed.childState === "string") return parsed.childState === "running";
-    if (parsed.status === "running") return true;
+    if (parsed.childState === "running" || parsed.status === "running") return true;
     if (Array.isArray(parsed.running) && parsed.running.length > 0) return true;
+    if (typeof parsed.activeCount === "number") return parsed.activeCount > 0;
     return false;
   }
 
