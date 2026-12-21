@@ -10,7 +10,11 @@
  * `agentConfig.mcpServerIds`) is connected for that session.
  */
 import { Schema } from "effect";
-import { defineTool, type DefinedTool } from "@reactive-agents/tools";
+import {
+  defineTool,
+  type AvailableLazyServer,
+  type DefinedTool,
+} from "@reactive-agents/tools";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import {
   listCachedToolsForServer,
@@ -66,6 +70,25 @@ export function buildMcpServerCatalog(db: LazyMcpDb): McpServerCatalogEntry[] {
       lastStatus: s.last_status,
     };
   });
+}
+
+/**
+ * Return unloaded enabled MCP servers in the {@link AvailableLazyServer} shape
+ * for `discover-tools` hints. Disabled servers and servers whose IDs appear in
+ * `loadedServerIds` are excluded so the hint never points at a connected or
+ * disabled server.
+ */
+export function availableLazyServers(
+  db: LazyMcpDb,
+  loadedServerIds: ReadonlySet<string> = new Set(),
+): ReadonlyArray<AvailableLazyServer> {
+  return buildMcpServerCatalog(db)
+    .filter((s) => s.enabled && !loadedServerIds.has(s.serverId))
+    .map((s) => ({
+      name: s.name,
+      toolCount: s.toolCount,
+      loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+    }));
 }
 
 /**
