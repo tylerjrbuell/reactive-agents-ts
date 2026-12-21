@@ -229,15 +229,15 @@ describe("run-started.config stall threshold and reactive controller", () => {
   test("RI on with default controller: threshold 4 and the resolved flags", () => {
     const m = snapOf({ enableReactiveIntelligence: true });
     expect(m.stallThreshold).toBe(4);
-    expect(m.reactiveController).toEqual({ composed: true, earlyStop: true, strategySwitch: true, toolFailureRedirect: true });
+    expect(m.reactiveController).toEqual({ composed: true, earlyStop: false, strategySwitch: false, toolFailureRedirect: true });
   });
 
   test("controller flags merge per key over the defaults", () => {
     const m = snapOf({
       enableReactiveIntelligence: true,
-      reactiveIntelligenceOptions: { controller: { earlyStop: false, toolFailureRedirect: false } },
+      reactiveIntelligenceOptions: { controller: { earlyStop: true, toolFailureRedirect: false } },
     });
-    expect(m.reactiveController).toEqual({ composed: true, earlyStop: false, strategySwitch: true, toolFailureRedirect: false });
+    expect(m.reactiveController).toEqual({ composed: true, earlyStop: true, strategySwitch: false, toolFailureRedirect: false });
     expect(m.stallThreshold).toBe(4);
   });
 
