@@ -213,4 +213,37 @@ describe("discover-tools kernel wiring: schema budget and meta-tool catalog", ()
     expect(discovered.has("recall")).toBe(true);
     expect([...discovered].some((n) => n.startsWith("fetch-record-"))).toBe(false);
   });
+
+  it("forwards RunEnvelope rails.availableLazyServers to discover-tools", async () => {
+    const out = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [],
+          allToolSchemas: CATALOG,
+          harness: resolveHarnessConfig({ toolDiscovery: true }),
+        });
+        const toolService = yield* ToolService;
+        const res = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: { query: "notion" },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        return String(res.result);
+      }).pipe(
+        Effect.provideService(
+          RunEnvelope,
+          buildRunEnvelope({
+            availableLazyServers: () => [
+              { name: "notion", toolCount: 77, loadToolParam: "server" },
+            ],
+          }),
+        ),
+        Effect.provide(createToolsLayer()),
+      ),
+    );
+    expect(out).toContain(
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'notion' }) to load it, then call discover-tools.",
+    );
+  });
 });

@@ -582,6 +582,7 @@ export const buildBaseRuntimeAndEngine = (
         ownToolNames(state._toolsOptions, (state._agentTools ?? []).map((t) => t.name)),
       ),
       focusedTools: state._toolsOptions?.focusedTools,
+      availableLazyServers: state._toolsOptions?.availableLazyServers,
       riskLevels: state._toolsOptions?.riskLevels,
       maxCallsPerTool: state._toolsOptions?.maxCallsPerTool,
       // A `.withContract()` declaring `kind: "forbidden"` tools excludes those

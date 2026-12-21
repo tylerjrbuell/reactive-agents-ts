@@ -13,6 +13,7 @@
 //   rails  — repair inputs, soft-read at the seams (runKernel, tool-observe)
 import { Context, Effect } from "effect";
 import type { RunPosture, TaskContract } from "@reactive-agents/core";
+import type { AvailableLazyServer } from "@reactive-agents/tools";
 import type { KernelInput, GroundingConfig, StallPolicy } from "../state/kernel-state.js";
 import type { FabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import type { AdvisorySeedItem } from "../state/checklist-seed.js";
@@ -113,6 +114,13 @@ export interface RunEnvelopeRails {
    */
   readonly askUser?: AskUserRail;
   /**
+   * Optional provider of unloaded lazy MCP servers for `discover-tools` hints.
+   * Non-JSON callback carried on the envelope rails so hosts (such as Cortex)
+   * can surface unloaded servers without touching `HarnessConfigSchema`.
+   * Read by `capabilities/act/tool-capabilities.ts`; never folded into `KernelInput`.
+   */
+  readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
+  /**
    * The run's model facet: provider name, context profile and calibration
    * mode, as `ReasoningService.execute` received them. Merged onto every kernel
    * pass, so a strategy's sub-kernels (reflexion passes, ToT branches,
@@ -183,6 +191,8 @@ export interface BuildRunEnvelopeOptions {
   readonly focusedTools?: readonly string[];
   /** See `RunEnvelopeRails.askUser`. */
   readonly askUser?: AskUserRail;
+  /** See `RunEnvelopeRails.availableLazyServers`. */
+  readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
   /** See `RunEnvelopeRails.providerName` (the model facet). */
   readonly providerName?: KernelInput["providerName"];
   /** See `RunEnvelopeRails.providerName` (the model facet). */
@@ -231,6 +241,7 @@ export function buildRunEnvelope(opts: BuildRunEnvelopeOptions = {}): RunEnvelop
       ...(opts.maxCallsPerTool !== undefined ? { maxCallsPerTool: opts.maxCallsPerTool } : {}),
       ...(opts.focusedTools !== undefined && opts.focusedTools.length > 0 ? { focusedTools: opts.focusedTools } : {}),
       ...(opts.askUser !== undefined ? { askUser: opts.askUser } : {}),
+      ...(opts.availableLazyServers !== undefined ? { availableLazyServers: opts.availableLazyServers } : {}),
       ...modelFacet(opts),
       ...runDefaults(opts),
     },

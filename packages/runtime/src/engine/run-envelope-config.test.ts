@@ -118,4 +118,16 @@ describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
       else process.env["RA_LAZY_TOOLS"] = saved;
     }
   });
+
+  it("forwards non-JSON availableLazyServers callback onto envelope.rails without touching HarnessConfig", () => {
+    const provider = () => [{ name: "notion", toolCount: 77, loadToolParam: "server" }];
+    const withCb = buildRunEnvelopeFromConfig(withProfile({ availableLazyServers: provider }));
+    expect(withCb.rails.availableLazyServers).toBe(provider);
+    expect(withCb.rails.availableLazyServers?.()).toEqual([
+      { name: "notion", toolCount: 77, loadToolParam: "server" },
+    ]);
+
+    const withoutCb = buildRunEnvelopeFromConfig(withProfile({}));
+    expect("availableLazyServers" in withoutCb.rails).toBe(false);
+  });
 });

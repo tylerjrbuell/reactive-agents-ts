@@ -323,7 +323,7 @@ export const createRuntime = (options: RuntimeOptions) => {
     taskContract: options.taskContract,
     adaptiveToolFiltering: options.adaptiveToolFiltering,
     allowedTools: options.allowedTools,
-    builtins: options.builtins, toolDisclosure: options.toolDisclosure, toolSchemaBudget: options.toolSchemaBudget,
+    builtins: options.builtins, toolDisclosure: options.toolDisclosure, toolSchemaBudget: options.toolSchemaBudget, availableLazyServers: options.availableLazyServers,
     // `.withTools({ maxCallsPerTool })` → reasoning-think → KernelInput.maxCallsPerTool.
     maxCallsPerTool: options.maxCallsPerTool,
     enableMemory: options.enableMemory ?? false,

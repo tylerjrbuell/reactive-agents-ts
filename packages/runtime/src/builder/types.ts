@@ -144,7 +144,7 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      * ```
      * Default: undefined (prompt visibility follows allowedTools or all tools)
      */
-    readonly focusedTools?: readonly string[]
+    readonly focusedTools?: readonly string[]; readonly availableLazyServers?: () => ReadonlyArray<import("@reactive-agents/tools").AvailableLazyServer>
     /**
      * Enable adaptive tool filtering. When true, only task-relevant tools are shown
      * to the agent — reducing context noise and improving small-model accuracy.

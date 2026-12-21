@@ -163,6 +163,9 @@ export function buildRunEnvelopeFromConfig(
     // `.withTools({ focusedTools })`: the tool schema allocator always pins
     // these with their schema. Presentation only (never permission).
     focusedTools: config.focusedTools,
+    ...(config.availableLazyServers !== undefined
+      ? { availableLazyServers: config.availableLazyServers }
+      : {}),
     approvalPolicy: config.approvalPolicy
       ? {
           // A live `detach` wait is the kernel's in-process (`block`) seam with
