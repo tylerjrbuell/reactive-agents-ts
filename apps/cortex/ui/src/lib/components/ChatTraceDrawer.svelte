@@ -21,8 +21,9 @@
   import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
   import ChatTurnReceipt from "$lib/components/chat/ChatTurnReceipt.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
+  import InspectorDelegationTree from "$lib/components/chat/InspectorDelegationTree.svelte";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import { inspectedAutonomousRun } from "$lib/stores/inspector-host.js";
+  import { inspectedAutonomousRun, inspectedDelegation } from "$lib/stores/inspector-host.js";
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
@@ -75,7 +76,7 @@
     }
   });
   $effect(() => {
-    if ($inspectedAutonomousRun) {
+    if ($inspectedAutonomousRun || $inspectedDelegation) {
       tab = "ledger";
     }
   });
@@ -314,6 +315,8 @@
     <h3 class="m-0 text-[15px] font-semibold text-[var(--cortex-text)]">Inspector</h3>
     <IconButton icon="x" label="Close inspector" onclick={onClose} />
   </div>
+
+  <InspectorDelegationTree activeRunId={turn?.runId} />
 
   <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 border-b border-[color:var(--cortex-line)] px-3 pt-2">
     {#each TABS as t (t.id)}

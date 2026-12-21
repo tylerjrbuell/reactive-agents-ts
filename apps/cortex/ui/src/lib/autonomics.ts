@@ -6,6 +6,7 @@ import { CORTEX_SERVER_URL } from "./constants.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
 import { cronProblem } from "./gateway-schedules.js";
 import { TOOL_POSTURE_OPTIONS, type ToolPosture } from "./tool-posture.js";
+import type { BotRole, BotTeamConfig } from "./fleet-team.js";
 export type { ToolPosture } from "./tool-posture.js";
 export type { SimulateTriggerResponse as TriggerSimulationResponse } from "./trigger-simulation.js";
 
@@ -108,6 +109,8 @@ export interface AutonomicEntry {
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
   readonly homeSessionId?: string | null;
+  readonly role?: BotRole;
+  readonly teamConfig?: BotTeamConfig | null;
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;

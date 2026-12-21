@@ -198,6 +198,8 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "simulate_autonomic_trigger",
       "run_autonomic_now",
       "delete_autonomic",
+      "list_fleet_bots",
+      "get_bot_team",
       "load_mcp_server",
       "list_runs",
       "get_run_summary",
@@ -218,6 +220,7 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | un
       "test_mcp_server",
       "delete_mcp_server",
       "update_budget_limit",
+      "update_bot_team",
     ]) {
       rules[gatedDeskTool] = { action: "require-approval", reason: AUTO_APPROVAL_REASON };
     }

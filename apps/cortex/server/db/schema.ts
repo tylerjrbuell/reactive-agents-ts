@@ -706,6 +706,40 @@ export function applySchema(db: Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_cortex_trigger_firings_autonomic
       ON cortex_trigger_firings(autonomic_id, created_at DESC);
+
+    -- Governed fleet delegation legs (Issue #470, Slice B-2: services/fleet-team.ts).
+    CREATE TABLE IF NOT EXISTS cortex_delegation_legs (
+      leg_id           TEXT PRIMARY KEY,
+      parent_run_id    TEXT    NOT NULL,
+      parent_bot_id    TEXT    NOT NULL,
+      child_bot_id     TEXT    NOT NULL,
+      child_bot_name   TEXT,
+      child_run_id     TEXT,
+      batch_id         TEXT    NOT NULL,
+      pattern          TEXT    NOT NULL DEFAULT 'fanout-synthesis',
+      verb             TEXT    NOT NULL DEFAULT 'delegate_to_bot',
+      model            TEXT,
+      tier_profile     TEXT,
+      status           TEXT    NOT NULL DEFAULT 'running',
+      cost_usd         REAL    NOT NULL DEFAULT 0,
+      budget_cap_usd   REAL,
+      tokens_used      INTEGER NOT NULL DEFAULT 0,
+      tool_count       INTEGER NOT NULL DEFAULT 0,
+      parent_posture   TEXT    NOT NULL DEFAULT 'auto',
+      child_posture    TEXT    NOT NULL DEFAULT 'read-only',
+      receipt_verified INTEGER NOT NULL DEFAULT 0,
+      receipt_status   TEXT    NOT NULL DEFAULT 'pending',
+      brief            TEXT,
+      summary          TEXT,
+      started_at       INTEGER NOT NULL,
+      completed_at     INTEGER
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_delegation_legs_parent_run
+      ON cortex_delegation_legs(parent_run_id, started_at ASC);
+
+    CREATE INDEX IF NOT EXISTS idx_delegation_legs_parent_bot
+      ON cortex_delegation_legs(parent_bot_id, started_at DESC);
   `);
 }
 

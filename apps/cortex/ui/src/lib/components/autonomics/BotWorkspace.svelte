@@ -137,7 +137,7 @@
       id={tabPanelId("bot-workspace", "team")}
       aria-labelledby={tabId("bot-workspace", "team")}
     >
-      <BotTeamTab {entry} peers={allEntries} />
+      <BotTeamTab {entry} peers={allEntries} {onNotice} />
     </div>
   {:else}
     <div

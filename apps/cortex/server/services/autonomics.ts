@@ -74,6 +74,7 @@ import {
   type AutonomicStrategy,
 } from "./autonomics-policy.js";
 import { ensureBotHomeSession, syncBotHomeSessionConfig } from "./bot-home-chat.js";
+import { readStoredBotRole, readStoredBotTeam, type BotRole, type BotTeamConfig } from "./fleet-team.js";
 export {
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
   inferProviderForModel,
@@ -126,6 +127,8 @@ export interface AutonomicEntry {
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
   readonly homeSessionId: string | null;
+  readonly role: BotRole;
+  readonly teamConfig: BotTeamConfig | null;
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;
@@ -375,6 +378,8 @@ async function rowToAutonomicEntry(
     trigger: effectiveTrigger,
     schedule: row.schedule,
     homeSessionId: row.home_session_id ?? null,
+    role: readStoredBotRole(config),
+    teamConfig: readStoredBotTeam(config),
     processRunning: proc?.running ?? false,
     lastFiredAt: proc?.lastFiredAt ?? null,
     lastRunAt: shown.lastRunAt,
@@ -436,6 +441,8 @@ export async function listAutonomics(
       trigger: null,
       schedule: null,
       homeSessionId: null,
+      role: "specialist",
+      teamConfig: null,
       processRunning: false,
       lastFiredAt: null,
       lastRunAt: summary.lastUpdatedAt,

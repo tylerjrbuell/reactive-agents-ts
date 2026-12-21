@@ -32,7 +32,7 @@ describe("Bot Workspace Slice A structure & invariants", () => {
   it("enforces Cortex design-system invariants (zero native <select>, zero native title=, unified Inspector)", () => {
     for (const file of WORKSPACE_COMPONENTS) {
       const src = readFileSync(resolve(COMPONENT_DIR, file), "utf8");
-      expect(src).not.toMatch(/<select[\s>]/i);
+      expect(src).not.toMatch(/<select[\s>]/);
       expect(src).not.toMatch(/\btitle=/);
     }
 

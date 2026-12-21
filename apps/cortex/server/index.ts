@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { createCortexRuntime } from "./runtime.js";
 import { runsRouter } from "./api/runs.js";
 import { runFailuresRouter } from "./api/run-failures.js";
+import { runDelegationsRouter } from "./api/run-delegations-routes.js";
 import type { RunId } from "./types.js";
 import { makeRunCauseReader } from "./services/run-cause.js";
 import { makeMcpServerTester } from "./services/mcp-server-test.js";
@@ -399,7 +400,12 @@ export async function startCortexServer(
     // One `.use` for two routers: this chain is at the compiler's type-depth limit.
     .use(new Elysia().use(capabilitiesRouter).use(strategyConflictRouter))
     // One diagnosis cache feeds the run view's cause card and the failure dashboard (`/api/runs/failures`).
-    .use(new Elysia().use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader)).use(runFailuresRouter(runFactsReader)))
+    .use(
+      new Elysia()
+        .use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader))
+        .use(runFailuresRouter(runFactsReader))
+        .use(runDelegationsRouter(runtime.rawDb)),
+    )
     .use(
       agentConfigSourceRouter(runtime.storeLayer, {
         savedMcpServers: () => listMcpServers(runtime.rawDb).map((r) => ({ id: r.server_id, name: r.name })),

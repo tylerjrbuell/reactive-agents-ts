@@ -32,6 +32,7 @@
     const rows: Array<{
       id: string;
       name: string;
+      role: "specialist" | "orchestrator";
       status: "active" | "paused" | "external";
       processRunning: boolean;
       attentionCount: number;
@@ -47,6 +48,7 @@
       rows.push({
         id: item.id,
         name: item.name || item.id,
+        role: item.role === "orchestrator" ? "orchestrator" : "specialist",
         status: item.status,
         processRunning: item.processRunning,
         attentionCount: live?.attentionCount ?? item.summary.pendingGateCount + item.summary.needsYouCount,
@@ -61,6 +63,7 @@
       rows.push({
         id: bot.agentId,
         name: bot.agentId,
+        role: "specialist",
         status: "external",
         processRunning: false,
         attentionCount: bot.attentionCount,
@@ -157,6 +160,11 @@
                 aria-hidden="true"
               ></span>
               <span class="daemon-name">{bot.name || bot.id}</span>
+              {#if bot.role === "orchestrator"}
+                <span class="orch-tag" use:tooltip={"Fleet Orchestrator"}>
+                  <Icon name="agents" size="sm" />
+                </span>
+              {/if}
               {#if bot.attentionCount > 0}
                 <Badge tone="warn">{bot.attentionCount}</Badge>
               {:else if bot.pendingWaitCount > 0}
@@ -216,6 +224,12 @@
     font-size: var(--cortex-t-2xs);
     font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
+  }
+  .orch-tag {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cortex-accent);
+    flex-shrink: 0;
   }
   .status-dot {
     width: 7px;

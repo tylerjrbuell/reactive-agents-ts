@@ -28,6 +28,12 @@ import {
   ensureBotHomeSession,
   projectBotAutonomousRuns,
 } from "../services/bot-home-chat.js";
+import {
+  getBotTeam,
+  listBotDelegationBatches,
+  updateBotTeam,
+  type UpdateBotTeamInput,
+} from "../services/fleet-team.js";
 import { getGatewayAgent } from "../db/queries.js";
 
 /** Create the `/api/autonomics` Elysia router. */
@@ -56,12 +62,49 @@ export const autonomicsRouter = (
       const rawLimit = typeof query.limit === "string" ? Number.parseInt(query.limit, 10) : undefined;
       const limit = rawLimit !== undefined && Number.isFinite(rawLimit) ? rawLimit : 12;
       const autonomousRuns = projectBotAutonomousRuns(db, params.id, limit);
+      const delegationBatches = listBotDelegationBatches(db, params.id, 6);
       return {
         botId: ensured.botId,
         homeSessionId: ensured.homeSessionId,
         created: ensured.created,
         session: ensured.session,
         autonomousRuns,
+        delegationBatches,
+      };
+    })
+    .get("/:id/team", ({ params, set }) => {
+      const res = getBotTeam(db, params.id);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return {
+        botId: res.botId,
+        role: res.role,
+        parentPosture: res.parentPosture,
+        teamConfig: res.teamConfig,
+      };
+    })
+    .patch("/:id/team", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = updateBotTeam(db, params.id, body as UpdateBotTeamInput);
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      const updatedRow = getGatewayAgent(db, res.botId);
+      if (updatedRow?.home_session_id && onHomeSessionSynced) {
+        await onHomeSessionSynced(updatedRow.home_session_id, buildBotHomeChatConfig(updatedRow));
+      }
+      emitResourceChanged("autonomics", "update", res.botId);
+      return {
+        botId: res.botId,
+        role: res.role,
+        parentPosture: res.parentPosture,
+        teamConfig: res.teamConfig,
       };
     })
     .post("/", async ({ body, set }) => {

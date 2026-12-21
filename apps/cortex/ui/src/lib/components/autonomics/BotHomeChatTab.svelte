@@ -17,10 +17,12 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import AutonomousRunCard from "$lib/components/autonomics/AutonomousRunCard.svelte";
+  import FleetDelegationCard from "$lib/components/autonomics/FleetDelegationCard.svelte";
   import {
     fetchBotHomeChat,
     type BotAutonomousRunCard,
   } from "$lib/bot-home-chat.js";
+  import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import {
     formatInboxTimestamp,
     gateKindLabel,
@@ -29,7 +31,7 @@
   import type { AutonomicEntry } from "$lib/autonomics.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import { inspectedAutonomousRun } from "$lib/stores/inspector-host.js";
+  import { inspectedAutonomousRun, inspectedDelegation } from "$lib/stores/inspector-host.js";
 
   interface Props {
     entry: AutonomicEntry;
@@ -51,6 +53,7 @@
   let loadError = $state("");
   let homeSessionId = $state<string | null>(null);
   let autonomousRuns = $state<readonly BotAutonomousRunCard[]>([]);
+  let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
   let runsExpanded = $state(true);
   let loadSeq = 0;
 
@@ -67,6 +70,7 @@
     }
     homeSessionId = res.data.homeSessionId;
     autonomousRuns = res.data.autonomousRuns;
+    delegationBatches = res.data.delegationBatches ?? [];
     loading = false;
 
     // Ensure chatStore has the session in its list and selects it cleanly.
@@ -87,6 +91,7 @@
         loading = false;
         homeSessionId = null;
         autonomousRuns = [];
+        delegationBatches = [];
         return;
       }
       void loadHomeChat(botId);
@@ -97,11 +102,29 @@
     inspectedAutonomousRun.set(run);
     botInboxStore.setInspectorOpen(true);
   }
+
+  function handleInspectDelegation(batch: FleetDelegationBatch, legId: string | null): void {
+    inspectedDelegation.set({ batch, selectedLegId: legId });
+    botInboxStore.setInspectorOpen(true);
+  }
 </script>
 
 <div class="home-chat-tab" data-testid="bot-home-chat-tab" data-home-session-id={homeSessionId ?? ""}>
-  {#if pendingGates.length > 0 || autonomousRuns.length > 0}
+  {#if pendingGates.length > 0 || delegationBatches.length > 0 || autonomousRuns.length > 0}
     <section class="activity-strip" aria-label="Autonomous activity and approvals">
+      {#if delegationBatches.length > 0}
+        <div class="strip-group" data-testid="home-chat-delegations">
+          <div class="strip-head">
+            <span class="strip-title">Team delegations</span>
+            <Badge tone="accent" data>{delegationBatches.length}</Badge>
+          </div>
+          <div class="strip-list">
+            {#each delegationBatches.slice(0, 3) as batch (batch.batchId)}
+              <FleetDelegationCard {batch} onInspectLeg={handleInspectDelegation} />
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#if pendingGates.length > 0}
         <div class="strip-group" data-testid="home-chat-gates">
           <div class="strip-head">

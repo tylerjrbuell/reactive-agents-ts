@@ -49,6 +49,7 @@ import {
   type DeskChatToolsDeps,
 } from "./cortex-desk-chat-tools.js";
 import { TRIGGER_CHAT_TOOL_NAMES, makeTriggersChatTools } from "./triggers-chat-tools.js";
+import { FLEET_TEAM_CHAT_TOOL_NAMES, makeFleetTeamChatTools } from "./fleet-team-chat-tools.js";
 
 type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
 
@@ -61,15 +62,16 @@ export const AUTONOMICS_TOOL_NAMES = [
   "run_autonomic_now",
   "delete_autonomic",
   ...TRIGGER_CHAT_TOOL_NAMES,
+  ...FLEET_TEAM_CHAT_TOOL_NAMES,
 ] as const;
 
 /** System prompt line added when `/agent` (`agentControl: true`) enables Autonomics orchestration tools. */
 export const AUTONOMICS_SYSTEM_LINE =
-  "You can orchestrate persistent Autonomics and their multi-trigger rules via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, and delete_trigger. " +
-  "Call list_autonomics or list_triggers first to check existing ids and status. " +
+  "You can orchestrate persistent Autonomics, their multi-trigger rules, and fleet team routing via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, delete_trigger, list_fleet_bots, get_bot_team, and update_bot_team. " +
+  "Call list_autonomics, list_fleet_bots, or list_triggers first to check existing ids and status. " +
   'Use 5-field cron strings for schedules (e.g. "0 9 * * 1-5"). ' +
   "Use simulate_trigger / simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
-  "delete_autonomic and delete_trigger require explicit user approval.";
+  "delete_autonomic, delete_trigger, and update_bot_team require explicit user approval.";
 
 /** Mutation event emitted when an agentic tool changes or triggers an autonomic. */
 export interface AutonomicChatMutationEvent {
@@ -465,6 +467,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     runNowTool,
     deleteTool,
     ...makeTriggersChatTools({ db, inboxOpts, onMutated }),
+    ...makeFleetTeamChatTools({ db, onMutated }),
   ];
 }
 

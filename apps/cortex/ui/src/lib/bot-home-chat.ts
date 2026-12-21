@@ -4,6 +4,7 @@
  */
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
+import type { FleetDelegationBatch } from "./fleet-team.js";
 
 /** Tabs inside a selected Bot's Workspace on `/autonomics?agentId=<id>`. */
 export type BotWorkspaceTab = "home-chat" | "team" | "config";
@@ -33,6 +34,7 @@ export interface BotHomeChatPayload {
   readonly homeSessionId: string;
   readonly created: boolean;
   readonly autonomousRuns: readonly BotAutonomousRunCard[];
+  readonly delegationBatches?: readonly FleetDelegationBatch[];
 }
 
 export type BotHomeChatResult =

@@ -45,10 +45,12 @@
     return entry.tierProfile ? `${modelPart} · ${entry.tierProfile}` : modelPart;
   });
   const postureText = $derived(postureLabel(entry.policySummary, entry.toolPosture));
+  const isOrchestrator = $derived(entry.role === "orchestrator");
+  const peerCount = $derived(entry.teamConfig?.peers.length ?? 0);
 
   const tabs = $derived([
     { id: "home-chat", label: "Home Chat", ...(pendingGateCount > 0 ? { count: pendingGateCount } : {}) },
-    { id: "team", label: "Team" },
+    { id: "team", label: "Team & Routing", ...(isOrchestrator && peerCount > 0 ? { count: peerCount } : {}) },
     { id: "config", label: "Config & Triggers", ...(triggerCount > 0 ? { count: triggerCount } : {}) },
   ]);
 
@@ -76,7 +78,11 @@
       <div class="ws-title-group">
         <div class="ws-title-row">
           <h1 class="ws-name" use:tooltip={entry.id}>{entry.name || entry.id}</h1>
-          <Badge tone="neutral">Specialist</Badge>
+          <span data-testid="bot-role-badge">
+            <Badge tone={isOrchestrator ? "accent" : "neutral"}>
+              {isOrchestrator ? "Orchestrator" : "Specialist"}
+            </Badge>
+          </span>
           <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
         </div>
         <div class="ws-pills">
