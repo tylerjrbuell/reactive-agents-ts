@@ -5,6 +5,7 @@
    * `InspectorSection` container and lets the user run a zero-token dry-run
    * simulation via `POST /api/bot-inbox/triggers/simulate`.
    */
+  import { onMount } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -23,6 +24,8 @@
     stimulusRuleIds,
     type SimulateTriggerResponse,
   } from "$lib/trigger-simulation.js";
+  import { triggerOutcomeLabel, triggerOutcomeTone } from "$lib/triggers.js";
+  import { triggersStore } from "$lib/stores/triggers-store.js";
 
   interface Props {
     stimuli: readonly BotInboxStimulus[];
@@ -46,6 +49,13 @@
     ...ruleIds.map((id) => ({ value: id, label: id })),
   ]);
   const simSummary = $derived(simResult ? formatSimulationSummary(simResult) : null);
+
+  const trigState = $derived($triggersStore);
+  const recentFirings = $derived(trigState.firings.slice(0, 6));
+
+  onMount(() => {
+    void triggersStore.loadFirings({ limit: 12 });
+  });
 
   async function runSimulate(): Promise<void> {
     if (simulating) return;
@@ -110,9 +120,26 @@
     </div>
   {/if}
 
-  {#if stimuli.length === 0}
+  {#if stimuli.length === 0 && recentFirings.length === 0}
     <p class="sec-none">No recorded trigger events yet.</p>
   {:else}
+    {#if recentFirings.length > 0}
+      <ul class="fact-list" data-testid="inspector-trigger-firings">
+        {#each recentFirings as f (f.id)}
+          <li>
+            <a class="fact-row" href="/autonomics?agentId={encodeURIComponent(f.autonomicId)}">
+              <div class="fact-top">
+                <Badge tone={triggerOutcomeTone(f.outcome)}>{triggerOutcomeLabel(f.outcome)}</Badge>
+                <span class="fact-time">{formatInboxTimestamp(f.createdAt)}</span>
+              </div>
+              <p class="fact-text mono">{f.triggerName || f.triggerId}</p>
+              <span class="fact-meta">{f.reason}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if stimuli.length > 0}
     <ul class="fact-list">
       {#each stimuli as stim (stim.evaluationId)}
         <li>
@@ -127,6 +154,7 @@
         </li>
       {/each}
     </ul>
+    {/if}
     {#if totalCount > stimuli.length}
       <a class="sec-more" href="/inbox">View all {totalCount} stimuli in Inbox</a>
     {/if}

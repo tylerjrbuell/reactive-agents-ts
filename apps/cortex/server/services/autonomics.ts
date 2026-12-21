@@ -459,6 +459,10 @@ async function rowToAutonomicEntry(
   const toolPosture = parseToolPosture(config.toolPosture) ?? postureFromAutonomicPolicy(policySummary);
   const shown = shownRunTotals(row, totals);
   const description = asOptionalString(block.manifest.description);
+  const effectiveTrigger: AutonomicTriggerConfig =
+    block.trigger.mode === "manual" && row.schedule?.trim()
+      ? { mode: "schedule", schedule: row.schedule.trim() }
+      : block.trigger;
 
   return {
     id: row.agent_id,
@@ -473,7 +477,7 @@ async function rowToAutonomicEntry(
     model: asOptionalString(config.model) ?? null,
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
     prompt: asOptionalString(config.prompt) ?? null,
-    trigger: block.trigger,
+    trigger: effectiveTrigger,
     schedule: row.schedule,
     processRunning: proc?.running ?? false,
     lastFiredAt: proc?.lastFiredAt ?? null,

@@ -264,11 +264,26 @@ export function postureLabel(summary: AutonomicPolicySummary | null, explicitPos
   return "Explicit";
 }
 
+/**
+ * Resolve the effective trigger mode when opening an existing autonomic for editing.
+ * Fixes the fallback bug where a scheduled bot (e.g. `crypto-bot` with a 15-minute cron)
+ * missing explicit `trigger.mode` metadata previously defaulted to `"manual"`.
+ */
+export function resolveAutonomicTriggerMode(
+  entry: Pick<AutonomicEntry, "trigger" | "schedule">,
+): AutonomicTriggerMode {
+  if (entry.trigger?.mode === "schedule") return "schedule";
+  if (entry.trigger?.mode === "event") return "event";
+  if (entry.schedule?.trim()) return "schedule";
+  return "manual";
+}
+
 /** Human-readable trigger summary shown on cards and detail headers. */
 export function formatTriggerSummary(trigger: AutonomicTriggerConfig | null, schedule: string | null): string {
   if (!trigger) return schedule ? describeCron(schedule) : "External";
   if (trigger.mode === "schedule") return trigger.schedule ? describeCron(trigger.schedule) : "Schedule";
   if (trigger.mode === "event") return trigger.event ? `Event: ${trigger.event}` : "Event rule";
+  if (schedule?.trim()) return describeCron(schedule);
   return "Manual";
 }
 

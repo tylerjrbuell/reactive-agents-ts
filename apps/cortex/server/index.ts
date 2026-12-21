@@ -76,6 +76,7 @@ import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
+import { triggersRouter } from "./api/triggers.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
 import { getCase } from "./db/eval-queries.js";
@@ -442,7 +443,8 @@ export async function startCortexServer(
         .use(workspaceRouter(runtime.rawDb))
         .use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer))
         .use(botInboxRouter({ db: runtime.rawDb, env: env.raw }))
-        .use(autonomicsRouter(runtime.rawDb, runtime.gateway, { db: runtime.rawDb, env: env.raw })),
+        .use(autonomicsRouter(runtime.rawDb, runtime.gateway, { db: runtime.rawDb, env: env.raw }))
+        .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw })),
     )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,

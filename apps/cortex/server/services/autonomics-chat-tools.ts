@@ -42,10 +42,11 @@ import {
   composeDeskChatExtensions,
   type DeskChatToolsDeps,
 } from "./cortex-desk-chat-tools.js";
+import { TRIGGER_CHAT_TOOL_NAMES, makeTriggersChatTools } from "./triggers-chat-tools.js";
 
 type ChatTurnsDb = Parameters<typeof getChatTurns>[0];
 
-/** Tool names registered in Cortex Chat for agentic Autonomics orchestration. */
+/** Tool names registered in Cortex Chat for agentic Autonomics & Triggers orchestration. */
 export const AUTONOMICS_TOOL_NAMES = [
   "list_autonomics",
   "create_autonomic",
@@ -53,15 +54,16 @@ export const AUTONOMICS_TOOL_NAMES = [
   "simulate_autonomic_trigger",
   "run_autonomic_now",
   "delete_autonomic",
+  ...TRIGGER_CHAT_TOOL_NAMES,
 ] as const;
 
 /** System prompt line added when `/agent` (`agentControl: true`) enables Autonomics orchestration tools. */
 export const AUTONOMICS_SYSTEM_LINE =
-  "You can orchestrate persistent Autonomics via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, and delete_autonomic. " +
-  "Call list_autonomics first to check existing ids and status. " +
+  "You can orchestrate persistent Autonomics and their multi-trigger rules via list_autonomics, create_autonomic, update_autonomic, simulate_autonomic_trigger, run_autonomic_now, delete_autonomic, list_triggers, upsert_trigger, toggle_trigger, simulate_trigger, and delete_trigger. " +
+  "Call list_autonomics or list_triggers first to check existing ids and status. " +
   'Use 5-field cron strings for schedules (e.g. "0 9 * * 1-5"). ' +
-  "Use simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
-  "delete_autonomic requires explicit user approval.";
+  "Use simulate_trigger / simulate_autonomic_trigger to dry-run trigger rules with zero tokens before changing them. " +
+  "delete_autonomic and delete_trigger require explicit user approval.";
 
 /** Mutation event emitted when an agentic tool changes or triggers an autonomic. */
 export interface AutonomicChatMutationEvent {
@@ -409,6 +411,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     simulateTool,
     runNowTool,
     deleteTool,
+    ...makeTriggersChatTools({ db, inboxOpts, onMutated }),
   ];
 }
 

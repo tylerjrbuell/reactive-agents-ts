@@ -1,0 +1,120 @@
+/**
+ * HTTP routes for Cortex Triggers & Event Rules Engine (`/api/triggers`).
+ * Delegates 100% to the single shared `services/triggers.ts` Effect-TS service
+ * and emits `cortex.resource.changed` (`resource: "autonomics"`) on every mutation.
+ */
+import { Elysia } from "elysia";
+import { Effect } from "effect";
+import type { AutonomicsDb } from "../services/autonomics.js";
+import type { BotInboxOptions } from "../services/bot-inbox.js";
+import { emitResourceChanged } from "../services/resource-events.js";
+import {
+  EVENT_CATALOG,
+  createTrigger,
+  deleteTrigger,
+  getTrigger,
+  listTriggerFirings,
+  listTriggers,
+  simulateTrigger,
+  toggleTrigger,
+  updateTrigger,
+} from "../services/triggers.js";
+
+/** Create the `/api/triggers` Elysia router. */
+export const triggersRouter = (db: AutonomicsDb, inboxOpts: BotInboxOptions = {}) =>
+  new Elysia({ prefix: "/api/triggers" })
+    .get("/", async ({ query }) => {
+      const q = query as Readonly<Record<string, string | undefined>>;
+      const autonomicId = q.autonomicId?.trim() || undefined;
+      const triggers = await Effect.runPromise(
+        listTriggers(db, autonomicId ? { autonomicId } : {}),
+      );
+      return { triggers, catalog: EVENT_CATALOG };
+    })
+    .get("/catalog", () => ({ catalog: EVENT_CATALOG }))
+    .get("/firings", async ({ query }) => {
+      const q = query as Readonly<Record<string, string | undefined>>;
+      const autonomicId = q.autonomicId?.trim() || undefined;
+      const triggerId = q.triggerId?.trim() || undefined;
+      const limit = q.limit ? Number(q.limit) : undefined;
+      const firings = await Effect.runPromise(
+        listTriggerFirings(db, {
+          ...(autonomicId ? { autonomicId } : {}),
+          ...(triggerId ? { triggerId } : {}),
+          ...(limit !== undefined && Number.isFinite(limit) ? { limit } : {}),
+        }),
+      );
+      return { firings };
+    })
+    .get("/:id", async ({ params, set }) => {
+      const trigger = await Effect.runPromise(getTrigger(db, params.id));
+      if (!trigger) {
+        set.status = 404;
+        return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
+      }
+      return { trigger };
+    })
+    .post("/", async ({ body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = await Effect.runPromise(createTrigger(db, body));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      set.status = 201;
+      emitResourceChanged("autonomics", "trigger-create", res.trigger.id);
+      return { trigger: res.trigger };
+    })
+    .patch("/:id", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = await Effect.runPromise(updateTrigger(db, params.id, body));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "trigger-update", res.trigger.id);
+      return { trigger: res.trigger };
+    })
+    .post("/:id/toggle", async ({ params, body, set }) => {
+      const raw = typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+      if (typeof raw.enabled !== "boolean") {
+        set.status = 400;
+        return { error: 'Field "enabled" must be a boolean.', code: "invalid-enabled" };
+      }
+      const res = await Effect.runPromise(toggleTrigger(db, params.id, raw.enabled));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "trigger-toggle", res.trigger.id);
+      return { trigger: res.trigger };
+    })
+    .delete("/:id", async ({ params, set }) => {
+      const res = await Effect.runPromise(deleteTrigger(db, params.id));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "trigger-delete", res.id);
+      return { deleted: true, id: res.id, autonomicId: res.autonomicId };
+    })
+    .post("/simulate", async ({ body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { error: "Request body must be a JSON object.", code: "invalid-body" };
+      }
+      const res = await Effect.runPromise(simulateTrigger(db, body, inboxOpts));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      return res.result;
+    });

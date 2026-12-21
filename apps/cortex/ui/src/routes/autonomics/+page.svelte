@@ -13,9 +13,13 @@
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
+  import Tabs from "$lib/components/kit/Tabs.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
   import CreateAutonomicModal from "$lib/components/autonomics/CreateAutonomicModal.svelte";
+  import TriggerBuilder from "$lib/components/autonomics/TriggerBuilder.svelte";
+  import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
   import { AUTONOMICS_LABEL, AUTONOMIC_SINGULAR } from "$lib/activity-rail.js";
+  import { tabId, tabPanelId } from "$lib/tablist.js";
   import {
     autonomicStatusBadge,
     formatTriggerSummary,
@@ -34,12 +38,15 @@
   } from "$lib/bot-inbox.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { triggersStore } from "$lib/stores/triggers-store.js";
 
   const auto = $derived($autonomicsStore);
   const inbox = $derived($botInboxStore);
+  const trig = $derived($triggersStore);
   const rail = $derived(summarizeLeftRail(inbox.projection));
   const selectedAgentId = $derived($page.url.searchParams.get("agentId")?.trim() || null);
 
+  let activeTab = $state<"autonomics" | "triggers">("autonomics");
   let actionNotice = $state<{ tone: "ok" | "bad"; text: string } | null>(null);
   let confirmingDeleteId = $state<string | null>(null);
 
@@ -86,6 +93,22 @@
     selectedAgentId ? mergedEntries.filter((e) => e.id === selectedAgentId) : mergedEntries,
   );
   const selectedEntry = $derived(selectedAgentId ? (visibleEntries[0] ?? null) : null);
+  const configuredAutonomics = $derived(
+    mergedEntries.filter((e) => e.configured).map((e) => ({ id: e.id, name: e.name })),
+  );
+  const autonomicNamesMap = $derived(
+    Object.fromEntries(mergedEntries.map((e) => [e.id, e.name || e.id])),
+  );
+  const scopedTriggers = $derived(
+    selectedAgentId ? trig.items.filter((t) => t.autonomicId === selectedAgentId) : trig.items,
+  );
+  const scopedFirings = $derived(
+    selectedAgentId ? trig.firings.filter((f) => f.autonomicId === selectedAgentId) : trig.firings,
+  );
+  const overviewTabs = $derived([
+    { id: "autonomics", label: AUTONOMICS_LABEL, count: mergedEntries.length },
+    { id: "triggers", label: "Triggers", count: trig.items.length },
+  ]);
 
   const workItemAgentById = $derived.by(() => {
     const map = new Map<string, string>();
@@ -120,6 +143,7 @@
   function refreshAll(): void {
     void autonomicsStore.refresh();
     void botInboxStore.refresh();
+    void triggersStore.load();
   }
 
   async function handleTogglePause(entry: AutonomicEntry): Promise<void> {
@@ -165,6 +189,7 @@
   onMount(() => {
     void autonomicsStore.ensureLoaded();
     void botInboxStore.ensureLoaded();
+    void triggersStore.load();
   });
 </script>
 
@@ -316,6 +341,15 @@
               </span>
             </div>
           </section>
+
+          <TriggersPanel
+            triggers={scopedTriggers}
+            firings={scopedFirings}
+            scopedAutonomicId={selectedEntry.id}
+            busyById={trig.busyById}
+            autonomicNames={autonomicNamesMap}
+            onnotice={(n) => { actionNotice = n; }}
+          />
         {/if}
 
         {#if visiblePendingGates.length > 0}
@@ -407,6 +441,34 @@
       </div>
     {:else}
       <div class="overview-stack">
+        <Tabs
+          items={overviewTabs}
+          bind:value={activeTab}
+          label="Autonomics views"
+          idBase="autonomics-overview"
+        />
+
+        {#if activeTab === "triggers"}
+          <div
+            role="tabpanel"
+            id={tabPanelId("autonomics-overview", "triggers")}
+            aria-labelledby={tabId("autonomics-overview", "triggers")}
+          >
+            <TriggersPanel
+              triggers={trig.items}
+              firings={trig.firings}
+              busyById={trig.busyById}
+              autonomicNames={autonomicNamesMap}
+              onnotice={(n) => { actionNotice = n; }}
+            />
+          </div>
+        {:else}
+        <div
+          class="overview-stack"
+          role="tabpanel"
+          id={tabPanelId("autonomics-overview", "autonomics")}
+          aria-labelledby={tabId("autonomics-overview", "autonomics")}
+        >
         <div class="daemon-grid">
           {#each visibleEntries as entry (entry.id)}
             {@const badge = autonomicStatusBadge(entry)}
@@ -522,6 +584,8 @@
             </ul>
           </section>
         {/if}
+        </div>
+        {/if}
       </div>
     {/if}
   </div>
@@ -534,266 +598,62 @@
   onclose={() => autonomicsStore.closeModal()}
   onsaved={(saved) => {
     actionNotice = { tone: "ok", text: `Saved ${saved.id}.` };
+    void triggersStore.load();
+  }}
+/>
+
+<TriggerBuilder
+  open={trig.builderOpen}
+  editing={trig.editingTrigger}
+  defaultAutonomicId={trig.defaultAutonomicId}
+  autonomics={configuredAutonomics}
+  catalog={trig.catalog}
+  onclose={() => triggersStore.closeBuilder()}
+  onsaved={(saved) => {
+    actionNotice = { tone: "ok", text: `Saved trigger "${saved.name}".` };
   }}
 />
 
 <style>
-  .daemons-page {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    background: var(--cortex-canvas);
-    color: var(--cortex-text);
-  }
-  .daemons-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 16px 24px 32px;
-  }
-  .notice-banner,
-  .err-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    margin-bottom: 14px;
-    border-radius: var(--cortex-r-ctl);
-    font-size: var(--cortex-t-xs);
-  }
-  .notice-banner {
-    border: 1px solid var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
-    color: var(--cortex-text);
-  }
-  .notice-banner.bad,
-  .err-banner {
-    border: 1px solid var(--cortex-bad);
-    background: var(--cortex-bad-tint);
-    color: var(--cortex-bad);
-  }
-  .muted-copy {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    color: var(--cortex-text-3);
-  }
-  .empty-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .daemon-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 12px;
-  }
-  .daemon-card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-card, 10px);
-    background: var(--cortex-surface-1);
-    transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
-  }
-  .daemon-card:hover {
-    border-color: var(--cortex-line-strong);
-  }
-  .card-link {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: inherit;
-    text-decoration: none;
-  }
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-  }
-  .card-id {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-  }
-  .card-name {
-    font-size: var(--cortex-t-sm);
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .card-sub {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text-2);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .dot-sep {
-    color: var(--cortex-text-3);
-  }
-  .card-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .card-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding-top: 8px;
-    border-top: 1px solid var(--cortex-line);
-    flex-wrap: wrap;
-  }
-  .config-strip {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    padding: 12px 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
-    max-width: 820px;
-  }
-  .config-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-  .config-label {
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .config-val {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .thread-section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-width: 820px;
-  }
-  .sec-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .sec-title {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    font-weight: 600;
-  }
-  .sec-count {
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-    font-variant-numeric: tabular-nums;
-  }
-  .thread-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .thread-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding: 12px 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
-    color: inherit;
-    text-decoration: none;
-  }
-  .thread-row:hover {
-    border-color: var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
-  }
-  .thread-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .thread-time {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .thread-title {
-    margin: 0;
-    font-size: var(--cortex-t-sm);
-    font-weight: 500;
-  }
-  .thread-desc {
-    margin: 0;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text-2);
-  }
-  .detail-stack,
-  .overview-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-  .row-badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-  .thread-mono {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .gate-row,
-  .wait-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 12px 14px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-1);
-  }
-  .gate-row {
-    border-left: 3px solid var(--cortex-warn);
-  }
-  .wait-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .inline-link {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-accent);
-    text-decoration: none;
-  }
-  .inline-link:hover {
-    text-decoration: underline;
-  }
+  .daemons-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--cortex-canvas); color: var(--cortex-text); }
+  .daemons-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px 24px 32px; }
+  .notice-banner, .err-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 14px; border-radius: var(--cortex-r-ctl); font-size: var(--cortex-t-xs); }
+  .notice-banner { border: 1px solid var(--cortex-line-strong); background: var(--cortex-surface-2); color: var(--cortex-text); }
+  .notice-banner.bad, .err-banner { border: 1px solid var(--cortex-bad); background: var(--cortex-bad-tint); color: var(--cortex-bad); }
+  .muted-copy { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-3); }
+  .empty-actions { display: flex; align-items: center; gap: 8px; }
+  .daemon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .daemon-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-card, 10px); background: var(--cortex-surface-1); transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease; }
+  .daemon-card:hover { border-color: var(--cortex-line-strong); }
+  .card-link { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .card-id { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .card-name { font-size: var(--cortex-t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-sub { display: flex; align-items: center; gap: 6px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .dot-sep { color: var(--cortex-text-3); }
+  .card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .card-actions { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--cortex-line); flex-wrap: wrap; }
+  .config-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); max-width: 820px; }
+  .config-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .config-label { font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .config-val { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread-section { display: flex; flex-direction: column; gap: 10px; max-width: 820px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; }
+  .sec-title { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; }
+  .sec-count { font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); font-variant-numeric: tabular-nums; }
+  .thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .thread-row { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); color: inherit; text-decoration: none; }
+  .thread-row:hover { border-color: var(--cortex-line-strong); background: var(--cortex-surface-2); }
+  .thread-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .thread-time { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .thread-title { margin: 0; font-size: var(--cortex-t-sm); font-weight: 500; }
+  .thread-desc { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
+  .detail-stack, .overview-stack { display: flex; flex-direction: column; gap: 20px; }
+  .row-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .thread-mono { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .gate-row, .wait-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); }
+  .gate-row { border-left: 3px solid var(--cortex-warn); }
+  .wait-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .inline-link { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-accent); text-decoration: none; }
+  .inline-link:hover { text-decoration: underline; }
 </style>

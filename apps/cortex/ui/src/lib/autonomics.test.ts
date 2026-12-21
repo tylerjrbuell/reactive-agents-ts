@@ -8,6 +8,7 @@ import {
   policySummaryToPosture,
   postureLabel,
   postureToAutonomy,
+  resolveAutonomicTriggerMode,
   schedulePresetForCron,
   slugifyAutonomicId,
   validateAutonomicDraft,
@@ -96,6 +97,11 @@ describe("autonomics UI helpers", () => {
 
   it("formats trigger summaries and status badges", () => {
     expect(formatTriggerSummary({ mode: "manual" }, null)).toBe("Manual");
+    expect(formatTriggerSummary({ mode: "manual" }, "*/15 * * * *")).toBe("Every 15 minutes");
+    expect(resolveAutonomicTriggerMode({ trigger: null, schedule: "*/15 * * * *" })).toBe("schedule");
+    expect(resolveAutonomicTriggerMode({ trigger: { mode: "manual" }, schedule: "*/15 * * * *" })).toBe("schedule");
+    expect(resolveAutonomicTriggerMode({ trigger: { mode: "event", event: "github.pr.opened" }, schedule: null })).toBe("event");
+    expect(resolveAutonomicTriggerMode({ trigger: null, schedule: null })).toBe("manual");
     expect(formatTriggerSummary({ mode: "schedule", schedule: "0 9 * * *" }, null)).toBe("Daily at 9:00 AM");
     expect(formatTriggerSummary({ mode: "schedule", schedule: "15 4 * * *" }, null)).toBe("Cron: 15 4 * * *");
     expect(formatTriggerSummary({ mode: "event", event: "github.pr.opened" }, null)).toBe("Event: github.pr.opened");

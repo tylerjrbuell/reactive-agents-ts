@@ -661,6 +661,46 @@ export function applySchema(db: Database): void {
     "CREATE INDEX IF NOT EXISTS idx_events_session_id ON cortex_events(session_id, run_id) WHERE session_id IS NOT NULL",
   );
   db.exec("CREATE INDEX IF NOT EXISTS idx_events_type ON cortex_events(type)");
+
+  // Multi-trigger rules & firing log per autonomic (services/triggers.ts).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cortex_triggers (
+      trigger_id        TEXT PRIMARY KEY,
+      autonomic_id      TEXT    NOT NULL REFERENCES cortex_agents(agent_id) ON DELETE CASCADE,
+      name              TEXT    NOT NULL,
+      kind              TEXT    NOT NULL,
+      enabled           INTEGER NOT NULL DEFAULT 1,
+      config_json       TEXT    NOT NULL DEFAULT '{}',
+      matchers_json     TEXT    NOT NULL DEFAULT '{"logic":"and","conditions":[]}',
+      flow_control_json TEXT    NOT NULL DEFAULT '{}',
+      prompt_template   TEXT    NOT NULL DEFAULT '',
+      created_at        INTEGER NOT NULL,
+      updated_at        INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cortex_triggers_autonomic
+      ON cortex_triggers(autonomic_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS cortex_trigger_firings (
+      firing_id       TEXT PRIMARY KEY,
+      trigger_id      TEXT    NOT NULL REFERENCES cortex_triggers(trigger_id) ON DELETE CASCADE,
+      autonomic_id    TEXT    NOT NULL,
+      outcome         TEXT    NOT NULL,
+      reason          TEXT    NOT NULL,
+      event_name      TEXT,
+      dedupe_key      TEXT,
+      rendered_prompt TEXT,
+      run_id          TEXT,
+      simulated       INTEGER NOT NULL DEFAULT 0,
+      created_at      INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cortex_trigger_firings_trigger
+      ON cortex_trigger_firings(trigger_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_cortex_trigger_firings_autonomic
+      ON cortex_trigger_firings(autonomic_id, created_at DESC);
+  `);
 }
 
 /** Enforce retention: keep only the 50 most recent runs per agent. */

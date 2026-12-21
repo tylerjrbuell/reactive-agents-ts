@@ -13,6 +13,7 @@
     cronForPreset,
     policySummaryToPosture,
     postureToAutonomy,
+    resolveAutonomicTriggerMode,
     schedulePresetForCron,
     slugifyAutonomicId,
     validateAutonomicDraft,
@@ -158,7 +159,7 @@
         model = target.model ?? "";
         hasExistingModel = Boolean(model.trim());
         posture = target.toolPosture ?? policySummaryToPosture(target.policySummary);
-        triggerMode = target.trigger?.mode ?? "manual";
+        triggerMode = resolveAutonomicTriggerMode(target);
         const savedCron = target.trigger?.schedule ?? target.schedule ?? "0 9 * * 1-5";
         schedulePreset = schedulePresetForCron(savedCron);
         customCron = savedCron;

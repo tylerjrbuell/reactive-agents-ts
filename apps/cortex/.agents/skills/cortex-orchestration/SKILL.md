@@ -9,7 +9,7 @@ Orchestrate persistent Autonomics (`BotHome` manifests in `cortex_agents`) with 
 
 ## Cortex Chat Tools (Default)
 
-Use these 6 flat tools directly:
+Use these flat tools directly:
 
 - `list_autonomics` — read-only; call first to inspect ids and status
 - `create_autonomic` — create a new autonomic (5-field cron for schedules)
@@ -17,6 +17,7 @@ Use these 6 flat tools directly:
 - `simulate_autonomic_trigger` — read-only, zero-token trigger dry-run
 - `run_autonomic_now` — trigger one manual run
 - `delete_autonomic` — permanently delete (**always requires user approval**)
+- `list_triggers` / `upsert_trigger` / `toggle_trigger` / `simulate_trigger` / `delete_trigger` (**approval-gated**) — manage multi-trigger rules, payload matchers, flow control, and 0-token Test-Fire
 
 Never invent or call `shell`/`rax` unless `shell-execute` is actually in your tool list.
 

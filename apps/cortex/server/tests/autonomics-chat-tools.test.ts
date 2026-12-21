@@ -89,7 +89,7 @@ describe("autonomics chat orchestration tools", () => {
   });
 
   describe("schema & safety metadata", () => {
-    it("exposes all 6 expected tool names", () => {
+    it("exposes all 11 expected autonomic + trigger tool names", () => {
       const names = makeAutonomicsChatTools(deps).map((t) => t.definition.name);
       expect(names).toEqual([...AUTONOMICS_TOOL_NAMES]);
       expect(names).toEqual([
@@ -99,19 +99,28 @@ describe("autonomics chat orchestration tools", () => {
         "simulate_autonomic_trigger",
         "run_autonomic_now",
         "delete_autonomic",
+        "list_triggers",
+        "upsert_trigger",
+        "toggle_trigger",
+        "simulate_trigger",
+        "delete_trigger",
       ]);
     });
 
-    it("gates delete_autonomic with requiresApproval: true and high riskLevel", () => {
-      const del = toolByName("delete_autonomic");
-      expect(del.definition.requiresApproval).toBe(true);
-      expect(del.definition.riskLevel).toBe("high");
-      expect(del.definition.mutatesExternalState).toBe(true);
+    it("gates delete_autonomic and delete_trigger with requiresApproval: true and high riskLevel", () => {
+      for (const name of ["delete_autonomic", "delete_trigger"]) {
+        const del = toolByName(name);
+        expect(del.definition.requiresApproval).toBe(true);
+        expect(del.definition.riskLevel).toBe("high");
+        expect(del.definition.mutatesExternalState).toBe(true);
+      }
     });
 
-    it("marks list_autonomics and simulate_autonomic_trigger as non-mutating", () => {
+    it("marks read-only tools as non-mutating", () => {
       expect(toolByName("list_autonomics").definition.mutatesExternalState).toBe(false);
       expect(toolByName("simulate_autonomic_trigger").definition.mutatesExternalState).toBe(false);
+      expect(toolByName("list_triggers").definition.mutatesExternalState).toBe(false);
+      expect(toolByName("simulate_trigger").definition.mutatesExternalState).toBe(false);
     });
 
     it("every tool passes normalizeToolSchema with zero repairs", () => {
@@ -143,6 +152,11 @@ describe("autonomics chat orchestration tools", () => {
         simulate_autonomic_trigger: [],
         run_autonomic_now: ["id"],
         delete_autonomic: ["id"],
+        list_triggers: [],
+        upsert_trigger: ["autonomicId", "name", "kind"],
+        toggle_trigger: ["triggerId", "enabled"],
+        simulate_trigger: [],
+        delete_trigger: ["triggerId"],
       };
 
       for (const tool of makeAutonomicsChatTools(deps)) {
@@ -573,6 +587,67 @@ describe("autonomics chat orchestration tools", () => {
       });
       expect(mismatch).toContain("provider-model-mismatch");
       expect(getGatewayAgent(db, "mismatch-bot")).toBeNull();
+    });
+  });
+
+  describe("multi-trigger chat parity tools", () => {
+    it("creates, lists, toggles, simulates (0 tokens), and deletes triggers via shared services/triggers.ts", async () => {
+      await call("create_autonomic", {
+        id: "triage-bot",
+        name: "Triage Bot",
+        provider: "anthropic",
+      });
+
+      const createdRaw = await call("upsert_trigger", {
+        id: "triage-pr-open",
+        autonomicId: "triage-bot",
+        name: "PR Opened Rule",
+        kind: "event",
+        eventName: "github.pr.opened",
+        matchersJson: JSON.stringify({
+          logic: "and",
+          conditions: [{ field: "draft", op: "eq", value: false }],
+        }),
+        cooldownSeconds: 60,
+        promptTemplate: "Review PR #{{event.payload.number}}",
+      });
+      const created = JSON.parse(createdRaw) as { ok: boolean; trigger: { id: string; enabled: boolean } };
+      expect(created.ok).toBe(true);
+      expect(created.trigger.id).toBe("triage-pr-open");
+      expect(created.trigger.enabled).toBe(true);
+
+      const listRaw = await call("list_triggers", { autonomicId: "triage-bot" });
+      const listed = JSON.parse(listRaw) as { triggers: Array<{ id: string }> };
+      expect(listed.triggers.map((t) => t.id)).toContain("triage-pr-open");
+
+      const simMatchRaw = await call("simulate_trigger", {
+        triggerId: "triage-pr-open",
+        sampleEventName: "github.pr.opened",
+        samplePayloadJson: JSON.stringify({ draft: false, number: 77 }),
+      });
+      const simMatch = JSON.parse(simMatchRaw) as { matched: boolean; tokensUsed: number; renderedPrompt: string };
+      expect(simMatch.matched).toBe(true);
+      expect(simMatch.tokensUsed).toBe(0);
+      expect(simMatch.renderedPrompt).toBe("Review PR #77");
+
+      const toggledRaw = await call("toggle_trigger", { triggerId: "triage-pr-open", enabled: false });
+      const toggled = JSON.parse(toggledRaw) as { ok: boolean; trigger: { enabled: boolean } };
+      expect(toggled.ok).toBe(true);
+      expect(toggled.trigger.enabled).toBe(false);
+
+      const simDisabledRaw = await call("simulate_trigger", {
+        triggerId: "triage-pr-open",
+        sampleEventName: "github.pr.opened",
+        samplePayloadJson: JSON.stringify({ draft: false, number: 77 }),
+      });
+      const simDisabled = JSON.parse(simDisabledRaw) as { matched: boolean; outcome: string };
+      expect(simDisabled.matched).toBe(false);
+      expect(simDisabled.outcome).toBe("disabled");
+
+      const delRaw = await call("delete_trigger", { triggerId: "triage-pr-open" });
+      const deleted = JSON.parse(delRaw) as { deleted: boolean; id: string };
+      expect(deleted.deleted).toBe(true);
+      expect(deleted.id).toBe("triage-pr-open");
     });
   });
 });
