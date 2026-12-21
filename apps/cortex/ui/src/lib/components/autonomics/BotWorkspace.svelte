@@ -142,6 +142,8 @@
       busy,
       onNotice,
       onDelete,
+      onTogglePause,
+      onRunNow,
     });
   });
 
@@ -166,7 +168,6 @@
   <BotWorkspaceHeader
     {entry}
     {busy}
-    pendingGateCount={pendingGates.length}
     {exportDisabled}
     onExport={handleExport}
     {onTogglePause}

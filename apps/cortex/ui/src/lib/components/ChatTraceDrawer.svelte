@@ -4,6 +4,7 @@
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Select from "$lib/components/kit/Select.svelte";
+  import type { IconName } from "$lib/icons.js";
   import { onMount, untrack } from "svelte";
   import type { ChatTurn } from "$lib/stores/chat-store.js";
   import type { ChatSession } from "$lib/stores/chat-store.js";
@@ -72,12 +73,12 @@
     { id: "receipt", label: "Receipt" },
     { id: "ledger", label: "Ledger" },
   ];
-  const BOT_TABS: ReadonlyArray<{ id: BotRightPaneTab; label: string }> = [
-    { id: "home", label: "Home" },
-    { id: "settings", label: "Settings" },
-    { id: "triggers", label: "Triggers" },
-    { id: "team", label: "Team" },
-    { id: "inspector", label: "Inspector" },
+  const BOT_TABS: ReadonlyArray<{ id: BotRightPaneTab; label: string; icon: IconName }> = [
+    { id: "home", label: "Home", icon: "home" },
+    { id: "settings", label: "Settings", icon: "settings" },
+    { id: "triggers", label: "Triggers", icon: "bolt" },
+    { id: "team", label: "Team", icon: "agents" },
+    { id: "inspector", label: "Inspector", icon: "trace" },
   ];
   const botCtx = $derived($botWorkspaceInspectorContext);
   const ledgerAttention = $derived(sliceInspectorFacts($botInboxStore.projection).attentionCount);
@@ -378,7 +379,7 @@
       role="tablist"
       aria-label="Bot panel sections"
       data-testid="bot-right-pane-tabs"
-      class="flex flex-shrink-0 gap-0.5 overflow-x-auto border-b border-[color:var(--cortex-line)] px-3 pt-2"
+      class="flex h-8 flex-shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[color:var(--cortex-line)] px-2.5 cortex-no-scrollbar"
     >
       {#each BOT_TABS as bt (bt.id)}
         <button
@@ -389,9 +390,9 @@
           aria-selected={botTab === bt.id}
           aria-controls="chat-trace-panel"
           onclick={() => (botTab = bt.id)}
-          class="-mb-px inline-flex shrink-0 cursor-pointer items-center gap-1 border-0 border-b-2 bg-transparent px-2 py-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
-                 {botTab === bt.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
-        >{bt.label}{#if bt.id === "home" && botCtx.pendingGates.length > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{botCtx.pendingGates.length}</span>{:else if bt.id === "triggers" && botCtx.triggers.length > 0}<span class="text-[11px] tabular-nums text-[var(--cortex-text-3)]">{botCtx.triggers.length}</span>{/if}</button>
+          class="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 border-0 border-b-[1.5px] bg-transparent px-2 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+                 {botTab === bt.id ? 'border-[color:var(--cortex-text)] font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-3)] hover:text-[var(--cortex-text-2)]'}"
+        ><Icon name={bt.icon} size="sm" /><span>{bt.label}</span>{#if bt.id === "home" && botCtx.pendingGates.length > 0}<span class="text-[11px] font-medium tabular-nums text-[var(--cortex-warn)]">{botCtx.pendingGates.length}</span>{:else if bt.id === "triggers" && botCtx.triggers.length > 0}<span class="text-[11px] tabular-nums text-[var(--cortex-text-3)]">{botCtx.triggers.length}</span>{/if}</button>
       {/each}
     </div>
   {/if}

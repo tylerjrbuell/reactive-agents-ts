@@ -33,6 +33,7 @@
     {onInspectRun}
     {onInspectDelegation}
     onOpenTriggers={() => onSwitchTab("triggers")}
+    onOpenSettings={() => onSwitchTab("settings")}
   />
 {:else if tab === "settings"}
   <div class="rp-scroll" data-testid="bot-right-tab-settings">

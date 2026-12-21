@@ -93,6 +93,9 @@ export const ICON_PATHS = {
   "panel-left-open":
     '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M14 9l3 3-3 3"/>',
   "panel-right": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
+  home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-5v-5.5h-4V20H5a1 1 0 0 1-1-1z"/>',
+  shield: '<path d="M12 3 5 6v5.5c0 4.2 3 7.8 7 9.5 4-1.7 7-5.3 7-9.5V6z"/>',
+  "chevron-up": '<path d="m6 15 6-6 6 6"/>',
 } as const;
 
 /** Every icon name `Icon` accepts. */

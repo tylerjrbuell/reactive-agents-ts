@@ -41,6 +41,7 @@
   import { resolveTheme, toggledTheme, type ResolvedTheme } from "$lib/theme.js";
   import TopBar from "$lib/components/TopBar.svelte";
   import WorkbenchShell from "$lib/components/WorkbenchShell.svelte";
+  import StatusBar from "$lib/components/StatusBar.svelte";
   import { needsYouByRun, runningCount } from "$lib/beacon-board.js";
   import { CORTEX_DEFAULT_MAX_ITERATIONS } from "$lib/chat-quickbar.js";
 
@@ -329,6 +330,11 @@
   >
     {@render children()}
   </WorkbenchShell>
+
+  <StatusBar
+    wsStatus={$wsStatus}
+    running={runningCount($agentStore, needsYouByRun($agentStore, $pendingApprovals, $pendingInteractions))}
+  />
 </div>
 
 <CommandPalette />

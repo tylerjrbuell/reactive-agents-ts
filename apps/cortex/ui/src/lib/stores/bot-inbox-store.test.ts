@@ -119,8 +119,7 @@ describe("bot-inbox-store", () => {
     expect(shell).toContain("min-width: 1280px");
     expect(chatPage).not.toContain("ChatSessionList");
     expect(chatPage).not.toContain("ChatLedgerInspector");
-    expect(chatHeader).toContain("chat-inspector-toggle");
-    expect(chatHeader).toContain("botInboxStore.toggleInspector()");
+    expect(chatHeader).not.toContain("chat-inspector-toggle");
     expect(inspector).toContain("sliceInspectorFacts");
     expect(inspector).toContain("botInboxStore");
     expect(inspector).toContain("onInboxRoute");

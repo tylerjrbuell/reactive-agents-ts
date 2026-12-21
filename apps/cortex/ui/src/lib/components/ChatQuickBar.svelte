@@ -82,10 +82,11 @@
 </div>
 
 <style>
-  .quick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 8px 0; min-width: 0; }
+  .quick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px 0; min-width: 0; }
   .quick :global(.quick-chip) { max-width: 100%; min-width: 0; }
-  /* provider · model: one chip, two buttons; the model part gives way first (ellipsis). */
-  .combo { display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px 0 8px; min-width: 0; max-width: 100%; border-radius: var(--cortex-r-chip); background: var(--cortex-surface-2); color: var(--cortex-text-2); font-size: var(--cortex-t-xs); }
+  /* provider · model: whisper-quiet chip; the model part gives way first (ellipsis). */
+  .combo { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 4px 0 6px; min-width: 0; max-width: 100%; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
+  .combo:hover { background: var(--cortex-surface-2); color: var(--cortex-text-2); }
   .seg { display: inline-flex; min-width: 0; height: 20px; align-items: center; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .seg:hover { background: var(--cortex-surface-3); color: var(--cortex-text); }
   .seg:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
@@ -96,30 +97,31 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 7px;
     border: 0;
     border-radius: var(--cortex-r-chip);
     background: var(--cortex-accent-tint);
     color: var(--cortex-accent);
     font: inherit;
-    font-size: var(--cortex-t-xs);
+    font-size: var(--cortex-t-2xs);
     cursor: pointer;
   }
   .config {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 7px;
     margin-left: auto;
-    border: 1px solid var(--cortex-line);
+    border: 1px solid transparent;
     border-radius: var(--cortex-r-chip);
     background: transparent;
-    color: var(--cortex-text-2);
+    color: var(--cortex-text-3);
     font: inherit;
-    font-size: var(--cortex-t-xs);
+    font-size: var(--cortex-t-2xs);
     cursor: pointer;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
   .config:hover, .config.open { background: var(--cortex-surface-2); color: var(--cortex-text); }
   .config:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }

@@ -17,11 +17,10 @@ const WORKSPACE_COMPONENTS = [
 ] as const;
 
 describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
-  it("keeps the center pane 100% dedicated to Bot Home Chat with ONE slim header (no center tab bar)", () => {
+  it("keeps the center pane 100% dedicated to Bot Home Chat with ONE slim header (no center tab bar or duplicate panel toggle)", () => {
     const header = readFileSync(resolve(COMPONENT_DIR, "BotWorkspaceHeader.svelte"), "utf8");
     expect(header).toContain("bot-workspace-header");
-    expect(header).toContain("bot-workspace-inspector-toggle");
-    expect(header).toContain("botInboxStore.toggleInspector()");
+    expect(header).not.toContain("bot-workspace-inspector-toggle");
     expect(header).toContain("ChatExportMenu");
     // Center header must NOT contain the old tab bar
     expect(header).not.toContain('role="tablist"');
@@ -50,10 +49,11 @@ describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
 
   it("hosts all 5 Bot tabs (Home, Settings, Triggers, Team, Inspector) inside the single unified 3rd right pane", () => {
     const overview = readFileSync(resolve(COMPONENT_DIR, "BotInspectorOverview.svelte"), "utf8");
-    expect(overview).toContain("Needs you");
-    expect(overview).toContain("Recent autonomous runs");
-    expect(overview).toContain("Triggers");
-    expect(overview).toContain("AutonomousRunCard");
+    expect(overview).toContain("In progress");
+    expect(overview).toContain("Waiting");
+    expect(overview).toContain("Completed");
+    expect(overview).toContain("Triggers &amp; Automations");
+    expect(overview).toContain("overview-show-more-runs");
     expect(overview).toContain("GateAnswerActions");
 
     const rightBody = readFileSync(resolve(COMPONENT_DIR, "BotRightPaneBody.svelte"), "utf8");

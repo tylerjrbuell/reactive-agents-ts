@@ -55,7 +55,7 @@
 
 <span class="wrap" bind:this={rootEl}>
   <button type="button" class="clip" aria-label="Attach a file" aria-haspopup="menu" aria-expanded={open} use:tooltip={"Attach a picture, audio or text file. You can also drop or paste files."} onclick={() => (open = !open)} data-testid="attach-button">
-    <Icon name="paperclip" size="sm" />
+    <Icon name="plus" size="sm" />
   </button>
   {#if open}
     <div class="menu" role="menu" aria-label="Attach">
@@ -86,7 +86,7 @@
 
 <style>
   .wrap { position: relative; display: inline-flex; }
-  .clip { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--cortex-r-ctl); background: none; color: var(--cortex-text-2); cursor: pointer; }
+  .clip { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--cortex-r-ctl); background: none; color: var(--cortex-text-2); cursor: pointer; }
   .clip:hover { background: var(--cortex-surface-2); color: var(--cortex-text); }
   .clip:focus-visible, .item:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
   .menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--cortex-z-drawer, 30); min-width: 11rem; padding: 4px; border: 1px solid var(--cortex-line-strong); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18); display: grid; }

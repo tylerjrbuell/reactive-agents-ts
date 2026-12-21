@@ -5,7 +5,7 @@
    *
    * Zero center tab bar and zero duplicate inner chat header: keeps only Bot
    * identity (name, role/status pills, model pill), Resume/Pause, Run now,
-   * Export, and the single 3rd-pane toggle button.
+   * and Export. Right-panel toggling lives solely in the TopBar icon.
    */
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -18,13 +18,10 @@
     type AutonomicEntry,
   } from "$lib/autonomics.js";
   import type { ExportFormat } from "$lib/chat-export.js";
-  import { sliceInspectorFacts } from "$lib/bot-inbox.js";
-  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
     entry: AutonomicEntry;
     busy?: boolean;
-    pendingGateCount?: number;
     exportDisabled?: boolean;
     onExport?: (format: ExportFormat) => void | Promise<void>;
     onTogglePause: () => void;
@@ -34,14 +31,12 @@
   let {
     entry,
     busy = false,
-    pendingGateCount = 0,
     exportDisabled = true,
     onExport,
     onTogglePause,
     onRunNow,
   }: Props = $props();
 
-  const inbox = $derived($botInboxStore);
   const statusBadge = $derived(autonomicStatusBadge(entry));
   const modelText = $derived(entry.model?.trim() || entry.provider?.trim() || "Default");
   const postureText = $derived(postureLabel(entry.policySummary, entry.toolPosture));
@@ -50,9 +45,6 @@
     return `${parts.length > 0 ? parts.join(" / ") : "Default model"} · Posture: ${postureText}`;
   });
   const isOrchestrator = $derived(entry.role === "orchestrator");
-  const inspectorAttention = $derived(
-    Math.max(pendingGateCount, sliceInspectorFacts(inbox.projection).attentionCount),
-  );
 </script>
 
 <header class="ws-header" data-testid="bot-workspace-header">
@@ -100,19 +92,6 @@
     {#if onExport}
       <ChatExportMenu disabled={exportDisabled} {onExport} />
     {/if}
-    <Button
-      size="sm"
-      icon="panel-right"
-      aria-pressed={inbox.inspectorOpen}
-      aria-label={inspectorAttention > 0
-        ? `Toggle bot panel (${inspectorAttention} needing attention)`
-        : "Toggle bot panel"}
-      class={inbox.inspectorOpen ? "ws-ins-on" : ""}
-      data-testid="bot-workspace-inspector-toggle"
-      onclick={() => botInboxStore.toggleInspector()}
-    >
-      Panel{#if inspectorAttention > 0}<span class="ws-ins-badge">{inspectorAttention}</span>{/if}
-    </Button>
   </div>
 </header>
 
@@ -171,26 +150,6 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
-  }
-  .ws-actions :global(.ws-ins-on) {
-    background: var(--cortex-surface-3);
-    border-color: var(--cortex-line-strong);
-  }
-  .ws-ins-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: var(--cortex-warn-tint);
-    color: var(--cortex-warn);
-    font-family: var(--cortex-font-data);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--cortex-t-2xs);
-    font-weight: 600;
-    line-height: 1;
   }
   @media (max-width: 820px) {
     .ws-model-pill {

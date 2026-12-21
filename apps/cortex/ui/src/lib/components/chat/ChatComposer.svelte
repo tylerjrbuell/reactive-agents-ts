@@ -108,7 +108,9 @@
   {enterSends}
   menuId={CHAT_MENU_ID}
   highlights={hasMarks ? pieces : undefined}
-  commandHint
+  commandHint={false}
+  rows={2}
+  labels={{ placeholder: "Ask anything, @ or /", placeholderRunning: "Queue a follow-up…" }}
   {onFiles}
   onShortcut={modeShortcut}
   {onSubmit}
@@ -132,6 +134,7 @@
   {banner}
   {belowField}
   {footerStart}
+  {hint}
   {actions}
 />
 </div>
@@ -161,6 +164,8 @@
   <ChatModeToggle {mode} onChange={onModeChange} />
 {/snippet}
 
+{#snippet hint()}{/snippet}
+
 {#snippet actions()}
   {#if footerTools}{@render footerTools()}{/if}
   <ChatSavePromptButton text={message} />
@@ -179,8 +184,40 @@
   /* The notice is the card's first row (empty while there is no notice, so it takes no space). */
   .composer-notice:not(:empty) { padding: 8px 8px 0; }
   .composer-notice :global([data-ra-composer-notice]) { box-shadow: none; }
-  /* Plan mode: a calm accent edge and wash, no motion (the live glow is reserved for running). */
-  :global(.ra-composer-wrap .cx-composer.plan) { border-color: var(--cortex-accent); background: color-mix(in srgb, var(--cortex-accent-tint) 40%, var(--cortex-surface-1)); }
-  .planning { display: flex; align-items: center; gap: 6px; margin: 8px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
+  /* Whisper-quiet Orca-caliber composer: soft neutral surface and edge, brightening gently on focus. */
+  :global(.ra-composer-wrap .cx-composer) {
+    border: 1px solid var(--cortex-line);
+    border-radius: 14px;
+    background: var(--cortex-surface-1);
+    box-shadow: none;
+  }
+  :global(.ra-composer-wrap .cx-composer:focus-within),
+  :global(.ra-composer-wrap .cx-composer.dropping) {
+    border-color: var(--cortex-line-strong);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--cortex-line-strong) 45%, transparent);
+  }
+  :global(.ra-composer-wrap .cx-composer textarea),
+  :global(.ra-composer-wrap .cx-composer .mirror) {
+    min-height: 44px;
+    padding: 10px 14px 6px;
+    font-size: var(--cortex-t-sm);
+    line-height: 1.5;
+  }
+  :global(.ra-composer-wrap .cx-composer .foot) {
+    padding: 2px 8px 8px;
+    gap: 4px 6px;
+  }
+  :global(.ra-composer-wrap .cx-composer .hint) {
+    flex: 1 1 0;
+  }
+  :global(.ra-composer-wrap .cx-composer .send) {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--cortex-r-ctl);
+  }
+  /* Plan mode: a calm subtle edge and wash, no motion (the live glow is reserved for running). */
+  :global(.ra-composer-wrap .cx-composer.plan) { border-color: color-mix(in srgb, var(--cortex-accent) 55%, var(--cortex-line)); background: color-mix(in srgb, var(--cortex-accent-tint) 30%, var(--cortex-surface-1)); }
+  .planning { display: flex; align-items: center; gap: 6px; margin: 6px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>

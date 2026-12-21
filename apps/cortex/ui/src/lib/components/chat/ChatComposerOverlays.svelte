@@ -13,6 +13,7 @@
   import ChatErrorBanner from "$lib/components/chat/ChatErrorBanner.svelte";
   import ChatQueuedCard from "$lib/components/chat/ChatQueuedCard.svelte";
   import ChatVoiceBar from "$lib/components/chat/ChatVoiceBar.svelte";
+  import FloatingRunningPill from "$lib/components/chat/FloatingRunningPill.svelte";
   import type { MenuItem } from "$lib/chat-menu.js";
   import type { QueuedTurnItem, SteerChip } from "$lib/chat-steering.js";
   import type { TodoItem } from "$lib/todo-dock.js";
@@ -121,4 +122,5 @@
     />
   {/if}
 </div>
+<FloatingRunningPill />
 <ChatVoiceBar />

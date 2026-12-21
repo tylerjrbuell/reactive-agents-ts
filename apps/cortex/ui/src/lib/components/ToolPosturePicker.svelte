@@ -56,7 +56,7 @@
   const badge = $derived(toolPostureBadgeText(value, summary, explicitCount));
 
   const iconFor = (p: ToolPosture) =>
-    p === "auto" ? "bolt" : p === "read-only" ? "eye" : "tool";
+    p === "auto" ? "shield" : p === "read-only" ? "eye" : "tool";
 
   function selectPosture(next: ToolPosture): void {
     onchange(next);
@@ -195,14 +195,14 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 7px;
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-chip);
-    background: var(--cortex-surface-2);
+    background: transparent;
     color: var(--cortex-text-2);
     font: inherit;
-    font-size: var(--cortex-t-xs);
+    font-size: var(--cortex-t-2xs);
     cursor: pointer;
     white-space: nowrap;
     transition: background 120ms ease, border-color 120ms ease, color 120ms ease;

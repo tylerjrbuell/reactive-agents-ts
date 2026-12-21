@@ -1,35 +1,31 @@
 <script lang="ts">
   /**
-   * Orca-style Bot Home / Overview tab rendered inside the single unified
-   * 3rd right pane on `/autonomics?agentId=<id>`.
+   * Unboxed, high-signal Orca-style Bot Home / Overview tab rendered inside
+   * the single unified 3rd right pane on `/autonomics?agentId=<id>`.
    *
-   * Consolidates Bot info, `Needs you` (pending DecisionGates), `Recent
-   * autonomous runs` (click-to-Inspect switches cleanly to the `Inspector` tab),
-   * `Team delegations`, `Active waits`, `Work items`, and a compact `Triggers`
-   * summary so the center pane stays 100% dedicated to Bot Home Chat.
+   * - Unboxed ~48px Bot header (`28px` rounded avatar, 2 tight lines, 3 quiet
+   *   `14px` ghost icons right-aligned).
+   * - Zero nested card-inside-card borders: sections separated cleanly with
+   *   whitespace and muted `11px` sentence-case micro-headings (`In progress`,
+   *   `Waiting`, `Completed`, `Triggers & Automations`).
+   * - `26px` single-line rows: `12-13px` semantic outline dot/check/clock ->
+   *   truncated title -> right-aligned `11px` `tabular-nums` age/countdown,
+   *   plus quiet `Show N more` footer when > 5 completed rows.
    */
-  import Badge from "$lib/components/kit/Badge.svelte";
-  import Button from "$lib/components/kit/Button.svelte";
-  import InspectorSection from "$lib/components/kit/InspectorSection.svelte";
+  import Icon from "$lib/components/kit/Icon.svelte";
+  import IconButton from "$lib/components/kit/IconButton.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
-  import AutonomousRunCard from "$lib/components/autonomics/AutonomousRunCard.svelte";
   import FleetDelegationCard from "$lib/components/autonomics/FleetDelegationCard.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { autonomicStatusBadge, postureLabel } from "$lib/autonomics.js";
+  import { formatWaitDeadline, gateKindLabel } from "$lib/bot-inbox.js";
   import {
-    autonomicStatusBadge,
-    formatTriggerSummary,
-    postureLabel,
-  } from "$lib/autonomics.js";
-  import {
-    formatInboxTimestamp,
-    formatWaitDeadline,
-    gateKindLabel,
-    waitStatusLabel,
-    waitStatusTone,
-    workItemStatusLabel,
-    workItemStatusTone,
-  } from "$lib/bot-inbox.js";
-  import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
+    formatCompactAge,
+    formatNextTriggerCountdown,
+    groupBotRuns,
+    sliceCompletedRuns,
+  } from "$lib/bot-overview-rows.js";
+  import { truncateRunSummary, type BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import type { BotInspectorContext } from "$lib/stores/inspector-host.js";
 
@@ -38,188 +34,252 @@
     onInspectRun: (run: BotAutonomousRunCard) => void;
     onInspectDelegation: (batch: FleetDelegationBatch, legId: string | null) => void;
     onOpenTriggers?: () => void;
+    onOpenSettings?: () => void;
   }
 
-  const { context, onInspectRun, onInspectDelegation, onOpenTriggers }: Props = $props();
+  const {
+    context,
+    onInspectRun,
+    onInspectDelegation,
+    onOpenTriggers,
+    onOpenSettings,
+  }: Props = $props();
+
+  let showAllCompleted = $state(false);
 
   const statusBadge = $derived(autonomicStatusBadge(context.entry));
   const postureText = $derived(postureLabel(context.entry.policySummary, context.entry.toolPosture));
-  const triggerSummaryText = $derived(
-    formatTriggerSummary(context.entry.trigger, context.entry.schedule),
+  const modelShort = $derived(context.entry.model?.trim() || context.entry.provider?.trim() || "Default");
+  const subtitleText = $derived(`${statusBadge.label} · ${modelShort} · ${postureText}`);
+  const avatarInitials = $derived(
+    (context.botName || context.entry.id)
+      .split(/[\s_-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "B",
   );
-  const modelText = $derived(
-    [context.entry.provider, context.entry.model].filter(Boolean).join(" / ") || "Default model",
-  );
+
+  const grouped = $derived(groupBotRuns(context.autonomousRuns));
+  const completedSlice = $derived(sliceCompletedRuns(grouped.completed, showAllCompleted, 5));
+  const waitingCount = $derived(context.pendingGates.length + context.pendingWaits.length);
+
+  function runRowTitle(run: BotAutonomousRunCard): string {
+    const summary = truncateRunSummary(run.summary, 80);
+    return summary || run.triggerLabel || run.runId;
+  }
 </script>
 
 <div class="bot-overview" data-testid="bot-inspector-overview">
-  <!-- Compact Bot Info card -->
-  <section class="ov-info-card" aria-label="Bot summary">
-    <div class="ov-info-head">
-      <span class="ov-info-name" use:tooltip={context.entry.id}>{context.botName}</span>
-      <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge>
+  <!-- Unboxed ~48px Bot header -->
+  <header class="ov-head" data-testid="overview-bot-header">
+    <div class="ov-avatar" aria-hidden="true">{avatarInitials}</div>
+    <div class="ov-head-meta">
+      <div class="ov-head-name" use:tooltip={context.entry.id}>{context.botName}</div>
+      <div class="ov-head-sub" use:tooltip={subtitleText}>{subtitleText}</div>
     </div>
-    <dl class="ov-info-grid">
-      <div class="ov-info-row">
-        <dt>Model</dt>
-        <dd class="ov-mono" use:tooltip={modelText}>{modelText}</dd>
-      </div>
-      <div class="ov-info-row">
-        <dt>Posture</dt>
-        <dd>{postureText}</dd>
-      </div>
-      <div class="ov-info-row">
-        <dt>Schedule</dt>
-        <dd class="ov-mono" use:tooltip={triggerSummaryText}>{triggerSummaryText}</dd>
-      </div>
-    </dl>
-  </section>
+    <div class="ov-head-actions">
+      {#if context.entry.configured && context.onTogglePause}
+        <IconButton
+          icon={context.entry.status === "paused" ? "play" : "pause"}
+          size="sm"
+          label={context.entry.status === "paused" ? "Resume bot" : "Pause bot"}
+          disabled={context.busy}
+          onclick={context.onTogglePause}
+        />
+      {/if}
+      {#if context.entry.configured && context.onRunNow}
+        <IconButton
+          icon="bolt"
+          size="sm"
+          label="Run now"
+          disabled={context.busy}
+          onclick={context.onRunNow}
+        />
+      {/if}
+      {#if onOpenSettings}
+        <IconButton
+          icon="settings"
+          size="sm"
+          label="Bot settings"
+          onclick={onOpenSettings}
+        />
+      {/if}
+    </div>
+  </header>
 
-  <!-- Needs you / Pending DecisionGates -->
-  <InspectorSection
-    title="Needs you"
-    ariaLabel="Needs you"
-    count={context.pendingGates.length}
-    countTone={context.pendingGates.length > 0 ? "warn" : "neutral"}
-  >
-    {#if context.pendingGates.length === 0}
-      <p class="ov-empty">Nothing waiting on you.</p>
-    {:else}
-      <ul class="ov-list" data-testid="inspector-bot-gates">
-        {#each context.pendingGates as gate (gate.gateId)}
-          <li class="ov-gate" data-testid="inspector-gate-{gate.gateId}">
-            <div class="ov-gate-top">
-              <div class="ov-gate-badges">
-                <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
-                <span class="ov-mono">{gate.gateId}</span>
-              </div>
-              <span class="ov-mono">{formatInboxTimestamp(gate.createdAt)}</span>
-            </div>
-            <p class="ov-gate-prompt">{gate.prompt}</p>
-            <GateAnswerActions
-              {gate}
-              workItemVersion={context.workItemVersions[gate.workItemId]}
-              compact
-            />
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </InspectorSection>
-
-  <!-- Recent autonomous runs -->
-  <InspectorSection
-    title="Recent autonomous runs"
-    ariaLabel="Recent autonomous runs"
-    count={context.autonomousRuns.length}
-  >
-    {#if context.autonomousRuns.length === 0}
-      <p class="ov-empty">No autonomous runs recorded yet.</p>
-    {:else}
-      <div class="ov-runs" data-testid="inspector-recent-runs">
-        {#each context.autonomousRuns as run (run.runId)}
-          <AutonomousRunCard {run} onInspect={onInspectRun} />
-        {/each}
-      </div>
-    {/if}
-  </InspectorSection>
-
-  <!-- Team delegations (Orchestrator bots) -->
-  {#if context.delegationBatches.length > 0}
-    <InspectorSection
-      title="Team delegations"
-      ariaLabel="Team delegations"
-      count={context.delegationBatches.length}
-    >
-      <div class="ov-runs" data-testid="inspector-delegations">
-        {#each context.delegationBatches.slice(0, 5) as batch (batch.batchId)}
-          <FleetDelegationCard {batch} onInspectLeg={onInspectDelegation} />
-        {/each}
-      </div>
-    </InspectorSection>
-  {/if}
-
-  <!-- Active waits & Work items -->
-  {#if context.pendingWaits.length > 0}
-    <InspectorSection
-      title="Active waits"
-      ariaLabel="Active waits"
-      count={context.pendingWaits.length}
-    >
-      <ul class="ov-list">
-        {#each context.pendingWaits as wait (wait.waitId)}
-          <li class="ov-item-row">
-            <div class="ov-gate-top">
-              <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
-              <span class="ov-mono">{formatWaitDeadline(wait.deadlineAt)}</span>
-            </div>
-            <span class="ov-mono">{wait.eventName}</span>
-          </li>
-        {/each}
-      </ul>
-    </InspectorSection>
-  {/if}
-
-  {#if context.workItems.length > 0}
-    <InspectorSection
-      title="Activity"
-      ariaLabel="Bot work items"
-      count={context.workItems.length}
-    >
-      <ul class="ov-list">
-        {#each context.workItems.slice(0, 6) as item (item.workItemId)}
-          <li>
-            <a class="ov-item-link" href="/inbox?agentId={encodeURIComponent(item.agentId)}">
-              <div class="ov-gate-top">
-                <Badge tone={workItemStatusTone(item.status)}>{workItemStatusLabel(item.status)}</Badge>
-                <span class="ov-mono">{formatInboxTimestamp(item.updatedAt)}</span>
-              </div>
-              <p class="ov-gate-prompt">{item.title}</p>
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </InspectorSection>
-  {/if}
-
-  <!-- Triggers / Automations summary -->
-  <InspectorSection
-    title="Triggers"
-    ariaLabel="Triggers and automations summary"
-    count={context.triggers.length}
-  >
-    <div class="ov-triggers" data-testid="inspector-triggers-summary">
-      {#if context.triggers.length > 0}
-        <ul class="ov-trigger-list">
-          {#each context.triggers as trig (trig.id)}
-            <li class="ov-trigger-row">
-              <span class="ov-dot" class:ov-dot-on={trig.enabled} aria-hidden="true"></span>
-              <span class="ov-trigger-name" use:tooltip={trig.name}>{trig.name}</span>
-              <Badge tone={trig.enabled ? "ok" : "neutral"}>
-                {trig.enabled ? "Active" : "Paused"}
-              </Badge>
+  <!-- In progress -->
+  {#if grouped.inProgress.length > 0 || context.delegationBatches.length > 0}
+    <section class="ov-section" aria-label="In progress" data-testid="overview-in-progress">
+      <h4 class="ov-heading">In progress</h4>
+      {#if grouped.inProgress.length > 0}
+        <ul class="ov-rows">
+          {#each grouped.inProgress as run (run.runId)}
+            <li>
+              <button
+                type="button"
+                class="ov-row"
+                data-testid="overview-run-row-{run.runId}"
+                onclick={() => onInspectRun(run)}
+              >
+                <span class="ov-icon ov-tone-warn" aria-hidden="true">
+                  <Icon name="clock" size="sm" />
+                </span>
+                <span class="ov-row-title" use:tooltip={runRowTitle(run)}>{runRowTitle(run)}</span>
+                <span class="ov-row-time">{formatCompactAge(run.startedAt)}</span>
+              </button>
             </li>
           {/each}
         </ul>
-      {:else}
-        <p class="ov-empty">No custom event triggers configured.</p>
       {/if}
-
-      {#if onOpenTriggers}
-        <div class="ov-trigger-foot">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="bolt"
-            onclick={onOpenTriggers}
-            data-testid="inspector-manage-triggers-btn"
-          >
-            Manage triggers
-          </Button>
+      {#if context.delegationBatches.length > 0}
+        <div class="ov-delegations" data-testid="inspector-delegations">
+          {#each context.delegationBatches.slice(0, 5) as batch (batch.batchId)}
+            <FleetDelegationCard {batch} onInspectLeg={onInspectDelegation} />
+          {/each}
         </div>
       {/if}
+    </section>
+  {/if}
+
+  <!-- Waiting (DecisionGates + Active waits) -->
+  <section class="ov-section" aria-label="Waiting" data-testid="overview-waiting">
+    <h4 class="ov-heading">
+      Waiting{#if waitingCount > 0}<span class="ov-heading-count">{waitingCount}</span>{/if}
+    </h4>
+    {#if waitingCount === 0}
+      <p class="ov-empty">Nothing waiting on you.</p>
+    {:else}
+      {#if context.pendingGates.length > 0}
+        <ul class="ov-gate-list" data-testid="inspector-bot-gates">
+          {#each context.pendingGates as gate (gate.gateId)}
+            <li class="ov-gate-item" data-testid="inspector-gate-{gate.gateId}">
+              <div class="ov-row ov-row-static">
+                <span class="ov-icon ov-tone-warn" aria-hidden="true">
+                  <Icon name="alert-circle" size="sm" />
+                </span>
+                <span class="ov-row-title" use:tooltip={gate.prompt}>
+                  {gateKindLabel(gate.kind)}: {gate.prompt}
+                </span>
+                <span class="ov-row-time">{formatCompactAge(gate.createdAt)}</span>
+              </div>
+              <div class="ov-gate-actions">
+                <GateAnswerActions
+                  {gate}
+                  workItemVersion={context.workItemVersions[gate.workItemId]}
+                  compact
+                />
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if context.pendingWaits.length > 0}
+        <ul class="ov-rows">
+          {#each context.pendingWaits as wait (wait.waitId)}
+            <li class="ov-row ov-row-static">
+              <span class="ov-icon ov-tone-warn" aria-hidden="true">
+                <Icon name="clock" size="sm" />
+              </span>
+              <span class="ov-row-title" use:tooltip={wait.eventName}>{wait.eventName}</span>
+              <span class="ov-row-time">{formatWaitDeadline(wait.deadlineAt)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+  </section>
+
+  <!-- Completed -->
+  <section class="ov-section" aria-label="Completed" data-testid="inspector-recent-runs">
+    <h4 class="ov-heading">
+      Completed{#if grouped.completed.length > 0}<span class="ov-heading-count">{grouped.completed.length}</span>{/if}
+    </h4>
+    {#if grouped.completed.length === 0}
+      <p class="ov-empty">No completed runs yet.</p>
+    {:else}
+      <ul class="ov-rows">
+        {#each completedSlice.visible as run (run.runId)}
+          {@const failed = run.status === "failed" || run.status === "error"}
+          <li>
+            <button
+              type="button"
+              class="ov-row"
+              data-testid="overview-run-row-{run.runId}"
+              onclick={() => onInspectRun(run)}
+            >
+              <span
+                class="ov-icon {failed ? 'ov-tone-bad' : 'ov-tone-ok'}"
+                aria-hidden="true"
+              >
+                <Icon name={failed ? "alert-circle" : "check-circle"} size="sm" />
+              </span>
+              <span class="ov-row-title" use:tooltip={runRowTitle(run)}>{runRowTitle(run)}</span>
+              <span class="ov-row-time">{formatCompactAge(run.completedAt ?? run.startedAt)}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if completedSlice.hiddenCount > 0}
+        <button
+          type="button"
+          class="ov-more-btn"
+          data-testid="overview-show-more-runs"
+          onclick={() => (showAllCompleted = true)}
+        >
+          Show {completedSlice.hiddenCount} more
+        </button>
+      {:else if showAllCompleted && grouped.completed.length > 5}
+        <button
+          type="button"
+          class="ov-more-btn"
+          data-testid="overview-show-less-runs"
+          onclick={() => (showAllCompleted = false)}
+        >
+          Show less
+        </button>
+      {/if}
+    {/if}
+  </section>
+
+  <!-- Triggers & Automations -->
+  <section class="ov-section" aria-label="Triggers and automations" data-testid="inspector-triggers-summary">
+    <div class="ov-heading-row">
+      <h4 class="ov-heading">
+        Triggers &amp; Automations{#if context.triggers.length > 0}<span class="ov-heading-count">{context.triggers.length}</span>{/if}
+      </h4>
+      {#if onOpenTriggers}
+        <button
+          type="button"
+          class="ov-inline-link"
+          data-testid="inspector-manage-triggers-btn"
+          onclick={onOpenTriggers}
+        >
+          Manage
+        </button>
+      {/if}
     </div>
-  </InspectorSection>
+    {#if context.triggers.length === 0}
+      <p class="ov-empty">No triggers configured.</p>
+    {:else}
+      <ul class="ov-rows">
+        {#each context.triggers as trig (trig.id)}
+          <li class="ov-row ov-row-static" data-testid="overview-trigger-row-{trig.id}">
+            <span
+              class="ov-dot"
+              class:ov-dot-on={trig.enabled}
+              aria-hidden="true"
+            ></span>
+            <span class="ov-row-title" use:tooltip={trig.name}>{trig.name}</span>
+            <span class="ov-row-time" data-testid="overview-trigger-time-{trig.id}">
+              {formatNextTriggerCountdown(trig)}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 </div>
 
 <style>
@@ -229,157 +289,205 @@
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 14px 14px 24px;
+    padding: 10px 12px 24px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
-  .ov-info-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-canvas);
-    min-width: 0;
-  }
-  .ov-info-head {
+
+  /* Unboxed ~48px Bot header */
+  .ov-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    min-height: 44px;
+    padding: 2px 2px 10px;
+    border-bottom: 1px solid var(--cortex-line);
     min-width: 0;
   }
-  .ov-info-name {
-    font-size: var(--cortex-t-xs);
+  .ov-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--cortex-surface-2);
+    border: 1px solid var(--cortex-line);
+    color: var(--cortex-text-2);
+    font-size: var(--cortex-t-2xs);
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    letter-spacing: -0.02em;
+  }
+  .ov-head-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .ov-head-name {
+    font-size: var(--cortex-t-sm);
+    font-weight: 600;
+    line-height: 1.25;
     color: var(--cortex-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ov-info-grid {
-    margin: 0;
+  .ov-head-sub {
+    font-size: var(--cortex-t-2xs);
+    line-height: 1.3;
+    color: var(--cortex-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ov-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Unboxed sections separated by whitespace + muted 11px sentence-case micro-headings */
+  .ov-section {
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-  .ov-info-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    min-width: 0;
-    font-size: var(--cortex-t-2xs);
-  }
-  .ov-info-row dt {
-    color: var(--cortex-text-3);
-    flex-shrink: 0;
-  }
-  .ov-info-row dd {
-    margin: 0;
-    color: var(--cortex-text-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-    text-align: right;
-  }
-  .ov-empty {
-    margin: 0;
-    padding: 2px 0;
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-    line-height: 1.45;
-  }
-  .ov-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ov-gate, .ov-item-row, .ov-item-link {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 11px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-canvas);
-    color: inherit;
-    text-decoration: none;
     min-width: 0;
   }
-  .ov-gate {
-    border-left: 3px solid var(--cortex-warn);
-  }
-  .ov-item-link:hover {
-    border-color: var(--cortex-line-strong);
-    background: var(--cortex-surface-2);
-  }
-  .ov-gate-top {
+  .ov-heading-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-width: 0;
   }
-  .ov-gate-badges {
+  .ov-heading {
+    margin: 0;
+    padding: 0 4px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
-  }
-  .ov-mono {
-    font-family: var(--cortex-font-data);
     font-size: var(--cortex-t-2xs);
+    font-weight: 500;
     color: var(--cortex-text-3);
-    font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
   }
-  .ov-gate-prompt {
-    margin: 0;
-    font-size: var(--cortex-t-xs);
+  .ov-heading-count {
+    font-family: var(--cortex-font-data);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text-3);
+  }
+  .ov-inline-link {
+    border: 0;
+    background: transparent;
+    padding: 0 4px;
+    color: var(--cortex-text-3);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-2xs);
+    cursor: pointer;
+    transition: color var(--cortex-d-fast) ease;
+  }
+  .ov-inline-link:hover {
     color: var(--cortex-text);
+  }
+  .ov-inline-link:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: 1px;
+  }
+
+  .ov-empty {
+    margin: 0;
+    padding: 2px 4px;
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-3);
     line-height: 1.45;
   }
-  .ov-runs {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-  }
-  .ov-triggers {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ov-trigger-list {
+
+  /* 26px single-line rows */
+  .ov-rows {
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 1px;
+    min-width: 0;
   }
-  .ov-trigger-row {
+  .ov-row {
     display: flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 9px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-canvas);
+    width: 100%;
+    height: 26px;
+    padding: 0 5px;
+    border: 0;
+    border-radius: var(--cortex-r-chip);
+    background: transparent;
+    color: var(--cortex-text);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    text-align: left;
+    cursor: pointer;
     min-width: 0;
+    box-sizing: border-box;
+    transition: background var(--cortex-d-fast) ease;
   }
+  button.ov-row:hover {
+    background: var(--cortex-surface-2);
+  }
+  button.ov-row:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: -1px;
+  }
+  .ov-row-static {
+    cursor: default;
+  }
+  .ov-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--cortex-text-3);
+  }
+  .ov-icon :global(.cx-icon) {
+    width: 13px;
+    height: 13px;
+  }
+  .ov-tone-ok {
+    color: var(--cortex-ok);
+  }
+  .ov-tone-warn {
+    color: var(--cortex-warn);
+  }
+  .ov-tone-bad {
+    color: var(--cortex-bad);
+  }
+  .ov-row-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--cortex-text);
+  }
+  .ov-row-time {
+    flex-shrink: 0;
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--cortex-text-3);
+    text-align: right;
+  }
+
   .ov-dot {
     width: 6px;
     height: 6px;
+    margin: 0 4px;
     border-radius: 999px;
     flex-shrink: 0;
     background: var(--cortex-text-3);
@@ -387,18 +495,63 @@
   .ov-dot-on {
     background: var(--cortex-ok);
   }
-  .ov-trigger-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ov-trigger-foot {
+
+  .ov-gate-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
     display: flex;
-    justify-content: flex-start;
-    padding-top: 2px;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ov-gate-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 2px 0 6px 8px;
+    border-left: 2px solid var(--cortex-warn);
+    min-width: 0;
+  }
+  .ov-gate-actions {
+    padding-left: 5px;
+  }
+
+  .ov-delegations {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 4px;
+    min-width: 0;
+  }
+
+  .ov-more-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--cortex-r-chip);
+    background: transparent;
+    color: var(--cortex-text-3);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-2xs);
+    cursor: pointer;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
+  }
+  .ov-more-btn:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .ov-more-btn:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ov-row,
+    .ov-more-btn,
+    .ov-inline-link {
+      transition: none;
+    }
   }
 </style>

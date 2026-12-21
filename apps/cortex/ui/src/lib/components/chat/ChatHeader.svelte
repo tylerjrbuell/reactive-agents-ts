@@ -1,22 +1,20 @@
 <script lang="ts">
   /**
    * The conversation header: the chat's name, its model, the context meter and
-   * session cost, Export and the Trace toggle (spec section 8, Chat).
+   * session cost, Read aloud and Export. Right-panel toggling lives solely in
+   * the TopBar icon.
    */
   import ChatAgentBinding from "$lib/components/chat/ChatAgentBinding.svelte";
   import ChatContextMeter from "$lib/components/ChatContextMeter.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import ChatExportMenu from "$lib/components/ChatExportMenu.svelte";
   import ModelLink from "$lib/components/ModelLink.svelte";
-  import Button from "$lib/components/kit/Button.svelte";
   import type { ExportFormat } from "$lib/chat-export.js";
   import type { ComponentProps } from "svelte";
   import { voice } from "$lib/stores/voice.js";
   import { isLocalProviderId } from "$lib/local-cost.js";
   import type { VoiceTurnLike } from "$lib/voice/voice-text.js";
   import IconButton from "$lib/components/kit/IconButton.svelte";
-  import { sliceInspectorFacts } from "$lib/bot-inbox.js";
-  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
 
   interface Props {
     /** The chat's name. */
@@ -31,22 +29,20 @@
     compacting?: boolean;
     /** No turns yet: export is disabled. */
     empty: boolean;
-    traceOpen: boolean;
+    traceOpen?: boolean;
     onExport: (format: ExportFormat) => void | Promise<void>;
     /** Open the inspector on its Context tab. */
     onOpenContext: () => void;
-    onToggleTrace: () => void;
+    onToggleTrace?: () => void;
     /** The conversation, for Read aloud. */
     turns: readonly VoiceTurnLike[];
   }
-  const { title, provider, model, meter, empty, traceOpen, onExport, onOpenContext, onToggleTrace, onCompact, compacting = false, turns }: Props = $props();
+  const { title, provider, model, meter, empty, onExport, onOpenContext, onCompact, compacting = false, turns }: Props = $props();
 
   // "Read transcript" speaks the whole conversation; pressing it again stops it.
   const v = voice();
   const readerState = v.readerState;
   const readingAll = $derived($readerState.sourceId === "transcript" && $readerState.status !== "idle" && $readerState.status !== "error");
-  const inbox = $derived($botInboxStore);
-  const inspectorAttention = $derived(sliceInspectorFacts(inbox.projection).attentionCount);
 </script>
 
 <header class="convo-h">
@@ -59,17 +55,6 @@
     <ChatContextMeter {...meter} local={isLocalProviderId(provider)} onOpenPanel={onOpenContext} {onCompact} {compacting} />
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />
     <ChatExportMenu disabled={empty} {onExport} />
-    <Button
-      size="sm"
-      icon="panel-right"
-      aria-pressed={inbox.inspectorOpen}
-      aria-label={inspectorAttention > 0 ? `Toggle inspector (${inspectorAttention} needing attention)` : "Toggle inspector"}
-      class={inbox.inspectorOpen ? "trace-on" : ""}
-      data-testid="chat-inspector-toggle"
-      onclick={() => botInboxStore.toggleInspector()}
-    >
-      Inspector{#if inspectorAttention > 0}<span class="ledger-badge">{inspectorAttention}</span>{/if}
-    </Button>
   </div>
 </header>
 
@@ -108,25 +93,8 @@
     white-space: nowrap;
   }
   .ctx { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; max-width: 100%; margin-left: auto; }
-  /* A phone-width header: tighter side padding so the Trace button is never clipped. */
+  /* A phone-width header: tighter side padding so controls are never clipped. */
   @media (max-width: 480px) {
     .convo-h { padding-inline: 12px; }
-  }
-  .ctx :global(.trace-on) { background: var(--cortex-surface-3); border-color: var(--cortex-line-strong); }
-  .ledger-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: var(--cortex-warn-tint);
-    color: var(--cortex-warn);
-    font-family: var(--cortex-font-data);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--cortex-t-2xs);
-    font-weight: 600;
-    line-height: 1;
   }
 </style>

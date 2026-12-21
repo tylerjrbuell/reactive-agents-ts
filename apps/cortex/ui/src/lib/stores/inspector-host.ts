@@ -42,6 +42,8 @@ export interface BotInspectorContext {
   readonly busy: boolean;
   readonly onNotice: (notice: { tone: "ok" | "bad"; text: string }) => void;
   readonly onDelete: () => void;
+  readonly onTogglePause?: () => void;
+  readonly onRunNow?: () => void;
 }
 
 /** Count of mounted `ChatTraceDrawerHost` instances (> 0 hides shell's duplicate right drawer). */

@@ -26,6 +26,7 @@
   import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
   import ChatCompactionIndicator from "$lib/components/chat/ChatCompactionIndicator.svelte";
   import { splitBodyAtCompaction } from "$lib/chat-compaction.js";
+  import { shouldCollapseWorkAccordion, workStepSummary } from "$lib/work-step-accordion.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -67,6 +68,34 @@
   // Groups start collapsed; a click pins the viewer's choice.
   let open = $state<Record<string, boolean>>({});
   const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
+
+  // Calm single-line work-step accordion (`Worked for 12s >` / `Working for 4s >`) folding
+  // completed reasoning and tool work so conversation prose reads cleanly.
+  let workPinned = $state<boolean | null>(null);
+  const workToolGroups = $derived(body.filter((s): s is TranscriptTools<ChatToolCall> => s.kind === "tools"));
+  const workSummary = $derived.by(() => {
+    const toolCallCount = workToolGroups.reduce((acc, g) => acc + g.calls.length, 0) || (turn.toolsUsed?.length ?? 0);
+    const failedCount = workToolGroups.reduce((acc, g) => acc + toolBadgesOf(g.steps).unfixed, 0);
+    const totalDur = workToolGroups.reduce((acc, g) => acc + (g.durationMs ?? 0), 0);
+    const durationMs =
+      totalDur > 0
+        ? totalDur
+        : typeof turn.durationMs === "number" && turn.durationMs > 0
+          ? turn.durationMs
+          : undefined;
+    return workStepSummary({
+      streaming: turn.streaming === true,
+      hasThinking: thinking !== undefined,
+      toolCallCount,
+      stepCount: steps.length,
+      failedCount,
+      durationMs,
+    });
+  });
+  const workCollapsed = $derived(
+    shouldCollapseWorkAccordion({ live: workSummary.live, pinnedOpen: workPinned }),
+  );
+  const workExpanded = $derived(!workCollapsed);
 
   /** Where the agent is when no tool runs and no text streams yet. */
   const stepLine = $derived(
@@ -129,23 +158,70 @@
 {/snippet}
 
 <div class="transcript" data-testid="chat-transcript">
-  {#if thinking}
-    <div class="tool-group" data-testid="thinking-group">
-      <button type="button" class="toolrow" onclick={() => (thinkPinned = !thinkOpen)} aria-expanded={thinkOpen} aria-label="Thinking. {thinkOpen ? 'Hide' : 'Show'} it">
-        {#if thinking.live}<Status tone="running" label="Thinking" dotOnly />{:else}<Icon name="think" size="sm" />{/if}
-        <span class="lead">Thinking</span>
-        <span class="chev" class:open={thinkOpen}><Icon name="chevron" size="sm" /></span>
+  {#if workSummary.visible}
+    <div class="work-accordion" data-testid="work-step-accordion">
+      <button
+        type="button"
+        class="work-toggle"
+        data-testid="work-step-toggle"
+        aria-expanded={workExpanded}
+        onclick={() => (workPinned = !workExpanded)}
+      >
+        {#if workSummary.live}
+          <Status tone="running" label="Working" dotOnly />
+        {:else if workSummary.failedCount > 0}
+          <span class="bad"><Icon name="alert" size="sm" /></span>
+        {/if}
+        <span class="work-label">{workSummary.label}</span>
+        {#if workSummary.detail && workSummary.label.includes(" for ")}
+          <span class="work-meta">{workSummary.detail}</span>
+        {/if}
+        {#if workSummary.failedCount > 0}
+          <span class="bad">{workSummary.failedCount} failed</span>
+        {/if}
+        <span class="chev" class:open={workExpanded}><Icon name="chevron" size="sm" /></span>
       </button>
-      {#if thinkOpen}
-        <div class="tool-steps"><p class="think-text" data-testid="thinking-text">{thinking.text}</p></div>
+
+      {#if workExpanded}
+        <div class="work-body" data-testid="work-step-body">
+          {#if thinking}
+            <div class="tool-group" data-testid="thinking-group">
+              <button type="button" class="toolrow" onclick={() => (thinkPinned = !thinkOpen)} aria-expanded={thinkOpen} aria-label="Thinking. {thinkOpen ? 'Hide' : 'Show'} it">
+                {#if thinking.live}<Status tone="running" label="Thinking" dotOnly />{:else}<Icon name="think" size="sm" />{/if}
+                <span class="lead">Thinking</span>
+                <span class="chev" class:open={thinkOpen}><Icon name="chevron" size="sm" /></span>
+              </button>
+              {#if thinkOpen}
+                <div class="tool-steps"><p class="think-text" data-testid="thinking-text">{thinking.text}</p></div>
+              {/if}
+            </div>
+          {/if}
+          {#each bodySplit.before as seg (seg.key)}
+            {#if seg.kind === "tools"}
+              {@render toolGroup(seg)}
+            {/if}
+          {/each}
+          {#each bodySplit.after as seg (seg.key)}
+            {#if seg.kind === "tools"}
+              {@render toolGroup(seg)}
+            {/if}
+          {/each}
+          {#if !hasToolGroups && !turn.streaming && turn.toolsUsed && turn.toolsUsed.length > 0}
+            <!-- History loaded from the server keeps only tool names, not per-call detail. -->
+            <div class="names">
+              {#each groupToolNames(turn.toolsUsed) as tool (tool.name)}
+                <span class="t">{tool.name}{tool.count > 1 ? ` ×${tool.count}` : ""}</span>
+              {/each}
+            </div>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
+
   {#each bodySplit.before as seg (seg.key)}
     {#if seg.kind === "prose"}
       <div class="prose" data-testid="transcript-prose"><GuardedMarkdown markdown={seg.text} showCopy={false} /></div>
-    {:else if seg.kind === "tools"}
-      {@render toolGroup(seg)}
     {/if}
   {/each}
 
@@ -156,19 +232,8 @@
   {#each bodySplit.after as seg (seg.key)}
     {#if seg.kind === "prose"}
       <div class="prose" data-testid="transcript-prose"><GuardedMarkdown markdown={seg.text} showCopy={false} /></div>
-    {:else if seg.kind === "tools"}
-      {@render toolGroup(seg)}
     {/if}
   {/each}
-
-  {#if !hasToolGroups && !turn.streaming && turn.toolsUsed && turn.toolsUsed.length > 0}
-    <!-- History loaded from the server keeps only tool names, not per-call detail. -->
-    <div class="names">
-      {#each groupToolNames(turn.toolsUsed) as tool (tool.name)}
-        <span class="t">{tool.name}{tool.count > 1 ? ` ×${tool.count}` : ""}</span>
-      {/each}
-    </div>
-  {/if}
 
   {#if (turn.subAgents?.length ?? 0) > 0}
     <ChatSubAgentCards agents={turn.subAgents ?? []} checklist={turn.checklist} />
@@ -263,6 +328,37 @@
   }
   @keyframes caret-blink { to { visibility: hidden; } }
   :global(html[data-motion="reduce"]) .caret { animation: none; }
+
+  .work-accordion { display: grid; gap: 6px; min-width: 0; }
+  .work-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 2px 4px 2px 0;
+    border: 0;
+    border-radius: var(--cortex-r-chip);
+    background: transparent;
+    color: var(--cortex-text-3);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--cortex-d-fast) ease;
+  }
+  .work-toggle:hover { color: var(--cortex-text); }
+  .work-toggle:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
+  .work-label { font-weight: 500; }
+  .work-meta { color: var(--cortex-text-3); font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }
+  .work-body {
+    display: grid;
+    gap: 6px;
+    padding-left: 10px;
+    border-left: 1px solid var(--cortex-line);
+    min-width: 0;
+  }
 
   .tool-group { display: grid; gap: 8px; min-width: 0; }
   .toolrow {
