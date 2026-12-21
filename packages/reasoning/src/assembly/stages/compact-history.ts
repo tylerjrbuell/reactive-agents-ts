@@ -20,6 +20,23 @@ import { offersRecall } from "../result-store.js";
 /** Never starve the thread below this many chars. */
 export const MIN_MESSAGE_CHARS = 2000;
 
+/** Lower bound for `compactionTriggerRatio` so compaction cannot starve history. */
+export const MIN_COMPACTION_TRIGGER_RATIO = 0.25;
+
+/**
+ * Clamp an optional `compactionTriggerRatio` into `[MIN_COMPACTION_TRIGGER_RATIO, 1.0]`.
+ * Undefined, non-finite, or non-positive values fall back cleanly to `fallback` (default `1.0`).
+ */
+export const clampCompactionTriggerRatio = (
+  value: number | undefined,
+  fallback = 1.0,
+): number => {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+  return Math.max(MIN_COMPACTION_TRIGGER_RATIO, Math.min(1.0, value));
+};
+
 /**
  * Chars the MESSAGE thread may fill: the space left in the window AFTER the
  * non-message sections of the assembled prompt. `capability.window` is the raw
@@ -43,7 +60,10 @@ export const MIN_MESSAGE_CHARS = 2000;
 export const messageLimitChars = (c: AssemblyCtx): number => {
   const inputBudgetTokens = Math.max(0, c.capability.window - c.capability.outputBudget);
   const toolTokens = c.tools.schemaTokens ?? 0;
-  return Math.max(MIN_MESSAGE_CHARS, (inputBudgetTokens - toolTokens) * 4 - c.systemPrompt.length);
+  const rawLimit = (inputBudgetTokens - toolTokens) * 4 - c.systemPrompt.length;
+  const ratio = clampCompactionTriggerRatio(c.compactionTriggerRatio, 1.0);
+  const effectiveLimit = ratio === 1.0 ? rawLimit : Math.floor(rawLimit * ratio);
+  return Math.max(MIN_MESSAGE_CHARS, effectiveLimit);
 };
 
 export const compactHistoryStage = (c: AssemblyCtx): AssemblyCtx => {

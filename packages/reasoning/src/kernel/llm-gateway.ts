@@ -256,6 +256,19 @@ export const CurrentModelRouting = FiberRef.unsafeMake<ModelRoutingPool | undefi
 );
 
 /**
+ * Apply a compiled `HarnessPlan` budget class to a gateway call intent ONLY
+ * when the caller did not specify an explicit `budgetClass` or `budgetTokens`.
+ */
+export function applyPlanBudgetClass(
+  intent: LlmCallIntent,
+  planBudgetClass: BudgetClass | undefined,
+): LlmCallIntent {
+  if (planBudgetClass === undefined) return intent;
+  if (intent.budgetClass !== undefined || intent.budgetTokens !== undefined) return intent;
+  return { ...intent, budgetClass: planBudgetClass };
+}
+
+/**
  * Apply purpose→tier routing to a request. When no pool is active → returns the
  * request UNCHANGED (byte-identical). When a pool is active, the tier's model is
  * set ONLY if the caller did not already pin `request.model` — an explicit

@@ -306,6 +306,8 @@ export {
   compileHarnessPlan,
   applyExplicitOverrides,
   recompileOnAssessment,
+  toGatewayBudgetClass,
+  resolveScaffoldingPolicy,
   MAX_SCAFFOLDING,
 } from "./kernel/policy/harness-plan.js";
 export type {
@@ -316,6 +318,8 @@ export type {
   PlanOverrides,
   PlanStrategy,
   PlanBudgetClass,
+  ScaffoldingTier,
+  ScaffoldingPolicy,
   MemoryPosture,
   PlanSource,
   RecompileResult,
@@ -598,6 +602,7 @@ export {
   gatewayComplete,
   gatewayStream,
   resolveOutputBudget,
+  applyPlanBudgetClass,
   CurrentModelRouting,
   type LlmCallIntent,
   type LlmPurpose,

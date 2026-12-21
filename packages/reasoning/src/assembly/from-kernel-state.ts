@@ -16,6 +16,7 @@ import type { ResolvedHarness } from "../harness-config.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
 import { contentText, normalizeContent, type RunPosture } from "@reactive-agents/core";
 import { frameGoalForPosture } from "../kernel/policy/plan-task-frame.js";
+import { resolveTierProfile } from "../kernel/policy/tier-profiles.js";
 import { mediaPartsOf } from "../kernel/capabilities/act/tool-result-content.js";
 import { notRunCallIds } from "../kernel/utils/observation-helpers.js";
 import { DUPLICATE_REFUSAL_TAG } from "../kernel/capabilities/act/guard.js";
@@ -296,6 +297,11 @@ export function fromKernelState(
       ? contentText(frameGoalForPosture(currentTurnText, posture))
       : undefined;
 
+  const compactionTriggerRatio =
+    state.meta.harnessPlan !== undefined
+      ? resolveTierProfile(capability.tier).contextEconomy.compactionTriggerRatio
+      : undefined;
+
   return {
     log,
     capability,
@@ -307,6 +313,9 @@ export function fromKernelState(
     ...(systemGoal !== undefined ? { systemGoal } : {}),
     ...(harness ? { harness } : {}),
     ...(state.meta.awaitingApprovalFor !== undefined ? { pendingApproval: true } : {}),
+    ...(compactionTriggerRatio !== undefined && compactionTriggerRatio < 1.0
+      ? { compactionTriggerRatio }
+      : {}),
     ...dagInputs,
   };
 }
