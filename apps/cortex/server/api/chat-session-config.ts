@@ -100,5 +100,6 @@ export function chatSessionConfigOfBody(body: ChatSessionBody): Record<string, u
     // normalizeCortexAgentConfig moves a legacy durableRuns gate here.
     ...(body.approvalPolicy ? { approvalPolicy: body.approvalPolicy } : {}),
     ...(body.askBeforeRiskyTools === false ? { askBeforeRiskyTools: false } : {}),
+    ...(body.toolPosture ? { toolPosture: body.toolPosture } : {}),
   };
 }

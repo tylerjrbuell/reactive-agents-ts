@@ -451,5 +451,18 @@ describe("triggers service (shared multi-trigger backend)", () => {
       expect(EVENT_CATALOG.some((e) => e.name === "github.pr.opened")).toBe(true);
       expect(EVENT_CATALOG.some((e) => e.name === "cortex.resource.changed")).toBe(true);
     });
+
+    it("interpolates shorthand {{event.*}} payload paths alongside {{event.payload.*}}", () => {
+      const { rendered, unresolved } = renderTriggerPromptTemplate(
+        "Review PR #{{event.pull_request.number}} ({{event.action}}) on {{event.name}} [{{event.payload.pull_request.draft}}]",
+        {
+          eventName: "github.pr.opened",
+          payload: { action: "opened", pull_request: { number: 464, draft: false } },
+          trigger: { id: "t-1", name: "PR Watcher", kind: "event", autonomicId: "qa-bot" },
+        },
+      );
+      expect(rendered).toBe("Review PR #464 (opened) on github.pr.opened [false]");
+      expect(unresolved).toEqual([]);
+    });
   });
 });

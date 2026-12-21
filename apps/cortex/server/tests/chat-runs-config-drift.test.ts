@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { ChatSessionConfigBody } from "../api/chat.js";
+import { chatSessionConfigOfBody } from "../api/chat-session-config.js";
 import { RunConfigBody } from "../api/runs.js";
 import { AgentConfigBodyFields } from "../api/agent-config-body.js";
 
@@ -84,6 +85,17 @@ describe("chat ⇄ runs agent-config schema parity", () => {
       "outputSchemaOnParseFail",
     ]) {
       expect(chatKeys.has(k)).toBe(true);
+    }
+  });
+
+  it("chatSessionConfigOfBody preserves toolPosture on POST /api/chat/sessions", () => {
+    for (const posture of ["auto", "read-only", "explicit"] as const) {
+      const cfg = chatSessionConfigOfBody({
+        provider: "anthropic",
+        tools: ["web-search"],
+        toolPosture: posture,
+      });
+      expect(cfg.toolPosture).toBe(posture);
     }
   });
 });

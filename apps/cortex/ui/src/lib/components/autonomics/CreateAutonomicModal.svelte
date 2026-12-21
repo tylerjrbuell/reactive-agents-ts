@@ -64,7 +64,7 @@
   let provider = $state("anthropic");
   let model = $state("");
   let posture = $state<AutonomicPosture>("read-only");
-  let triggerMode = $state<AutonomicTriggerMode>("manual");
+  let triggerMode = $state<AutonomicTriggerMode>("schedule");
   let schedulePreset = $state<SchedulePresetId>("weekdays-9am");
   let customCron = $state("0 9 * * 1-5");
   let eventName = $state("");
@@ -176,7 +176,7 @@
         provider = initialProvider;
         model = "";
         posture = "read-only";
-        triggerMode = "manual";
+        triggerMode = "schedule";
         schedulePreset = "weekdays-9am";
         customCron = "0 9 * * 1-5";
         eventName = "";

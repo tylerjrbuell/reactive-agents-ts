@@ -557,7 +557,11 @@
       </div>
 
       {#if conditions.length === 0}
-        <p class="tb-muted">No payload filters — fires on every matching {kind} event.</p>
+        <p class="tb-muted">
+          {kind === "event"
+            ? "No payload filters — fires on every matching event."
+            : `No payload filters — fires on every matching ${kind} event.`}
+        </p>
       {:else}
         <div class="matcher-list">
           {#each conditions as cond, idx (idx)}

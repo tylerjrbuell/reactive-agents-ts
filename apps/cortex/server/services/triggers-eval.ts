@@ -459,8 +459,10 @@ export function renderTriggerPromptTemplate(
     if (token === "trigger.id") return ctx.trigger.id;
     if (token === "trigger.kind") return ctx.trigger.kind;
     if (token === "autonomic.id") return ctx.trigger.autonomicId;
-    if (token.startsWith("event.payload.")) {
-      const subPath = token.slice("event.payload.".length);
+    if (token.startsWith("event.payload.") || (token.startsWith("event.") && token !== "event.name")) {
+      const subPath = token.startsWith("event.payload.")
+        ? token.slice("event.payload.".length)
+        : token.slice("event.".length);
       const val = resolveDotPath(ctx.payload, subPath);
       if (val === undefined) {
         if (!unresolved.includes(token)) unresolved.push(token);

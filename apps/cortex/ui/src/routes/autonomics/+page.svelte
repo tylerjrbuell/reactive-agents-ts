@@ -572,6 +572,9 @@
   onsaved={(saved) => {
     actionNotice = { tone: "ok", text: `Saved ${saved.id}.` };
     void triggersStore.load();
+    if (!selectedAgentId) {
+      void goto(`/autonomics?agentId=${encodeURIComponent(saved.id)}`);
+    }
   }}
 />
 

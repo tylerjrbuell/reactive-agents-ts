@@ -301,8 +301,11 @@ export function previewPromptTemplate(
     if (token === "now") return nowIso;
     if (token === "event.name") return ctx.eventName || "event";
     if (token === "trigger.name") return ctx.triggerName || "trigger";
-    if (token.startsWith("event.payload.")) {
-      const parts = token.slice("event.payload.".length).split(".").filter(Boolean);
+    if (token.startsWith("event.payload.") || (token.startsWith("event.") && token !== "event.name")) {
+      const subPath = token.startsWith("event.payload.")
+        ? token.slice("event.payload.".length)
+        : token.slice("event.".length);
+      const parts = subPath.split(".").filter(Boolean);
       let cur: unknown = ctx.payload;
       for (const part of parts) {
         if (cur === null || cur === undefined || typeof cur !== "object") return match;

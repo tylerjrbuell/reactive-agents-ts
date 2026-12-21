@@ -37,6 +37,16 @@ describe("triggers UI helpers", () => {
       },
     );
     expect(out).toBe("Review github.pr.opened #464 via PR Watcher (2026-12-20T18:00:00.000Z)");
+
+    const shorthand = previewPromptTemplate(
+      "Review PR #{{event.pull_request.number}} ({{event.action}}) on {{event.name}}",
+      {
+        eventName: "github.pr.opened",
+        payload: { action: "opened", pull_request: { number: 464 } },
+        triggerName: "PR Watcher",
+      },
+    );
+    expect(shorthand).toBe("Review PR #464 (opened) on github.pr.opened");
   });
 
   it("maps trigger outcomes to semantic tones and labels", () => {
