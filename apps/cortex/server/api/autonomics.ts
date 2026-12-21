@@ -23,12 +23,19 @@ import {
 } from "../services/autonomics.js";
 import { emitResourceChanged } from "../services/resource-events.js";
 import { projectPolicyAuditLog } from "../services/policy-audit.js";
+import {
+  buildBotHomeChatConfig,
+  ensureBotHomeSession,
+  projectBotAutonomousRuns,
+} from "../services/bot-home-chat.js";
+import { getGatewayAgent } from "../db/queries.js";
 
 /** Create the `/api/autonomics` Elysia router. */
 export const autonomicsRouter = (
   db: AutonomicsDb,
   gateway: AutonomicsGateway,
   inboxOpts: BotInboxOptions = {},
+  onHomeSessionSynced?: (sessionId: string, config: Record<string, unknown>) => Promise<void>,
 ) =>
   new Elysia({ prefix: "/api/autonomics" })
     .get("/", async () => listAutonomics(db, gateway, inboxOpts))
@@ -36,6 +43,26 @@ export const autonomicsRouter = (
       const rawLimit = typeof query.limit === "string" ? Number.parseInt(query.limit, 10) : undefined;
       const limit = rawLimit !== undefined && Number.isFinite(rawLimit) ? rawLimit : 25;
       return projectPolicyAuditLog(db, { agentId: params.id, limit });
+    })
+    .get("/:id/home-chat", ({ params, query, set }) => {
+      const ensured = ensureBotHomeSession(db, params.id);
+      if (!ensured.ok) {
+        set.status = ensured.status;
+        return { error: ensured.error, code: ensured.code };
+      }
+      if (ensured.created) {
+        emitResourceChanged("autonomics", "update", params.id);
+      }
+      const rawLimit = typeof query.limit === "string" ? Number.parseInt(query.limit, 10) : undefined;
+      const limit = rawLimit !== undefined && Number.isFinite(rawLimit) ? rawLimit : 12;
+      const autonomousRuns = projectBotAutonomousRuns(db, params.id, limit);
+      return {
+        botId: ensured.botId,
+        homeSessionId: ensured.homeSessionId,
+        created: ensured.created,
+        session: ensured.session,
+        autonomousRuns,
+      };
     })
     .post("/", async ({ body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -60,6 +87,12 @@ export const autonomicsRouter = (
       if (!res.ok) {
         set.status = res.status;
         return { error: res.error, code: res.code };
+      }
+      if (res.entry.homeSessionId && onHomeSessionSynced) {
+        const updatedRow = getGatewayAgent(db, res.entry.id);
+        if (updatedRow) {
+          await onHomeSessionSynced(res.entry.homeSessionId, buildBotHomeChatConfig(updatedRow));
+        }
       }
       emitResourceChanged("autonomics", "update", res.entry.id);
       return { autonomic: res.entry };

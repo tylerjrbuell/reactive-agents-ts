@@ -33,6 +33,7 @@
       id: string;
       name: string;
       status: "active" | "paused" | "external";
+      processRunning: boolean;
       attentionCount: number;
       pendingWaitCount: number;
       activeCount: number;
@@ -47,6 +48,7 @@
         id: item.id,
         name: item.name || item.id,
         status: item.status,
+        processRunning: item.processRunning,
         attentionCount: live?.attentionCount ?? item.summary.pendingGateCount + item.summary.needsYouCount,
         pendingWaitCount: live?.pendingWaitCount ?? item.summary.pendingWaitCount,
         activeCount: live?.activeCount ?? item.summary.activeCount,
@@ -60,6 +62,7 @@
         id: bot.agentId,
         name: bot.agentId,
         status: "external",
+        processRunning: false,
         attentionCount: bot.attentionCount,
         pendingWaitCount: bot.pendingWaitCount,
         activeCount: bot.activeCount,
@@ -146,8 +149,14 @@
               use:tooltip={bot.name !== bot.id ? `${bot.name} (${bot.id})` : bot.id}
               onclick={() => onSelect?.(bot.id)}
             >
-              <Icon name="daemon" size="sm" />
-              <span class="daemon-name">{bot.id}</span>
+              <span
+                class="status-dot"
+                class:dot-warn={bot.attentionCount > 0}
+                class:dot-running={bot.attentionCount === 0 && (bot.processRunning || bot.activeCount > 0)}
+                class:dot-active={bot.attentionCount === 0 && !bot.processRunning && bot.activeCount === 0 && bot.status === "active"}
+                aria-hidden="true"
+              ></span>
+              <span class="daemon-name">{bot.name || bot.id}</span>
               {#if bot.attentionCount > 0}
                 <Badge tone="warn">{bot.attentionCount}</Badge>
               {:else if bot.pendingWaitCount > 0}
@@ -207,6 +216,22 @@
     font-size: var(--cortex-t-2xs);
     font-variant-numeric: tabular-nums;
     color: var(--cortex-text-3);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: var(--cortex-text-3);
+  }
+  .status-dot.dot-active {
+    background: var(--cortex-ok);
+  }
+  .status-dot.dot-running {
+    background: var(--cortex-accent);
+  }
+  .status-dot.dot-warn {
+    background: var(--cortex-warn);
   }
   @media (prefers-reduced-motion: reduce) {
     .daemon-row {

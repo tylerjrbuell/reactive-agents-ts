@@ -28,6 +28,13 @@
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { buildPolicyBudgetSummary } from "$lib/policy-budget-summary.js";
+  import { inspectedAutonomousRun } from "$lib/stores/inspector-host.js";
+  import {
+    formatRunCost,
+    formatRunDuration,
+    runStatusLabel,
+    runStatusTone,
+  } from "$lib/bot-home-chat.js";
 
   interface Props {
     pathname?: string;
@@ -42,6 +49,7 @@
 
   const inbox = $derived($botInboxStore);
   const chat = $derived($chatStore);
+  const focusedRun = $derived($inspectedAutonomousRun);
   const activeSession = $derived(
     chat.activeSessionId ? chat.sessions.find((s) => s.sessionId === chat.activeSessionId) : undefined,
   );
@@ -75,6 +83,44 @@
   {/if}
 
   <div class="ins-scroll">
+    {#if focusedRun}
+      <section class="pb-card" aria-label="Inspected autonomous run" data-testid="inspector-autonomous-run">
+        <div class="pb-head">
+          <span class="pb-title">Autonomous run</span>
+          <div class="flex items-center gap-1.5">
+            <Badge tone={runStatusTone(focusedRun.status)}>{runStatusLabel(focusedRun.status)}</Badge>
+            <IconButton
+              icon="x"
+              label="Clear inspected run"
+              size="sm"
+              onclick={() => inspectedAutonomousRun.set(null)}
+            />
+          </div>
+        </div>
+        <p class="m-0 text-[12px] leading-snug text-[var(--cortex-text)]">{focusedRun.summary}</p>
+        <dl class="pb-grid">
+          <div class="pb-stat">
+            <dt>Trigger</dt>
+            <dd class="truncate">{focusedRun.triggerLabel}</dd>
+          </div>
+          <div class="pb-stat">
+            <dt>Duration</dt>
+            <dd>{formatRunDuration(focusedRun.durationMs)}</dd>
+          </div>
+          <div class="pb-stat">
+            <dt>Cost</dt>
+            <dd>{formatRunCost(focusedRun.costUsd, focusedRun.costComplete)}</dd>
+          </div>
+        </dl>
+        <div class="mt-2 flex items-center justify-between gap-2">
+          <span class="font-mono text-[11px] text-[var(--cortex-text-3)]">{focusedRun.runId}</span>
+          <Button size="sm" variant="ghost" icon="external" href="/run/{encodeURIComponent(focusedRun.runId)}">
+            Open trace
+          </Button>
+        </div>
+      </section>
+    {/if}
+
     {#if policyBudget.show}
       <section class="pb-card" aria-label="Policy and budget" data-testid="ledger-policy-budget">
         <div class="pb-head">

@@ -15,7 +15,7 @@
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import GateAnswerActions from "$lib/components/bot-inbox/GateAnswerActions.svelte";
-  import BotSettingsPanel from "$lib/components/autonomics/BotSettingsPanel.svelte";
+  import BotWorkspace from "$lib/components/autonomics/BotWorkspace.svelte";
   import CreateAutonomicModal from "$lib/components/autonomics/CreateAutonomicModal.svelte";
   import TriggerBuilder from "$lib/components/autonomics/TriggerBuilder.svelte";
   import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
@@ -34,8 +34,6 @@
     summarizeLeftRail,
     waitStatusLabel,
     waitStatusTone,
-    workItemStatusLabel,
-    workItemStatusTone,
   } from "$lib/bot-inbox.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
@@ -49,7 +47,7 @@
 
   let activeTab = $state<"autonomics" | "triggers">("autonomics");
   let actionNotice = $state<{ tone: "ok" | "bad"; text: string } | null>(null);
-  let confirmingDeleteId = $state<string | null>(null);
+  let workspaceRefreshToken = $state(0);
 
   const mergedEntries = $derived.by((): readonly AutonomicEntry[] => {
     const out: AutonomicEntry[] = [...auto.items];
@@ -169,13 +167,13 @@
       return;
     }
     actionNotice = { tone: "ok", text: `Started run ${res.data.runId} for ${entry.id}.` };
+    workspaceRefreshToken += 1;
     void botInboxStore.refresh();
   }
 
   async function handleDelete(entry: AutonomicEntry): Promise<void> {
     actionNotice = null;
     const res = await autonomicsStore.remove(entry.id);
-    confirmingDeleteId = null;
     if (!res.ok) {
       actionNotice = { tone: "bad", text: res.error };
       return;
@@ -209,55 +207,34 @@
 
 <CortexDeskShell>
 <div class="daemons-page" data-testid="autonomics-page">
+  {#if selectedAgentId && selectedEntry}
+    <BotWorkspace
+      entry={selectedEntry}
+      allEntries={mergedEntries}
+      triggers={scopedTriggers}
+      firings={scopedFirings}
+      pendingGates={visiblePendingGates}
+      pendingWaits={visiblePendingWaits}
+      workItems={agentItems}
+      {workItemVersions}
+      busy={Boolean(auto.busyById[selectedEntry.id])}
+      triggersBusyById={trig.busyById}
+      autonomicNames={autonomicNamesMap}
+      {actionNotice}
+      refreshToken={workspaceRefreshToken}
+      onTogglePause={() => void handleTogglePause(selectedEntry)}
+      onRunNow={() => void handleRunNow(selectedEntry)}
+      onDelete={() => void handleDelete(selectedEntry)}
+      onNotice={(n) => { actionNotice = n; }}
+    />
+  {:else}
   <PageHeader
-    title={selectedAgentId ? (selectedEntry?.name || selectedAgentId) : AUTONOMICS_LABEL}
-    description={selectedEntry?.description || "Persistent autonomous agents with schedules, triggers, WorkItems, DecisionGates, and durable waits."}
+    title={selectedAgentId ? selectedAgentId : AUTONOMICS_LABEL}
+    description="Persistent autonomous agents with schedules, triggers, WorkItems, DecisionGates, and durable waits."
   >
-    {#snippet meta()}
-      {#if selectedEntry}
-        {@const badge = autonomicStatusBadge(selectedEntry)}
-        <Badge tone={badge.tone}>{badge.label}</Badge>
-      {/if}
-    {/snippet}
     {#snippet actions()}
       {#if selectedAgentId}
         <Button size="sm" variant="ghost" icon="back" href="/autonomics">All {AUTONOMICS_LABEL.toLowerCase()}</Button>
-        {#if selectedEntry?.configured}
-          <Button
-            size="sm"
-            variant="default"
-            icon="play"
-            disabled={Boolean(auto.busyById[selectedEntry.id])}
-            onclick={() => void handleRunNow(selectedEntry)}
-          >
-            Run now
-          </Button>
-          {#if confirmingDeleteId === selectedEntry.id}
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={Boolean(auto.busyById[selectedEntry.id])}
-              onclick={() => void handleDelete(selectedEntry)}
-            >
-              Confirm delete
-            </Button>
-            <Button size="sm" variant="ghost" onclick={() => { confirmingDeleteId = null; }}>
-              Cancel
-            </Button>
-          {:else}
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="trash"
-              onclick={() => { confirmingDeleteId = selectedEntry.id; }}
-            >
-              Delete
-            </Button>
-          {/if}
-        {/if}
-        <Button size="sm" variant="primary" icon="inbox" href="/inbox?agentId={encodeURIComponent(selectedAgentId)}">
-          Open in Inbox
-        </Button>
       {:else}
         <Button
           size="sm"
@@ -320,107 +297,6 @@
           </div>
         {/snippet}
       </EmptyState>
-    {:else if selectedAgentId && selectedEntry}
-      <div class="detail-stack">
-        {#if selectedEntry.configured}
-          <BotSettingsPanel
-            entry={selectedEntry}
-            triggers={scopedTriggers}
-            firings={scopedFirings}
-            busy={Boolean(auto.busyById[selectedEntry.id])}
-            triggersBusyById={trig.busyById}
-            autonomicNames={autonomicNamesMap}
-            onnotice={(n) => { actionNotice = n; }}
-          />
-        {/if}
-
-        {#if visiblePendingGates.length > 0}
-          <section class="thread-section" aria-label="Pending decision gates" data-testid="autonomics-gates-section">
-            <div class="sec-head">
-              <h2 class="sec-title">Pending decision gates</h2>
-              <span class="sec-count">{visiblePendingGates.length}</span>
-            </div>
-            <ul class="thread-list">
-              {#each visiblePendingGates as gate (gate.gateId)}
-                <li class="gate-row">
-                  <div class="thread-top">
-                    <div class="row-badges">
-                      <Badge tone="warn">{gateKindLabel(gate.kind)}</Badge>
-                      <span class="thread-mono">{gate.gateId}</span>
-                    </div>
-                    <span class="thread-time">{formatInboxTimestamp(gate.createdAt)}</span>
-                  </div>
-                  <p class="thread-title">{gate.prompt}</p>
-                  <GateAnswerActions {gate} workItemVersion={workItemVersions[gate.workItemId]} compact />
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        {#if visiblePendingWaits.length > 0}
-          <section class="thread-section" aria-label="Active waits" data-testid="autonomics-waits-section">
-            <div class="sec-head">
-              <h2 class="sec-title">Active waits</h2>
-              <span class="sec-count">{visiblePendingWaits.length}</span>
-            </div>
-            <ul class="thread-list">
-              {#each visiblePendingWaits as wait (wait.waitId)}
-                <li class="wait-row">
-                  <div class="thread-top">
-                    <div class="row-badges">
-                      <Badge tone={waitStatusTone(wait.status)}>{waitStatusLabel(wait.status)}</Badge>
-                      <span class="thread-mono">{wait.eventName}</span>
-                    </div>
-                    <span class="thread-time">{formatWaitDeadline(wait.deadlineAt)}</span>
-                  </div>
-                  <div class="wait-meta">
-                    {#if wait.workItemId}
-                      <span class="thread-mono">Work item {wait.workItemId}</span>
-                    {/if}
-                    {#if wait.runId}
-                      <a class="inline-link" href="/run/{encodeURIComponent(wait.runId)}">Run {wait.runId}</a>
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        {/if}
-
-        <section class="thread-section" aria-label="Threads">
-          <div class="sec-head">
-            <h2 class="sec-title">Work items</h2>
-            <span class="sec-count">{agentItems.length}</span>
-          </div>
-          {#if agentItems.length === 0}
-            <p class="muted-copy">No work items recorded for {selectedAgentId} yet.</p>
-          {:else}
-            <ul class="thread-list">
-              {#each agentItems as item (item.workItemId)}
-                <li>
-                  <a class="thread-row" href="/inbox?agentId={encodeURIComponent(item.agentId)}">
-                    <div class="thread-top">
-                      <div class="row-badges">
-                        <Badge tone={workItemStatusTone(item.status)}>{workItemStatusLabel(item.status)}</Badge>
-                        {#if item.pendingGateCount > 0}
-                          <Badge tone="warn" data>{item.pendingGateCount} gate</Badge>
-                        {/if}
-                        <span class="thread-mono">v{item.version}</span>
-                      </div>
-                      <span class="thread-time">{formatInboxTimestamp(item.updatedAt)}</span>
-                    </div>
-                    <p class="thread-title">{item.title}</p>
-                    {#if item.description}
-                      <p class="thread-desc">{item.description}</p>
-                    {/if}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-        </section>
-      </div>
     {:else}
       <div class="overview-stack">
         <Tabs
@@ -571,6 +447,7 @@
       </div>
     {/if}
   </div>
+  {/if}
 </div>
 </CortexDeskShell>
 
@@ -623,13 +500,10 @@
   .sec-title { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; }
   .sec-count { font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); font-variant-numeric: tabular-nums; }
   .thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .thread-row { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); color: inherit; text-decoration: none; }
-  .thread-row:hover { border-color: var(--cortex-line-strong); background: var(--cortex-surface-2); }
   .thread-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .thread-time { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .thread-title { margin: 0; font-size: var(--cortex-t-sm); font-weight: 500; }
-  .thread-desc { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
-  .detail-stack, .overview-stack { display: flex; flex-direction: column; gap: 20px; }
+  .overview-stack { display: flex; flex-direction: column; gap: 20px; }
   .row-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
   .thread-mono { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .gate-row, .wait-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); }

@@ -1,4 +1,5 @@
 import type { BuildCortexAgentParams, MCPServerConfig } from "./build-cortex-agent.js";
+import { readStoredEgress, readStoredTierProfile } from "./autonomics-policy.js";
 import {
   applyDefaultChatPosture,
   resolveToolPosture,
@@ -11,7 +12,7 @@ import {
 export { templateChatParams } from "./chat-variables.js";
 export { applyDefaultChatPosture, resolveToolPosture };
 
-type ToolParamKeys = "mcpConfigs" | "agentTools" | "dynamicSubAgents" | "additionalToolNames";
+type ToolParamKeys = "mcpConfigs" | "agentTools" | "dynamicSubAgents" | "additionalToolNames" | "tierProfile" | "egress";
 type ToolParams = Partial<Pick<BuildCortexAgentParams, ToolParamKeys>>;
 /** Mutable counterpart so fields can be assigned conditionally (Pick keeps `readonly`). */
 type MutableToolParams = { -readonly [K in ToolParamKeys]?: NonNullable<BuildCortexAgentParams[K]> };
@@ -50,7 +51,12 @@ export function chatToolParams(
   enableTools: boolean,
   mcpConfigs: readonly MCPServerConfig[],
 ): ToolParams {
-  if (!enableTools) return {};
+  const tierProfile = readStoredTierProfile(agentConfig);
+  const egress = readStoredEgress(agentConfig);
+  const out: MutableToolParams = {};
+  if (tierProfile) out.tierProfile = tierProfile;
+  if (egress) out.egress = egress;
+  if (!enableTools) return out;
 
   const dsa = agentConfig.dynamicSubAgents;
   const dsaEnabled =
@@ -61,7 +67,6 @@ export function chatToolParams(
   const addl =
     typeof agentConfig.additionalToolNames === "string" ? agentConfig.additionalToolNames.trim() : "";
 
-  const out: MutableToolParams = {};
   if (mcpConfigs.length > 0) out.mcpConfigs = [...mcpConfigs];
   if (Array.isArray(agentConfig.agentTools) && agentConfig.agentTools.length > 0) {
     out.agentTools = agentConfig.agentTools as NonNullable<BuildCortexAgentParams["agentTools"]>;

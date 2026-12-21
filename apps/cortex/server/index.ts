@@ -449,7 +449,14 @@ export async function startCortexServer(
         .use(workspaceRouter(runtime.rawDb))
         .use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer))
         .use(botInboxRouter({ db: runtime.rawDb, env: env.raw }))
-        .use(autonomicsRouter(runtime.rawDb, runtime.gateway, { db: runtime.rawDb, env: env.raw }))
+        .use(
+          autonomicsRouter(
+            runtime.rawDb,
+            runtime.gateway,
+            { db: runtime.rawDb, env: env.raw },
+            (sessionId, config) => chatSessionService.updateSessionConfig(sessionId, config),
+          ),
+        )
         .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw })),
     )
     .ws("/ws/ingest", {

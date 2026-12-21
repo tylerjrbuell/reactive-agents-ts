@@ -73,6 +73,7 @@ import {
   validateAutonomicTierProfile,
   type AutonomicStrategy,
 } from "./autonomics-policy.js";
+import { ensureBotHomeSession, syncBotHomeSessionConfig } from "./bot-home-chat.js";
 export {
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
   inferProviderForModel,
@@ -124,6 +125,7 @@ export interface AutonomicEntry {
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
+  readonly homeSessionId: string | null;
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;
@@ -372,6 +374,7 @@ async function rowToAutonomicEntry(
     prompt: asOptionalString(config.prompt) ?? null,
     trigger: effectiveTrigger,
     schedule: row.schedule,
+    homeSessionId: row.home_session_id ?? null,
     processRunning: proc?.running ?? false,
     lastFiredAt: proc?.lastFiredAt ?? null,
     lastRunAt: shown.lastRunAt,
@@ -432,6 +435,7 @@ export async function listAutonomics(
       prompt: null,
       trigger: null,
       schedule: null,
+      homeSessionId: null,
       processRunning: false,
       lastFiredAt: null,
       lastRunAt: summary.lastUpdatedAt,
@@ -562,6 +566,7 @@ export async function createAutonomic(
   };
 
   createGatewayAgent(db, id, name, JSON.stringify(config), schedule, "gateway");
+  ensureBotHomeSession(db, id);
   if (!enabled) {
     updateGatewayAgent(db, id, { status: "paused" });
   } else {
@@ -729,6 +734,7 @@ export async function updateAutonomic(
     status: nextStatus,
     schedule,
   });
+  syncBotHomeSessionConfig(db, id);
 
   if (nextStatus === "active") {
     gateway.startProcess(id, nextName, schedule, nextConfig);

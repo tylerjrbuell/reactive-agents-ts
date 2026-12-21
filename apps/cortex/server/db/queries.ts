@@ -691,12 +691,13 @@ export interface GatewayAgentRow {
   readonly run_count: number;
   readonly last_run_at: number | null;
   readonly schedule: string | null;
+  readonly home_session_id: string | null;
   readonly created_at: number;
   readonly updated_at: number;
 }
 
 const AGENT_SELECT = `
-  SELECT agent_id, name, config, agent_type, status, run_count, last_run_at, schedule, created_at, updated_at
+  SELECT agent_id, name, config, agent_type, status, run_count, last_run_at, schedule, home_session_id, created_at, updated_at
   FROM cortex_agents
 `;
 
@@ -726,7 +727,7 @@ export function createGatewayAgent(
 export function updateGatewayAgent(
   db: Database,
   agentId: string,
-  patch: { name?: string; config?: string; type?: "gateway" | "ad-hoc"; status?: string; schedule?: string | null },
+  patch: { name?: string; config?: string; type?: "gateway" | "ad-hoc"; status?: string; schedule?: string | null; homeSessionId?: string | null },
 ): void {
   const sets: string[] = ["updated_at = unixepoch('now','subsec')*1000"];
   const values: SQLQueryBindings[] = [];
@@ -735,6 +736,7 @@ export function updateGatewayAgent(
   if (patch.type !== undefined)   { sets.push("agent_type = ?"); values.push(patch.type); }
   if (patch.status !== undefined) { sets.push("status = ?");   values.push(patch.status); }
   if ("schedule" in patch)        { sets.push("schedule = ?"); values.push(patch.schedule ?? null); }
+  if ("homeSessionId" in patch)   { sets.push("home_session_id = ?"); values.push(patch.homeSessionId ?? null); }
   if (sets.length === 1) return;
   values.push(agentId);
   db.prepare(`UPDATE cortex_agents SET ${sets.join(", ")} WHERE agent_id = ?`).run(...values);

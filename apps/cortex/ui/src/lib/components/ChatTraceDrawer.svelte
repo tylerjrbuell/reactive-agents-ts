@@ -22,6 +22,7 @@
   import ChatTurnReceipt from "$lib/components/chat/ChatTurnReceipt.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { inspectedAutonomousRun } from "$lib/stores/inspector-host.js";
   import { sliceInspectorFacts } from "$lib/bot-inbox.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { chatCauseLoops } from "$lib/chat-cause.js";
@@ -71,6 +72,11 @@
     if (initialTab !== lastInitialTab) {
       lastInitialTab = initialTab;
       tab = initialTab;
+    }
+  });
+  $effect(() => {
+    if ($inspectedAutonomousRun) {
+      tab = "ledger";
     }
   });
   // The Receipt tab is the receipt's one home. Once opened it stays mounted (hidden on other tabs):

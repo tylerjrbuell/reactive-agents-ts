@@ -5,9 +5,10 @@
    * `botInboxStore.inspectorOpen` toggle so the TopBar panel icon and
    * ChatHeader `Inspector` button never open two colliding right drawers.
    */
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import ChatTraceDrawer from "$lib/components/ChatTraceDrawer.svelte";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { unifiedChatInspectorCount } from "$lib/stores/inspector-host.js";
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import type { ChatSession, ChatTurn } from "$lib/stores/chat-store.js";
 
@@ -50,6 +51,13 @@
       botInboxStore.setInspectorOpen(true);
     }
     lastPropOpen = open;
+  });
+
+  onMount(() => {
+    unifiedChatInspectorCount.update((n) => n + 1);
+    return () => {
+      unifiedChatInspectorCount.update((n) => Math.max(0, n - 1));
+    };
   });
 
   function handleClose() {

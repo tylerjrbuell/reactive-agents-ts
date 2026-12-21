@@ -20,6 +20,7 @@
   import { chatStore } from "$lib/stores/chat-store.js";
   import { chatSidebarOpen } from "$lib/stores/chat-sidebar.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { unifiedChatInspectorCount } from "$lib/stores/inspector-host.js";
 
   interface Props {
     pathname: string;
@@ -40,9 +41,9 @@
   let wideInspector = $state(true);
   const drawerOpen = $derived(showSidebar && $chatSidebarOpen && !wide);
   const inspectorOpen = $derived($botInboxStore.inspectorOpen);
-  // On /chat, the unified right-side Inspector drawer (Context | Steps | Trace | Receipt | Ledger)
-  // lives inside ChatTraceDrawerHost so only ONE right drawer ever opens.
-  const showShellLedgerInspector = $derived(inspectorOpen && !isChatRoute);
+  // On /chat and /autonomics Bot Home Chat, the unified right-side Inspector drawer
+  // (Context | Steps | Trace | Receipt | Ledger) lives inside ChatTraceDrawerHost so only ONE right drawer ever opens.
+  const showShellLedgerInspector = $derived(inspectorOpen && !isChatRoute && $unifiedChatInspectorCount === 0);
   const inspectorDrawerOpen = $derived(showShellLedgerInspector && !wideInspector);
 
   function selectSession(id: string) {

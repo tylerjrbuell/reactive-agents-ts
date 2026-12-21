@@ -561,6 +561,12 @@ export function applySchema(db: Database): void {
   if (!agentCols.includes("agent_type")) {
     db.exec("ALTER TABLE cortex_agents ADD COLUMN agent_type TEXT NOT NULL DEFAULT 'gateway'");
   }
+  if (!agentCols.includes("home_session_id")) {
+    db.exec("ALTER TABLE cortex_agents ADD COLUMN home_session_id TEXT");
+  }
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_agents_home_session ON cortex_agents(home_session_id) WHERE home_session_id IS NOT NULL",
+  );
 
   const chatTurnCols = (db.prepare("PRAGMA table_info(cortex_chat_turns)").all() as Array<{ name: string }>)
     .map((c) => c.name);

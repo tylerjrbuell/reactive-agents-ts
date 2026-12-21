@@ -107,6 +107,7 @@ export interface AutonomicEntry {
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
+  readonly homeSessionId?: string | null;
   readonly processRunning: boolean;
   readonly lastFiredAt: number | null;
   readonly lastRunAt: number | null;
