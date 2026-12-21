@@ -15,10 +15,12 @@
  *   `approvalPolicy`.
  */
 import { Schema } from "effect";
-import type { BotHomeAutonomy, PolicyOptions } from "@reactive-agents/runtime";
+import type { BotHomeAutonomy, MCPServerConfig, PolicyOptions } from "@reactive-agents/runtime";
 import type { ToolPolicyRule } from "@reactive-agents/tools";
+import { effectiveApprovalPolicy, type CortexApprovalPolicy } from "./approval-policy.js";
 import { approvalRequiredToolNames, buildToolCatalog } from "./tool-catalog.js";
-import { listMcpServers } from "../db/mcp-queries.js";
+import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js";
+import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 
 /** Effect Schema for the 3-mode Cortex Tool Posture. */
 export const ToolPostureSchema = Schema.Literal("auto", "read-only", "explicit");
@@ -272,6 +274,101 @@ export function postureFromAutonomicPolicy(
   if (summary.deniedTools.length > 0 && summary.requireApprovalTools.length === 0) return "read-only";
   if (summary.requireApprovalTools.length > 0) return "explicit";
   return "read-only";
+}
+
+/** Options for resolving a {@link ToolPostureBundle} across Chat and headless Autonomics/Gateway runs. */
+export interface ResolveToolPostureOptions {
+  /** Extra MCP server IDs already connected on demand (e.g. via chat's `load_mcp_server`). */
+  readonly activeMcpServerIds?: readonly string[] | undefined;
+  /** True for headless gateway/autonomic runs (uses `block` approval mode and omits chat-only `load_mcp_server`). */
+  readonly headless?: boolean | undefined;
+  /** Whether to include chat's lazy `load_mcp_server` tool when enabled MCP servers exist (defaults to `!headless`). */
+  readonly includeLazyMcpLoader?: boolean | undefined;
+  /** For `explicit` posture, override whether tools are enabled (defaults to `true`). */
+  readonly enableTools?: boolean | undefined;
+}
+
+/** Resolved tool posture bundle reused across Cortex Chat and headless Autonomics/Gateway runs. */
+export interface ToolPostureBundle {
+  readonly posture: ToolPosture;
+  readonly mergedTools: string[];
+  readonly mcpConfigs: MCPServerConfig[];
+  readonly disclosure?: "discover" | undefined;
+  readonly toolPolicy?: PolicyOptions | undefined;
+  readonly approvalPolicy?: CortexApprovalPolicy | undefined;
+}
+
+/**
+ * Single shared resolver for tool allowlist, enabled MCP configs, progressive
+ * disclosure mode, fail-closed `ToolPolicyGate` policy, and `approvalPolicy`
+ * derived from a config's resolved {@link ToolPosture}.
+ *
+ * Reused by both Chat (`chatPostureParams`) and headless Autonomics/Gateway
+ * runs (`gateway-process-manager.ts`). In `auto` / `read-only` mode, MCP
+ * servers are loaded lazily: only server IDs explicitly listed in
+ * `agentConfig.mcpServerIds` or `options.activeMcpServerIds` are resolved into
+ * `mcpConfigs` and promoted into `mergedTools`.
+ */
+export function resolveToolPostureBundle(
+  agentConfig: Readonly<Record<string, unknown>>,
+  db: ToolCatalogDb,
+  options?: ResolveToolPostureOptions,
+): ToolPostureBundle {
+  const posture = resolveToolPosture(agentConfig);
+  const approvalSet = new Set(approvalRequiredToolNames());
+  const headless = options?.headless === true;
+  const includeLazyMcpLoader = options?.includeLazyMcpLoader ?? !headless;
+  const requestedMcpIds = Array.isArray(agentConfig.mcpServerIds)
+    ? (agentConfig.mcpServerIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0)
+    : [];
+
+  if (posture === "explicit") {
+    const toolPick = Array.isArray(agentConfig.tools)
+      ? (agentConfig.tools as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0)
+      : [];
+    const enableTools = options?.enableTools ?? true;
+    return {
+      posture,
+      mergedTools: toolPick,
+      mcpConfigs: enableTools ? getEnabledMcpConfigsByIds(db, requestedMcpIds) : [],
+      approvalPolicy: enableTools ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+    };
+  }
+
+  const activeMcpSet = new Set<string>([
+    ...requestedMcpIds,
+    ...(options?.activeMcpServerIds ?? []).filter((id) => id.length > 0),
+  ]);
+  const mcpConfigs =
+    activeMcpSet.size > 0 ? getEnabledMcpConfigsByIds(db, [...activeMcpSet]) : [];
+
+  const catalog = buildToolCatalog(db).filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
+  const names = new Set<string>(["discover-tools", "activate-skill"]);
+  let hasEnabledMcp = false;
+  for (const entry of catalog) {
+    if (entry.kind === "mcp") {
+      hasEnabledMcp = true;
+      if (!entry.serverId || !activeMcpSet.has(entry.serverId)) {
+        continue;
+      }
+    }
+    if (posture === "read-only" && isMutatingToolName(entry.name, approvalSet.has(entry.name))) {
+      continue;
+    }
+    names.add(entry.name);
+  }
+  if (hasEnabledMcp && includeLazyMcpLoader) {
+    names.add(LOAD_MCP_SERVER_TOOL_NAME);
+  }
+
+  return {
+    posture,
+    mergedTools: [...names],
+    mcpConfigs,
+    disclosure: "discover",
+    toolPolicy: buildToolPosturePolicy(posture),
+    approvalPolicy: posture === "auto" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+  };
 }
 
 /** SQLite handle matching `buildToolCatalog` (avoids adding new `bun:sqlite` imports). */

@@ -40,6 +40,12 @@ import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { waitsLive, durableApprovals } from "./durable-approvals.js";
 import { effectiveApprovalPolicy } from "./approval-policy.js";
 import { effectiveDurableRuns } from "./durable-default.js";
+import {
+  buildToolPosturePolicy,
+  resolveToolPosture,
+  resolveToolPostureBundle,
+  type ToolPostureBundle,
+} from "./tool-posture.js";
 import { resolveTemplate, unresolvedMessage, type VariableDef } from "./resolve-template.js";
 import { runtimeScopes } from "./global-variables.js";
 import { parseCortexGatewayConfig } from "./channel-config.js";
@@ -60,6 +66,8 @@ export function gatewayConfigToBuildParams(input: {
   readonly name: string;
   readonly config: Record<string, unknown>;
   readonly mcpConfigs: readonly MCPServerConfig[];
+  /** Shared Tool Posture bundle resolved via `resolveToolPostureBundle(config, db, { headless: true })`. */
+  readonly posture?: ToolPostureBundle;
 }): BuildCortexAgentParams {
   const { agentId, name, config } = input;
   const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
@@ -79,15 +87,32 @@ export function gatewayConfigToBuildParams(input: {
     ? (config.modelRouting as NonNullable<BuildCortexAgentParams["modelRouting"]>)
     : undefined;
   const durableRuns = effectiveDurableRuns(config);
+  const effectivePosture = input.posture?.posture ?? resolveToolPosture(config);
+  const postureActive = effectivePosture === "auto" || effectivePosture === "read-only";
+  const disclosure = input.posture?.disclosure ?? (postureActive ? "discover" : undefined);
+  const toolPolicy = input.posture?.toolPolicy ?? buildToolPosturePolicy(effectivePosture);
   // Headless: nobody watches a gateway agent, so the default gate refuses instead of waiting.
-  const approvalPolicy = effectiveApprovalPolicy(config, { headless: true });
+  const approvalPolicy = input.posture
+    ? input.posture.approvalPolicy
+    : effectivePosture === "read-only"
+      ? undefined
+      : effectiveApprovalPolicy(config, { headless: true });
   const rawConfigBase = obj(config.rawConfig);
   // Headless: nobody watches a scheduled/gateway run to answer `request_user_input`,
   // so disable userInteraction unless the config explicitly opted in.
-  const rawConfig: Record<string, unknown> =
+  const rawConfigWithInteraction: Record<string, unknown> =
     rawConfigBase?.userInteraction !== undefined
       ? rawConfigBase
       : { ...(rawConfigBase ?? {}), userInteraction: false };
+  const rawConfig: Record<string, unknown> = disclosure
+    ? {
+        ...rawConfigWithInteraction,
+        tools: {
+          ...(obj(rawConfigWithInteraction.tools) ?? {}),
+          disclosure,
+        },
+      }
+    : rawConfigWithInteraction;
   const explicitTools = Array.isArray(config.tools) ? (config.tools as string[]) : undefined;
   const autonomicManifestAllow = (() => {
     const allow = obj(obj(obj(obj(config.autonomic)?.manifest)?.autonomy)?.tools)?.allow;
@@ -95,7 +120,11 @@ export function gatewayConfigToBuildParams(input: {
     const concrete = allow.filter((t): t is string => typeof t === "string" && t.trim() !== "" && !t.includes("*"));
     return concrete.length > 0 ? concrete : undefined;
   })();
-  const resolvedTools = explicitTools && explicitTools.length > 0 ? explicitTools : autonomicManifestAllow ?? explicitTools;
+  const resolvedTools = postureActive && input.posture
+    ? input.posture.mergedTools
+    : explicitTools && explicitTools.length > 0
+      ? explicitTools
+      : autonomicManifestAllow ?? explicitTools;
   const taskContext = coerceTaskContextRecord(config.taskContext);
   const skills = parseCortexSkillsConfig(config.skills);
   const documents = parseDocumentSpecs(config.documents);
@@ -175,6 +204,7 @@ export function gatewayConfigToBuildParams(input: {
     ...(rawConfig && Object.keys(rawConfig).length > 0 ? { rawConfig } : {}),
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
+    ...(toolPolicy ? { toolPolicy } : {}),
     ...(workspace ? { workspace } : {}),
     ...(additionalRoots ? { additionalRoots } : {}),
     ...(terminalShellOptions ? { terminalShellOptions } : {}),
@@ -426,6 +456,7 @@ export class GatewayProcessManager {
 
       const mcpIds = (config.mcpServerIds as string[] | undefined)?.filter((x) => typeof x === "string" && x.length > 0) ?? [];
       const mcpConfigs = getEnabledMcpConfigsByIds(this.db, mcpIds);
+      const posture = resolveToolPostureBundle(config, this.db, { headless: true });
 
       cortexLog("debug", "gateway", "prepared normalized agent config for run", {
         agentId,
@@ -435,7 +466,13 @@ export class GatewayProcessManager {
 
       // A cron fire is a one-shot `agent.run()`: it never starts the gateway loop, so it builds
       // without the gateway block (access control and queue belong to the channel host's agent).
-      const { gateway: _gatewayLoopOnly, ...buildParams } = gatewayConfigToBuildParams({ agentId, name, config, mcpConfigs });
+      const { gateway: _gatewayLoopOnly, ...buildParams } = gatewayConfigToBuildParams({
+        agentId,
+        name,
+        config,
+        mcpConfigs: posture.posture === "explicit" ? mcpConfigs : posture.mcpConfigs,
+        posture,
+      });
       const agent = await buildCortexAgent(buildParams);
       const agentId_ = agent.agentId;
 

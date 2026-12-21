@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applySchema } from "../db/schema.js";
 import { createGatewayAgent, upsertRun } from "../db/queries.js";
+import { insertMcpServer } from "../db/mcp-queries.js";
 import { GatewayProcessManager, gatewayConfigToBuildParams } from "../services/gateway-process-manager.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
+import { resolveToolPostureBundle } from "../services/tool-posture.js";
+import { LOAD_MCP_SERVER_TOOL_NAME } from "../services/mcp-lazy-loader.js";
 import { CortexEventBridge, CortexEventBridgeLive } from "../services/event-bridge.js";
 import { CortexIngestServiceLive } from "../services/ingest-service.js";
 
@@ -433,5 +436,126 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     const agentCfg = cortexParamsToAgentConfig(params);
     expect(agentCfg.userInteraction).toBe(true);
     expect(params.tools).toEqual(["crypto-price"]);
+  });
+
+  it("wires progressive-disclosure tools and fail-closed ToolPolicyGate for toolPosture: auto without allow list", () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    insertMcpServer(db, "mcp-lazy-1", {
+      name: "lazy-mcp",
+      transport: "stdio",
+      command: "echo",
+      args: ["ok"],
+    });
+
+    const config = {
+      provider: "ollama",
+      model: "mimo-v2.6:latest",
+      toolPosture: "auto",
+      prompt: "Find the price of xrp.",
+      autonomic: {
+        manifest: {
+          schemaVersion: 1,
+          id: "crypto-bot",
+          name: "crypto-bot",
+          autonomy: {
+            defaultAction: "allow",
+            tools: { requireApproval: ["file-write", "file-edit", "shell-execute", "code-execute"] },
+            wake: { enabled: true, mode: "scheduled" },
+          },
+        },
+        trigger: { mode: "schedule", schedule: "*/15 * * * *" },
+      },
+    };
+
+    const posture = resolveToolPostureBundle(config, db, { headless: true });
+    const params = gatewayConfigToBuildParams({
+      agentId: "crypto-bot",
+      name: "crypto-bot",
+      config,
+      mcpConfigs: posture.mcpConfigs,
+      posture,
+    });
+
+    expect(params.tools).toContain("discover-tools");
+    expect(params.tools).toContain("activate-skill");
+    expect(params.tools).toContain("crypto-price");
+    expect(params.tools).toContain("web-search");
+    expect(params.tools).toContain("http-get");
+    // Headless gateway runs have no chat-session lazy MCP host tool.
+    expect(params.tools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
+    expect(params.mcpConfigs).toEqual([]);
+    expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.rules?.["shell-execute"]?.action).toBe("require-approval");
+    expect(params.approvalPolicy?.mode).toBe("block");
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
+
+    const agentCfg = cortexParamsToAgentConfig(params);
+    expect(agentCfg.userInteraction).toBe(false);
+    expect(agentCfg.tools?.disclosure).toBe("discover");
+    expect(agentCfg.tools?.allowedTools).toContain("discover-tools");
+    expect(agentCfg.tools?.allowedTools).toContain("crypto-price");
+  });
+
+  it("offers only safe read tools and denies mutations fail-closed for toolPosture: read-only", () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+
+    const config = {
+      provider: "ollama",
+      model: "mimo-v2.6:latest",
+      toolPosture: "read-only",
+      prompt: "Summarize crypto prices.",
+      autonomic: {
+        manifest: {
+          schemaVersion: 1,
+          id: "ro-bot",
+          name: "ro-bot",
+          autonomy: {
+            defaultAction: "allow",
+            tools: { deny: ["file-write", "file-edit", "shell-execute", "code-execute"] },
+            wake: { enabled: true, mode: "scheduled" },
+          },
+        },
+        trigger: { mode: "schedule", schedule: "*/15 * * * *" },
+      },
+    };
+
+    const posture = resolveToolPostureBundle(config, db, { headless: true });
+    const params = gatewayConfigToBuildParams({
+      agentId: "ro-bot",
+      name: "ro-bot",
+      config,
+      mcpConfigs: posture.mcpConfigs,
+      posture,
+    });
+
+    expect(params.tools).toContain("discover-tools");
+    expect(params.tools).toContain("crypto-price");
+    expect(params.tools).toContain("file-read");
+    expect(params.tools).not.toContain("file-write");
+    expect(params.tools).not.toContain("file-edit");
+    expect(params.tools).not.toContain("code-execute");
+    expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("deny");
+    expect(params.toolPolicy?.tools?.rules?.["shell-execute"]?.action).toBe("deny");
+    expect(params.approvalPolicy).toBeUndefined();
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
+  });
+
+  it("still applies fail-closed toolPolicy and disclosure: discover when gatewayConfigToBuildParams is called without a posture bundle", () => {
+    const params = gatewayConfigToBuildParams({
+      agentId: "crypto-bot-no-db",
+      name: "crypto-bot-no-db",
+      config: {
+        provider: "ollama",
+        toolPosture: "auto",
+        prompt: "Find the price of xrp.",
+      },
+      mcpConfigs: [],
+    });
+
+    expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("require-approval");
+    expect(params.approvalPolicy?.mode).toBe("block");
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
   });
 });
