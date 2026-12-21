@@ -271,6 +271,7 @@ export const makeDiscoverToolsHandler =
         const hints = lazyServerHints(
           state,
           query ? [...requestedNames, query] : requestedNames,
+          all,
         );
         return hints.length > 0 ? [empty, ...hints].join("\n") : empty;
       }
@@ -282,7 +283,7 @@ export const makeDiscoverToolsHandler =
           return [
             `No tools matched the requested name(s): ${unmatched.join(", ")}.`,
             TOOLS_ONLY_NOTE,
-            ...lazyServerHints(state, unmatched),
+            ...lazyServerHints(state, unmatched, all),
             `Call discover-tools with no arguments to see every available tool by name, or with a sharper keyword as query.`,
           ].join("\n");
         }
@@ -293,11 +294,11 @@ export const makeDiscoverToolsHandler =
           `Top ${matched.length} TOOLS matching requested name(s) (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
           ...catalogLines(matched, result.loaded, result.alreadyLoaded),
-          ...loadHint(matched, result.loaded),
+          ...loadHint(matched, result.loaded, result.deferred.length),
           ...budgetNote(result),
         ];
         if (unmatched.length > 0) {
-          lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched));
+          lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched, all));
         }
         return lines.join("\n");
       }
@@ -333,11 +334,11 @@ export const makeDiscoverToolsHandler =
             `Top ${matched.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
             TOOLS_ONLY_NOTE,
             ...catalogLines(matched, result.loaded, result.alreadyLoaded),
-            ...loadHint(matched, result.loaded),
+            ...loadHint(matched, result.loaded, result.deferred.length),
             ...budgetNote(result),
           ];
           if (unmatched.length > 0) {
-            lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched));
+            lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched, all));
           }
           return lines.join("\n");
         }
@@ -387,7 +388,7 @@ export const makeDiscoverToolsHandler =
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
             `available to you — scan it below for the one you need before concluding ` +
             `nothing fits; a real match can still be here even without a keyword hit.`,
-          ...lazyServerHints(state, [query]),
+          ...lazyServerHints(state, [query], all),
           ...body,
           `If, after checking, genuinely none of the above can do what you need, that ` +
             `capability is NOT available as a tool; do not assume a hidden tool exists ` +
@@ -419,9 +420,9 @@ export const makeDiscoverToolsHandler =
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
         TOOLS_ONLY_NOTE,
         ...catalogLines(matches, result.loaded, result.alreadyLoaded),
-        ...loadHint(matches, result.loaded),
+        ...loadHint(matches, result.loaded, result.deferred.length),
         ...budgetNote(result),
-        ...lazyServerHints(state, [query]),
+        ...lazyServerHints(state, [query], all, matches),
       ];
       if (loadedAppendix.length > 0) {
         lines.push("Also needed for this task (now callable):", ...loadedAppendix.map(formatToolLine));
@@ -502,9 +503,11 @@ function disclose(
         if (budget !== undefined) {
           const isExact = exact.has(t.name);
           const allowOverBudgetFirstExact = isExact && !hadPriorDisclosures;
+          const allowOverBudgetSingleExact = isExact && exact.size === 1 && picked.length === 0;
           const allowAtLeastOneFirstCall = !hadPriorDisclosures && picked.length === 0;
           if (
             !allowOverBudgetFirstExact &&
+            !allowOverBudgetSingleExact &&
             !allowAtLeastOneFirstCall &&
             cumulativeSpent + cost > budget
           ) {
@@ -541,7 +544,7 @@ function budgetNote(result: DiscloseResult): readonly string[] {
   return [
     `Schema budget reached (~${result.usedTokens}/${result.budget} tokens used, ~${remaining} remaining). ` +
       `${result.deferred.length} tool(s) deferred (not loaded): ${result.deferred.map((t) => t.name).join(", ")}. ` +
-      `Proceed with already-loaded tools, or inspect compactly with a narrower query or single name in names: ["tool"].`,
+      `Proceed with already-loaded tools, or report the missing tool schema via final-answer.`,
   ];
 }
 
@@ -673,9 +676,26 @@ function alreadyDiscoveredNotice(
 function lazyServerHints(
   state: DiscoverToolsState,
   inputs: readonly string[],
+  all: readonly DiscoverableTool[] = [],
+  matchedTools: readonly DiscoverableTool[] = [],
 ): readonly string[] {
   const servers = state.availableLazyServers?.() ?? [];
   if (servers.length === 0 || inputs.length === 0) return [];
+  const loadedPrefixes = new Set<string>();
+  for (const t of all) {
+    const lower = t.name.toLowerCase();
+    const slash = lower.indexOf("/");
+    if (slash > 0) loadedPrefixes.add(lower.slice(0, slash));
+  }
+  const matchedPrefixes = new Set<string>();
+  for (const t of matchedTools) {
+    const lower = t.name.toLowerCase();
+    if (lower.length > 0) matchedPrefixes.add(lower);
+    const slash = lower.indexOf("/");
+    if (slash > 0) matchedPrefixes.add(lower.slice(0, slash));
+    const dash = lower.search(/[-_]/);
+    if (dash > 0) matchedPrefixes.add(lower.slice(0, dash));
+  }
   const needles = new Set<string>();
   for (const raw of inputs) {
     const lower = raw.toLowerCase().trim();
@@ -691,14 +711,22 @@ function lazyServerHints(
   const seen = new Set<string>();
   for (const s of servers) {
     const key = s.name.toLowerCase().trim();
-    if (key.length === 0 || seen.has(key) || !needles.has(key)) continue;
+    if (
+      key.length === 0 ||
+      seen.has(key) ||
+      !needles.has(key) ||
+      loadedPrefixes.has(key) ||
+      matchedPrefixes.has(key)
+    ) {
+      continue;
+    }
     seen.add(key);
     const countPart = s.toolCount !== undefined ? ` (${s.toolCount} tools)` : "";
     const loadTool = s.loadToolName ?? "load_mcp_server";
     const loadParam = s.loadToolParam ?? "name";
     lines.push(
       `Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. ` +
-        `Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it, then call discover-tools.`,
+        `Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it so its tools are available on the next turn.`,
     );
   }
   return lines;
@@ -718,7 +746,12 @@ function catalogLines(
 }
 
 /** How to load an index-listed tool. Empty when every listed tool is loaded. */
-function loadHint(tools: readonly DiscoverableTool[], loaded: ReadonlySet<string>): readonly string[] {
+function loadHint(
+  tools: readonly DiscoverableTool[],
+  loaded: ReadonlySet<string>,
+  deferredCount = 0,
+): readonly string[] {
+  if (deferredCount > 0) return [];
   const indexed = tools.filter((t) => !loaded.has(t.name)).length;
   if (indexed === 0) return [];
   const lead = loaded.size > 0

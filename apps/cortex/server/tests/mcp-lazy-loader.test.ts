@@ -12,6 +12,8 @@ import {
   LOAD_MCP_SERVER_TOOL_NAME,
   McpLazyTurnState,
   availableLazyServers,
+  composeLazyMcpExtensions,
+  formatMcpCatalogSystemLine,
   makeLoadMcpServerTool,
 } from "../services/mcp-lazy-loader.js";
 
@@ -139,5 +141,122 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     expect(parsed.name).toBe("notion");
     expect(parsed.status).toBe("not-connected");
     expect(parsed.toolCount).toBe(0);
+  });
+
+  it("returns concise already-loaded status without tools dump when already in loadedServerIds", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/search", description: "Search pages" },
+      { toolName: "notion/get_page", description: "Fetch page" },
+    ]);
+
+    let onLoadCalls = 0;
+    const tool = makeLoadMcpServerTool({
+      db,
+      loadedServerIds: new Set(["srv-notion"]),
+      onLoad: () => {
+        onLoadCalls += 1;
+        return true;
+      },
+    });
+    const raw = await Effect.runPromise(tool.handler({ server: "notion" }));
+    const parsed = JSON.parse(String(raw)) as Record<string, unknown>;
+    expect(onLoadCalls).toBe(0);
+    expect(parsed.loaded).toBe(true);
+    expect(parsed.alreadyLoaded).toBe(true);
+    expect(parsed.serverId).toBe("srv-notion");
+    expect(parsed.name).toBe("notion");
+    expect(parsed.toolCount).toBe(2);
+    expect(parsed.tools).toBeUndefined();
+    expect(String(parsed.message)).toContain("already loaded");
+    db.close();
+  });
+
+  it("returns concise already-loaded status without tools dump when onLoad returns false", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-umami", {
+      name: "umami",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "umami-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-umami", [
+      { toolName: "umami/stats", description: "Fetch stats" },
+      { toolName: "umami/events", description: "List events" },
+    ]);
+
+    const state = new McpLazyTurnState();
+    const ext = composeLazyMcpExtensions({
+      sessionId: "sess-dup",
+      db,
+      state,
+      posture: "auto",
+    });
+    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
+    expect(tool).toBeDefined();
+
+    const first = JSON.parse(String(await Effect.runPromise(tool!.handler({ server: "umami" })))) as Record<string, unknown>;
+    expect(first.loaded).toBe(true);
+    expect(first.alreadyLoaded).toBeUndefined();
+    expect(Array.isArray(first.tools)).toBe(true);
+    expect(String(first.message)).toContain("next turn");
+
+    const second = JSON.parse(String(await Effect.runPromise(tool!.handler({ server: "umami" })))) as Record<string, unknown>;
+    expect(second.loaded).toBe(true);
+    expect(second.alreadyLoaded).toBe(true);
+    expect(second.serverId).toBe("srv-umami");
+    expect(second.name).toBe("umami");
+    expect(second.toolCount).toBe(2);
+    expect(second.tools).toBeUndefined();
+    expect(String(second.message)).toContain("already loaded");
+    db.close();
+  });
+
+  it("excludes connectedServerIds from system prompt line and truthfully notes next-turn loading", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-notion", [
+      { toolName: "notion/search", description: "Search pages" },
+    ]);
+    insertMcpServer(db, "srv-airbnb", {
+      name: "airbnb",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "airbnb-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-airbnb", [
+      { toolName: "airbnb/search", description: "Search listings" },
+    ]);
+
+    const line = formatMcpCatalogSystemLine(db, new Set(["srv-notion"]));
+    expect(line).toBeDefined();
+    expect(line).toContain("airbnb (1 tools)");
+    expect(line).not.toContain("notion");
+    expect(line).toContain("next turn");
+
+    const ext = composeLazyMcpExtensions({
+      sessionId: "sess-connected",
+      db,
+      state: new McpLazyTurnState(),
+      posture: "auto",
+      connectedServerIds: ["srv-notion"],
+    });
+    expect(ext.systemLines[0]).toContain("airbnb (1 tools)");
+    expect(ext.systemLines[0]).not.toContain("notion");
+    expect(ext.systemLines[0]).toContain("next turn");
+    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
+    expect(tool?.definition.description).toContain("next turn");
+    db.close();
   });
 });

@@ -477,18 +477,25 @@ export function composeChatControlExtensions(params: {
   if (params.lazyMcp) {
     const lazyMcp = params.lazyMcp;
     const posture = resolveToolPosture(lazyMcp.agentConfig);
+    const configuredMcpIds = Array.isArray(lazyMcp.agentConfig.mcpServerIds)
+      ? lazyMcp.agentConfig.mcpServerIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+      : [];
     const mcpExt = composeLazyMcpExtensions({
       sessionId: params.sessionId,
       db: lazyMcp.db,
       state: lazyMcp.state,
       posture,
+      connectedServerIds: configuredMcpIds,
       onLoaded: lazyMcp.onLoaded,
     });
     extraTools.push(...mcpExt.extraTools);
     systemLines.push(...mcpExt.systemLines);
     if (posture !== "explicit") {
       lazyServersProvider = () =>
-        availableLazyServers(lazyMcp.db, new Set(lazyMcp.state.loadedIds(params.sessionId, lazyMcp.db)));
+        availableLazyServers(
+          lazyMcp.db,
+          new Set([...configuredMcpIds, ...lazyMcp.state.loadedIds(params.sessionId, lazyMcp.db)]),
+        );
     }
   }
   return {
