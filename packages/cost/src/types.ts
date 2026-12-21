@@ -41,6 +41,8 @@ export const CostEntrySchema = Schema.Struct({
   tier: ModelTier,
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
+  cacheReadTokens: Schema.optional(Schema.Number),
+  cacheWriteTokens: Schema.optional(Schema.Number),
   cost: Schema.Number,
   cachedHit: Schema.Boolean,
   taskType: Schema.String,

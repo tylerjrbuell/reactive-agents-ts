@@ -1,7 +1,16 @@
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, afterEach } from "bun:test";
 import { Effect } from "effect";
+import { existsSync, unlinkSync } from "node:fs";
 import { CostService, CostServiceLive } from "../src/cost-service.js";
 import { BudgetExceededError } from "../src/errors.js";
+
+const RESTART_DB = "/tmp/cost-service-restart-test.db";
+
+afterEach(() => {
+  for (const f of [RESTART_DB, `${RESTART_DB}-wal`, `${RESTART_DB}-shm`]) {
+    if (existsSync(f)) unlinkSync(f);
+  }
+});
 
 const TestCostLayer = CostServiceLive();
 
@@ -123,5 +132,116 @@ describe("CostService", () => {
     );
     expect(status.limits.daily).toBe(25.0);
     expect(status.percentUsedDaily).toBe(0);
+  });
+
+  test("recordCost updates BudgetEnforcer spend and blocks subsequent runs exceeding caps", async () => {
+    const layer = CostServiceLive({
+      perRequest: 10.0,
+      perSession: 2.0,
+      daily: 3.0,
+      monthly: 4.0,
+    });
+
+    const outcome = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const cost = yield* CostService;
+          yield* cost.recordCost({
+            agentId: "agent-cap",
+            sessionId: "sess-a",
+            model: "claude-sonnet-4-6",
+            tier: "sonnet",
+            inputTokens: 1000,
+            outputTokens: 500,
+            cacheReadTokens: 250,
+            cacheWriteTokens: 100,
+            cost: 1.5,
+            cachedHit: false,
+            taskType: "analysis",
+            latencyMs: 200,
+          });
+
+          const statusAfterFirst = yield* cost.getBudgetStatus("agent-cap");
+          const sessionBlocked = yield* cost
+            .checkBudget(0.6, "agent-cap", "sess-a")
+            .pipe(Effect.flip);
+
+          // New session still hits daily cap after another 1.6 spend
+          yield* cost.recordCost({
+            agentId: "agent-cap",
+            sessionId: "sess-b",
+            model: "claude-sonnet-4-6",
+            tier: "sonnet",
+            inputTokens: 1000,
+            outputTokens: 500,
+            cost: 1.6,
+            cachedHit: false,
+            taskType: "analysis",
+            latencyMs: 200,
+          });
+          const dailyBlocked = yield* cost
+            .checkBudget(0.1, "agent-cap", "sess-c")
+            .pipe(Effect.flip);
+
+          return { statusAfterFirst, sessionBlocked, dailyBlocked };
+        }),
+        layer,
+      ),
+    );
+
+    expect(outcome.statusAfterFirst.currentDaily).toBeCloseTo(1.5, 6);
+    expect(outcome.statusAfterFirst.currentMonthly).toBeCloseTo(1.5, 6);
+    expect(outcome.sessionBlocked.budgetType).toBe("perSession");
+    expect(outcome.dailyBlocked.budgetType).toBe("daily");
+  });
+
+  test("persisted SQLite BudgetDb spend auto-hydrates across a fresh CostServiceLive instance", async () => {
+    const limits = {
+      perRequest: 10.0,
+      perSession: 10.0,
+      daily: 2.0,
+      monthly: 2.5,
+    };
+
+    // Process 1 records $1.80
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const cost = yield* CostService;
+          yield* cost.recordCost({
+            agentId: "agent-persist",
+            sessionId: "sess-1",
+            model: "claude-sonnet-4-6",
+            tier: "sonnet",
+            inputTokens: 500,
+            outputTokens: 200,
+            cost: 1.8,
+            cachedHit: false,
+            taskType: "qa",
+            latencyMs: 100,
+          });
+        }),
+        CostServiceLive(limits, { dbPath: RESTART_DB }),
+      ),
+    );
+
+    // Process 2 (fresh layer, no manual hydrate) sees $1.80 and blocks $0.30 against $2.00 daily cap
+    const outcome = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const cost = yield* CostService;
+          const status = yield* cost.getBudgetStatus("agent-persist");
+          const blocked = yield* cost
+            .checkBudget(0.3, "agent-persist", "sess-2")
+            .pipe(Effect.flip);
+          return { status, blocked };
+        }),
+        CostServiceLive(limits, { dbPath: RESTART_DB }),
+      ),
+    );
+
+    expect(outcome.status.currentDaily).toBeCloseTo(1.8, 6);
+    expect(outcome.status.currentMonthly).toBeCloseTo(1.8, 6);
+    expect(outcome.blocked.budgetType).toBe("daily");
   });
 });

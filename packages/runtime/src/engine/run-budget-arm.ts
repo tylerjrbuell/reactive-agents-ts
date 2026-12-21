@@ -144,6 +144,8 @@ export const settleRunSpend = <C extends Pick<ExecutionContext, "tokensUsed" | "
 export interface SettledRunSplit {
   readonly inputTokens?: number;
   readonly outputTokens?: number;
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
   readonly llmCalls: number;
   /**
    * `false` when at least one metered call had no known price, so the run's
@@ -168,6 +170,8 @@ const isSettledRunSplit = (v: unknown): v is SettledRunSplit =>
   v !== null &&
   isOptionalNumber((v as Record<string, unknown>)["inputTokens"]) &&
   isOptionalNumber((v as Record<string, unknown>)["outputTokens"]) &&
+  isOptionalNumber((v as Record<string, unknown>)["cacheReadTokens"]) &&
+  isOptionalNumber((v as Record<string, unknown>)["cacheWriteTokens"]) &&
   ((v as Record<string, unknown>)["costComplete"] === undefined ||
     (v as Record<string, unknown>)["costComplete"] === false) &&
   typeof (v as Record<string, unknown>)["llmCalls"] === "number";

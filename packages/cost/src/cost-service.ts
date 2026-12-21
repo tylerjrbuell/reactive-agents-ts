@@ -101,7 +101,11 @@ export const CostServiceLive = (
         checkBudget: (estimatedCost, agentId, sessionId) =>
           budget.check(estimatedCost, agentId, sessionId),
 
-        recordCost: (entry) => tracker.record(entry),
+        recordCost: (entry) =>
+          Effect.gen(function* () {
+            yield* tracker.record(entry);
+            yield* budget.record(entry.cost, entry.agentId, entry.sessionId);
+          }),
 
         getBudgetStatus: (agentId) =>
           budget.getStatus(agentId) as Effect.Effect<BudgetStatus, CostTrackingError>,

@@ -16,23 +16,44 @@
  *
  * Lifted from execution-engine.ts post-W23-6a-8 (2358-LOC checkpoint).
  */
-import { Effect } from "effect";
-import { CostService } from "@reactive-agents/cost";
+import { Effect, Option } from "effect";
+import { CostService, estimateTokens } from "@reactive-agents/cost";
 import type { ToolDefinition } from "@reactive-agents/tools";
 import { resolveToolNameList } from "../../../../tool-name-resolution.js";
 import { BudgetExceededError, type RuntimeErrors } from "../../../../errors.js";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../../../../types.js";
 import type { Task } from "@reactive-agents/core";
-import type { ModelCalibration } from "@reactive-agents/llm-provider";
-import type { LLMService } from "@reactive-agents/llm-provider";
+import { priceFor, type ModelCalibration, type LLMService } from "@reactive-agents/llm-provider";
 import type { PhaseDeps, ObsLike } from "../../../runtime-context.js";
 import { runGuardedPhase } from "../../../pipeline.js";
 import type { Phase } from "../../../phase.js";
+import { extractIntentText, resolveModelName } from "../../../util.js";
 import { fetchToolsRegistry } from "./tools-registry.js";
 import { classifyTools } from "./classifier.js";
 import { withDeclaredOutbound } from "../../../../agent/gateway-outbound-requirement.js";
 import { withAttachedMcpTools } from "./mcp-allowlist.js";
 import { pruneDiscoveredTools } from "../../../../chat/discovered-tools-carry.js";
+
+/**
+ * Deterministic pre-flight input cost floor (USD) for the budget check before
+ * entering the agent loop. Uses the model's PriceBook input rate when known,
+ * and falls back to `0` for unpriced or local models (accumulated session,
+ * daily, and monthly spend is still enforced).
+ */
+export const estimatePreflightFloorCost = (params: {
+  readonly provider: string | undefined;
+  readonly model: string;
+  readonly taskText: string;
+  readonly systemPrompt?: string;
+}): number => {
+  if (!params.provider) return 0;
+  const priceOpt = priceFor(params.provider, params.model);
+  if (Option.isNone(priceOpt)) return 0;
+  const inputText = params.systemPrompt
+    ? `${params.systemPrompt}\n${params.taskText}`
+    : params.taskText;
+  return (estimateTokens(inputText) / 1_000_000) * priceOpt.value.input;
+};
 
 export interface PreLoopDispatchDeps {
   /** Resolved execution context after BOOTSTRAP + skill post-processing. */
@@ -84,8 +105,14 @@ export const runPreLoopDispatch = (
         Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })),
       );
       if (budgetCostOpt._tag === "Some") {
+        const preflightEstimate = estimatePreflightFloorCost({
+          provider: config.provider,
+          model: resolveModelName(ctx, config),
+          taskText: extractIntentText(task.input, task.metadata),
+          systemPrompt: config.systemPrompt,
+        });
         yield* budgetCostOpt.value
-          .checkBudget(0, ctx.agentId, ctx.sessionId)
+          .checkBudget(preflightEstimate, ctx.agentId, ctx.sessionId)
           .pipe(
             Effect.catchAll((budgetErr) => {
               const msg = "message" in budgetErr ? String(budgetErr.message) : "Budget exceeded";

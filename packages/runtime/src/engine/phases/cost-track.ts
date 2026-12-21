@@ -41,10 +41,20 @@ export function classifyTier(model: string): ModelTier {
  */
 export const recordedSplit = (
   split: SettledRunSplit | undefined,
-): { readonly inputTokens: number; readonly outputTokens: number } =>
-  split?.inputTokens !== undefined && split.outputTokens !== undefined
-    ? { inputTokens: split.inputTokens, outputTokens: split.outputTokens }
-    : { inputTokens: 0, outputTokens: 0 };
+): {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
+} => {
+  const cache = {
+    ...(split?.cacheReadTokens !== undefined ? { cacheReadTokens: split.cacheReadTokens } : {}),
+    ...(split?.cacheWriteTokens !== undefined ? { cacheWriteTokens: split.cacheWriteTokens } : {}),
+  };
+  return split?.inputTokens !== undefined && split.outputTokens !== undefined
+    ? { inputTokens: split.inputTokens, outputTokens: split.outputTokens, ...cache }
+    : { inputTokens: 0, outputTokens: 0, ...cache };
+};
 
 export const costTrack: Phase = {
   name: "cost-track",
@@ -60,7 +70,9 @@ export const costTrack: Phase = {
 
       const cacheHit = Boolean(ctx.metadata?.["cacheHit"]);
       const model = resolveModelName(ctx, deps.config);
-      const { inputTokens, outputTokens } = recordedSplit(readSettledRunSplit(ctx.metadata ?? {}));
+      const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = recordedSplit(
+        readSettledRunSplit(ctx.metadata ?? {}),
+      );
 
       yield* costOpt.value
         .recordCost({
@@ -70,6 +82,8 @@ export const costTrack: Phase = {
           tier: classifyTier(model),
           inputTokens,
           outputTokens,
+          ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+          ...(cacheWriteTokens !== undefined ? { cacheWriteTokens } : {}),
           cost: ctx.cost,
           cachedHit: cacheHit,
           taskType: deps.task.type,
