@@ -10,7 +10,7 @@ import { Schema } from "effect";
 // Protocol version
 // ---------------------------------------------------------------------------
 
-export const A2A_PROTOCOL_VERSION = "0.3.0";
+export const A2A_PROTOCOL_VERSION = "1.0.0";
 
 // ---------------------------------------------------------------------------
 // Part types — content within Messages and Artifacts
@@ -237,6 +237,15 @@ export const SecuritySchemeSchema = Schema.Struct({
 });
 export type SecurityScheme = typeof SecuritySchemeSchema.Type;
 
+export const AgentCardSignatureSchema = Schema.Struct({
+  protected: Schema.String,
+  signature: Schema.String,
+  header: Schema.optional(
+    Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+  ),
+});
+export type AgentCardSignature = typeof AgentCardSignatureSchema.Type;
+
 export const AgentCardSchema = Schema.Struct({
   id: Schema.optional(Schema.String),
   name: Schema.String,
@@ -261,6 +270,7 @@ export const AgentCardSchema = Schema.Struct({
   extensions: Schema.optional(
     Schema.Record({ key: Schema.String, value: Schema.Unknown }),
   ),
+  signatures: Schema.optional(Schema.Array(AgentCardSignatureSchema)),
 });
 export type AgentCard = typeof AgentCardSchema.Type;
 

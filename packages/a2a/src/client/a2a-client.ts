@@ -9,7 +9,7 @@ import {
 } from "../errors.js";
 import { Effect, Context, Layer } from "effect";
 import { fetchPinned } from "@reactive-agents/runtime-shim";
-import { agentEgressGuard, fetchCardJson, type AgentEgressConfig } from "./discovery.js";
+import { agentEgressGuard, discoverAgent, type AgentEgressConfig } from "./discovery.js";
 
 /** Errors a client RPC can fail with. */
 export type ClientRequestError =
@@ -31,6 +31,11 @@ export class A2AClient extends Context.Tag("A2AClient")<
 
 export interface ClientConfig {
   baseUrl: string;
+  /**
+   * Protocol dialect for RPC method names. When set to `"1.0.0"`, `sendMessage`
+   * sends `"SendMessage"`. Defaults to `"0.3.0"` (`"message/send"`) for backward compatibility.
+   */
+  protocolVersion?: "1.0.0" | "0.3.0";
   /**
    * Egress policy for `getAgentCard` and RPCs (metadata/link-local always blocked; `strictEgress` also blocks private).
    * `egress.timeoutMs` bounds `getAgentCard` / discovery fetches (default 10000).
@@ -168,21 +173,14 @@ export const createA2AClient = (config: ClientConfig) =>
         });
         });
 
+      const sendMessageMethod = config.protocolVersion === "1.0.0" ? "SendMessage" : "message/send";
+
       return {
-        sendMessage: (params) => makeRequest<A2ATask>("message/send", params),
+        sendMessage: (params) => makeRequest<A2ATask>(sendMessageMethod, params),
         getTask: (params) => makeRequest<A2ATask>("tasks/get", params),
         cancelTask: (params) => makeRequest<A2ATask>("tasks/cancel", params),
 
-        getAgentCard: (url) =>
-          Effect.tryPromise({
-            try: async () => {
-              const cardUrl = `${url.replace(/\/$/, "")}/agent/card`;
-              const result = await fetchCardJson(cardUrl, config.egress);
-              if (!result.ok || !result.card) throw new DiscoveryError({ message: `Agent card fetch failed: HTTP ${result.status}`, url });
-              return result.card;
-            },
-            catch: (e) => new DiscoveryError({ message: String(e), url }),
-          }),
+        getAgentCard: (cardBaseUrl) => discoverAgent(cardBaseUrl, config.egress),
       };
     }),
   );

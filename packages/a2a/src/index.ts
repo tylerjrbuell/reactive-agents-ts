@@ -14,5 +14,15 @@ export {
 } from "./client/discovery.js";
 export { matchCapabilities, findBestAgent, type MatchResult } from "./client/capability-matcher.js";
 export { generateAgentCard, toolsToSkills, type AgentCardGeneratorConfig } from "./agent-card.js";
+export {
+  canonicalizeJson,
+  signAgentCardCompact,
+  verifyAgentCardCompact,
+  signAgentCard,
+  verifyAgentCard,
+  type AgentCardJwsAlg,
+  type AgentCardSigningOptions,
+  type AgentCardVerifyOptions,
+} from "./jws.js";
 export { agentStrictEgressEnabled } from "./flags.js";
 export { createA2AClientLayer, A2AClientLive } from "./runtime.js";

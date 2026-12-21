@@ -147,7 +147,7 @@ describe("A2A Integration", () => {
 
     expect(card.name).toBe("full-agent");
     expect(card.version).toBe("2.0.0");
-    expect(card.protocolVersion).toBe("0.3.0");
+    expect(card.protocolVersion).toBe("1.0.0");
     expect(card.provider.organization).toBe("Acme Corp");
     expect(card.capabilities.streaming).toBe(false);
     expect(card.capabilities.pushNotifications).toBe(true);
