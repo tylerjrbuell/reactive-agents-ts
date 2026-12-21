@@ -23,8 +23,17 @@
   import { providerModelsLink } from "$lib/provider-links.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import Icon from "$lib/components/kit/Icon.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
+  import type { IconName } from "$lib/icons.js";
+
+  const LOCAL_PROVIDERS = new Set(["ollama", "litellm"]);
+  function providerIconOf(provider: string, keyScope: KeyScope): IconName {
+    if (keyScope === "web-search") return "search";
+    if (LOCAL_PROVIDERS.has(provider)) return "server";
+    return "key";
+  }
 
   interface Props {
     /** Display name for a provider id. */
@@ -150,23 +159,32 @@
     {@const row = keyRowOf(s)}
     {@const result = results[s.provider]}
     {@const formId = `pk-input-${s.provider}`}
-    <div class="pk-row">
+    <div class="pk-row" data-testid="provider-key-row-{s.provider}">
       <div class="pk-head">
-        <div class="pk-text">
-          <span class="pk-label">{labelOf(s.provider)}</span>
-          <p class="pk-help">{row.summary}</p>
-          {#if keyRowHintOf(s.provider)}<p class="pk-help">{keyRowHintOf(s.provider)}</p>{/if}
-          {#if row.note}<p class="pk-help pk-warn">{row.note}</p>{/if}
+        <div class="pk-lead">
+          <span class="pk-ico" aria-hidden="true"><Icon name={providerIconOf(s.provider, scope)} size="sm" /></span>
+          <div class="pk-text">
+            <span class="pk-label">{labelOf(s.provider)}</span>
+            <p class="pk-help">{row.summary}</p>
+            {#if keyRowHintOf(s.provider)}<p class="pk-help">{keyRowHintOf(s.provider)}</p>{/if}
+            {#if row.note}<p class="pk-help pk-warn">{row.note}</p>{/if}
+          </div>
         </div>
         <div class="pk-controls">
           <Badge tone={row.badge.tone}>{row.badge.text}</Badge>
           {#if s.stored}<span class="pk-mask">{s.stored.masked}</span>{/if}
-          {#if providerModelsLink(s.provider)}<a class="pk-link" href={providerModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">Models</a>{/if}
+          {#if providerModelsLink(s.provider)}
+            <a class="pk-link" href={providerModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">
+              <Icon name="model" size="sm" />
+              <span>Models</span>
+              <Icon name="chevron" size="sm" />
+            </a>
+          {/if}
           {#if editing !== s.provider}
-            <Button size="sm" onclick={() => openForm(s.provider)}>{s.stored ? "Replace" : "Add key"}</Button>
-            <Button size="sm" variant="ghost" disabled={busy === s.provider || s.source === "none"} onclick={() => test(s.provider)}>Test</Button>
+            <Button size="sm" icon="key" onclick={() => openForm(s.provider)}>{s.stored ? "Replace" : "Add key"}</Button>
+            <Button size="sm" variant="ghost" icon="check-circle" disabled={busy === s.provider || s.source === "none"} onclick={() => test(s.provider)}>Test</Button>
             {#if s.stored || s.unreadable}
-              <Button size="sm" variant="ghost" disabled={busy === s.provider} onclick={() => remove(s.provider)}>Remove</Button>
+              <Button size="sm" variant="ghost" icon="trash" disabled={busy === s.provider} onclick={() => remove(s.provider)}>Remove</Button>
             {/if}
           {/if}
         </div>
@@ -210,7 +228,8 @@
       {/if}
     </div>
   {/each}
-  <div class="pk-row">
+  <div class="pk-row pk-footnote">
+    <span class="pk-lock" aria-hidden="true"><Icon name="lock" size="sm" /></span>
     <p class="pk-help">
       Saved keys stay on the Cortex server, encrypted (AES-256-GCM) in <code>{dir || ".cortex"}</code> with owner-only file permissions.
       The browser never gets a key back. A key in the server's environment wins unless you switch to the saved one.
@@ -221,15 +240,46 @@
 <style>
   .pk-row { display: grid; gap: 8px; padding: 12px 16px; }
   .pk-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+  .pk-lead { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+  .pk-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+    flex-shrink: 0;
+    border: 1px solid var(--cortex-line);
+    border-radius: 6px;
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-3);
+  }
   .pk-text { min-width: 0; }
   .pk-label { display: block; font-size: var(--cortex-t-sm); font-weight: 500; color: var(--cortex-text); }
   .pk-help { margin: 2px 0 0; font-size: var(--cortex-t-xs); line-height: var(--cortex-lh-ui); color: var(--cortex-text-2); }
   .pk-help :global(code) { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); word-break: break-all; }
   .pk-warn { color: var(--cortex-warn); }
   .pk-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-  /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
-  .pk-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
-  .pk-mask { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
+  /* Quiet outline pill-link with 24px tap target (WCAG 2.5.8). */
+  .pk-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-chip);
+    background: transparent;
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-text-2);
+    text-decoration: none;
+    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease;
+  }
+  .pk-link:hover { background: var(--cortex-surface-2); color: var(--cortex-text); border-color: var(--cortex-line-strong); }
+  .pk-link:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
+  .pk-mask { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
+  .pk-footnote { display: flex; align-items: flex-start; gap: 8px; }
+  .pk-lock { display: inline-flex; align-items: center; margin-top: 3px; color: var(--cortex-text-3); flex-shrink: 0; }
   .pk-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pk-form :global(input) { flex: 1; min-width: 220px; }
   .pk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

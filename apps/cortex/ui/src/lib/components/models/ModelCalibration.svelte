@@ -39,6 +39,7 @@
 <SettingsGroup
   id="calibration"
   title="Calibration"
+  icon="sliders"
   description="How the harness adapts to this model. Values come from the framework's calibration for the model and from what it learned on your runs."
   bare
 >
@@ -124,7 +125,7 @@
   }
   .mc-rows > :global(*:not(:last-child)) { border-bottom: 1px solid var(--cortex-line); }
   .mc-value { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .mc-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text); text-align: right; }
+  .mc-data { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-xs); color: var(--cortex-text); text-align: right; }
   .mc-sub { display: grid; gap: 8px; margin-top: 16px; }
   .mc-sub h3 { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
   .mc-line { margin: 0; font-size: var(--cortex-t-xs); line-height: var(--cortex-lh-ui); color: var(--cortex-text-2); }
@@ -132,7 +133,7 @@
   .mc-cat-name { font-weight: 600; color: var(--cortex-text); }
   .mc-cat-time { color: var(--cortex-text-3); }
   .mc-arm { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; }
-  .mc-trials { font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
+  .mc-trials { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .mc-muted { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-3); }
   .mc-warn { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-warn); }
 </style>

@@ -6,6 +6,7 @@
   import Select from "$lib/components/kit/Select.svelte";
   import ChatSessionRow from "$lib/components/chat/ChatSessionRow.svelte";
   import { sessionRailGroups } from "$lib/chat-session-rail.js";
+  import { filterGeneralChatSessions } from "$lib/chat-session-filter.js";
   import { clock } from "$lib/stores/clock.js";
   import { chatStore, type ChatSession } from "$lib/stores/chat-store.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -29,7 +30,8 @@
   const { sessions, activeSessionId, runningSessionId = null, onSelectSession }: Props = $props();
 
   let query = $state("");
-  const groups = $derived(sessionRailGroups(sessions, $clock, query));
+  const generalSessions = $derived(filterGeneralChatSessions(sessions));
+  const groups = $derived(sessionRailGroups(generalSessions, $clock, query));
 
   type RunOption = { runId: string; label: string };
 

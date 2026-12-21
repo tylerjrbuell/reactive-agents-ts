@@ -4,25 +4,27 @@
  * `routes/settings/+page.svelte`.
  */
 import type { CortexSettings } from "./stores/settings.js";
+import type { IconName } from "./icons.js";
 
 /** One entry of the Settings section nav; `id` is the section's element id. */
 export interface SettingsSection {
   readonly id: string;
   readonly label: string;
+  readonly icon: IconName;
 }
 
 /** The Settings sections, in page order. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { id: "defaults", label: "Defaults" },
-  { id: "providers", label: "Providers" },
-  { id: "web-search", label: "Web search" },
-  { id: "voice", label: "Voice" },
-  { id: "notifications", label: "Notifications" },
-  { id: "budgets", label: "Budgets" },
-  { id: "appearance", label: "Appearance" },
-  { id: "storage", label: "Storage" },
-  { id: "developer", label: "Developer" },
-  { id: "about", label: "About" },
+  { id: "defaults", label: "Defaults", icon: "sliders" },
+  { id: "providers", label: "Providers", icon: "key" },
+  { id: "web-search", label: "Web search", icon: "search" },
+  { id: "voice", label: "Voice", icon: "voice" },
+  { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "budgets", label: "Budgets", icon: "dollar" },
+  { id: "appearance", label: "Appearance", icon: "sun" },
+  { id: "storage", label: "Storage", icon: "database" },
+  { id: "developer", label: "Developer", icon: "code" },
+  { id: "about", label: "About", icon: "info" },
 ];
 
 /** The cloud providers whose keys `GET /api/health/providers` reports, with their env variable. */

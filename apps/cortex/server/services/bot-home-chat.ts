@@ -33,6 +33,25 @@ import {
   readStoredTierProfile,
 } from "./autonomics-policy.js";
 import { parseToolPosture } from "./tool-posture.js";
+import type { UpdateAutonomicInput } from "./autonomics.js";
+
+/** Keys in `cortex_chat_sessions.agent_config` owned by the Bot's `cortex_agents` record. */
+const BOT_MANAGED_HOME_CHAT_KEYS = [
+  "provider",
+  "model",
+  "toolPosture",
+  "strategy",
+  "tierProfile",
+  "egress",
+  "maxIterations",
+  "askBeforeRiskyTools",
+  "budget",
+  "mcpServerIds",
+  "systemPrompt",
+  "memory",
+  "botId",
+  "isBotHomeChat",
+] as const;
 
 /** SQLite handle matching `db/queries.ts` (zero new `bun:sqlite` imports). */
 export type BotHomeChatDb = Parameters<typeof getGatewayAgent>[0];
@@ -130,6 +149,101 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
 }
 
 /**
+ * Merge a Bot's canonical config onto an existing Home Chat session's
+ * `agent_config`: Bot-managed fields reflect the Bot record (including
+ * clearing fields unset on the Bot), while chat-only overrides (`enableTools`,
+ * `tools`, `thinking`, `workspace`, `skills`, etc.) are preserved across reloads.
+ */
+export function mergeBotHomeChatConfig(
+  existingConfig: Record<string, unknown>,
+  row: GatewayAgentRow,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existingConfig };
+  for (const key of BOT_MANAGED_HOME_CHAT_KEYS) {
+    delete merged[key];
+  }
+  return {
+    ...merged,
+    ...buildBotHomeChatConfig(row),
+  };
+}
+
+/**
+ * True when a chat session is a general `/chat` session rather than a
+ * Bot Home Chat or dynamic Bot Worker session.
+ */
+export function isGeneralChatSession(session: Pick<ChatSessionRow, "agentConfig">): boolean {
+  const cfg = session.agentConfig;
+  return (
+    cfg.isBotHomeChat !== true &&
+    cfg.isBotWorkerChat !== true &&
+    typeof cfg.botId !== "string" &&
+    typeof cfg.workerId !== "string" &&
+    typeof cfg.parentBotId !== "string"
+  );
+}
+
+/**
+ * Look up the Bot `agent_id` whose `home_session_id` equals `sessionId`,
+ * or `null` when `sessionId` is a regular chat session.
+ */
+export function findBotIdForHomeSession(db: BotHomeChatDb, sessionId: string): string | null {
+  const row = db
+    .prepare(`SELECT agent_id FROM cortex_agents WHERE home_session_id = ? LIMIT 1`)
+    .get(sessionId) as { agent_id: string } | null;
+  return row?.agent_id ?? null;
+}
+
+/**
+ * Extract Bot-managed fields from a `PATCH /api/chat/sessions/:id/config`
+ * payload so changes made in Bot Home Chat's quick bar / slash commands
+ * persist back to the bound Bot record (single source of truth across reload).
+ * Returns `null` when the patch only touches chat-session-specific fields.
+ */
+export function extractBotPatchFromHomeChatPatch(
+  patch: Record<string, unknown>,
+): UpdateAutonomicInput | null {
+  const out: Record<string, unknown> = {};
+
+  if (patch.toolPosture !== undefined) {
+    const posture = parseToolPosture(patch.toolPosture);
+    if (posture !== undefined) out.toolPosture = posture;
+  }
+  if (typeof patch.provider === "string" && patch.provider.trim().length > 0) {
+    out.provider = patch.provider.trim();
+  }
+  if (typeof patch.model === "string") {
+    const trimmed = patch.model.trim();
+    out.model = trimmed.length > 0 ? trimmed : null;
+  } else if (patch.model === null) {
+    out.model = null;
+  }
+  if (typeof patch.maxIterations === "number" && Number.isFinite(patch.maxIterations) && patch.maxIterations > 0) {
+    out.maxIterations = Math.floor(patch.maxIterations);
+  }
+  if (typeof patch.strategy === "string") {
+    const trimmed = patch.strategy.trim();
+    out.strategy = trimmed.length > 0 ? trimmed : null;
+  } else if (patch.strategy === null) {
+    out.strategy = null;
+  }
+  if (typeof patch.systemPrompt === "string") {
+    out.systemPrompt = patch.systemPrompt;
+  }
+  if (typeof patch.askBeforeRiskyTools === "boolean") {
+    out.askBeforeRiskyTools = patch.askBeforeRiskyTools;
+  }
+  if (patch.budget === null || isRecord(patch.budget)) {
+    out.budget = patch.budget;
+  }
+  if (Array.isArray(patch.mcpServerIds)) {
+    out.mcpServerIds = patch.mcpServerIds.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+  }
+
+  return Object.keys(out).length > 0 ? (out as UpdateAutonomicInput) : null;
+}
+
+/**
  * Ensure a Bot has its canonical `homeSessionId`.
  * - Auto-provisions on first call (create or lazy migration for legacy Bots).
  * - Idempotent on subsequent calls, keeping the session's `agent_config` and
@@ -155,7 +269,7 @@ export function ensureBotHomeSession(
   if (row.home_session_id) {
     const existing = getChatSession(db, row.home_session_id);
     if (existing) {
-      updateSessionAgentConfig(db, existing.sessionId, expectedConfig);
+      updateSessionAgentConfig(db, existing.sessionId, mergeBotHomeChatConfig(existing.agentConfig, row));
       if (existing.name !== expectedTitle) {
         renameSession(db, existing.sessionId, expectedTitle);
       }
@@ -204,7 +318,7 @@ export function syncBotHomeSessionConfig(db: BotHomeChatDb, botId: string): void
   if (!row || !row.home_session_id) return;
   const existing = getChatSession(db, row.home_session_id);
   if (!existing) return;
-  updateSessionAgentConfig(db, existing.sessionId, buildBotHomeChatConfig(row));
+  updateSessionAgentConfig(db, existing.sessionId, mergeBotHomeChatConfig(existing.agentConfig, row));
   const title = botHomeSessionTitle(row);
   if (existing.name !== title) {
     renameSession(db, existing.sessionId, title);

@@ -76,6 +76,18 @@ export function sortModelList<T extends { readonly price?: ModelPrice }>(models:
   return sort === "price" ? [...models].sort((a, b) => compareByPrice(a.price, b.price)) : [...models];
 }
 
+/** Case-insensitive substring filter over a provider's model list by id or display label. */
+export function filterModelList<T extends { readonly value: string; readonly label?: string }>(
+  models: readonly T[],
+  query: string,
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...models];
+  return models.filter(
+    (m) => m.value.toLowerCase().includes(q) || (m.label?.toLowerCase().includes(q) ?? false),
+  );
+}
+
 /** One labelled capability value (values are machine values: set in mono). */
 export interface CapabilityItem {
   readonly label: string;

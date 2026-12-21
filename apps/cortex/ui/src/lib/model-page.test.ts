@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { capabilityNote, capabilityRows, capabilityStats, runsOnModel, type ModelCapability } from "./model-page.js";
+import { capabilityNote, capabilityRows, capabilityStats, filterModelList, runsOnModel, type ModelCapability } from "./model-page.js";
 import type { RunRow } from "./runs-table.js";
 
 const cap = (o: Partial<ModelCapability> = {}): ModelCapability => ({
@@ -54,5 +54,17 @@ describe("model page", () => {
       "Not in the shipped capability table: these are conservative defaults, not measured values. 2 recorded runs on this model; the largest used 32.8k tokens in total.",
     );
     expect(capabilityNote(cap(), [])).toBeNull();
+  });
+
+  test("filterModelList filters case-insensitively by id or display label", () => {
+    const models = [
+      { value: "claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
+      { value: "claude-opus-4-1", label: "Claude Opus 4.1" },
+      { value: "gpt-4o-mini", label: "GPT-4o mini" },
+    ];
+    expect(filterModelList(models, "").length).toBe(3);
+    expect(filterModelList(models, "sonnet").map((m) => m.value)).toEqual(["claude-sonnet-4-5"]);
+    expect(filterModelList(models, "4O-MINI").map((m) => m.value)).toEqual(["gpt-4o-mini"]);
+    expect(filterModelList(models, "nonexistent")).toEqual([]);
   });
 });

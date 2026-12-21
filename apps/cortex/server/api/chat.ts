@@ -18,6 +18,7 @@ import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
 import { chatTurnBudgetBlock } from "./chat-budget.js";
 import { guardExternalRunBody } from "./chat-external-run-guard.js";
+import { isGeneralChatSession } from "../services/bot-home-chat.js";
 
 /**
  * Body schema for chat session create / PATCH config: the chat-session switches plus
@@ -101,9 +102,16 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
   });
 }
 
-export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean) => {
+export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>) => {
   return new Elysia({ prefix: "/api/chat" })
-    .get("/sessions", () => svc.listSessions())
+    .get(
+      "/sessions",
+      ({ query }) => {
+        const all = svc.listSessions();
+        return query.scope === "general" ? all.filter(isGeneralChatSession) : all;
+      },
+      { query: t.Object({ scope: t.Optional(t.String()) }) },
+    )
     .post(
       "/sessions",
       async ({ body: rawBody, set }) => {
@@ -535,6 +543,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         }
         try {
           await svc.updateSessionConfig(params.sessionId, checked.patch);
+          await onSessionConfigPatched?.(params.sessionId, checked.patch);
           return { ok: true };
         } catch (e) {
           const msg = String(e);

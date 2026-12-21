@@ -113,6 +113,31 @@
       }
     });
   });
+
+  // Keep the center ChatQuickBar in sync when Bot Settings on the right pane
+  // mutates toolPosture, provider, model, strategy, or maxIterations.
+  let lastSyncedSig = "";
+  $effect(() => {
+    const sig = [
+      entry.id,
+      entry.toolPosture ?? "",
+      entry.provider ?? "",
+      entry.model ?? "",
+      entry.strategy ?? "",
+      entry.maxIterations ?? "",
+    ].join("|");
+    const homeId = homeSessionId;
+    untrack(() => {
+      if (!homeId) {
+        lastSyncedSig = sig;
+        return;
+      }
+      if (lastSyncedSig && lastSyncedSig !== sig) {
+        void chatStore.loadSessions().catch(() => {});
+      }
+      lastSyncedSig = sig;
+    });
+  });
 </script>
 
 <div

@@ -15,6 +15,7 @@ import { todoFromChecklist, type TodoItem } from "../todo-dock.js";
 import type { ChatPendingApprovalWire } from "../chat-approvals.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
 import type { ChatSession, ChatSessionConfigInput, ChatTurn } from "./chat-types.js";
+import { autonomicsStore } from "./autonomics-store.js";
 
 export type {
   AgentStreamEvent,
@@ -128,7 +129,11 @@ function createChatStore() {
       };
       throw new Error(body.error ?? "Failed to update session config");
     }
-    await loadSessions();
+    const sessions = await loadSessions();
+    const patched = sessions.find((s) => s.sessionId === sessionId);
+    if (patched?.agentConfig?.isBotHomeChat === true || typeof patched?.agentConfig?.botId === "string") {
+      void autonomicsStore.refresh();
+    }
     await selectSession(sessionId);
   }
 
@@ -147,7 +152,11 @@ function createChatStore() {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? "Failed to update session config");
     }
-    await loadSessions();
+    const sessions = await loadSessions();
+    const patched = sessions.find((s) => s.sessionId === sessionId);
+    if (patched?.agentConfig?.isBotHomeChat === true || typeof patched?.agentConfig?.botId === "string") {
+      void autonomicsStore.refresh();
+    }
   }
 
   async function deleteSession(sessionId: string) {

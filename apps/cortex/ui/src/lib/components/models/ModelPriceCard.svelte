@@ -20,7 +20,7 @@
   const items = $derived(priceStats(price));
 </script>
 
-<SettingsGroup id="price" title="Price" description="What this model's calls are billed at, per million tokens. Run costs in Cortex use these rates.">
+<SettingsGroup id="price" title="Price" icon="dollar" description="What this model's calls are billed at, per million tokens. Run costs in Cortex use these rates.">
   {#if loading}
     <p class="pc-empty" role="status">Loading price…</p>
   {:else if price === undefined}

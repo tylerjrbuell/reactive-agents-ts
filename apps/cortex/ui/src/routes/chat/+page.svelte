@@ -7,6 +7,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import { freshChatPayload } from "$lib/chat-defaults.js";
+  import { filterGeneralChatSessions, isBotManagedChatSession } from "$lib/chat-session-filter.js";
   import { settings } from "$lib/stores/settings.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { setApprovalView } from "$lib/stores/approval-watcher.js";
@@ -55,12 +56,19 @@
     loaded = true;
     const params = new URLSearchParams(window.location.search);
     const sessionParam = params.get("session");
+    const generalSessions = filterGeneralChatSessions(get(chatStore).sessions);
     if (sessionParam) {
       void chatStore.selectSession(sessionParam);
-    } else if (!get(chatStore).activeSessionId) {
-      // Open the most recently used chat instead of an empty "select a session" screen.
-      const latest = [...get(chatStore).sessions].sort((x, y) => y.lastUsedAt - x.lastUsedAt)[0];
-      if (latest) void chatStore.selectSession(latest.sessionId);
+    } else {
+      const currentActive = get(chatStore).activeSessionId;
+      const activeObj = currentActive
+        ? get(chatStore).sessions.find((s) => s.sessionId === currentActive)
+        : undefined;
+      if (!currentActive || (activeObj && isBotManagedChatSession(activeObj))) {
+        // Open the most recently used general chat (never auto-select a Bot Home/Worker session on /chat).
+        const latest = [...generalSessions].sort((x, y) => y.lastUsedAt - x.lastUsedAt)[0];
+        if (latest) void chatStore.selectSession(latest.sessionId);
+      }
     }
   }
 
@@ -68,10 +76,10 @@
     void loadChatSessions();
   });
 
-  // No chats yet (first visit, or the last one was deleted): open a fresh one so there is
+  // No general chats yet (first visit, or the last one was deleted): open a fresh one so there is
   // always somewhere to type. A failed start is not retried in a loop.
   $effect(() => {
-    if (!loaded || chat.sessions.length > 0 || starting || startFailed) return;
+    if (!loaded || filterGeneralChatSessions(chat.sessions).length > 0 || starting || startFailed) return;
     void startFreshChat();
   });
 

@@ -11,8 +11,11 @@
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import ChatContextMeter from "$lib/components/ChatContextMeter.svelte";
   import ChatExportMenu from "$lib/components/ChatExportMenu.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { isLocalProviderId } from "$lib/local-cost.js";
+  import type { ComponentProps } from "svelte";
   import {
     autonomicStatusBadge,
     postureLabel,
@@ -32,6 +35,14 @@
     busy?: boolean;
     workerBusy?: boolean;
     exportDisabled?: boolean;
+    /** Live context-window meter inputs (`contextMeterOf`) for the active Bot/Worker chat. */
+    meter?: Omit<ComponentProps<typeof ChatContextMeter>, "onOpenPanel" | "onCompact" | "compacting"> | undefined;
+    /** Open the unified right-hand Inspector tab on click. */
+    onOpenContext?: () => void;
+    /** One-click manual `/compact` offered in the meter when context is filling. */
+    onCompact?: () => void;
+    /** Manual `/compact` is currently running. */
+    compacting?: boolean;
     onExport?: (format: ExportFormat) => void | Promise<void>;
     onTogglePause: () => void;
     onRunNow: () => void;
@@ -44,11 +55,17 @@
     busy = false,
     workerBusy = false,
     exportDisabled = true,
+    meter,
+    onOpenContext,
+    onCompact,
+    compacting = false,
     onExport,
     onTogglePause,
     onRunNow,
     onToggleWorkerStop,
   }: Props = $props();
+
+  const activeProvider = $derived(activeWorker?.provider ?? entry.provider ?? "");
 
   const statusBadge = $derived(autonomicStatusBadge(entry));
   const modelText = $derived(entry.model?.trim() || entry.provider?.trim() || "Default");
@@ -105,6 +122,17 @@
     </div>
 
     <div class="ws-actions">
+      {#if meter}
+        <span class="ws-ctx" data-testid="bot-workspace-context-meter">
+          <ChatContextMeter
+            {...meter}
+            local={isLocalProviderId(activeProvider)}
+            onOpenPanel={onOpenContext}
+            {onCompact}
+            {compacting}
+          />
+        </span>
+      {/if}
       {#if onToggleWorkerStop}
         <Button
           size="sm"
@@ -141,6 +169,17 @@
     </div>
 
     <div class="ws-actions">
+      {#if meter}
+        <span class="ws-ctx" data-testid="bot-workspace-context-meter">
+          <ChatContextMeter
+            {...meter}
+            local={isLocalProviderId(activeProvider)}
+            onOpenPanel={onOpenContext}
+            {onCompact}
+            {compacting}
+          />
+        </span>
+      {/if}
       {#if entry.configured}
         <Button
           size="sm"
@@ -245,6 +284,11 @@
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
+  }
+  .ws-ctx {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 2px;
   }
   @media (max-width: 820px) {
     .ws-model-pill {

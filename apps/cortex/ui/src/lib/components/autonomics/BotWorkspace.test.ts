@@ -80,6 +80,16 @@ describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
     expect(emptyState).not.toContain("It answers from the model alone until you pick tools below.");
   });
 
+  it("surfaces the compact context utilization meter in BotWorkspaceHeader for Bot Home Chat & Worker chats", () => {
+    const header = readFileSync(resolve(COMPONENT_DIR, "BotWorkspaceHeader.svelte"), "utf8");
+    expect(header).toContain("ChatContextMeter");
+    expect(header).toContain("bot-workspace-context-meter");
+
+    const ws = readFileSync(resolve(COMPONENT_DIR, "BotWorkspace.svelte"), "utf8");
+    expect(ws).toContain("contextMeterOf");
+    expect(ws).toContain("onOpenContext={handleOpenContext}");
+  });
+
   it("enforces Cortex design-system invariants (zero native <select>, zero native title=, unified Inspector)", () => {
     for (const file of WORKSPACE_COMPONENTS) {
       const src = readFileSync(resolve(COMPONENT_DIR, file), "utf8");

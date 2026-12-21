@@ -25,6 +25,7 @@
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import Button from "$lib/components/kit/Button.svelte";
+  import Icon from "$lib/components/kit/Icon.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
@@ -118,6 +119,9 @@
   onMount(() => {
     settingsStore.init();
     localSettings = { ...settingsStore.get() };
+    void settingsStore.syncFromServer().then((fresh) => {
+      localSettings = { ...fresh };
+    });
     notifPermission = "Notification" in window ? Notification.permission : "unsupported";
 
     fetch(`${CORTEX_SERVER_URL}/api/health`)
@@ -233,12 +237,15 @@
     <div class="st-wrap">
       <nav class="st-nav" aria-label="Settings sections">
         {#each SETTINGS_SECTIONS as s (s.id)}
-          <a href="#{s.id}" aria-current={activeSection === s.id ? "true" : undefined}>{s.label}</a>
+          <a href="#{s.id}" aria-current={activeSection === s.id ? "true" : undefined}>
+            <span class="st-nav-ico"><Icon name={s.icon} size="sm" /></span>
+            <span>{s.label}</span>
+          </a>
         {/each}
       </nav>
 
       <div class="st-col">
-        <SettingsGroup id="defaults" title="Defaults" description="Used by Beacon, new chats and the Lab builder until you pick something else.">
+        <SettingsGroup id="defaults" title="Defaults" icon="sliders" description="Used by Beacon, new chats and the Lab builder until you pick something else.">
           <SettingsRow label="Provider" for="settings-default-provider">
             {#snippet help()}
               {#if providerKeyEnv}
@@ -247,7 +254,7 @@
                 Local and self-hosted providers need no key.
               {/if}
               {#if providerModelsLink(localSettings.defaultProvider)}
-                <a class="st-link" href={providerModelsLink(localSettings.defaultProvider)}>Models</a>
+                <a class="st-link" href={providerModelsLink(localSettings.defaultProvider)}><Icon name="model" size="sm" /><span>Models</span><Icon name="chevron" size="sm" /></a>
               {/if}
             {/snippet}
             {#snippet control()}
@@ -270,7 +277,7 @@
                 Listed from the provider.
               {/if}
               {#if localSettings.defaultModel.trim()}
-                <a class="st-link" href={modelHref(localSettings.defaultProvider, localSettings.defaultModel)}>Model details</a>
+                <a class="st-link" href={modelHref(localSettings.defaultProvider, localSettings.defaultModel)}><Icon name="model" size="sm" /><span>Model details</span><Icon name="chevron" size="sm" /></a>
               {/if}
             {/snippet}
             {#snippet control()}
@@ -296,7 +303,7 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="providers" title="Providers" description="API keys for cloud providers: from the server's environment, or saved here.">
+        <SettingsGroup id="providers" title="Providers" icon="key" description="API keys for cloud providers: from the server's environment, or saved here.">
           <ProviderKeysPanel labelOf={providerLabelOf} onchange={checkProviderHealth} />
           <OllamaEndpointRow bind:value={localSettings.ollamaEndpoint} onapplied={checkProviderHealth} />
           <SettingsRow label="Cortex server">
@@ -313,15 +320,15 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="web-search" title="Web search" description="API keys for the web-search tool's providers (Tavily, Brave, Serper, Keenable). DuckDuckGo instant answers need none.">
+        <SettingsGroup id="web-search" title="Web search" icon="search" description="API keys for the web-search tool's providers (Tavily, Brave, Serper, Keenable). DuckDuckGo instant answers need none.">
           <ProviderKeysPanel scope="web-search" labelOf={providerLabelOf} />
         </SettingsGroup>
 
-        <SettingsGroup id="voice" title="Voice" description="Talk to the agent and have it read aloud. Browser engines need nothing installed; a server engine uses any OpenAI-compatible speech endpoint, local or cloud.">
+        <SettingsGroup id="voice" title="Voice" icon="voice" description="Talk to the agent and have it read aloud. Browser engines need nothing installed; a server engine uses any OpenAI-compatible speech endpoint, local or cloud.">
           <VoiceSettingsPanel />
         </SettingsGroup>
 
-        <SettingsGroup id="notifications" title="Notifications" description="Desktop notifications when agents finish or fail while Cortex is in the background.">
+        <SettingsGroup id="notifications" title="Notifications" icon="bell" description="Desktop notifications when agents finish or fail while Cortex is in the background.">
           <SettingsRow label="Desktop notifications">
             {#snippet help()}
               {#if notifPermission === "granted"}
@@ -360,11 +367,11 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="budgets" title="Budgets" description="Spend limits per run, day or month, with a warning threshold. The same budgets are on the Costs page." bare>
+        <SettingsGroup id="budgets" title="Budgets" icon="dollar" description="Spend limits per run, day or month, with a warning threshold. The same budgets are on the Costs page." bare>
           <BudgetsSection titled={false} />
         </SettingsGroup>
 
-        <SettingsGroup id="appearance" title="Appearance" description="These apply at once.">
+        <SettingsGroup id="appearance" title="Appearance" icon="sun" description="These apply at once.">
           <SettingsRow label="Theme" for="settings-theme" description="Dark is the graphite bench; light is cool lab paper.">
             {#snippet control()}
               <Select
@@ -391,7 +398,7 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="storage" title="Storage">
+        <SettingsGroup id="storage" title="Storage" icon="database">
           {#snippet body()}Run events are stored in <code>.cortex/cortex.db</code> (SQLite) under the server's working directory.{/snippet}
           <SettingsRow label="Keep runs for" for="settings-run-retention" description="Prune deletes runs older than this." wide>
             {#snippet control()}
@@ -411,7 +418,7 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="developer" title="Developer">
+        <SettingsGroup id="developer" title="Developer" icon="code">
           <div class="st-switch"><Switch id="settings-debug" label="Debug mode" hint="Show extra event detail and verbose logging in the run view's Events tab." bind:checked={localSettings.debugMode} /></div>
           <div class="st-switch"><Switch id="settings-tooltips" label="Hover tooltips" hint="Help text on controls in the Lab, Runs and the command palette." bind:checked={localSettings.tooltipsEnabled} /></div>
           <SettingsRow label="Connect an app">
@@ -419,7 +426,7 @@
           </SettingsRow>
         </SettingsGroup>
 
-        <SettingsGroup id="about" title="About">
+        <SettingsGroup id="about" title="About" icon="info">
           <div class="st-about">
             <NeuralMark size={64} hero />
             <div>
@@ -474,20 +481,27 @@
   }
   .st-nav { position: sticky; top: 16px; align-self: start; display: grid; gap: 2px; }
   .st-nav a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 6px 10px;
     border-radius: var(--cortex-r-ctl);
     font-size: var(--cortex-t-sm);
     color: var(--cortex-text-2);
     text-decoration: none;
   }
+  .st-nav-ico { display: inline-flex; align-items: center; color: var(--cortex-text-3); flex-shrink: 0; }
   .st-nav a:hover { color: var(--cortex-text); background: var(--cortex-surface-1); }
+  .st-nav a:hover .st-nav-ico,
+  .st-nav a[aria-current="true"] .st-nav-ico { color: var(--cortex-text-2); }
   .st-nav a[aria-current="true"] { background: var(--cortex-surface-2); color: var(--cortex-text); font-weight: 500; }
   .st-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; min-width: 0; }
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
-  .st-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }
+  .st-data { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); }
   /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
-  .st-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; margin-left: 6px; color: var(--cortex-accent); }
+  .st-link { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 4px; margin-left: 6px; color: var(--cortex-accent); text-decoration: none; }
+  .st-link:hover { text-decoration: underline; }
   .st-range { display: flex; align-items: center; gap: 10px; width: 100%; }
   .st-range input { flex: 1; min-width: 0; accent-color: var(--cortex-accent-fill); }
   .st-range input:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }

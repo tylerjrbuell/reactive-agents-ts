@@ -16,7 +16,7 @@
   const items = $derived(costStats(cost));
 </script>
 
-<SettingsGroup id="spend" title="Spend" description="This model's calls over its last 50 runs in Cortex, priced by the framework when each call finished.">
+<SettingsGroup id="spend" title="Spend" icon="dollar" description="This model's calls over its last 50 runs in Cortex, priced by the framework when each call finished.">
   {#if items.length === 0}
     <p class="ms-empty">No model calls recorded yet.</p>
   {:else}

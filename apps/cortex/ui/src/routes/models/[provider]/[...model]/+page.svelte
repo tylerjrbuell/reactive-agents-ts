@@ -13,6 +13,8 @@
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import Icon from "$lib/components/kit/Icon.svelte";
+  import Input from "$lib/components/kit/Input.svelte";
   import Status from "$lib/components/kit/Status.svelte";
   import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/settings/SettingsRow.svelte";
@@ -32,6 +34,7 @@
     capabilityNote,
     capabilityRows,
     capabilityStats,
+    filterModelList,
     runsOnModel,
     sortModelList,
     speedStats,
@@ -59,7 +62,8 @@
     { value: "price", label: "Lowest price" },
   ];
   let modelSort = $state<ModelListSort>("default");
-  const sortedModels = $derived(sortModelList(models, modelSort));
+  let modelQuery = $state("");
+  const sortedModels = $derived(sortModelList(filterModelList(models, modelQuery), modelSort));
   let modelRuns = $state<RunRow[]>([]);
   /** Median speed and TTFT over recent runs (`GET /api/model-throughput`). */
   let speed = $state<ModelThroughput | null>(null);
@@ -78,6 +82,7 @@
     models = [];
     modelsLoading = false;
     modelsError = undefined;
+    modelQuery = "";
     modelRuns = [];
     speed = null;
     calibration = undefined;
@@ -146,8 +151,8 @@
       <PageHeader title={model || providerLabel || provider}>
         {#snippet lead()}
           <nav class="mp-crumbs" aria-label="Breadcrumb">
-            <a href="/settings#providers">Settings</a>
-            <span aria-hidden="true">›</span>
+            <a href="/settings#providers"><Icon name="key" size="sm" /><span>Providers</span></a>
+            <span class="mp-sep" aria-hidden="true"><Icon name="chevron" size="sm" /></span>
             {#if model}
               <a href="/models/{encodeURIComponent(provider)}">{providerLabel || provider}</a>
             {:else}
@@ -158,6 +163,8 @@
         {#snippet meta()}
           {#if cap && cap.keyConfigured === false}
             <Badge tone="bad">Key missing</Badge>
+          {:else if !model && !modelsLoading && models.length > 0}
+            <Badge tone="neutral" data>{models.length} {models.length === 1 ? "model" : "models"}</Badge>
           {/if}
         {/snippet}
         {#snippet actions()}
@@ -171,7 +178,7 @@
 
     <div class="mp-wrap">
       {#if model}
-        <SettingsGroup id="capabilities" title="Capabilities" bare>
+        <SettingsGroup id="capabilities" title="Capabilities" icon="model" bare>
           <div class="mp-cap">
             {#if capError}
               <p class="mp-warn" role="alert">Couldn't load capabilities: {capError}</p>
@@ -213,7 +220,7 @@
           {/if}
         </SettingsGroup>
 
-        <SettingsGroup id="speed" title="Speed" description="Measured on this model's recent runs in Cortex.">
+        <SettingsGroup id="speed" title="Speed" icon="signal" description="Measured on this model's recent runs in Cortex.">
           {#if speedItems.length === 0}
             <p class="mp-empty">No timed model calls recorded yet.</p>
           {:else}
@@ -227,38 +234,80 @@
 
         <ModelCalibration view={calibration} />
 
-        <SettingsGroup id="recent-runs" title="Recent runs" description="Runs Cortex recorded with this provider and model.">
+        <SettingsGroup id="recent-runs" title="Recent runs" icon="runs" description="Runs Cortex recorded with this provider and model.">
           {#if recent.length === 0}
             <p class="mp-empty">No runs with this model yet. Start a chat to try it.</p>
           {:else}
             {#each recent as r (r.runId)}
               {@const st = statusOfRun(r.status)}
               <a class="mp-run" href="/run/{encodeURIComponent(r.runId)}">
-                <span class="mp-run-name">{runNameOf(r)}</span>
+                <span class="mp-row-lead">
+                  <span class="mp-row-ico" aria-hidden="true"><Icon name="runs" size="sm" /></span>
+                  <span class="mp-run-name">{runNameOf(r)}</span>
+                </span>
                 <Status tone={st.tone} label={st.label} />
                 <span class="mp-data mp-run-meta">{formatTokens(r.tokensUsed)} tok</span>
                 <span class="mp-run-meta" use:tooltip={new Date(r.startedAt).toLocaleString()}>{formatRelativeTime(r.startedAt, now)}</span>
+                <span class="mp-chev" aria-hidden="true"><Icon name="chevron" size="sm" /></span>
               </a>
             {/each}
           {/if}
         </SettingsGroup>
       {:else}
-        <SettingsGroup id="models" title="Models" description="Pick a model to see its capabilities. Prices are per million input / output tokens.">
+        <SettingsGroup id="models" title="Models" icon="model" description="Pick a model to inspect capabilities, calibration, and pricing per million input / output tokens.">
           {#if modelsLoading}
             <p class="mp-empty" role="status">Loading models…</p>
           {:else if models.length === 0}
             {@const empty = emptyProviderState({ provider, keyEnv, error: modelsError })}
             <p class="mp-empty" role="status">{empty.text}{#if empty.action} <a class="mp-empty-link" href={empty.action.href}>{empty.action.label}</a>{/if}</p>
           {:else}
-            <div class="mp-sort">
-              <Select id="models-sort" bind:value={modelSort} options={MODEL_SORTS} aria-label="Sort models" />
+            <div class="mp-toolbar">
+              <div class="mp-search">
+                <span class="mp-search-ico" aria-hidden="true"><Icon name="search" size="sm" /></span>
+                <Input
+                  id="models-filter"
+                  placeholder="Filter models…"
+                  aria-label="Filter models"
+                  bind:value={modelQuery}
+                />
+              </div>
+              <span class="mp-count" data-testid="models-count">
+                {sortedModels.length}{#if modelQuery.trim()} / {models.length}{/if}
+              </span>
+              <div class="mp-sort">
+                <Select id="models-sort" bind:value={modelSort} options={MODEL_SORTS} aria-label="Sort models" />
+              </div>
             </div>
-            {#each sortedModels as m (m.value)}
-              <a class="mp-run mp-model" href={modelHref(provider, m.value)}>
-                <span class="mp-run-name mp-data">{m.label || m.value}</span>
-                <span class="mp-data mp-run-meta" use:tooltip={modelPriceDetail(m.price)}>{formatModelPrice(m.price)}</span>
-              </a>
-            {/each}
+            {#if sortedModels.length === 0}
+              <p class="mp-empty">No models match "{modelQuery.trim()}".</p>
+            {:else}
+              {#each sortedModels as m (m.value)}
+                <a class="mp-run mp-model" href={modelHref(provider, m.value)} data-testid="model-list-row">
+                  <span class="mp-row-lead">
+                    <span class="mp-row-ico" aria-hidden="true"><Icon name={m.thinking ? "think" : "model"} size="sm" /></span>
+                    <span class="mp-model-names">
+                      <span class="mp-run-name">{m.label || m.value}</span>
+                      {#if m.label && m.label !== m.value}
+                        <span class="mp-model-id">{m.value}</span>
+                      {/if}
+                    </span>
+                  </span>
+                  <span class="mp-model-tags">
+                    {#if m.thinking}
+                      <span class="mp-cap-pill" use:tooltip={"Supports extended thinking / reasoning"}>
+                        <Icon name="think" size="sm" />
+                        <span>Thinking</span>
+                      </span>
+                    {/if}
+                    {#if m.listedBy === "price-book"}
+                      <Badge tone="neutral">Known</Badge>
+                    {/if}
+                  </span>
+                  <span class="mp-data mp-run-meta" use:tooltip={modelPriceDetail(m.price)}>{formatModelPrice(m.price)}</span>
+                  <span class="mp-chev" aria-hidden="true"><Icon name="chevron" size="sm" /></span>
+                </a>
+              {/each}
+            {/if}
           {/if}
         </SettingsGroup>
       {/if}
@@ -272,8 +321,9 @@
   .mp-head :global(h1) { overflow-wrap: anywhere; }
   .mp-id { margin: -8px 0 0; padding: 0 32px 8px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .mp-crumbs { display: flex; gap: 6px; align-items: center; }
-  .mp-crumbs a { color: var(--cortex-text-2); text-decoration: none; }
+  .mp-crumbs a { display: inline-flex; align-items: center; gap: 5px; color: var(--cortex-text-2); text-decoration: none; }
   .mp-crumbs a:hover { color: var(--cortex-text); text-decoration: underline; }
+  .mp-sep { display: inline-flex; align-items: center; color: var(--cortex-text-3); }
   .mp-wrap { display: grid; gap: 32px; padding: 8px 32px 48px; }
   .mp-cap {
     display: grid;
@@ -307,24 +357,60 @@
   .mp-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
   .mp-run {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-    gap: 16px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+    gap: 14px;
     align-items: center;
     padding: 10px 16px;
     color: var(--cortex-text);
     text-decoration: none;
+    transition: background var(--cortex-d-fast) ease;
   }
-  .mp-model { grid-template-columns: minmax(0, 1fr) auto; }
-  .mp-sort { display: flex; justify-content: flex-end; padding: 0 0 8px; }
+  .mp-model { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .mp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--cortex-surface-1);
+    border-radius: var(--cortex-r-panel) var(--cortex-r-panel) 0 0;
+  }
+  .mp-search { position: relative; flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
+  .mp-search-ico { position: absolute; left: 10px; display: inline-flex; align-items: center; color: var(--cortex-text-3); pointer-events: none; z-index: 1; }
+  .mp-search :global(input) { padding-left: 30px; width: 100%; }
+  .mp-count { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); white-space: nowrap; }
+  .mp-sort { display: flex; align-items: center; flex-shrink: 0; }
+  .mp-row-lead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .mp-row-ico { display: inline-flex; align-items: center; justify-content: center; color: var(--cortex-text-3); flex-shrink: 0; }
+  .mp-model-names { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+  .mp-model-id { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mp-model-tags { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .mp-cap-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--cortex-r-chip);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-2);
+    font-size: var(--cortex-t-2xs);
+    white-space: nowrap;
+  }
+  .mp-chev { display: inline-flex; align-items: center; color: var(--cortex-text-3); flex-shrink: 0; transition: transform var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
   .mp-run:hover { background: var(--cortex-surface-2); }
+  .mp-run:hover .mp-row-ico,
+  .mp-run:hover .mp-chev { color: var(--cortex-text-2); }
+  .mp-run:hover .mp-chev { transform: translateX(2px); }
   .mp-run:first-child { border-radius: var(--cortex-r-panel) var(--cortex-r-panel) 0 0; }
   .mp-run:last-child { border-radius: 0 0 var(--cortex-r-panel) var(--cortex-r-panel); }
-  .mp-run-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-sm); }
+  .mp-run-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-sm); font-weight: 500; }
   .mp-run-meta { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); white-space: nowrap; }
   @media (max-width: 720px) {
     .mp-wrap { padding: 8px 16px 40px; }
     .mp-id { padding: 0 16px 8px; }
-    .mp-run { grid-template-columns: minmax(0, 1fr) auto; }
+    .mp-run { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .mp-model-tags { display: none; }
     .mp-run-meta { display: none; }
   }
 </style>

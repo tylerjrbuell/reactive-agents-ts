@@ -4,7 +4,7 @@ import { boundAgentOf } from "../services/chat-agent-binding.js";
 import { withCheckedWorkspace } from "../services/workspace-dir.js";
 
 /** Keys the session itself owns; a replace leaves them as they are. */
-const KEPT = new Set(["runId", "boundAgent"]);
+const KEPT = new Set(["runId", "boundAgent", "botId", "isBotHomeChat", "parentBotId", "workerId", "workerSlug", "isBotWorkerChat"]);
 
 /**
  * The patch that makes `current` become exactly `next` through the one merge path

@@ -78,6 +78,7 @@ import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
+import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { triggersRouter } from "./api/triggers.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
@@ -431,7 +432,7 @@ export async function startCortexServer(
     // One `.use` for three routers: this chain is at the compiler's type-instantiation depth limit (TS2589).
     .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)).use(preferencesRouter(runtime.rawDb)))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
-    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId)))
+    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId), async (sessionId, patch) => { await syncHomeChatPatchToBot(runtime.rawDb, runtime.gateway, sessionId, patch); }))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     // One `.use` for two routers (type-depth limit).

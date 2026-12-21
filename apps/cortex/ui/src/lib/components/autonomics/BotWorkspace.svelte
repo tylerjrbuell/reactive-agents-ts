@@ -21,6 +21,7 @@
   import type { AutonomicEntry } from "$lib/autonomics.js";
   import type { ExportFormat } from "$lib/chat-export.js";
   import { exportChatConversation } from "$lib/chat-history-actions.js";
+  import { contextMeterOf } from "$lib/chat-token-usage.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import type { TriggerFiringRecord, TriggerRecord } from "$lib/triggers.js";
@@ -170,9 +171,29 @@
     inspectedDelegation.set(null);
   });
 
-  const exportDisabled = $derived(
-    !activeSessionId || chat.activeSessionId !== activeSessionId || chat.activeTurns.length === 0,
+  const activeTurns = $derived(
+    activeSessionId && chat.activeSessionId === activeSessionId ? chat.activeTurns : [],
   );
+  const activeTotals = $derived(
+    activeSessionId && chat.activeSessionId === activeSessionId ? chat.activeTotals : undefined,
+  );
+  const contextMeter = $derived(contextMeterOf(activeTurns, activeTotals));
+  const exportDisabled = $derived(!activeSessionId || activeTurns.length === 0);
+
+  function handleOpenContext(): void {
+    requestedBotRightTab.set("inspector");
+    botInboxStore.setInspectorOpen(true);
+  }
+
+  async function handleCompact(): Promise<void> {
+    if (chat.sending || chat.compacting) return;
+    try {
+      const removed = await chatStore.compact();
+      toast.success(removed > 0 ? "Context compacted" : "Nothing to compact yet");
+    } catch (e) {
+      toast.error("Compact failed", e instanceof Error ? e.message : String(e));
+    }
+  }
 
   async function handleExport(format: ExportFormat): Promise<void> {
     if (!activeSessionId) return;
@@ -206,6 +227,10 @@
     {busy}
     {workerBusy}
     {exportDisabled}
+    meter={activeSessionId ? contextMeter : undefined}
+    onOpenContext={handleOpenContext}
+    onCompact={activeTurns.length > 0 && !chat.sending ? () => void handleCompact() : undefined}
+    compacting={chat.compacting}
     onExport={handleExport}
     {onTogglePause}
     {onRunNow}
