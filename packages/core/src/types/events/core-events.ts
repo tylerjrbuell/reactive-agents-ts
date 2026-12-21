@@ -5,6 +5,7 @@ import type { ReasoningStepData } from "../reasoning-step-data.js";
 import type { RunControlKind, SteeringSource } from "../../streaming.js";
 import type { ToolCallReplacedReason } from "./tool-call-replaced.js";
 import type { SubAgentSpawnedEvent } from "./sub-agent-spawned.js";
+import type { BackgroundProcessEvent } from "./background-process.js";
 
 /**
  * Provenance of an LLM call's USD cost (`LLMRequestCompleted.priceSource`).
@@ -992,4 +993,5 @@ export type CoreAgentEvent =
       readonly toxicity: number;
       readonly jailbreakRoleplay: number;
       readonly severity: "low" | "medium" | "high" | "critical";
-    };
+    }
+  | BackgroundProcessEvent;

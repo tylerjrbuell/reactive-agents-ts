@@ -131,6 +131,26 @@ export function shellExecuteToolFor(
           "Examples: 'git log --oneline -5', 'ls -la', 'cat README.md'.",
         required: true,
       },
+      {
+        name: "background",
+        type: "boolean",
+        description:
+          "When true, start the command in the background and return immediately with { processId, status: 'running', message }. " +
+          "You will be notified automatically when it finishes; use manage-processes only to list, inspect output, or stop. Defaults to false.",
+        required: false,
+      },
+      {
+        name: "label",
+        type: "string",
+        description: "Optional human-readable label for a background command.",
+        required: false,
+      },
+      {
+        name: "isDaemon",
+        type: "boolean",
+        description: "Optional flag marking a background command as a long-running daemon.",
+        required: false,
+      },
     ],
     returnType:
       "{ executed: true, output: string, stderr: string, exitCode: number, truncated: boolean, fullOutput?: string, fullStderr?: string, " +

@@ -21,6 +21,13 @@ export type {
 } from "./events/harness-events.js";
 
 
+export type {
+  BackgroundProcessStatus,
+  BackgroundProcessStartedEvent,
+  BackgroundProcessCompletedEvent,
+  BackgroundProcessEvent,
+} from "./events/background-process.js";
+
 /**
  * Union of all possible agent events.
  * Includes task lifecycle, execution phases, LLM requests, tool calls, memory events, reasoning steps, agent lifecycle, and custom events.
