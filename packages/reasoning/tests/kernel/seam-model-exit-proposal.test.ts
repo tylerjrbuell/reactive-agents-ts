@@ -52,6 +52,9 @@ import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { artifactProduced } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import { disposeExit, exitDeniedBefore } from "../../src/kernel/loop/exit-gate.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
+import { backgroundChildrenSlot } from "../../src/kernel/utils/background-children.js";
+import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
+import { rootContext } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../src/types/index.js";
 import { resolveHarnessConfig } from "../../src/harness-config.js";
 
@@ -467,5 +470,49 @@ describe("2b — the model's final answer is a proposal the exit gate disposes",
       "kernel/capabilities/act/act.ts": { intents: 1, proposals: 1, directArbitrate: false },
       "kernel/capabilities/reason/evaluate-think-termination.ts": { intents: 1, proposals: 1, directArbitrate: false },
     });
+  });
+
+  it("(j) auto-joins in-flight background children at 0 LLM tokens before accepting a model exit", async () => {
+    let pending = 1;
+    let joinCalls = 0;
+    const base = initialKernelState({ strategy: "reactive", kernelType: "reactive", maxIterations: 12 });
+    const input: KernelInput = { task: "Coordinate workers and synthesize their findings.", availableToolSchemas: [SEARCH_TOOL] };
+    const joiner = {
+      pendingCount: () => pending,
+      joinAll: () =>
+        Effect.sync(() => {
+          joinCalls += 1;
+          pending = 0;
+          return {
+            finished: [
+              {
+                id: "run.worker-1",
+                name: "worker",
+                status: "completed" as const,
+                success: true,
+                summary: "Worker found answer = 42.",
+              },
+            ],
+            stillRunning: [],
+            timedOut: false,
+          };
+        }),
+    };
+
+    const result = await Effect.runPromise(
+      disposeModelExit(
+        { ...base, iteration: 1 },
+        input,
+        { kind: "fast-path-completed", output: "Let me wait for the worker." },
+      ).pipe(withRunScope(rootContext("auto-join-test", "agent"), bindRun(backgroundChildrenSlot, joiner))),
+    );
+
+    expect(joinCalls).toBe(1);
+    expect(result.decision).toBe("deny");
+    expect(result.state.status).toBe("thinking");
+    const obs = result.state.steps[result.state.steps.length - 1];
+    expect(obs?.type).toBe("observation");
+    expect(obs?.content).toContain("Worker found answer = 42.");
+    expect(result.state.pendingGuidance?.qualityGateHint).toContain("Worker found answer = 42.");
   });
 });

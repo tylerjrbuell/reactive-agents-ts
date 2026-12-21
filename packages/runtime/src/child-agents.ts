@@ -15,6 +15,11 @@
 import { Deferred, Effect, Exit, FiberId, Scope } from "effect";
 import type { SubAgentResult } from "@reactive-agents/tools";
 import { runSlot } from "@reactive-agents/core/internal/run-scope";
+import type {
+  BackgroundChildrenJoiner,
+  BackgroundChildrenJoinItem,
+  BackgroundChildrenJoinResult,
+} from "@reactive-agents/reasoning";
 import type { SteeringReceipt } from "./engine/steering-queue.js";
 import type { RunController, RunStatus } from "./run-controller.js";
 
@@ -125,6 +130,12 @@ export interface ChildAgents {
    * every call. `undefined` when `id` names no background child of this run.
    */
   readonly awaitBackground: (id: string | undefined, timeoutMs: number) => Effect.Effect<AwaitedChildren | undefined>;
+  /**
+   * Auto-join all currently in-flight background children at 0 LLM tokens.
+   * Returns `null` when nothing was in flight. Interruptible immediately by
+   * parent run abort/timeout.
+   */
+  readonly joinAllBackground: (timeoutMs?: number) => Effect.Effect<BackgroundChildrenJoinResult | null>;
 }
 
 const stoppedByRunEnd = (name: string): SubAgentResult => ({
@@ -228,6 +239,45 @@ export const makeChildAgents = (): ChildAgents => {
         });
         return { finished, running };
       }),
+    joinAllBackground: (timeoutMs) =>
+      Effect.gen(function* () {
+        if (waiting.size === 0) return null;
+        const pendingIds = [...waiting.keys()];
+        const pending = pendingIds.flatMap((i) => {
+          const d = waiting.get(i);
+          return d === undefined ? [] : [d];
+        });
+        if (pending.length === 0) return null;
+        const safeTimeoutMs =
+          timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0
+            ? Math.min(timeoutMs, 300_000)
+            : 300_000;
+        const waited = yield* Effect.timeoutOption(
+          Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
+          safeTimeoutMs,
+        );
+        const finished: BackgroundChildrenJoinItem[] = pendingIds.flatMap((i) => {
+          const f = store.get(i);
+          if (f === undefined) return [];
+          return [
+            {
+              id: f.id,
+              name: f.name,
+              status: f.status,
+              success: f.result.success,
+              summary: f.result.summary,
+            },
+          ];
+        });
+        const stillRunning = pendingIds.flatMap((i) => {
+          if (!waiting.has(i)) return [];
+          const info = infoOfId(i);
+          const m = meta.get(i);
+          const name = info?.name ?? m?.name ?? i;
+          return [{ id: i, name }];
+        });
+        return { finished, stillRunning, timedOut: waited._tag === "None" };
+      }),
     register: ({ id, name, task, controller }) => {
       const startedAt = Date.now();
       const handle: ChildAgentHandle = {
@@ -255,6 +305,12 @@ const infoOf = (h: ChildAgentHandle): ChildAgentInfo => ({
   task: h.task,
   status: h.status(),
   startedAt: h.startedAt,
+});
+
+/** Adapt a run's {@link ChildAgents} registry to the kernel's auto-join slot. */
+export const toBackgroundChildrenJoiner = (reg: ChildAgents): BackgroundChildrenJoiner => ({
+  pendingCount: () => reg.runningBackground(),
+  joinAll: () => reg.joinAllBackground(),
 });
 
 /**

@@ -37,6 +37,7 @@ import { arbitrateAndApply, arbitrationContextFromState } from "./arbitrator.js"
 import { terminatedByOfIntent, type ModelAnswerIntent } from "./intent-terminated-by.js";
 import { guardDisabled } from "../../../harness-config.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
+import { tryAutoJoinBackgroundChildren } from "../../utils/background-children.js";
 
 /** The gate's decision on a model proposal and the next state. `arbiter` = the Arbitrator owned it outright. */
 export interface ModelExitDisposition {
@@ -56,43 +57,52 @@ export function disposeModelExit(
   intent: ModelAnswerIntent,
   extraMeta?: TerminalExtraMeta,
 ): Effect.Effect<ModelExitDisposition, never, never> {
-  // The grounding redirect's off-switch rides the context of the one path a
-  // model answer reaches the grounded-terminal gate by.
-  const groundingOff = guardDisabled(input.harness, "grounding_redirect") ? { groundingRedirectOff: true as const } : {};
-  const contextOf = (s: KernelState): ArbitrationContext => ({
-    ...arbitrationContextFromState(s, { task: input.task, requiredTools: input.requiredTools, currentTurnText: input.currentTurnText }),
-    ...groundingOff,
-  });
-  const ctx = contextOf(state);
-  if (arbiterOwnsClaim(ctx, intent)) {
-    return Effect.succeed({ decision: "arbiter", state: arbitrateAndApply(state, intent, ctx, extraMeta) });
-  }
-  const origin = proposalOrigin(intent);
-  const deliverable = modelSynthesisDeliverable({
-    type: "thought",
-    content: intent.output,
-    iteration: state.iteration,
-  });
-  const maxIterations = maxIterationsOf(state.meta);
-  // Todo wrap-up: the gate would accept (nothing outstanding) but todo rows are
-  // still open: one bounded turn to reconcile them (todo-wrap-up.ts).
-  // Opt-in (`harness.todoWrapUp`, `RA_TODO_WRAPUP=1`): it costs a model call
-  // and has no ablation yet (09 §2 lift law).
-  if (
-    input.harness?.todoWrapUp === true &&
-    origin.proposedBy === "model" &&
-    outstandingItems(state, input, deliverable).length === 0
-  ) {
-    const wrapUp = stepTodoWrapUp(state, maxIterations);
-    if (wrapUp !== undefined) return Effect.succeed({ decision: "deny", state: wrapUp });
-  }
-  return proposeExit({
-    state,
-    input,
-    proposal: { ...origin, deliverable },
-    maxIterations,
-    taskId: state.taskId,
-    accept: (accepted) => Effect.succeed(arbitrateAndApply(accepted, intent, contextOf(accepted), extraMeta)),
+  return Effect.gen(function* () {
+    // The grounding redirect's off-switch rides the context of the one path a
+    // model answer reaches the grounded-terminal gate by.
+    const groundingOff = guardDisabled(input.harness, "grounding_redirect") ? { groundingRedirectOff: true as const } : {};
+    const contextOf = (s: KernelState): ArbitrationContext => ({
+      ...arbitrationContextFromState(s, { task: input.task, requiredTools: input.requiredTools, currentTurnText: input.currentTurnText }),
+      ...groundingOff,
+    });
+    const ctx = contextOf(state);
+    if (arbiterOwnsClaim(ctx, intent)) {
+      return { decision: "arbiter", state: arbitrateAndApply(state, intent, ctx, extraMeta) };
+    }
+    // Auto-join any in-flight background sub-agents at 0 LLM tokens before
+    // accepting a model yield, so the child fibers are not killed prematurely
+    // and the model wakes once with their settled results to synthesize.
+    const autoJoined = yield* tryAutoJoinBackgroundChildren(state, state.taskId);
+    if (autoJoined !== null) {
+      return { decision: "deny", state: autoJoined };
+    }
+    const origin = proposalOrigin(intent);
+    const deliverable = modelSynthesisDeliverable({
+      type: "thought",
+      content: intent.output,
+      iteration: state.iteration,
+    });
+    const maxIterations = maxIterationsOf(state.meta);
+    // Todo wrap-up: the gate would accept (nothing outstanding) but todo rows are
+    // still open: one bounded turn to reconcile them (todo-wrap-up.ts).
+    // Opt-in (`harness.todoWrapUp`, `RA_TODO_WRAPUP=1`): it costs a model call
+    // and has no ablation yet (09 §2 lift law).
+    if (
+      input.harness?.todoWrapUp === true &&
+      origin.proposedBy === "model" &&
+      outstandingItems(state, input, deliverable).length === 0
+    ) {
+      const wrapUp = stepTodoWrapUp(state, maxIterations);
+      if (wrapUp !== undefined) return { decision: "deny", state: wrapUp };
+    }
+    return yield* proposeExit({
+      state,
+      input,
+      proposal: { ...origin, deliverable },
+      maxIterations,
+      taskId: state.taskId,
+      accept: (accepted) => Effect.succeed(arbitrateAndApply(accepted, intent, contextOf(accepted), extraMeta)),
+    });
   });
 }
 

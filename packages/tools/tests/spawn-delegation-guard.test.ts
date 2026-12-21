@@ -16,7 +16,7 @@ describe("spawn tools expose `model` only when models are allowed", () => {
         background: {
           type: "boolean",
           description:
-            "start the child and return its id at once; before you answer, call manage-agents with action await to collect the result",
+            "start the child and return its id at once; it will report back automatically when finished (do not poll or await it)",
         },
       },
     });

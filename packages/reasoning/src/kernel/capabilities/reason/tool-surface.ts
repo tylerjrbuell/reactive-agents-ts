@@ -841,7 +841,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     } else if (pinnedSet.has(name) && !freshNames.has(name)) {
       reasons.set(name, "visible: pinned at run start (stable tool list)");
     } else if (companionNames.has(name) && callableNames.has(name)) {
-      reasons.set(name, "visible: delegation companion (a spawn tool is on the surface; its background result is awaited with manage-agents)");
+      reasons.set(name, "visible: delegation companion (a spawn tool is on the surface; manage-agents lists, steers, or stops background children while they report back automatically)");
     } else if (floorNames.has(name) && callableNames.has(name)) {
       reasons.set(name, "visible: never-zero floor (no domain tool survived the prune)");
     } else if (!visibleNames.has(name)) {

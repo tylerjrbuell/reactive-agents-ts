@@ -51,12 +51,15 @@ describe("isBackgroundSpawnResult", () => {
 const parse = (input: unknown) => Effect.runPromiseExit(parseManageAgentsArgs(input));
 
 describe("manage-agents schema", () => {
-  it("defines one tool with the four actions", () => {
+  it("defines one control-only tool without exposing await to models", () => {
     const tool = createManageAgentsTool();
     expect(tool.name).toBe("manage-agents");
     const action = tool.parameters.find((p) => p.name === "action");
     expect(action?.required).toBe(true);
-    expect(action?.enum).toEqual(["list", "steer", "stop", "await"]);
+    expect(action?.enum).toEqual(["list", "steer", "stop"]);
+    expect(tool.parameters.find((p) => p.name === "timeoutMs")).toBeUndefined();
+    expect(tool.description).toContain("report back automatically");
+    expect(tool.description.toLowerCase()).toContain("never poll or await");
   });
 
   it("accepts list, steer, stop", async () => {
@@ -137,7 +140,7 @@ describe("background flag", () => {
     const p = createSpawnAgentTool().parameters.find((x) => x.name === "background");
     expect(p?.type).toBe("boolean");
     expect(p?.required).toBe(false);
-    expect(p?.description).toContain("manage-agents");
+    expect(p?.description).toContain("report back automatically");
   });
 
   it("each spawn-agents task item has background", () => {
@@ -150,20 +153,21 @@ describe("background flag", () => {
     const p = createSpawnAgentsTool().parameters.find((x) => x.name === "background");
     expect(p?.type).toBe("boolean");
     expect(p?.required).toBe(false);
-    expect(p?.description).toContain("manage-agents");
+    expect(p?.description).toContain("reports back automatically");
   });
 
-  it("tool descriptions tell the model to await before answering", () => {
-    expect(createSpawnAgentTool().description).toContain("manage-agents await");
+  it("tool descriptions tell the model background children report back automatically", () => {
+    expect(createSpawnAgentTool().description).toContain("report back automatically");
     expect(createSpawnAgentsTool().description).toContain("top-level `background: true`");
-    expect(createManageAgentsTool().description).toContain("before you answer");
+    expect(createSpawnAgentsTool().description).toContain("report back automatically");
+    expect(createManageAgentsTool().description).toContain("report back automatically");
   });
 
-  it("backgroundNextStep names the child id and the await call", () => {
+  it("backgroundNextStep names the child id and forbids polling/await", () => {
     const next = backgroundNextStep("child-w-deadbeef");
-    expect(next).toBe(
-      'Running in the background. Call manage-agents with action "await" (id: child-w-deadbeef) before you answer; your answer must use its result.',
-    );
+    expect(next).toContain("child-w-deadbeef");
+    expect(next).toContain("report back automatically");
+    expect(next).toContain("do NOT poll or await");
   });
 });
 

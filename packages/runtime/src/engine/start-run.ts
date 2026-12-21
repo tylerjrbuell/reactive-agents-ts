@@ -43,7 +43,8 @@ import {
   withRunScope,
   type RunBinding,
 } from "@reactive-agents/core/internal/run-scope";
-import { childAgentsSlot, type ChildAgents } from "../child-agents.js";
+import { backgroundChildrenSlot } from "@reactive-agents/reasoning";
+import { childAgentsSlot, makeChildAgents, toBackgroundChildrenJoiner, type ChildAgents } from "../child-agents.js";
 import type { RagMemoryStore } from "@reactive-agents/tools";
 import { additionalRootsSlot, capturedFileRoot, documentStoreSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
 import { discoveredToolsBinding } from "../chat/discovered-tools-carry.js";
@@ -195,7 +196,13 @@ export const startRun = (spec: StartRunSpec) => {
       ]),
       ([store, agentWorkspace, extraRoots]) => {
         const fileRoot = spec.workspace ?? Option.getOrUndefined(agentWorkspace) ?? ambientRoot;
-        const bindings: RunBinding[] = [bindRun(fileRootSlot, fileRoot), ...stateBindings(spec.state)];
+        const runChildren = spec.state?.childAgents ?? makeChildAgents();
+        const bindings: RunBinding[] = [
+          bindRun(fileRootSlot, fileRoot),
+          ...stateBindings(spec.state),
+          ...(spec.state?.childAgents === undefined ? [bindRun(childAgentsSlot, runChildren)] : []),
+          bindRun(backgroundChildrenSlot, toBackgroundChildrenJoiner(runChildren)),
+        ];
         if (Option.isSome(store)) bindings.push(bindRun(documentStoreSlot, store.value));
         // Unset: the slot stays unbound, so the tools fall back to an ambient
         // `withAdditionalRoots()` store, then none.

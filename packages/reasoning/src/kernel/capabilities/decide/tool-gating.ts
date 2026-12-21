@@ -135,7 +135,7 @@ export function isParallelBatchSafeTool(name: string): boolean {
   const PARALLEL_SAFE_TOOLS = new Set([
     "spawn-agent",    // single subagent dispatch
     "spawn-agents",   // parallel subagent dispatch
-    DELEGATION_COMPANION,  // manage-agents: list/steer/stop/await the run's own children only; same class as spawn-agent
+    DELEGATION_COMPANION,  // manage-agents: list/steer/stop the run's own children only; same class as spawn-agent
     "recall",         // scratchpad read — pure, no side effect
     "find",           // index lookup — pure, no side effect
     // shell-execute is the agent's primary I/O surface. Treating it as

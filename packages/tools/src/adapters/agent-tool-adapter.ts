@@ -614,7 +614,7 @@ const SPAWN_ACCESS_TEXT =
 
 /** Text shared by the `background` parameter and the per-task `background` entry. */
 const SPAWN_BACKGROUND_TEXT =
-  "start the child and return its id at once; before you answer, call manage-agents with action await to collect the result";
+  "start the child and return its id at once; it will report back automatically when finished (do not poll or await it)";
 
 /** The optional `background` parameter of `spawn-agent`. */
 const spawnBackgroundParameter: ToolParameter = {
@@ -686,7 +686,7 @@ export const createSpawnAgentTool = (
     "and runs with a fresh context window. Just describe the task — the framework handles " +
     "all infrastructure. Optionally steer the sub-agent's approach with role/instructions. " +
     "Use 'tools' to restrict which tools the sub-agent can access. " +
-    "With background: true it returns its id at once; call manage-agents await before you answer." +
+    "With background: true it returns its id at once; background sub-agents report back automatically when done (do not poll or await them)." +
     (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick which model it runs on." : ""),
   parameters: [
     {
@@ -779,7 +779,7 @@ export const createSpawnAgentsTool = (
     "\n\nSet `failFast: true` for all-or-nothing workflows (e.g., deployment steps). " +
     "Set `maxConcurrency` when tasks call rate-limited APIs (e.g., 3 for GitHub API). " +
     "Set top-level `background: true` to start every task in the background (a task's own " +
-    "`background` wins): each returns its id at once; call manage-agents await before you answer.",
+    "`background` wins): each returns its id at once and will report back automatically when done (do not poll or await).",
   parameters: [
     {
       name: "tasks",
@@ -833,7 +833,7 @@ export const createSpawnAgentsTool = (
       type: "boolean" as const,
       description:
         "Default for every task that sets no `background` of its own: true starts each child " +
-        "in the background (id returned at once; await it with manage-agents before you answer).",
+        "in the background (id returned at once; it reports back automatically when finished).",
       required: false,
       default: false,
     },

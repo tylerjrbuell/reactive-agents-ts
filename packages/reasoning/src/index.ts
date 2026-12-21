@@ -417,6 +417,13 @@ export {
   KERNEL_INLINE_ENTROPY_STRATEGIES,
   scoresEntropyInline,
 } from "./kernel/state/kernel-constants.js";
+export {
+  backgroundChildrenSlot,
+  formatJoinedBackgroundChildren,
+  type BackgroundChildrenJoiner,
+  type BackgroundChildrenJoinItem,
+  type BackgroundChildrenJoinResult,
+} from "./kernel/utils/background-children.js";
 // ─── HarnessConfig — the typed per-agent harness control surface (W3) ───
 export { DEFAULT_TOOL_SCHEMA_BUDGET, MIN_TOOL_SCHEMA_BUDGET } from "./harness-config.js";
 // ─── Tool schema allocator: one owner of the tools array's size per turn ───

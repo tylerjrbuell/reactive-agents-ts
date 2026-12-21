@@ -16,11 +16,12 @@ import { observationForAction } from "../capabilities/sense/step-utils.js";
 import { notRunCallIds } from "./observation-helpers.js";
 
 /**
- * Consecutive unchanged active polls on the same `manage-agents` target
- * (`list` or `await` while children remain running) before the repetition guard
- * nudges the model to steer, stop, or wait with a longer timeout.
+ * Consecutive unchanged status checks on the same `manage-agents` target
+ * (`list` or legacy `await` while children remain running) before the
+ * repetition guard stops polling. Because the harness auto-joins background
+ * sub-agents at 0 LLM tokens when a turn ends, models should not poll.
  */
-export const MANAGE_AGENTS_ACTIVE_POLL_LIMIT = 6;
+export const MANAGE_AGENTS_ACTIVE_POLL_LIMIT = 3;
 
 /**
  * Consecutive `steer` calls with distinct messages to the same live child
@@ -341,7 +342,7 @@ export function evaluateManageAgentsRepetition(
         observation:
           `⚠️ You have already called manage-agents ${priorCallsOfSameTool} times. ` +
           `${targetCalls} of them were on ${target}, and the sub-agent is not running or does not exist. ` +
-          `Stop repeating this call; use manage-agents with action "await" to collect a finished child's result or "list" to see live sub-agents.`,
+          `Background sub-agents report back automatically when finished; stop repeating this call and use "list" only to inspect state.`,
         detail: { priorCalls: priorCallsOfSameTool, target, targetCalls, terminalStreak, reason: "terminal_target" },
       };
     }
@@ -353,7 +354,7 @@ export function evaluateManageAgentsRepetition(
         observation:
           `⚠️ You have already called manage-agents ${priorCallsOfSameTool} times. ` +
           `${targetCalls} of them were on ${target}. Stop sending additional steering messages to this sub-agent; ` +
-          `use manage-agents with action "await" to check its progress or "stop" to cancel it.`,
+          `it reports back automatically when finished, or use "stop" to cancel it.`,
         detail: { priorCalls: priorCallsOfSameTool, target, targetCalls, liveSteerStreak, limit: MANAGE_AGENTS_STEER_LIMIT },
       };
     }
@@ -400,7 +401,7 @@ export function evaluateManageAgentsRepetition(
   if (terminalStreak >= MANAGE_AGENTS_TERMINAL_REPEAT_LIMIT) {
     const nextHint =
       action === "stop"
-        ? `Use manage-agents with action "await" to collect its final result, or move on.`
+        ? `Background sub-agents report back automatically when finished; move on to your answer.`
         : `Use final-answer if you already have what you need, or call manage-agents with action "list" to inspect active sub-agents.`;
     return {
       pass: false,
@@ -415,9 +416,8 @@ export function evaluateManageAgentsRepetition(
 
   if (unchangedActiveStreak >= MANAGE_AGENTS_ACTIVE_POLL_LIMIT) {
     const nextHint =
-      action === "list"
-        ? `Use manage-agents with action "await" instead of polling "list", or use "steer" / "stop" on a stuck sub-agent.`
-        : `If the sub-agent appears stuck, use manage-agents with action "stop" to cancel it or "steer" to redirect it; otherwise use a longer timeoutMs or proceed with finished results.`;
+      `Background sub-agents report back automatically when finished — do not poll them. ` +
+      `Finish your turn to let the harness auto-join, or use "steer" / "stop" on a stuck sub-agent.`;
     return {
       pass: false,
       guard: "repetition_guard",
