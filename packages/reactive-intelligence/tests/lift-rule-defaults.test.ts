@@ -105,6 +105,7 @@ describe("createReactiveIntelligenceLayer wires subscribeEntropyScoring safely",
 
         const inlineKernel = [
           "reactive",
+          "plan-execute",
           "plan-execute-reflect",
           "tree-of-thought",
           "reflexion",
