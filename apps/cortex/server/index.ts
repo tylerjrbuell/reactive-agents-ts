@@ -19,6 +19,7 @@ import { agentsRouter } from "./api/agents.js";
 import { toolsRouter } from "./api/tools.js";
 import { mcpServersRouter } from "./api/mcp-servers.js";
 import { mcpOAuthRouter } from "./api/mcp-oauth.js";
+import { connectorsRouter } from "./api/connectors.js";
 import { skillsRouter } from "./api/skills.js";
 import { modelsRouter } from "./api/models.js";
 import { modelThroughputRouter } from "./api/model-throughput.js";
@@ -411,8 +412,13 @@ export async function startCortexServer(
     .use(channelHubRouter(runtime.rawDb, runtime.hub, new ChannelCredentials(providerKeys)))
     .use(webhookChannelRouter(runtime.rawDb, new ChannelCredentials(providerKeys), { hub: runtime.hub }))
     .use(toolsRouter(runtime.storeLayer, runtime.rawDb, () => chatSessionService.connectedMcpSummary()))
-    // One `.use` for two routers (type-depth limit); OAuth sign-in binds a local port, so the same rule as docker.
-    .use(new Elysia().use(mcpServersRouter(runtime.rawDb)).use(mcpOAuthRouter(runtime.rawDb, { allowLocalAuth: localActionsAllowed })))
+    // One `.use` for three routers (type-depth limit); OAuth sign-in binds a local port, so the same rule as docker.
+    .use(
+      new Elysia()
+        .use(mcpServersRouter(runtime.rawDb))
+        .use(mcpOAuthRouter(runtime.rawDb, { allowLocalAuth: localActionsAllowed }))
+        .use(connectorsRouter(runtime.rawDb)),
+    )
     .use(skillsRouter(runtime.storeLayer, runtime.rawDb))
     .use(modelsRouter)
     .use(modelThroughputRouter(runtime.rawDb))

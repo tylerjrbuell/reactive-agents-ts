@@ -143,10 +143,14 @@ export function summarizeBotMemory(listing: MemoryListing | null): {
   return { total, semanticCount, proceduralCount, episodicCount, label: parts.join(" · ") };
 }
 
-/** Truthful MCP connector counts from `GET /api/mcp-servers`. */
-export function summarizeBotConnectors(servers: readonly BotMcpServerSummary[]): {
+/** Truthful MCP connector counts from `GET /api/mcp-servers` merged with per-bot bindings. */
+export function summarizeBotConnectors(
+  servers: readonly BotMcpServerSummary[],
+  boundServerIds?: readonly string[],
+): {
   readonly enabledCount: number;
   readonly connectedCount: number;
+  readonly boundCount?: number;
   readonly totalCount: number;
   readonly toolCount: number;
   readonly label: string;
@@ -154,16 +158,45 @@ export function summarizeBotConnectors(servers: readonly BotMcpServerSummary[]):
   const totalCount = servers.length;
   const enabled = servers.filter((s) => s.enabled !== false);
   const connected = enabled.filter((s) => s.lastStatus === "ok");
+  const serverIdSet = new Set(servers.map((s) => s.serverId));
+  const boundCount = boundServerIds !== undefined
+    ? boundServerIds.filter((id) => serverIdSet.has(id)).length
+    : undefined;
   const toolCount = enabled.reduce((acc, s) => acc + s.tools.length, 0);
   if (totalCount === 0) {
-    return { enabledCount: 0, connectedCount: 0, totalCount: 0, toolCount: 0, label: "None configured" };
+    return {
+      enabledCount: 0,
+      connectedCount: 0,
+      ...(boundCount !== undefined ? { boundCount } : {}),
+      totalCount: 0,
+      toolCount: 0,
+      label: "None configured",
+    };
+  }
+  if (boundCount !== undefined && boundCount > 0) {
+    return {
+      enabledCount: enabled.length,
+      connectedCount: connected.length,
+      boundCount,
+      totalCount,
+      toolCount,
+      label: `${boundCount} bound · ${enabled.length} enabled`,
+    };
   }
   if (enabled.length === 0) {
-    return { enabledCount: 0, connectedCount: 0, totalCount, toolCount: 0, label: `0 enabled · ${totalCount} off` };
+    return {
+      enabledCount: 0,
+      connectedCount: 0,
+      ...(boundCount !== undefined ? { boundCount } : {}),
+      totalCount,
+      toolCount: 0,
+      label: `0 enabled · ${totalCount} off`,
+    };
   }
   return {
     enabledCount: enabled.length,
     connectedCount: connected.length,
+    ...(boundCount !== undefined ? { boundCount } : {}),
     totalCount,
     toolCount,
     label: `${connected.length} connected · ${enabled.length} enabled`,

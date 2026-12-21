@@ -46,6 +46,7 @@ import {
   isRecord,
   readStoredBudget,
   readStoredMaxIterations,
+  readStoredMcpServerIds,
   readStoredNotifications,
   resolveProviderForModel,
   VALID_TRIGGER_MODES,
@@ -53,6 +54,7 @@ import {
   validateAutonomicTrigger,
   validateBudget,
   validateMaxIterations,
+  validateMcpServerIds,
   validateNotifications,
   type AutonomicBudgetConfig,
   type AutonomicNotificationsConfig,
@@ -103,6 +105,7 @@ export interface AutonomicEntry {
   readonly askBeforeRiskyTools: boolean;
   readonly budget: AutonomicBudgetConfig | null;
   readonly notifications: AutonomicNotificationsConfig;
+  readonly mcpServerIds: readonly string[];
   readonly systemPrompt: string | null;
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
@@ -164,6 +167,7 @@ export interface CreateAutonomicInput {
   readonly askBeforeRiskyTools?: unknown;
   readonly budget?: unknown;
   readonly notifications?: unknown;
+  readonly mcpServerIds?: unknown;
   readonly enabled?: unknown;
   readonly toolPosture?: unknown;
   readonly autonomy?: unknown;
@@ -183,6 +187,7 @@ export interface UpdateAutonomicInput {
   readonly askBeforeRiskyTools?: unknown;
   readonly budget?: unknown;
   readonly notifications?: unknown;
+  readonly mcpServerIds?: unknown;
   readonly enabled?: unknown;
   readonly status?: unknown;
   readonly toolPosture?: unknown;
@@ -339,6 +344,7 @@ async function rowToAutonomicEntry(
     askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
     budget: readStoredBudget(config),
     notifications: readStoredNotifications(config),
+    mcpServerIds: readStoredMcpServerIds(config),
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
     prompt: asOptionalString(config.prompt) ?? null,
     trigger: effectiveTrigger,
@@ -395,6 +401,7 @@ export async function listAutonomics(
       askBeforeRiskyTools: true,
       budget: null,
       notifications: { muted: false },
+      mcpServerIds: [],
       systemPrompt: null,
       prompt: null,
       trigger: null,
@@ -471,6 +478,10 @@ export async function createAutonomic(
   const notifRes = validateNotifications(input.notifications, { muted: false });
   if (!notifRes.ok) return notifRes;
 
+  const mcpIdsRes = validateMcpServerIds(input.mcpServerIds);
+  if (!mcpIdsRes.ok) return mcpIdsRes;
+  const mcpServerIds = mcpIdsRes.value ?? [];
+
   const askBeforeRiskyTools =
     typeof input.askBeforeRiskyTools === "boolean" ? input.askBeforeRiskyTools : true;
 
@@ -504,6 +515,7 @@ export async function createAutonomic(
     maxIterations,
     askBeforeRiskyTools,
     notifications: notifRes.value,
+    ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
     ...(budgetRes.value ? { budget: budgetRes.value } : {}),
     ...(model !== undefined ? { model } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
@@ -597,6 +609,11 @@ export async function updateAutonomic(
   const notifRes = validateNotifications(input.notifications, readStoredNotifications(currentConfig));
   if (!notifRes.ok) return notifRes;
 
+  const mcpIdsRes = validateMcpServerIds(input.mcpServerIds);
+  if (!mcpIdsRes.ok) return mcpIdsRes;
+  const nextMcpServerIds =
+    mcpIdsRes.value !== undefined ? mcpIdsRes.value : readStoredMcpServerIds(currentConfig);
+
   const nextAskBeforeRiskyTools =
     typeof input.askBeforeRiskyTools === "boolean"
       ? input.askBeforeRiskyTools
@@ -634,6 +651,7 @@ export async function updateAutonomic(
     maxIterations: nextMaxIterations,
     askBeforeRiskyTools: nextAskBeforeRiskyTools,
     notifications: notifRes.value,
+    ...(nextMcpServerIds.length > 0 ? { mcpServerIds: nextMcpServerIds } : {}),
     ...(nextBudget ? { budget: nextBudget } : {}),
     ...(nextModel !== undefined ? { model: nextModel } : {}),
     ...(nextSystemPrompt !== undefined ? { systemPrompt: nextSystemPrompt } : {}),
@@ -641,6 +659,7 @@ export async function updateAutonomic(
     autonomic: { manifest: compiledRes.compiled.manifest, trigger: nextTrigger } satisfies StoredAutonomicBlock,
   };
   if (nextBudget === null) delete nextConfig.budget;
+  if (nextMcpServerIds.length === 0) delete nextConfig.mcpServerIds;
   if (input.model === null || input.model === "") delete nextConfig.model;
   if (input.systemPrompt === null || input.systemPrompt === "") delete nextConfig.systemPrompt;
   if (input.prompt === null || input.prompt === "") delete nextConfig.prompt;

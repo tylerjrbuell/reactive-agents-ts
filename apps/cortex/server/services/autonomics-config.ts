@@ -321,3 +321,60 @@ export function validateNotifications(
     value: { muted: raw.muted !== undefined ? raw.muted : current.muted },
   };
 }
+
+/** Read persisted per-bot MCP / connector server IDs from `cortex_agents.config.mcpServerIds`. */
+export function readStoredMcpServerIds(config: Record<string, unknown>): readonly string[] {
+  const raw = config.mcpServerIds;
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/** Validate an incoming `mcpServerIds` array for per-bot channel/connector binding. */
+export function validateMcpServerIds(
+  raw: unknown,
+): { ok: true; value?: readonly string[] } | AutonomicValidationError {
+  if (raw === undefined) return { ok: true };
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid-mcp-server-ids",
+      error: 'Field "mcpServerIds" must be an array of MCP server IDs.',
+    };
+  }
+  if (raw.length > 50) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid-mcp-server-ids",
+      error: 'Field "mcpServerIds" cannot exceed 50 server bindings.',
+    };
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || !item.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-mcp-server-ids",
+        error: 'Each entry in "mcpServerIds" must be a non-empty string.',
+      };
+    }
+    const trimmed = item.trim();
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return { ok: true, value: out };
+}

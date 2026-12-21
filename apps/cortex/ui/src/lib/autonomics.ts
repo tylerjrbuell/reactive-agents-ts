@@ -88,6 +88,7 @@ export interface AutonomicEntry {
   readonly askBeforeRiskyTools?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
   readonly notifications?: AutonomicNotificationsConfig;
+  readonly mcpServerIds?: readonly string[];
   readonly systemPrompt: string | null;
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
@@ -114,6 +115,7 @@ export interface AutonomicMutationPayload {
   readonly askBeforeRiskyTools?: boolean;
   readonly budget?: AutonomicBudgetConfig | null;
   readonly notifications?: AutonomicNotificationsConfig;
+  readonly mcpServerIds?: readonly string[];
   readonly enabled?: boolean;
   readonly toolPosture?: ToolPosture;
   readonly autonomy?: AutonomicAutonomyConfig;

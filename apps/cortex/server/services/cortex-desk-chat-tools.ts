@@ -35,6 +35,7 @@ import { makeSettingsChatTools } from "./cortex-settings-chat-tools.js";
 import { makeLabChatTools, type LabChatToolsDeps } from "./cortex-lab-chat-tools.js";
 import type { CortexResourceName } from "./resource-events.js";
 import type { McpServerTester } from "./mcp-server-test.js";
+import { listConnectorGallery } from "./connector-gallery.js";
 import type { ModelCalibrationReader } from "./model-calibration.js";
 import type { ProviderKeyStore } from "./provider-key-store.js";
 import type { RunCauseReport } from "./run-cause.js";
@@ -523,7 +524,68 @@ function makeMcpTools(deps: DeskChatToolsDeps): readonly DefinedTool[] {
     },
   });
 
-  return [listMcpTool, setEnabledTool, testServerTool, deleteServerTool];
+  const listConnectorPresetsTool = defineTool({
+    name: "list_connector_presets",
+    description:
+      "List curated Cortex MCP connector presets (GitHub, Slack, Linear, Notion, Google, Discord, Playwright, Umami) merged with live status, Docker image refs, required credential key names, and webhook events. Never returns secret values.",
+    input: Schema.Struct({
+      category: optStr("Optional category filter: engineering, communication, knowledge, automation, or analytics."),
+      query: optStr("Optional case-insensitive substring filter against id, name, tagline, Docker image, or webhook event."),
+      dockerOnly: Schema.optional(
+        Schema.Boolean.annotations({ description: "When true, return only connectors supporting Docker MCP images." }),
+      ),
+    }),
+    riskLevel: "low",
+    mutatesExternalState: false,
+    handler: async (args) => {
+      const connected =
+        deps.getConnectedMcpServerNames?.() ?? deps.connectedMcpServerNames ?? new Set<string>();
+      let items = listConnectorGallery(deps.db, { connectedServerNames: connected });
+      const cat = args.category?.trim().toLowerCase();
+      if (cat) items = items.filter((i) => i.category === cat);
+      if (args.dockerOnly === true) items = items.filter((i) => i.transports.includes("docker"));
+      const q = args.query?.trim().toLowerCase();
+      if (q) {
+        items = items.filter((i) =>
+          [
+            i.id,
+            i.name,
+            i.tagline,
+            i.dockerImage ?? "",
+            ...i.webhookEvents.map((e) => e.eventName),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(q),
+        );
+      }
+      // Explicit allowlisted projection: never emit raw env/header values.
+      const presets = items.map((i) => ({
+        id: i.id,
+        name: i.name,
+        tagline: i.tagline,
+        category: i.category,
+        status: i.status,
+        transports: i.transports,
+        recommendedTransport: i.recommendedTransport,
+        isDocker: i.isDocker,
+        ...(i.dockerImage ? { dockerImage: i.dockerImage } : {}),
+        cachedToolCount: i.cachedToolCount,
+        requiredEnv: i.requiredEnv,
+        requiredHeaders: i.requiredHeaders,
+        configuredEnvKeys: i.configuredEnvKeys,
+        configuredHeaderKeys: i.configuredHeaderKeys,
+        oauthSupported: i.oauthSupported,
+        webhookEvents: i.webhookEvents.map((e) => ({
+          eventName: e.eventName,
+          webhookPath: e.defaultWebhookPath,
+        })),
+      }));
+      return JSON.stringify({ presets });
+    },
+  });
+
+  return [listMcpTool, listConnectorPresetsTool, setEnabledTool, testServerTool, deleteServerTool];
 }
 
 /** Build the flat `Effect.Schema` tools for the specified active desk packs. */

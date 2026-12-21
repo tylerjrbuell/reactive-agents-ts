@@ -79,7 +79,7 @@ describe("toolsets API client", () => {
 
 describe("Tools tabs", () => {
   test("a Toolsets tab sits after Custom tools and carries a count", () => {
-    expect(TOOLS_TABS.map((t) => t.id)).toEqual(["servers", "custom", "toolsets", "catalog"]);
-    expect(toolsTabCounts(TOOLS_TABS, { servers: 1, custom: 2, toolsets: 3, catalog: 4 }, false).map((t) => t.count)).toEqual([1, 2, 3, 4]);
+    expect(TOOLS_TABS.map((t) => t.id)).toEqual(["servers", "connectors", "custom", "toolsets", "catalog"]);
+    expect(toolsTabCounts(TOOLS_TABS, { servers: 1, connectors: 8, custom: 2, toolsets: 3, catalog: 4 }, false).map((t) => t.count)).toEqual([1, 8, 2, 3, 4]);
   });
 });

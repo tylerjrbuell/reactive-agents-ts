@@ -8,9 +8,11 @@
   import { onMount } from "svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import CatalogTab from "$lib/components/tools/CatalogTab.svelte";
+  import ConnectorGallery from "$lib/components/tools/ConnectorGallery.svelte";
   import CustomToolsTab from "$lib/components/tools/CustomToolsTab.svelte";
   import ServersTab from "$lib/components/tools/ServersTab.svelte";
   import ToolsetsTab from "$lib/components/tools/ToolsetsTab.svelte";
+  import { fetchConnectorGallery } from "$lib/connector-gallery.js";
   import { fetchCatalog, fetchServers, fetchToolsets, type ApiCtx } from "$lib/tools-page-data.js";
   import type { CustomToolset } from "$lib/custom-toolsets.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
@@ -27,17 +29,24 @@
   let servers = $state<McpListRow[]>([]);
   let catalog = $state<CatalogEntry[]>([]);
   let toolsets = $state<CustomToolset[]>([]);
+  let connectorCount = $state(8);
   let loading = $state(true);
 
   async function reload() {
-    const [s, c, ts] = await Promise.all([fetchServers(ctx), fetchCatalog(ctx), fetchToolsets(ctx)]);
+    const [s, c, ts, cg] = await Promise.all([
+      fetchServers(ctx),
+      fetchCatalog(ctx),
+      fetchToolsets(ctx),
+      fetchConnectorGallery(ctx.base).catch(() => null),
+    ]);
     servers = s.ok ? s.value : [];
     catalog = c.ok ? c.value : [];
     toolsets = ts.ok ? ts.value : [];
+    if (cg) connectorCount = cg.connectors.length;
     loading = false;
   }
 
-  const items = $derived(toolsTabCounts(TOOLS_TABS, { servers: servers.length, custom: customToolsOf(catalog).length, toolsets: toolsets.length, catalog: catalog.length }, loading));
+  const items = $derived(toolsTabCounts(TOOLS_TABS, { servers: servers.length, connectors: connectorCount, custom: customToolsOf(catalog).length, toolsets: toolsets.length, catalog: catalog.length }, loading));
 
   onMount(() => void reload());
 </script>
@@ -47,6 +56,12 @@
   <div class="tw-panel" role="tabpanel" id={tabPanelId("tw", tab)} aria-labelledby={tabId("tw", tab)}>
     {#if tab === "servers"}
       <ServersTab {ctx} {servers} {loading} onChanged={reload} />
+    {:else if tab === "connectors"}
+      <ConnectorGallery
+        {ctx}
+        onChanged={reload}
+        onOpenServer={() => { tab = "servers"; }}
+      />
     {:else if tab === "custom"}
       <CustomToolsTab {ctx} {catalog} {loading} onChanged={reload} />
     {:else if tab === "toolsets"}

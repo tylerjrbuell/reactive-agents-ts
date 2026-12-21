@@ -191,6 +191,15 @@
     void autonomicsStore.ensureLoaded();
     void botInboxStore.ensureLoaded();
     void triggersStore.load();
+    const tabParam = $page.url.searchParams.get("tab")?.trim();
+    if (tabParam === "triggers") {
+      activeTab = "triggers";
+    }
+    const newTriggerEvent = $page.url.searchParams.get("newTriggerEvent")?.trim();
+    if (newTriggerEvent) {
+      activeTab = "triggers";
+      triggersStore.openCreate(selectedAgentId ?? "");
+    }
   });
 </script>
 

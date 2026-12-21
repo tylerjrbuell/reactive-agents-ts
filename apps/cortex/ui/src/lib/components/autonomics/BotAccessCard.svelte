@@ -13,25 +13,51 @@
     summarizeBotTools,
     type BotMcpServerSummary,
   } from "$lib/bot-settings.js";
+  import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import Switch from "$lib/components/kit/Switch.svelte";
 
   interface Props {
     entry: AutonomicEntry;
     mcpServers: readonly BotMcpServerSummary[];
     skillsListing: AgentSkillsListing | null;
+    onnotice?: (notice: { tone: "ok" | "bad"; text: string }) => void;
   }
 
-  let { entry, mcpServers, skillsListing }: Props = $props();
+  let { entry, mcpServers, skillsListing, onnotice }: Props = $props();
 
   let connectorsOpen = $state(false);
   let toolsOpen = $state(false);
   let skillsOpen = $state(false);
+  let savingBindingId = $state<string | null>(null);
 
   const currentPosture = $derived(entry.toolPosture ?? policySummaryToPosture(entry.policySummary));
-  const connectorSummary = $derived(summarizeBotConnectors(mcpServers));
+  const boundIds = $derived(entry.mcpServerIds ?? []);
+  const boundSet = $derived(new Set(boundIds));
+  const connectorSummary = $derived(summarizeBotConnectors(mcpServers, boundIds));
   const toolsSummary = $derived(summarizeBotTools(entry));
   const skillsSummary = $derived(summarizeBotSkills(skillsListing));
+
+  async function toggleConnectorBinding(srv: BotMcpServerSummary, nextBound: boolean): Promise<void> {
+    if (!entry.configured || savingBindingId !== null) return;
+    const nextIds = nextBound
+      ? [...new Set([...boundIds, srv.serverId])]
+      : boundIds.filter((id) => id !== srv.serverId);
+    savingBindingId = srv.serverId;
+    const res = await autonomicsStore.update(entry.id, { mcpServerIds: nextIds });
+    savingBindingId = null;
+    if (!res.ok) {
+      onnotice?.({ tone: "bad", text: res.error });
+      return;
+    }
+    onnotice?.({
+      tone: "ok",
+      text: nextBound
+        ? `Bound ${srv.name} to ${entry.id}.`
+        : `Unbound ${srv.name} from ${entry.id}.`,
+    });
+  }
 </script>
 
 <section class="bs-group" aria-labelledby="bs-h-access" data-testid="bot-settings-access">
@@ -56,11 +82,19 @@
       {#if connectorsOpen}
         <div class="bs-drawer" data-testid="bs-drawer-connectors">
           {#if mcpServers.length === 0}
-            <p class="bs-empty">No MCP servers configured yet.</p>
+            <p class="bs-empty">No MCP servers configured yet. Add one from the Connector Gallery in Lab.</p>
           {:else}
-            <ul class="bs-mini-list">
+            <p class="bs-binding-hint">
+              {#if boundIds.length === 0}
+                No explicit channel bindings selected — this autonomic uses workspace MCP servers allowed by its posture. Toggle below to pin specific channels.
+              {:else}
+                Pinned to {boundIds.length} {boundIds.length === 1 ? "connector" : "connectors"} for gateway and scheduled runs.
+              {/if}
+            </p>
+            <ul class="bs-mini-list" data-testid="bs-connector-bindings-list">
               {#each mcpServers as srv (srv.serverId)}
-                <li class="bs-mini-row">
+                {@const isBound = boundSet.has(srv.serverId)}
+                <li class="bs-mini-row" data-testid="bs-connector-row-{srv.serverId}">
                   <span class="bs-mini-name">{srv.name}</span>
                   <div class="bs-mini-right">
                     <span class="bs-mono-dim">{srv.tools.length} {srv.tools.length === 1 ? "tool" : "tools"}</span>
@@ -81,13 +115,22 @@
                             ? "Error"
                             : "Enabled"}
                     </Badge>
+                    {#if entry.configured}
+                      <Switch
+                        id="bs-bind-{entry.id}-{srv.serverId}"
+                        label={isBound ? "Bound" : "Bind"}
+                        checked={isBound}
+                        disabled={savingBindingId !== null}
+                        onchange={(checked) => void toggleConnectorBinding(srv, checked)}
+                      />
+                    {/if}
                   </div>
                 </li>
               {/each}
             </ul>
           {/if}
           <div class="bs-drawer-foot">
-            <a class="bs-link" href="/lab#tools">Configure MCP servers in Lab</a>
+            <a class="bs-link" href="/lab#tools">Browse Connector Gallery in Lab</a>
           </div>
         </div>
       {/if}
@@ -238,6 +281,7 @@
   .bs-link { font-size: var(--cortex-t-xs); color: var(--cortex-accent); text-decoration: none; }
   .bs-link:hover { text-decoration: underline; }
   .bs-empty { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
+  .bs-binding-hint { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); line-height: 1.45; }
   .bs-mini-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .bs-mini-row {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;

@@ -53,8 +53,8 @@ describe("availableLazyServers", () => {
     ]);
 
     expect(availableLazyServers(db)).toEqual([
-      { name: "airbnb", toolCount: 1, loadToolName: LOAD_MCP_SERVER_TOOL_NAME },
-      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME },
+      { name: "airbnb", toolCount: 1, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
+      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
     ]);
 
     const state = new McpLazyTurnState();
@@ -62,7 +62,7 @@ describe("availableLazyServers", () => {
     const loaded = new Set(state.loadedIds("sess-1", db));
 
     expect(availableLazyServers(db, loaded)).toEqual([
-      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME },
+      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
     ]);
   });
 
@@ -91,7 +91,7 @@ describe("availableLazyServers", () => {
     expect(before).toContain(
       "Lazy MCP server 'notion' (2 tools) is available but NOT loaded yet.",
     );
-    expect(before).toContain("load_mcp_server({ name: 'notion' })");
+    expect(before).toContain("load_mcp_server({ server: 'notion' })");
 
     loaded.add("srv-notion");
     const after = String(

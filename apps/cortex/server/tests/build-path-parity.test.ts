@@ -38,7 +38,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   agentName: true, agentId: true, provider: true, model: true, temperature: true, maxTokens: true,
   numCtx: true, thinking: true, strategy: true, maxIterations: true, minIterations: true,
   systemPrompt: true, taskContext: true, healthCheck: true, skills: true, mcpConfigs: true,
-  tools: true, extraTools: true, additionalToolNames: true, agentTools: true, dynamicSubAgents: true,
+  tools: true, availableLazyServers: true, extraTools: true, additionalToolNames: true, agentTools: true, dynamicSubAgents: true,
   metaTools: true, observability: true, timeout: true, retryPolicy: true, fallbacks: true,
   verificationStep: true, runtimeVerification: true, terminalTools: true,
   terminalShellAdditionalCommands: true, terminalShellAllowedCommands: true, terminalShellOptions: true,
@@ -70,6 +70,10 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   extraTools: {
     paths: [],
     why: "only the chat session-control tool (agentControl + a SessionControlPort); not part of the shared config",
+  },
+  availableLazyServers: {
+    paths: [],
+    why: "chat-only overlay callback listing unloaded lazy MCP servers for discover-tools in auto/read-only postures; legacy maximal fixture resolves to explicit",
   },
   testScenario: {
     paths: ["chat"],

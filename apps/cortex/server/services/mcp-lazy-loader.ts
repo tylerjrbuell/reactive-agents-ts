@@ -89,6 +89,7 @@ export function availableLazyServers(
       name: s.name,
       toolCount: s.toolCount,
       loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+      loadToolParam: "server",
     }));
 }
 

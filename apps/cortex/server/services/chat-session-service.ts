@@ -1321,7 +1321,7 @@ let tokensUsed = 0;
         const sp = control.systemLines.length > 0 ? [base, ...control.systemLines].filter(Boolean).join("\n\n") : base;
         return sp ? { systemPrompt: sp } : {};
       })(),
-      ...(control.extraTools.length > 0 ? { extraTools: control.extraTools } : {}),
+      ...(control.extraTools.length > 0 ? { extraTools: control.extraTools } : {}), ...(control.availableLazyServers ? { availableLazyServers: control.availableLazyServers } : {}),
       ...(typeof agentConfig.temperature === "number" ? { temperature: agentConfig.temperature } : {}),
       ...(typeof agentConfig.maxTokens === "number" && agentConfig.maxTokens > 0
         ? { maxTokens: agentConfig.maxTokens }

@@ -34,7 +34,12 @@ import {
   withCortexOrchestrationSkill,
   shouldAttachAutonomicsForTurn,
 } from "./cortex-orchestration-skill.js";
-import { composeLazyMcpExtensions, type McpLazyTurnState } from "./mcp-lazy-loader.js";
+import {
+  availableLazyServers,
+  composeLazyMcpExtensions,
+  type McpLazyTurnState,
+} from "./mcp-lazy-loader.js";
+import type { AvailableLazyServer } from "@reactive-agents/tools";
 import { resolveToolPosture } from "./tool-posture.js";
 import { withDeskSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
 import {
@@ -431,7 +436,11 @@ export function composeChatControlExtensions(params: {
     readonly agentConfig: Record<string, unknown>;
     readonly onLoaded?: (() => void) | undefined;
   };
-}): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
+}): {
+  readonly extraTools: readonly DefinedTool[];
+  readonly systemLines: readonly string[];
+  readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
+} {
   const extraTools: DefinedTool[] = [];
   const systemLines: string[] = [];
   if (params.agentControl && params.sessionControl) {
@@ -464,18 +473,29 @@ export function composeChatControlExtensions(params: {
       systemLines.push(...deskExt.systemLines);
     }
   }
+  let lazyServersProvider: (() => ReadonlyArray<AvailableLazyServer>) | undefined;
   if (params.lazyMcp) {
+    const lazyMcp = params.lazyMcp;
+    const posture = resolveToolPosture(lazyMcp.agentConfig);
     const mcpExt = composeLazyMcpExtensions({
       sessionId: params.sessionId,
-      db: params.lazyMcp.db,
-      state: params.lazyMcp.state,
-      posture: resolveToolPosture(params.lazyMcp.agentConfig),
-      onLoaded: params.lazyMcp.onLoaded,
+      db: lazyMcp.db,
+      state: lazyMcp.state,
+      posture,
+      onLoaded: lazyMcp.onLoaded,
     });
     extraTools.push(...mcpExt.extraTools);
     systemLines.push(...mcpExt.systemLines);
+    if (posture !== "explicit") {
+      lazyServersProvider = () =>
+        availableLazyServers(lazyMcp.db, new Set(lazyMcp.state.loadedIds(params.sessionId, lazyMcp.db)));
+    }
   }
-  return { extraTools, systemLines };
+  return {
+    extraTools,
+    systemLines,
+    ...(lazyServersProvider ? { availableLazyServers: lazyServersProvider } : {}),
+  };
 }
 
 /** Attach the bundled `cortex-orchestration` and active desk skill paths for this build. */

@@ -10,7 +10,7 @@
  * only what has no AgentConfig form (see cortexAgentBuilder).
  */
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import type { DefinedTool } from "@reactive-agents/tools";
+import type { AvailableLazyServer, DefinedTool } from "@reactive-agents/tools";
 import {
   agentConfigToBuilder,
   type MCPServerConfig,
@@ -72,6 +72,11 @@ export interface BuildCortexAgentParams {
   /** Resolved MCP server configs (caller resolves IDs → configs before calling). */
   readonly mcpConfigs?: MCPServerConfig[];
   readonly tools?: string[];
+  /**
+   * Optional provider of unloaded lazy MCP servers for `discover-tools` hints
+   * (overlay — function callback, not serializable in `AgentConfig`).
+   */
+  readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
   /**
    * Host-supplied function tools registered on the agent (e.g. the chat `session-control` tool,
    * present only when a session opts into `agentControl`). Their names are added to `allowedTools`.
@@ -298,6 +303,9 @@ export async function cortexAgentBuilder(
   // the AgentConfig allow-list (cortexParamsToAgentConfig); the functions are code-only.
   const extraTools = params.extraTools ?? [];
   if (extraTools.length > 0) b = b.withTools({ tools: extraTools });
+  if (params.availableLazyServers) {
+    b = b.withTools({ availableLazyServers: params.availableLazyServers });
+  }
 
   // Web-search keys saved in Settings · Web search. Runtime-only in the framework (never in an
   // AgentConfig), so an overlay; one funnel, so chat, desk runs and gateway agents all get them.

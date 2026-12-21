@@ -41,6 +41,7 @@ export const DESK_SAFE_TOOL_NAMES = [
   "get_run_summary",
   "list_inbox_items",
   "list_mcp_servers",
+  "list_connector_presets",
   "get_cortex_settings_summary",
   "get_model_calibration",
   "update_cortex_preference",
@@ -70,7 +71,13 @@ export const DESK_APPROVAL_GATED_TOOL_NAMES = [
 export const DESK_SKILL_TOOL_NAMES: Readonly<Record<DeskSkillPackName, readonly string[]>> = {
   "cortex-runs": ["list_runs", "get_run_summary", "cancel_run", "rerun_run", "delete_run"],
   "cortex-inbox": ["list_inbox_items", "resolve_decision_gate"],
-  "cortex-mcp": ["list_mcp_servers", "set_mcp_server_enabled", "test_mcp_server", "delete_mcp_server"],
+  "cortex-mcp": [
+    "list_mcp_servers",
+    "list_connector_presets",
+    "set_mcp_server_enabled",
+    "test_mcp_server",
+    "delete_mcp_server",
+  ],
   "cortex-settings": [
     "get_cortex_settings_summary",
     "get_model_calibration",
@@ -150,8 +157,8 @@ const INBOX_RE =
   /\b(?:bot\s+)?inbox\b|\bdecision[- ]?gates?\b|\bwork[- ]?items?\b|\b(?:approve|deny|resolve)\s+(?:the\s+|a\s+)?gate\b|\bactive\s+waits?\b|\bdurable\s+waits?\b|\bpending\s+(?:approvals?|gates?|items?)\b/i;
 
 const MCP_DIRECT_RE =
-  /\b(?:list_mcp_servers|set_mcp_server_enabled|test_mcp_server|delete_mcp_server|cortex-mcp)\b/i;
-const MCP_RE = /\bmcp\s+servers?\b|\bmcp\b.{0,32}\b(?:list|show|enable|disable|toggle|test|probe|delete|remove|status|connected|tools?)\b|\b(?:list|show|enable|disable|toggle|test|probe|delete|remove)\b.{0,32}\bmcp\b/i;
+  /\b(?:list_mcp_servers|list_connector_presets|set_mcp_server_enabled|test_mcp_server|delete_mcp_server|cortex-mcp)\b/i;
+const MCP_RE = /\bmcp\s+servers?\b|\bconnector\s+(?:gallery|presets?|catalog)\b|\b(?:list|show|browse)\s+(?:available\s+|my\s+)?connectors?\b|\bmcp\b.{0,32}\b(?:list|show|enable|disable|toggle|test|probe|delete|remove|status|connected|tools?)\b|\b(?:list|show|enable|disable|toggle|test|probe|delete|remove)\b.{0,32}\bmcp\b/i;
 
 const SETTINGS_DIRECT_RE =
   /\b(?:get_cortex_settings_summary|get_model_calibration|update_cortex_preference|update_budget_limit|cortex-settings|cortex-settings-readonly)\b/i;

@@ -610,7 +610,7 @@
   />
 
   <!-- ── 5. Access ── -->
-  <BotAccessCard {entry} {mcpServers} {skillsListing} />
+  <BotAccessCard {entry} {mcpServers} {skillsListing} {onnotice} />
 
   <!-- ── 6. Notifications ── -->
   <section class="bs-group" aria-labelledby="bs-h-notifications" data-testid="bot-settings-notifications">
