@@ -15,12 +15,17 @@
  * Lifted from builder.ts pre-W25 (6,232-LOC checkpoint).
  */
 
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import type { Context } from "effect";
 import * as path from "node:path";
 import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
 import { fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
-import { scopedShellConfig } from "@reactive-agents/tools";
+import {
+  BackgroundProcessService,
+  createManageProcessesTool,
+  makeManageProcessesHandlerFromService,
+  scopedShellConfig,
+} from "@reactive-agents/tools";
 import type {
   MCPServer,
   ShellExecuteConfig,
@@ -320,12 +325,22 @@ export const buildToolInitLayer = (
         tool.definition.name === "shell-execute",
     );
     if (shell !== undefined && !hasCustomShellExecute) {
+      const bgOpt = yield* Effect.serviceOption(BackgroundProcessService);
+      const shellConfig = Option.isSome(bgOpt)
+        ? { ...shell.config, backgroundProcessService: bgOpt.value }
+        : shell.config;
       // runWorkspace: runRootShellHandler runs in the run's workspace when bound,
       // so a scoped git shell sees the repo, not a /tmp sandbox.
       yield* ts.register(
         shell.definition,
-        adaptHandler(runRootShellHandler(shellExecuteHandler, shell.config, shell.unrootedInHostCwd)),
+        adaptHandler(runRootShellHandler(shellExecuteHandler, shellConfig, shell.unrootedInHostCwd)),
       );
+      if (Option.isSome(bgOpt)) {
+        yield* ts.register(
+          createManageProcessesTool(),
+          adaptHandler(makeManageProcessesHandlerFromService(bgOpt.value)),
+        );
+      }
     }
     // Capture parent ToolService ref so spawn-agent can proxy MCP tools
     onToolServiceResolved(ts);

@@ -152,6 +152,6 @@ describe("shellExecuteTool — default value", () => {
     expect(b.riskLevel).toBe("high");
     expect(b.requiresApproval).toBe(true);
     expect(b.produces).toBe("file");
-    expect(b.parameters.map((p) => p.name)).toEqual(["command"]);
+    expect(b.parameters.map((p) => p.name)).toEqual(["command", "background", "label", "isDaemon"]);
   });
 });

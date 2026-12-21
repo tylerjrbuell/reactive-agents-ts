@@ -190,6 +190,47 @@ export {
   SANDBOX_IMAGES,
   getSeccompProfilePath,
 } from "./execution/docker-sandbox.js";
+export {
+  BackgroundProcessService,
+  BackgroundProcessServiceLive,
+  makeBackgroundProcessService,
+  DEFAULT_MAX_BUFFER_LINES,
+  DEFAULT_MAX_BUFFER_BYTES,
+  DEFAULT_KILL_GRACE_MS,
+  DEFAULT_MAX_RETAINED_PROCESSES,
+} from "./execution/background-process-service.js";
+export type {
+  BackgroundProcessState,
+  BackgroundProcessExitCallback,
+  StartBackgroundProcessRequest,
+  BackgroundProcessStartResult,
+  BackgroundProcessSnapshot,
+  BackgroundProcessOutput,
+  StopBackgroundProcessResult,
+  BackgroundProcessServiceApi,
+  BackgroundProcessServiceOptions,
+} from "./execution/background-process-service.js";
+export {
+  createManageProcessesTool,
+  createManageProcessesHandler,
+  makeManageProcessesHandlerFromService,
+  parseManageProcessesArgs,
+  MANAGE_PROCESSES_TOOL_NAME,
+  MANAGE_PROCESSES_ACTIONS,
+} from "./skills/manage-processes.js";
+export type {
+  ManageProcessesAction,
+  ManageProcessesArgs,
+  ManageProcessesBackend,
+} from "./skills/manage-processes.js";
+export {
+  BACKGROUND_SHELL_MESSAGE,
+  startBackgroundShell,
+} from "./skills/shell-background.js";
+export type {
+  ShellBackgroundConfig,
+  BackgroundShellStartResponse,
+} from "./skills/shell-background.js";
 export type {
   DockerSandboxConfig,
   DockerSandbox,

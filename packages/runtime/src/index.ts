@@ -547,6 +547,11 @@ export type {
   GatewayStimulusBridge,
 } from "./agent/gateway-stimulus-bridge.js";
 export {
+  PROCESS_COMPLETED_EVENT_PREFIX,
+  createWaitServiceExitCallback,
+  makeRuntimeBackgroundProcessLayer,
+} from "./background-process-layer.js";
+export {
   DURABLE_WAIT_STATUSES,
   DurableWaitStatusSchema,
   DurableWaitSchema,

@@ -347,6 +347,13 @@ export type { PriceSource } from "./types/events/core-events.js";
 export type { ToolCallFailureKind } from "./types/events/core-events.js";
 // Why the harness answered a tool call itself (ToolCallCompleted.replaced; absent = the tool ran).
 export type { ToolCallReplacedReason } from "./types/events/tool-call-replaced.js";
+// Background process lifecycle events (BackgroundProcessStarted / BackgroundProcessCompleted).
+export type {
+  BackgroundProcessStatus,
+  BackgroundProcessStartedEvent,
+  BackgroundProcessCompletedEvent,
+  BackgroundProcessEvent,
+} from "./types/events/background-process.js";
 // Plan primitive: plan IS the advisory checklist (plan/execute posture).
 export {
   PlanSchema,

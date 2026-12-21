@@ -9,6 +9,7 @@ import { makeDockerSandbox, runSandboxEffect } from "../execution/docker-sandbox
 import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sandbox.js";
 import { sandboxDockerEnabled } from "../flags.js";
 import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-process.js";
+import { startBackgroundShell, type ShellBackgroundConfig } from "./shell-background.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
@@ -214,7 +215,7 @@ function resolveCommandDirectories(commands: ReadonlyArray<string>): ReadonlyArr
 }
 
 /** Configuration for the shell-execute handler factory. */
-export interface ShellExecuteConfig extends ShellGitReadOnlyConfig {
+export interface ShellExecuteConfig extends ShellGitReadOnlyConfig, ShellBackgroundConfig {
   /** Working directory. Must be under /tmp unless `allowUnsafeCwd` is true. */
   readonly cwd?: string;
   /** Maximum characters to return in output (default: 4000). */
@@ -424,17 +425,10 @@ export function shellExecuteHandler(
     }
   };
 
-  // Resolve sandbox directory: default to a unique /tmp subdirectory.
+  // Validate cwd is under /tmp (unless opted out)
   const sandboxDir = (() => {
     const requested = config?.cwd;
-    if (requested) {
-      // When a cwd is provided, validate it's under /tmp (unless opted out)
-      if (!allowUnsafeCwd && !requested.startsWith("/tmp")) {
-        return null; // will emit error at call time
-      }
-      return requested;
-    }
-    // Generate a unique sandbox directory under /tmp with restrictive permissions (CWE-377)
+    if (requested) return !allowUnsafeCwd && !requested.startsWith("/tmp") ? null : requested;
     const dir = join("/tmp", `rax-sandbox-${randomUUID()}`);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return dir;
@@ -525,11 +519,17 @@ export function shellExecuteHandler(
           }
         }
 
-        // ── 5. Ensure sandbox directory exists ──
-        if (!existsSync(cwd)) {
-          mkdirSync(cwd, { recursive: true, mode: 0o700 });
-        }
+        if (!existsSync(cwd)) mkdirSync(cwd, { recursive: true, mode: 0o700 });
 
+        if (args.background === true && config?.backgroundProcessService) {
+          audit({ command, allowed: true, reason: "background-started" });
+          return Effect.runPromise(
+            startBackgroundShell(config.backgroundProcessService, {
+              command, cwd, path: executionPath, homeInCwd: config?.cwd === undefined, granted: allowedCommands,
+              timeoutMs: config?.timeoutMs, label: typeof args.label === "string" ? args.label : undefined, isDaemon: args.isDaemon === true ? true : undefined,
+            }),
+          );
+        }
         // ── 6–7. Host process: minimal env, timeout kill (shell-host-process.ts) ──
         // HOME/TMPDIR never reach the real home. A caller-supplied cwd (a
         // workspace) gets a scratch HOME outside it; the own sandbox is HOME.
