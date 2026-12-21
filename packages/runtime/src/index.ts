@@ -753,3 +753,32 @@ export type {
   DelegationReceiptMismatch,
   DelegationReceiptVerification,
 } from "./builder/build-effect/governed-delegation.js";
+
+// ─── Orchestrator Fleet Teamwork (Track B, Slice B-1, #470) ───
+export {
+  DEFAULT_MAX_PARALLEL_LEGS,
+  BotRoleSchema,
+  FleetTeamPatternSchema,
+  FleetDelegationVerbSchema,
+  FleetPeerContractSchema,
+  FleetTeamConfigSchema,
+  FleetDelegationError,
+  checkPolicyEscalation,
+  executeGovernedDelegationPlan,
+} from "./builder/build-effect/fleet-teamwork.js";
+export type {
+  BotRole,
+  FleetTeamPattern,
+  FleetDelegationVerb,
+  FleetPeerContract,
+  FleetTeamConfig,
+  FleetDelegationErrorCode,
+  PolicyEscalationCheckResult,
+  FleetDelegationLegInput,
+  FleetLegExecutionOutcome,
+  FleetLegExecutor,
+  FleetLegResult,
+  FleetDelegationTotals,
+  FleetDelegationPlanResult,
+  FleetDelegationPlanInput,
+} from "./builder/build-effect/fleet-teamwork.js";
