@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { ensureEvalResultsC4Columns } from "./eval-queries.js";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { backfillRunEndings, deleteRun } from "./queries.js";
@@ -446,7 +447,11 @@ export function applySchema(db: Database): void {
       provider       TEXT,
       model          TEXT,
       override_json  TEXT,
-      output_excerpt TEXT
+      output_excerpt TEXT,
+      ledger_dimensions_json TEXT,
+      tokens_used    INTEGER NOT NULL DEFAULT 0,
+      billed_tokens  INTEGER NOT NULL DEFAULT 0,
+      cache_read_tokens INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_eval_results_case ON cortex_eval_results(case_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_eval_results_set ON cortex_eval_results(set_id, batch_id);
@@ -615,6 +620,7 @@ export function applySchema(db: Database): void {
 
   const chatSessionCols = (db.prepare("PRAGMA table_info(cortex_chat_sessions)").all() as Array<{ name: string }>)
     .map((c) => c.name);
+  ensureEvalResultsC4Columns(db);
   if (!chatSessionCols.includes("stable_agent_id")) {
     db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN stable_agent_id TEXT");
   }

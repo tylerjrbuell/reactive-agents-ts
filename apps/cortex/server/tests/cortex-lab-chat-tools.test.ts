@@ -55,8 +55,9 @@ describe("cortex-lab skill pack", () => {
       "set_agent_skill_mode",
       "list_eval_cases",
       "run_eval_case",
+      "eval_gate",
     ]);
-    for (const tool of ["list_lab_agents", "list_skills", "list_eval_cases"]) {
+    for (const tool of ["list_lab_agents", "list_skills", "list_eval_cases", "eval_gate"]) {
       expect(safe.has(tool)).toBe(true);
       expect(gated.has(tool)).toBe(false);
     }

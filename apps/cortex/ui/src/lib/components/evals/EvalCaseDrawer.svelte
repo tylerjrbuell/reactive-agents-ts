@@ -14,7 +14,20 @@
   import { compareHref } from "$lib/run-compare.js";
   import { changesWords } from "$lib/rerun-lineage.js";
   import { toast } from "$lib/stores/toast-store.js";
-  import { checksSummary, deleteCase, describeExpectation, expectationsOfRows, fetchCaseResults, rowOfExpectation, updateCase, type EvalCase, type EvalResult, type ExpectationRow } from "$lib/eval-cases.js";
+  import {
+    checksSummary,
+    deleteCase,
+    describeExpectation,
+    expectationsOfRows,
+    fetchCaseResults,
+    ledgerDimensionLabel,
+    rowOfExpectation,
+    updateCase,
+    type EvalCase,
+    type EvalResult,
+    type ExpectationRow,
+  } from "$lib/eval-cases.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   interface Props {
     /** The case to show; `null` closes the drawer. */
@@ -119,6 +132,16 @@
                 {/each}
               </ul>
             {/if}
+            {#if r.ledgerDimensions && r.ledgerDimensions.length > 0}
+              <div class="dims" data-testid="eval-result-ledger-dimensions">
+                {#each r.ledgerDimensions as dim (dim.dimension)}
+                  <span class="dim-pill" use:tooltip={dim.details ?? `${dim.dimension}: ${Math.round(dim.score * 100)}%`}>
+                    <span class="dim-lbl">{ledgerDimensionLabel(dim.dimension)}</span>
+                    <span class="dim-val">{Math.round(dim.score * 100)}%</span>
+                  </span>
+                {/each}
+              </div>
+            {/if}
             <footer>
               <span class="data">{r.iterations} iteration{r.iterations === 1 ? "" : "s"} · ${r.costUsd.toFixed(4)}{r.costComplete ? "" : " or more"}{r.judgeCostUsd > 0 ? ` + $${r.judgeCostUsd.toFixed(4)} judge` : ""}</span>
               {#if r.runId}
@@ -150,4 +173,8 @@
   ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
   li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; font-size: var(--cortex-t-sm); color: var(--cortex-text); }
   .why { grid-column: 2; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow-wrap: anywhere; }
+  .dims { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .dim-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--cortex-r-chip); border: 1px solid var(--cortex-line); background: var(--cortex-surface-2); font-size: var(--cortex-t-2xs); }
+  .dim-lbl { color: var(--cortex-text-2); }
+  .dim-val { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
 </style>

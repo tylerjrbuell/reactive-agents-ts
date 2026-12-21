@@ -8,6 +8,7 @@
  */
 import type { CortexDb } from "./toolset-queries.js";
 import { parseExpectations, type CaseVerdict, type CheckResult, type Expectation } from "../services/eval-expectations.js";
+import type { EvalLedgerDimensionItem } from "../services/eval-ledger-projection.js";
 
 type Database = CortexDb;
 
@@ -64,6 +65,11 @@ export interface EvalResultRow {
   /** The Rerun-style changes this run applied over the case's saved config. */
   readonly override?: Record<string, unknown>;
   readonly outputExcerpt?: string;
+  /** The 4 deterministic zero-token `RunLedger` dimensions from `@reactive-agents/eval`. */
+  readonly ledgerDimensions?: readonly EvalLedgerDimensionItem[];
+  readonly tokensUsed?: number;
+  readonly billedTokens?: number;
+  readonly cacheReadTokens?: number;
 }
 
 export type NewEvalResult = Omit<EvalResultRow, "id">;
@@ -77,6 +83,15 @@ const parseJson = (s: string | null | undefined): unknown => {
   }
 };
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Additive C4 columns on `cortex_eval_results` (safe on pre-existing DBs). */
+export function ensureEvalResultsC4Columns(db: Database): void {
+  const cols = (db.prepare("PRAGMA table_info(cortex_eval_results)").all() as Array<{ name: string }>).map((c) => c.name);
+  if (!cols.includes("ledger_dimensions_json")) db.exec("ALTER TABLE cortex_eval_results ADD COLUMN ledger_dimensions_json TEXT");
+  if (!cols.includes("tokens_used")) db.exec("ALTER TABLE cortex_eval_results ADD COLUMN tokens_used INTEGER NOT NULL DEFAULT 0");
+  if (!cols.includes("billed_tokens")) db.exec("ALTER TABLE cortex_eval_results ADD COLUMN billed_tokens INTEGER NOT NULL DEFAULT 0");
+  if (!cols.includes("cache_read_tokens")) db.exec("ALTER TABLE cortex_eval_results ADD COLUMN cache_read_tokens INTEGER NOT NULL DEFAULT 0");
+}
 
 // ── Sets ──────────────────────────────────────────────────────────────────────
 
@@ -192,6 +207,10 @@ interface ResultDbRow {
   started_at: number; finished_at: number; verdict: string; error: string | null; checks_json: string;
   cost_usd: number; judge_cost_usd: number; cost_complete: number; iterations: number;
   provider: string | null; model: string | null; override_json: string | null; output_excerpt: string | null;
+  ledger_dimensions_json: string | null;
+  tokens_used: number | null;
+  billed_tokens: number | null;
+  cache_read_tokens: number | null;
 }
 
 const VERDICTS: ReadonlySet<string> = new Set(["pass", "fail", "inconclusive", "error"]);
@@ -199,6 +218,7 @@ const VERDICTS: ReadonlySet<string> = new Set(["pass", "fail", "inconclusive", "
 function resultOf(r: ResultDbRow): EvalResultRow {
   const checks = parseJson(r.checks_json);
   const override = parseJson(r.override_json);
+  const ledgerDims = parseJson(r.ledger_dimensions_json);
   return {
     id: r.id,
     caseId: r.case_id,
@@ -219,6 +239,10 @@ function resultOf(r: ResultDbRow): EvalResultRow {
     ...(r.model ? { model: r.model } : {}),
     ...(isRecord(override) ? { override } : {}),
     ...(r.output_excerpt ? { outputExcerpt: r.output_excerpt } : {}),
+    ...(Array.isArray(ledgerDims) ? { ledgerDimensions: ledgerDims as EvalLedgerDimensionItem[] } : {}),
+    ...(typeof r.tokens_used === "number" ? { tokensUsed: r.tokens_used } : {}),
+    ...(typeof r.billed_tokens === "number" ? { billedTokens: r.billed_tokens } : {}),
+    ...(typeof r.cache_read_tokens === "number" ? { cacheReadTokens: r.cache_read_tokens } : {}),
   };
 }
 
@@ -226,13 +250,18 @@ export function insertResult(db: Database, r: NewEvalResult): number {
   const res = db
     .prepare(
       `INSERT INTO cortex_eval_results (case_id, set_id, batch_id, batch_kind, run_id, started_at, finished_at, verdict, error, checks_json,
-         cost_usd, judge_cost_usd, cost_complete, iterations, provider, model, override_json, output_excerpt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         cost_usd, judge_cost_usd, cost_complete, iterations, provider, model, override_json, output_excerpt,
+         ledger_dimensions_json, tokens_used, billed_tokens, cache_read_tokens)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       r.caseId, r.setId, r.batchId, r.batchKind, r.runId ?? null, r.startedAt, r.finishedAt, r.verdict, r.error ?? null, JSON.stringify(r.checks),
       r.costUsd, r.judgeCostUsd, r.costComplete ? 1 : 0, r.iterations, r.provider ?? null, r.model ?? null,
       r.override ? JSON.stringify(r.override) : null, r.outputExcerpt ?? null,
+      r.ledgerDimensions ? JSON.stringify(r.ledgerDimensions) : null,
+      r.tokensUsed ?? 0,
+      r.billedTokens ?? 0,
+      r.cacheReadTokens ?? 0,
     );
   return Number(res.lastInsertRowid);
 }

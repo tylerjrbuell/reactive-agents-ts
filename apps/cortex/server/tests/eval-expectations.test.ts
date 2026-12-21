@@ -174,14 +174,18 @@ describe("evalSuiteOf", () => {
         },
       ],
     );
-    expect(suite.cases[0]).toEqual({
+    expect(suite.cases[0]).toMatchObject({
       id: "c1",
       name: "Case one",
       input: "Do it",
       expectedOutput: "ok",
       expectedBehavior: { shouldUseTool: "web-search", maxSteps: 4, maxCost: 0.1 },
+      text: [
+        { kind: "equals", value: "ok" },
+        { kind: "contains", value: "ok" },
+      ],
       rubric: { question: { type: "noul", instructions: "Polite?" }, passWhen: {} },
     });
-    expect(notes).toEqual(['Case one: "includes" has no EvalCase field and was left out', 'Case one: "tool-called" has no EvalCase field and was left out']);
+    expect(notes).toEqual(['Case one: extra "tool-called" (second-tool) exceeds single EvalCase.expectedBehavior.shouldUseTool slot']);
   });
 });

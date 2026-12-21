@@ -22,7 +22,8 @@ export type Expectation =
   | { readonly kind: "tool-not-called"; readonly tool: string }
   | { readonly kind: "max-iterations"; readonly value: number }
   | { readonly kind: "max-cost-usd"; readonly value: number }
-  | { readonly kind: "rubric"; readonly criterion: string };
+  | { readonly kind: "rubric"; readonly criterion: string }
+  | { readonly kind: "structured-output"; readonly jsonSchema?: Readonly<Record<string, unknown>> };
 
 export type ExpectationKind = Expectation["kind"];
 export type CheckVerdict = "pass" | "fail" | "inconclusive" | "skipped";
@@ -32,6 +33,18 @@ export interface CheckResult {
   readonly expectation: Expectation;
   readonly verdict: CheckVerdict;
   readonly detail: string;
+}
+
+export interface LedgerDimensionScore {
+  readonly dimension:
+    | "context-efficiency-ratio"
+    | "verification-cost-overhead"
+    | "trajectory-recovery-rate"
+    | "memory-hygiene-index";
+  readonly score: number;
+  readonly details?: string;
+  readonly scoreState?: "measured" | "inconclusive";
+  readonly inconclusiveReason?: string;
 }
 
 export interface EvalResult {
@@ -54,6 +67,41 @@ export interface EvalResult {
   readonly model?: string;
   readonly override?: RunChanges;
   readonly outputExcerpt?: string;
+  readonly ledgerDimensions?: readonly LedgerDimensionScore[];
+  readonly tokensUsed?: number;
+  readonly billedTokens?: number;
+  readonly cacheReadTokens?: number;
+}
+
+export type GateDecision = "default-on" | "opt-in" | "reject" | "underpowered";
+
+export interface EvalSetGateResponse {
+  readonly setId: string;
+  readonly setName: string;
+  readonly baselineBatchId: string;
+  readonly candidateBatchId: string;
+  readonly exitCode: number;
+  readonly note?: string;
+  readonly verdict: {
+    readonly decision: GateDecision;
+    readonly rationale: string;
+    readonly partial: boolean;
+    readonly aggregate: {
+      readonly liftPp: number;
+      readonly tokenOverheadPct: number;
+      readonly billedTokenOverheadPct: number;
+      readonly tiersCovered: number;
+    };
+  };
+  readonly btps: {
+    readonly baselineBilledTokens: number;
+    readonly candidateBilledTokens: number;
+    readonly baselineSolved: number;
+    readonly candidateSolved: number;
+    readonly baselineBtps: number | null;
+    readonly candidateBtps: number | null;
+    readonly deltaPct: number | null;
+  };
 }
 
 export interface CaseConfig {
@@ -169,6 +217,27 @@ export function describeExpectation(e: Expectation): string {
     case "max-iterations": return `At most ${e.value} iteration${e.value === 1 ? "" : "s"}`;
     case "max-cost-usd": return `Costs at most $${e.value}`;
     case "rubric": return `A reader finds: ${q(e.criterion, 90)}`;
+    case "structured-output": return `Matches JSON Schema ${q(JSON.stringify(e.jsonSchema ?? {}), 70)}`;
+  }
+}
+
+/** Compact display label for each of the 4 deterministic zero-token RunLedger dimensions. */
+export function ledgerDimensionLabel(dimension: LedgerDimensionScore["dimension"]): string {
+  switch (dimension) {
+    case "context-efficiency-ratio": return "Context Eff";
+    case "verification-cost-overhead": return "Verify Cost";
+    case "trajectory-recovery-rate": return "Recovery";
+    case "memory-hygiene-index": return "Mem Hygiene";
+  }
+}
+
+/** Tone and sentence-case label for a canonical C4 gate decision. */
+export function gateDecisionView(decision: GateDecision): { readonly label: string; readonly tone: "ok" | "bad" | "warn" | "neutral" } {
+  switch (decision) {
+    case "default-on": return { label: "Gate passed", tone: "ok" };
+    case "opt-in": return { label: "Opt-in (no regression)", tone: "neutral" };
+    case "underpowered": return { label: "Underpowered", tone: "warn" };
+    case "reject": return { label: "Regression rejected", tone: "bad" };
   }
 }
 
@@ -176,7 +245,7 @@ export function describeExpectation(e: Expectation): string {
 export interface KindView {
   readonly kind: ExpectationKind;
   readonly label: string;
-  readonly field: "text" | "pattern" | "tool" | "whole" | "amount" | "criterion";
+  readonly field: "text" | "pattern" | "tool" | "whole" | "amount" | "criterion" | "schema";
   readonly placeholder: string;
 }
 
@@ -190,6 +259,7 @@ export const KIND_VIEWS: readonly KindView[] = [
   { kind: "max-iterations", label: "At most iterations", field: "whole", placeholder: "e.g. 5" },
   { kind: "max-cost-usd", label: "Costs at most (USD)", field: "amount", placeholder: "e.g. 0.05" },
   { kind: "rubric", label: "A reader finds that", field: "criterion", placeholder: "a criterion a reader can judge, e.g. the answer is polite" },
+  { kind: "structured-output", label: "Matches JSON Schema", field: "schema", placeholder: '{"type":"object","required":["answer"]}' },
 ];
 
 export const kindView = (k: ExpectationKind): KindView => KIND_VIEWS.find((v) => v.kind === k) ?? KIND_VIEWS[0]!;
@@ -220,6 +290,7 @@ export function rowOfExpectation(e: Expectation): ExpectationRow {
     case "max-iterations":
     case "max-cost-usd": return newRow(e.kind, String(e.value));
     case "rubric": return newRow("rubric", e.criterion);
+    case "structured-output": return newRow("structured-output", JSON.stringify(e.jsonSchema ?? {}));
   }
 }
 
@@ -270,6 +341,19 @@ export function expectationsOfRows(rows: readonly ExpectationRow[]): RowsCheck {
       case "rubric":
         out.push({ kind: "rubric", criterion: v });
         break;
+      case "structured-output": {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(v);
+        } catch {
+          return { ok: false, error: `${at}: enter a valid JSON Schema object.` };
+        }
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          return { ok: false, error: `${at}: JSON Schema must be a JSON object.` };
+        }
+        out.push({ kind: "structured-output", jsonSchema: parsed as Record<string, unknown> });
+        break;
+      }
     }
   }
   if (out.length === 0) return { ok: false, error: "Add at least one expectation: a case with no check can never fail." };
@@ -367,3 +451,9 @@ export const runCase = (id: string, changes: RunChanges, f: FetchFn = fetch) => 
 export const runSet = (id: string, changes: RunChanges, concurrency: number, f: FetchFn = fetch) => call<BatchState>("POST", `/sets/${enc(id)}/run`, { ...changes, concurrency }, f);
 export const fetchBatch = (id: string, f: FetchFn = fetch) => call<{ batch: BatchState | null; results: readonly EvalResult[] }>("GET", `/batches/${enc(id)}`, undefined, f);
 export const cancelBatch = (id: string, f: FetchFn = fetch) => call<{ ok: true }>("POST", `/batches/${enc(id)}/cancel`, {}, f);
+/** Evaluate the canonical `@reactive-agents/eval` C4 regression gate on a set. */
+export const runSetGate = (
+  id: string,
+  body: { readonly baselineBatchId?: string; readonly candidateBatchId?: string; readonly metric?: string } = {},
+  f: FetchFn = fetch,
+) => call<EvalSetGateResponse>("POST", `/sets/${enc(id)}/gate`, body, f);

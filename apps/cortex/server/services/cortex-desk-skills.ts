@@ -48,6 +48,7 @@ export const DESK_SAFE_TOOL_NAMES = [
   "list_lab_agents",
   "list_skills",
   "list_eval_cases",
+  "eval_gate",
 ] as const;
 
 /** Mutating or high-impact desk tools that are always approval-gated in `auto` mode. */
@@ -93,6 +94,7 @@ export const DESK_SKILL_TOOL_NAMES: Readonly<Record<DeskSkillPackName, readonly 
     "set_agent_skill_mode",
     "list_eval_cases",
     "run_eval_case",
+    "eval_gate",
   ],
 };
 

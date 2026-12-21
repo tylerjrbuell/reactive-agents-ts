@@ -334,6 +334,8 @@
 
 <svelte:window onkeydown={onEsc} />
 <aside
+  data-testid="chat-trace-drawer"
+  data-right-pane="true"
   class="chat-drawer-in flex flex-shrink-0 flex-col border-l border-[color:var(--cortex-line)]
          {overlay ? 'absolute inset-y-0 right-0 z-drawer bg-[var(--cortex-surface-1)] shadow-2xl' : 'relative h-full bg-[var(--cortex-surface-1)]'}"
   style="width: {width}px"

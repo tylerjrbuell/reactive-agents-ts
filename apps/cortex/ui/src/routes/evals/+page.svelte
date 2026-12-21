@@ -24,8 +24,8 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import type { RunChanges } from "$lib/rerun-lineage.js";
   import {
-    cancelBatch, createSet, deleteSet, fetchBatch, fetchSet, fetchSets, needsAttention, passRateLabel, runCase, runSet,
-    type BatchState, type EvalCase, type SetDetail, type SetSummary,
+    cancelBatch, createSet, deleteSet, fetchBatch, fetchSet, fetchSets, needsAttention, passRateLabel, runCase, runSet, runSetGate,
+    type BatchState, type EvalCase, type EvalSetGateResponse, type SetDetail, type SetSummary,
   } from "$lib/eval-cases.js";
 
   const selectedId = $derived($page.url.searchParams.get("set"));
@@ -34,6 +34,8 @@
   let loading = $state(true);
   let error = $state("");
   let batch = $state<BatchState | null>(null);
+  let gateResult = $state<EvalSetGateResponse | null>(null);
+  let gateBusy = $state(false);
   let openCase = $state<EvalCase | null>(null);
   let runDrawer = $state<{ readonly scope: "case" | "set"; readonly caseId?: string } | null>(null);
   let newName = $state("");
@@ -78,6 +80,7 @@
   $effect(() => {
     const id = selectedId;
     batch = null;
+    gateResult = null;
     stopFollow();
     detail = null;
     if (id) void loadDetail(id);
@@ -173,6 +176,23 @@
     if (detail) window.open(`${CORTEX_SERVER_URL}/api/evals/sets/${encodeURIComponent(detail.set.id)}/export`, "_blank", "noopener");
   }
 
+  async function runRegressionGate(): Promise<void> {
+    if (!detail || gateBusy) return;
+    gateBusy = true;
+    const r = await runSetGate(detail.set.id);
+    gateBusy = false;
+    if (!r.ok) {
+      toast.error("Regression gate could not run", r.error);
+      return;
+    }
+    gateResult = r.data;
+    if (r.data.verdict.decision === "reject") {
+      toast.error("Regression gate rejected", r.data.verdict.rationale);
+    } else {
+      toast.success("Regression gate finished", r.data.verdict.rationale);
+    }
+  }
+
   const empty = $derived(!loading && sets.length === 0 && !error);
 </script>
 
@@ -222,8 +242,11 @@
               <EvalSetView
                 {detail}
                 {batch}
+                {gateResult}
+                {gateBusy}
                 onRunSet={() => void start("set", undefined, {}, 1)}
                 onRunSetWithChanges={() => (runDrawer = { scope: "set" })}
+                onRunGate={() => void runRegressionGate()}
                 onCancel={() => batch && void cancelBatch(batch.batchId)}
                 onOpenCase={(c) => (openCase = c)}
                 onRunCase={(c) => (runDrawer = { scope: "case", caseId: c.id })}

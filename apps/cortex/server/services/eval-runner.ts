@@ -20,6 +20,7 @@ import { CortexRunnerService, type LaunchParams } from "./runner-service.js";
 import { applyRunChanges, launchOf, type RunLineage, type RunLineageChanges } from "./run-lineage.js";
 import { gradeCase, type RubricJudge } from "./eval-expectations.js";
 import { factsOfRun, OUTPUT_EXCERPT_CHARS } from "./eval-case-source.js";
+import { computeRunLedgerDimensions, tokenUsageOfRunEvents } from "./eval-ledger-projection.js";
 import { makeUtilityRubricJudge } from "./eval-rubric-judge.js";
 import { scrubSecrets } from "./secret-scrub.js";
 import { errorText } from "./loop-stop-resume.js";
@@ -165,7 +166,7 @@ export class EvalRunService {
     }
   }
 
-  /** Wait for the run to end, then grade it. */
+  /** Wait for the run to end via runner completion notification (bounded by timeoutMs), then grade it. */
   private async settle(
     c: EvalCaseRow,
     runId: string,
@@ -181,13 +182,47 @@ export class EvalRunService {
       return { run: Option.getOrUndefined(run), active: active.has(runId) };
     });
     const look = () => Effect.runPromise(read.pipe(Effect.provide(this.both)));
+    const isSettled = (s: { run: RunSummary | undefined; active: boolean }): boolean =>
+      Boolean(s.run && (HELD.has(s.run.status) || (s.run.status !== "live" && !s.active)));
 
     let seen = await look();
-    while (Date.now() - startedAt < this.timeoutMs) {
-      // Ended = not live in the store AND torn down (the run's final cost is settled before teardown).
-      if (seen.run && (HELD.has(seen.run.status) || (seen.run.status !== "live" && !seen.active))) break;
-      await sleep(this.pollMs);
-      seen = await look();
+    if (!isSettled(seen)) {
+      const remaining = Math.max(0, this.timeoutMs - (Date.now() - startedAt));
+      if (remaining > 0) {
+        const hasNotifier = await Effect.runPromise(
+          Effect.map(CortexRunnerService, (r) => typeof r.onRunSettled === "function").pipe(
+            Effect.provide(this.deps.runnerLayer),
+          ),
+        );
+        if (hasNotifier) {
+          await new Promise<void>((resolve) => {
+            let done = false;
+            let unsub: (() => void) | undefined;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              unsub?.();
+              resolve();
+            };
+            const timer = setTimeout(finish, remaining);
+            void Effect.runPromise(
+              Effect.flatMap(CortexRunnerService, (r) =>
+                r.onRunSettled ? r.onRunSettled(runId, finish) : Effect.succeed(() => {}),
+              ).pipe(Effect.provide(this.deps.runnerLayer)),
+            ).then((u) => {
+              if (done) u();
+              else unsub = u;
+            });
+          });
+          seen = await look();
+        }
+        // Fallback safety loop only if a test double omits `onRunSettled` or status write lags slightly.
+        while (!isSettled(seen) && Date.now() - startedAt < this.timeoutMs) {
+          await sleep(this.pollMs);
+          seen = await look();
+        }
+      }
     }
     const run = seen.run;
     if (!run) return failed("The run's record was not found.", { runId });
@@ -207,6 +242,8 @@ export class EvalRunService {
 
     const events = await Effect.runPromise(Effect.flatMap(CortexStoreService, (s) => s.getRunEvents(runId)).pipe(Effect.provide(this.deps.storeLayer)));
     const facts = factsOfRun(run, events);
+    const ledgerDimensions = computeRunLedgerDimensions(events);
+    const tokenUsage = tokenUsageOfRunEvents(events, run.tokensUsed ?? 0);
     const provider = run.provider ?? (typeof c.launch.provider === "string" ? c.launch.provider : undefined);
     const model = run.model ?? (typeof c.launch.model === "string" ? c.launch.model : undefined);
     const judge = provider ? (this.deps.judgeFor ?? makeUtilityRubricJudge)(provider, model) : undefined;
@@ -218,6 +255,10 @@ export class EvalRunService {
       ...this.summaryOf(run),
       judgeCostUsd: grade.judgeCostUsd,
       outputExcerpt: scrubSecrets(facts.output.slice(0, OUTPUT_EXCERPT_CHARS)),
+      ledgerDimensions,
+      tokensUsed: tokenUsage.tokensUsed,
+      billedTokens: tokenUsage.billedTokens,
+      cacheReadTokens: tokenUsage.cacheReadTokens,
     });
   }
 

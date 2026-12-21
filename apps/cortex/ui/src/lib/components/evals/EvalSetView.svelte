@@ -13,21 +13,49 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import EvalTrend from "./EvalTrend.svelte";
   import VerdictBadge from "./VerdictBadge.svelte";
-  import { checksSummary, progressLabel, regressed, verdictView, type BatchState, type EvalCase, type SetDetail } from "$lib/eval-cases.js";
+  import {
+    checksSummary,
+    gateDecisionView,
+    ledgerDimensionLabel,
+    progressLabel,
+    regressed,
+    verdictView,
+    type BatchState,
+    type EvalCase,
+    type EvalSetGateResponse,
+    type SetDetail,
+  } from "$lib/eval-cases.js";
 
   interface Props {
     detail: SetDetail;
     /** The batch in flight for this set, if any. */
     batch: BatchState | null;
+    /** Latest C4 regression gate verdict for this set, if run. */
+    gateResult?: EvalSetGateResponse | null;
+    gateBusy?: boolean;
     onRunSet: () => void;
     onRunSetWithChanges: () => void;
+    onRunGate?: () => void;
     onCancel: () => void;
     onOpenCase: (c: EvalCase) => void;
     onRunCase: (c: EvalCase) => void;
     onExport: () => void;
     onDeleteSet: () => void;
   }
-  const { detail, batch, onRunSet, onRunSetWithChanges, onCancel, onOpenCase, onRunCase, onExport, onDeleteSet }: Props = $props();
+  const {
+    detail,
+    batch,
+    gateResult = null,
+    gateBusy = false,
+    onRunSet,
+    onRunSetWithChanges,
+    onRunGate,
+    onCancel,
+    onOpenCase,
+    onRunCase,
+    onExport,
+    onDeleteSet,
+  }: Props = $props();
 
   const running = $derived(batch !== null && batch.status === "running");
   const DOT: Record<string, string> = { pass: "var(--cortex-ok)", fail: "var(--cortex-bad)", inconclusive: "var(--cortex-warn)", error: "var(--cortex-warn)" };
@@ -47,6 +75,16 @@
   <div class="bar" role="group" aria-label="Run this set">
     <Button variant="primary" icon="play" disabled={running || detail.cases.length === 0} onclick={onRunSet}>Run set</Button>
     <Button icon="edit" disabled={running || detail.cases.length === 0} onclick={onRunSetWithChanges}>Run with changes…</Button>
+    {#if onRunGate}
+      <Button
+        icon="check"
+        data-testid="run-regression-gate-btn"
+        disabled={running || gateBusy || detail.cases.length === 0}
+        onclick={onRunGate}
+      >
+        {gateBusy ? "Running gate…" : "Run Regression Gate"}
+      </Button>
+    {/if}
     {#if running && batch}
       <div class="prog" role="status" data-testid="eval-progress">
         <Meter value={batch.done} max={batch.total} label="Set run progress" live />
@@ -57,6 +95,24 @@
       <span class="muted">Cancelled after {progressLabel(batch)}.</span>
     {/if}
   </div>
+
+  {#if gateResult}
+    {@const gv = gateDecisionView(gateResult.verdict.decision)}
+    <div class="gate-card" data-testid="eval-gate-verdict" data-decision={gateResult.verdict.decision}>
+      <div class="gate-head">
+        <Badge tone={gv.tone}>{gv.label}</Badge>
+        <Chip data>Lift {gateResult.verdict.aggregate.liftPp >= 0 ? "+" : ""}{gateResult.verdict.aggregate.liftPp.toFixed(1)}pp</Chip>
+        <Chip data>Billed tok {gateResult.verdict.aggregate.billedTokenOverheadPct >= 0 ? "+" : ""}{gateResult.verdict.aggregate.billedTokenOverheadPct.toFixed(1)}%</Chip>
+        {#if gateResult.btps.candidateBtps !== null}
+          <Chip data>BTpS {Math.round(gateResult.btps.candidateBtps)}</Chip>
+        {/if}
+      </div>
+      <p class="gate-rationale">{gateResult.verdict.rationale}</p>
+      {#if gateResult.note}
+        <p class="muted">{gateResult.note}</p>
+      {/if}
+    </div>
+  {/if}
 
   {#if detail.cases.length === 0}
     <EmptyState title="No cases in this set" description="Open a finished run and choose More actions, Save as eval case. Or use Save as eval case under a chat reply.">
@@ -83,6 +139,16 @@
                 <span class="muted">{checksSummary(c.latest.checks)}{c.latest.error ? `: ${c.latest.error}` : ""}</span>
               {/if}
             </div>
+            {#if c.latest?.ledgerDimensions && c.latest.ledgerDimensions.length > 0}
+              <div class="dims" data-testid="eval-ledger-dimensions">
+                {#each c.latest.ledgerDimensions as dim (dim.dimension)}
+                  <span class="dim-pill" use:tooltip={dim.details ?? `${dim.dimension}: ${Math.round(dim.score * 100)}%`}>
+                    <span class="dim-lbl">{ledgerDimensionLabel(dim.dimension)}</span>
+                    <span class="dim-val">{Math.round(dim.score * 100)}%</span>
+                  </span>
+                {/each}
+              </div>
+            {/if}
           </div>
           <div class="side">
             <span class="hist" role="img" aria-label="Last {c.history.length} results, oldest first: {[...c.history].reverse().map((h) => verdictView(h.verdict).label).join(', ') || 'none'}">
@@ -115,4 +181,11 @@
   .side { display: flex; align-items: center; gap: 12px; flex: none; }
   .hist { display: inline-flex; gap: 3px; align-items: center; }
   .hist i { width: 8px; height: 18px; border-radius: 2px; display: block; }
+  .gate-card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-1); }
+  .gate-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .gate-rationale { margin: 0; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow-wrap: anywhere; }
+  .dims { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .dim-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--cortex-r-chip); border: 1px solid var(--cortex-line); background: var(--cortex-surface-2); font-size: var(--cortex-t-2xs); }
+  .dim-lbl { color: var(--cortex-text-2); }
+  .dim-val { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
 </style>

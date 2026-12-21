@@ -26,6 +26,7 @@ import { resolveLaunch, unresolvedMessage, type VariableDef } from "./global-var
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import type { ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
 import { runCostSettled } from "./run-cost-settled.js";
+import { createRunSettledBus } from "./run-settled-bus.js";
 import type { CrashedRun } from "./crashed-runs.js";
 import { decideApproval, settledWithin, type InterruptOutcome } from "./run-interrupt.js";
 import { deskRunControl } from "./desk-run-control.js";
@@ -291,6 +292,7 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
      * down its resources, rather than waiting for a phase boundary. Answers at once; the teardown runs off the request. */
     readonly terminate: (runId: RunId) => Effect.Effect<void, CortexError>;
     readonly getActive: () => Effect.Effect<ReadonlyMap<string, ActiveEntry>, never>;
+    readonly onRunSettled?: (runId: string, cb: () => void) => Effect.Effect<() => void, never>;
     // ── Durable HITL (Phase E) — operate on agents retained while a durable run
     // is paused awaiting approval (in-process, live-session). ──
     /** Pending durable approvals across all paused runs in this process. */
@@ -345,6 +347,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
     const store = yield* CortexStoreService;
     const ingest = yield* CortexIngestService;
     const activeRef = yield* Ref.make(new Map<string, ActiveEntry>());
+    const settledBus = createRunSettledBus();
 
     // Shared teardown reused by normal completion (.finally) + terminate().
     // Atomically claims the run from activeRef so exactly ONE caller runs the
@@ -379,6 +382,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             ),
           );
         }
+        settledBus.notify(runId);
       });
 
     // Terminate (and a Stop past its grace window): interrupt the agent fiber,
@@ -655,7 +659,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
                     copy.delete(runId);
                     return copy;
                   }),
-                );
+                ).finally(() => settledBus.notify(runId));
                 return;
               }
               // Shared teardown: unsubscribe + dispose + drop from active. Idempotent
@@ -684,6 +688,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       terminate: (runId) => withLiveRun("terminate", runId, undefined, controls.terminate),
 
       getActive: () => Ref.get(activeRef),
+      onRunSettled: (runId, cb) => Effect.map(Ref.get(activeRef), (a) => settledBus.subscribe(runId, a.has(runId), cb)),
 
       // Reads the SHARED registry, so approvals from the runner, the gateway
       // (saved-agent) and chat sessions are all surfaced + actionable.

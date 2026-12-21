@@ -25,6 +25,7 @@ import {
   listCases,
   listSets,
 } from "../db/eval-queries.js";
+import { evaluateEvalSetGate } from "./eval-gate.js";
 import { listFilesystemSkillSummaries } from "./skill-filesystem.js";
 import { strategyConflictBodyOf } from "./strategy-conflict-guard.js";
 import { isSkillEvolutionMode } from "./agent-skills.js";
@@ -117,6 +118,15 @@ const RunEvalCaseInput = Schema.Struct({
   model: optStr("Optional model override."),
   strategy: optStr("Optional reasoning strategy override."),
   maxIterations: optNum("Optional iteration cap override (1–200)."),
+});
+
+const EvalGateInput = Schema.Struct({
+  setId: Schema.String.annotations({ description: "Saved eval set id to evaluate with the C4 regression gate." }),
+  baselineBatchId: optStr("Optional baseline batch id (defaults to second-latest set run)."),
+  candidateBatchId: optStr("Optional candidate batch id (defaults to latest set run)."),
+  metric: optStr('Optional metric dimension to gate (default "overall").'),
+  maxRegressionPp: optNum("Optional maximum tolerated regression in percentage points (default 5)."),
+  maxTokenOverheadPct: optNum("Optional maximum tolerated billed-token overhead percent (default 15)."),
 });
 
 const LAB_ENUM_HINTS: Readonly<Record<string, readonly string[]>> = {
@@ -397,6 +407,26 @@ export function makeLabChatTools(deps: LabChatToolsDeps): readonly DefinedTool[]
     },
   });
 
+  const evalGateTool = defineTool({
+    name: "eval_gate",
+    description:
+      "Run the canonical @reactive-agents/eval C4 regression gate on a saved Cortex eval set, returning pass-rate lift, billed-token overhead, BTpS, and gate decision.",
+    input: EvalGateInput,
+    riskLevel: "low",
+    mutatesExternalState: false,
+    handler: async (args) => {
+      const outcome = evaluateEvalSetGate(deps.db, args.setId.trim(), {
+        ...(args.baselineBatchId?.trim() ? { baselineBatchId: args.baselineBatchId.trim() } : {}),
+        ...(args.candidateBatchId?.trim() ? { candidateBatchId: args.candidateBatchId.trim() } : {}),
+        ...(args.metric?.trim() ? { metric: args.metric.trim() } : {}),
+        ...(args.maxRegressionPp !== undefined ? { maxRegressionPp: args.maxRegressionPp } : {}),
+        ...(args.maxTokenOverheadPct !== undefined ? { maxTokenOverheadPct: args.maxTokenOverheadPct } : {}),
+      });
+      if (!outcome.ok) return `error: ${outcome.error}`;
+      return JSON.stringify(outcome.data);
+    },
+  });
+
   return [
     listLabAgentsTool,
     saveLabAgentTool,
@@ -406,5 +436,6 @@ export function makeLabChatTools(deps: LabChatToolsDeps): readonly DefinedTool[]
     setAgentSkillModeTool,
     listEvalCasesTool,
     runEvalCaseTool,
+    evalGateTool,
   ];
 }

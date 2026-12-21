@@ -20,7 +20,18 @@
   import { chatStore } from "$lib/stores/chat-store.js";
   import { chatSidebarOpen } from "$lib/stores/chat-sidebar.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import { unifiedChatInspectorCount } from "$lib/stores/inspector-host.js";
+  import {
+    botWorkspaceInspectorContext,
+    inspectedAutonomousRun,
+    inspectedDelegation,
+    requestedBotRightTab,
+    unifiedChatInspectorCount,
+  } from "$lib/stores/inspector-host.js";
+  import {
+    resolveLeftSidebarKind,
+    resolveRightPaneVisibility,
+    shouldClearBotInspectorContext,
+  } from "$lib/workbench-route-state.js";
 
   interface Props {
     pathname: string;
@@ -31,9 +42,13 @@
   let { pathname, running = 0, children }: Props = $props();
 
   const chat = $derived($chatStore);
-  const isChatRoute = $derived(pathname.startsWith("/chat"));
-  const isAutonomicsRoute = $derived(pathname.startsWith("/autonomics"));
-  const showSidebar = $derived(hasLeftSidebar(pathname));
+  // Read `$page.url` directly so route transitions always sync left sidebar & right pane immediately.
+  const activePathname = $derived($page.url.pathname || pathname);
+  const activeSearch = $derived($page.url.search || "");
+  const sidebarKind = $derived(resolveLeftSidebarKind(activePathname));
+  const isChatRoute = $derived(sidebarKind === "chat");
+  const isAutonomicsRoute = $derived(sidebarKind === "autonomics");
+  const showSidebar = $derived(hasLeftSidebar(activePathname));
   const selectedAutonomicId = $derived(isAutonomicsRoute ? $page.url.searchParams.get("agentId")?.trim() || null : null);
   const selectedWorkerId = $derived(isAutonomicsRoute ? $page.url.searchParams.get("workerId")?.trim() || null : null);
 
@@ -42,15 +57,33 @@
   let wideInspector = $state(true);
   const drawerOpen = $derived(showSidebar && $chatSidebarOpen && !wide);
   const inspectorOpen = $derived($botInboxStore.inspectorOpen);
-  // On /chat and /autonomics Bot Home Chat, the unified right-side Inspector drawer
-  // (Context | Steps | Trace | Receipt | Ledger) lives inside ChatTraceDrawerHost so only ONE right drawer ever opens.
-  const showShellLedgerInspector = $derived(inspectorOpen && !isChatRoute && $unifiedChatInspectorCount === 0);
+  // Single Right-Pane Invariant: on /chat and /autonomics?agentId=..., the unified right-side
+  // Inspector/Bot drawer lives inside ChatTraceDrawerHost so at most ONE right drawer ever renders.
+  const rightPane = $derived(
+    resolveRightPaneVisibility({
+      pathname: activePathname,
+      search: activeSearch,
+      inspectorOpen,
+      unifiedHostCount: $unifiedChatInspectorCount,
+    }),
+  );
+  const showShellLedgerInspector = $derived(rightPane.showShellLedger);
   const inspectorDrawerOpen = $derived(showShellLedgerInspector && !wideInspector);
+
+  // Clear stale Bot Workspace inspector context immediately when navigating away from a Bot.
+  $effect(() => {
+    if (shouldClearBotInspectorContext(activePathname, activeSearch)) {
+      if (get(botWorkspaceInspectorContext) !== null) botWorkspaceInspectorContext.set(null);
+      if (get(requestedBotRightTab) !== null) requestedBotRightTab.set(null);
+      if (get(inspectedAutonomousRun) !== null) inspectedAutonomousRun.set(null);
+      if (get(inspectedDelegation) !== null) inspectedDelegation.set(null);
+    }
+  });
 
   function selectSession(id: string) {
     void chatStore.selectSession(id);
     chatSidebarOpen.set(false);
-    if (!pathname.startsWith("/chat")) {
+    if (!activePathname.startsWith("/chat")) {
       void goto(`/chat?session=${encodeURIComponent(id)}`);
     }
   }
@@ -101,7 +134,7 @@
 </script>
 
 <div class="relative flex min-h-0 flex-1 overflow-hidden" data-testid="workbench-shell">
-  <ActivityRail {pathname} {running} />
+  <ActivityRail pathname={activePathname} {running} />
 
   {#if showSidebar}
     {#if drawerOpen}
@@ -117,26 +150,30 @@
     <div
       bind:this={drawerEl}
       id="chat-sidebar"
+      data-testid="workbench-left-sidebar"
+      data-sidebar-kind={sidebarKind}
       inert={!wide && !drawerOpen}
       role={drawerOpen ? "dialog" : undefined}
       aria-label={drawerOpen ? "Workspace sidebar" : undefined}
       aria-modal={drawerOpen ? "true" : undefined}
       class="absolute inset-y-0 left-0 z-drawer w-[256px] max-w-[85vw] overflow-hidden transition-transform duration-200 lg:static lg:z-auto lg:max-w-none lg:flex-shrink-0 lg:translate-x-0 {drawerOpen ? 'translate-x-0' : '-translate-x-full'}"
     >
-      {#if isChatRoute}
-        <ChatSessionList
-          sessions={chat.sessions}
-          activeSessionId={chat.activeSessionId}
-          runningSessionId={chat.sending ? chat.activeSessionId : null}
-          onSelectSession={selectSession}
-        />
-      {:else if isAutonomicsRoute}
-        <AutonomicsSidebarList
-          selectedAgentId={selectedAutonomicId}
-          {selectedWorkerId}
-          onSelect={() => chatSidebarOpen.set(false)}
-        />
-      {/if}
+      {#key sidebarKind}
+        {#if isChatRoute}
+          <ChatSessionList
+            sessions={chat.sessions}
+            activeSessionId={chat.activeSessionId}
+            runningSessionId={chat.sending ? chat.activeSessionId : null}
+            onSelectSession={selectSession}
+          />
+        {:else if isAutonomicsRoute}
+          <AutonomicsSidebarList
+            selectedAgentId={selectedAutonomicId}
+            {selectedWorkerId}
+            onSelect={() => chatSidebarOpen.set(false)}
+          />
+        {/if}
+      {/key}
     </div>
   {/if}
 
@@ -156,6 +193,8 @@
 
   {#if showShellLedgerInspector}
     <div
+      data-testid="shell-ledger-inspector"
+      data-right-pane="true"
       class={wideInspector
         ? "h-full min-h-0 flex-shrink-0"
         : "absolute inset-y-0 right-0 z-drawer h-full min-h-0 max-w-[88vw] shadow-xl"}
@@ -163,7 +202,7 @@
       aria-label={inspectorDrawerOpen ? "RunLedger inspector" : undefined}
       aria-modal={inspectorDrawerOpen ? "true" : undefined}
     >
-      <ChatLedgerInspector {pathname} onClose={() => botInboxStore.setInspectorOpen(false)} />
+      <ChatLedgerInspector pathname={activePathname} onClose={() => botInboxStore.setInspectorOpen(false)} />
     </div>
   {/if}
 </div>

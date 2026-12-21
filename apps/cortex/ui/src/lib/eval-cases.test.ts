@@ -5,12 +5,15 @@ import {
   describeExpectation,
   expectationsOfRows,
   fetchDraft,
+  gateDecisionView,
+  ledgerDimensionLabel,
   newRow,
   passRateLabel,
   progressLabel,
   regressed,
   rowOfExpectation,
   runSet,
+  runSetGate,
   trendBars,
   trendPointLabel,
   verdictView,
@@ -145,5 +148,27 @@ describe("client", () => {
     expect(urls[0]).toContain("/draft?runId=r%201");
     expect(urls[1]).toContain("/draft?sessionId=s1&turnId=7");
     expect(bodies[2]).toEqual({ model: "m", concurrency: 2 });
+  });
+
+  it("round-trips structured-output JSON Schema, formats RunLedger labels, and calls POST /sets/:id/gate", async () => {
+    const schemaExp: Expectation = { kind: "structured-output", jsonSchema: { type: "object", required: ["ok"] } };
+    const row = rowOfExpectation(schemaExp);
+    expect(expectationsOfRows([row])).toEqual({ ok: true, expectations: [schemaExp] });
+    expect(expectationsOfRows([newRow("structured-output", "{not-json")]).ok).toBe(false);
+    expect(ledgerDimensionLabel("context-efficiency-ratio")).toBe("Context Eff");
+    expect(ledgerDimensionLabel("verification-cost-overhead")).toBe("Verify Cost");
+    expect(ledgerDimensionLabel("trajectory-recovery-rate")).toBe("Recovery");
+    expect(ledgerDimensionLabel("memory-hygiene-index")).toBe("Mem Hygiene");
+    expect(gateDecisionView("default-on").tone).toBe("ok");
+    expect(gateDecisionView("reject").tone).toBe("bad");
+
+    let calledUrl = "";
+    const mockFetch = (async (url: string) => {
+      calledUrl = url;
+      return new Response(JSON.stringify({ setId: "es1", verdict: { decision: "default-on" } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const res = await runSetGate("es1", {}, mockFetch);
+    expect(res.ok).toBe(true);
+    expect(calledUrl).toContain("/api/evals/sets/es1/gate");
   });
 });

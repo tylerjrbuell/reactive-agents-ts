@@ -22,6 +22,7 @@ import { parseRunChanges, launchOf } from "../services/run-lineage.js";
 import { evalSuiteOf, parseExpectations, type Expectation, type RunFacts, type RubricJudge } from "../services/eval-expectations.js";
 import { caseNameOf, factsOfRun, launchSnapshotOf, redactExpectations, suggestedExpectations, taskOfRunEvents } from "../services/eval-case-source.js";
 import { EvalRunService, MAX_ACTIVE_BATCHES, MAX_EVAL_CONCURRENCY } from "../services/eval-runner.js";
+import { evaluateEvalSetGate, type EvalSetGateOptions } from "../services/eval-gate.js";
 import { getChatSession, getChatTurns } from "../db/chat-queries.js";
 import {
   MAX_CASES_PER_SET, MAX_DESCRIPTION, MAX_NAME, MAX_SETS, batchResults, countCases, countSets, deleteCase, deleteSet, getCase, getSet,
@@ -364,6 +365,23 @@ export const evalsRouter = (
       const res = startRun("set", row.id, runs.caseIdsOf(row.id), body, set);
       if ("batchId" in res) emitResourceChanged("evals", "run-set", row.id);
       return res;
+    }, { body: t.Optional(t.Unknown()) })
+    .post("/sets/:id/gate", ({ params, body, set }) => {
+      const raw = body !== null && typeof body === "object" ? (body as Record<string, unknown>) : {};
+      const opts: EvalSetGateOptions = {
+        ...(typeof raw.baselineBatchId === "string" ? { baselineBatchId: raw.baselineBatchId } : {}),
+        ...(typeof raw.candidateBatchId === "string" ? { candidateBatchId: raw.candidateBatchId } : {}),
+        ...(typeof raw.metric === "string" ? { metric: raw.metric } : {}),
+        ...(typeof raw.maxRegressionPp === "number" ? { maxRegressionPp: raw.maxRegressionPp } : {}),
+        ...(typeof raw.maxTokenOverheadPct === "number" ? { maxTokenOverheadPct: raw.maxTokenOverheadPct } : {}),
+        ...(typeof raw.minLiftPp === "number" ? { minLiftPp: raw.minLiftPp } : {}),
+      };
+      const outcome = evaluateEvalSetGate(db, params.id, opts);
+      if (!outcome.ok) {
+        set.status = outcome.status;
+        return { error: outcome.error };
+      }
+      return outcome.data;
     }, { body: t.Optional(t.Unknown()) })
     .get("/batches/:id", ({ params, set }) => {
       const state = runs.getBatch(params.id);

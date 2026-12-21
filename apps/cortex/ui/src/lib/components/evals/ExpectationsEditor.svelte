@@ -38,7 +38,7 @@
         <Input
           id="{idBase}-value-{i}"
           aria-label="Value of expectation {i + 1}"
-          mono={row.kind === "regex" || row.kind === "tool-called" || row.kind === "tool-not-called"}
+          mono={row.kind === "regex" || row.kind === "tool-called" || row.kind === "tool-not-called" || row.kind === "structured-output"}
           placeholder={kindView(row.kind).placeholder}
           autocomplete="off"
           value={row.value}
