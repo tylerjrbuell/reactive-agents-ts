@@ -557,16 +557,19 @@ export type CommitOutcome =
  * Probe fields replace; actOrAnswer, classifierReliability, alias maps and any
  * other field the probes do not measure are kept (calibration v3 ablation,
  * 2026-11-11: overwriting dropped the act-or-answer prior). `dir` defaults to
- * this module's `calibrations/` directory.
+ * `~/.reactive-agents/calibrations` (the user calibration cache read by
+ * {@link loadCalibration}).
  */
 export async function commitCalibration(
   measured: MeasuredCalibration,
   dir?: string,
 ): Promise<CommitOutcome> {
   const fs = await import("node:fs");
+  const os = await import("node:os");
   const path = await import("node:path");
   const { normalizeModelId } = await import("./calibration.js");
-  const outDir = dir ?? path.join(path.dirname(new URL(import.meta.url).pathname), "calibrations");
+  const userHome = process.env.HOME || os.homedir();
+  const outDir = dir ?? path.join(userHome, ".reactive-agents", "calibrations");
   const outPath = path.join(outDir, `${normalizeModelId(measured.modelId)}.json`);
 
   let existing: Record<string, unknown> | undefined;
@@ -584,6 +587,7 @@ export async function commitCalibration(
 
   const merged = mergeProbeCalibration(existing, measured);
   if (!merged.ok) return { ok: false, path: outPath, reason: merged.reason };
+  fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(outPath, `${JSON.stringify(merged.calibration, null, 2)}\n`);
   return { ok: true, path: outPath, stamped: merged.stamped, kept: merged.kept };
 }

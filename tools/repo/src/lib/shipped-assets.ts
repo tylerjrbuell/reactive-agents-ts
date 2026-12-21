@@ -48,22 +48,7 @@ export interface KnownUnshipped {
 }
 
 /** Pre-existing violations found when the gate landed (2026-11-20). Remove an entry when its fix lands. */
-export const KNOWN_UNSHIPPED: readonly KnownUnshipped[] = [
-  {
-    file: "packages/testing/src/gate/registry.ts",
-    target: "dist/scenarios",
-    owner: "core-warden",
-    until: "2026-12-20",
-    why: "discoverScenarios() (exported, @unstable) reads a scenarios dir dist does not have",
-  },
-  {
-    file: "packages/llm-provider/src/calibration-runner.ts",
-    target: "dist/calibrations",
-    owner: "provider-warden",
-    until: "2026-12-20",
-    why: "commitCalibration() default dir is a WRITE target inside node_modules/dist; pick a user dir or require `dir`",
-  },
-]
+export const KNOWN_UNSHIPPED: readonly KnownUnshipped[] = []
 
 /** Split violations into new (fail), known-and-current (warn), known-and-expired (fail); also known entries that no longer match (stale, fail). */
 export function triage(

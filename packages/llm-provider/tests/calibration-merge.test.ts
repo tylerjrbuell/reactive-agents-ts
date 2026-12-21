@@ -111,9 +111,25 @@ describe("mergeProbeCalibration", () => {
 
 describe("commitCalibration (the --commit write path)", () => {
   let dir: string | undefined;
+  const originalHome = process.env.HOME;
   afterEach(() => {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
+  });
+
+  it("defaults dir to ~/.reactive-agents/calibrations and creates it when missing", async () => {
+    dir = mkdtempSync(join(tmpdir(), "cal-home-"));
+    process.env.HOME = dir;
+
+    const outcome = await commitCalibration(FULL);
+    const expectedPath = join(dir, ".reactive-agents", "calibrations", "qwen3-4b.json");
+    expect(outcome).toEqual({ ok: true, path: expectedPath, stamped: true, kept: [] });
+    expect(existsSync(expectedPath)).toBe(true);
+    const written = JSON.parse(readFileSync(expectedPath, "utf8")) as Record<string, unknown>;
+    expect(written.modelId).toBe("qwen3:4b");
+    expect(written.steeringCompliance).toBe("system-prompt");
   });
 
   it("merges into the existing JSON and keeps actOrAnswer", async () => {

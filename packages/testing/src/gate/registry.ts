@@ -7,13 +7,17 @@
 // The discovery happens once per process (lazy + cached) so repeated
 // `bun run gate:check` invocations don't re-glob.
 
-import { readdirSync } from "node:fs";
-import { join, dirname, basename } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readdirSync } from "node:fs";
+import { join, basename } from "node:path";
+import { REPO_ROOT } from "./repo-root.js";
 import type { ScenarioModule } from "./types.js";
 
-const SCENARIOS_DIR = join(
-  dirname(fileURLToPath(import.meta.url)),
+const DEFAULT_SCENARIOS_DIR = join(
+  REPO_ROOT,
+  "packages",
+  "testing",
+  "src",
+  "gate",
   "scenarios",
 );
 
@@ -27,11 +31,23 @@ let cached: readonly ScenarioModule[] | null = null;
  *
  * Filename / id mismatch surfaces as a thrown error at gate-load time so
  * health tracking can attribute regressions correctly across renames.
+ *
+ * @param scenariosDir - Optional directory override (defaults to the repo's
+ *   `packages/testing/src/gate/scenarios` via {@link REPO_ROOT}). When omitted
+ *   outside a monorepo checkout (e.g. a published npm install where the
+ *   internal scenarios directory is not shipped), returns `[]`.
  */
-export async function discoverScenarios(): Promise<readonly ScenarioModule[]> {
-  if (cached !== null) return cached;
+export async function discoverScenarios(
+  scenariosDir?: string,
+): Promise<readonly ScenarioModule[]> {
+  if (scenariosDir === undefined && cached !== null) return cached;
 
-  const files = readdirSync(SCENARIOS_DIR).filter(
+  const dir = scenariosDir ?? DEFAULT_SCENARIOS_DIR;
+  if (scenariosDir === undefined && !existsSync(dir)) {
+    return [];
+  }
+
+  const files = readdirSync(dir).filter(
     (f) =>
       f.endsWith(".ts") &&
       !f.endsWith(".d.ts") &&
@@ -45,7 +61,7 @@ export async function discoverScenarios(): Promise<readonly ScenarioModule[]> {
   const scenarios: ScenarioModule[] = [];
   for (const file of files) {
     const idFromFile = basename(file, ".ts");
-    const mod = (await import(join(SCENARIOS_DIR, file))) as {
+    const mod = (await import(join(dir, file))) as {
       readonly scenario?: ScenarioModule;
     };
     if (!mod.scenario) {
@@ -66,7 +82,9 @@ export async function discoverScenarios(): Promise<readonly ScenarioModule[]> {
 
   // Sort by id so deterministic ordering across all reads — JSON diffs stay stable.
   scenarios.sort((a, b) => a.id.localeCompare(b.id));
-  cached = scenarios;
+  if (scenariosDir === undefined) {
+    cached = scenarios;
+  }
   return scenarios;
 }
 

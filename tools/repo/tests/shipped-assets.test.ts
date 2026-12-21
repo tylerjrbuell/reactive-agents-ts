@@ -144,14 +144,11 @@ describe("triage", () => {
 })
 
 describe("real repo", () => {
-  test("passes; every finding is a KNOWN_UNSHIPPED entry and reasoning's sandbox worker is not among them", () => {
+  test("passes with zero unshipped loads and an empty KNOWN_UNSHIPPED list", () => {
     const r = run(REPO)
     expect(r?.ok).toBe(true)
     const { loads } = unshippedLoads(REPO)
-    expect(loads.some((l) => l.file.includes("code-action/sandbox.ts"))).toBe(false)
-    // packages/tools copies src/execution/sandbox-image to dist/ in tsup onSuccess.
-    expect(loads.some((l) => l.file.includes("execution/docker-sandbox.ts"))).toBe(false)
-    expect(triage(loads, "2026-11-20").fresh).toEqual([])
-    expect(KNOWN_UNSHIPPED.length).toBeGreaterThan(0)
+    expect(loads).toEqual([])
+    expect(KNOWN_UNSHIPPED).toEqual([])
   })
 })
