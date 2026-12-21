@@ -142,11 +142,28 @@ export interface TriggerMatcherGroup {
   readonly conditions: readonly TriggerMatcherCondition[];
 }
 
+export type ReflexRunContext = "new-thread" | "home-chat" | "reuse-thread";
+
+export interface ReflexModelOverride {
+  readonly provider?: string;
+  readonly model?: string;
+}
+
+export type ReflexDeliveryTarget = "home-chat" | "inbox" | "silent-unless-alert";
+
+export interface ReflexDeliveryConfig {
+  readonly target: ReflexDeliveryTarget;
+  readonly letAutonomicReact: boolean;
+}
+
 export interface TriggerFlowControl {
   readonly cooldownSeconds?: number;
   readonly dedupeKeyTemplate?: string;
   readonly debounceSeconds?: number;
   readonly rateLimitPerHour?: number;
+  readonly precheckEnabled?: boolean;
+  readonly coalesceWindowMs?: number;
+  readonly maxConsecutiveFailures?: number;
 }
 
 export interface TriggerConfig {
@@ -169,6 +186,9 @@ export interface TriggerConfig {
   readonly conditionMetric?: ConditionMetric;
   readonly conditionThreshold?: number;
   readonly conditionWindowMinutes?: number;
+  readonly runContext?: ReflexRunContext;
+  readonly modelOverride?: ReflexModelOverride | null;
+  readonly delivery?: ReflexDeliveryConfig;
 }
 
 export interface TriggerRecord {
@@ -185,6 +205,9 @@ export interface TriggerRecord {
   readonly suppressedCount: number;
   readonly lastFiredAt: number | null;
   readonly lastOutcome: TriggerOutcome | null;
+  readonly nextRunAt?: number | null;
+  readonly lastVerdict?: TriggerOutcome | null;
+  readonly lastCostUsd?: number | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }

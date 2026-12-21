@@ -19,6 +19,7 @@ import {
   DEFAULT_MATCHERS,
   SimulateTriggerInputSchema,
   UpdateTriggerInputSchema,
+  computeNextRunAt,
   evaluateMatchers,
   isInQuietHours,
   matchEventName,
@@ -83,6 +84,8 @@ interface FiringStatsRow {
   readonly suppressed_count: number;
   readonly last_fired_at: number | null;
   readonly last_outcome: string | null;
+  readonly last_run_id: string | null;
+  readonly last_cost_usd?: number | null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -128,14 +131,13 @@ function syncLegacyTriggersIfNeeded(db: AutonomicsDb, autonomicId?: string): voi
 
     const cfg = parseJsonSafe<Record<string, unknown>>(agent.config, {});
     const autonomicBlock = isRecord(cfg.autonomic) ? cfg.autonomic : null;
-    if (!autonomicBlock) continue;
-
-    const legacyTrigger = isRecord(autonomicBlock.trigger) ? autonomicBlock.trigger : null;
+    const legacyTrigger = autonomicBlock && isRecord(autonomicBlock.trigger) ? autonomicBlock.trigger : null;
     const rawMode = typeof legacyTrigger?.mode === "string" ? legacyTrigger.mode : undefined;
     const rawSchedule =
       (typeof legacyTrigger?.schedule === "string" && legacyTrigger.schedule.trim()) ||
       (agent.schedule?.trim() ?? "");
     const rawEvent = typeof legacyTrigger?.event === "string" ? legacyTrigger.event.trim() : "";
+    if (!autonomicBlock && !rawSchedule) continue;
 
     let kind: TriggerKind = "manual";
     let config: TriggerConfig = {};
@@ -191,20 +193,28 @@ function sanitizeConfigForRead(config: TriggerConfig): TriggerConfig {
 
 function hydrateTriggerRow(row: TriggerDbRow, stats?: FiringStatsRow): TriggerRecord {
   const rawConfig = parseJsonSafe<TriggerConfig>(row.config_json, {});
+  const config = sanitizeConfigForRead(rawConfig);
+  const kind = row.kind as TriggerKind;
+  const enabled = row.enabled === 1;
+  const lastFiredAt = stats?.last_fired_at ?? null;
+  const lastOutcome = (stats?.last_outcome as TriggerOutcome | null) ?? null;
   return {
     id: row.trigger_id,
     autonomicId: row.autonomic_id,
     name: row.name,
-    kind: row.kind as TriggerKind,
-    enabled: row.enabled === 1,
-    config: sanitizeConfigForRead(rawConfig),
+    kind,
+    enabled,
+    config,
     matchers: parseJsonSafe<TriggerMatcherGroup>(row.matchers_json, DEFAULT_MATCHERS),
     flowControl: parseJsonSafe<TriggerFlowControl>(row.flow_control_json, {}),
     promptTemplate: row.prompt_template,
     firedCount: stats?.fired_count ?? 0,
     suppressedCount: stats?.suppressed_count ?? 0,
-    lastFiredAt: stats?.last_fired_at ?? null,
-    lastOutcome: (stats?.last_outcome as TriggerOutcome | null) ?? null,
+    lastFiredAt,
+    lastOutcome,
+    nextRunAt: computeNextRunAt(kind, enabled, config, lastFiredAt),
+    lastVerdict: lastOutcome,
+    lastCostUsd: typeof stats?.last_cost_usd === "number" && Number.isFinite(stats.last_cost_usd) ? stats.last_cost_usd : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -216,7 +226,8 @@ function loadStatsMap(db: AutonomicsDb, autonomicId?: string): Map<string, Firin
          SUM(CASE WHEN outcome = 'matched' THEN 1 ELSE 0 END) as fired_count,
          SUM(CASE WHEN outcome != 'matched' THEN 1 ELSE 0 END) as suppressed_count,
          MAX(created_at) as last_fired_at,
-         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome
+         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome,
+         (SELECT run_id FROM cortex_trigger_firings f3 WHERE f3.trigger_id = f1.trigger_id AND f3.run_id IS NOT NULL ORDER BY created_at DESC LIMIT 1) as last_run_id
        FROM cortex_trigger_firings f1
        WHERE autonomic_id = ? AND simulated = 0
        GROUP BY trigger_id`
@@ -224,12 +235,30 @@ function loadStatsMap(db: AutonomicsDb, autonomicId?: string): Map<string, Firin
          SUM(CASE WHEN outcome = 'matched' THEN 1 ELSE 0 END) as fired_count,
          SUM(CASE WHEN outcome != 'matched' THEN 1 ELSE 0 END) as suppressed_count,
          MAX(created_at) as last_fired_at,
-         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome
+         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome,
+         (SELECT run_id FROM cortex_trigger_firings f3 WHERE f3.trigger_id = f1.trigger_id AND f3.run_id IS NOT NULL ORDER BY created_at DESC LIMIT 1) as last_run_id
        FROM cortex_trigger_firings f1
        WHERE simulated = 0
        GROUP BY trigger_id`;
   const rows = (autonomicId ? db.prepare(sql).all(autonomicId) : db.prepare(sql).all()) as FiringStatsRow[];
-  return new Map(rows.map((r) => [r.trigger_id, r]));
+  const out = new Map<string, FiringStatsRow>();
+  for (const r of rows) {
+    let lastCostUsd: number | null = null;
+    if (r.last_run_id) {
+      try {
+        const runRow = db
+          .prepare("SELECT cost_usd FROM cortex_runs WHERE run_id = ?")
+          .get(r.last_run_id) as { cost_usd: number | null } | null;
+        if (runRow && typeof runRow.cost_usd === "number" && Number.isFinite(runRow.cost_usd)) {
+          lastCostUsd = runRow.cost_usd;
+        }
+      } catch {
+        lastCostUsd = null;
+      }
+    }
+    out.set(r.trigger_id, { ...r, last_cost_usd: lastCostUsd });
+  }
+  return out;
 }
 
 /** List triggers (optionally scoped to one autonomic), with firing stats and legacy backfill. */

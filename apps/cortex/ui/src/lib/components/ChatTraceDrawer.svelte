@@ -76,7 +76,7 @@
   const BOT_TABS: ReadonlyArray<{ id: BotRightPaneTab; label: string; icon: IconName }> = [
     { id: "home", label: "Home", icon: "home" },
     { id: "settings", label: "Settings", icon: "settings" },
-    { id: "triggers", label: "Triggers", icon: "bolt" },
+    { id: "triggers", label: "Reflexes", icon: "bolt" },
     { id: "team", label: "Team", icon: "agents" },
     { id: "inspector", label: "Inspector", icon: "trace" },
   ];

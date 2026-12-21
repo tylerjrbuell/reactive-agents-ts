@@ -73,8 +73,9 @@
     error: string | null;
     /** Omit the inner ChatHeader when embedded inside a workspace that provides its own unified header (e.g. BotWorkspace). */
     embedded?: boolean;
+    initialDraft?: string;
   }
-  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error, embedded = false }: Props = $props();
+  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error, embedded = false, initialDraft = "" }: Props = $props();
 
   let message = $state("");
   // Caret in the composer (ChatComposer keeps it current): the inline `/` menu opens at it.
@@ -133,7 +134,7 @@
     void activeSession;
     traceTurnId = null;
     editingSummaryId = null;
-    message = "";
+    message = initialDraft || "";
     entering = true;
     const t = setTimeout(() => (entering = false), 700);
     return () => clearTimeout(t);

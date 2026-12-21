@@ -28,6 +28,7 @@
   } from "$lib/bot-overview-rows.js";
   import { truncateRunSummary, type BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
+  import { triggersStore } from "$lib/stores/triggers-store.js";
   import type { BotInspectorContext } from "$lib/stores/inspector-host.js";
 
   interface Props {
@@ -256,25 +257,35 @@
   <!-- Dynamic Subagent Workers -->
   <BotWorkersSection {entry} onNotice={context.onNotice} />
 
-  <!-- Triggers & Automations -->
-  <section class="ov-section" aria-label="Triggers and automations" data-testid="inspector-triggers-summary">
+  <!-- Reflexes -->
+  <section class="ov-section" aria-label="Reflexes" data-testid="inspector-triggers-summary">
     <div class="ov-heading-row">
       <h4 class="ov-heading">
-        Triggers &amp; Automations{#if triggers.length > 0}<span class="ov-heading-count">{triggers.length}</span>{/if}
+        Reflexes{#if triggers.length > 0}<span class="ov-heading-count">{triggers.length}</span>{/if}
       </h4>
-      {#if onOpenTriggers}
+      <div class="ov-heading-actions">
         <button
           type="button"
           class="ov-inline-link"
-          data-testid="inspector-manage-triggers-btn"
-          onclick={onOpenTriggers}
+          data-testid="inspector-add-reflex-btn"
+          onclick={() => triggersStore.openCreate(entry.id)}
         >
-          Manage
+          + Add reflex
         </button>
-      {/if}
+        {#if onOpenTriggers}
+          <button
+            type="button"
+            class="ov-inline-link"
+            data-testid="inspector-manage-triggers-btn"
+            onclick={onOpenTriggers}
+          >
+            Manage
+          </button>
+        {/if}
+      </div>
     </div>
     {#if triggers.length === 0}
-      <p class="ov-empty">No triggers configured.</p>
+      <p class="ov-empty">No reflexes attached yet.</p>
     {:else}
       <ul class="ov-rows">
         {#each triggers as trig (trig.id)}

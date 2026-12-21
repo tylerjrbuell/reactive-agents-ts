@@ -48,23 +48,11 @@ import {
   isRecord,
   readStoredBudget,
   readStoredDynamicSubAgents,
-  readStoredMaxIterations,
-  readStoredMcpServerIds,
-  readStoredNotifications,
-  resolveProviderForModel,
-  VALID_TRIGGER_MODES,
-  validateAutonomicId,
-  validateAutonomicTrigger,
-  validateBudget,
-  validateDynamicSubAgents,
-  validateMaxIterations,
-  validateMcpServerIds,
-  validateNotifications,
-  type AutonomicBudgetConfig,
-  type AutonomicNotificationsConfig,
-  type AutonomicTriggerConfig,
-  type AutonomicTriggerMode,
-  type AutonomicValidationError,
+  readStoredMaxIterations, readStoredMcpServerIds, readStoredMemory, readStoredNotifications,
+  resolveProviderForModel, VALID_TRIGGER_MODES, validateAutonomicId, validateAutonomicTrigger,
+  validateBudget, validateDynamicSubAgents, validateMaxIterations, validateMcpServerIds, validateMemoryConfig, validateNotifications,
+  type AutonomicBudgetConfig, type AutonomicMemoryConfig, type AutonomicNotificationsConfig,
+  type AutonomicTriggerConfig, type AutonomicTriggerMode, type AutonomicValidationError,
 } from "./autonomics-config.js";
 import {
   readStoredEgress,
@@ -125,6 +113,7 @@ export interface AutonomicEntry {
   readonly askBeforeRiskyTools: boolean;
   readonly dynamicSubAgents: boolean;
   readonly budget: AutonomicBudgetConfig | null;
+  readonly memory?: AutonomicMemoryConfig;
   readonly notifications: AutonomicNotificationsConfig;
   readonly mcpServerIds: readonly string[];
   readonly systemPrompt: string | null;
@@ -196,6 +185,7 @@ export interface CreateAutonomicInput {
   readonly askBeforeRiskyTools?: unknown;
   readonly dynamicSubAgents?: unknown;
   readonly budget?: unknown;
+  readonly memory?: unknown;
   readonly notifications?: unknown;
   readonly mcpServerIds?: unknown;
   readonly enabled?: unknown;
@@ -220,6 +210,7 @@ export interface UpdateAutonomicInput {
   readonly askBeforeRiskyTools?: unknown;
   readonly dynamicSubAgents?: unknown;
   readonly budget?: unknown;
+  readonly memory?: unknown;
   readonly notifications?: unknown;
   readonly mcpServerIds?: unknown;
   readonly enabled?: unknown;
@@ -369,6 +360,7 @@ async function rowToAutonomicEntry(
     askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
     dynamicSubAgents: readStoredDynamicSubAgents(config),
     budget: readStoredBudget(config),
+    memory: readStoredMemory(config),
     notifications: readStoredNotifications(config),
     mcpServerIds: readStoredMcpServerIds(config),
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
@@ -523,6 +515,8 @@ export async function createAutonomic(
 
   const budgetRes = validateBudget(input.budget);
   if (!budgetRes.ok) return budgetRes;
+  const memoryRes = validateMemoryConfig(input.memory);
+  if (!memoryRes.ok) return memoryRes;
 
   const notifRes = validateNotifications(input.notifications, { muted: false });
   if (!notifRes.ok) return notifRes;
@@ -570,6 +564,7 @@ export async function createAutonomic(
     notifications: notifRes.value,
     ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
     ...(budgetRes.value ? { budget: budgetRes.value } : {}),
+    memory: memoryRes.value,
     ...(strategyRes.value ? { strategy: strategyRes.value } : {}),
     ...(tierRes.value ? { tierProfile: tierRes.value } : {}),
     ...(egressRes.value ? { egress: egressRes.value } : {}),
@@ -675,6 +670,8 @@ export async function updateAutonomic(
 
   const budgetRes = validateBudget(input.budget);
   if (!budgetRes.ok) return budgetRes;
+  const memoryRes = validateMemoryConfig(input.memory);
+  if (!memoryRes.ok) return memoryRes;
   const nextBudget =
     budgetRes.value === undefined ? readStoredBudget(currentConfig) : budgetRes.value;
 
@@ -693,6 +690,8 @@ export async function updateAutonomic(
 
   const dsaRes = validateDynamicSubAgents(input.dynamicSubAgents);
   if (!dsaRes.ok) return dsaRes;
+  const memRes = validateMemoryConfig(input.memory, readStoredMemory(currentConfig));
+  if (!memRes.ok) return memRes;
 
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomySource =
@@ -729,6 +728,7 @@ export async function updateAutonomic(
     notifications: notifRes.value,
     ...(nextMcpServerIds.length > 0 ? { mcpServerIds: nextMcpServerIds } : {}),
     ...(nextBudget ? { budget: nextBudget } : {}),
+    memory: memRes.value,
     ...(nextStrategy ? { strategy: nextStrategy } : {}),
     ...(nextTierProfile ? { tierProfile: nextTierProfile } : {}),
     ...(nextEgress ? { egress: nextEgress } : {}),

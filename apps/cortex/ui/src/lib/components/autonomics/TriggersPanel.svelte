@@ -8,6 +8,13 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import { formatInboxTimestamp } from "$lib/bot-inbox.js";
   import {
+    buildEditReflexInChatPrompt,
+    formatLastVerdict,
+    formatNextRunAt,
+    formatReflexCost,
+    pendingReflexChatDraft,
+  } from "$lib/reflexes.js";
+  import {
     formatTriggerSpec,
     triggerKindIcon,
     triggerKindLabel,
@@ -33,6 +40,7 @@
     busyById?: Readonly<Record<string, boolean>>;
     autonomicNames?: Readonly<Record<string, string>>;
     onnotice?: (notice: { tone: "ok" | "bad"; text: string }) => void;
+    oneditinchat?: (autonomicId: string, prompt: string) => void;
   }
 
   let {
@@ -42,6 +50,7 @@
     busyById = {},
     autonomicNames = {},
     onnotice,
+    oneditinchat,
   }: Props = $props();
 
   let confirmingDeleteId = $state<string | null>(null);
@@ -117,6 +126,22 @@
     }
   }
 
+  function handleEditInChat(t: TriggerRecord): void {
+    const prompt = buildEditReflexInChatPrompt({
+      title: t.name,
+      kind: t.kind,
+      prompt: t.promptTemplate,
+      spec: formatTriggerSpec(t),
+      reflexId: t.id,
+    });
+    pendingReflexChatDraft.set({ autonomicId: t.autonomicId, prompt });
+    if (oneditinchat) {
+      oneditinchat(t.autonomicId, prompt);
+    } else if (typeof window !== "undefined") {
+      window.location.assign(`/autonomics?agentId=${encodeURIComponent(t.autonomicId)}`);
+    }
+  }
+
   async function handleDelete(t: TriggerRecord): Promise<void> {
     const res = await triggersStore.remove(t.id);
     confirmingDeleteId = null;
@@ -124,14 +149,14 @@
       onnotice?.({ tone: "bad", text: res.error });
       return;
     }
-    onnotice?.({ tone: "ok", text: `Deleted trigger "${t.name}".` });
+    onnotice?.({ tone: "ok", text: `Deleted reflex "${t.name}".` });
   }
 </script>
 
 <div class="tp-wrap" data-testid="triggers-panel">
   <div class="tp-head">
     <div class="tp-head-left">
-      <h2 class="tp-title">Triggers</h2>
+      <h2 class="tp-title">Reflexes</h2>
       <span class="tp-count">{triggers.length}</span>
     </div>
     <Button
@@ -141,15 +166,15 @@
       onclick={() => triggersStore.openCreate(scopedAutonomicId ?? "")}
       data-testid="new-trigger-btn"
     >
-      Add trigger
+      {scopedAutonomicId ? "Add reflex" : "New reflex"}
     </Button>
   </div>
 
   {#if triggers.length === 0}
     <EmptyState
       icon="bolt"
-      title="No triggers configured yet"
-      description="Attach schedules, event rules, signed webhooks, or metric conditions — and dry-run them with 0-token Test-Fire."
+      title="No reflexes configured yet"
+      description="Attach stimulus-driven reflexes (schedules, connector watches, webhooks, or events) and dry-run them with 0-token Test stimulus."
     >
       {#snippet actions()}
         <Button
@@ -158,7 +183,7 @@
           icon="plus"
           onclick={() => triggersStore.openCreate(scopedAutonomicId ?? "")}
         >
-          Add trigger
+          {scopedAutonomicId ? "Add reflex" : "New reflex"}
         </Button>
       {/snippet}
     </EmptyState>
@@ -182,6 +207,7 @@
               {@const busy = Boolean(busyById[t.id])}
               {@const sim = quickSimById[t.id]}
               {@const poll = quickPollById[t.id]}
+              {@const verdict = formatLastVerdict(t.lastVerdict ?? t.lastOutcome)}
               <li class="tp-row" class:paused={!t.enabled} data-testid="trigger-row-{t.id}">
                 <div class="tp-row-main">
                   <div class="tp-row-info">
@@ -212,13 +238,15 @@
                           </Badge>
                         {/if}
                       </div>
-                      <div class="tp-row-meta">
-                        <span class="tp-stat-ok">{t.firedCount} matched</span>
+                      <div class="tp-row-meta" data-testid="reflex-telemetry-{t.id}">
+                        <span>Next: <strong class="tp-meta-val">{formatNextRunAt(t.nextRunAt, t.enabled, t.kind)}</strong></span>
                         <span class="tp-sep">·</span>
-                        <span>{t.suppressedCount} suppressed</span>
-                        {#if t.flowControl.cooldownSeconds}
+                        <Badge tone={verdict.tone}>{verdict.label}</Badge>
+                        <span class="tp-sep">·</span>
+                        <span>{t.suppressedCount} suppressed · 0 tok</span>
+                        {#if t.lastCostUsd !== null && t.lastCostUsd !== undefined}
                           <span class="tp-sep">·</span>
-                          <span class="tp-mono-dim">cooldown {t.flowControl.cooldownSeconds}s</span>
+                          <span class="tp-mono-dim">{formatReflexCost(t.lastCostUsd)}</span>
                         {/if}
                         {#if t.lastFiredAt}
                           <span class="tp-sep">·</span>
@@ -246,10 +274,11 @@
                     >
                       {testingId === t.id
                         ? t.kind === "delta_poll" ? "Polling…" : "Testing…"
-                        : t.kind === "delta_poll" ? "Poll / Test now (0 tokens)" : "Test-Fire (0 tokens)"}
+                        : t.kind === "delta_poll" ? "Poll now (0 tok)" : "Test stimulus (0 tok)"}
                     </Button>
-                    <IconButton icon="edit" label="Edit trigger" size="sm" onclick={() => triggersStore.openEdit(t)} />
-                    <IconButton icon="copy" label="Clone trigger" size="sm" onclick={() => triggersStore.openClone(t)} />
+                    <IconButton icon="chat" label="Edit in chat" size="sm" onclick={() => void handleEditInChat(t)} />
+                    <IconButton icon="edit" label="Edit reflex" size="sm" onclick={() => triggersStore.openEdit(t)} />
+                    <IconButton icon="copy" label="Clone reflex" size="sm" onclick={() => triggersStore.openClone(t)} />
                     {#if confirmingDeleteId === t.id}
                       <Button size="sm" variant="danger" disabled={busy} onclick={() => void handleDelete(t)}>
                         Confirm
@@ -381,7 +410,6 @@
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     font-size: var(--cortex-t-2xs); color: var(--cortex-text-3);
   }
-  .tp-stat-ok { color: var(--cortex-ok); font-family: var(--cortex-font-data); }
   .tp-sep { color: var(--cortex-text-3); }
   .tp-mono-dim { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .tp-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

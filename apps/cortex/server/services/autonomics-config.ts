@@ -26,11 +26,25 @@ export interface AutonomicNotificationsConfig {
   readonly muted: boolean;
 }
 
-/** Per-run spend/token caps stored in `cortex_agents.config.budget` (read by `gatewayConfigToBuildParams`). */
+/** Per-run / daily spend and token caps stored in `cortex_agents.config.budget`. */
 export interface AutonomicBudgetConfig {
   readonly costLimit?: number;
+  readonly dailyCostLimit?: number;
   readonly tokenLimit?: number;
 }
+
+/** Memory defaults stored in `cortex_agents.config.memory`. */
+export interface AutonomicMemoryConfig {
+  readonly enabled: boolean;
+  readonly pinnedCore: boolean;
+  readonly autoTidy: boolean;
+}
+
+export const DEFAULT_AUTONOMIC_MEMORY: AutonomicMemoryConfig = {
+  enabled: true,
+  pinnedCore: true,
+  autoTidy: true,
+};
 
 /** Default maximum reasoning iterations for an autonomic when not explicitly configured. */
 export const DEFAULT_AUTONOMIC_MAX_ITERATIONS = 25;
@@ -252,6 +266,13 @@ export function validateBudget(
     }
     costLimit = raw.costLimit;
   }
+  let dailyCostLimit: number | undefined;
+  if (raw.dailyCostLimit !== undefined && raw.dailyCostLimit !== null && raw.dailyCostLimit !== "") {
+    if (typeof raw.dailyCostLimit !== "number" || !Number.isFinite(raw.dailyCostLimit) || raw.dailyCostLimit <= 0) {
+      return { ok: false, status: 400, code: "invalid-budget", error: 'Field "budget.dailyCostLimit" must be a positive number.' };
+    }
+    dailyCostLimit = raw.dailyCostLimit;
+  }
   let tokenLimit: number | undefined;
   if (raw.tokenLimit !== undefined && raw.tokenLimit !== null && raw.tokenLimit !== "") {
     if (typeof raw.tokenLimit !== "number" || !Number.isFinite(raw.tokenLimit) || raw.tokenLimit <= 0) {
@@ -259,13 +280,41 @@ export function validateBudget(
     }
     tokenLimit = Math.floor(raw.tokenLimit);
   }
-  if (costLimit === undefined && tokenLimit === undefined) return { ok: true, value: null };
+  if (costLimit === undefined && dailyCostLimit === undefined && tokenLimit === undefined) return { ok: true, value: null };
   return {
     ok: true,
     value: {
       ...(costLimit !== undefined ? { costLimit } : {}),
+      ...(dailyCostLimit !== undefined ? { dailyCostLimit } : {}),
       ...(tokenLimit !== undefined ? { tokenLimit } : {}),
     },
+  };
+}
+
+export function validateMemoryConfig(
+  raw: unknown,
+  current: AutonomicMemoryConfig = DEFAULT_AUTONOMIC_MEMORY,
+): { ok: true; value: AutonomicMemoryConfig } | AutonomicValidationError {
+  if (raw === undefined || raw === null) return { ok: true, value: current };
+  if (!isRecord(raw)) {
+    return { ok: false, status: 400, code: "invalid-memory", error: 'Field "memory" must be an object.' };
+  }
+  return {
+    ok: true,
+    value: {
+      enabled: typeof raw.enabled === "boolean" ? raw.enabled : current.enabled,
+      pinnedCore: typeof raw.pinnedCore === "boolean" ? raw.pinnedCore : current.pinnedCore,
+      autoTidy: typeof raw.autoTidy === "boolean" ? raw.autoTidy : current.autoTidy,
+    },
+  };
+}
+
+export function readStoredMemory(config: Record<string, unknown>): AutonomicMemoryConfig {
+  if (!isRecord(config.memory)) return DEFAULT_AUTONOMIC_MEMORY;
+  return {
+    enabled: typeof config.memory.enabled === "boolean" ? config.memory.enabled : DEFAULT_AUTONOMIC_MEMORY.enabled,
+    pinnedCore: typeof config.memory.pinnedCore === "boolean" ? config.memory.pinnedCore : DEFAULT_AUTONOMIC_MEMORY.pinnedCore,
+    autoTidy: typeof config.memory.autoTidy === "boolean" ? config.memory.autoTidy : DEFAULT_AUTONOMIC_MEMORY.autoTidy,
   };
 }
 
@@ -280,13 +329,18 @@ export function readStoredBudget(config: Record<string, unknown>): AutonomicBudg
     typeof config.budget.costLimit === "number" && Number.isFinite(config.budget.costLimit) && config.budget.costLimit > 0
       ? config.budget.costLimit
       : undefined;
+  const dailyCostLimit =
+    typeof config.budget.dailyCostLimit === "number" && Number.isFinite(config.budget.dailyCostLimit) && config.budget.dailyCostLimit > 0
+      ? config.budget.dailyCostLimit
+      : undefined;
   const tokenLimit =
     typeof config.budget.tokenLimit === "number" && Number.isFinite(config.budget.tokenLimit) && config.budget.tokenLimit > 0
       ? Math.floor(config.budget.tokenLimit)
       : undefined;
-  if (costLimit === undefined && tokenLimit === undefined) return null;
+  if (costLimit === undefined && dailyCostLimit === undefined && tokenLimit === undefined) return null;
   return {
     ...(costLimit !== undefined ? { costLimit } : {}),
+    ...(dailyCostLimit !== undefined ? { dailyCostLimit } : {}),
     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
   };
 }

@@ -1,40 +1,34 @@
 <script lang="ts">
   /**
-   * Modal form for creating or editing a Cortex Autonomic (`BotHomeManifest`).
-   * Reuses the shared Cortex provider catalog (`$lib/providers.js`), model loader
-   * (`$lib/framework-models.js`), cron validator (`$lib/gateway-schedules.js`),
-   * and kit `Overlay`, `Select` (no native `<select>`), `Input`, `Textarea`,
-   * `Switch`, `Field`, `Badge`.
+   * 2-Column Studio Modal (~760px) for creating or editing a Cortex Autonomic (WHO).
+   *
+   * Decoupled from schedule/trigger/default-run-prompt clutter:
+   * - Left (~58%): Identity & SOUL (inline-editable name, muted mono ID pill,
+   *   1-line Purpose, non-clobbering Starter Archetype chips, spacious SOUL editor).
+   * - Right (~42%): Capabilities & Guardrails (Default provider & model,
+   *   3-mode Tool Posture with live reachable-tool count, Memory defaults,
+   *   optional Budget guardrail).
    */
   import { untrack } from "svelte";
   import {
-    SCHEDULE_PRESETS,
-    TRIGGER_MODE_OPTIONS,
-    cronForPreset,
     policySummaryToPosture,
     postureToAutonomy,
-    resolveAutonomicTriggerMode,
-    schedulePresetForCron,
     slugifyAutonomicId,
     validateAutonomicDraft,
+    type AutonomicBudgetConfig,
     type AutonomicEntry,
     type AutonomicPosture,
-    type AutonomicTriggerConfig,
-    type AutonomicTriggerMode,
-    type SchedulePresetId,
   } from "$lib/autonomics.js";
-  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import {
-    simulateTriggers,
-    suppressedCountOf,
-    type SimulateTriggerResponse,
-  } from "$lib/trigger-simulation.js";
+    AUTONOMIC_ARCHETYPES,
+    applyArchetypeToDraft,
+    type AutonomicArchetype,
+  } from "$lib/reflexes.js";
+  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import { fetchModelsForProvider, modelSelectOption } from "$lib/framework-models.js";
-  import { cronProblem } from "$lib/gateway-schedules.js";
   import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -48,7 +42,6 @@
   interface Props {
     open: boolean;
     editing?: AutonomicEntry | null;
-    /** Prefill values for Create mode (e.g. from Chat inline `AutonomicCreateCard` Edit action). */
     prefill?: AutonomicDraftPrefill | null;
     onclose: () => void;
     onsaved?: (entry: AutonomicEntry) => void;
@@ -62,16 +55,19 @@
   let id = $state("");
   let idTouched = $state(false);
   let description = $state("");
+  let purposeEditedByUser = $state(false);
   let systemPrompt = $state("");
-  let prompt = $state("");
+  let soulEditedByUser = $state(false);
+  let selectedArchetype = $state<AutonomicArchetype["id"] | null>(null);
+
   let provider = $state("anthropic");
   let model = $state("");
   let posture = $state<AutonomicPosture>("read-only");
-  let triggerMode = $state<AutonomicTriggerMode>("schedule");
-  let schedulePreset = $state<SchedulePresetId>("weekdays-9am");
-  let customCron = $state("0 9 * * 1-5");
-  let eventName = $state("");
-  let ruleId = $state("");
+  let memoryEnabled = $state(true);
+  let memoryPinnedCore = $state(true);
+  let memoryAutoTidy = $state(true);
+  let maxCostPerRun = $state("");
+  let maxCostPerDay = $state("");
   let enabled = $state(true);
 
   let providers = $state<Array<{ value: string; label: string }>>(
@@ -85,14 +81,6 @@
   let submitting = $state(false);
   let error = $state("");
 
-  let simulating = $state(false);
-  let simError = $state("");
-  let simResult = $state<SimulateTriggerResponse | null>(null);
-
-  const effectiveCron = $derived(cronForPreset(schedulePreset, customCron));
-  const customCronError = $derived(
-    triggerMode === "schedule" && schedulePreset === "custom" ? cronProblem(customCron) : null,
-  );
   const explicitPolicy = $derived(postureToAutonomy("explicit").tools ?? {});
   const explicitToolLists = $derived.by(() => {
     const existing = editing?.policySummary;
@@ -125,9 +113,7 @@
     loadingModels = false;
     modelOptions = result.options.map(modelSelectOption);
     modelNote = result.note ?? result.error ?? "";
-    if (preserveCurrentModel && model.trim()) {
-      return;
-    }
+    if (preserveCurrentModel && model.trim()) return;
     if (result.default) {
       model = result.default;
     } else if (result.options.length > 0) {
@@ -137,7 +123,6 @@
     }
   }
 
-  // Initialize form ONLY when the modal transitions open (never re-run on field edits like `provider`).
   $effect(() => {
     const isOpen = open;
     const target = editing;
@@ -146,8 +131,7 @@
 
     untrack(() => {
       error = "";
-      simError = "";
-      simResult = null;
+      selectedArchetype = null;
       let initialProvider = "anthropic";
       let hasExistingModel = false;
 
@@ -156,54 +140,55 @@
         id = target.id;
         idTouched = true;
         description = target.description ?? "";
+        purposeEditedByUser = Boolean(description.trim());
         systemPrompt = target.systemPrompt ?? "";
-        prompt = target.prompt ?? "";
+        soulEditedByUser = Boolean(systemPrompt.trim());
         initialProvider = target.provider ?? "anthropic";
         provider = initialProvider;
         model = target.model ?? "";
         hasExistingModel = Boolean(model.trim());
         posture = target.toolPosture ?? policySummaryToPosture(target.policySummary);
-        triggerMode = resolveAutonomicTriggerMode(target);
-        const savedCron = target.trigger?.schedule ?? target.schedule ?? "0 9 * * 1-5";
-        schedulePreset = schedulePresetForCron(savedCron);
-        customCron = savedCron;
-        eventName = target.trigger?.event ?? "";
-        ruleId = target.trigger?.ruleId ?? "";
+        memoryEnabled = target.memory?.enabled ?? true;
+        memoryPinnedCore = target.memory?.pinnedCore ?? true;
+        memoryAutoTidy = target.memory?.autoTidy ?? true;
+        maxCostPerRun = target.budget?.costLimit !== undefined ? String(target.budget.costLimit) : "";
+        maxCostPerDay = target.budget?.dailyCostLimit !== undefined ? String(target.budget.dailyCostLimit) : "";
         enabled = target.status !== "paused";
       } else if (draft) {
         name = draft.name;
         id = draft.id;
         idTouched = Boolean(draft.id);
         description = draft.description;
+        purposeEditedByUser = Boolean(draft.description.trim());
         systemPrompt = draft.systemPrompt;
-        prompt = draft.prompt;
+        soulEditedByUser = Boolean(draft.systemPrompt.trim());
         initialProvider = draft.provider || "anthropic";
         provider = initialProvider;
         model = draft.model;
         hasExistingModel = Boolean(model.trim());
         posture = draft.toolPosture;
-        triggerMode = draft.triggerMode;
-        const draftCron = draft.schedule || "0 9 * * 1-5";
-        schedulePreset = schedulePresetForCron(draftCron);
-        customCron = draftCron;
-        eventName = draft.event;
-        ruleId = draft.ruleId;
+        memoryEnabled = true;
+        memoryPinnedCore = true;
+        memoryAutoTidy = true;
+        maxCostPerRun = "";
+        maxCostPerDay = "";
         enabled = draft.enabled;
       } else {
         name = "";
         id = "";
         idTouched = false;
         description = "";
+        purposeEditedByUser = false;
         systemPrompt = "";
-        prompt = "";
+        soulEditedByUser = false;
         provider = initialProvider;
         model = "";
         posture = "read-only";
-        triggerMode = "schedule";
-        schedulePreset = "weekdays-9am";
-        customCron = "0 9 * * 1-5";
-        eventName = "";
-        ruleId = "";
+        memoryEnabled = true;
+        memoryPinnedCore = true;
+        memoryAutoTidy = true;
+        maxCostPerRun = "";
+        maxCostPerDay = "";
         enabled = true;
       }
 
@@ -224,41 +209,35 @@
     void loadModelsFor(nextProvider, false);
   }
 
-  function onSchedulePresetChange(next: string): void {
-    const preset = next as SchedulePresetId;
-    schedulePreset = preset;
-    if (preset !== "custom") {
-      customCron = cronForPreset(preset, customCron);
-    }
+  function applyArchetype(arch: AutonomicArchetype): void {
+    selectedArchetype = arch.id;
+    const next = applyArchetypeToDraft(
+      { description, systemPrompt, posture },
+      arch,
+      { soulEditedByUser, purposeEditedByUser },
+    );
+    description = next.description;
+    systemPrompt = next.systemPrompt;
+    posture = next.posture;
   }
 
-  async function runSimulate(): Promise<void> {
-    simError = "";
-    simResult = null;
-    simulating = true;
-    const targetRuleId = ruleId.trim() || (id.trim() ? `${id.trim()}-event` : undefined);
-    const res = await simulateTriggers({
-      ...(targetRuleId ? { ruleId: targetRuleId } : {}),
-      maxSamples: 5,
-    });
-    simulating = false;
-    if (!res.ok) {
-      simError = res.error;
-      return;
-    }
-    simResult = res.data;
+  function parseOptionalPositive(raw: string): number | undefined | "invalid" {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return "invalid";
+    return num;
   }
 
   async function handleSubmit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     error = "";
-    const cron = effectiveCron;
     const draftError = validateAutonomicDraft({
       id,
       name,
-      triggerMode,
-      schedule: cron,
-      eventName,
+      triggerMode: "manual",
+      schedule: "",
+      eventName: "",
       editing: isEditing,
     });
     if (draftError) {
@@ -266,29 +245,42 @@
       return;
     }
 
-    const trigger: AutonomicTriggerConfig =
-      triggerMode === "schedule"
-        ? { mode: "schedule", schedule: cron }
-        : triggerMode === "event"
-          ? {
-              mode: "event",
-              event: eventName.trim(),
-              ruleId: ruleId.trim() || `${id.trim()}-event`,
-            }
-          : { mode: "manual" };
+    const perRun = parseOptionalPositive(maxCostPerRun);
+    if (perRun === "invalid") {
+      error = "Max $/run must be a positive number.";
+      return;
+    }
+    const perDay = parseOptionalPositive(maxCostPerDay);
+    if (perDay === "invalid") {
+      error = "Max $/day must be a positive number.";
+      return;
+    }
+    const existingTokenLimit = editing?.budget?.tokenLimit;
+    const budget: AutonomicBudgetConfig | null =
+      perRun !== undefined || perDay !== undefined || existingTokenLimit !== undefined
+        ? {
+            ...(perRun !== undefined ? { costLimit: perRun } : {}),
+            ...(perDay !== undefined ? { dailyCostLimit: perDay } : {}),
+            ...(existingTokenLimit !== undefined ? { tokenLimit: existingTokenLimit } : {}),
+          }
+        : null;
 
     const payload = {
       ...(isEditing ? {} : { id: id.trim() }),
       name: name.trim(),
       description: description.trim(),
       systemPrompt: systemPrompt.trim(),
-      prompt: prompt.trim(),
       provider,
       ...(model.trim() ? { model: model.trim() } : {}),
       enabled,
       toolPosture: posture,
       autonomy: postureToAutonomy(posture),
-      trigger,
+      memory: {
+        enabled: memoryEnabled,
+        pinnedCore: memoryEnabled && memoryPinnedCore,
+        autoTidy: memoryEnabled && memoryAutoTidy,
+      },
+      budget,
     };
 
     submitting = true;
@@ -309,12 +301,18 @@
 
 <Overlay
   {open}
-  title={isEditing ? `Edit ${editing?.id}` : "New autonomic"}
+  title={isEditing ? `Edit autonomic · ${editing?.name || editing?.id}` : "New autonomic"}
   kind="modal"
-  width={580}
+  width={760}
+  class="autonomic-studio-overlay"
   {onclose}
 >
-  <form id="create-autonomic-form" class="autonomic-form" onsubmit={handleSubmit} data-testid="create-autonomic-modal">
+  <form
+    id="create-autonomic-form"
+    class="studio-form"
+    onsubmit={handleSubmit}
+    data-testid="create-autonomic-modal"
+  >
     {#if error}
       <div class="form-error" role="alert">
         <Icon name="alert" size="sm" />
@@ -322,290 +320,374 @@
       </div>
     {/if}
 
-    <div class="two-col">
-      <Field id="autonomic-name" label="Name">
-        <Input
-          id="autonomic-name"
-          bind:value={name}
-          oninput={onNameInput}
-          placeholder="PR triage"
-          required
-        />
-      </Field>
-
-      <Field
-        id="autonomic-id"
-        label="ID"
-        hint={isEditing ? "Immutable identifier" : "Auto-slugged from name"}
-      >
-        <Input
-          id="autonomic-id"
-          bind:value={id}
-          mono
-          disabled={isEditing}
-          oninput={() => { idTouched = true; }}
-          placeholder="pr-triage"
-          required
-        />
-      </Field>
-    </div>
-
-    <Field id="autonomic-desc" label="Description">
-      <Input
-        id="autonomic-desc"
-        bind:value={description}
-        placeholder="Reviews incoming PRs and flags risky changes"
-      />
-    </Field>
-
-    <Field id="autonomic-system-prompt" label="Role and instructions">
-      <Textarea
-        id="autonomic-system-prompt"
-        bind:value={systemPrompt}
-        rows={3}
-        placeholder="You are a careful reviewer. Summarize risks concisely and escalate uncertain changes."
-      />
-    </Field>
-
-    <Field id="autonomic-prompt" label="Default run prompt">
-      <Input
-        id="autonomic-prompt"
-        bind:value={prompt}
-        placeholder="Check open items and report anything requiring attention."
-      />
-    </Field>
-
-    <div class="two-col">
-      <Field id="autonomic-provider" label="Provider">
-        <Select
-          id="autonomic-provider"
-          value={provider}
-          options={providers}
-          onchange={onProviderChange}
-          data-testid="autonomic-provider-select"
-        />
-      </Field>
-
-      <Field
-        id="autonomic-model"
-        label="Model"
-        hint={loadingModels ? "Loading models…" : modelNote || (modelOptions.length === 0 ? "Enter a model id" : undefined)}
-      >
-        {#if modelOptions.length > 0}
-          <Select
-            id="autonomic-model"
-            bind:value={model}
-            options={modelOptions}
-            placeholder="Select a model"
-            data-testid="autonomic-model-select"
+    <div class="studio-grid">
+      <!-- Left column (~58%): Identity & SOUL -->
+      <div class="col-identity">
+        <div class="title-block">
+          <input
+            id="autonomic-name"
+            type="text"
+            class="inline-title-input"
+            bind:value={name}
+            oninput={onNameInput}
+            placeholder="Name your autonomic…"
+            aria-label="Autonomic name"
+            required
+            data-testid="autonomic-name-input"
           />
-        {:else}
+          <div class="id-pill-row">
+            <span class="id-pill-prefix">id</span>
+            <input
+              id="autonomic-id"
+              type="text"
+              class="id-pill-input"
+              bind:value={id}
+              disabled={isEditing}
+              oninput={() => { idTouched = true; }}
+              placeholder="auto-slug"
+              aria-label="Autonomic identifier"
+              required
+              data-testid="autonomic-id-input"
+            />
+          </div>
+        </div>
+
+        <Field id="autonomic-desc" label="Purpose">
           <Input
-            id="autonomic-model"
-            bind:value={model}
-            mono
-            placeholder="Model identifier"
-            data-testid="autonomic-model-input"
-          />
-        {/if}
-      </Field>
-    </div>
-
-    <Field id="autonomic-posture" label="Tool posture">
-      <ToolPosturePicker
-        variant="inline"
-        value={posture}
-        {explicitCount}
-        onchange={(v) => { posture = v; }}
-        testId="autonomic-tool-posture"
-      />
-      {#if posture === "explicit"}
-        <p class="sim-hint" data-testid="autonomic-explicit-summary">
-          Allow: {explicitToolLists.allow.join(", ") || "none"} · Approval: {explicitToolLists.requireApproval.join(", ") || "none"}
-        </p>
-      {/if}
-    </Field>
-
-    <Field id="autonomic-trigger-mode" label="Trigger rule">
-      <Select
-        id="autonomic-trigger-mode"
-        bind:value={triggerMode}
-        options={TRIGGER_MODE_OPTIONS}
-        onchange={(v) => { triggerMode = v as AutonomicTriggerMode; }}
-        data-testid="autonomic-trigger-mode-select"
-      />
-    </Field>
-
-    {#if triggerMode === "schedule"}
-      <div class="schedule-box">
-        <Field id="autonomic-schedule-preset" label="Schedule">
-          <Select
-            id="autonomic-schedule-preset"
-            value={schedulePreset}
-            options={SCHEDULE_PRESETS}
-            onchange={onSchedulePresetChange}
-            data-testid="autonomic-schedule-preset-select"
+            id="autonomic-desc"
+            bind:value={description}
+            oninput={() => { purposeEditedByUser = true; }}
+            placeholder="One clear sentence describing what this autonomic owns"
+            data-testid="autonomic-purpose-input"
           />
         </Field>
 
-        {#if schedulePreset === "custom"}
-          <Field
-            id="autonomic-schedule"
-            label="Custom cron expression"
-            error={customCronError ?? undefined}
-            hint={customCronError ? undefined : "5 fields: minute hour day month weekday"}
-          >
-            <Input
-              id="autonomic-schedule"
-              bind:value={customCron}
-              mono
-              invalid={customCronError !== null}
-              placeholder="0 9 * * 1-5"
-              data-testid="autonomic-custom-cron-input"
-            />
-          </Field>
-        {/if}
-
-        <div class="cron-preview" data-testid="autonomic-cron-preview">
-          <span class="cron-preview-label">Cron</span>
-          <code class="cron-preview-code">{effectiveCron || "—"}</code>
+        <div class="archetype-bar" role="group" aria-label="Starter archetypes" data-testid="autonomic-archetypes">
+          <span class="archetype-label">Starter archetype</span>
+          <div class="archetype-chips">
+            {#each AUTONOMIC_ARCHETYPES as arch (arch.id)}
+              <button
+                type="button"
+                class="arch-chip"
+                class:active={selectedArchetype === arch.id}
+                onclick={() => applyArchetype(arch)}
+                data-testid="archetype-chip-{arch.id}"
+              >
+                {arch.label}
+              </button>
+            {/each}
+          </div>
         </div>
+
+        <Field
+          id="autonomic-system-prompt"
+          label="Role & instructions (SOUL)"
+          hint="Persistent identity, judgment, and boundaries carried into Home Chat and every Reflex."
+        >
+          <Textarea
+            id="autonomic-system-prompt"
+            bind:value={systemPrompt}
+            oninput={() => { soulEditedByUser = true; }}
+            rows={7}
+            placeholder="Define how this autonomic reasons, what it prioritizes, and when it should escalate to you."
+            data-testid="autonomic-soul-input"
+          />
+        </Field>
       </div>
-    {:else if triggerMode === "event"}
-      <div class="event-box">
-        <div class="two-col">
-          <Field id="autonomic-event" label="Event name">
-            <Input id="autonomic-event" bind:value={eventName} mono placeholder="github.pr.opened" />
-          </Field>
-          <Field id="autonomic-rule-id" label="Rule ID" hint="Optional StimulusPipeline rule id">
-            <Input id="autonomic-rule-id" bind:value={ruleId} mono placeholder="{id || 'bot'}-event" />
-          </Field>
+
+      <!-- Right column (~42%): Capabilities & Guardrails -->
+      <div class="col-rail">
+        <div class="rail-section">
+          <h3 class="rail-heading">Default provider &amp; model</h3>
+          <div class="rail-stack">
+            <Field id="autonomic-provider" label="Provider">
+              <Select
+                id="autonomic-provider"
+                value={provider}
+                options={providers}
+                onchange={onProviderChange}
+                data-testid="autonomic-provider-select"
+              />
+            </Field>
+            <Field
+              id="autonomic-model"
+              label="Model"
+              hint={loadingModels ? "Loading models…" : modelNote || (modelOptions.length === 0 ? "Enter a model id" : undefined)}
+            >
+              {#if modelOptions.length > 0}
+                <Select
+                  id="autonomic-model"
+                  bind:value={model}
+                  options={modelOptions}
+                  placeholder="Select a model"
+                  data-testid="autonomic-model-select"
+                />
+              {:else}
+                <Input
+                  id="autonomic-model"
+                  bind:value={model}
+                  mono
+                  placeholder="Model identifier"
+                  data-testid="autonomic-model-input"
+                />
+              {/if}
+            </Field>
+          </div>
         </div>
 
-        <div class="sim-row">
-          <Button
-            size="sm"
-            variant="default"
-            icon="play"
-            disabled={simulating}
-            onclick={() => void runSimulate()}
-            data-testid="autonomic-simulate-btn"
-          >
-            {simulating ? "Simulating…" : "Simulate"}
-          </Button>
-          <span class="sim-hint">Dry-run against recorded StimulusPipeline events (zero tokens).</span>
+        <div class="rail-section">
+          <h3 class="rail-heading">Tool posture</h3>
+          <ToolPosturePicker
+            variant="inline"
+            value={posture}
+            {explicitCount}
+            onchange={(v) => { posture = v; }}
+            testId="autonomic-tool-posture"
+          />
         </div>
 
-        {#if simError}
-          <p class="sim-err" role="alert">{simError}</p>
-        {:else if simResult}
-          <div class="sim-result" data-testid="autonomic-simulate-result">
-            <Badge tone="neutral">{simResult.eventCount} events</Badge>
-            <Badge tone="ok">{simResult.simulation.wouldFire} fired</Badge>
-            <Badge tone="io">{suppressedCountOf(simResult.simulation)} suppressed</Badge>
+        <div class="rail-section">
+          <h3 class="rail-heading">Memory</h3>
+          <div class="memory-switches">
+            <Switch
+              id="autonomic-mem-enabled"
+              bind:checked={memoryEnabled}
+              label="Pinned Core + Zettelkasten"
+            />
+            {#if memoryEnabled}
+              <Switch
+                id="autonomic-mem-tidy"
+                bind:checked={memoryAutoTidy}
+                label="Auto-tidy memory"
+              />
+            {/if}
+          </div>
+        </div>
+
+        <div class="rail-section">
+          <h3 class="rail-heading">Budget guardrail</h3>
+          <div class="budget-grid">
+            <Field id="autonomic-cost-run" label="Max $/run">
+              <Input
+                id="autonomic-cost-run"
+                type="number"
+                bind:value={maxCostPerRun}
+                mono
+                placeholder="0.50"
+                data-testid="autonomic-budget-run"
+              />
+            </Field>
+            <Field id="autonomic-cost-day" label="Max $/day">
+              <Input
+                id="autonomic-cost-day"
+                type="number"
+                bind:value={maxCostPerDay}
+                mono
+                placeholder="5.00"
+                data-testid="autonomic-budget-day"
+              />
+            </Field>
+          </div>
+        </div>
+
+        {#if isEditing}
+          <div class="rail-section">
+            <Switch
+              id="autonomic-enabled"
+              bind:checked={enabled}
+              label="Active"
+            />
           </div>
         {/if}
       </div>
-    {/if}
-
-    <Switch
-      id="autonomic-enabled"
-      label="Enable immediately"
-      hint="Paused autonomics stay saved without running on schedule."
-      bind:checked={enabled}
-    />
+    </div>
   </form>
 
   {#snippet actions()}
-    <Button variant="ghost" onclick={onclose} disabled={submitting}>Cancel</Button>
+    <Button size="sm" variant="ghost" onclick={onclose} disabled={submitting}>
+      Cancel
+    </Button>
     <Button
+      size="sm"
+      variant="primary"
       type="submit"
       form="create-autonomic-form"
-      variant="primary"
-      icon={isEditing ? "check" : "plus"}
       disabled={submitting}
-      data-testid="autonomic-submit-btn"
+      data-testid="save-autonomic-btn"
     >
-      {submitting ? "Saving…" : isEditing ? "Save changes" : "Create autonomic"}
+      {submitting
+        ? isEditing ? "Saving…" : "Creating…"
+        : isEditing ? "Save changes" : "Create Autonomic"}
     </Button>
   {/snippet}
 </Overlay>
 
 <style>
-  .autonomic-form {
+  .studio-form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-  }
-  .two-col {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    min-width: 0;
   }
   .form-error {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--cortex-bad);
+    padding: 9px 12px;
     border-radius: var(--cortex-r-ctl);
+    border: 1px solid var(--cortex-bad);
     background: var(--cortex-bad-tint);
     color: var(--cortex-bad);
     font-size: var(--cortex-t-xs);
   }
-  .schedule-box,
-  .event-box {
+  .studio-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 58%) minmax(0, 42%);
+    gap: 0;
+    margin: -16px;
+    min-width: 0;
+  }
+  .col-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 22px 22px;
+    min-width: 0;
+  }
+  .col-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px 20px 22px;
+    background: var(--cortex-surface-2);
+    border-left: 1px solid var(--cortex-line);
+    min-width: 0;
+  }
+  .title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .inline-title-input {
+    width: 100%;
+    padding: 4px 0;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    color: var(--cortex-text);
+    font-family: var(--cortex-font-ui);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    outline: none;
+    transition: border-color var(--cortex-d-fast) ease;
+  }
+  .inline-title-input::placeholder {
+    color: var(--cortex-text-3);
+    font-weight: 500;
+  }
+  .inline-title-input:focus {
+    border-bottom-color: var(--cortex-accent);
+  }
+  .id-pill-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: var(--cortex-r-pill);
+    border: 1px solid var(--cortex-line);
+    background: var(--cortex-surface-2);
+  }
+  .id-pill-prefix {
+    font-family: var(--cortex-font-data);
+    font-size: 11px;
+    color: var(--cortex-text-3);
+  }
+  .id-pill-input {
+    border: 0;
+    background: transparent;
+    color: var(--cortex-text-2);
+    font-family: var(--cortex-font-data);
+    font-size: 11px;
+    width: 160px;
+    outline: none;
+  }
+  .id-pill-input:disabled {
+    opacity: 0.72;
+    cursor: default;
+  }
+  .archetype-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .archetype-label {
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    color: var(--cortex-text-2);
+  }
+  .archetype-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .arch-chip {
+    padding: 4px 10px;
+    border-radius: var(--cortex-r-pill);
+    border: 1px solid var(--cortex-line);
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text-2);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
+  }
+  .arch-chip:hover {
+    border-color: var(--cortex-line-strong);
+    color: var(--cortex-text);
+  }
+  .arch-chip.active {
+    border-color: var(--cortex-accent);
+    background: var(--cortex-accent-tint);
+    color: var(--cortex-text);
+  }
+  .rail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .rail-heading {
+    margin: 0;
+    font-size: var(--cortex-t-xs);
+    font-weight: 600;
+    color: var(--cortex-text-2);
+  }
+  .rail-stack {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 12px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-2);
   }
-  .cron-preview {
+  .memory-switches {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
   }
-  .cron-preview-label {
-    color: var(--cortex-text-3);
+  .budget-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
-  .cron-preview-code {
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text);
-    padding: 1px 6px;
-    border-radius: 4px;
-    border: 1px solid var(--cortex-line);
-    background: var(--cortex-surface-1);
-  }
-  .sim-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .sim-hint {
-    font-size: var(--cortex-t-2xs);
-    color: var(--cortex-text-3);
-  }
-  .sim-err {
-    margin: 0;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-bad);
-  }
-  .sim-result {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  @media (max-width: 560px) {
-    .two-col {
+  @media (max-width: 720px) {
+    .studio-grid {
       grid-template-columns: 1fr;
+    }
+    .col-rail {
+      border-left: 0;
+      border-top: 1px solid var(--cortex-line);
     }
   }
 </style>
