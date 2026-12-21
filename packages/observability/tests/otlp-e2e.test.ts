@@ -77,6 +77,8 @@ describe("OTLP HTTP exporter E2E", () => {
       await shutdownOtlp();
       shutdownOtlp = null;
     }
+    trace.disable();
+    metrics.disable();
     if (stopReceiver) {
       await stopReceiver();
       stopReceiver = null;
