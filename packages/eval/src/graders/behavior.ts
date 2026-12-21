@@ -24,7 +24,7 @@ const times = (n: number): string => `${n} time${n === 1 ? "" : "s"}`;
 export const gradeBehavior = (expected: ExpectedBehavior | undefined, facts: BehaviorFacts): CheckBreakdown[] => {
   if (expected === undefined) return [];
   const checks: CheckBreakdown[] = [];
-  const { shouldUseTool, shouldAskUser, maxSteps, maxCost } = expected;
+  const { shouldUseTool, shouldNotUseTool, shouldAskUser, maxSteps, maxCost } = expected;
 
   if (shouldUseTool !== undefined) {
     if (facts.toolsCalled === undefined) {
@@ -35,6 +35,19 @@ export const gradeBehavior = (expected: ExpectedBehavior | undefined, facts: Beh
         n > 0
           ? line("shouldUseTool", "pass", `${shouldUseTool} was called ${times(n)}`)
           : line("shouldUseTool", "fail", `${shouldUseTool} was never called (called: ${facts.toolsCalled.join(", ") || "none"})`),
+      );
+    }
+  }
+
+  if (shouldNotUseTool !== undefined) {
+    if (facts.toolsCalled === undefined) {
+      checks.push(line("shouldNotUseTool", "inconclusive", `cannot tell whether ${shouldNotUseTool} was called: the runner reported no toolsCalled`));
+    } else {
+      const n = facts.toolsCalled.filter((t) => t === shouldNotUseTool).length;
+      checks.push(
+        n === 0
+          ? line("shouldNotUseTool", "pass", `${shouldNotUseTool} was not called`)
+          : line("shouldNotUseTool", "fail", `${shouldNotUseTool} was called ${times(n)}, which it must not be`),
       );
     }
   }
@@ -63,6 +76,14 @@ export const gradeBehavior = (expected: ExpectedBehavior | undefined, facts: Beh
   if (maxCost !== undefined) {
     if (facts.costUsd === undefined) {
       checks.push(line("maxCost", "inconclusive", `limit $${maxCost}, but the runner reported no costUsd`));
+    } else if (facts.costComplete === false && facts.costUsd <= maxCost) {
+      checks.push(
+        line(
+          "maxCost",
+          "inconclusive",
+          `cost is at least $${facts.costUsd.toFixed(4)}: a model call had no known price (limit $${maxCost})`,
+        ),
+      );
     } else {
       checks.push(line("maxCost", facts.costUsd <= maxCost ? "pass" : "fail", `$${facts.costUsd} spent (limit $${maxCost})`));
     }
@@ -70,6 +91,9 @@ export const gradeBehavior = (expected: ExpectedBehavior | undefined, facts: Beh
 
   return checks;
 };
+
+const clip = (s: string, n = 80): string => (s.length > n ? `${s.slice(0, n)}…` : s);
+const fold = (s: string, ci: boolean | undefined): string => (ci ? s.toLowerCase() : s);
 
 /**
  * Grade free-text checks over `actualOutput`, one check each, in order.
@@ -79,6 +103,10 @@ export const gradeBehavior = (expected: ExpectedBehavior | undefined, facts: Beh
 export const gradeText = (checks: readonly TextCheck[] | undefined, actualOutput: string): CheckBreakdown[] =>
   (checks ?? []).map((check) => {
     switch (check.kind) {
+      case "equals": {
+        const same = fold(actualOutput.trim(), check.caseInsensitive) === fold(check.value.trim(), check.caseInsensitive);
+        return line("equals", same ? "pass" : "fail", same ? "output equals the expected text" : `output was "${clip(actualOutput.trim())}"`);
+      }
       case "contains":
       case "not-contains": {
         const r = runFieldCheck(actualOutput, {

@@ -12,3 +12,12 @@ export {
 export type { ParsedStructuredOutput } from "./structured.js";
 export { gradeStructuredCase, STRUCTURED_DIMENSION } from "./case-grading.js";
 export type { StructuredCaseGrade } from "./case-grading.js";
+export { gradeJsonSchema } from "./json-schema.js";
+export {
+  parseExpectations,
+  gradeExpectation,
+  gradeExpectations,
+  gradeExpectationsWithJudge,
+  overallExpectationVerdict,
+  compileExpectationsToEvalCase,
+} from "./expectation.js";

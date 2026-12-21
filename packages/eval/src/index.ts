@@ -104,8 +104,15 @@ export {
   gradeOutput,
   summarizeGrade,
   parseStructuredOutput,
+  gradeJsonSchema,
   gradeStructuredCase,
   STRUCTURED_DIMENSION,
+  parseExpectations,
+  gradeExpectation,
+  gradeExpectations,
+  gradeExpectationsWithJudge,
+  overallExpectationVerdict,
+  compileExpectationsToEvalCase,
 } from "./graders/index.js";
 export type { PointerResolution, ParsedStructuredOutput, StructuredCaseGrade } from "./graders/index.js";
 
@@ -133,6 +140,26 @@ export type { ExpectedBehavior, TextCheck, BehaviorFacts } from "./types/case-ch
 export { ExpectedBehaviorSchema, TextCheckSchema } from "./types/case-checks.js";
 export { gradeBehavior, gradeText } from "./graders/behavior.js";
 export type { CaseGrade } from "./graders/case-verdict.js";
+
+// Canonical expectation vocabulary (shared with Cortex Evals — C4 One Instrument)
+export type {
+  ExpectationKind,
+  Expectation,
+  ExpectationRunFacts,
+  ExpectationCheckVerdict,
+  ExpectationCheckResult,
+  ExpectationRubricAnswer,
+  ExpectationRubricJudge,
+  ExpectationCaseGrade,
+  ExpectationsParseResult,
+} from "./types/expectation.js";
+export {
+  EXPECTATION_KINDS,
+  ExpectationSchema,
+  MAX_EXPECTATIONS,
+  MAX_EXPECTATION_TEXT,
+  MAX_REGEX_LENGTH,
+} from "./types/expectation.js";
 
 // Errors
 export { EvalError, BenchmarkError, DatasetError, GateLedgerLoadError } from "./errors/errors.js";
@@ -251,6 +278,7 @@ export {
   evalRunToGateCells,
   evalRunsToGateReport,
   evaluateLiftGate,
+  evaluateLiftGate as evaluateGate,
   projectTierEvidence,
   evaluateLearningEvidence,
   formatGateReceipt,

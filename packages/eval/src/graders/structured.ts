@@ -10,6 +10,7 @@ import { Either, ParseResult, Schema } from "effect";
 import type { GradeFieldResult, GradeResult, StructuredExpectation } from "../types/structured-expectation.js";
 import { matchPartial, runFieldCheck } from "./field-checks.js";
 import { toJsonPointer } from "./json.js";
+import { validateJsonSchemaFields } from "./json-schema.js";
 
 /** Aggregate field results into a verdict and a score (passed / decided checks). */
 export const summarizeGrade = (fields: readonly GradeFieldResult[]): GradeResult => {
@@ -62,6 +63,7 @@ export const gradeStructured = <A, I>(
   summarizeGrade([
     ...(expectation.fields !== undefined ? matchPartial(actual, expectation.fields, expectation.numericTolerance ?? 0) : []),
     ...(expectation.checks ?? []).map((check) => runFieldCheck(actual, check)),
+    ...(expectation.jsonSchema !== undefined ? validateJsonSchemaFields(expectation.jsonSchema, actual) : []),
     ...(options.schema !== undefined ? gradeSchema(options.schema, actual).fields : []),
   ]);
 
