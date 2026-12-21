@@ -9,6 +9,7 @@ import {
   createTrigger,
   deleteTrigger,
   evaluateMatchers,
+  evaluateTriggerWithStimulusPipeline,
   listTriggerFirings,
   listTriggers,
   recordTriggerFiring,
@@ -463,6 +464,68 @@ describe("triggers service (shared multi-trigger backend)", () => {
       );
       expect(rendered).toBe("Review PR #464 (opened) on github.pr.opened [false]");
       expect(unresolved).toEqual([]);
+    });
+  });
+
+  describe("StimulusPipeline integration (unified Bot Runtime Layer)", () => {
+    it("evaluates a trigger through StimulusPipeline and returns rendered prompt + fact", async () => {
+      const created = await Effect.runPromise(
+        createTrigger(db, {
+          autonomicId: "pr-bot",
+          name: "Deploy Watcher",
+          kind: "event",
+          config: { eventName: "deploy.succeeded" },
+          flowControl: { dedupeKeyTemplate: "deploy-{{event.payload.id}}" },
+          promptTemplate: "Verify deploy {{event.payload.id}} for {{trigger.name}}",
+        }),
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const res = await Effect.runPromise(
+        evaluateTriggerWithStimulusPipeline({
+          trigger: created.trigger,
+          eventName: "deploy.succeeded",
+          payload: { id: "dep-42" },
+          timestamp: Date.UTC(2026, 11, 21, 12, 0, 0),
+        }),
+      );
+
+      expect(res.fired).toBe(true);
+      expect(res.outcome).toBe("fired");
+      expect(res.triggerOutcome).toBe("matched");
+      expect(res.dedupeKey).toBe("deploy-dep-42");
+      expect(res.renderedPrompt).toBe("Verify deploy dep-42 for Deploy Watcher");
+      expect(res.evaluation.ruleId).toBe(created.trigger.id);
+      expect(res.evaluation.outcome).toBe("fired");
+    });
+
+    it("defers evaluation during configured quiet hours via StimulusPipeline", async () => {
+      const created = await Effect.runPromise(
+        createTrigger(db, {
+          autonomicId: "pr-bot",
+          name: "Nightly Quiet",
+          kind: "schedule",
+          config: { cron: "0 * * * *", quietHoursStart: "00:00", quietHoursEnd: "23:59", timezone: "UTC" },
+          promptTemplate: "Run check",
+        }),
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+
+      const res = await Effect.runPromise(
+        evaluateTriggerWithStimulusPipeline({
+          trigger: created.trigger,
+          eventName: "schedule.tick",
+          payload: {},
+          timestamp: Date.UTC(2026, 11, 21, 23, 30, 0),
+        }),
+      );
+
+      expect(res.fired).toBe(false);
+      expect(res.deferred).toBe(true);
+      expect(res.outcome).toBe("quiet_hours_deferred");
+      expect(res.triggerOutcome).toBe("quiet_hours");
     });
   });
 });

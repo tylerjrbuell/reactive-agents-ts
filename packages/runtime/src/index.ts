@@ -691,6 +691,15 @@ export type {
   BotSendServiceShape,
 } from "./services/bot-send.js";
 
+export {
+  BotRuntimeLive,
+  createBotRuntimeLayer,
+} from "./services/bot-runtime.js";
+export type {
+  BotRuntimeLayerOptions,
+  BotRuntimeServices,
+} from "./services/bot-runtime.js";
+
 export { withQuotaExhaustedHook } from "./runtime-llm-fallback.js";
 
 // ─── Persistent Bot Mode: Agent Tools (Train 4.2D) ───

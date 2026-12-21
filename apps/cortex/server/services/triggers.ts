@@ -38,6 +38,13 @@ import {
 } from "./triggers-eval.js";
 
 export * from "./triggers-eval.js";
+export {
+  evaluateTriggerThroughPipeline,
+  evaluateTriggerThroughPipeline as evaluateTriggerWithStimulusPipeline,
+  triggerToStimulusRuleConfig,
+  type EvaluateTriggerWithPipelineInput,
+  type EvaluateTriggerWithPipelineResult,
+} from "./cortex-bot-runtime.js";
 
 const TRIGGER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 

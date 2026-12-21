@@ -12,7 +12,7 @@
  */
 
 import { Effect } from "effect";
-import { parseCron, shouldFireAt } from "@reactive-agents/gateway";
+import { ManagedIntervalScheduler, createScopedScheduleRegistry, type ScopedScheduleRegistry } from "./cortex-scheduler.js";
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 import type { Database } from "bun:sqlite";
 import { getGatewayAgents, getGatewayAgent, upsertRun, updateRunStats } from "../db/queries.js";
@@ -233,7 +233,6 @@ interface AgentProcess {
   readonly agentId: string;
   readonly name: string;
   cronExpression: string | null;
-  tickInterval: ReturnType<typeof setInterval> | null;
   running: boolean;            // true while a run is in progress
   lastFiredAt: number | null;
 }
@@ -243,8 +242,9 @@ export class GatewayProcessManager {
   private readonly db: Database;
   private readonly ingestLayer: Layer.Layer<CortexIngestService>;
 
-  // Master tick — checks every minute whether any process should fire
-  private masterTick: ReturnType<typeof setInterval> | null = null;
+  // Effect-managed minute ticker backed by @reactive-agents/gateway ScheduleRegistry
+  private masterScheduler: ManagedIntervalScheduler | null = null;
+  private readonly scheduleRegistry: ScopedScheduleRegistry = createScopedScheduleRegistry();
 
   /** Long-lived agents that keep a gateway agent's messaging channels connected. */
   readonly channels: GatewayChannelHost;
@@ -306,11 +306,26 @@ export class GatewayProcessManager {
       agentId,
       name,
       cronExpression: schedule,
-      tickInterval: null,
       running: false,
       lastFiredAt: null,
     };
     this.processes.set(agentId, proc);
+
+    if (schedule) {
+      void Effect.runPromise(
+        this.scheduleRegistry.registry
+          .create({
+            id: agentId,
+            name,
+            cron: schedule,
+            instruction: name,
+            agentId,
+            catchUp: { mode: "skip" },
+            source: "config",
+          })
+          .pipe(Effect.ignore),
+      );
+    }
 
     // Messaging channels run in their own long-lived agent; failures show in the gateway
     // overview (`channels.status`), never here.
@@ -336,8 +351,10 @@ export class GatewayProcessManager {
   private dropProcess(agentId: string): void {
     const proc = this.processes.get(agentId);
     if (!proc) return;
-    if (proc.tickInterval) clearInterval(proc.tickInterval);
     this.processes.delete(agentId);
+    void Effect.runPromise(
+      this.scheduleRegistry.registry.remove(agentId).pipe(Effect.ignore),
+    );
     cortexLog("info", "gateway", `Stopped process for "${proc.name}"`, { agentId });
   }
 
@@ -378,41 +395,50 @@ export class GatewayProcessManager {
   // ── Internal ───────────────────────────────────────────────────────────
 
   private ensureMasterTick() {
-    if (this.masterTick) return;
-    // Fire on the next whole minute, then every minute after
+    if (this.masterScheduler?.isRunning) return;
+    // Align first tick to the next whole minute, then every minute after.
+    // ManagedIntervalScheduler cancels both the initial delay and recurring ticks on destroy().
     const msUntilNextMinute = (60 - new Date().getSeconds()) * 1000 - new Date().getMilliseconds();
-    setTimeout(() => {
-      this.tick();
-      this.masterTick = setInterval(() => this.tick(), 60_000);
-    }, msUntilNextMinute);
+    this.masterScheduler = new ManagedIntervalScheduler({
+      name: "gateway-master-tick",
+      initialDelayMs: msUntilNextMinute,
+      intervalMs: 60_000,
+      onTick: () => this.tick(),
+      onError: (err) => {
+        cortexLog("warn", "gateway", "Master tick failed", formatErrorDetails(err));
+      },
+    });
+    this.masterScheduler.start();
 
     cortexLog("info", "gateway", `Master tick starts in ${Math.round(msUntilNextMinute / 1000)}s`);
   }
 
-  private tick() {
+  private async tick(): Promise<void> {
     const now = new Date();
-    for (const [agentId, proc] of this.processes) {
-      if (!proc.cronExpression) continue;
+    const fires = await Effect.runPromise(
+      this.scheduleRegistry.registry.collectDue(now.getTime()).pipe(
+        Effect.catchAll(() => Effect.succeed([] as const)),
+      ),
+    );
+    for (const fire of fires) {
+      const agentId = fire.scheduleId;
+      const proc = this.processes.get(agentId);
+      if (!proc || !proc.cronExpression) continue;
       if (proc.running) continue; // skip if already running
 
-      const parsed = parseCron(proc.cronExpression);
-      if (!parsed) continue;
+      cortexLog("info", "gateway", `Cron fired for "${proc.name}"`, {
+        agentId,
+        expression: proc.cronExpression,
+        time: now.toISOString(),
+      });
 
-      if (shouldFireAt(parsed, now)) {
-        cortexLog("info", "gateway", `Cron fired for "${proc.name}"`, {
-          agentId,
-          expression: proc.cronExpression,
-          time: now.toISOString(),
-        });
+      const row = getGatewayAgent(this.db, agentId);
+      if (!row || row.status !== "active") continue;
 
-        const row = getGatewayAgent(this.db, agentId);
-        if (!row || row.status !== "active") continue;
-
-        const config = JSON.parse(row.config) as Record<string, unknown>;
-        void this.fireAgent(agentId, proc.name, config).then(() => {
-          proc.lastFiredAt = Date.now();
-        });
-      }
+      const config = JSON.parse(row.config) as Record<string, unknown>;
+      void this.fireAgent(agentId, proc.name, config).then(() => {
+        proc.lastFiredAt = Date.now();
+      });
     }
   }
 
@@ -597,9 +623,10 @@ export class GatewayProcessManager {
 
   destroy() {
     this.agentHook = null; // shutdown is not an agent change
-    if (this.masterTick) clearInterval(this.masterTick);
-    this.masterTick = null;
+    this.masterScheduler?.stop();
+    this.masterScheduler = null;
     for (const [id] of this.processes) this.stopProcess(id);
+    void this.scheduleRegistry.close();
     void this.channels.destroy();
   }
 }
