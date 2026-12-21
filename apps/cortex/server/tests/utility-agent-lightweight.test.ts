@@ -18,8 +18,8 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
   // Wire-it-and-pin-it: each utility call site must spread the shared params.
   // Cutting the spread from any one builder turns this red.
   it.each([
-    ["chat-session-service.ts", "chat-titler"],
-    ["chat-session-service.ts", "chat-compactor"],
+    ["chat-turn-executor.ts", "chat-titler"],
+    ["chat-turn-executor.ts", "chat-compactor"],
     ["chat-goal-service.ts", "goal-checker"],
     ["chat-btw.ts", "chat-btw"],
   ])("%s builds %s with UTILITY_AGENT_PARAMS", (file, agentName) => {
@@ -44,7 +44,7 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
   // new one that skips the spread would leave memory on. This lists every `agentName` built with a utility
   // name and requires the spread next to each.
   it("no utility-named buildCortexAgent call skips the shared params", () => {
-    for (const file of ["chat-session-service.ts", "chat-goal-service.ts", "chat-btw.ts"]) {
+    for (const file of ["chat-turn-executor.ts", "chat-goal-service.ts", "chat-btw.ts"]) {
       const src = readFileSync(join(services, file), "utf8");
       const names = [...src.matchAll(/agentName: "(chat-titler|chat-compactor|goal-checker|chat-btw)"/g)];
       expect(names.length).toBeGreaterThan(0);
@@ -64,8 +64,8 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
 
   // Each utility call site must read its result through utilityOutput, never raw `.output`.
   it.each([
-    ["chat-session-service.ts", "chat-titler"],
-    ["chat-session-service.ts", "chat-compactor"],
+    ["chat-turn-executor.ts", "chat-titler"],
+    ["chat-turn-executor.ts", "chat-compactor"],
     ["chat-goal-service.ts", "goal-checker"],
   ])("%s reads %s output through utilityOutput", (file, agentName) => {
     const src = readFileSync(join(services, file), "utf8");
@@ -88,7 +88,7 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
   });
 
   it.each([
-    ["chat-session-service.ts", "chat-titler"],
+    ["chat-turn-executor.ts", "chat-titler"],
     ["chat-goal-service.ts", "goal-checker"],
   ])("%s builds the %s prompt with utilityPrompt", (file, agentName) => {
     const src = readFileSync(join(services, file), "utf8");
@@ -97,7 +97,7 @@ describe("Cortex utility prompts run the lightweight one-shot path", () => {
   });
 
   it("chat-compactor builds its prompt with compactionPrompt (bounded transcript + section contract)", () => {
-    const src = readFileSync(join(services, "chat-session-service.ts"), "utf8");
+    const src = readFileSync(join(services, "chat-turn-executor.ts"), "utf8");
     const at = src.indexOf(`agentName: "chat-compactor"`);
     expect(src.slice(at, src.indexOf("finally", at))).toContain("compactionPrompt(");
   });

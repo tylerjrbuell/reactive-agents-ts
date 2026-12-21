@@ -107,6 +107,13 @@
       "invoke": "bun run --cwd apps/cortex dev-stack status"
     },
     {
+      "id": "apps/cortex/scripts/smoke-cortex-ollama.ts",
+      "path": "apps/cortex/scripts/smoke-cortex-ollama.ts",
+      "kind": "test-support",
+      "summary": "Repeatable local-Ollama E2E smoke harness for Cortex (5 live checks)",
+      "invoke": "bun apps/cortex/scripts/smoke-cortex-ollama.ts --require-ollama"
+    },
+    {
       "id": "apps/cortex/scripts/tests/dev-stack-lifecycle.test.ts",
       "path": "apps/cortex/scripts/tests/dev-stack-lifecycle.test.ts",
       "kind": "test-support",

@@ -65,6 +65,7 @@ GIANT_BAR=800
 #   2026-12-01 chat-session-service.ts 1441->1414: persona mapping moved to cortex-persona.ts.
 #   2026-12-01 chat-session-service.ts 1414->1410: chat tool layer moved to chat-tool-layer.ts.
 #   2026-12-02 server 'as unknown as' 6->5: the launch-snapshot cast in runs.ts went away with the rerun and fork routes (typed LaunchParams).
+#   2026-12-21 chat-session-service.ts 1406->630 (under 800, ledger entry removed): extracted chat-agent-params.ts, chat-turn-executor.ts, and chat-session-lifecycle.ts.
 #   2026-12-19 ChatPanel.svelte 857->700 (under 800, ledger entry removed): slash runner, history actions, composer overlays, and trace drawer host extracted.
 #   2026-12-02 ChatPanel.svelte 865->858: composer feedback (draft replaced, config applied) moved to the inline composer notice store.
 #   2026-12-02 ChatPanel.svelte 886->865:generic composer and slash-menu logic moved to ui-core and @reactive-agents/svelte (agentic UI P3).
@@ -85,7 +86,6 @@ BUN_SQLITE_BASELINE=49
 # (new giants are forbidden at birth). Keep NO '#' characters inside the array literal: the
 # self-test patches this block by regex.
 SIZE_LEDGER=(
-  "server/services/chat-session-service.ts:1406"
 )
 
 FAIL=0
