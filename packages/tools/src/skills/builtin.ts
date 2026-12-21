@@ -31,6 +31,7 @@ import { pulseTool, buildPulseResponse, type PulseInput } from "./pulse.js";
 import {
   discoverToolsTool,
   makeDiscoverToolsHandler,
+  type AvailableLazyServer,
   type DiscoverToolsState,
 } from "./discover-tools.js";
 import { shellExecuteTool } from "./shell-execute-definition.js";
@@ -108,6 +109,7 @@ export {
 export {
   discoverToolsTool,
   makeDiscoverToolsHandler,
+  type AvailableLazyServer,
   type DiscoverToolsState,
 } from "./discover-tools.js";
 export { shellExecuteTool } from "./shell-execute-definition.js";
