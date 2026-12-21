@@ -17,6 +17,15 @@ import type { SteeringReceipt } from "../../engine/steering-queue.js";
 
 const TASK_CHARS = 120;
 
+type ManageAgentsChildState = "running" | "completed" | "failed" | "stopped" | "not_found";
+
+const toChildState = (status: string): ManageAgentsChildState => {
+  if (status === "running" || status === "completed" || status === "failed" || status === "stopped") {
+    return status;
+  }
+  return "not_found";
+};
+
 const cut = (task: string): string => (task.length > TASK_CHARS ? `${task.slice(0, TASK_CHARS - 1)}…` : task);
 
 const liveIds = (reg: ChildAgents): string =>
@@ -77,6 +86,8 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
       const elapsedMs = active !== undefined ? Math.max(0, now - active.startedAt) : 0;
       return {
         status: "running",
+        childState: "running" as const,
+        activeCount: running.length,
         running,
         timedOutAfterMs: timeoutMs,
         elapsedMs,
@@ -86,7 +97,11 @@ const awaitOutcome = (id: string | undefined, timeoutMs: number, reg: ChildAgent
       };
     }
     if (results.length === 0 && running.length === 0) return "There are no background sub-agents to await.";
+    const batchChildState: ManageAgentsChildState =
+      running.length > 0 ? "running" : results.every((r) => r.success) ? "completed" : "failed";
     return {
+      childState: batchChildState,
+      activeCount: running.length,
       results,
       summary: {
         total: results.length,
@@ -114,13 +129,14 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
         const now = Date.now();
         const endedList = reg.finished();
         const endedIds = new Set(endedList.map((f) => f.id));
-        const running = reg
-          .list()
-          .filter((c) => !endedIds.has(c.id))
-          .map((c) => ({
+        const liveFiltered = reg.list().filter((c) => !endedIds.has(c.id));
+        const activeCount = liveFiltered.length;
+        const running = liveFiltered.map((c) => ({
             id: c.id,
             name: c.name,
             status: c.status,
+            childState: toChildState(c.status),
+            activeCount,
             task: cut(c.task),
             elapsedMs: Math.max(0, now - c.startedAt),
             done: false,
@@ -130,6 +146,8 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
           id: f.id,
           name: f.name,
           status: f.status,
+          childState: toChildState(f.status),
+          activeCount,
           task: cut(f.task),
           elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
           done: true,

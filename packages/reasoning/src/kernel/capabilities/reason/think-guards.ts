@@ -7,13 +7,9 @@
  *   - Returns `undefined` to pass through to the next guard / continue normal flow.
  *
  * Extracted verbatim from think.ts as Phase 2 of the kernel architecture rescue.
- * Pure extraction — behavior and side effects are identical to the original
- * inline blocks. `guardRequiredToolsBlock` still emits a `hooks.onThought` log
- * via `Effect.runSync` to match the yield* behavior in the original code.
- *
- * NOTE: These guards currently inject USER messages into `state.messages`.
- * Task 9 (a later refactor) will convert these to `pendingGuidance` writes
- * so the guidance section renders them inline rather than as raw user turns.
+ * `guardRequiredToolsBlock` emits a `[GATE]` log via `hooks.onThought` using
+ * `Effect.runSync`. Redirect guidance is written to `state.pendingGuidance`
+ * (rendered inline in the next system prompt's `Guidance:` section).
  */
 import { Effect } from "effect";
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
@@ -463,8 +459,8 @@ export function guardDiminishingReturns(
 
   const pct = Math.round(novelty * 100);
   const nudgeMessage =
-    `Research context is sufficient (last search: ${pct}% new information — diminishing returns). ` +
-    `Do NOT search again. Call ${missingReq[0]} now to produce the output.`;
+    `Context is sufficient (last observation: ${pct}% new information — diminishing returns). ` +
+    `Call ${missingReq[0]} to produce the output.`;
 
   const finalSteps: ReasoningStep[] = [
     ...thinkingSteps,
@@ -477,9 +473,23 @@ export function guardDiminishingReturns(
   // documented — but the novelty override replaces it when this guard fires.
   void adapterOrDefaultNudge;
 
+  // Deterministic narrowing: hide non-required tools via gateBlockedTools so
+  // the next turn offers only the missing required tool(s) + meta tools.
+  const nonRequiredTools = (input.availableToolSchemas ?? [])
+    .map((s) => s.name)
+    .filter((name) => !missingReq.includes(name));
+  const nextMeta =
+    nonRequiredTools.length > 0
+      ? {
+          ...state.meta,
+          gateBlockedTools: [...new Set([...(state.meta.gateBlockedTools ?? []), ...nonRequiredTools])],
+        }
+      : state.meta;
+
   return transitionState(state, {
     steps: finalSteps,
     pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "oracleGuidance", text: nudgeMessage }]),
+    meta: nextMeta,
     tokens: newTokens,
     cost: newCost,
     iteration: state.iteration + 1,

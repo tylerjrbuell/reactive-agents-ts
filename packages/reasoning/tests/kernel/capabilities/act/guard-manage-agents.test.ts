@@ -386,6 +386,60 @@ describe("loop-detector — active manage-agents polling tolerance", () => {
   }, 15_000);
 });
 
+import {
+  isActiveManageAgentsObservation,
+  isDeadChildObservation,
+  isTerminalManageAgentsObservation,
+} from "../../../../src/kernel/utils/manage-agents-guard.js";
+
+describe("manage-agents guard — structured childState metadata over English regexes", () => {
+  it("classifies child state from structured childState and activeCount without English phrasing", () => {
+    // Opaque message with zero English keywords like "already ended" / "no such" / "running"
+    const notFoundJson = JSON.stringify({ childState: "not_found", message: "404" });
+    expect(isDeadChildObservation(notFoundJson)).toBe(true);
+    expect(isActiveManageAgentsObservation("await", notFoundJson)).toBe(false);
+    expect(isTerminalManageAgentsObservation("await", notFoundJson)).toBe(true);
+
+    const stoppedJson = JSON.stringify({ childState: "stopped", activeCount: 0, message: "x" });
+    expect(isDeadChildObservation(stoppedJson)).toBe(true);
+    expect(isActiveManageAgentsObservation("await", stoppedJson)).toBe(false);
+    expect(isTerminalManageAgentsObservation("stop", stoppedJson)).toBe(true);
+
+    const failedJson = JSON.stringify({ childState: "failed", activeCount: 0, message: "boom" });
+    expect(isDeadChildObservation(failedJson)).toBe(true);
+    expect(isActiveManageAgentsObservation("await", failedJson)).toBe(false);
+    expect(isTerminalManageAgentsObservation("await", failedJson)).toBe(true);
+
+    const completedJson = JSON.stringify({ childState: "completed", activeCount: 0, message: "ok" });
+    expect(isDeadChildObservation(completedJson)).toBe(true);
+    expect(isActiveManageAgentsObservation("await", completedJson)).toBe(false);
+    expect(isTerminalManageAgentsObservation("await", completedJson)).toBe(true);
+
+    const runningJson = JSON.stringify({ childState: "running", activeCount: 2, message: "busy" });
+    expect(isDeadChildObservation(runningJson)).toBe(false);
+    expect(isActiveManageAgentsObservation("await", runningJson)).toBe(true);
+    expect(isTerminalManageAgentsObservation("await", runningJson)).toBe(false);
+
+    const activeByCountOnly = JSON.stringify({ activeCount: 1, message: "opaque" });
+    expect(isActiveManageAgentsObservation("list", activeByCountOnly)).toBe(true);
+    expect(isTerminalManageAgentsObservation("list", activeByCountOnly)).toBe(false);
+
+    const listAllDone = JSON.stringify([
+      { id: "c1", childState: "completed", activeCount: 0 },
+      { id: "c2", childState: "failed", activeCount: 0 },
+    ]);
+    expect(isActiveManageAgentsObservation("list", listAllDone)).toBe(false);
+    expect(isTerminalManageAgentsObservation("list", listAllDone)).toBe(true);
+
+    const listOneActive = JSON.stringify([
+      { id: "c1", childState: "completed", activeCount: 1 },
+      { id: "c2", childState: "running", activeCount: 1 },
+    ]);
+    expect(isActiveManageAgentsObservation("list", listOneActive)).toBe(true);
+    expect(isTerminalManageAgentsObservation("list", listOneActive)).toBe(false);
+  }, 15_000);
+});
+
 describe("delegationResultForDisplay — preserves running children and next guidance on partial await batches", () => {
   it("renders still-running children and next guidance alongside finished results", () => {
     const raw = {

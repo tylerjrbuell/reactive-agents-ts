@@ -4,6 +4,7 @@ import type { DeliverableReceipt, InterventionReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
 import type { RunControlKind, SteeringSource } from "../../streaming.js";
 import type { ToolCallReplacedReason } from "./tool-call-replaced.js";
+import type { SubAgentSpawnedEvent } from "./sub-agent-spawned.js";
 
 /**
  * Provenance of an LLM call's USD cost (`LLMRequestCompleted.priceSource`).
@@ -712,6 +713,7 @@ export type CoreAgentEvent =
       readonly parentRunId?: string;
       readonly depth?: number;
     }
+  | SubAgentSpawnedEvent
   | {
       /**
        * Agent execution completed.

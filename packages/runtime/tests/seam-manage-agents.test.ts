@@ -12,8 +12,8 @@
 // strict-ceiling check and the refusal test fails; (4) bind the parent's
 // registry into a child scope and "a child cannot see its parent's children" fails.
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
-import { rootContext } from "@reactive-agents/core";
+import { Effect, Layer, Scope } from "effect";
+import { EventBus, EventBusLive, rootContext, type AgentEvent } from "@reactive-agents/core";
 import { bindRun, getRunSlot, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import { backgroundNextStep, type SubAgentResult } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
@@ -476,4 +476,51 @@ describe("wired through the builder", () => {
       await agent.dispose();
     }
   }, 60_000);
+});
+
+describe("SubAgentSpawned structured correlation event", () => {
+  it("emits SubAgentSpawned with displayName, taskPrompt, parentRunId, and correlationId on EventBus", async () => {
+    const events: AgentEvent[] = [];
+    const program = Effect.gen(function* () {
+      const bus = yield* EventBus;
+      yield* bus.subscribe((e) => {
+        if (e._tag === "SubAgentSpawned") events.push(e);
+        return Effect.void;
+      });
+      const registry = makeChildAgents();
+      const parentCtx = rootContext("parent-run-123", "parent");
+      const childCtx = {
+        ...parentCtx,
+        runId: "parent-run-123.researcher-deadbeef",
+        parentRunId: "parent-run-123",
+        depth: 1,
+      };
+      const started = yield* startChildRun({
+        name: "researcher",
+        task: "Analyze Q4 revenue drivers",
+        taskId: "child-task-456",
+        context: childCtx,
+        correlationId: "sub-researcher-deadbeef",
+        effect: Effect.succeed("ok"),
+      }).pipe(
+        withRunScope(parentCtx, bindRun(childAgentsSlot, registry)),
+        Effect.scoped,
+      );
+      yield* started.fiber.await;
+      yield* registry.close();
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(EventBusLive)));
+
+    expect(events).toHaveLength(1);
+    const ev = events[0]!;
+    expect(ev._tag).toBe("SubAgentSpawned");
+    if (ev._tag !== "SubAgentSpawned") return;
+    expect(ev.taskId).toBe("child-task-456");
+    expect(ev.subAgentId).toBe("parent-run-123.researcher-deadbeef");
+    expect(ev.displayName).toBe("researcher");
+    expect(ev.taskPrompt).toBe("Analyze Q4 revenue drivers");
+    expect(ev.parentRunId).toBe("parent-run-123");
+    expect(ev.correlationId).toBe("sub-researcher-deadbeef");
+    expect(typeof ev.timestamp).toBe("number");
+  }, 15_000);
 });

@@ -64,8 +64,8 @@ export function continueThinking(p: ContinueThinkingParams): KernelState {
     });
     const isStuck = consecutiveEmpty >= 2;
     const defaultNudge = isStuck
-      ? `⚠️ ACTION REQUIRED: You have not made progress. You MUST call: ${missingWithProgress.join(", ")} RIGHT NOW. Stop waiting and use the tool immediately.`
-      : `Continue working on the task. You still need to call: ${missingWithProgress.join(", ")}. Use the available tools to complete the task.`;
+      ? `No progress in recent turns. Call the remaining required tool(s): ${missingWithProgress.join(", ")}.`
+      : `Continue working on the task. Remaining required tools: ${missingWithProgress.join(", ")}.`;
 
     const lastObsForHint = state.steps.filter((s) => s.type === "observation").pop();
     const lastActionForHint = state.steps.filter((s) => s.type === "action").pop();
@@ -110,6 +110,23 @@ export function continueThinking(p: ContinueThinkingParams): KernelState {
   // message into the conversation thread. Rendered in the Guidance: section of
   // the next system prompt. Keeps the FC thread clean. The unavailable-tool
   // hint rides its own kind: it explains why the last call did nothing.
+  // Deterministic tool-surface narrowing (mirrors unresolved-tool-call strike
+  // pattern): when stuck with missing required tools, record non-required
+  // tools in `meta.gateBlockedTools` so tool-surface.ts narrows the offer.
+  const isStuckWithMissing = missingReq.length > 0 && consecutiveEmpty >= 2;
+  const nonRequiredTools = isStuckWithMissing
+    ? (input.availableToolSchemas ?? [])
+        .map((s) => s.name)
+        .filter((name) => !missingReq.includes(name))
+    : [];
+  const nextMeta =
+    nonRequiredTools.length > 0
+      ? {
+          ...state.meta,
+          gateBlockedTools: [...new Set([...(state.meta.gateBlockedTools ?? []), ...nonRequiredTools])],
+        }
+      : state.meta;
+
   const signals = [
     ...(nudgeMessage ? [{ kind: "requiredToolsPending" as const, tools: missingReq }] : []),
     ...textSignal("toolUnavailable", p.unavailableHint),
@@ -123,6 +140,7 @@ export function continueThinking(p: ContinueThinkingParams): KernelState {
     cost: newCost,
     iteration: state.iteration + 1,
     priorThought: thinkingContent || state.priorThought,
+    meta: nextMeta,
     pendingGuidance: signals.length > 0 ? contributeGuidance(state.pendingGuidance, signals) : state.pendingGuidance,
   });
 }

@@ -76,6 +76,8 @@ export interface ChildRunSpec<A, E, R> {
   readonly task: string;
   /** The child run's task id (its events carry it). */
   readonly taskId: string;
+  /** Unique per-spawn correlation id (e.g. `sub-<name>-<8 hex>`). */
+  readonly correlationId?: string;
   readonly context: RunContext;
   /** The child's work, already provided with its runtime. */
   readonly effect: Effect.Effect<A, E, R>;
@@ -98,6 +100,18 @@ export const startChildRun = <A, E, R>(
     const { handle, release } = registry.register({ id: spec.context.runId, name: spec.name, task: spec.task, controller: own });
     const bus = yield* Effect.serviceOption(EventBus);
     const eb: EbLike | null = bus._tag === "Some" ? (bus.value as EbLike) : null;
+    if (eb !== null) {
+      yield* eb.publish({
+        _tag: "SubAgentSpawned",
+        taskId: spec.taskId,
+        subAgentId: spec.context.runId,
+        displayName: spec.name,
+        taskPrompt: spec.task,
+        ...(spec.context.parentRunId !== undefined ? { parentRunId: spec.context.parentRunId } : {}),
+        ...(spec.correlationId !== undefined ? { correlationId: spec.correlationId } : {}),
+        timestamp: Date.now(),
+      });
+    }
     // The child's control and steering timeline go on the bus under its task id,
     // like a top-level run's (RunControlRequested/Applied, UserSteeringQueued/Applied).
     yield* publishRunControlEvents(own, eb, spec.taskId);
