@@ -29,6 +29,74 @@ it("Environment block + persona when no goal/goal_state events", () => {
   expect(c.systemPrompt).not.toContain("Goal:");
 });
 
+// ── Item 244: the activate-skill header renders only while a skill is unloaded ──
+import type { SkillsContext } from "../../src/kernel/state/skills-context.js";
+import { hasUnloadedActivatableSkills } from "../../src/kernel/state/skills-context.js";
+
+const skillEntry = { body: "BODY", dir: "/tmp/skill", sha256: "sha" };
+const ACTIVATE_HEADER = "call `activate-skill`";
+const PINNED_HEADER = "## Skills (procedural instructions";
+
+function renderSkills(skillsContext: SkillsContext): string {
+  const cap = resolveCapability({ window: 15360, outputBudget: 2000, dialect: "native-fc", tier: "local" });
+  return systemPromptStage({
+    log: new EventLog().append({ kind: "goal", text: "do the work" }),
+    capability: cap,
+    store: new ResultStore(),
+    persona: { system: "Base." },
+    tools: { schemas: [] },
+    systemPrompt: "",
+    messages: [],
+    toolSchemas: [],
+    trace: emptyTrace(cap),
+    skillsContext,
+  }).systemPrompt;
+}
+
+describe("activate-skill header gate (Item 244)", () => {
+  const allPinned: SkillsContext = {
+    skills: new Map([["alpha", skillEntry], ["beta", skillEntry]]),
+    pinned: ["alpha", "beta"],
+    activatedXml: "<skill_content name=\"alpha\">A</skill_content>\n<skill_content name=\"beta\">B</skill_content>",
+  };
+  const mixed: SkillsContext = {
+    skills: new Map([["alpha", skillEntry], ["beta", skillEntry]]),
+    pinned: ["alpha"],
+    catalogXml: "<available_skills><skill><name>beta</name></skill></available_skills>",
+    activatedXml: "<skill_content name=\"alpha\">A</skill_content>",
+  };
+
+  it("(a) every skill pinned: no activate-skill header, no available_skills", () => {
+    const prompt = renderSkills(allPinned);
+    expect(prompt).not.toContain(ACTIVATE_HEADER);
+    expect(prompt).not.toContain("available_skills");
+    expect(prompt).toContain(PINNED_HEADER);
+    expect(prompt).toContain("<skill_content name=\"alpha\">");
+  });
+
+  it("(b) pinned plus unloaded: header renders", () => {
+    const prompt = renderSkills(mixed);
+    expect(prompt).toContain(ACTIVATE_HEADER);
+    expect(prompt).toContain("<available_skills>");
+    expect(prompt).not.toContain(PINNED_HEADER);
+  });
+
+  it("(c) same SkillsContext across builds: identical system prefix bytes", () => {
+    for (const ctx of [allPinned, mixed]) {
+      const first = renderSkills(ctx);
+      for (let i = 0; i < 3; i++) expect(renderSkills(ctx)).toBe(first);
+    }
+  });
+
+  it("predicate: unloaded exists only when a skill name is outside pinned", () => {
+    expect(hasUnloadedActivatableSkills(undefined)).toBe(false);
+    expect(hasUnloadedActivatableSkills({})).toBe(false);
+    expect(hasUnloadedActivatableSkills(allPinned)).toBe(false);
+    expect(hasUnloadedActivatableSkills(mixed)).toBe(true);
+    expect(hasUnloadedActivatableSkills({ skills: new Map([["a", skillEntry]]) })).toBe(true);
+  });
+});
+
 // ── H1 (2026-07-08 sweep, audit 03-F1): priorContext must RENDER ──────────────
 // Composed by every strategy (switch handoffs, ToT approach, reflexion hints,
 // memory bootstrap) but write-only since the APC deletion removed its renderer.
