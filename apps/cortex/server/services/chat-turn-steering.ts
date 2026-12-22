@@ -7,11 +7,40 @@
  * The framework's stream event `SteeringApplied` carries only the message id and the iteration;
  * the text the user sent is kept here so the stored trace and a re-attached page can show it.
  */
-import type { SteeringReceipt } from "@reactive-agents/runtime";
+import {
+  MAX_STEERING_CHARS,
+  type ChildAgentHandle,
+  type ChildAgentInfo,
+  type SteeringReceipt,
+} from "@reactive-agents/runtime";
 import type { ChatRunStarted } from "./chat-detached-turn.js";
 
 /** The live turn's `RunHandle.steer`. */
 export type SteerFn = (text: string) => SteeringReceipt;
+
+/** Optional live child-agent control accessors exposed by `RunHandle`. */
+export interface LiveRunChildAccess {
+  readonly children?: () => readonly ChildAgentInfo[];
+  readonly child?: (id: string) => ChildAgentHandle | undefined;
+}
+
+/** Active background work snapshot for a chat session alongside live turn state. */
+export interface SessionBackgroundWorkSummary {
+  readonly activeChildren: number;
+  readonly activeWorkers: number;
+  readonly activeProcesses: number;
+  readonly hasBackgroundWork: boolean;
+}
+
+/** Validate raw steering text before routing to a wake/continuation turn or worker steer. */
+export function validateSteerText(
+  text: string,
+): { readonly ok: true; readonly trimmed: string } | { readonly ok: false; readonly reason: "empty" | "too-long" } {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return { ok: false, reason: "empty" };
+  if (text.length > MAX_STEERING_CHARS) return { ok: false, reason: "too-long" };
+  return { ok: true, trimmed };
+}
 
 /** Why a steering message was refused: the framework's reasons (`SteeringRejection`). */
 export type SteerRejection = Extract<SteeringReceipt, { accepted: false }>["reason"];
@@ -49,16 +78,20 @@ const MAX_TEXTS = 64;
 
 export class ChatTurnSteering {
   private readonly live = new Map<string, SteerFn>();
+  /** Optional live `RunHandle` child-agent accessors keyed by `sessionId`. */
+  private readonly childAccess = new Map<string, LiveRunChildAccess>();
   /** The run each session's live turn runs under, as the bus reported it. */
   private readonly runs = new Map<string, string>();
   private readonly texts = new Map<string, Map<string, string>>();
 
   /** Register the session's running turn; returns the function that unregisters it (and forgets its texts). */
-  attach(sessionId: string, steer: SteerFn): () => void {
+  attach(sessionId: string, steer: SteerFn, children?: LiveRunChildAccess): () => void {
     this.live.set(sessionId, steer);
+    if (children) this.childAccess.set(sessionId, children);
     return () => {
       if (this.live.get(sessionId) === steer) {
         this.live.delete(sessionId);
+        this.childAccess.delete(sessionId);
         this.runs.delete(sessionId);
       }
       this.texts.delete(sessionId);
@@ -86,8 +119,18 @@ export class ChatTurnSteering {
    * registered when the stream starts and released when it ends (or is closed early). Each
    * `SteeringApplied` event carries the text the user sent ({@link withSteeringText}).
    */
-  async *track<E extends { readonly _tag: string }>(sessionId: string, handle: AsyncIterable<E> & { steer: SteerFn }): AsyncGenerator<E> {
-    const detach = this.attach(sessionId, (text) => handle.steer(text));
+  async *track<E extends { readonly _tag: string }>(
+    sessionId: string,
+    handle: AsyncIterable<E> & { steer: SteerFn } & LiveRunChildAccess,
+  ): AsyncGenerator<E> {
+    const childAccess: LiveRunChildAccess | undefined =
+      typeof handle.children === "function" || typeof handle.child === "function"
+        ? {
+            ...(typeof handle.children === "function" ? { children: () => handle.children!() } : {}),
+            ...(typeof handle.child === "function" ? { child: (id: string) => handle.child!(id) } : {}),
+          }
+        : undefined;
+    const detach = this.attach(sessionId, (text) => handle.steer(text), childAccess);
     try {
       for await (const event of handle) yield withSteeringText(event, (id) => this.textOf(sessionId, id));
     } finally {
@@ -98,6 +141,44 @@ export class ChatTurnSteering {
   /** `true` while the session has a streamed turn that can take steering. */
   isLive(sessionId: string): boolean {
     return this.live.has(sessionId);
+  }
+
+  /** Live runtime child agents currently running under `sessionId`'s active turn. */
+  activeChildrenOf(sessionId: string): readonly ChildAgentInfo[] {
+    const access = this.childAccess.get(sessionId);
+    if (!access?.children) return [];
+    try {
+      return access.children();
+    } catch {
+      return [];
+    }
+  }
+
+  /** Look up a live `ChildAgentHandle` under `sessionId` by its runtime `childId`. */
+  childOf(sessionId: string, childId: string): ChildAgentHandle | undefined {
+    const access = this.childAccess.get(sessionId);
+    if (!access?.child) return undefined;
+    try {
+      return access.child(childId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Search all active chat sessions for a live runtime child agent matching `childId`. */
+  findLiveChild(childId: string): { readonly sessionId: string; readonly handle: ChildAgentHandle } | undefined {
+    const target = childId.trim();
+    if (!target) return undefined;
+    for (const [sessionId, access] of this.childAccess.entries()) {
+      if (!access.child) continue;
+      try {
+        const handle = access.child(target);
+        if (handle) return { sessionId, handle };
+      } catch {
+        /* ignore transient accessor errors */
+      }
+    }
+    return undefined;
   }
 
   /** Queue `text` onto the session's running turn; `no-live-run` when none is streaming. */

@@ -55,12 +55,49 @@ interface PendingSpawnMeta {
 
 const MAX_PENDING_META = 128;
 const MAX_TRACKED_CALLS = 128;
+const MAX_RETAINED_SNAPSHOTS = 32;
 const STORED_TOOL_RESULT_CAP = 2_000;
+
+/** Bounded in-memory runtime snapshot retained after a subagent settles. */
+export interface RetainedWorkerRuntimeSnapshot {
+  readonly subAgentId: string;
+  readonly parentRunId?: string | undefined;
+  readonly parentBotId: string;
+  readonly workerId: string;
+  readonly sessionId: string;
+  readonly task: string;
+  readonly output: string;
+  readonly status: "completed" | "failed";
+  readonly toolCalls: readonly RecordedWorkerToolCall[];
+  readonly reasoningSteps: readonly RecordedWorkerReasoningStep[];
+  readonly settledAt: number;
+}
 
 /** Pending task prompts captured from parent `spawn-agent` / `spawn-agents` tool calls. */
 const pendingMetaByParent = new Map<string, PendingSpawnMeta[]>();
 /** Recorded tool calls per runtime `subAgentId` for seeding the worker's drill-in trace. */
 const toolCallsBySubAgent = new Map<string, RecordedChildToolCall[]>();
+/** Retained in-memory runtime snapshots keyed by `subAgentId` (FIFO bounded to 32). */
+const retainedSnapshotsBySubAgent = new Map<string, RetainedWorkerRuntimeSnapshot>();
+
+/** Read the retained in-memory runtime snapshot for `subAgentId`, if still resident. */
+export function getRetainedWorkerSnapshot(subAgentId: string): RetainedWorkerRuntimeSnapshot | undefined {
+  return retainedSnapshotsBySubAgent.get(subAgentId);
+}
+
+/** Clear retained runtime snapshots (intended for unit tests). */
+export function resetRetainedWorkerSnapshots(): void {
+  retainedSnapshotsBySubAgent.clear();
+}
+
+function retainWorkerSnapshot(snapshot: RetainedWorkerRuntimeSnapshot): void {
+  retainedSnapshotsBySubAgent.set(snapshot.subAgentId, snapshot);
+  while (retainedSnapshotsBySubAgent.size > MAX_RETAINED_SNAPSHOTS) {
+    const oldest = retainedSnapshotsBySubAgent.keys().next();
+    if (oldest.done) break;
+    retainedSnapshotsBySubAgent.delete(oldest.value);
+  }
+}
 
 const SPAWN_TOOL_NAMES = new Set(["spawn-agent", "spawn-agents"]);
 
@@ -255,6 +292,12 @@ export function upsertRuntimeSubAgentWorker(
 
   if (existing) {
     if (task) ensureWorkerTaskSeed(db, existing.sessionId, task);
+    // Preserve parentRunId linkage if a later event supplies it when the initial spawn lacked one.
+    if (input.parentRunId && !existing.parentRunId) {
+      db.prepare(
+        `UPDATE cortex_bot_workers SET parent_run_id = ? WHERE id = ? AND parent_bot_id = ?`,
+      ).run(input.parentRunId, existing.id, input.parentBotId);
+    }
     const nextStatus = input.status ?? existing.status;
     if (nextStatus === "running") {
       openLiveWorkerStream(input.subAgentId, {
@@ -366,6 +409,20 @@ export function settleRuntimeSubAgentWorker(
     toolsUsed: opts.toolsUsed,
     toolCalls: recordedCalls,
     reasoningSteps,
+  });
+  const firstUserTurn = getChatTurns(db, updated.sessionId).find((t) => t.role === "user");
+  retainWorkerSnapshot({
+    subAgentId: opts.subAgentId,
+    parentRunId: opts.parentRunId ?? updated.parentRunId ?? undefined,
+    parentBotId: updated.parentBotId,
+    workerId: updated.id,
+    sessionId: updated.sessionId,
+    task: firstUserTurn?.content ?? updated.name,
+    output: finalContent,
+    status: opts.status,
+    toolCalls: recordedCalls,
+    reasoningSteps,
+    settledAt: Date.now(),
   });
   toolCallsBySubAgent.delete(opts.subAgentId);
 
@@ -528,7 +585,10 @@ export function syncRuntimeSubAgentIngestEvent(
       tag === "ReasoningStepCompleted" ||
       tag === "IterationProgress" ||
       tag === "LLMRequestCompleted" ||
-      tag === "TokenUsage"
+      tag === "TokenUsage" ||
+      tag === "UserSteeringQueued" ||
+      tag === "UserSteeringApplied" ||
+      tag === "SteeringApplied"
     ) {
       const subId = asOptionalString(event.subAgentId) ?? runId;
       const childWorker = findBotWorkerBySubAgentId(db, subId);
@@ -610,7 +670,10 @@ export function syncChatSubAgentStreamEvent(
       innerTag === "ThinkingEmitted" ||
       innerTag === "IterationProgress" ||
       innerTag === "ToolCallStarted" ||
-      innerTag === "TokenUsage"
+      innerTag === "TokenUsage" ||
+      innerTag === "UserSteeringQueued" ||
+      innerTag === "UserSteeringApplied" ||
+      innerTag === "SteeringApplied"
     ) {
       upsertRuntimeSubAgentWorker(db, {
         parentBotId,

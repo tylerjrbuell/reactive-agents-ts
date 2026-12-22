@@ -55,27 +55,28 @@
   import { fetchInputCapabilities, type WorkspaceFileHit } from "$lib/chat-files.js";
   import { normalizeToolPosture } from "$lib/tool-posture.js";
   import type { InputCapabilitiesLike } from "@reactive-agents/ui-core";
+  import { countActiveBackgroundWork, deriveComposerSteerMode, type ChatWorkerContext } from "$lib/chat-live-steer.js";
+  import { runLiveSteer, runWorkerContinue } from "$lib/stores/chat-live-steer-actions.js";
+  import { backgroundProcesses } from "$lib/stores/process-watcher.js";
+  import { botWorkspaceInspectorContext } from "$lib/stores/inspector-host.js";
+  import { parseSlash, resolveCommand, type ChatCommand } from "$lib/chat-commands.js";
   let providerList = $state<readonly ProviderOption[]>(PROVIDER_FALLBACK);
   let providerBlockList = $state<ProviderBlocks>({});
   $effect(() => { void loadProviders().then((l) => (providerList = l)); void loadProviderBlocks().then((b) => (providerBlockList = b)); });
-  import { parseSlash, resolveCommand, type ChatCommand } from "$lib/chat-commands.js";
 
   interface Props {
     sessionId: string;
     turns: ChatTurn[];
-    /** Server-summed session totals (tokens, cost, whether cost is complete). */
     totals?: ChatTotals | undefined;
-    /** The conversation's to-do list, shown as a dock beside the input. */
     todo?: TodoItem[];
-    /** Documents that failed to load for this session. */
     documentFailures?: { source: string; reason: string }[];
     sending: boolean;
     error: string | null;
-    /** Omit the inner ChatHeader when embedded inside a workspace that provides its own unified header (e.g. BotWorkspace). */
     embedded?: boolean;
     initialDraft?: string;
+    workerContext?: ChatWorkerContext | null;
   }
-  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error, embedded = false, initialDraft = "" }: Props = $props();
+  const { sessionId, turns, totals, todo = [], documentFailures = [], sending, error, embedded = false, initialDraft = "", workerContext = null }: Props = $props();
 
   let message = $state("");
   // Caret in the composer (ChatComposer keeps it current): the inline `/` menu opens at it.
@@ -143,21 +144,18 @@
   // The thread follows the stream while the user is pinned at the bottom (ChatThread, chat-scroll.ts).
   let atBottom = $state(true);
 
-  // ── Typing during a run ───────────────────────────────────────────────────
-  // The composer stays editable during a run: Enter queues messages for the next available turn in ChatQueuedCard (with an explicit Steer button to inject immediately).
   const steerState = $derived($chatSteering[sessionId] ?? EMPTY_STEERING);
   let stopRequested = false;
   let wasSending = false;
+  let steeringNow = $state(false);
   const hasText = $derived(message.trim() !== "");
+  const backgroundActiveCount = $derived(countActiveBackgroundWork({ processes: $backgroundProcesses, turns, workers: $botWorkspaceInspectorContext?.entry.workers }));
+  const steerMode = $derived(deriveComposerSteerMode({ sending, backgroundActiveCount, workerContext, hasText, isSlash: message.trimStart().startsWith("/") }));
   $effect(() => {
     const now = sending;
     untrack(() => {
-      const was = wasSending;
-      wasSending = now;
-      if (now) {
-        stopRequested = false;
-        return;
-      }
+      const was = wasSending; wasSending = now;
+      if (now) { stopRequested = false; return; }
       const aborted = stopRequested || error !== null || lastRunFailed(turns);
       stopRequested = false;
       if (!was) return;
@@ -167,18 +165,30 @@
     });
   });
 
-  /** Enter (or the send button) while a run is going queues the text for the next turn; otherwise it is sent now. */
+  async function steerLiveNow() {
+    const text = message.trim();
+    if (!text || steeringNow) return;
+    steeringNow = true;
+    try { if (await runLiveSteer({ sessionId, text, sending, backgroundActiveCount, workerContext })) message = ""; }
+    finally { steeringNow = false; inputEl?.focus(); }
+  }
+
   async function submit() {
     const text = message.trim();
     if (!text) return;
     const route = routeComposerInput(text, skillNames);
-    if (submitRoute({ sending, command: route.kind === "command" ? route.command?.name : undefined }) === "queue") {
+    if (steerMode.submitAction === "steer-worker") { await steerLiveNow(); return; }
+    if (steerMode.submitAction === "continue-worker" && workerContext) {
       message = "";
-      chatSteering.enqueue(sessionId, text, { steerable: route.kind === "message" });
+      if (!(await runWorkerContinue({ workerContext, text }))) message = text;
+      inputEl?.focus();
       return;
     }
+    if (submitRoute({ sending, command: route.kind === "command" ? route.command?.name : undefined }) === "queue") {
+      message = ""; chatSteering.enqueue(sessionId, text, { steerable: route.kind === "message" }); return;
+    }
     if (route.kind === "message") message = "";
-    if (!(route.kind === "message" && (await resumeOnBareContinue(text)))) await dispatch(text); // bare "continue" resumes the offered run
+    if (!(route.kind === "message" && (await resumeOnBareContinue(text)))) await dispatch(text);
     inputEl?.focus();
   }
 
@@ -228,18 +238,12 @@
     void chatStore.stop();
   }
 
-  /**
-   * Put `next` in the composer without silently losing a draft. A displaced draft is
-   * stashed behind a Restore toast (chat-draft.ts). The quickbar chip command the
-   * composer still shows is not treated as a draft.
-   */
   function swapDraft(next: string) {
     const r = replaceDraft(message, next, chipMenu.chipCmd);
     message = r.message;
     if (r.stash !== null) offerRestore(r.stash);
   }
 
-  /** Restore notice on the composer for a stashed draft. Restore is a swap: the text it displaces gets its own Restore. */
   function offerRestore(stash: string) {
     composerNotice.show({
       message: "Draft replaced. Your draft was set aside.",
@@ -249,16 +253,13 @@
           const r = restoreDraft(message, stash);
           message = r.message;
           inputEl?.focus();
-          // A newer notice replaces this one (the notice then keeps the new one).
           if (r.stash !== null) offerRestore(r.stash);
         },
       },
     });
   }
 
-  /** Send one message with `skills` (its `/skill` tokens) pinned for it only; the session config is untouched. */
   async function sendWith(text: string, skills: readonly string[]) {
-    // The chips ride this message only (composer-attachments.ts); the typed text is sent as written.
     const attachments = attach.take();
     await chatStore.sendMessageStream(text, { skills: [...skills], ...(attachments.length > 0 ? { attachments } : {}) });
   }
@@ -638,26 +639,16 @@
     todoDock={{ show: !$planHidden, items: todo, inferred: dockInferred, turnComplete: dockTurnComplete, reconciliation: lastChecklistTurn?.runNotes?.checklist, enabled: todoToolEnabled(cfg), onChange: (next) => void chatStore.setTodo(next) }}
   />
   <ChatComposer
-    bind:message
-    bind:caret
-    skills={skillNames}
-    bind:inputEl
-    {sending}
-    mode={$chatMode}
-    onModeChange={(m) => void setChatMode(m)}
-    queued={null}
-    {sendAction}
-    {menuOpen}
-    {menuIndex}
-    {enterSends}
-    onSubmit={() => void submit()}
-    onStop={stopRun}
-    onMenuMove={menuMove}
-    onMenuPick={menuPick}
-    onMenuClose={menuEscape}
-    onSendQueuedNow={sendQueuedNow}
-    onClearQueued={clearQueued}
+    bind:message bind:caret skills={skillNames} bind:inputEl {sending}
+    mode={$chatMode} onModeChange={(m) => void setChatMode(m)} queued={null} {sendAction}
+    {menuOpen} {menuIndex} {enterSends}
+    onSubmit={() => void submit()} onStop={stopRun}
+    onMenuMove={menuMove} onMenuPick={menuPick} onMenuClose={menuEscape}
+    onSendQueuedNow={sendQueuedNow} onClearQueued={clearQueued}
     onFiles={(files) => attach.addFiles(files)}
+    steerContext={steerMode.contextBadge} showSteerButton={steerMode.showSteerButton} {steeringNow}
+    steerLabel={steerMode.steerButtonLabel} placeholderOverride={steerMode.placeholder}
+    placeholderRunningOverride={steerMode.placeholderRunning} onSteer={() => void steerLiveNow()}
   >
     {#snippet attachBar()}
       {#if mention}

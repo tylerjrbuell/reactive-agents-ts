@@ -28,8 +28,18 @@ export interface ChatRunStarted {
   readonly runId: string;
 }
 
-/** What a chat turn's SSE carries: the runtime's stream events, Cortex's live strategy `StepEvent`s (strategy-steps.ts) and {@link ChatRunStarted}. */
-export type ChatStreamEvent = AgentStreamEvent | StepEvent | ChatRunStarted;
+/**
+ * Cortex's own stream event: a live user steering message was queued onto a running
+ * turn or subagent worker (`UserSteeringQueued`) before the kernel applies it.
+ */
+export interface ChatSteeringQueuedEvent {
+  readonly _tag: "UserSteeringQueued";
+  readonly id: string;
+  readonly text: string;
+}
+
+/** What a chat turn's SSE carries: the runtime's stream events, Cortex's live strategy `StepEvent`s (strategy-steps.ts), {@link ChatRunStarted}, and {@link ChatSteeringQueuedEvent}. */
+export type ChatStreamEvent = AgentStreamEvent | StepEvent | ChatRunStarted | ChatSteeringQueuedEvent;
 
 /** Most events kept for replay per turn; older ones are dropped first. */
 export const MAX_BUFFERED_EVENTS = 20_000;
