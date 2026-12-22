@@ -36,3 +36,21 @@ export interface SkillsContext {
 export function hasActivatableSkills(ctx: SkillsContext | undefined): boolean {
   return (ctx?.skills?.size ?? 0) > 0;
 }
+
+/**
+ * True when at least one skill `activate-skill` can load is NOT already pinned
+ * into the system prompt. The predicate for the "call `activate-skill`" header
+ * (system-prompt.ts): when every skill is already loaded as `<skill_content>`,
+ * the header would send the model to re-activate what it already has. Offering
+ * and intercepting the tool stays on `hasActivatableSkills`. Both inputs are
+ * fixed at bootstrap, so the system prefix stays byte-stable across iterations.
+ */
+export function hasUnloadedActivatableSkills(ctx: SkillsContext | undefined): boolean {
+  const skills = ctx?.skills;
+  if (!skills || skills.size === 0) return false;
+  const pinned = new Set(ctx?.pinned ?? []);
+  for (const name of skills.keys()) {
+    if (!pinned.has(name)) return true;
+  }
+  return false;
+}

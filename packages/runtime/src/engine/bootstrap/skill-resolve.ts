@@ -152,7 +152,9 @@ export const resolveRunSkills = (args: {
         Effect.catchAll(() => Effect.succeed(EMPTY)),
       );
 
-    const catalogXml = resolved.all.length > 0 ? resolver.generateCatalogXml(resolved.catalog) : "";
+    const loaded = new Set(resolved.autoActivate.map((s) => s.name));
+    const unloaded = resolved.catalog.filter((s) => !loaded.has(s.name));
+    const catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
     const scanRoot = root ?? process.cwd();
     const scanOptions = {
       agentId: config.agentId,
