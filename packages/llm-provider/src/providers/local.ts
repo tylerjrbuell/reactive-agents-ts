@@ -39,7 +39,7 @@ import {
 import { markCutOffToolCalls, resolveStopReason } from '../params/stop-reason.js'
 import { emitContentDegradations, reportContentDegradations } from '../content-parts.js'
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
-import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
+import { normalizeToolArguments, ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
 import { isToolCallRequired } from '../tool-protocol.js'
 import { ollamaSdkFetch } from './proxy-fetch.js'
 import { importProviderSdk } from './load-sdk.js'
@@ -771,7 +771,7 @@ export const LocalProviderLive = Layer.effect(
                                                         accumulatedToolCalls.length
                                                     }`,
                                                     name: tc.function.name,
-                                                    input: tc.function.arguments,
+                                                    input: normalizeToolArguments(tc.function.arguments),
                                                 }
                                                 accumulatedToolCalls.push(
                                                     toolCall
@@ -780,7 +780,7 @@ export const LocalProviderLive = Layer.effect(
                                                     emit,
                                                     toolCall.id,
                                                     toolCall.name,
-                                                    tc.function.arguments
+                                                    toolCall.input
                                                 )
                                             }
                                         }

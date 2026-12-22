@@ -2,6 +2,7 @@ import { Effect, FiberRef, Schema } from "effect";
 import type { StructuredAttemptReport } from "@reactive-agents/core";
 import { LLMParseError, type ParseAttemptError, type LLMErrors } from "./errors.js";
 import type { TokenUsage } from "./types.js";
+import { parseJsonLenient } from "./lenient-json.js";
 
 /**
  * Usage of one `completeStructured()` call: the {@link TokenUsage} summed over
@@ -164,7 +165,7 @@ export const runStructuredParseWithRetry = <A>(params: {
       });
 
       try {
-        const parsed = JSON.parse(attemptResult.content);
+        const parsed = parseJsonLenient(attemptResult.content);
         const decoded = Schema.decodeUnknownEither(params.outputSchema)(parsed);
 
         if (decoded._tag === "Right") {

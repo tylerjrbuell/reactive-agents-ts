@@ -34,6 +34,24 @@ describe("runStructuredParseWithRetry", () => {
     expect(attempts).toBe(1);
   });
 
+  it("accepts fenced / trailing-comma output on attempt 0 without a retry", async () => {
+    let attempts = 0;
+    const result = await Effect.runPromise(
+      runStructuredParseWithRetry({
+        outputSchema: OutputSchema,
+        schemaStr: "{}",
+        maxRetries: 2,
+        runAttempt: () => {
+          attempts++;
+          return Effect.succeed({ content: '```json\n{"answer":"ok",}\n```', usage });
+        },
+      }),
+    );
+
+    expect(result).toEqual({ answer: "ok" });
+    expect(attempts).toBe(1);
+  });
+
   it("retries on invalid JSON, threading lastError into the next attempt", async () => {
     const seenLastErrors: unknown[] = [];
     const result = await Effect.runPromise(
