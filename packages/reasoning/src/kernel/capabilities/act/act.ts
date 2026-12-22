@@ -33,16 +33,13 @@ import { startRound } from "./checklist-round.js";
 import { deriveRoundLedger, finalizeKillswitchExit, roundDedupSignals, roundMeta } from "./round-exit.js";
 import { runBeforeActHooks } from "./before-act-gate.js";
 import { makeStep } from "../sense/step-utils.js";
-import { executeToolAndObserve, executeToolAndObserveBatch, evaluateToolPolicy, toolPolicyFromInput } from "./tool-observe.js";
+import { recordRepairedCall } from "./repair-discovery.js";
+import { executeToolAndObserve,executeToolAndObserveBatch, evaluateToolPolicy, toolPolicyFromInput } from "./tool-observe.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { blockedCallSteps, makeObservationResult, NOT_EXECUTED_OUTCOME, TOOL_POLICY_OUTCOME } from "../../utils/observation-helpers.js";
-// Sprint 3.2 — Verifier promotion: every effector output flows through
-// defaultVerifier.verify() so the structured VerificationResult is
-// attached to the observation step's metadata. Future sprints (Arbitrator
-// in S3.3, Reflection in S3.4) read this signal. One execution boundary
-// (2026-08-18) — both single-call and batch paths thread `defaultVerifier`
-// through the canonical `executeToolAndObserve[Batch]` primitive now; this
-// file no longer calls `.verify()`/`contextFromObservation` directly.
+// Every effector output flows through defaultVerifier.verify() (attached to the
+// observation step's metadata). Both single-call and batch paths thread it
+// through `executeToolAndObserve[Batch]`; this file never calls `.verify()`.
 import { defaultVerifier } from "../verify/verifier.js";
 // Plan 9 item 2b: the final-answer tool call is the model's CLAIM. The exit
 // gate disposes it (deny while work is outstanding); an accepted claim gets
@@ -589,6 +586,7 @@ export function handleActing(
 
             // Block-mode approval is pre-resolved atomically above via `turnApprovals`
             // (and enforced by `executeToolAndObserveBatch` for direct callers).
+            yield* recordRepairedCall(batchCall.name, exposedToolNames(), allHealingSchemas);
             executableCalls.push(batchCall);
           }
 
@@ -766,6 +764,8 @@ export function handleActing(
           }
           continue;
         }
+
+        yield* recordRepairedCall(tc.name, exposedToolNames(), allHealingSchemas);
 
         // ── Execute the tool via ToolService ──────────────────────────────────
         const actionStep = makeStep("action", `${tc.name}(${JSON.stringify(tc.arguments)})`, {

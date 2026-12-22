@@ -31,6 +31,8 @@ import { addKnown, contributedHalf } from "../../utils/known-count.js";
 import { escalatedOutputBudget, reservesThinkingHeadroom, resolveOutputBudget } from "../../llm-gateway.js";
 import { contributeGuidance } from "../../state/guidance-channel.js";
 import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
+import { resolvableSurface } from "../act/repair-discovery.js";
+import { forbiddenTools } from "../../contract/run-contract.js";
 
 /**
  * The FC thread as `{role, content: string}` for the thought event's prompt
@@ -321,7 +323,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       nativeCalls: accumulatedToolCalls,
       content: accumulatedContent,
       stopReason: accumulatedStopReason,
-      surface: toolSurface.universe,
+      surface: resolvableSurface(toolSurface.universe, input.allToolSchemas ?? [], forbiddenTools(state.meta.runContract)),
       thought,
     });
     yield* emitAssistantTurn(state.taskId, state.iteration, assistantTurn.meta);
