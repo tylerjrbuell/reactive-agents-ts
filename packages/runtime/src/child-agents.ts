@@ -59,10 +59,21 @@ export interface ChildAgentHandle extends Omit<ChildAgentInfo, "status"> {
   status(): RunStatus;
 }
 
-/** How many finished background children a registry remembers (oldest evicted first). */
+/** How many finished children a registry remembers (oldest evicted first). */
 export const MAX_FINISHED_CHILDREN = 32;
 
-/** A background child that has ended; `manage-agents` list and await read it back. */
+/** Lightweight resumable history snapshot retained for a finished sub-agent. */
+export interface ChildHistorySnapshot {
+  readonly messages?: readonly Readonly<Record<string, unknown>>[];
+  readonly systemPrompt?: string;
+  readonly toolNames?: readonly string[];
+  readonly model?: string;
+  readonly provider?: string;
+  readonly resultSummary?: string;
+  readonly continuedFrom?: string;
+}
+
+/** A finished child (foreground or background); `manage-agents` list, await, and continue read it back. */
 export interface FinishedChild {
   /** The child's registry id (its RunContext `runId`). */
   readonly id: string;
@@ -74,6 +85,46 @@ export interface FinishedChild {
   readonly result: SubAgentResult;
   readonly startedAt: number;
   readonly finishedAt: number;
+  /** Bounded conversation/config snapshot retained for `continue`. */
+  readonly snapshot?: ChildHistorySnapshot;
+  /** Original child id when this entry was started by continuing an earlier finished child. */
+  readonly continuedFrom?: string;
+}
+
+/** Outcome of {@link ChildAgents.continueChild}. */
+export type ContinueChildResult =
+  | {
+      readonly ok: true;
+      readonly id: string;
+      readonly name: string;
+      readonly status: "running" | "completed" | "failed" | "stopped";
+      readonly childState: "running" | "completed" | "failed" | "stopped";
+      readonly continued: true;
+      readonly continuedFrom: string;
+      readonly result?: SubAgentResult;
+      readonly next?: string;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "not-found" | "still-running" | "not-resumable";
+      readonly id?: string;
+      readonly name?: string;
+      readonly message: string;
+    };
+
+/** Callback registered by `startChildRun` / `sub-agent-executor` to continue a finished child. */
+export type ChildContinuationRunner = (input: {
+  readonly child: FinishedChild;
+  readonly snapshot: ChildHistorySnapshot;
+  readonly message: string;
+  readonly background: boolean;
+  readonly continuedFrom: string;
+}) => Effect.Effect<ContinueChildResult, never>;
+
+/** Options for {@link ChildAgents.continueChild}. */
+export interface ContinueChildOptions {
+  readonly background?: boolean;
+  readonly runner?: ChildContinuationRunner;
 }
 
 /** Outcome of {@link ChildAgents.awaitBackground}. */
@@ -120,10 +171,24 @@ export interface ChildAgents {
    * the run's cost is a lower bound while this is above 0.
    */
   readonly runningBackground: () => number;
-  /** Record a background child's end (bounded store); wakes its waiters. Idempotent per id. */
+  /** Record a child's end (foreground or background, bounded store); wakes its waiters. Idempotent per id. */
   readonly finish: (child: FinishedChild) => void;
-  /** Ended background children, oldest first. */
+  /** Ended children (foreground and background), oldest first. */
   readonly finished: () => readonly FinishedChild[];
+  /** Look up a finished child by exact `id`, or by unique `name`. */
+  readonly getFinished: (idOrName: string) => FinishedChild | undefined;
+  /** Store or merge a bounded history snapshot for child `id`. */
+  readonly recordSnapshot: (id: string, snapshot: ChildHistorySnapshot) => void;
+  /** Read the retained history snapshot for child `id`, if present. */
+  readonly getSnapshot: (id: string) => ChildHistorySnapshot | undefined;
+  /** Register a continuation runner for child `id` (bounded FIFO matching finished children). */
+  readonly registerContinuation: (id: string, runner: ChildContinuationRunner) => void;
+  /** Continue/reprompt a finished child by `id` or unique `name` with its retained history. */
+  readonly continueChild: (
+    idOrName: string,
+    message: string,
+    opts?: ContinueChildOptions,
+  ) => Effect.Effect<ContinueChildResult, never>;
   /**
    * Wait up to `timeoutMs` for the background child `id`, or (no id) for every
    * background child running now. A finished child answers at once, again on
@@ -133,9 +198,13 @@ export interface ChildAgents {
   /**
    * Auto-join all currently in-flight background children at 0 LLM tokens.
    * Returns `null` when nothing was in flight. Interruptible immediately by
-   * parent run abort/timeout.
+   * parent run abort/timeout, and races `wakeSignal` when provided so live
+   * steering wakes the parent immediately.
    */
-  readonly joinAllBackground: (timeoutMs?: number) => Effect.Effect<BackgroundChildrenJoinResult | null>;
+  readonly joinAllBackground: (
+    timeoutMs?: number,
+    wakeSignal?: Effect.Effect<void>,
+  ) => Effect.Effect<BackgroundChildrenJoinResult | null>;
 }
 
 const stoppedByRunEnd = (name: string): SubAgentResult => ({
@@ -151,27 +220,73 @@ const stoppedByRunEnd = (name: string): SubAgentResult => ({
 export const makeChildAgents = (): ChildAgents => {
   const live = new Map<string, ChildAgentHandle>();
   const store = new Map<string, FinishedChild>();
+  const snapshots = new Map<string, ChildHistorySnapshot>();
+  const continuations = new Map<string, ChildContinuationRunner>();
   const waiting = new Map<string, Deferred.Deferred<FinishedChild>>();
   // What a background child was, kept so a run-end stop can still name it after its fiber left `live`.
   const meta = new Map<string, Pick<FinishedChild, "name" | "task" | "startedAt">>();
   let scope: Scope.CloseableScope | undefined;
+  const evictOldest = <V>(map: Map<string, V>): void => {
+    while (map.size > MAX_FINISHED_CHILDREN) {
+      const oldest = map.keys().next();
+      if (oldest.done === true) break;
+      map.delete(oldest.value);
+    }
+  };
   const closeScope = Effect.suspend(() => {
     const s = scope;
     scope = undefined;
     return s === undefined ? Effect.void : Scope.close(s, Exit.void);
   });
+  const recordSnapshot = (id: string, snapshot: ChildHistorySnapshot): void => {
+    const prev = snapshots.get(id);
+    const merged: ChildHistorySnapshot = { ...prev, ...snapshot };
+    snapshots.set(id, merged);
+    evictOldest(snapshots);
+    const existing = store.get(id);
+    if (existing !== undefined) {
+      store.set(id, { ...existing, snapshot: merged });
+    }
+  };
+  const registerContinuation = (id: string, runner: ChildContinuationRunner): void => {
+    continuations.set(id, runner);
+    evictOldest(continuations);
+  };
+  const getFinished = (idOrName: string): FinishedChild | undefined => {
+    const exact = store.get(idOrName);
+    if (exact !== undefined) return exact;
+    const matches = [...store.values()].filter((f) => f.name === idOrName);
+    return matches.length === 1 ? matches[0] : undefined;
+  };
   const finish = (child: FinishedChild): void => {
+    const existing = store.get(child.id);
     const waiter = waiting.get(child.id);
-    if (waiter === undefined) return;
-    waiting.delete(child.id);
-    meta.delete(child.id);
-    store.set(child.id, child);
+    if (waiter !== undefined) {
+      waiting.delete(child.id);
+      meta.delete(child.id);
+    } else if (existing !== undefined) {
+      // Idempotent for already-recorded foreground children unless enriching snapshot.
+      if (child.snapshot !== undefined) recordSnapshot(child.id, child.snapshot);
+      return;
+    }
+    const mergedSnapshot =
+      child.snapshot !== undefined || snapshots.has(child.id)
+        ? { ...snapshots.get(child.id), ...child.snapshot, resultSummary: child.snapshot?.resultSummary ?? child.result.summary }
+        : { resultSummary: child.result.summary };
+    snapshots.set(child.id, mergedSnapshot);
+    evictOldest(snapshots);
+    const recorded: FinishedChild = { ...child, snapshot: mergedSnapshot };
+    store.set(child.id, recorded);
     while (store.size > MAX_FINISHED_CHILDREN) {
       const oldest = store.keys().next();
       if (oldest.done === true) break;
       store.delete(oldest.value);
+      snapshots.delete(oldest.value);
+      continuations.delete(oldest.value);
     }
-    Deferred.unsafeDone(waiter, Exit.succeed(child));
+    if (waiter !== undefined) {
+      Deferred.unsafeDone(waiter, Exit.succeed(recorded));
+    }
   };
   const close = Effect.suspend(() =>
     Effect.zipRight(
@@ -205,6 +320,60 @@ export const makeChildAgents = (): ChildAgents => {
     finish,
     runningBackground: () => waiting.size,
     finished: () => [...store.values()],
+    getFinished,
+    recordSnapshot,
+    getSnapshot: (id) => snapshots.get(id),
+    registerContinuation,
+    continueChild: (idOrName, message, opts) =>
+      Effect.suspend(() => {
+        const liveById = live.get(idOrName);
+        if (liveById !== undefined) {
+          return Effect.succeed<ContinueChildResult>({
+            ok: false,
+            reason: "still-running",
+            id: liveById.id,
+            name: liveById.name,
+            message: `Sub-agent ${liveById.name} (${liveById.id}) is still running; use manage-agents({ action: "steer", id: "${liveById.id}", message }) to redirect it live.`,
+          });
+        }
+        const liveByName = [...live.values()].filter((c) => c.name === idOrName);
+        if (liveByName.length === 1) {
+          const running = liveByName[0]!;
+          return Effect.succeed<ContinueChildResult>({
+            ok: false,
+            reason: "still-running",
+            id: running.id,
+            name: running.name,
+            message: `Sub-agent ${running.name} (${running.id}) is still running; use manage-agents({ action: "steer", id: "${running.id}", message }) to redirect it live.`,
+          });
+        }
+        const child = getFinished(idOrName);
+        if (child === undefined) {
+          return Effect.succeed<ContinueChildResult>({
+            ok: false,
+            reason: "not-found",
+            message: `No finished sub-agent matched "${idOrName}".`,
+          });
+        }
+        const runner = opts?.runner ?? continuations.get(child.id);
+        if (runner === undefined) {
+          return Effect.succeed<ContinueChildResult>({
+            ok: false,
+            reason: "not-resumable",
+            id: child.id,
+            name: child.name,
+            message: `Sub-agent ${child.name} (${child.id}) has no continuation runner available.`,
+          });
+        }
+        const snapshot = snapshots.get(child.id) ?? child.snapshot ?? { resultSummary: child.result.summary };
+        return runner({
+          child,
+          snapshot,
+          message,
+          background: opts?.background === true,
+          continuedFrom: child.id,
+        });
+      }),
     awaitBackground: (id, timeoutMs) =>
       Effect.gen(function* () {
         const ids =
@@ -239,7 +408,7 @@ export const makeChildAgents = (): ChildAgents => {
         });
         return { finished, running };
       }),
-    joinAllBackground: (timeoutMs) =>
+    joinAllBackground: (timeoutMs, wakeSignal) =>
       Effect.gen(function* () {
         if (waiting.size === 0) return null;
         const pendingIds = [...waiting.keys()];
@@ -252,10 +421,19 @@ export const makeChildAgents = (): ChildAgents => {
           timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0
             ? Math.min(timeoutMs, 300_000)
             : 300_000;
-        const waited = yield* Effect.timeoutOption(
+        const waitAll = Effect.timeoutOption(
           Effect.forEach(pending, (d) => Deferred.await(d), { discard: true }),
           safeTimeoutMs,
         );
+        const raced =
+          wakeSignal !== undefined
+            ? yield* Effect.raceFirst(
+                waitAll.pipe(Effect.map((waited) => ({ _tag: "waited" as const, waited }))),
+                wakeSignal.pipe(Effect.as({ _tag: "steering" as const })),
+              )
+            : { _tag: "waited" as const, waited: yield* waitAll };
+        const wokeBySteering = raced._tag === "steering";
+        const timedOut = raced._tag === "waited" && raced.waited._tag === "None";
         const finished: BackgroundChildrenJoinItem[] = pendingIds.flatMap((i) => {
           const f = store.get(i);
           if (f === undefined) return [];
@@ -276,7 +454,7 @@ export const makeChildAgents = (): ChildAgents => {
           const name = info?.name ?? m?.name ?? i;
           return [{ id: i, name }];
         });
-        return { finished, stillRunning, timedOut: waited._tag === "None" };
+        return { finished, stillRunning, timedOut, ...(wokeBySteering ? { wokeBySteering: true } : {}) };
       }),
     register: ({ id, name, task, controller }) => {
       const startedAt = Date.now();
@@ -310,7 +488,7 @@ const infoOf = (h: ChildAgentHandle): ChildAgentInfo => ({
 /** Adapt a run's {@link ChildAgents} registry to the kernel's auto-join slot. */
 export const toBackgroundChildrenJoiner = (reg: ChildAgents): BackgroundChildrenJoiner => ({
   pendingCount: () => reg.runningBackground(),
-  joinAll: () => reg.joinAllBackground(),
+  joinAll: (wakeSignal) => reg.joinAllBackground(undefined, wakeSignal),
 });
 
 /**

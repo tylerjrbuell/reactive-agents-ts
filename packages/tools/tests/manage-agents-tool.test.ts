@@ -56,21 +56,27 @@ describe("manage-agents schema", () => {
     expect(tool.name).toBe("manage-agents");
     const action = tool.parameters.find((p) => p.name === "action");
     expect(action?.required).toBe(true);
-    expect(action?.enum).toEqual(["list", "steer", "stop"]);
+    expect(action?.enum).toEqual(["list", "steer", "continue", "stop"]);
     expect(tool.parameters.find((p) => p.name === "timeoutMs")).toBeUndefined();
     expect(tool.description).toContain("report back automatically");
     expect(tool.description.toLowerCase()).toContain("never poll or await");
+    expect(tool.description).toContain('action: "continue"');
   });
 
-  it("accepts list, steer, stop", async () => {
+  it("accepts list, steer, continue, stop", async () => {
     expect(Exit.isSuccess(await parse({ action: "list" }))).toBe(true);
     expect(Exit.isSuccess(await parse({ action: "steer", id: "c1", message: "focus" }))).toBe(true);
+    expect(Exit.isSuccess(await parse({ action: "continue", id: "c1", message: "add charts" }))).toBe(true);
+    expect(Exit.isSuccess(await parse({ action: "continue", id: "c1", message: "add charts", background: true }))).toBe(true);
     expect(Exit.isSuccess(await parse({ action: "stop", id: "c1", reason: "enough" }))).toBe(true);
   });
 
-  it("rejects steer without message and an unknown action", async () => {
+  it("rejects steer without message, continue without id/message, and an unknown action", async () => {
     expect(Exit.isFailure(await parse({ action: "steer", id: "c1" }))).toBe(true);
     expect(Exit.isFailure(await parse({ action: "steer", id: "c1", message: "" }))).toBe(true);
+    expect(Exit.isFailure(await parse({ action: "continue", id: "c1" }))).toBe(true);
+    expect(Exit.isFailure(await parse({ action: "continue", message: "follow up" }))).toBe(true);
+    expect(Exit.isFailure(await parse({ action: "continue", id: "c1", message: "   " }))).toBe(true);
     expect(Exit.isFailure(await parse({ action: "kill", id: "c1" }))).toBe(true);
     expect(Exit.isFailure(await parse({}))).toBe(true);
   });

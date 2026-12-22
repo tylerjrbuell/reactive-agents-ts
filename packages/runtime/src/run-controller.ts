@@ -718,6 +718,21 @@ export class RunController implements RunControllerLike { // RunControllerLike f
     }
 
     /**
+     * Kernel hook ({@link RunControllerLike.onSteeringQueued}): notify when a
+     * steering message is accepted, or synchronously if one is already pending.
+     * Returns an unsubscribe function.
+     */
+    onSteeringQueued(listener: () => void): () => void {
+        if (this._steering.pending().length > 0) {
+            listener();
+            return () => undefined;
+        }
+        return this._steering.onQueued(() => {
+            listener();
+        });
+    }
+
+    /**
      * The run's end: stop accepting steering and return the messages the
      * kernel never applied (`undefined` when none). Becomes
      * `unconsumedSteering` on the run's result and stream end.
@@ -866,5 +881,37 @@ export class RunController implements RunControllerLike { // RunControllerLike f
             pendingToolCalls,
             capturedAt: snapshot.at,
         };
+    }
+
+    /**
+     * Extract a bounded copy of the last noted kernel messages array for
+     * sub-agent continuity snapshots. Never throws; returns `undefined` if no
+     * checkpoint was noted or parsing fails.
+     */
+    captureMessagesSnapshot(
+        maxMessages = 40,
+        maxCharsPerMessage = 4_000,
+    ): readonly Readonly<Record<string, unknown>>[] | undefined {
+        const snapshot = this._lastSnapshot;
+        if (!snapshot) return undefined;
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(snapshot.thunk());
+        } catch {
+            return undefined;
+        }
+        if (typeof parsed !== "object" || parsed === null) return undefined;
+        const state = (parsed as { state?: unknown }).state;
+        if (typeof state !== "object" || state === null) return undefined;
+        const messages = (state as Record<string, unknown>)["messages"];
+        if (!Array.isArray(messages) || messages.length === 0) return undefined;
+        return messages.slice(-maxMessages).flatMap((m) => {
+            if (typeof m !== "object" || m === null) return [];
+            const rec = m as Record<string, unknown>;
+            if (typeof rec["content"] === "string" && rec["content"].length > maxCharsPerMessage) {
+                return [{ ...rec, content: `${rec["content"].slice(0, maxCharsPerMessage)}\n[…truncated]` }];
+            }
+            return [rec];
+        });
     }
 }

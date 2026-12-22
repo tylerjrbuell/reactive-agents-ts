@@ -43,19 +43,21 @@ export const backgroundNextStep = (childId: string): string =>
   `Running in the background (id: ${childId}). It will report back automatically when finished — do NOT poll or await it. Finish your turn when you have no more work, or use manage-agents to steer or stop it if needed.`;
 
 /** The control actions advertised to models on `manage-agents`. */
-export const MANAGE_AGENTS_PUBLIC_ACTIONS = ["list", "steer", "stop"] as const;
+export const MANAGE_AGENTS_PUBLIC_ACTIONS = ["list", "steer", "continue", "stop"] as const;
 
 /** All actions `manage-agents` accepts (includes legacy `await` for backward compatibility). */
-export const MANAGE_AGENTS_ACTIONS = ["list", "steer", "stop", "await"] as const;
+export const MANAGE_AGENTS_ACTIONS = ["list", "steer", "continue", "stop", "await"] as const;
 export type ManageAgentsAction = (typeof MANAGE_AGENTS_ACTIONS)[number];
 
 /**
- * Validated `manage-agents` arguments. `steer` always carries `message`;
- * `timeoutMs` is set only for `await` and always within bounds.
+ * Validated `manage-agents` arguments. `steer` and `continue` always carry
+ * `message`; `continue` also requires `id` (or unique child name) and accepts
+ * optional `background`; `timeoutMs` is set only for `await` and always within bounds.
  */
 export type ManageAgentsArgs =
   | { readonly action: "list" }
   | { readonly action: "steer"; readonly id?: string; readonly message: string }
+  | { readonly action: "continue"; readonly id: string; readonly message: string; readonly background?: boolean }
   | { readonly action: "stop"; readonly id?: string; readonly reason?: string }
   | { readonly action: "await"; readonly id?: string; readonly timeoutMs: number };
 
@@ -70,6 +72,12 @@ const NonEmpty = Schema.String.pipe(Schema.minLength(1));
 const ManageAgentsInput = Schema.Union(
   Schema.Struct({ action: Schema.Literal("list") }),
   Schema.Struct({ action: Schema.Literal("steer"), id: Schema.optional(NonEmpty), message: NonEmpty }),
+  Schema.Struct({
+    action: Schema.Literal("continue"),
+    id: NonEmpty,
+    message: NonEmpty,
+    background: Schema.optional(Schema.Boolean),
+  }),
   Schema.Struct({ action: Schema.Literal("stop"), id: Schema.optional(NonEmpty), reason: Schema.optional(Schema.String) }),
   Schema.Struct({
     action: Schema.Literal("await"),
@@ -128,7 +136,7 @@ export const parseManageAgentsArgs = (
         new ToolExecutionError({
           message:
             `Invalid manage-agents arguments: action must be one of ${MANAGE_AGENTS_PUBLIC_ACTIONS.join(", ")}; ` +
-            `steer needs a non-empty message.`,
+            `steer needs a non-empty message; continue needs id and a non-empty message.`,
           toolName: MANAGE_AGENTS_TOOL_NAME,
           input,
           cause: e,
@@ -152,29 +160,38 @@ export const createManageAgentsTool = (): ToolDefinition => ({
   description:
     "Manage the sub-agents you started in this run. " +
     "Background agents report back automatically when done — never poll or await them; " +
-    "only use manage-agents to list, steer, or stop a running agent. " +
+    "use manage-agents to list, steer, continue, or stop an agent. " +
+    "To follow up, fix gaps, or reprompt a finished sub-agent, use manage-agents({ action: \"continue\", id, message }) " +
+    "instead of spawning a duplicate worker from scratch; use action \"steer\" to redirect a currently running sub-agent live. " +
     "list: show all sub-agents (id, name, status, task, elapsedMs, done). " +
     "steer: send a message (id, message) a running child reads at its next iteration. " +
+    "continue: resume a finished child (id or unique name, message, optional background) with its retained history. " +
     "stop: end one running child (id, optional reason). " +
     "Only your own children are reachable.",
   parameters: [
     {
       name: "action",
       type: "string" as const,
-      description: "What to do: list, steer, or stop.",
+      description: "What to do: list, steer, continue, or stop.",
       required: true,
       enum: [...MANAGE_AGENTS_PUBLIC_ACTIONS],
     },
     {
       name: "id",
       type: "string" as const,
-      description: "Child id (from list or a background spawn). Needed for steer and stop.",
+      description: "Child id (from list or a background spawn; unique name also accepted for continue). Needed for steer, continue, and stop.",
       required: false,
     },
     {
       name: "message",
       type: "string" as const,
-      description: "steer only, required: the message the child reads at its next iteration.",
+      description: "steer/continue only, required: the message to send to a running child (steer) or follow-up prompt for a finished child (continue).",
+      required: false,
+    },
+    {
+      name: "background",
+      type: "boolean" as const,
+      description: "continue only, optional: true to run the continuation in the background (reports back automatically); default false (blocking).",
       required: false,
     },
     {

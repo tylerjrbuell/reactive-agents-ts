@@ -151,7 +151,7 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
           task: cut(f.task),
           elapsedMs: Math.max(0, f.finishedAt - f.startedAt),
           done: true,
-          next: `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it.`,
+          next: `Finished (${f.status}). Its result is reported back automatically; do not steer or stop it — use "continue" to follow up with its retained history instead of spawning a new duplicate worker.`,
         }));
         return [...running, ...ended];
       }
@@ -159,6 +159,11 @@ export const manageAgentsHandler: ManageAgentsHandler = (args: ManageAgentsArgs)
         if (args.id === undefined) return needsId("steer", reg);
         const child = reg.get(args.id);
         return child === undefined ? noSuchChild(reg, args.id) : steerOutcome(child.name, child.id, child.steer(args.message));
+      }
+      case "continue": {
+        return yield* reg.continueChild(args.id, args.message, {
+          ...(args.background !== undefined ? { background: args.background } : {}),
+        });
       }
       case "stop": {
         if (args.id === undefined) return needsId("stop", reg);

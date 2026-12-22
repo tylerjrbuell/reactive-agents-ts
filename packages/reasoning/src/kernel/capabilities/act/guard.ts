@@ -534,6 +534,9 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   if (isManageAgentsTool(tc.name) && shouldBypassDuplicateReplayForManageAgents(tc, state.steps, prior.index, prior.obs.content)) {
     return { pass: true };
   }
+  if (tc.name === "manage-processes" && (tc.arguments as { action?: unknown } | undefined)?.action === "list") {
+    return { pass: true };
+  }
   return replayOutcome(tc, state, input, prior, "duplicate_guard");
 };
 

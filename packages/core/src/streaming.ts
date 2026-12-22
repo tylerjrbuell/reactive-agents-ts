@@ -75,6 +75,15 @@ export interface RunControllerLike {
    */
   drainSteering?(): readonly SteeringMessage[];
   /**
+   * Optional steering-wakeup seam. Registers `listener`, which the controller
+   * calls when a steering message is accepted onto the run's steering queue
+   * (or synchronously if one is already pending). Returns an unsubscribe
+   * function. Lets blocked waits such as background sub-agent auto-join wake
+   * immediately instead of waiting for their timeout so the next pass boundary
+   * drains the steering message. Absent on controllers without a steering queue.
+   */
+  onSteeringQueued?(listener: () => void): () => void;
+  /**
    * Polled at each kernel iteration boundary. Resolves `{ stop: true }` for a
    * graceful stop() and `{ stop: true; terminate: true }` for a hard
    * terminate() — both exit the loop before its next provider call, but

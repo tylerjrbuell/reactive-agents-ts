@@ -18,7 +18,15 @@ import { Effect, type Fiber, type Scope } from "effect";
 import { EventBus, type RunContext, type RunControllerLike, type RunControlKind } from "@reactive-agents/core";
 import { bindRun, childRunScope, getRunSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
 import { backgroundChildrenSlot } from "@reactive-agents/reasoning";
-import { childAgentsSlot, makeChildAgents, toBackgroundChildrenJoiner, type ChildAgentHandle } from "../../child-agents.js";
+import {
+  childAgentsSlot,
+  makeChildAgents,
+  toBackgroundChildrenJoiner,
+  type ChildAgentHandle,
+  type ChildContinuationRunner,
+  type ChildHistorySnapshot,
+  type ContinueChildResult,
+} from "../../child-agents.js";
 import { bindSteeringEvents } from "../../engine/steering-events.js";
 import { publishRunControlEvents } from "../../engine/run-control-events.js";
 import type { EbLike } from "../../engine/runtime-context.js";
@@ -36,6 +44,7 @@ export const makeChildController = (
   const signal = parent?.signal !== undefined ? AbortSignal.any([own.signal, parent.signal]) : own.signal;
   const controller: RunControllerLike = {
     drainSteering: () => own.drainSteering(),
+    onSteeringQueued: (listener) => own.onSteeringQueued(listener),
     // The child's own verbs first (a pause blocks here), then the parent's.
     checkpoint: async () => (await own.checkpoint()) ?? (await parent?.checkpoint()),
     signal,
@@ -81,6 +90,10 @@ export interface ChildRunSpec<A, E, R> {
   readonly context: RunContext;
   /** The child's work, already provided with its runtime. */
   readonly effect: Effect.Effect<A, E, R>;
+  /** Optional static metadata merged into the child's retained history snapshot on exit. */
+  readonly snapshotMeta?: Omit<ChildHistorySnapshot, "messages">;
+  /** Optional continuation runner registered on the spawning run's ChildAgents registry. */
+  readonly continueRunner?: ChildContinuationRunner;
 }
 
 /**
@@ -116,6 +129,9 @@ export const startChildRun = <A, E, R>(
     // like a top-level run's (RunControlRequested/Applied, UserSteeringQueued/Applied).
     yield* publishRunControlEvents(own, eb, spec.taskId);
     const unbindSteering = yield* bindSteeringEvents(own, eb, spec.taskId);
+    if (spec.continueRunner !== undefined) {
+      registry.registerContinuation(spec.context.runId, spec.continueRunner);
+    }
     // The child's own sub-agent registry: a background grandchild lives in the
     // child's run-lifetime scope, so it ends when the child does.
     const ownChildren = makeChildAgents();
@@ -123,6 +139,13 @@ export const startChildRun = <A, E, R>(
     const leave = (): void => {
       if (ended) return;
       ended = true;
+      const messages = own.captureMessagesSnapshot();
+      if (messages !== undefined || spec.snapshotMeta !== undefined) {
+        registry.recordSnapshot(spec.context.runId, {
+          ...spec.snapshotMeta,
+          ...(messages !== undefined ? { messages } : {}),
+        });
+      }
       own.markCompleted();
       unbindSteering();
       release();
@@ -142,3 +165,20 @@ export const startChildRun = <A, E, R>(
     );
     return { id: handle.id, handle, fiber };
   });
+
+/**
+ * Continue a finished child run (by `id` or unique `name`) with its retained
+ * history snapshot plus a new follow-up user message. Uses the child's
+ * registered continuation runner when present (or an explicit `runner` override).
+ */
+export const continueChildRun = (
+  idOrName: string,
+  message: string,
+  opts?: {
+    readonly background?: boolean;
+    readonly runner?: ChildContinuationRunner;
+  },
+): Effect.Effect<ContinueChildResult, never, never> =>
+  Effect.flatMap(getRunSlot(childAgentsSlot), (registry) =>
+    registry.continueChild(idOrName, message, opts),
+  );
