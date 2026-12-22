@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/tools",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "~2.4.0",
-    "@reactive-agents/core": "0.22.0",
-    "@reactive-agents/judgment": "0.22.0",
-    "@reactive-agents/llm-provider": "0.22.0",
-    "@reactive-agents/runtime-shim": "0.22.0"
+    "@reactive-agents/core": "0.23.0",
+    "@reactive-agents/judgment": "0.23.0",
+    "@reactive-agents/llm-provider": "0.23.0",
+    "@reactive-agents/runtime-shim": "0.23.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/server": "~2.4.0",

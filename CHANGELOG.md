@@ -1,3 +1,138 @@
+## [0.23.0] — 2026-12-22
+
+Canceling an A2A task now stops the agent run (#383).
+
+`tasks/cancel` used to mark the task `canceled` while the run behind it kept going in a detached fiber, still calling the model and tools. The A2A HTTP server now holds each running executor by task id. `tasks/cancel` writes `canceled` first, so a late completion still cannot overwrite it, and then interrupts that executor, for blocking and non-blocking `message/send` alike. A blocking caller gets the `canceled` task back. `stop()` on the server interrupts every executor still running. `agent.serveA2A()` (and `rax serve`) forward that interrupt as `run(input, { taskId, signal })`, so the run terminates, publishes `AgentTerminated` and makes no further model calls. Agents built with `.withDurableRuns()` do not honor the signal yet.
+
+`createTaskHandler` takes an optional third argument, a `FiberMap` that holds the executors; without it, behavior is unchanged.
+
+Align `@reactive-agents/a2a` with A2A v1.0:
+
+- Bump `A2A_PROTOCOL_VERSION` and `generateAgentCard()` default `protocolVersion` to `"1.0.0"`.
+- Serve and discover `/.well-known/agent-card.json` first while keeping `/.well-known/agent.json` and `/agent/card` as backwards-compatible fallbacks.
+- Accept `SendMessage` and `SendStreamingMessage` JSON-RPC methods alongside legacy `message/send` and `message/stream` without changing `tasks/get` or `tasks/cancel`. Add optional `protocolVersion?: "1.0.0" | "0.3.0"` on `ClientConfig`.
+- Add RFC 7515 compact JWS and detached Agent Card signature helpers (`signAgentCardCompact`, `verifyAgentCardCompact`, `signAgentCard`, `verifyAgentCard`) supporting `ES256`, `RS256`, and `EdDSA` using `node:crypto`, plus optional `signingKey` on `A2AHttpServerOptions` and `signatureVerification` on `AgentEgressConfig`.
+
+Wire `ToolPolicyGate` at the `@reactive-agents/runtime` composition boundary via `ReactiveAgentBuilder.withPolicy({ tools })`, `RuntimeOptions.toolPolicy`, and `buildToolPolicyLayer`, composing `IdentityService.authorize()`, `CostService.checkBudget()`, per-tool policy/budget rules (`allow`, `deny`, `require-approval`, `maxCalls`, `maxCost`), and optional `ToolApprovalGate` fail-closed.
+
+`agent.dispose()` now waits for background work before closing the agent's layers (#382).
+
+A moderate run flushes memory (session snapshot, semantic extraction, consolidation) after it returns its answer, and, when a learning pipeline layer is in the runtime (none is provided by default), the kernel's learn capability writes to it after each iteration the same way. Both used to run in detached fibers that nothing joined, so `await agent.run(...); await agent.dispose()` could close the memory layer while that work was still running, and the loss was silent. Both are now registered with a per-agent `BackgroundWork` registry. `dispose()` joins it with a 30-second limit (`DEFAULT_BACKGROUND_JOIN_TIMEOUT_MS`), interrupts anything still running after that, and reports failures and timeouts as `ErrorSwallowed` events. Runs still return without waiting for this work, so `dispose()` can take longer than before (up to the limit if that work is stuck).
+
+New core exports (additive): `BackgroundWork`, `BackgroundWorkLive`, `makeBackgroundWorkLayer`, `forkBackground`, `DEFAULT_BACKGROUND_JOIN_TIMEOUT_MS` and the `BackgroundWorkService` / `BackgroundWorkJoinResult` types.
+
+Bedrock now places an explicit prompt-cache breakpoint on the last stable message, and Anthropic and Bedrock can cache the system block (#371).
+
+- Bedrock InvokeModel requests (`complete`, `stream`, `completeStructured`) honor `CompletionRequest.stableMessageCount` the way the Anthropic adapter does: an explicit `cache_control` on the last block of the last stable message, in addition to the automatic top-level one. Before, Bedrock relied on the automatic breakpoint alone, which lands on the volatile tail (the cause of #355). Absent, 0 or `>= messages.length` leaves the body unchanged.
+- New opt-in `LLMConfig.cacheSystemPrompt` (default off): puts an explicit breakpoint on the system block so iteration 1 of a repeat run can read the system prefix. It is off by default because a system prompt that changes between calls pays the 1.25x cache-write premium each time; no cache-lift claim is made. Unset leaves `system` a plain string, byte-for-byte.
+- A `cache_control` already set on the stable target block is now kept, not overwritten.
+
+Compaction now summarises through the last sent message, so the "Compacting…" animation and the settled divider sit right after it (also after a reload). A chat with a single exchange now compacts instead of reporting "Nothing to compact".
+
+- Classify Ollama malformed tool-call argument JSON and repair failures (including `gemma4:e4b` `invalid arguments in call to tool` / `repair failed to produce valid JSON arguments`) as `malformed_output` (`LLMMalformedOutputError`, retryable resample) and unwrap string-valued Ollama JSON error bodies in `oneLineReason`.
+- Replace Cortex's transient compaction card with a persistent inline hairline separator showing before/after token savings (`Context compacted · 210.7k → 16.8k tokens`) positioned between pre- and post-compaction content across both in-turn and manual `/compact` flows, persisted across session reloads.
+- Polish Cortex error handling and context controls: sanitize and make `ChatErrorBanner` dismissible with clean rerun fallback, add actionable local-model/Ollama error guidance in `ChatRunFailedNote`, and add a one-click Compact button in `ChatContextMeter` when context is filling up.
+
+Add opt-in External Cortex MCP Server facade (`POST /mcp`) exposing Cortex Bots, Triggers, Runs, Inbox, and non-secret Settings over shared Effect-TS services with read-only default, explicit write scopes (`--mcp`, `--mcp-scopes read,write`, `CORTEX_MCP_ENABLED`, `CORTEX_MCP_SCOPES`), request-guard protection, and defense-in-depth secret redaction.
+
+Improve Cortex chat steering queue UX, inline compaction animation, and trace accuracy:
+
+- Render queued mid-run chat messages in a dedicated card above the to-do dock (defaulting to automatic pickup on the next available turn) with an explicit **Steer** button on each steerable message for immediate mid-run injection at the next iteration boundary, plus per-item removal and multi-message support.
+- Render an inline context compaction indicator (`compacting` -> `done`) directly ahead of the last message's loading state for both in-turn compaction (`compaction-marker` ledger events) and manual `/compact`.
+- Stop counting harness-replaced tool calls (`replaced` on `tool-call-end` / `ToolCallCompleted`) as tool failures across trace facts, tool usage rollups, harness failure streaks, timeline rows, event previews, and LLM call inspection; guard stale session-switch fetches in `chatStore`; and avoid eager Svelte barrel imports in `toast-store.ts`.
+
+The built-in `crypto-price` tool now accepts Nano's older tickers `NANO` and `XRB` beside `XNO`; all three resolve to the CoinGecko id `nano`. Kraken and many price feeds still list Nano as `NANO`, so a model that asks for it no longer gets `notFound`.
+
+New `rax-diagnose dossier [dir] [--real] [--json] [--top=N] [--evidence-limit=N]` command. It reads the same traces as `attribute --all`, keeps failed runs attributed to the harness, groups them by reason and prints ranked, evidence-linked improvement proposals (markdown, or JSON with `--json`). Rank is the reason's run count weighted by attribution confidence (decisive 1, probable 0.5, insufficient-trace 0.25); the rule is printed in every output. Each proposal links the trace paths, run ids and evidence events behind it. Zero tokens: no model calls. Reports counts and evidence only; it claims no lift. Exports `buildDossier`, `renderDossierMarkdown` and `dossierCommand`.
+
+`search_docs` ranks explanation pages more firmly for questions that open with "what is", "what are" or "why" (#358).
+
+A how-to page with one matching heading could pass the explanation page for "what is the harness" (a margin of about 8%). These questions now get a 30% boost for explanation pages, up from 15%, so the margin is about 22%. Other intents keep their 15% boost.
+
+Raise the declared `effect` range from `^3.10.0` to `^3.15.0` in every package that declares it (#387).
+
+The code already needed newer Effect than the old floor claimed: the background-work registry (#386) uses `FiberSet.awaitEmpty` (effect 3.13.0), and `agent-stream.ts` uses `Stream.toAsyncIterable` (effect 3.15.0), the highest-version API the source imports. An adopter resolving effect 3.10 to 3.14 would hit a missing function at runtime. The repo itself pins 3.22.4, so CI could not see the gap. If you pin effect below 3.15, upgrade to `^3.15.0`.
+
+- Salvage the latest non-empty model deliverable draft in `proposeCapExit` when `budget_answer_turn` ends empty or whitespace-only at `max_iterations` (preserving existing graceful behavior when no prior draft exists).
+- Cap consecutive `bookkeeping_refund` grants at 2 per run (resetting after a non-bookkeeping action) so repeated checklist-only turns cannot indefinitely extend iteration budgets.
+- Compare tool names via `canonTool` inside `ruleToolNotOffered` so canonicalized/live-authorized MCP tool aliases that executed cleanly do not emit false-positive `harness:tool-not-offered` anomalies.
+- Disambiguate persistent Bot worker tools (`spawn_worker`, `list_workers`, `message_worker`, `stop_worker`, `clear_completed_workers`) from ephemeral in-run subagents (`spawn-agent`/`manage-agents`) in Cortex when `dynamicSubAgents` is active, preserving standalone wording otherwise.
+
+Gateway zero-token automation primitives and Cortex Bot/Steering Studio updates (#487, #494, #496, #502):
+
+- **Gateway (#487):** Add zero-token automation primitives.
+- **Cortex (#494, #496, #502):** Split Autonomics & Reflexes into a 2-column Studio UX, add a unified floating popover for agents and background processes, and support live user steering with active background work and worker drill-in steer/continue.
+
+The default Gemini model is now `gemini-3.6-flash`. The refreshed price snapshot no longer lists `gemini-2.5-flash`, so the old default would have run unpriced. Pass `.withModel("gemini-2.5-flash")` to keep it (its cost is then reported as unknown).
+
+Add a typed, scoped `CustomDetector` API (`"input" | "output" | "both"`, defaulting to `"both"`) on `GuardrailConfig` / `GuardrailService` while keeping `GuardrailConfigSchema` strictly serializable. Add `enableOutputChecks` (default `true` in `defaultGuardrailConfig`) so output checks are explicitly opt-outable, and add a zero-token `checkOutput` ablation test suite.
+
+P0/P1 harness efficiency and correctness fixes (#503):
+
+- **Current-turn context pressure gate (`resolve-think-surface.ts`):** Measure pressure against projected current-turn occupancy (`estimateTokenCount(turnMessages)`) instead of cumulative `state.tokens`, preventing false pressure-critical tool narrowing after approval resume.
+- **Recall-overflow deadlock fix (`ref-grammar.ts`, `think-guards.ts`):** Recognize `STORED_RECALLABLE_REF` (`result_ref="_tool_result_..."`) in `recallKeyVisibleInWindow` even when `recall` is not yet on the wire.
+- **Budget-overrun schema compaction (`tool-schema-allocator.ts`):** Degrade non-essential disclosed schemas from `full` to `compact` when `spent > budget`, leaving pinned, harness, and promoted tools untouched.
+- **OpenAI `gpt-6*` family (`capability.ts`):** Extend `isOpenAIMaxCompletionFamily` to `/^(gpt-[56]|o\d)/` for `max_completion_tokens`.
+- **Step reflection & tool discovery (`unresolved-steps.ts`, `discover-tools.ts`):** Tighten unresolved-step handling and `discover-tools` behavior.
+
+Input prefetch no longer treats `no` inside a file path or URL as an exclusion cue. A path such as `.../gateway-no-reply-silence/a.txt` earlier in a task falsely suppressed prefetch of the files named after it (#342). Real cues ("do not read X", "no need to read X", "without reading X") still exclude the file.
+
+Lift gate reports can now judge a learner on three numbers: target repair, related-failure transfer and held-out net change, each against a matched arm (same search/retry budget, no failure traces or learned artifacts). Add an optional `learningSplit` to the report JSON (`taskRoles`, `candidateBudget`, `matchedArm`, `source`) and `rax eval gate` prints a LEARNING EVIDENCE section with the matched-arm share of the gain. `@reactive-agents/eval` exports `evaluateLearningEvidence`, `formatLearningEvidence` and the `LearningSplit` / `LearningEvidence` schemas. A learner ledger entry with an incomplete learning-evidence block (any read not measured, or no matched arm) never pins a regression baseline; the eval ledger also books an incomplete learner read `inconclusive` instead of `adopted`. Reports without `learningSplit` produce the same output as before. Measurement only: no gate decision or threshold changed.
+
+`run()`, `runStream()`, trust receipts, and `AgentCompleted` now all read the kernel's one reconciled `TerminalOutcome` instead of recompiling the run contract or scanning `reasoningSteps`.
+
+The kernel's terminal mint (`finalizeStrategyResult`) now records the run's graded deliverables, substantive ledger tool calls, harness interventions, and any `OutputContains` answer-section deliverable pointers directly on `TerminalOutcome`, and `AgentCompleted.outcome` carries those additive fields. The runtime folds its own authority into that outcome once during run finalization (re-evaluating only `OutputContains` answer-section deliverables if a post-kernel stage altered the shipped output, such as verification `onReject: "block"`), attaches the folded outcome to `TaskResult`, and reads it across `run()`, `runStream()`, trust receipts, and success invariants. `metadata.toolCalls` now reads `tool-invocation` entries from the run ledger rather than scanning `reasoningSteps`.
+
+Input prefetch no longer treats hyphenated or slash-joined words such as `no-op` as exclusion cues, so a named input file after them is still read (#394, follow-up to #342).
+
+`ProviderModelParams` now accepts `cacheSystemPrompt`. `createLLMProviderLayer` copies it into `LLMConfig.cacheSystemPrompt`, and the provider fallback chain carries it through its `defaults`. This lets a builder opt in to the system-prompt cache breakpoint. It stays off unless set.
+
+The complexity router's tier models follow the refreshed price snapshot: Gemini haiku is `gemini-3.6-flash`, Gemini sonnet and opus are `gemini-3.1-pro-preview`, and OpenAI opus is `gpt-6-sol` (the old picks left the price list). Routed cost estimates for the OpenAI opus tier rise accordingly.
+
+Add the unwired Proposal P2 skill write/retrieve safety guard spike (`SKILL_GUARD_RULESET`, `evaluateSkillGuard`, `evaluateSkillGuardEffect`, `toSkillGuardTraceMetadata`, and Effect Schemas) to `@reactive-agents/memory`. The guard is purely deterministic (zero LLM tokens), deep-frozen / learner-immutable, and not wired into live Runtime paths in this release (scheduled for Step-3+ follow-up wiring).
+
+Abandoning a stream from `engine.executeStream()` without a run controller now stops the run.
+
+The stream's producer (the run itself) used to be a detached fork. Only a run controller's abort could stop it, so a caller that stopped consuming without one left the run going: further model calls, tool calls and side effects until it finished. The run is now forked into the stream's own scope, so closing the stream for any reason (consumer interrupted, early break, abort, agent dispose) interrupts it. A run that already delivered its terminal event (`StreamCompleted` or `StreamError`) is not treated as cut: its tail (the `AgentStreamCompleted` publish, active-run release, sub-agent close) still completes, and no terminate cleanup runs. A fully drained stream now ends after that tail, not before.
+
+`agent.runStream()` behaves as before for callers, with one timing change: the run starts when the stream is first consumed rather than when `executeStream` returns. `runStream()` starts consuming at once, so `onRunId` still fires before the first event. A `runStream()` aborted before consumption begins now creates no durable run row.
+
+Background processes, subagent continuity, live steering wakeup, and lazy MCP hydration (#483, #489–#491, #495, #497, #500):
+
+- **Background commands & processes (#491):** Add first-class background command and process management engine in `@reactive-agents/tools`.
+- **Subagent lifecycle & continuity (#483, #489, #490, #495, #497):** Preserve full sub-agent output beyond 1200-char summary truncation, add structured `SubAgentSpawned` event and `manage-agents` `childState`, enforce harness-level auto-join before forced exits, preserve control payloads, and add subagent continuity with live steering wakeup.
+- **Lazy MCP hydration (#500):** Support live mid-run lazy MCP hydration and an honest `discover-tools` contract.
+
+Root-cause fixes for three trace-audit follow-ups:
+
+- **Empty-arg tool rejections (`@reactive-agents/reasoning`)**: preserve `errorRecovery` and `loopDetected` guidance under plan posture, include concrete JSON call examples (with non-empty array placeholders and enum hints) in empty-arg tool refusals, and escalate corrective guidance across repeated consecutive empty-arg turns.
+- **False-positive listed-entity warnings (`@reactive-agents/reasoning`)**: skip `output-not-fabricated-listed-entities` when no tool evidence corpus was collected (zero-tool chat follow-ups) and refine `detectFabricatedListedEntities` structurally so prose sentences, inline-code spans, numeric/stat bullets, sentence-case headings, and metric labels grounded by distinctive tokens no longer trigger false advisory warnings.
+- **Orphaned/incomplete trace files (`@reactive-agents/trace`, `@reactive-agents/runtime`)**: stop `TraceBridgeLayer` from writing standalone orphan JSONL files for session-level `EnvironmentChanged` events and synthetic non-run IDs (`structured-output`, `llm-direct`, `classify-tool-relevance`), and propagate `ReadableStream.cancel()` to `iterator.return()` in `AgentStream.toSSE` and `AgentStream.toReadableStream` so disconnected streams terminate cleanly with `AgentAborted`.
+
+The trace `llm-exchange` record now carries the harness-written message tail as its own field, `context.harnessTail`, so the resource meter line no longer disappears behind the 2000-char cut of `messages[].content` (#356). The field is optional and additive: older traces decode unchanged. The tail is kept from the end when longer than 4000 chars, so the meter (its last line) always survives. Bulk message content is still cut at 2000 chars.
+
+Add Effect.Schema-validated `BotHome` manifest (`BotHomeManifestSchema`) and pure deterministic `compileBotHomePolicy()` compiler (Train 4 Slice 1), compiling declarative bot autonomy (tool allow/deny/require-approval rules, per-tool call/cost budgets, identity principal, cost limits, quiet hours/wake shape, and opt-in default-off `triageModel`/`workModel` seam) directly into the shipped `withPolicy({ tools })` / `ToolPolicyGate` / `IdentityService` / `CostService` configuration fail-closed.
+
+Add Effect.Schema-validated, replayable `WorkItem`, `DecisionGate`, and `StimulusEvaluated` facts and durable ledger operations onto the existing C1 `RunStore` (`runs.db`, Train 4 Slice 2): `WorkItem` state machine (`planned`, `in_progress`, `waiting`, `needs_you`, `done`, `cancelled`) with `expectedVersion` optimistic concurrency (`WorkItemVersionConflictError`) and append-only transition replay; `DecisionGate` linked to `WorkItem` with single-active-question enforcement, key-order-independent idempotent answering, and Arc 2 `run_approvals` / `run_interactions` sync; and immutable `StimulusEvaluated` persistence + filtered chronological replay queries across all 7 stimulus outcomes.
+
+Add Train 4 Slice 3 persistent-bot stimulus and wait primitives onto `@reactive-agents/runtime` (re-exported by `reactive-agents`): `StimulusEnvelope` (`Effect.Schema`) separating runtime-vouched metadata from length-capped untrusted external payloads with nonce-fenced `renderFencedStimulusPrompt` breakout neutralization; zero-token `StimulusPipelineService` (`dedupe`, `debounce`, `edgeTrigger` + cooldown, `precheck`, `quietHours`, `cancelOn`) persisting all 7 `StimulusEvaluated` outcomes to the C1 `RunStore`; and unified durable `WaitService` (`event OR deadline`) backed by SQLite `durable_waits` with unique ledger dedup keys, at-most-once wakeup delivery, and `TestClock`-compatible Effect racing.
+
+Add Train 4 Slice 4 persistent bot primitives: typed `BotLifecycleHooks` (`preWake`, `onStuck`, `onQuotaExhausted`, `onEscalate`) wired into tool policy, provider fallback, and run-exit paths; single-hop `BotSendService` (`question` / `handoff`, passive-only `status` that never wakes); and strict `AgentMessage` to user-role `LLMMessage` wakeup boundary validation and fencing.
+
+Add a thin, strictly read-only Bot Inbox projection (`/api/bot-inbox`, `/api/bot-inbox/work-items/:workItemId`, and `/inbox` UI route) that reads `WorkItem`, `DecisionGate`, `WorkItemTransition`, and `StimulusEvaluated` facts directly from C1 `RunLedger` SQLite stores (`runs.db`) via `@reactive-agents/runtime` without introducing a second database or mutation endpoints (Train 4 Slice 5).
+
+Wave 1 differentiator hardening across cost, observability, memory, verification, reactive-intelligence, eval, and reasoning (#478–#482, #484–#486, #488):
+
+- **Cost (#478):** Wire budget record/hydrate, pre-flight cost estimates, and cache token fields (`cacheReadInputTokens`, `cacheCreationInputTokens`).
+- **Observability (#479):** Harden OTLP initialization, use dynamic package version, and enable default event redaction.
+- **Memory (#480, #486):** Add optional `vec0` detection with bounded JS-cosine vector search fallback and telemetry, plus pinned core support and zero-token `tidyMemory` engine.
+- **Verification (#481):** Report honest error status, add opt-in Tier-1 LLM ledger, and project C5 `RunAssessment`.
+- **Reactive Intelligence (#482):** Enforce lift-rule opt-in defaults and wire non-kernel entropy subscriber.
+- **Eval (#484):** Add canonical expectation vocabulary, JSON-Schema grader, and gate parity.
+- **Reasoning (#485, #488):** Accumulate cache tokens on `RunBudgetMeter`, abort sandbox `toolHandlers` on cancellation, and actuate `compactionTriggerRatio`, `PlanBudgetClass` bridge, and `scaffoldingPolicy`.
+
+Add `cacheSystemPrompt` to `.withModel()` params, next to `cacheTtl`: `.withModel({ model, cacheSystemPrompt: true })`. It opts in to a prompt-cache breakpoint on the system prompt (Anthropic system block, Bedrock cache point) by setting `LLMConfig.cacheSystemPrompt`. It is off by default: when unset the wire request is unchanged, because the cache-write premium for a system prompt that changes between calls is unmeasured. The setting round-trips through `toConfig()` / `AgentConfig` as the top-level `cacheSystemPrompt` key. No new builder method was added.
+
 ## [0.22.0] — 2026-12-17
 
 **BREAKING: read these upgrade notes before moving from v0.21.0.**
