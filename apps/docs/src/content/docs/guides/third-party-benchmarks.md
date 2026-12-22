@@ -7,7 +7,7 @@ description: >-
 sidebar:
   order: 13
 topic: local-models
-updated: "0.22"
+updated: "0.23"
 related:
   - guides/model-reliability-matrix
   - guides/local-models

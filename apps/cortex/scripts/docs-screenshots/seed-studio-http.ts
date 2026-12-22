@@ -162,6 +162,68 @@ for (let i = 0; i < 120; i++) {
   await sleep(500);
 }
 if (!out["rerun"]?.endsWith("completed")) throw new Error(`the rerun did not complete: ${out["rerun"] ?? "no status"}`);
+// Autonomics & Reflexes (Autonomics workspace and Reflexes panel shots).
+const autonomics = [
+  {
+    id: "research-bot",
+    name: "research-bot",
+    description: "Monitors documentation and open issues to summarize new API changes.",
+    provider: "test",
+    model: "demo-model",
+    toolPosture: "read-only",
+    enabled: true,
+    systemPrompt: "You monitor {{product}} docs and issues for {{audience}}.",
+  },
+  {
+    id: "release-scout",
+    name: "release-scout",
+    description: "Drafts release notes and verifies changelog entries before tagging.",
+    provider: "test",
+    model: "demo-model",
+    toolPosture: "explicit",
+    enabled: true,
+    systemPrompt: "You draft release notes for {{product}}.\n{{house_style}}",
+  },
+];
+for (const a of autonomics) {
+  const r = await api("POST", "/api/autonomics", a);
+  out[`autonomic:${a.id}`] = String(r.status);
+}
+
+const reflexes = [
+  {
+    id: "nightly-docs-digest",
+    autonomicId: "research-bot",
+    name: "Nightly docs digest",
+    kind: "schedule",
+    enabled: true,
+    config: { cron: "0 2 * * *" },
+    promptTemplate: "Summarize documentation changes since {{lastRunAt}}.",
+  },
+  {
+    id: "issues-watch",
+    autonomicId: "research-bot",
+    name: "Issues tracker watch",
+    kind: "webhook",
+    enabled: true,
+    config: { webhookSecret: "demo-webhook-secret" },
+    promptTemplate: "Triage incoming issue {{event.title}}.",
+  },
+  {
+    id: "budget-threshold-alert",
+    autonomicId: "release-scout",
+    name: "Release readiness check",
+    kind: "event",
+    enabled: true,
+    config: { eventName: "run.completed" },
+    promptTemplate: "Verify release checklist after {{event.runId}}.",
+  },
+];
+for (const rx of reflexes) {
+  const r = await api("POST", "/api/reflexes", rx);
+  out[`reflex:${rx.id}`] = String(r.status);
+}
+
 // Ids the shots navigate to (run.ts reads this object).
 out["notesRun"] = notesRun;
 out["rerunRun"] = rerunId;
