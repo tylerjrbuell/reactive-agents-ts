@@ -139,6 +139,13 @@ export {
   MemoryExtractorLive,
   MemoryExtractorTier2Live,
 } from "./extraction/memory-extractor.js";
+export { curateMemoryDeltas } from "./extraction/delta-curator.js";
+export type {
+  RunFact,
+  CurateOptions,
+  BlockedDelta,
+  CuratedDeltas,
+} from "./extraction/delta-curator.js";
 
 // ─── Indexing ───
 export {
