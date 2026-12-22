@@ -347,12 +347,7 @@ export interface MemoryOptions {
 /**
  * Options for `.withCostTracking()` — configure budget limits for cost enforcement.
  *
- * All values are in USD. Omitted fields use framework defaults.
- *
- * @example
- * ```typescript
- * agent.withCostTracking({ perRequest: 0.50, daily: 10.0, monthly: 100.0 })
- * ```
+ * Limits are USD; omitted fields use framework defaults. Example: `{ daily: 10, store }`.
  */
 export interface CostTrackingOptions {
     /** Maximum cost per single LLM request (USD). Default: $1.00 */
@@ -363,6 +358,10 @@ export interface CostTrackingOptions {
     readonly daily?: number
     /** Maximum monthly spend (USD). Default: $200.00 */
     readonly monthly?: number
+    /**
+     * Custom `BudgetStore` (Postgres, Redis, in-memory) for daily/monthly spend; agents
+     * sharing one store share spend. Caller owns its lifecycle; `toConfig()` omits it. */
+    readonly store?: import("@reactive-agents/cost").BudgetStore
 }
 
 /**
@@ -511,21 +510,21 @@ export interface OutputSchemaOptions {
 /**
  * Options for `.withDurableRuns()` — opt-in durable run persistence (Phase B).
  *
- * When enabled, the runtime serializes kernel state to a SQLite RunStore every
- * `checkpointEvery` iterations so a crashed run can be resumed (Phase C
- * `resume()`). Absent ⇒ no RunStore, no run row, no checkpoints, no db file
- * (zero overhead).
+ * When enabled, the runtime serializes kernel state to a RunStore (SQLite by
+ * default) every `checkpointEvery` iterations so a crashed run can be resumed.
+ * Absent ⇒ no RunStore, no run row, no checkpoints, no db file (zero overhead).
  *
  * @example
  * ```typescript
- * agent.withDurableRuns()                                  // default dir, every iteration
- * agent.withDurableRuns({ checkpointEvery: 5 })            // every 5th iteration
  * agent.withDurableRuns({ dir: "./.runs", checkpointEvery: 2 })
+ * agent.withDurableRuns({ store: makeInMemoryRunStore() })   // no runs.db on disk
  * ```
  */
 export interface DurableRunsOptions {
-    /** Directory for `runs.db`. Default: `~/.reactive-agents/<agentId>/` (base overridable by `REACTIVE_AGENTS_RUNS_DIR`). */
+    /** Directory for `runs.db`. Default: `~/.reactive-agents/<agentId>/` (base overridable by `REACTIVE_AGENTS_RUNS_DIR`). Unused when `store` is set. */
     readonly dir?: string;
+    /** Back every durable read and write with this `RunStore` instead of SQLite: nothing creates `<dir>/runs.db`. A live object, so it is not serialized by `toConfig()`. */
+    readonly store?: import('../services/run-store.js').RunStore;
     /** Persist a checkpoint every N iterations. Default 1. */
     readonly checkpointEvery?: number;
     /** Bound store growth: prune finished runs (default 50 runs / 30 days; resumable runs never pruned; checkpoint compaction opt-in). */

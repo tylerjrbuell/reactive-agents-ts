@@ -2,20 +2,27 @@ import { Effect } from "effect";
 import { Database } from "@reactive-agents/runtime-shim";
 
 /**
- * Lightweight SQLite persistence for budget spend tracking.
- * Stores daily and monthly spend keyed by (agentId, period).
- * Period format: "2026-03-06" for daily, "2026-03" for monthly.
+ * Pluggable persistence for budget spend tracking. Stores daily and monthly
+ * spend keyed by (agentId, period). Period keys look like
+ * "daily:2026-03-06" or "monthly:2026-03". Implement this to back budgets
+ * with Postgres, Redis or any shared store; the default is SQLite
+ * (`makeBudgetDb`). Every implementation should pass `runBudgetStoreContract`
+ * from `@reactive-agents/cost/testing`.
  */
-export interface BudgetDb {
+export interface BudgetStore {
   /** Load spend for a given agent and period. Returns 0 if no record. */
   readonly loadSpend: (agentId: string, period: string) => Effect.Effect<number, never>;
   /** Atomically add cost to an agent's period spend. */
   readonly addSpend: (agentId: string, period: string, cost: number) => Effect.Effect<void, never>;
-  /** Close the database. */
+  /** Release the store's resources. */
   readonly close: () => Effect.Effect<void, never>;
 }
 
-export const makeBudgetDb = (dbPath: string): Effect.Effect<BudgetDb, never> =>
+/** Back-compat alias for `BudgetStore`. */
+export type BudgetDb = BudgetStore;
+
+/** SQLite-backed `BudgetStore` (the default persistence). */
+export const makeBudgetDb = (dbPath: string): Effect.Effect<BudgetStore, never> =>
   Effect.sync(() => {
     const db = new Database(dbPath, { create: true });
     db.exec("PRAGMA journal_mode = WAL");
@@ -57,7 +64,7 @@ export const makeBudgetDb = (dbPath: string): Effect.Effect<BudgetDb, never> =>
         Effect.sync(() => {
           db.close();
         }),
-    } satisfies BudgetDb;
+    } satisfies BudgetStore;
   });
 
 /** Today in YYYY-MM-DD format (UTC). */

@@ -36,14 +36,14 @@ import {
 } from "@reactive-agents/core";
 import { hash } from "@reactive-agents/runtime-shim";
 import { publishRunReceipt } from "./finalize/receipt-event.js";
-import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import type { ReactiveAgentsConfig } from "../types.js";
 import type { AgentOutcome, AgentResultMetadata } from "../builder/types.js";
 import type { AgentStreamEvent, StreamDensity } from "../stream-types.js";
 import type { RuntimeErrors } from "../errors.js";
 import type { EbLike } from "./runtime-context.js";
-import { RunStoreLive, RunStoreService, defaultDurableRunsDir, durableConfigHash } from "../services/run-store.js";
+import { RunStoreService, defaultDurableRunsDir, durableConfigHash } from "../services/run-store.js";
+import { durableStoreRef, runStoreLayerFor } from "../services/run-store-layer.js";
 import { installDurableCheckpointing, RunController, type DurableCheckpointing } from "../run-controller.js";
 import type { ActiveRuns } from "./active-runs.js";
 import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, failureOutcomeFields, terminalOutcomeFields } from "./finalize/derive-outcome.js";
@@ -457,10 +457,9 @@ export const makeExecuteStream =
       if (config.durableRuns && options?.runController) {
         const agentId = config.agentId;
         const dir = config.durableRuns.dir ?? defaultDurableRunsDir(agentId);
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const dbPath = join(dir, "runs.db");
+        if (config.durableRuns.store === undefined) mkdirSync(dir, { recursive: true, mode: 0o700 });
         const checkpointEvery = config.durableRuns.checkpointEvery ?? 1;
-        const runStoreLayer = RunStoreLive(dbPath);
+        const runStoreLayer = runStoreLayerFor(durableStoreRef({ dir, store: config.durableRuns.store }));
         const runId = hash(`${agentId}:${String(task.id)}:${startMs}`).toString(36);
         const runTaskText = String((task.input as { question?: unknown })?.question ?? task.id);
         runStoreCtx = { runId, runStoreLayer };

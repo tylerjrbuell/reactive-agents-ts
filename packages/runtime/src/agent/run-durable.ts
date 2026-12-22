@@ -16,11 +16,11 @@
  *     continuable by `agent.resumeRun` (`engine/run-interrupt.ts`).
  */
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { Effect } from 'effect'
 import { unwrapErrorWithSuggestion } from '../errors.js'
 import { RunController, installDurableCheckpointing } from '../run-controller.js'
-import { RunStoreLive, RunStoreService } from '../services/run-store.js'
+import { RunStoreService, type RunStore } from '../services/run-store.js'
+import { durableStoreRef, runStoreLayerFor } from '../services/run-store-layer.js'
 import type { DurableRetention } from '../services/run-store-retention.js'
 import { createDurableRun, persistApprovalPauseAt, persistInteractionPauseAt } from '../engine/durable-resume.js'
 import { workspaceCarry } from '../engine/start-run.js'
@@ -35,6 +35,8 @@ import { maxIterationsCarry, type DurableFacadeDeps, type RunDurableParams } fro
 /** The durable config of an agent built with `.withDurableRuns()`: where its runs live and which live runs it holds. */
 export interface DurableResumeConfig {
     readonly dir: string
+    /** The `RunStore` supplied to `.withDurableRuns({ store })`; when set, nothing opens `<dir>/runs.db`. */
+    readonly store?: RunStore
     readonly configHash: string
     /** Retention policy for finished runs (absent: the bounded default). */
     readonly retention?: DurableRetention
@@ -67,15 +69,15 @@ export interface RunDurableDeps {
  * again.
  */
 export const runDurableRun = async (deps: RunDurableDeps, params: RunDurableParams): Promise<AgentResult> => {
-    const { dir, configHash, activeRuns } = deps.durableResume
-    const dbPath = join(dir, 'runs.db')
-    mkdirSync(dir, { recursive: true })
-    const runStoreLayer = RunStoreLive(dbPath)
+    const { dir, configHash, activeRuns, store } = deps.durableResume
+    if (store === undefined) mkdirSync(dir, { recursive: true })
+    const ref = durableStoreRef(deps.durableResume)
+    const runStoreLayer = runStoreLayerFor(ref)
 
     // 1. Create (or replace) the run row.
     await Effect.runPromise(
         createDurableRun({
-            dbPath,
+            ...ref,
             runId: params.runId,
             agentId: deps.agentId,
             task: params.task,
@@ -143,7 +145,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
             // intentionally stays `awaiting-approval` until approve/deny.
             await Effect.runPromise(
                 persistApprovalPauseAt({
-                    dbPath,
+                    ...ref,
                     runId: params.runId,
                     gate: {
                         gateId: result.pendingApproval.gateId,
@@ -158,7 +160,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
             // run stays `awaiting-interaction` until respondToInteraction.
             await Effect.runPromise(
                 persistInteractionPauseAt({
-                    dbPath,
+                    ...ref,
                     runId: params.runId,
                     interaction: {
                         interactionId: result.pendingInteraction.interactionId,

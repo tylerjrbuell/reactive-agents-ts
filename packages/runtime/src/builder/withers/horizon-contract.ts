@@ -8,12 +8,22 @@
 import type { TaskContract } from '@reactive-agents/core'
 import { BuildValidationError } from '../../build-validation.js'
 import type { DurableRunsOptions } from '../types.js'
+import { missingRunStoreMethods } from '../../services/run-store-layer.js'
 import type { BuilderState } from './_state.js'
 
 const DURABLE_RUNS_OPTION_KEY_MAP: Record<keyof DurableRunsOptions, true> = {
     dir: true,
     checkpointEvery: true,
     retention: true,
+    store: true,
+}
+const assertRunStore = (store: unknown): void => {
+    const missing = missingRunStoreMethods(store)
+    if (missing.length > 0) {
+        throw new BuildValidationError([
+            `withDurableRuns(): \`store\` must be a RunStore; missing method(s) ${missing.map((m) => `\`${m}\``).join(', ')}.`,
+        ])
+    }
 }
 const DURABLE_RUNS_OPTION_KEYS: ReadonlySet<string> = new Set(Object.keys(DURABLE_RUNS_OPTION_KEY_MAP))
 const DURABLE_RUNS_ACCEPTED_KEYS = Object.keys(DURABLE_RUNS_OPTION_KEY_MAP).join(', ')
@@ -43,6 +53,7 @@ const assertDurableRunsOptions = (options: unknown): DurableRunsOptions => {
             `withDurableRuns(): \`checkpointEvery\` must be a positive integer, got ${JSON.stringify(record.checkpointEvery)}.`,
         ])
     }
+    if ('store' in record && record.store !== undefined) assertRunStore(record.store)
     return options as DurableRunsOptions
 }
 

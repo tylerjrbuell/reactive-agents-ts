@@ -273,7 +273,7 @@ function waitFromRow(row: DurableWaitDbRow): DurableWait {
   };
 }
 
-function decodeWait(value: unknown): Effect.Effect<DurableWait, WaitValidationError> {
+export function decodeWait(value: unknown): Effect.Effect<DurableWait, WaitValidationError> {
   return Schema.decodeUnknown(DurableWaitSchema, { errors: "all" })(value).pipe(
     Effect.mapError(
       (parseErr) =>

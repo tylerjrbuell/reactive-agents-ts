@@ -398,9 +398,9 @@ interface StimulusEvaluationRow {
   metadata_json: string | null;
 }
 
-const PositiveIntSchema = Schema.Int.pipe(Schema.greaterThanOrEqualTo(1));
+export const PositiveIntSchema = Schema.Int.pipe(Schema.greaterThanOrEqualTo(1));
 
-function decodeFact<A, I>(
+export function decodeFact<A, I>(
   schema: Schema.Schema<A, I, never>,
   value: unknown,
   entity: RunLedgerFactEntity,
@@ -431,7 +431,7 @@ function canonicalizeValue(value: unknown): unknown {
   return value;
 }
 
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   return value === undefined ? "undefined" : JSON.stringify(canonicalizeValue(value));
 }
 

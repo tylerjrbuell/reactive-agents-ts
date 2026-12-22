@@ -495,7 +495,8 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
   }
 
   // Durable runs (crash-resume)
-  if (state._durableRuns) config["durableRuns"] = { ...state._durableRuns };
+  // A supplied `store` is a live object, not serializable config: omitted.
+  if (state._durableRuns) config["durableRuns"] = Object.fromEntries(Object.entries(state._durableRuns).filter(([key]) => key !== "store"));
 
   // Approval policy: the data half only. `requireFor` / `onApprove` are
   // functions and must be re-supplied in code after `fromConfig()`.
