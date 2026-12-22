@@ -174,7 +174,7 @@ describe("withObjectFailure", () => {
     const r = withObjectFailure({ ...base, objectError: "object.verdict: bad" });
     expect(r.success).toBe(false);
     expect(r.outcome).toBe("failed");
-    expect(r.error).toBe("object.verdict: bad");
+    expect(r.error).toBe("outputSchema validation failed: object.verdict: bad");
     expect(r.receipt?.verifierVerdict).toBe("reject");
   });
 

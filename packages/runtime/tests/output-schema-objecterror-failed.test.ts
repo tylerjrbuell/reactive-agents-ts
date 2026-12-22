@@ -33,7 +33,7 @@ describe("objectError makes the result a failed run", () => {
       expect(r.objectError).toContain("object.verdict");
       expect(r.success).toBe(false);
       expect(r.outcome).toBe("failed");
-      expect(r.error).toBe(r.objectError);
+      expect(r.error).toBe(`outputSchema validation failed: ${r.objectError}`);
       expect(r.receipt?.verifierVerdict).toBe("reject");
     } finally {
       await agent.dispose();
@@ -63,7 +63,7 @@ describe("objectError makes the result a failed run", () => {
       expect(done.objectError).toContain("object.verdict");
       expect(done.success).toBe(false);
       expect(done.outcome).toBe("failed");
-      expect(done.error).toBe(done.objectError);
+      expect(done.error).toBe(`outputSchema validation failed: ${done.objectError}`);
       expect(done.receipt?.verifierVerdict).toBe("reject");
     } finally {
       await agent.dispose();

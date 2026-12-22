@@ -306,8 +306,10 @@ export function terminalOutcomeFields(
  * A result that carries `objectError` did not deliver the typed value the
  * caller asked for: it is a failed run, not a success with a footnote. One
  * rule for `run()` (AgentResult) and `runStream()` (StreamCompleted): the
- * result reports `success: false`, `outcome: "failed"`, `error` = the
- * `objectError`, and a receipt whose `verifierVerdict` is `"reject"`. A result
+ * result reports `success: false`, `outcome: "failed"`, `error` names
+ * the schema (`outputSchema validation failed: <objectError>`, no prefix when
+ * the message already says `outputSchema`; `objectError` itself is untouched),
+ * and a receipt whose `verifierVerdict` is `"reject"`. A result
  * without `objectError` is returned unchanged.
  */
 export function withObjectFailure<
@@ -325,7 +327,9 @@ export function withObjectFailure<
         ...result,
         success: false,
         outcome: 'failed' as const,
-        error: result.objectError,
+        error: result.objectError.includes('outputSchema')
+            ? result.objectError
+            : `outputSchema validation failed: ${result.objectError}`,
         ...(result.goalAchieved !== undefined ? { goalAchieved: false } : {}),
         ...(result.receipt !== undefined ? { receipt: { ...result.receipt, verifierVerdict: 'reject' } } : {}),
     }
