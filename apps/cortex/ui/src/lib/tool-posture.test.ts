@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   TOOL_POSTURE_OPTIONS,
+  computePosturePopoverPosition,
   fetchToolCatalogSummary,
   formatMcpSummaryLabel,
   normalizeToolPosture,
@@ -119,5 +120,33 @@ describe("tool-posture UI helpers", () => {
     expect(toolPostureEmptyStateCopy("explicit")).toBe(
       "Only the tools selected below are enabled for this session.",
     );
+  });
+
+  it("computes fixed viewport-clamped popover coordinates above the trigger", () => {
+    const pos = computePosturePopoverPosition(
+      { left: 24, top: 640, bottom: 662, width: 110, height: 22 },
+      { width: 1280, height: 800 },
+    );
+    expect(pos.placement).toBe("above");
+    expect(pos.left).toBe(24);
+    expect(pos.bottom).toBe(800 - 640 + 8);
+    expect(pos.top).toBeUndefined();
+
+    // Clamps horizontally when near the right viewport edge
+    const rightEdge = computePosturePopoverPosition(
+      { left: 1120, top: 640, bottom: 662, width: 110, height: 22 },
+      { width: 1280, height: 800 },
+    );
+    expect(rightEdge.left).toBe(1280 - 300 - 12);
+
+    // Falls back below when near the top of the viewport
+    const nearTop = computePosturePopoverPosition(
+      { left: 4, top: 80, bottom: 102, width: 110, height: 22 },
+      { width: 1280, height: 800 },
+    );
+    expect(nearTop.placement).toBe("below");
+    expect(nearTop.left).toBe(12);
+    expect(nearTop.top).toBe(102 + 8);
+    expect(nearTop.bottom).toBeUndefined();
   });
 });

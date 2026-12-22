@@ -13,10 +13,12 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import {
     TOOL_POSTURE_OPTIONS,
+    computePosturePopoverPosition,
     fetchToolCatalogSummary,
     formatMcpSummaryLabel,
     toolPostureBadgeText,
     toolPostureMeta,
+    type PosturePopoverPosition,
     type ToolCatalogSummary,
     type ToolPosture,
   } from "$lib/tool-posture.js";
@@ -50,6 +52,8 @@
   let loadedSummary = $state<ToolCatalogSummary | null>(null);
   let open = $state(false);
   let rootEl = $state<HTMLDivElement | null>(null);
+  let triggerEl = $state<HTMLButtonElement | null>(null);
+  let popoverPos = $state<PosturePopoverPosition | null>(null);
 
   const summary = $derived(externalSummary !== undefined ? externalSummary : loadedSummary);
   const meta = $derived(toolPostureMeta(value));
@@ -57,6 +61,21 @@
 
   const iconFor = (p: ToolPosture) =>
     p === "auto" ? "shield" : p === "read-only" ? "eye" : "tool";
+
+  function updatePopoverPosition(): void {
+    if (!triggerEl || typeof window === "undefined") return;
+    const rect = triggerEl.getBoundingClientRect();
+    popoverPos = computePosturePopoverPosition(
+      { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height },
+      { width: window.innerWidth, height: window.innerHeight },
+    );
+  }
+
+  function togglePopover(): void {
+    const next = !open;
+    if (next) updatePopoverPosition();
+    open = next;
+  }
 
   function selectPosture(next: ToolPosture): void {
     onchange(next);
@@ -74,6 +93,10 @@
     if (open && e.key === "Escape") open = false;
   }
 
+  function handleWindowLayoutChange(): void {
+    if (open) updatePopoverPosition();
+  }
+
   onMount(() => {
     if (externalSummary === undefined) {
       void fetchToolCatalogSummary().then((res) => {
@@ -83,11 +106,17 @@
   });
 </script>
 
-<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+<svelte:window
+  onpointerdown={handleWindowPointerDown}
+  onkeydown={handleWindowKeyDown}
+  onresize={handleWindowLayoutChange}
+  onscroll={handleWindowLayoutChange}
+/>
 
 {#if variant === "compact"}
   <div class="posture-pop-wrap" bind:this={rootEl} data-testid={testId}>
     <button
+      bind:this={triggerEl}
       type="button"
       class="posture-pill"
       class:open
@@ -97,7 +126,7 @@
       aria-expanded={open}
       aria-label="Tool posture: {meta.label}"
       use:tooltip={`${meta.label}: ${meta.description}`}
-      onclick={() => (open = !open)}
+      onclick={togglePopover}
       data-testid="{testId}-trigger"
     >
       <Icon name={iconFor(value)} size="sm" />
@@ -106,7 +135,15 @@
     </button>
 
     {#if open}
-      <div class="posture-popover" role="dialog" aria-label="Tool posture" data-testid="{testId}-popover">
+      <div
+        class="posture-popover"
+        role="dialog"
+        aria-label="Tool posture"
+        data-testid="{testId}-popover"
+        style:left={popoverPos ? `${popoverPos.left}px` : undefined}
+        style:bottom={popoverPos?.bottom !== undefined ? `${popoverPos.bottom}px` : undefined}
+        style:top={popoverPos?.top !== undefined ? `${popoverPos.top}px` : undefined}
+      >
         <div class="pop-head">
           <span class="pop-title">Tool posture</span>
           <span class="pop-badge" data-testid="{testId}-badge">{badge}</span>
@@ -190,6 +227,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
   }
   .posture-pill {
     display: inline-flex;
@@ -232,10 +270,8 @@
   }
 
   .posture-popover {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    z-index: 40;
+    position: fixed;
+    z-index: 60;
     width: 300px;
     max-width: min(300px, calc(100vw - 24px));
     padding: 10px;

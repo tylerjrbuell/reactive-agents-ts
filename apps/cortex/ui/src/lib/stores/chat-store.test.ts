@@ -1071,4 +1071,64 @@ describe("chatStore compaction and stale session-switch guards", () => {
     expect(assistant?.cancelled).toBe(true);
     expect(assistant?.incomplete).toBe(true);
   });
+
+  it("syncs session toolPosture and mode into sessions on selectSession, completion, rewind, and patchSessionConfig", async () => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    let storedPosture = "auto";
+    let storedMode: "execute" | "plan" = "plan";
+    let turns = [
+      { id: 41, role: "user", content: "Original prompt", tokensUsed: 0, ts: 1 },
+      { id: 42, role: "assistant", content: "Original reply", tokensUsed: 5, ts: 2 },
+    ];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/chat/sessions/s-posture-sync/config") && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (typeof body.toolPosture === "string") storedPosture = body.toolPosture;
+        return json({ ok: true });
+      }
+      if (url.endsWith("/api/chat/sessions/s-posture-sync/rewind")) {
+        turns = [];
+        return json({ removed: 2, userMessage: "Original prompt" });
+      }
+      if (url.endsWith("/api/chat/sessions/s-posture-sync")) {
+        return json({
+          sessionId: "s-posture-sync",
+          name: "Posture Sync",
+          agentConfig: { provider: "anthropic", toolPosture: storedPosture },
+          mode: storedMode,
+          createdAt: 1,
+          lastUsedAt: 2,
+          turns,
+        });
+      }
+      if (url.endsWith("/api/chat/sessions")) {
+        return json([
+          {
+            sessionId: "s-posture-sync",
+            name: "Posture Sync",
+            agentConfig: { provider: "anthropic", toolPosture: storedPosture },
+            mode: storedMode,
+            createdAt: 1,
+            lastUsedAt: 2,
+          },
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    // Select directly without a prior loadSessions() (mirrors BotHomeChatTab race)
+    await chatStore.selectSession("s-posture-sync");
+    let meta = get(chatStore).sessions.find((s) => s.sessionId === "s-posture-sync");
+    expect(meta?.agentConfig?.toolPosture).toBe("auto");
+    expect(meta?.mode).toBe("plan");
+
+    // Rewind (Edit message), then change toolPosture before re-sending
+    const rewound = await chatStore.rewind(41);
+    expect(rewound).toBe("Original prompt");
+    storedMode = "execute";
+    await chatStore.patchSessionConfig("s-posture-sync", { toolPosture: "read-only", enableTools: true });
+    meta = get(chatStore).sessions.find((s) => s.sessionId === "s-posture-sync");
+    expect(meta?.agentConfig?.toolPosture).toBe("read-only");
+    expect(meta?.mode).toBe("execute");
+  });
 });

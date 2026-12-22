@@ -496,18 +496,13 @@ export class ChatSessionService {
     if (!updated) throw new Error(`Chat session ${sessionId} not found`);
 
     // Force next turn to rebuild AgentSession with updated config.
-    // During a turn the running agent must survive (the change applies to the NEXT turn):
+    // During a turn (or an in-progress build) the running agent must survive (the change applies to the NEXT turn):
     // mark it and evict when the turn releases.
-    if (this.inFlight.has(sessionId)) {
+    if (this.inFlight.has(sessionId) || this.building.has(sessionId)) {
       this.evictAfterTurn.add(sessionId);
       return;
     }
-    // Dispose the evicted agent first so its MCP docker containers are torn down.
-    const evicted = this.sessions.get(sessionId);
-    if (evicted) {
-      await disposeCachedSession(evicted);
-      this.sessions.delete(sessionId);
-    }
+    await this.evictSession(sessionId);
   }
 
   async chat(sessionId: string, message: string, opts: { readonly posture?: RunPosture } = {}): Promise<CortexChatResult> {
