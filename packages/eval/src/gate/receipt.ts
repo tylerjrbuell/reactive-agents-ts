@@ -90,7 +90,12 @@ function learningReadRow(label: string, read: LearningSplitRead): string {
     read.learningAttributablePp === null
       ? "learning n/a"
       : `learning ${signedPp(read.learningAttributablePp)}`;
-  return `${head}${lift.padEnd(17)} ${matched.padEnd(16)} ${share.padEnd(10)}   ${learning}`;
+  // `undefined` covers reads decoded from ledger entries written before the field existed.
+  const billed =
+    read.billedTokenOverheadPct === null || read.billedTokenOverheadPct === undefined
+      ? "billed n/a"
+      : `billed ${fmtPct(read.billedTokenOverheadPct)}`;
+  return `${head}${lift.padEnd(17)} ${matched.padEnd(16)} ${share.padEnd(10)}   ${learning.padEnd(16)}  ${billed}`;
 }
 
 /**

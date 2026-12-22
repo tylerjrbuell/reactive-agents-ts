@@ -474,6 +474,126 @@ describe("evaluateLearningEvidence: share null reasons", () => {
   });
 });
 
+// ─── 5b. Role billed-token overhead ───────────────────────────────────────────
+
+/** Mean billed overhead over a read's conclusive tiers (the evaluateLiftGate aggregate rule). */
+function conclusiveBilledMean(read: LearningEvidence["targetRepair"]): number {
+  const conclusive = read.perTier.filter((t) => !t.inconclusive);
+  return conclusive.reduce((a, t) => a + t.billedTokenOverheadPct, 0) / conclusive.length;
+}
+
+describe("evaluateLearningEvidence: role billed-token overhead", () => {
+  // target: tier-a cand billed 110 (+10%), tier-b 130 (+30%) → mean +20%.
+  // tier-c is inconclusive at 300 (+200%) and must not enter the mean.
+  const targetCells: EvalGateCell[] = [];
+  for (const id of ["t1", "t2"]) {
+    targetCells.push(cell(id, "tier-a", "base", 0.2, 100), cell(id, "tier-a", "cand", 0.8, 110));
+    targetCells.push(cell(id, "tier-b", "base", 0.2, 100), cell(id, "tier-b", "cand", 0.8, 130));
+    for (const c of [cell(id, "tier-c", "base", 0.2, 100), cell(id, "tier-c", "cand", 0.8, 300)]) {
+      targetCells.push({ ...c, inconclusive: { reason: "judge abstained" } });
+    }
+  }
+  const report: EvalGateReport = {
+    taskReports: [
+      ...targetCells,
+      ...roleCells(["r1"], { base: 0.4, cand: 0.5 }),
+    ],
+  };
+  const ev = evaluateLearningEvidence(
+    report,
+    "base",
+    "cand",
+    splitWith(undefined, { t1: "target", t2: "target", r1: "related", h1: "held-out" }),
+    NO_NOISE,
+  );
+
+  it("a measured role carries the mean billed overhead over its conclusive tiers", () => {
+    expect(ev.targetRepair.measured).toBe(true);
+    expect(ev.targetRepair.perTier.map((t) => t.tier)).toEqual(["tier-a", "tier-b", "tier-c"]);
+    expect(ev.targetRepair.perTier.find((t) => t.tier === "tier-c")?.inconclusive).toBe(true);
+    expect(ev.targetRepair.billedTokenOverheadPct).toBeCloseTo(20, 9);
+    expect(ev.targetRepair.billedTokenOverheadPct).toBeCloseTo(conclusiveBilledMean(ev.targetRepair), 9);
+    expect(ev.relatedTransfer.billedTokenOverheadPct).toBeCloseTo(10, 9);
+  });
+
+  it("matches the lift gate's aggregate rule when one role covers the whole report", () => {
+    const only: EvalGateReport = { taskReports: targetCells };
+    const roleEv = evaluateLearningEvidence(
+      only,
+      "base",
+      "cand",
+      splitWith(undefined, { t1: "target", t2: "target" }),
+      NO_NOISE,
+    );
+    const verdict = evaluateLiftGate(only, "base", "cand", NO_NOISE);
+    expect(roleEv.targetRepair.billedTokenOverheadPct).toBeCloseTo(
+      verdict.aggregate.billedTokenOverheadPct,
+      9,
+    );
+  });
+
+  it("a not-measured role has billedTokenOverheadPct null (never 0, never absent)", () => {
+    expect(ev.heldOutNetChange.measured).toBe(false);
+    expect("billedTokenOverheadPct" in ev.heldOutNetChange).toBe(true);
+    expect(ev.heldOutNetChange.billedTokenOverheadPct).toBeNull();
+
+    const allInconclusive = evaluateLearningEvidence(
+      { taskReports: targetCells.filter((c) => c.modelVariantId === "tier-c") },
+      "base",
+      "cand",
+      splitWith(undefined, { t1: "target", t2: "target" }),
+      NO_NOISE,
+    );
+    expect(allInconclusive.targetRepair.notMeasuredReason).toBe(
+      "every tier is inconclusive for target tasks",
+    );
+    expect(allInconclusive.targetRepair.billedTokenOverheadPct).toBeNull();
+  });
+
+  it("the happy path carries it on every read and still decodes", () => {
+    const happy = evaluateLearningEvidence(happyReport(), "base", "cand", splitWith(MATCHED), NO_NOISE);
+    for (const read of [happy.targetRepair, happy.relatedTransfer, happy.heldOutNetChange]) {
+      expect(read.billedTokenOverheadPct).toBeCloseTo(10, 9);
+    }
+    expect(Schema.is(LearningEvidenceSchema)(happy)).toBe(true);
+  });
+
+  it("a read written before the field existed (key absent) still decodes", () => {
+    const happy = evaluateLearningEvidence(happyReport(), "base", "cand", splitWith(MATCHED), NO_NOISE);
+    const { billedTokenOverheadPct: _dropped, ...legacy } = happy.targetRepair;
+    const decoded = Schema.decodeUnknownEither(LearningEvidenceSchema)({ ...happy, targetRepair: legacy });
+    expect(decoded._tag).toBe("Right");
+  });
+
+  it("the receipt prints the billed column on measured rows only", () => {
+    const happy = evaluateLearningEvidence(happyReport(), "base", "cand", splitWith(MATCHED), NO_NOISE);
+    const lines = formatLearningEvidence(happy);
+    const target = lines.find((l) => l.includes("target repair"))!;
+    const se = happy.targetRepair.stdErrPp!.toFixed(1);
+    expect(target).toBe(
+      `    ${"target repair".padEnd(21)} ${`+60.0pp ± ${se}`.padEnd(17)} ${"matched +30.0pp".padEnd(16)} ` +
+        `${"share 50%".padEnd(10)}   learning +30.0pp  billed +10.0%`,
+    );
+    const roleLines = formatLearningEvidence(ev);
+    expect(roleLines.find((l) => l.includes("target repair"))).toContain("learning n/a      billed +20.0%");
+    expect(roleLines.find((l) => l.includes("held-out net change"))).toBe(
+      `    ${"held-out net change".padEnd(21)} not measured (no tasks with role held-out in the report)`,
+    );
+  });
+
+  it("a measured read without the field prints billed n/a", () => {
+    const happy = evaluateLearningEvidence(happyReport(), "base", "cand", splitWith(MATCHED), NO_NOISE);
+    const { billedTokenOverheadPct: _dropped, ...legacy } = happy.targetRepair;
+    const lines = formatLearningEvidence({ ...happy, targetRepair: legacy });
+    expect(lines.find((l) => l.includes("target repair"))).toMatch(/learning \+30\.0pp  billed n\/a$/);
+    const nulled = formatLearningEvidence({
+      ...happy,
+      targetRepair: { ...happy.targetRepair, billedTokenOverheadPct: null },
+    });
+    expect(nulled.find((l) => l.includes("target repair"))).toMatch(/billed n\/a$/);
+  });
+});
+
 // ─── 6. Schema attestation ────────────────────────────────────────────────────
 
 describe("LearningSplit schema", () => {
