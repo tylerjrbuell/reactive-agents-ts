@@ -7,9 +7,9 @@ topic: releases
 type: reference
 related:
   - reference/stability
+  - guides/whats-new/v0-22
   - guides/whats-new/v0-21
   - guides/whats-new/v0-20
-  - guides/whats-new/v0-20-details
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -22,7 +22,7 @@ A quick-scan guide to what has landed in each release. Start here when returning
 
 ## v0.23.0 - Autonomics, Persistent Bot Mode, A2A v1.0, and Cortex MCP (December 2026)
 
-Full list: `CHANGELOG.md`. The previous release, v0.22.0, is below; older releases are archived by minor version at the bottom of this page.
+Full list: `CHANGELOG.md`. The previous release, v0.22.0, is archived in the [v0.22 release notes](/guides/whats-new/v0-22/).
 
 - **Autonomics & Reflexes in Cortex:** Persistent autonomous agents (WHO: Identity, SOUL, Home Chat, 4-tier SQLite Memory with Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`, `ToolPolicyGate` postures `Auto` / `Read-only` / `Explicit`, `CostService` budgets) paired with zero-token gated stimulus arcs (WHEN + WHAT: Schedule, Connector watch with live MCP discovery, Event/Threshold, Webhook, File watch, Manual) in a 2-column Reflex Studio ([Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/)).
 - **Persistent Bot Mode & A2A v1.0:** Durable `BotHome` manifests compiled via `compileBotHomePolicy` into `.withPolicy()`, `WorkItem`/`DecisionGate` facts on `RunStore`, zero-token `StimulusPipeline` with `StimulusEnvelope` fencing and durable `WaitService`, `BotLifecycleHooks` with single-hop `bot:send` and `WakeupBoundary`, `rax bot` CLI ([CLI reference](/reference/cli/)), and read-only Cortex Bot Inbox (RFC #335, #420–#424, #429–#434, #470); plus A2A v1.0 `/.well-known/agent-card.json`, `SendMessage`/`SendStreamingMessage`, and JWS Agent Card signing (#368, #474).
@@ -33,66 +33,13 @@ Full list: `CHANGELOG.md`. The previous release, v0.22.0, is below; older releas
 
 ---
 
-## v0.22.0 - A slimmer install, MCP v2, and fail-closed approvals (December 2026)
-
-Full list: `CHANGELOG.md`. The previous release, v0.21.0, is archived in the [v0.21 release notes](/guides/whats-new/v0-21/).
-
-### Breaking changes and upgrade notes
-
-<Aside type="caution" title="BREAKING: the default install no longer includes your provider SDK">
-`ollama`, `@anthropic-ai/sdk`, `openai`, `@google/genai` and the six `@opentelemetry/*` packages (`api`, `resources`, `sdk-trace-base`, `sdk-metrics`, `exporter-trace-otlp-http`, `exporter-metrics-otlp-http`) are now optional peer dependencies. `@reactive-agents/observe`, needed for `.withOpenInference()`, is an optional peer too. This includes `ollama`, the local default. Install what you use, or the first model call fails.
-</Aside>
-
-| You use | Install |
-| --- | --- |
-| `.withProvider("ollama")` (local default) | `npm install ollama` |
-| `.withProvider("anthropic")` | `npm install @anthropic-ai/sdk` |
-| `.withProvider("openai")` | `npm install openai` |
-| `.withProvider("gemini")` | `npm install @google/genai` |
-| `.withProvider("bedrock")`, `"litellm"`, `"test"` | nothing |
-| `.withProvider("ai-sdk")` | `npm install @ai-sdk/provider` (range `^2.0.0 \|\| ^3.0.0`) |
-| OTLP export (`ObservabilityServiceLive({ otlp })`) | `npm install @opentelemetry/api @opentelemetry/resources @opentelemetry/sdk-trace-base @opentelemetry/sdk-metrics @opentelemetry/exporter-trace-otlp-http @opentelemetry/exporter-metrics-otlp-http` |
-| `.withOpenInference()` | `npm install @reactive-agents/observe` |
-
-- A missing SDK fails at the first model call, not at `.build()`, with a non-retryable error that names the package, for example `Install @anthropic-ai/sdk to use the "anthropic" provider`. Without OpenTelemetry the tracer falls back to built-in local W3C span tracing.
-- `@ai-sdk/provider` was already an optional peer dependency in v0.21.0 (range `^2.0.0`); this release only widens the range to `^2.0.0 || ^3.0.0`, so the `"ai-sdk"` row is not a new requirement.
-- Measured default install (2026-12-17, clean `npm install`): about 93 MB on disk instead of 212 MB (published v0.21.0).
-
-<Aside type="caution" title="BREAKING: MCP SDK v2">
-`@modelcontextprotocol/sdk` `^1.32.2` is replaced by `@modelcontextprotocol/client` and `@modelcontextprotocol/server` `~2.4.0` (`@reactive-agents/tools`, `mcp-server`, `runtime`, `docs-mcp`). If you import MCP SDK types through our packages, re-check them. The server still serves stateless `2025-*` clients unless you pass `legacy: "reject"`. The client falls back to the legacy `initialize` handshake when `server/discover` is unavailable.
-</Aside>
-
-**Behaviour change.** A tool batch where any gated call is denied now runs none of its tools. A `.withHook()` hook that throws, rejects or times out blocks execution unless you set `onFailure: "ignore"`.
-
-### What else changed
-
-- **AI SDK 6.** The `"ai-sdk"` provider also accepts `LanguageModelV3` models next to `LanguageModelV2`.
-- **MCP v2 is half of the MCP and A2A currency work (GH #328).** The MCP server, docs MCP server and MCP client moved to the 2026-07-28 MCP spec. The A2A v1 half is not in this release; it is deferred to Arc 3, which the unified program sequences behind C5 (RunAssessment and contract).
-- **Provider fallback chain.** `withProviderFallback` (and `.withFallbacks(...)` on the builder) fails over across an ordered list of providers and models on rate limits, outages and timeouts.
-- **Silent completions.** A gateway turn or scheduled check that returns exactly `NO_REPLY` sends nothing and is recorded as suppressed.
-- **Eval.** Four `RunLedger` eval dimensions and a `rax eval gate` you can run on your own suites.
-- **OpenTelemetry GenAI.** `@reactive-agents/observe` emits `gen_ai.*` attributes next to OpenInference ones.
-- **Slim install (breaking).** See the upgrade notes above: provider SDKs, `ollama` and OpenTelemetry are no longer installed by default.
-- **Approval hardening.** A tool batch with a denied approval runs none of its tools; policy and approval hooks fail closed (see the behaviour change above); context compaction waits while an approval is pending and never summarizes away an unanswered tool call.
-- **Resource meter and `thinHarness()` (experimental, opt-in).** `.withHarness({ resourceMeter: true })` adds one short line per iteration to the message tail. It did not pass the project's Lift Rule: the gate verdict was underpowered and booked as inconclusive, so it stays off by default and is not a recommended default. It ships so you can reproduce the ablation. See [Harness control](/features/harness-control/#resource-meter).
-- **Per-model reliability matrix.** Measured for `qwen3:4b`, `qwen3:14b`, `gemma4:e4b`, `cogito:8b` and `claude-haiku-5-5`; `claude-sonnet-4-6` and `gpt-4o-mini` are not measured. Three runs per cell on six small tasks is not a reliability guarantee. See [model reliability matrix](/guides/model-reliability-matrix/).
-- **Child-failure and CLI parity.** Child-failure stream invariants are pinned by tests; `runStream` honours `outputSchemaOptions`; `withObservability()` and `withDurableRuns()` merge options across repeated calls; `rax run --agent` keeps agent-file settings and exits `2` on fields it cannot honour instead of dropping them.
-- **`manage-agents` fix.** `list`, `steer`, `await` and `stop` on the same child no longer throttle each other.
-- **Improvement ledger.** A corrupt or unreadable ledger now fails with `GateLedgerLoadError` and `rax eval gate --ledger` exits 1 instead of overwriting it; an underpowered verdict is booked as inconclusive.
-- **Anthropic prompt cache and output-budget recovery (#370).** The adapter now also puts an explicit cache breakpoint on the last stable block (optional `CompletionRequest.stableMessageCount`, set by the kernel on each think call), because the automatic one landed on the volatile per-iteration tail. A `max_tokens` stop with no content is now a typed `LLMOutputBudgetExhaustedError`; the kernel raises the output budget once per run, and a second exhaustion ends the run with `errorClass: "output-budget-exhausted"` (shown by `rax-diagnose cause`). Hosted providers (not litellm) raise the mid-tier think budget from 2000 to 8000; local and Ollama are unchanged. Measured on one run (n=1) on `claude-haiku-5-5`: 29,106 of 48,787 input tokens (59.7%) read from cache across 5 model calls, versus 0 before. A single-run probe, not a benchmark; it says nothing about other models or tasks.
-- **`find` result keys (#366, thanks to @dhyabi2).** Two `find` calls storing in the same millisecond, for example in a parallel tool batch, shared a `storedAs` key, so `recall` could return the wrong query's results. Keys are now unique (`_find_<ms>`, `_find_<ms>_2`, ...).
-- **Docs golden runs.** At v0.22.0 cut the docs freshness gate allowance was temporarily 4 minors while the home-page golden runs were still captured on v0.18.0 (#376, superseding #325). Both home-page golden runs have since been recaptured live on v0.22.0 (PR #388 and PR #400; the failed variant is a labelled staged failure with an always-erroring tool) and `MAX_MINORS_BEHIND` is back to 2. No behaviour change for users.
-- **Smaller.** The `crypto-price` tool knows `XNO` (Nano) and shares one CoinGecko request between concurrent calls; the unexported `iterateUntil` prototype is removed (Reflexion keeps its inline loop); four more builder withers have behavioural tests.
-- **Open on purpose (in v0.22.0).** Known, tracked and not fixed in the v0.22.0 tag: A2A v1.0 alignment is deferred to the next arc (#368 — since landed on `dev` for the next release in PR #474); the reliability matrix is partial (#316 — local cells refreshed on `dev` alongside a 30-task BFCL v4 local-model receipt in PR #458; `claude-sonnet-4-6` and `gpt-4o-mini` remain unmeasured); an Anthropic cache breakpoint on the system block and an explicit Bedrock breakpoint (#371 — since landed on `dev` for the next release in PR #377 and PR #393); the `input-prefetch` exclusion cue matches `no` inside file paths (#342 — since landed on `dev` for the next release in PR #380 and PR #396); Persistent Bot Mode (#335 — engine primitives, Gateway stimulus pipeline, `wait`/`ask_owner`/`bot_send` tools, `rax bot` CLI, and Cortex Bot Workspace/Inbox since landed on `dev` in #420–#434 and #470) and a pluggable RunStore with a Postgres implementation (#313) are not started in v0.22.0; the semver window for public-surface flips is undecided (#288).
-
----
-
 ## Older releases
 
 Earlier releases are archived by minor version. Nothing was removed.
 
 | Version | Month | Headline | Notes |
 | --- | --- | --- | --- |
+| v0.22.0 | December 2026 | A slimmer install, MCP v2, and fail-closed approvals | [v0.22 release notes](/guides/whats-new/v0-22/) |
 | v0.21.0 | December 2026 | Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage | [v0.21 release notes](/guides/whats-new/v0-21/) |
 | v0.20.1 | December 2026 | Steering a live run | [v0.20.1 patch notes](/guides/whats-new/v0-20/#v0201---steering-a-live-run-december-2026) |
 | v0.20.0 | December 2026 | Agents that travel, run as processes, and serve over MCP | [v0.20 release notes](/guides/whats-new/v0-20/), [details](/guides/whats-new/v0-20-details/) and [changes by area](/guides/whats-new/v0-20-by-area/) |
