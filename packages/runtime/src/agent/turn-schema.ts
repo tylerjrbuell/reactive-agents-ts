@@ -23,7 +23,8 @@ import {
 import type { AgentStreamEvent } from "../stream-types.js";
 import type { OutputSchemaOptions } from "../builder/types.js";
 import { toOutputSchemaContract, type AnyOutputSchema } from "../engine/finalize/json-schema-contract.js";
-import { deriveObjectFromAnswer, parseJsonLoose } from "../engine/finalize/extract-object.js";
+import { deriveObjectFromAnswer, parseJsonLoose, providedValueViolation } from "../engine/finalize/extract-object.js";
+import { withObjectFailure } from "../engine/finalize/derive-outcome.js";
 import { buildSchemaSteering } from "./schema-steering.js";
 import { appendTaskText, type TaskInput } from "./task-input.js";
 
@@ -146,6 +147,14 @@ export async function* runTurnWithSchema(
         continue;
       }
 
+      const violation = providedValueViolation(parsedLoose, direct);
+      if (violation !== undefined) {
+        yield onParseFail === "throw"
+          ? { _tag: "StreamError", cause: violation, outcome: "failed" }
+          : withObjectFailure({ ...event, objectError: violation });
+        continue;
+      }
+
       const derived = await runtime
         .runPromise(
           groundedExtract({
@@ -167,14 +176,14 @@ export async function* runTurnWithSchema(
         yield { _tag: "StreamError", cause: derived.objectError, outcome: "failed" };
         continue;
       }
-      yield {
+      yield withObjectFailure({
         ...event,
         ...(derived.object !== undefined ? { object: derived.object } : {}),
         ...(derived.objectError !== undefined ? { objectError: derived.objectError } : {}),
         ...(derived.provenance !== undefined ? { provenance: derived.provenance } : {}),
         ...(derived.confidence !== undefined ? { confidence: derived.confidence } : {}),
         ...(derived.abstained !== undefined ? { abstained: derived.abstained } : {}),
-      };
+      });
       continue;
     }
 
@@ -186,11 +195,11 @@ export async function* runTurnWithSchema(
       yield { _tag: "StreamError", cause: derived.objectError, outcome: "failed" };
       continue;
     }
-    yield {
+    yield withObjectFailure({
       ...event,
       ...(derived.object !== undefined ? { object: derived.object } : {}),
       ...(derived.objectError !== undefined ? { objectError: derived.objectError } : {}),
       ...(derived.objectReport !== undefined ? { objectReport: derived.objectReport } : {}),
-    };
+    });
   }
 }

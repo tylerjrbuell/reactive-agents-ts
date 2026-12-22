@@ -79,14 +79,14 @@ import {
     buildEvidenceCorpusFromSteps,
     groundFields,
 } from '@reactive-agents/reasoning'
-import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } from '../engine/finalize/derive-outcome.js'
+import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields, withObjectFailure } from '../engine/finalize/derive-outcome.js'
 import { isPausedResult } from '../engine/finalize/run-finalize.js'
 import { publishRunReceipt } from '../engine/finalize/receipt-event.js'
 import { readRunCost, resultCost, withPostRunCost } from '../engine/finalize/run-cost.js'
 import { appendTaskText, preflightTaskInput, taskInputText, toTaskInputPayload, type TaskInput } from './task-input.js'
 import { resolveReceiptSigningKey, signReceipt } from '../receipt-signing.js'
 import { projectAbstention } from '../engine/abstention-projection.js'
-import { extractObjectFromAnswer, parseJsonLoose } from '../engine/finalize/extract-object.js'
+import { extractObjectFromAnswer, parseJsonLoose, providedValueViolation } from '../engine/finalize/extract-object.js'
 import { chooseStructuredEngine } from '../engine/finalize/structured-route.js'
 import { StructuredOutputError } from '../errors/structured-output-error.js'
 import type { RuntimeErrors } from '../errors.js'
@@ -525,6 +525,15 @@ export const buildRunTaskEffect = (
                 } satisfies AgentResult)
             }
 
+            // The answer is JSON whose provided values break the contract (e.g. an
+            // out-of-enum member): report that, never let extraction rewrite it.
+            const violation = providedValueViolation(parsedLoose, directValidation)
+            if (violation !== undefined) {
+                return onParseFail === 'throw'
+                    ? Effect.fail(new StructuredOutputError({ rawText: agentResult.output, issues: [violation] }))
+                    : Effect.succeed({ ...agentResult, objectError: violation } satisfies AgentResult)
+            }
+
             // ── Fallback: parse-first missed — run the LLM extraction pipeline.
             // This preserves all existing behavior for prose answers / model
             // non-compliance, and handles onParseFail:"throw" correctly.
@@ -594,6 +603,8 @@ export const buildRunTaskEffect = (
                 }),
             )
         }),
+        // A result with `objectError` never delivered the typed value: failed run, one rule shared with runStream.
+        Effect.map(withObjectFailure),
         // The extraction above runs after the engine's meter settled: meter it
         // into the run's final cost (RunCostFinalized + totalCost(), which wait
         // for it). metadata.cost stays the engine's settled spend.

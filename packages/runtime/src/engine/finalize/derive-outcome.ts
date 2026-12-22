@@ -303,6 +303,39 @@ export function terminalOutcomeFields(
 }
 
 /**
+ * A result that carries `objectError` did not deliver the typed value the
+ * caller asked for: it is a failed run, not a success with a footnote. One
+ * rule for `run()` (AgentResult) and `runStream()` (StreamCompleted): the
+ * result reports `success: false`, `outcome: "failed"`, `error` names
+ * the schema (`outputSchema validation failed: <objectError>`, no prefix when
+ * the message already says `outputSchema`; `objectError` itself is untouched),
+ * and a receipt whose `verifierVerdict` is `"reject"`. A result
+ * without `objectError` is returned unchanged.
+ */
+export function withObjectFailure<
+    T extends {
+        readonly objectError?: string
+        readonly success?: boolean
+        readonly outcome?: AgentOutcome
+        readonly error?: string
+        readonly receipt?: TrustReceipt
+        readonly goalAchieved?: boolean | null
+    },
+>(result: T): T {
+    if (result.objectError === undefined) return result
+    return {
+        ...result,
+        success: false,
+        outcome: 'failed' as const,
+        error: result.objectError.includes('outputSchema')
+            ? result.objectError
+            : `outputSchema validation failed: ${result.objectError}`,
+        ...(result.goalAchieved !== undefined ? { goalAchieved: false } : {}),
+        ...(result.receipt !== undefined ? { receipt: { ...result.receipt, verifierVerdict: 'reject' } } : {}),
+    }
+}
+
+/**
  * `AgentResultMetadata.toolCalls` — single owner for `run()` and `runStream()`.
  * Reads this run's own `tool-invocation` entries from the run ledger (child-agent
  * entries stamped `sub-agent:*` excluded) instead of scanning `reasoningSteps`.
