@@ -25,6 +25,17 @@ import { toast } from "./toast-store.js";
 
 const STEER_TIMEOUT_MS = 5_000;
 
+/** Extended steering response capturing wake-continuation routing when background work is active. */
+export type LiveSteerAnswer =
+  | {
+      readonly ok: true;
+      readonly id: string;
+      readonly mode?: "live" | "wake-continuation";
+      readonly routedAsContinuation?: boolean;
+      readonly started?: boolean;
+    }
+  | { readonly ok: false; readonly reason: "no-live-run" | "queue-full" | "too-long" | "empty" | "unreachable"; readonly message: string };
+
 /** Send `text` to the session's running turn as a steering message; never throws. */
 export async function requestSteer(sessionId: string, text: string, runId?: string): Promise<SteerAnswer> {
   // ui-core's `createSteer` owns the request and the reading of its answer (network error, 5xx and a
@@ -38,6 +49,57 @@ export async function requestSteer(sessionId: string, text: string, runId?: stri
     () => runId,
   );
   return steerAnswerOf(await steer(text));
+}
+
+/**
+ * Post directly to `POST /api/chat/sessions/:id/chat/steer` and preserve optional
+ * `mode: "wake-continuation"` / `routedAsContinuation` metadata when steering a settled
+ * session with active background workers or background processes.
+ */
+export async function requestLiveSteer(
+  sessionId: string,
+  text: string,
+  runId?: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LiveSteerAnswer> {
+  try {
+    const res = await fetchImpl(
+      `${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}/chat/steer`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(runId ? { text, runId } : { text }),
+        signal: AbortSignal.timeout(STEER_TIMEOUT_MS),
+      },
+    );
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (res.ok && body && body.accepted === true && typeof body.id === "string") {
+      return {
+        ok: true,
+        id: body.id,
+        ...(body.mode === "live" || body.mode === "wake-continuation" ? { mode: body.mode } : {}),
+        ...(body.routedAsContinuation === true ? { routedAsContinuation: true } : {}),
+        ...(typeof body.started === "boolean" ? { started: body.started } : {}),
+      };
+    }
+    const reason =
+      body &&
+      (body.reason === "no-live-run" ||
+        body.reason === "queue-full" ||
+        body.reason === "too-long" ||
+        body.reason === "empty")
+        ? body.reason
+        : "unreachable";
+    const message =
+      body && typeof body.error === "string" && body.error.trim()
+        ? body.error
+        : steerAnswerOf({ accepted: false, reason }).ok
+          ? "The server did not answer"
+          : (steerAnswerOf({ accepted: false, reason }) as { message: string }).message;
+    return { ok: false, reason, message };
+  } catch {
+    return { ok: false, reason: "unreachable", message: "The server did not answer" };
+  }
 }
 
 /** Steering state per chat session (chips of the running turn, messages the turn left unapplied). */
@@ -56,6 +118,22 @@ function createChatSteering() {
       const answer = await requestSteer(sessionId, text, before.runId);
       if (answer.ok) set(sessionId, chipQueued(stateOf(sessionId), answer.id, text, sentDuring));
       return answer;
+    },
+    /** Send `text` via `/chat/steer` supporting both live runs and settled-turn wake-continuation. */
+    async steerLive(sessionId: string, text: string, opts?: { readonly allowWake?: boolean }): Promise<LiveSteerAnswer> {
+      const before = stateOf(sessionId);
+      const sentDuring = before.ended;
+      const runId = opts?.allowWake ? undefined : before.runId;
+      const answer = await requestLiveSteer(sessionId, text, runId);
+      if (answer.ok && answer.mode !== "wake-continuation") {
+        set(sessionId, chipQueued(stateOf(sessionId), answer.id, text, sentDuring));
+      }
+      return answer;
+    },
+    /** Record a queued steering chip produced outside `/chat/steer` (e.g. worker drill-in `/workers/:id/steer`). */
+    recordQueuedChip(sessionId: string, id: string, text: string): void {
+      const before = stateOf(sessionId);
+      set(sessionId, chipQueued(before, id, text, before.ended));
     },
     /** A stream event said something about steering (`steeringSignalOf`). */
     signal(sessionId: string, signal: SteeringSignal): void {

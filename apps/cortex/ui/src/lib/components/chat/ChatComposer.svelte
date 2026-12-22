@@ -25,6 +25,8 @@
   import { ICON_PATHS } from "$lib/icons.js";
   import { CHAT_MENU_ID } from "$lib/chat-menu.js";
   import { isModeShortcut, modeHint, nextMode, type ChatMode } from "$lib/chat-mode.js";
+  import type { ComposerContextBadge } from "$lib/chat-live-steer.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
 
   interface Props {
     /** Composer text. */
@@ -60,10 +62,25 @@
     onMenuClose: () => void;
     onSendQueuedNow: () => void;
     onClearQueued: () => void;
+    /** Optional calm inline context banner for live subagent steering, subagent continuation, or active background work. */
+    steerContext?: ComposerContextBadge | null;
+    /** Show the direct live-steer button beside the composer actions. */
+    showSteerButton?: boolean;
+    /** True while a live-steer request is in flight. */
+    steeringNow?: boolean;
+    /** Label for the live-steer button ("Steer" or "Steer subagent"). */
+    steerLabel?: string;
+    /** Optional contextual placeholder override when idle. */
+    placeholderOverride?: string;
+    /** Optional contextual placeholder override while running. */
+    placeholderRunningOverride?: string;
+    /** Click handler for the direct live-steer button. */
+    onSteer?: () => void;
   }
   let {
     message = $bindable(""), caret = $bindable(0), skills = [], inputEl = $bindable(null), sending, quickBar, attachBar, footerTools, onFiles, mode, onModeChange, queued, sendAction,
     menuOpen, menuIndex, enterSends, onSubmit, onStop, onMenuMove, onMenuPick, onMenuClose, onSendQueuedNow, onClearQueued,
+    steerContext = null, showSteerButton = false, steeringNow = false, steerLabel = "Steer", placeholderOverride, placeholderRunningOverride, onSteer,
   }: Props = $props();
 
   // Shift+Tab flips the mode from the text box; everything else is the framework's key rules.
@@ -110,7 +127,10 @@
   highlights={hasMarks ? pieces : undefined}
   commandHint={false}
   rows={2}
-  labels={{ placeholder: "Ask anything, @ or /", placeholderRunning: "Queue a follow-up…" }}
+  labels={{
+    placeholder: placeholderOverride ?? "Ask anything, @ or /",
+    placeholderRunning: placeholderRunningOverride ?? "Queue a follow-up…",
+  }}
   {onFiles}
   onShortcut={modeShortcut}
   {onSubmit}
@@ -151,6 +171,19 @@
       <Icon name="checklist" size="sm" />{modeHint("plan")}
     </p>
   {/if}
+  {#if steerContext}
+    <p
+      data-testid="composer-steer-context"
+      data-kind={steerContext.kind}
+      class="steer-context"
+      class:live={steerContext.kind === "worker-running" || steerContext.kind === "background-active"}
+      role="status"
+    >
+      <Icon name={steerContext.kind === "worker-continue" ? "steps" : "bolt"} size="sm" />
+      <span class="steer-context-label">{steerContext.label}</span>
+      <span class="steer-context-detail">{steerContext.detail}</span>
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet belowField()}
@@ -176,6 +209,19 @@
     commandRequests
     onSelect={(body, prompt) => void usePromptInChat(body, prompt, insertPrompt)}
   />
+  {#if showSteerButton && onSteer}
+    <button
+      type="button"
+      class="live-steer-btn"
+      disabled={steeringNow}
+      onclick={onSteer}
+      use:tooltip={"Redirect running work immediately"}
+      data-testid="composer-live-steer-btn"
+    >
+      <Icon name="bolt" size="sm" />
+      <span>{steeringNow ? "Steering…" : steerLabel}</span>
+    </button>
+  {/if}
   {#if sendAction === "stop"}<ChatPauseButton />{/if}
 {/snippet}
 
@@ -219,5 +265,51 @@
   /* Plan mode: a calm subtle edge and wash, no motion (the live glow is reserved for running). */
   :global(.ra-composer-wrap .cx-composer.plan) { border-color: color-mix(in srgb, var(--cortex-accent) 55%, var(--cortex-line)); background: color-mix(in srgb, var(--cortex-accent-tint) 30%, var(--cortex-surface-1)); }
   .planning { display: flex; align-items: center; gap: 6px; margin: 6px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
+  .steer-context {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 14px 0;
+    padding: 3px 8px;
+    border-radius: var(--cortex-r-ctl);
+    border: 1px solid var(--cortex-line);
+    background: var(--cortex-surface-2);
+    font-size: var(--cortex-t-xs);
+    line-height: 1.4;
+    color: var(--cortex-text-2);
+    min-width: 0;
+  }
+  .steer-context.live {
+    border-color: color-mix(in srgb, var(--cortex-accent) 32%, var(--cortex-line));
+    color: var(--cortex-text);
+  }
+  .steer-context-label { font-weight: 500; white-space: nowrap; }
+  .steer-context-detail {
+    color: var(--cortex-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .live-steer-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--cortex-r-ctl);
+    border: 1px solid color-mix(in srgb, var(--cortex-accent) 42%, var(--cortex-line));
+    background: color-mix(in srgb, var(--cortex-accent-tint) 55%, var(--cortex-surface-1));
+    color: var(--cortex-accent);
+    font-family: var(--cortex-font-sans);
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .live-steer-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cortex-accent-tint) 85%, var(--cortex-surface-1));
+    border-color: var(--cortex-accent);
+  }
+  .live-steer-btn:disabled { opacity: 0.6; cursor: default; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>

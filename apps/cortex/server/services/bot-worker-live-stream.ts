@@ -64,6 +64,9 @@ interface LiveWorkerStreamEntry {
   readonly seenToolStarts: Set<string>;
   readonly seenToolCompletions: Set<string>;
   readonly seenThoughts: Set<string>;
+  readonly seenSteeringQueued: Set<string>;
+  readonly seenSteeringApplied: Set<string>;
+  readonly steeringTexts: Map<string, string>;
   textSource: "stream" | "ingest" | null;
   accumulatedText: string;
   tokensUsed: number;
@@ -193,6 +196,9 @@ export function openLiveWorkerStream(
     seenToolStarts: new Set(),
     seenToolCompletions: new Set(),
     seenThoughts: new Set(),
+    seenSteeringQueued: new Set(),
+    seenSteeringApplied: new Set(),
+    steeringTexts: new Map(),
     textSource: null,
     accumulatedText: "",
     tokensUsed: 0,
@@ -369,6 +375,36 @@ export function pushLiveWorkerEvent(
       ...(raw.args !== undefined ? { args: raw.args } : {}),
       ...(resultStr !== undefined ? { result: resultStr } : {}),
       ...(errorStr !== undefined ? { error: errorStr } : {}),
+    } as ChatStreamEvent);
+    return;
+  }
+
+  if (tag === "UserSteeringQueued") {
+    const id = asOptionalString(raw.id) ?? asOptionalString(raw.messageId) ?? `steer-${Date.now()}`;
+    const text = (asOptionalString(raw.text) ?? asOptionalString(raw.message) ?? "").trim();
+    if (!text || entry.seenSteeringQueued.has(id)) return;
+    entry.seenSteeringQueued.add(id);
+    entry.steeringTexts.set(id, text);
+    emitToWorkerTurn(entry, {
+      _tag: "UserSteeringQueued",
+      id,
+      text,
+    });
+    return;
+  }
+
+  if (tag === "UserSteeringApplied" || tag === "SteeringApplied") {
+    const id = asOptionalString(raw.id) ?? asOptionalString(raw.messageId);
+    if (!id || entry.seenSteeringApplied.has(id)) return;
+    entry.seenSteeringApplied.add(id);
+    const iteration =
+      typeof raw.iteration === "number" && raw.iteration > 0 ? raw.iteration : entry.currentIteration;
+    const text = asOptionalString(raw.text) ?? entry.steeringTexts.get(id);
+    emitToWorkerTurn(entry, {
+      _tag: "SteeringApplied",
+      id,
+      iteration,
+      ...(text !== undefined ? { text } : {}),
     } as ChatStreamEvent);
     return;
   }

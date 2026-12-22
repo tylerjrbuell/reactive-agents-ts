@@ -181,6 +181,15 @@
           embedded={true}
           sessionId={targetSessionId}
           initialDraft={activeInitialDraft}
+          workerContext={activeWorker
+            ? {
+                botId: entry.id,
+                workerId: activeWorker.id,
+                slug: activeWorker.slug,
+                name: activeWorker.name,
+                status: activeWorker.status,
+              }
+            : null}
           turns={chat.activeSessionId === targetSessionId ? chat.activeTurns : []}
           totals={chat.activeSessionId === targetSessionId ? chat.activeTotals : undefined}
           todo={chat.activeSessionId === targetSessionId ? chat.activeTodo : []}

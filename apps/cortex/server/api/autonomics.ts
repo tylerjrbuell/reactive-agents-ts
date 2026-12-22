@@ -48,6 +48,11 @@ import {
   stopBotWorker,
   type SpawnBotWorkerInput,
 } from "../services/bot-workers.js";
+import {
+  continueWorkerRuntime,
+  steerWorkerRuntime,
+  type BotWorkerContinuityHooks,
+} from "../services/bot-worker-continuity.js";
 import { getBotWorkerWakeupService } from "../services/bot-worker-wakeup.js";
 import type { FleetLegExecutor } from "@reactive-agents/runtime";
 import { getGatewayAgent } from "../db/queries.js";
@@ -56,6 +61,8 @@ import { getGatewayAgent } from "../db/queries.js";
 export interface AutonomicsRouterOptions {
   /** Optional custom leg executor for `POST /api/autonomics/:id/delegate-plan` (tests/overrides). */
   readonly executeDelegationLeg?: FleetLegExecutor;
+  /** Optional runtime hooks for `POST /api/autonomics/:id/workers/:workerId/steer` and `/continue`. */
+  readonly workerContinuity?: BotWorkerContinuityHooks;
 }
 
 /** Create the `/api/autonomics` Elysia router. */
@@ -265,6 +272,51 @@ export const autonomicsRouter = (
       emitResourceChanged("bot-workers", "resume", params.id);
       emitResourceChanged("autonomics", "update", params.id);
       return { worker: res.worker };
+    })
+    .post("/:id/workers/:workerId/steer", ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { accepted: false as const, reason: "invalid-body", error: "Request body must be a JSON object." };
+      }
+      const raw = body as Record<string, unknown>;
+      const text = typeof raw.text === "string" ? raw.text : typeof raw.message === "string" ? raw.message : "";
+      const res = steerWorkerRuntime(db, params.id, params.workerId, text, routerOpts.workerContinuity);
+      set.status = res.status;
+      if (!res.ok) {
+        return { accepted: false as const, reason: res.reason, error: res.error };
+      }
+      return {
+        accepted: true as const,
+        id: res.id,
+        workerId: res.workerId,
+        subAgentId: res.subAgentId,
+        target: res.target,
+      };
+    })
+    .post("/:id/workers/:workerId/continue", async ({ params, body, set }) => {
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        set.status = 400;
+        return { ok: false as const, reason: "invalid-body", error: "Request body must be a JSON object." };
+      }
+      const raw = body as Record<string, unknown>;
+      const message = typeof raw.message === "string" ? raw.message : typeof raw.text === "string" ? raw.text : "";
+      const res = await continueWorkerRuntime(db, params.id, params.workerId, message, routerOpts.workerContinuity);
+      set.status = res.status;
+      if (!res.ok) {
+        return { ok: false as const, reason: res.reason, error: res.error };
+      }
+      return {
+        ok: true as const,
+        mode: res.mode,
+        resumedLive: res.resumedLive,
+        ...(res.fallbackReason !== undefined ? { fallbackReason: res.fallbackReason } : {}),
+        worker: res.worker,
+        sessionId: res.sessionId,
+        continuedFrom: res.continuedFrom,
+        ...(res.childId !== undefined ? { childId: res.childId } : {}),
+        ...(res.reply !== undefined ? { reply: res.reply } : {}),
+        started: res.started,
+      };
     })
     .delete("/:id/workers/:workerId", async ({ params, set }) => {
       const res = deleteBotWorker(db, params.id, params.workerId);

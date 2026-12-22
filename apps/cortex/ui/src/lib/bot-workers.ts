@@ -440,3 +440,82 @@ export async function deleteBotWorkerApi(
     return { ok: false, status: 0, error: String(err) };
   }
 }
+
+/** Response from `POST /api/autonomics/:id/workers/:workerId/steer`. */
+export interface SteerBotWorkerResponse {
+  readonly accepted: true;
+  readonly id: string;
+  readonly workerId: string;
+  readonly subAgentId: string | null;
+  readonly target: "runtime-child" | "worker-session";
+}
+
+/** Response from `POST /api/autonomics/:id/workers/:workerId/continue`. */
+export interface ContinueBotWorkerResponse {
+  readonly ok: true;
+  readonly mode: "live-snapshot" | "seeded-session";
+  readonly resumedLive: boolean;
+  readonly fallbackReason?: string;
+  readonly worker: BotWorkerRecord;
+  readonly sessionId: string;
+  readonly continuedFrom: string;
+  readonly childId?: string;
+  readonly reply?: string;
+  readonly started: boolean;
+}
+
+/** Steer a currently running dynamic subagent worker via `POST /api/autonomics/:id/workers/:workerId/steer`. */
+export async function steerBotWorkerApi(
+  botId: string,
+  workerId: string,
+  text: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<BotWorkerApiResult<SteerBotWorkerResponse>> {
+  try {
+    const res = await fetcher(
+      `${baseUrl}/api/autonomics/${encodeURIComponent(botId)}/workers/${encodeURIComponent(workerId)}/steer`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+      },
+    );
+    if (!res.ok) {
+      const err = await parseWorkerError(res);
+      return { ok: false, status: res.status, ...err };
+    }
+    const data = (await res.json()) as SteerBotWorkerResponse;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}
+
+/** Continue a finished subagent worker via `POST /api/autonomics/:id/workers/:workerId/continue`. */
+export async function continueBotWorkerApi(
+  botId: string,
+  workerId: string,
+  message: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<BotWorkerApiResult<ContinueBotWorkerResponse>> {
+  try {
+    const res = await fetcher(
+      `${baseUrl}/api/autonomics/${encodeURIComponent(botId)}/workers/${encodeURIComponent(workerId)}/continue`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message }),
+      },
+    );
+    if (!res.ok) {
+      const err = await parseWorkerError(res);
+      return { ok: false, status: res.status, ...err };
+    }
+    const data = (await res.json()) as ContinueBotWorkerResponse;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}

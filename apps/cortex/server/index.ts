@@ -79,6 +79,7 @@ import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
 import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
+import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-workers.js";
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
 import { processesRouter } from "./api/processes.js";
@@ -466,7 +467,39 @@ export async function startCortexServer(
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     // One `.use` for two routers (type-depth limit).
-    .use(new Elysia().use(chatApprovalStartRoute(chatSessionService, detachedTurns)).use(chatSteerRoute(chatSessionService)))
+    .use(
+      new Elysia()
+        .use(chatApprovalStartRoute(chatSessionService, detachedTurns))
+        .use(
+          chatSteerRoute(chatSessionService, {
+            countActiveWorkers: (sessionId) => {
+              const session = chatSessionService.getSession(sessionId);
+              const botId = typeof session?.agentConfig?.botId === "string" ? session.agentConfig.botId : undefined;
+              if (!botId) return 0;
+              const listed = listBotWorkers(runtime.rawDb, botId);
+              return listed.ok ? listed.workers.filter((w) => w.status === "running" || w.status === "waiting").length : 0;
+            },
+            countActiveProcesses: async (sessionId) => {
+              const session = chatSessionService.getSession(sessionId);
+              const botId = typeof session?.agentConfig?.botId === "string" ? session.agentConfig.botId : undefined;
+              const running = await runtime.processes.list({ status: "running" });
+              return running.filter(
+                (p) =>
+                  p.sessionId === sessionId ||
+                  (botId !== undefined && p.botId === botId) ||
+                  (!p.sessionId && !p.botId),
+              ).length;
+            },
+            startWakeTurn: (sessionId, text) => {
+              if (chatSessionService.isBusy(sessionId) || detachedTurns.running(sessionId)) {
+                return { started: false };
+              }
+              void runDetached(sessionId, text).catch(() => {});
+              return { started: true };
+            },
+          }),
+        ),
+    )
     // One `.use` for two routers (type-depth limit).
     .use(new Elysia().use(chatModeRoute(chatSessionService)).use(chatConfigReplaceRoute(chatSessionService)))
     .use(chatPlanRoute(chatSessionService))
@@ -492,6 +525,32 @@ export async function startCortexServer(
             runtime.gateway,
             { db: runtime.rawDb, env: env.raw },
             (sessionId, config) => chatSessionService.updateSessionConfig(sessionId, config),
+            {
+              workerContinuity: {
+                resolveChildHandle: (worker) =>
+                  worker.subAgentId
+                    ? chatSessionService.turnStops.steering.findLiveChild(worker.subAgentId)?.handle
+                    : undefined,
+                steerWorkerSession: (sessionId, text) => chatSessionService.turnStops.steering.steer(sessionId, text),
+                runSeededContinuation: (worker, message) => {
+                  if (chatSessionService.isBusy(worker.sessionId) || detachedTurns.running(worker.sessionId)) {
+                    return { started: false };
+                  }
+                  void runDetached(worker.sessionId, message)
+                    .then(() => {
+                      updateBotWorkerRuntimeState(runtime.rawDb, worker.parentBotId, worker.id, { status: "completed" });
+                      emitResourceChanged("bot-workers", "complete", worker.parentBotId);
+                      emitResourceChanged("autonomics", "update", worker.parentBotId);
+                    })
+                    .catch(() => {
+                      updateBotWorkerRuntimeState(runtime.rawDb, worker.parentBotId, worker.id, { status: "failed" });
+                      emitResourceChanged("bot-workers", "fail", worker.parentBotId);
+                      emitResourceChanged("autonomics", "update", worker.parentBotId);
+                    });
+                  return { started: true };
+                },
+              },
+            },
           ),
         )
         .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
