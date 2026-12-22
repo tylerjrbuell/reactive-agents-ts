@@ -137,6 +137,21 @@ describe("allocateToolSchemas: fill order", () => {
     expect([presentation(a, "m/a"), presentation(a, "m/b")]).toEqual(["compact", "compact"]);
     expect([reason(a, "m/a"), reason(a, "m/b")]).toEqual(["pinned", "disclosed"]);
   });
+
+  it('"disclosed" compacts non-essential full schemas when spent > budget before recording overrun', () => {
+    const a = alloc({
+      mode: "disclosed",
+      tools: [tool("m/a"), tool("m/b"), tool("m/c")],
+      budget: 220,
+      tier: "mid",
+      cost: costOf({ "m/a": 120, "m/b": 120, "m/c": 120 }, { "m/a": 40, "m/b": 40, "m/c": 40 }),
+    });
+    expect(presentation(a, "m/a")).toBe("compact");
+    expect(presentation(a, "m/b")).toBe("compact");
+    expect(presentation(a, "m/c")).toBe("full");
+    expect(a.spent).toBe(200);
+    expect(a.overrun).toBe(0);
+  });
 });
 
 describe("argumentErrorTools: the last call decides", () => {

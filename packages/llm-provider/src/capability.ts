@@ -882,13 +882,13 @@ export const STATIC_CAPABILITIES: Readonly<Record<string, Capability>> = Object.
 // ─── Conservative fallback ───────────────────────────────────────────────────
 
 /**
- * OpenAI reasoning-era families (gpt-5*, o-series incl. dated/suffixed ids)
+ * OpenAI reasoning-era families (gpt-5*, gpt-6*, o-series incl. dated/suffixed ids)
  * reject `max_tokens` and non-default `temperature`; they require
  * `max_completion_tokens`. Single family rule so new/live-discovered ids
  * never depend on a per-model static-table row.
  */
 export const isOpenAIMaxCompletionFamily = (model: string): boolean =>
-  /^(gpt-5|o\d)/.test(model);
+  /^(gpt-[56]|o\d)/.test(model);
 
 /**
  * Returned by the resolver when both probing and the static table miss.

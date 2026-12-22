@@ -930,6 +930,17 @@ interface ScoredTool {
   readonly nameHits: number;
 }
 
+/** Compact synonym expansion so natural queries match canonical tool names (e.g. "spawn worker" -> "spawn-agent"). */
+const QUERY_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+  worker: ["agent", "subagent"],
+  subagent: ["agent", "worker"],
+  agent: ["worker", "subagent"],
+  launch: ["spawn"],
+  fork: ["spawn"],
+  delegate: ["spawn", "agent"],
+  spawn: ["launch", "fork"],
+};
+
 function rankByQuery(
   tools: readonly DiscoverableTool[],
   query: string,
@@ -961,6 +972,16 @@ function rankByQuery(
         nameHits += 1;
       } else if (desc.includes(tok)) {
         score += 1;
+      } else {
+        const syns = QUERY_SYNONYMS[tok];
+        if (syns !== undefined) {
+          if (syns.some((syn) => name.includes(syn))) {
+            score += 1;
+            nameHits += 1;
+          } else if (syns.some((syn) => desc.includes(syn))) {
+            score += 1;
+          }
+        }
       }
     }
     if (nameHits >= 2) score += 2;

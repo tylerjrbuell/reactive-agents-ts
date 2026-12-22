@@ -674,6 +674,30 @@ describe("discover-tools handler — Item 141 regressions", () => {
     expect(secondOut).toContain("remaining");
     expect(secondOut).toContain("heavy/tool-2");
   });
+
+  it("matches spawn-agent for synonym query \"spawn worker\" above RELEVANCE_FLOOR", async () => {
+    const catalog: DiscoverableTool[] = [
+      {
+        name: "spawn-agent",
+        description: "Launch a child agent to execute a subtask.",
+        parameters: [{ name: "task", type: "string", required: true }],
+      },
+      {
+        name: "file-read",
+        description: "Read a file from disk.",
+        parameters: [{ name: "path", type: "string", required: true }],
+      },
+    ];
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => catalog,
+      discoveredRef,
+    });
+    const out = String(await Effect.runPromise(handler({ query: "spawn worker" })));
+    expect(out).toContain("spawn-agent");
+    expect(out).not.toContain("didn't closely keyword-match");
+    expect((await Effect.runPromise(Ref.get(discoveredRef))).has("spawn-agent")).toBe(true);
+  });
 });
 
 // Item 161 regressions (2026-12-20 live Cortex traces):
