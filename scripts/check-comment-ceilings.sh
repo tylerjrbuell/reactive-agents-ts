@@ -33,7 +33,7 @@ SCOPES="packages/reasoning/src/kernel/loop packages/runtime/src/engine"
 COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/budget-answer-turn.ts:8"
   "packages/reasoning/src/kernel/loop/budget-pre-call.ts:2"
-  "packages/reasoning/src/kernel/loop/contract-outstanding.ts:23"
+  "packages/reasoning/src/kernel/loop/contract-outstanding.ts:20"
   "packages/reasoning/src/kernel/loop/exit-gate.ts:58"
   "packages/reasoning/src/kernel/loop/finalize.ts:12"
   "packages/reasoning/src/kernel/loop/honest-decline-exit.ts:4"

@@ -375,6 +375,7 @@ export const runBuilderBuildEffect = <TOut>(
             durableResume: state._durableRuns
                 ? {
                       dir: state._durableRuns.dir ?? defaultDurableRunsDir(agentId),
+                      ...(state._durableRuns.store !== undefined ? { store: state._durableRuns.store } : {}),
                       retention: state._durableRuns.retention,
                       configHash: durableConfigHash({
                           systemPrompt: composedSystemPrompt,

@@ -95,7 +95,8 @@ export { classifyTaskCategory } from "./learning/task-classifier.js";
 export { BanditStore, readBanditArmStats, splitContextBucket } from "./learning/bandit-store.js";
 export type { ArmStats, ArmStatsView, ArmStatsFilter } from "./learning/bandit-store.js";
 export { banditReward, selectArm, updateArm } from "./learning/bandit.js";
-export { shouldSynthesizeSkill, extractSkillFragment, skillFragmentToProceduralEntry, skillFragmentToSkillRecord } from "./learning/skill-synthesis.js";
+export { shouldSynthesizeSkill, extractSkillFragment, skillFragmentToProceduralEntry, skillFragmentToSkillRecord, guardSynthesizedSkill } from "./learning/skill-synthesis.js";
+export type { SynthesisGuardOptions, SynthesisGuardResult } from "./learning/skill-synthesis.js";
 export { LearningEngineService, LearningEngineServiceLive } from "./learning/learning-engine.js";
 export type { RunCompletedData, LearningResult, LearningEngineOptions } from "./learning/learning-engine.js";
 export {

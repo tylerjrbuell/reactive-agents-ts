@@ -275,6 +275,13 @@ export const LearningSplitReadSchema = Schema.Struct({
   matchedShareReason: Schema.optional(Schema.String),
   /** `liftPp - matchedLiftPp`; `null` when either side is unavailable. */
   learningAttributablePp: Schema.NullOr(Schema.Number),
+  /**
+   * Candidate-vs-baseline billed-token overhead (%) for this role's tasks: the mean
+   * of tier `billedTokenOverheadPct` over the same conclusive tiers as `liftPp` (the
+   * `evaluateLiftGate` aggregate rule). `null` when not measured; absent only on
+   * entries written before this field existed. Reported only; no gate reads it.
+   */
+  billedTokenOverheadPct: Schema.optional(Schema.NullOr(Schema.Number)),
   /** Candidate-vs-baseline tier evidence for this role's tasks, for audit. */
   perTier: Schema.Array(TierEvidenceSchema),
 });

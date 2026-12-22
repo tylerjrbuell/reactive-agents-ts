@@ -23,6 +23,7 @@ import type { ModelTier } from "@reactive-agents/reasoning";
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { ensureParentDirForFile } from "./ensure-log-path.js";
+import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
 import {
@@ -286,7 +287,33 @@ export async function cortexAgentBuilder(
   // at the one funnel every build path shares. Exports read `cortexParamsToAgentConfig` directly, so a
   // secret never reaches exported code or a file; stored configs keep the placeholder.
   const mcpServers = revealMcpSecrets(baseConfig.mcpServers);
-  const agentConfig = mcpServers === undefined ? baseConfig : { ...baseConfig, mcpServers };
+  // Built-in Cortex skills (cortex-orchestration, cortex-runs, cortex-inbox, etc.) are
+  // attached in memory at the one funnel every build path shares, so every workspace —
+  // including external dirs without `.agents/skills` — can discover and activate them,
+  // while exported AgentConfigs stay portable and free of machine-local paths.
+  const skills = baseConfig.skills
+    ? withBuiltinCortexSkills(
+        {
+          paths: [...(baseConfig.skills.paths ?? [])],
+          ...(baseConfig.skills.activate?.length ? { activate: [...baseConfig.skills.activate] } : {}),
+          ...(baseConfig.skills.global === true ? { global: true } : {}),
+          ...(baseConfig.skills.workspace === false ? { workspace: false as const } : {}),
+        },
+        { ...(baseConfig.tools?.workspace ? { root: baseConfig.tools.workspace } : {}) },
+      )
+    : undefined;
+  const agentConfig = {
+    ...baseConfig,
+    ...(mcpServers !== undefined ? { mcpServers } : {}),
+    ...(skills !== undefined
+      ? {
+          skills: {
+            ...baseConfig.skills,
+            ...(skills.paths.length > 0 ? { paths: [...skills.paths] } : {}),
+          },
+        }
+      : {}),
+  };
 
   let b = await agentConfigToBuilder(agentConfig);
 

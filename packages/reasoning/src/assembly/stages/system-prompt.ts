@@ -4,7 +4,7 @@ import { buildEnvironmentContext, buildToolReference, buildRules } from "../../c
 import { buildSystemPrompt } from "../../kernel/capabilities/attend/context-utils.js";
 import type { ToolSchema, ToolParamSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
-import { hasActivatableSkills } from "../../kernel/state/skills-context.js";
+import { hasUnloadedActivatableSkills } from "../../kernel/state/skills-context.js";
 
 /**
  * Narrow an unknown schema list to `ToolSchema[]` without `any`. Schemas arrive
@@ -94,11 +94,12 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   // these bytes do not change when a skill activates (skills spec §5). This
   // section is dialect-independent: native-FC models get tools via the FC
   // array but have no other skills channel. The header names `activate-skill`
-  // only when the run offers it (hasActivatableSkills, same predicate as the
-  // tool surface).
+  // only when at least one skill is still unloaded (hasUnloadedActivatableSkills);
+  // when every skill is already pinned as <skill_content> it would only send the
+  // model to re-load what it has. The tool surface keeps hasActivatableSkills.
   if (c.skillsContext?.activatedXml || c.skillsContext?.catalogXml) {
     const skillParts: string[] = [
-      hasActivatableSkills(c.skillsContext)
+      hasUnloadedActivatableSkills(c.skillsContext)
         ? "\nSkills: call `activate-skill` to load one before you start that kind of work."
         : "\n## Skills (procedural instructions — follow these)",
     ];

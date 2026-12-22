@@ -62,8 +62,8 @@ import type { TaskInput } from './task-input.js'
 import { ManagedRuntime } from 'effect'
 import { toolEffectIdentityKey } from '@reactive-agents/core'
 import type { EffectReceiptRecord, InteractionQuestion, PlanFinding, RunOrigin, ToolEffectRecord } from '@reactive-agents/core'
-import { join } from 'node:path'
-import type { ToolEffectRow } from '../services/run-store.js'
+import { durableStoreRef } from '../services/run-store-layer.js'
+import type { RunStore, ToolEffectRow } from '../services/run-store.js'
 import type { DurableResumeConfig } from './run-durable.js'
 import { mintContinuationRunId, prepareResume } from '../engine/run-resume.js'
 import {
@@ -370,8 +370,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         ),
                     )
                 }
-                const { dir, configHash } = deps.durableResume
-                const dbPath = join(dir, 'runs.db')
+                const { configHash } = deps.durableResume
+                const ref = durableStoreRef(deps.durableResume)
 
                 // 1. Load + guard the checkpoint on the default runtime (RunStore is
                 //    self-contained; no agent services required).
@@ -383,7 +383,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    defect the bridge re-raises verbatim.
                 const payload = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        loadResumePayload({ runId, dbPath, currentConfigHash: configHash }),
+                        loadResumePayload({ runId, ...ref, currentConfigHash: configHash }),
                     ),
                 )
 
@@ -423,7 +423,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 const continuation = opts?.newRun === true ? mintContinuationRunId(runId) : undefined
                 if (continuation !== undefined) {
                     yield* Effect.promise(() =>
-                        Effect.runPromise(carryToolEffects({ dbPath, toRunId: continuation, rows: payload.toolEffects })),
+                        Effect.runPromise(carryToolEffects({ ...ref, toRunId: continuation, rows: payload.toolEffects })),
                     )
                 }
                 return yield* Effect.promise(() =>
@@ -528,14 +528,13 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         ),
                     )
                 }
-                const { dir } = deps.durableResume
-                const dbPath = join(dir, 'runs.db')
+                const ref = durableStoreRef(deps.durableResume)
 
                 // 1. Load the source checkpoint — any iteration, no config-hash guard.
                 //    PRESERVED INNER BOUNDARY (wrapper identity, as resumeRun).
                 const payload = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        loadForkPayload({ runId, dbPath, at: opts?.at }),
+                        loadForkPayload({ runId, ...ref, at: opts?.at }),
                     ),
                 )
 
@@ -593,10 +592,10 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         ),
                     )
                 }
-                const dbPath = join(deps.durableResume.dir, 'runs.db')
+                const ref = durableStoreRef(deps.durableResume)
                 return yield* Effect.promise(() =>
                     Effect.runPromise(
-                        listDurableRuns({ dbPath, status: filter?.status, userId: filter?.userId }),
+                        listDurableRuns({ ...ref, status: filter?.status, userId: filter?.userId }),
                     ),
                 )
             })
@@ -654,13 +653,13 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         new ApprovalStateError({ runId, detail: NOT_WAITING_HERE('a decision') }),
                     )
                 }
-                const { dir, configHash } = deps.durableResume
-                const dbPath = join(dir, 'runs.db')
+                const { configHash } = deps.durableResume
+                const ref = durableStoreRef(deps.durableResume)
 
                 // A targeted decision must not land on a different durable gate.
                 if (decision.gateId !== undefined) {
                     const waiting = yield* Effect.promise(() =>
-                        Effect.runPromise(getPendingApprovalAt({ dbPath, runId })),
+                        Effect.runPromise(getPendingApprovalAt({ ...ref, runId })),
                     )
                     if (waiting && waiting.gateId !== decision.gateId) {
                         return yield* Effect.fail(
@@ -676,7 +675,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    name) is what the no-pending-approval test matches.
                 const { gateId } = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        decideApprovalRecord({ dbPath, runId, status: decision.status, reason: decision.reason }),
+                        decideApprovalRecord({ ...ref, runId, status: decision.status, reason: decision.reason }),
                     ),
                 )
 
@@ -684,7 +683,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    PRESERVED INNER BOUNDARY (as `resumeRun` step 1).
                 const payload = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        loadResumePayload({ runId, dbPath, currentConfigHash: configHash }),
+                        loadResumePayload({ runId, ...ref, currentConfigHash: configHash }),
                     ),
                 )
 
@@ -748,10 +747,10 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                     updatedAt: r.requestedAt,
                 }))
                 if (!deps.durableResume) return live
-                const dbPath = join(deps.durableResume.dir, 'runs.db')
+                const ref = durableStoreRef(deps.durableResume)
                 const runs = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        listDurableRuns({ dbPath, status: 'awaiting-approval' }),
+                        listDurableRuns({ ...ref, status: 'awaiting-approval' }),
                     ),
                 )
                 const out: {
@@ -765,7 +764,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 for (const run of runs) {
                     const pending = yield* Effect.promise(() =>
                         Effect.runPromise(
-                            getPendingApprovalAt({ dbPath, runId: run.runId }),
+                            getPendingApprovalAt({ ...ref, runId: run.runId }),
                         ),
                     )
                     if (pending) {
@@ -796,10 +795,10 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
          * method's public signature from a sync value to a Promise. The
          * `reactive-agent.ts` delegate therefore forwards it directly.
          */
-        getDurableInfo(): { dbPath: string; agentId: string } | undefined {
+        getDurableInfo(): { dbPath: string; agentId: string; store?: RunStore } | undefined {
             if (!deps.durableResume) return undefined
             return {
-                dbPath: join(deps.durableResume.dir, 'runs.db'),
+                ...durableStoreRef(deps.durableResume),
                 agentId: deps.agentId,
             }
         },
@@ -828,17 +827,17 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                     updatedAt: r.requestedAt,
                 }))
                 if (!deps.durableResume) return live
-                const dbPath = join(deps.durableResume.dir, 'runs.db')
+                const ref = durableStoreRef(deps.durableResume)
                 const runs = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        listDurableRuns({ dbPath, status: 'awaiting-interaction' }),
+                        listDurableRuns({ ...ref, status: 'awaiting-interaction' }),
                     ),
                 )
                 const out: PendingInteraction[] = [...live]
                 for (const run of runs) {
                     const pending = yield* Effect.promise(() =>
                         Effect.runPromise(
-                            getPendingInteractionAt({ dbPath, runId: run.runId }),
+                            getPendingInteractionAt({ ...ref, runId: run.runId }),
                         ),
                     )
                     if (pending) {
@@ -889,8 +888,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         new InteractionStateError({ runId, detail: NOT_WAITING_HERE('an answer') }),
                     )
                 }
-                const { dir, configHash } = deps.durableResume
-                const dbPath = join(dir, 'runs.db')
+                const { configHash } = deps.durableResume
+                const ref = durableStoreRef(deps.durableResume)
 
                 // 1. Record the human response (fails InteractionStateError if not pending).
                 //    PRESERVED INNER BOUNDARY (wrapper identity, as the
@@ -898,7 +897,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 yield* Effect.promise(() =>
                     Effect.runPromise(
                         decideInteractionRecord({
-                            dbPath,
+                            ...ref,
                             runId,
                             interactionId,
                             valueJson: JSON.stringify(value),
@@ -910,7 +909,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    PRESERVED INNER BOUNDARY (as `resumeRun` step 1).
                 const payload = yield* Effect.promise(() =>
                     Effect.runPromise(
-                        loadResumePayload({ runId, dbPath, currentConfigHash: configHash }),
+                        loadResumePayload({ runId, ...ref, currentConfigHash: configHash }),
                     ),
                 )
 

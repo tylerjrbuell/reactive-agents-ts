@@ -3,6 +3,7 @@ title: CLI Reference
 type: reference
 description: 'Command reference for Rax, the CLI for Reactive Agents.'
 topic: cli
+updated: "0.23"
 related:
   - guides/cli-artisan
   - reference/cli/run

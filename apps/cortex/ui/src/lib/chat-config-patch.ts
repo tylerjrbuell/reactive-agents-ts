@@ -13,7 +13,7 @@ export interface DiscoveredSkill {
   readonly name: string;
   readonly description: string;
   /** Which scan root it came from. */
-  readonly source?: "agent" | "workspace" | "configured" | "claude" | "global";
+  readonly source?: "agent" | "workspace" | "configured" | "claude" | "global" | "builtin";
   /** Absolute scan directory (e.g. `<workspace>/.agents/skills`). */
   readonly root?: string;
 }

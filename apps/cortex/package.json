@@ -38,6 +38,7 @@
   "files": [
     "dist",
     "ui/build",
+    ".agents/skills",
     "scripts/dev-stack.ts",
     "scripts/dev-stack-cli.ts",
     "scripts/dev-stack-lifecycle.ts",

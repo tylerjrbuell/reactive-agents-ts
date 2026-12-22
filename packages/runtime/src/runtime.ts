@@ -588,7 +588,7 @@ export const createRuntime = (options: RuntimeOptions) => {
 
   // ── Cost tracking ──
   const costTrackingOptLayer = options.enableCostTracking
-    ? createCostLayer(options.costTrackingOptions)
+    ? (({ store, ...limits }) => createCostLayer(limits, { store }))(options.costTrackingOptions ?? {})
     : Layer.empty;
 
   // Build tools layer first — reasoning may depend on it.

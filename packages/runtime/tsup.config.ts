@@ -9,4 +9,6 @@ export default defineConfig({
     index: "src/index.ts",
     "testing/index": "src/testing/index.ts",
   },
+  // `bun:test` is a runtime builtin the contract suite imports; never bundle it.
+  external: [...(baseConfig.external ?? []), "bun:test"],
 });

@@ -7,7 +7,7 @@ import { estimateTokens } from "./routing/complexity-router.js";
 import { makeSemanticCache, type EmbedFn } from "./caching/semantic-cache.js";
 import { makePromptCompressor } from "./compression/prompt-compressor.js";
 import { makeBudgetEnforcer } from "./budgets/budget-enforcer.js";
-import { makeBudgetDb } from "./budgets/budget-db.js";
+import { makeBudgetDb, type BudgetStore } from "./budgets/budget-db.js";
 import { makeCostTracker } from "./analytics/cost-tracker.js";
 
 // ─── Service Tag ───
@@ -70,6 +70,11 @@ export type CostServiceOptions = {
   readonly llm?: CostLLM;
   /** SQLite path for persisting daily/monthly budget state across restarts. */
   readonly dbPath?: string;
+  /**
+   * Custom budget store (Postgres, Redis, in-memory...). Takes precedence over
+   * `dbPath`; the caller owns its lifecycle.
+   */
+  readonly store?: BudgetStore;
 };
 
 export const CostServiceLive = (
@@ -81,9 +86,9 @@ export const CostServiceLive = (
     Effect.gen(function* () {
       const cache = yield* makeSemanticCache(options?.embedFn);
       const compressor = yield* makePromptCompressor(options?.llm);
-      const budgetDb = options?.dbPath
-        ? yield* makeBudgetDb(options.dbPath)
-        : undefined;
+      const budgetDb: BudgetStore | undefined =
+        options?.store ??
+        (options?.dbPath ? yield* makeBudgetDb(options.dbPath) : undefined);
       const budget = yield* makeBudgetEnforcer(budgetLimits, budgetDb);
       const tracker = yield* makeCostTracker;
 

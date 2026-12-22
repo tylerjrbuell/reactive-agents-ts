@@ -15,3 +15,6 @@ export {
   type TaskOverrides,
   type TaskResultOverrides,
 } from "./runtime-fixtures.js";
+
+// RunStore conformance suite for any backend (imports `bun:test`; never from the main entry).
+export { runRunStoreContract } from "./run-store-contract.js";

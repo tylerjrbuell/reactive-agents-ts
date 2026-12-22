@@ -934,7 +934,7 @@ export class ReactiveAgent<TOut = unknown> {
      *
      * Delegates to `agent/durable-facade.ts` (moved from this file for #217); stays SYNCHRONOUS through Task 10 (D1 bridge): a pure accessor with no Promise boundary to bridge.
      */
-    getDurableInfo(): { dbPath: string; agentId: string } | undefined {
+    getDurableInfo(): { dbPath: string; agentId: string; store?: import('./services/run-store.js').RunStore } | undefined {
         return this._durable().getDurableInfo()
     }
 

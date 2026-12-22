@@ -250,6 +250,7 @@ GIANT_BAR=1000
 # 2026-12-17 withModel cacheSystemPrompt: runtime/src/types.ts 1015->1013 (two JSDoc headers condensed; +1 ModelParamsSchema field).
 # 2026-12-20 Phase 7A.3: tree-of-thought.ts 904->849 (shared scoreOuterPass RI observer with BFS parity flags), plan-execute.ts 735->733 (unified RunScope spend), reflexion.ts 821->819 (ledger-backed completed-actions).
 # 2026-12-20 Train 8 Slice 1: runtime.ts 1100->1094 (light profile fixed overrides moved to runtime-profile.ts).
+# 2026-12-22 withCostTracking store: builder/types.ts 1061->1060 (CostTrackingOptions example JSDoc condensed; +store field).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
@@ -265,7 +266,7 @@ SIZE_BASELINE=(
   "benchmarks/src/tasks/real-world.ts:1481"
   "reasoning/src/kernel/state/kernel-state.ts:1249"
   "llm-provider/src/providers/local.ts:1069"
-  "runtime/src/builder/types.ts:1061"
+  "runtime/src/builder/types.ts:1060"
   "llm-provider/src/types.ts:961"
   "reasoning/src/kernel/capabilities/act/act.ts:1005"
   "reasoning/src/strategies/reflexion.ts:819"

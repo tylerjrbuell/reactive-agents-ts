@@ -20,6 +20,7 @@ import {
 } from "@reactive-agents/tools";
 import type { KernelMetaToolsConfig } from "../../../types/kernel-meta-tools.js";
 import { filterToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
+import { liveToolCatalog } from "./live-tool-catalog.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
 import { hasActivatableSkills, type SkillsContext } from "../../state/skills-context.js";
 import { emitErrorSwallowed, errorTag, AgentMemory } from "@reactive-agents/core";
@@ -225,19 +226,7 @@ export const resolveExecutableToolCapabilities = (input: {
         // meta floor (tool-surface.ts) whether or not they are marked
         // discovered; the task-relevance scorer still excludes them.
         const catalog = dedupeToolSchemas([...(input.allToolSchemas ?? []), ...offeredMeta]);
-        const getDynamicToolDefinitions = () =>
-          toolService.listTools({ source: "mcp" }).pipe(
-            Effect.map((mcpTools) =>
-              dedupeToolSchemas([
-                ...catalog,
-                ...mcpTools.map((t) => ({
-                  name: t.name,
-                  description: t.description,
-                  parameters: t.parameters,
-                })),
-              ]),
-            ),
-          );
+        const getDynamicToolDefinitions = () => liveToolCatalog(catalog, toolService);
         // The allocator's budget (`resolveToolSchemaBudget`, shared with
         // resolve-think-surface.ts): one discover-tools call marks discovered
         // only what fits it. A discovered tool is pinned with its full schema
