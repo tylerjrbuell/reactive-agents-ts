@@ -9,20 +9,106 @@
  * explicitly requested via `load_mcp_server` (or explicitly listed in
  * `agentConfig.mcpServerIds`) is connected for that session.
  */
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import {
+  ToolService,
   defineTool,
   type AvailableLazyServer,
   type DefinedTool,
 } from "@reactive-agents/tools";
+import { errorMessage } from "@reactive-agents/core";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import {
+  getMcpServer,
   listCachedToolsForServer,
   listCachedToolsForServers,
   listMcpServers,
   parseMcpConfig,
   type McpServerRow,
 } from "../db/mcp-queries.js";
+import { toMcpConnectConfig } from "./mcp-connect-config.js";
+import { authRequiredLine, isMcpAuthRequired } from "./mcp-auth-required.js";
+import { scrubMcpError } from "./mcp-probe.js";
+
+/** Result of attempting to connect a lazy MCP server into the live running ToolService. */
+export type HydrateMcpServerResult =
+  | { readonly ok: true; readonly serverName: string; readonly tools: readonly string[] }
+  | { readonly ok: false; readonly error: string; readonly authRequired?: boolean };
+
+/** Optional live mid-run hydration tracking state for one chat session. */
+export interface LazyMcpLiveStatus {
+  readonly mountedServerIds: ReadonlySet<string>;
+  readonly pendingServerIds: ReadonlySet<string>;
+  readonly failedServers: ReadonlyMap<string, string>;
+}
+
+/**
+ * Connect one registered MCP server directly into a running agent's `ToolService`
+ * using the same `toMcpConnectConfig` path as the rest of Cortex.
+ */
+export async function hydrateMcpServerLive(
+  db: LazyMcpDb,
+  serverId: string,
+  runOnRuntime: <A, E>(eff: Effect.Effect<A, E, unknown>) => Promise<A>,
+): Promise<HydrateMcpServerResult> {
+  const row = getMcpServer(db, serverId);
+  if (!row || row.enabled === 0) {
+    return { ok: false, error: `MCP server "${serverId}" was not found or is disabled.` };
+  }
+  const cfg = parseMcpConfig(row);
+  const connectCfg = toMcpConnectConfig(cfg);
+  if (connectCfg.transport === undefined) {
+    return { ok: false, error: `MCP server "${cfg.name}": cannot infer transport.` };
+  }
+  try {
+    const server = await runOnRuntime(
+      Effect.flatMap(ToolService, (ts) => ts.connectMCPServer(connectCfg)),
+    );
+    return { ok: true, serverName: server.name, tools: server.tools };
+  } catch (err) {
+    const authRequired = isMcpAuthRequired(err);
+    const error = authRequired ? authRequiredLine(scrubMcpError(err, cfg)) : scrubMcpError(err, cfg) || errorMessage(err);
+    return { ok: false, error, ...(authRequired ? { authRequired: true } : {}) };
+  }
+}
+
+/** Create per-session live hydration tracking sets and status updater. */
+export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
+  readonly status: LazyMcpLiveStatus;
+  readonly mounted: Set<string>;
+  readonly pending: Set<string>;
+  readonly failed: Map<string, string>;
+  readonly connectedNames: Set<string>;
+  readonly onStatus: (serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void;
+} {
+  const mounted = new Set<string>(initialMountedIds);
+  const pending = new Set<string>();
+  const failed = new Map<string, string>();
+  const connectedNames = new Set<string>();
+  const onStatus = (serverId: string, next: "pending" | "mounted" | "failed", error?: string): void => {
+    if (next === "pending") {
+      pending.add(serverId);
+      failed.delete(serverId);
+    } else if (next === "mounted") {
+      pending.delete(serverId);
+      failed.delete(serverId);
+      mounted.add(serverId);
+    } else {
+      pending.delete(serverId);
+      failed.set(serverId, error ?? "connection failed");
+    }
+  };
+  return {
+    status: { mountedServerIds: mounted, pendingServerIds: pending, failedServers: failed },
+    mounted,
+    pending,
+    failed,
+    connectedNames,
+    onStatus,
+  };
+}
+
+const SAMPLE_TOOLS_LIMIT = 12;
 
 type LazyMcpDb = Parameters<typeof getChatTurns>[0];
 
@@ -82,15 +168,28 @@ export function buildMcpServerCatalog(db: LazyMcpDb): McpServerCatalogEntry[] {
 export function availableLazyServers(
   db: LazyMcpDb,
   loadedServerIds: ReadonlySet<string> = new Set(),
+  statusOpts?: {
+    readonly pendingServerIds?: ReadonlySet<string> | undefined;
+    readonly failedServers?: ReadonlyMap<string, string> | undefined;
+  },
 ): ReadonlyArray<AvailableLazyServer> {
   return buildMcpServerCatalog(db)
     .filter((s) => s.enabled && !loadedServerIds.has(s.serverId))
-    .map((s) => ({
-      name: s.name,
-      toolCount: s.toolCount,
-      loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
-      loadToolParam: "server",
-    }));
+    .map((s) => {
+      const error = statusOpts?.failedServers?.get(s.serverId);
+      const pending = statusOpts?.pendingServerIds?.has(s.serverId) === true;
+      return {
+        name: s.name,
+        toolCount: s.toolCount,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+        ...(pending
+          ? { status: "pending" as const }
+          : error !== undefined
+            ? { status: "failed" as const, error }
+            : {}),
+      };
+    });
 }
 
 /**
@@ -100,15 +199,19 @@ export function availableLazyServers(
 export function formatMcpCatalogSystemLine(
   db: LazyMcpDb,
   loadedServerIds: ReadonlySet<string> = new Set(),
+  opts?: { readonly liveHydration?: boolean | undefined },
 ): string | undefined {
   const available = buildMcpServerCatalog(db).filter(
     (s) => s.enabled && !loadedServerIds.has(s.serverId),
   );
   if (available.length === 0) return undefined;
   const list = available.map((s) => `${s.name} (${s.toolCount} tools)`).join(", ");
+  const timing = opts?.liveHydration
+    ? "newly loaded servers connect live and become searchable via discover-tools on the next step."
+    : "newly loaded servers become available on the next turn.";
   return (
     `Available MCP servers (lazy — not connected yet): ${list}. ` +
-    `Call ${LOAD_MCP_SERVER_TOOL_NAME} with the server name only when the task needs tools from that server; newly loaded servers become available on the next turn.`
+    `Call ${LOAD_MCP_SERVER_TOOL_NAME} with the server name only when the task needs tools from that server; ${timing}`
   );
 }
 
@@ -140,11 +243,16 @@ export function makeLoadMcpServerTool(params: {
   readonly db: LazyMcpDb;
   readonly loadedServerIds?: ReadonlySet<string> | undefined;
   readonly onLoad: (serverId: string) => boolean | void;
+  readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
+  readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
+  readonly liveHydration?: boolean | undefined;
 }): DefinedTool {
+  const live = params.liveHydration === true || params.hydrateServer !== undefined;
   return defineTool({
     name: LOAD_MCP_SERVER_TOOL_NAME,
-    description:
-      "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
+    description: live
+      ? "Connect one registered MCP server live for this chat session and return a compact summary. Once connected, call discover-tools to load specific tool schemas on the next step. Pass the server name or id."
+      : "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
     input: Schema.Struct({
       server: Schema.String.annotations({
         description: "Name or server_id of the registered MCP server to connect.",
@@ -180,9 +288,54 @@ export function makeLoadMcpServerTool(params: {
         });
       }
       const alreadyConnected = params.loadedServerIds?.has(row.server_id) === true;
-      const loadResult = alreadyConnected ? false : params.onLoad(row.server_id);
       const cached = listCachedToolsForServer(params.db, row.server_id);
-      if (alreadyConnected || loadResult === false) {
+      if (alreadyConnected) {
+        return JSON.stringify({
+          loaded: true,
+          alreadyLoaded: true,
+          serverId: row.server_id,
+          name: row.name,
+          toolCount: cached.length,
+          message: `MCP server "${row.name}" is already loaded for this session (${cached.length} cached ${cached.length === 1 ? "tool" : "tools"}). Do not call ${LOAD_MCP_SERVER_TOOL_NAME} again; use discover-tools to find its tools.`,
+        });
+      }
+      if (params.hydrateServer) {
+        params.onHydrationStatus?.(row.server_id, "pending");
+        const res = await params.hydrateServer(row.server_id);
+        if (!res.ok) {
+          params.onHydrationStatus?.(row.server_id, "failed", res.error);
+          const needsSignIn = res.authRequired === true || AUTH_ERROR_RE.test(res.error);
+          return JSON.stringify({
+            loaded: false,
+            live: false,
+            serverId: row.server_id,
+            name: row.name,
+            status: needsSignIn ? "needs-sign-in" : "error",
+            toolCount: cached.length,
+            error: res.error,
+            message: `MCP server "${row.name}" could not connect mid-run: ${res.error}. Inform the user instead of retrying nonexistent tools.`,
+          });
+        }
+        params.onLoad(row.server_id);
+        params.onHydrationStatus?.(row.server_id, "mounted");
+        const toolCount = res.tools.length > 0 ? res.tools.length : cached.length;
+        const sampleSource =
+          res.tools.length > 0
+            ? res.tools.map((t) => (t.includes("/") ? t : `${res.serverName}/${t}`))
+            : cached.map((t) => t.tool_name);
+        const sampleTools = sampleSource.slice(0, SAMPLE_TOOLS_LIMIT);
+        return JSON.stringify({
+          loaded: true,
+          live: true,
+          serverId: row.server_id,
+          name: row.name,
+          toolCount,
+          sampleTools,
+          message: `MCP server "${row.name}" is now connected and ready (${toolCount} ${toolCount === 1 ? "tool" : "tools"}). Call discover-tools({ query: "..." }) or discover-tools({ names: ["${res.serverName}/..."] }) to load specific tool schemas.`,
+        });
+      }
+      const loadResult = params.onLoad(row.server_id);
+      if (loadResult === false) {
         return JSON.stringify({
           loaded: true,
           alreadyLoaded: true,
@@ -313,13 +466,17 @@ export function composeLazyMcpExtensions(params: {
   readonly posture: "auto" | "read-only" | "explicit";
   readonly connectedServerIds?: ReadonlySet<string> | readonly string[] | undefined;
   readonly onLoaded?: (() => void) | undefined;
+  readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
+  readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
+  readonly liveHydration?: boolean | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   if (params.posture === "explicit") return { extraTools: [], systemLines: [] };
   const loadedSet = new Set<string>([
     ...params.state.loadedIds(params.sessionId, params.db),
     ...(params.connectedServerIds ?? []),
   ]);
-  const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet);
+  const live = params.liveHydration === true || params.hydrateServer !== undefined;
+  const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet, { liveHydration: live });
   const enabledCount = buildMcpServerCatalog(params.db).filter((s) => s.enabled).length;
   if (enabledCount === 0) return { extraTools: [], systemLines: [] };
   return {
@@ -334,6 +491,9 @@ export function composeLazyMcpExtensions(params: {
           }
           return isNew;
         },
+        ...(params.hydrateServer ? { hydrateServer: params.hydrateServer } : {}),
+        ...(params.onHydrationStatus ? { onHydrationStatus: params.onHydrationStatus } : {}),
+        ...(live ? { liveHydration: true } : {}),
       }),
     ],
     systemLines: systemLine ? [systemLine] : [],

@@ -500,6 +500,9 @@ export function composeChatControlExtensions(params: {
     readonly state: McpLazyTurnState;
     readonly agentConfig: Record<string, unknown>;
     readonly onLoaded?: (() => void) | undefined;
+    readonly hydrateServer?: ((serverId: string) => Promise<import("./mcp-lazy-loader.js").HydrateMcpServerResult>) | undefined;
+    readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
+    readonly liveStatus?: import("./mcp-lazy-loader.js").LazyMcpLiveStatus | undefined;
   };
 }): {
   readonly extraTools: readonly DefinedTool[];
@@ -583,15 +586,22 @@ export function composeChatControlExtensions(params: {
       posture,
       connectedServerIds: configuredMcpIds,
       onLoaded: lazyMcp.onLoaded,
+      ...(lazyMcp.hydrateServer ? { hydrateServer: lazyMcp.hydrateServer } : {}),
+      ...(lazyMcp.onHydrationStatus ? { onHydrationStatus: lazyMcp.onHydrationStatus } : {}),
+      ...(lazyMcp.liveStatus ? { liveHydration: true } : {}),
     });
     extraTools.push(...mcpExt.extraTools);
     systemLines.push(...mcpExt.systemLines);
     if (posture !== "explicit") {
-      lazyServersProvider = () =>
-        availableLazyServers(
-          lazyMcp.db,
-          new Set([...configuredMcpIds, ...lazyMcp.state.loadedIds(params.sessionId, lazyMcp.db)]),
-        );
+      lazyServersProvider = () => {
+        const live = lazyMcp.liveStatus;
+        const loadedIds = live
+          ? new Set([...configuredMcpIds, ...live.mountedServerIds])
+          : new Set([...configuredMcpIds, ...lazyMcp.state.loadedIds(params.sessionId, lazyMcp.db)]);
+        return availableLazyServers(lazyMcp.db, loadedIds, {
+          ...(live ? { pendingServerIds: live.pendingServerIds, failedServers: live.failedServers } : {}),
+        });
+      };
     }
   }
   return {

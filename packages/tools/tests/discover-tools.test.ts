@@ -821,7 +821,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => lazyServers },
     );
     expect(airbnb.out).toContain(
-      "Lazy MCP server 'airbnb' (12 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'airbnb' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'airbnb' (12 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'airbnb' }) to load it so its tools become available.",
     );
     expect(airbnb.out).not.toContain("Lazy MCP server 'notion'");
 
@@ -832,7 +832,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => lazyServers },
     );
     expect(notion.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools become available.",
     );
   });
 
@@ -844,7 +844,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
     );
     expect(prefixed.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools become available.",
     );
 
     const ref2 = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -854,7 +854,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "slack", loadToolName: "load_server" }] },
     );
     expect(custom.out).toContain(
-      "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'slack' is available but NOT loaded yet. Call load_server({ name: 'slack' }) to load it so its tools become available.",
     );
 
     const ref3 = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -864,7 +864,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "linear", toolCount: 9, loadToolParam: "server" }] },
     );
     expect(cortexStyle.out).toContain(
-      "Lazy MCP server 'linear' (9 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'linear' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'linear' (9 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'linear' }) to load it so its tools become available.",
     );
   });
 
@@ -876,7 +876,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
     });
     const emptyOut = String(await Effect.runPromise(emptyHandler({ query: "notion/search" })));
     expect(emptyOut).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools become available.",
     );
 
     const ref = await Effect.runPromise(Ref.make(new Set<string>()));
@@ -886,7 +886,7 @@ describe("discover-tools handler — Item 161 regressions", () => {
       { availableLazyServers: () => [{ name: "notion", toolCount: 77 }] },
     );
     expect(mixed.out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ name: 'notion' }) to load it so its tools become available.",
     );
   });
 
@@ -996,5 +996,96 @@ describe("discover-tools handler — Item 161 regressions", () => {
     expect(deferredOut).not.toContain('listed by name only, not loaded.');
     expect(deferredOut).not.toContain('call discover-tools with names:');
     expect(deferredOut).not.toContain('single name in names: ["tool"]');
+  });
+});
+
+describe("discover-tools — lazy MCP auto-disclosure & honest hydration status (Item 227)", () => {
+  const baseCatalog: DiscoverableTool[] = [
+    {
+      name: "web-search",
+      description: "Search the web.",
+      parameters: [{ name: "query", type: "string", required: true }],
+    },
+    {
+      name: "load_mcp_server",
+      description: "Connect a registered MCP server on demand.",
+      parameters: [{ name: "server", type: "string", required: true }],
+    },
+  ];
+
+  it("auto-discloses load_mcp_server in the same call when emitting an unloaded lazy server hint", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => baseCatalog,
+      discoveredRef,
+      availableLazyServers: () => [
+        { name: "notion", toolCount: 77, loadToolName: "load_mcp_server", loadToolParam: "server" },
+      ],
+    });
+
+    const out = String(await Effect.runPromise(handler({ names: ["notion"] })));
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(out).toContain("Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet.");
+    expect(out).toContain("load_mcp_server is now loaded and callable");
+    expect(discovered.has("load_mcp_server")).toBe(true);
+  });
+
+  it("never emits COMPLETE set of TOOLS while a lazy MCP server is pending or failed", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const pendingHandler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => baseCatalog,
+      discoveredRef,
+      availableLazyServers: () => [
+        { name: "notion", toolCount: 77, loadToolName: "load_mcp_server", loadToolParam: "server", status: "pending" },
+      ],
+    });
+    const pendingOut = String(await Effect.runPromise(pendingHandler({ query: "create page" })));
+    expect(pendingOut).not.toContain("COMPLETE set");
+    expect(pendingOut).toContain("pending hydration");
+    expect(pendingOut).toContain("notion");
+
+    const failedHandler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => baseCatalog,
+      discoveredRef,
+      availableLazyServers: () => [
+        {
+          name: "notion",
+          toolCount: 77,
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+          status: "failed",
+          error: "401 unauthorized",
+        },
+      ],
+    });
+    const failedOut = String(await Effect.runPromise(failedHandler({ query: "create page" })));
+    expect(failedOut).not.toContain("COMPLETE set");
+    expect(failedOut).toContain("failed to connect mid-run");
+    expect(failedOut).toContain("401 unauthorized");
+  });
+
+  it("reads dynamically hydrated tools from getDynamicToolDefinitions on subsequent calls", async () => {
+    let live: DiscoverableTool[] = [...baseCatalog];
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => baseCatalog,
+      getDynamicToolDefinitions: () => Effect.succeed(live),
+      discoveredRef,
+    });
+
+    const before = String(await Effect.runPromise(handler({ query: "create page" })));
+    expect(before).not.toContain("notion/notion-create-pages");
+
+    live = [
+      ...baseCatalog,
+      {
+        name: "notion/notion-create-pages",
+        description: "Create one or more Notion pages.",
+        parameters: [{ name: "pages", type: "array", required: true }],
+      },
+    ];
+    const after = String(await Effect.runPromise(handler({ query: "create page" })));
+    expect(after).toContain("notion/notion-create-pages");
+    expect((await Effect.runPromise(Ref.get(discoveredRef))).has("notion/notion-create-pages")).toBe(true);
   });
 });

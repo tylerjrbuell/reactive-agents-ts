@@ -4,7 +4,8 @@ import { ChatSessionPlans } from "./chat-session-plan.js";
 import { sessionStateSeedOf } from "./chat-session-state.js";
 import { SessionDocumentCache, type DocumentFetcher, type DocumentIngestFailure } from "./chat-document-cache.js";
 import type { Database } from "bun:sqlite";
-import { generateTaskId, type RunPosture } from "@reactive-agents/core";
+import { ToolService } from "@reactive-agents/tools";
+import { emitErrorSwallowed, errorTag, generateTaskId, type RunPosture } from "@reactive-agents/core";
 import type { AgentResult, GoalRunEventSlice, TaskInput } from "@reactive-agents/runtime";
 import {
   createChatSession,
@@ -39,7 +40,13 @@ import { applyDefaultChatPosture, templateChatParams } from "./chat-tool-params.
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { AutonomicsTurnState, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
-import { McpLazyTurnState } from "./mcp-lazy-loader.js";
+import {
+  McpLazyTurnState,
+  hydrateMcpServerLive,
+  makeLazyMcpLiveTracker,
+  type HydrateMcpServerResult,
+  type LazyMcpLiveStatus,
+} from "./mcp-lazy-loader.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
 import { ChatResume, chatDurableSource, type ResumableAgent } from "./chat-resume.js";
@@ -545,8 +552,17 @@ export class ChatSessionService {
     agentConfig: Record<string, unknown>,
     stableAgentId?: string,
   ): Promise<CachedChatSession> {
+    const liveMcp = makeLazyMcpLiveTracker(this.mcpLazy.loadedIds(sessionId, this.db));
+    const hydrateRef: { current?: (serverId: string) => Promise<HydrateMcpServerResult> } = {};
     const { params: built, warnings } = templateChatParams(
-      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId),
+      this.buildChatAgentParams(sessionId, agentConfig, stableAgentId, {
+        hydrateMcpServer: (serverId) =>
+          hydrateRef.current
+            ? hydrateRef.current(serverId)
+            : Promise.resolve({ ok: false, error: "agent runtime not ready yet" }),
+        onMcpHydrationStatus: liveMcp.onStatus,
+        mcpLiveStatus: liveMcp.status,
+      }),
       sessionId,
       agentConfig,
     );
@@ -555,6 +571,13 @@ export class ChatSessionService {
     const { documents: _unresolved, ...rest } = built;
     const params = resolved && resolved.length > 0 ? { ...rest, documents: resolved } : rest;
     const agent = await buildCortexAgent(params);
+    hydrateRef.current = async (serverId) => {
+      const res = await hydrateMcpServerLive(this.db, serverId, (eff) =>
+        agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
+      );
+      if (res.ok) liveMcp.connectedNames.add(res.serverName);
+      return res;
+    };
     // A pure read: the baseline advances only when a turn settles (`persistTurn`).
     const readEnv = () =>
       chatEnvironmentSnapshot(built, {
@@ -591,6 +614,21 @@ export class ChatSessionService {
       unLive?.();
       ingest?.detach();
       unRecorders();
+      if (liveMcp.connectedNames.size > 0) {
+        const names = [...liveMcp.connectedNames];
+        liveMcp.connectedNames.clear();
+        void agent.runtime.runPromise(
+          Effect.flatMap(ToolService, (ts) =>
+            Effect.forEach(names, (name) =>
+              ts.disconnectMCPServer(name).pipe(
+                Effect.catchAll((err) =>
+                  emitErrorSwallowed({ site: "cortex/server/services/chat-session-service.ts:mcp-disconnect", tag: errorTag(err) }),
+                ),
+              ),
+            ),
+          ),
+        ).catch(() => {});
+      }
     };
     return { session, agent, unsubscribe, ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
   }
@@ -614,6 +652,11 @@ export class ChatSessionService {
     sessionId: string,
     agentConfig: Record<string, unknown>,
     stableAgentId: string | undefined,
+    liveMcp?: {
+      readonly hydrateMcpServer: (serverId: string) => Promise<HydrateMcpServerResult>;
+      readonly onMcpHydrationStatus: (serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void;
+      readonly mcpLiveStatus: LazyMcpLiveStatus;
+    },
   ): BuildCortexAgentParams {
     return buildChatAgentParams({
       db: this.db,
@@ -625,6 +668,7 @@ export class ChatSessionService {
       sessionControl: this.sessionControl,
       autonomicsControl: this.autonomicsControl,
       onLazyMcpLoaded: () => { this.evictAfterTurn.add(sessionId); },
+      ...(liveMcp ?? {}),
     });
   }
 }

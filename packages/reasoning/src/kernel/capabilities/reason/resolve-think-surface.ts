@@ -12,7 +12,7 @@
  * `scripts/check-projection.sh`); this stage supplies its inputs.
  */
 import { Effect, Option, Ref } from "effect";
-import { currentDiscoveredToolsStore } from "@reactive-agents/tools";
+import { ToolService, currentDiscoveredToolsStore } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
@@ -193,6 +193,20 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const deniedToolNames = forbiddenTools(state.meta.runContract);
     // Compute offload (opt-in): an aggregate-over-data task keeps code-execute visible.
     const offload = h.computeOffload === true && asksForComputedAggregate(input.task);
+    const toolServiceOpt = yield* Effect.serviceOption(ToolService);
+    const liveMcpSchemas: readonly ToolSchema[] =
+      toolServiceOpt._tag === "Some"
+        ? (yield* toolServiceOpt.value.listTools({ source: "mcp" })).map((t) => ({
+            name: t.name,
+            description: t.description,
+            parameters: t.parameters,
+          }))
+        : [];
+    const baseCatalog = input.allToolSchemas ?? [];
+    const liveCatalog =
+      liveMcpSchemas.length === 0
+        ? baseCatalog
+        : [...new Map([...baseCatalog, ...liveMcpSchemas].map((s) => [s.name, s])).values()];
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema(augmentedToolSchemas, input.allToolSchemas, offload),
       finalAnswerSchema: {
@@ -210,13 +224,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       toolsUsed: state.toolsUsed,
       discovered,
       // The FULL catalog discover-tools lists from (tool-capabilities.ts
-      // registers the handler with `catalog = input.allToolSchemas`).
-      // Discovered names resolve their schema here when the engine's
-      // pre-filtered availableToolSchemas withheld it — without this,
-      // discovery was a dead-end for catalog-only built-ins (live
-      // regression 01KX6KY8ANMXC1BSQ1SNJN3DAP: 4 consecutive
-      // discover-tools calls, surface never changed).
-      catalog: input.allToolSchemas ?? [],
+      // registers the handler with `catalog = input.allToolSchemas` plus live
+      // `source: "mcp"` tools from ToolService). Discovered names resolve their
+      // schema here when the engine's pre-filtered availableToolSchemas
+      // withheld it — without this, mid-run hydrated MCP tools stayed hidden.
+      catalog: liveCatalog,
       gateBlockedTools,
       // Same missing-required computation the pressure gate used above — the
       // gate narrowing keys off the identical unsatisfied set.

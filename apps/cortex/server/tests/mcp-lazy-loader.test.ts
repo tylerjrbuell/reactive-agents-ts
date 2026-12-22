@@ -259,4 +259,77 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     expect(tool?.definition.description).toContain("next turn");
     db.close();
   });
+
+  it("hydrates live with compact summary and fails honestly without marking loaded", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", {
+      name: "notion",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "notion-mcp"],
+    });
+    const manyTools = Array.from({ length: 20 }, (_, i) => ({
+      toolName: `notion/tool-${i}`,
+      description: `Tool ${i}`,
+    }));
+    replaceMcpCachedTools(db, "srv-notion", manyTools);
+
+    const state = new McpLazyTurnState();
+    const statuses: Array<[string, string, string | undefined]> = [];
+    let shouldFail = false;
+
+    const ext = composeLazyMcpExtensions({
+      sessionId: "sess-live",
+      db,
+      state,
+      posture: "auto",
+      hydrateServer: async () =>
+        shouldFail
+          ? { ok: false, error: "401 unauthorized", authRequired: true }
+          : { ok: true, serverName: "notion", tools: manyTools.map((t) => t.toolName.slice("notion/".length)) },
+      onHydrationStatus: (id, status, error) => statuses.push([id, status, error]),
+    });
+
+    expect(ext.systemLines[0]).toContain("connect live");
+    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
+    expect(tool.definition.description).toContain("live");
+
+    // Negative path first: failure must not mark loaded or call state.load.
+    shouldFail = true;
+    const failed = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Record<string, unknown>;
+    expect(failed.loaded).toBe(false);
+    expect(failed.live).toBe(false);
+    expect(failed.status).toBe("needs-sign-in");
+    expect(String(failed.message)).toContain("could not connect mid-run");
+    expect(state.loadedIds("sess-live", db)).toEqual([]);
+    expect(availableLazyServers(db, new Set(), { failedServers: new Map([["srv-notion", "401 unauthorized"]]) })).toEqual([
+      {
+        name: "notion",
+        toolCount: 20,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+        status: "failed",
+        error: "401 unauthorized",
+      },
+    ]);
+
+    // Positive path: live connect returns compact summary capped at 12 sampleTools.
+    shouldFail = false;
+    const ok = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Record<string, unknown>;
+    expect(ok.loaded).toBe(true);
+    expect(ok.live).toBe(true);
+    expect(ok.toolCount).toBe(20);
+    expect(ok.tools).toBeUndefined();
+    expect(Array.isArray(ok.sampleTools)).toBe(true);
+    expect((ok.sampleTools as string[]).length).toBe(12);
+    expect(String(ok.message)).toContain("now connected and ready");
+    expect(state.loadedIds("sess-live", db)).toEqual(["srv-notion"]);
+    expect(statuses).toEqual([
+      ["srv-notion", "pending", undefined],
+      ["srv-notion", "failed", "401 unauthorized"],
+      ["srv-notion", "pending", undefined],
+      ["srv-notion", "mounted", undefined],
+    ]);
+    db.close();
+  });
 });
