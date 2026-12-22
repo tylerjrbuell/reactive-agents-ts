@@ -225,6 +225,19 @@ export const resolveExecutableToolCapabilities = (input: {
         // meta floor (tool-surface.ts) whether or not they are marked
         // discovered; the task-relevance scorer still excludes them.
         const catalog = dedupeToolSchemas([...(input.allToolSchemas ?? []), ...offeredMeta]);
+        const getDynamicToolDefinitions = () =>
+          toolService.listTools({ source: "mcp" }).pipe(
+            Effect.map((mcpTools) =>
+              dedupeToolSchemas([
+                ...catalog,
+                ...mcpTools.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  parameters: t.parameters,
+                })),
+              ]),
+            ),
+          );
         // The allocator's budget (`resolveToolSchemaBudget`, shared with
         // resolve-think-surface.ts): one discover-tools call marks discovered
         // only what fits it. A discovered tool is pinned with its full schema
@@ -238,6 +251,7 @@ export const resolveExecutableToolCapabilities = (input: {
             discoverToolsTool,
             makeDiscoverToolsHandler({
               getAllToolDefinitions: () => catalog,
+              getDynamicToolDefinitions,
               getTaskRelevantTools: taskRelevantToolNames(input.task, catalog),
               schemaBudget,
               ...(envelope?.rails.availableLazyServers !== undefined

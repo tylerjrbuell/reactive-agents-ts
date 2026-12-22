@@ -243,7 +243,69 @@ describe("discover-tools kernel wiring: schema budget and meta-tool catalog", ()
       ),
     );
     expect(out).toContain(
-      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'notion' }) to load it so its tools are available on the next turn.",
+      "Lazy MCP server 'notion' (77 tools) is available but NOT loaded yet. Call load_mcp_server({ server: 'notion' }) to load it so its tools become available.",
     );
+  });
+
+  it("discovers MCP tools registered dynamically in ToolService after capability resolution", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [],
+          allToolSchemas: [
+            { name: "web-search", description: "Search the web", parameters: [] },
+          ],
+          harness: resolveHarnessConfig({ toolDiscovery: true }),
+        });
+        const toolService = yield* ToolService;
+
+        // Before hydration: not found.
+        const before = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: { query: "create page" },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+
+        // Simulate mid-run MCP hydration registering a source:"mcp" tool.
+        yield* toolService.register(
+          {
+            name: "notion/notion-create-pages",
+            description: "Create one or more Notion pages.",
+            parameters: [{ name: "pages", type: "array", description: "Pages to create", required: true }],
+            riskLevel: "medium",
+            timeoutMs: 10_000,
+            requiresApproval: false,
+            source: "mcp",
+          },
+          (args) => Effect.succeed({ created: true, args }),
+        );
+
+        const after = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: { query: "create page" },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        const discovered = yield* Ref.get(yield* currentDiscoveredToolsStore);
+        const execOut = yield* toolService.execute({
+          toolName: "notion/notion-create-pages",
+          arguments: { pages: [{ title: "Crypto Report" }] },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        return {
+          before: String(before.result),
+          after: String(after.result),
+          discovered: [...discovered],
+          execSuccess: execOut.success,
+        };
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+
+    expect(result.before).not.toContain("notion/notion-create-pages");
+    expect(result.after).toContain("notion/notion-create-pages");
+    expect(result.discovered).toContain("notion/notion-create-pages");
+    expect(result.execSuccess).toBe(true);
   });
 });

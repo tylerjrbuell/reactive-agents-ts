@@ -64,6 +64,9 @@ export interface BuildChatAgentParamsContext {
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
   readonly onLazyMcpLoaded: () => void;
+  readonly hydrateMcpServer?: ((serverId: string) => Promise<import("./mcp-lazy-loader.js").HydrateMcpServerResult>) | undefined;
+  readonly onMcpHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
+  readonly mcpLiveStatus?: import("./mcp-lazy-loader.js").LazyMcpLiveStatus | undefined;
 }
 
 /**
@@ -81,6 +84,9 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     sessionControl,
     autonomicsControl,
     onLazyMcpLoaded,
+    hydrateMcpServer,
+    onMcpHydrationStatus,
+    mcpLiveStatus,
   } = ctx;
 
   const provider = (agentConfig.provider as string | undefined) ?? "test";
@@ -98,7 +104,15 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     ...(typeof agentConfig.model === "string" && agentConfig.model.trim()
       ? { defaultModel: agentConfig.model.trim() }
       : {}),
-    lazyMcp: { db, state: mcpLazy, agentConfig, onLoaded: onLazyMcpLoaded },
+    lazyMcp: {
+      db,
+      state: mcpLazy,
+      agentConfig,
+      onLoaded: onLazyMcpLoaded,
+      ...(hydrateMcpServer ? { hydrateServer: hydrateMcpServer } : {}),
+      ...(onMcpHydrationStatus ? { onHydrationStatus: onMcpHydrationStatus } : {}),
+      ...(mcpLiveStatus ? { liveStatus: mcpLiveStatus } : {}),
+    },
   });
   const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
 

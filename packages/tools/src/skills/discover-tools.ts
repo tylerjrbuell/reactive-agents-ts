@@ -36,6 +36,13 @@ export interface AvailableLazyServer {
   readonly loadToolName?: string;
   /** Parameter name expected by `loadToolName` (default `"name"`). Hosts such as Cortex pass `"server"`. */
   readonly loadToolParam?: string;
+  /**
+   * Optional hydration status: `"unloaded"` (default), `"pending"` (requested
+   * but not mounted in the live catalog yet), or `"failed"` (mid-run connect failed).
+   */
+  readonly status?: "unloaded" | "pending" | "failed";
+  /** Optional concise error detail when `status === "failed"`. */
+  readonly error?: string;
 }
 
 /**
@@ -52,6 +59,12 @@ export interface AvailableLazyServer {
 export interface DiscoverToolsState {
   /** Returns the full registered tool catalog (descriptors only). */
   readonly getAllToolDefinitions: () => readonly DiscoverableTool[];
+  /**
+   * Optional live Effect catalog reader (e.g. merges dynamically registered
+   * MCP tools from ToolService). When present, takes precedence over
+   * `getAllToolDefinitions`.
+   */
+  readonly getDynamicToolDefinitions?: () => Effect.Effect<readonly DiscoverableTool[], never>;
   /**
    * Set of tool names the model has discovered. Curator reads this. Omit to
    * resolve the CURRENT run's set from `runToolStoresSlot` at each invocation
@@ -265,25 +278,28 @@ export const makeDiscoverToolsHandler =
           ? Math.floor(args.limit)
           : undefined;
 
-      const all = state.getAllToolDefinitions();
+      const all = state.getDynamicToolDefinitions
+        ? yield* state.getDynamicToolDefinitions()
+        : state.getAllToolDefinitions();
       if (all.length === 0) {
         const empty = emptyCatalogAnswer(state.getUnlistedToolCount?.());
-        const hints = lazyServerHints(
+        const hints = yield* lazyServerHintsWithAutoDisclose(
           state,
           query ? [...requestedNames, query] : requestedNames,
           all,
         );
-        return hints.length > 0 ? [empty, ...hints].join("\n") : empty;
+        return hints.lines.length > 0 ? [empty, ...hints.lines].join("\n") : empty;
       }
 
       // ── Explicit `names` array: normalized exact lookup only. ──
       if (requestedNames.length > 0) {
         const { matched, unmatched } = resolveByNames(all, requestedNames);
         if (matched.length === 0) {
+          const hints = yield* lazyServerHintsWithAutoDisclose(state, unmatched, all, [], true);
           return [
             `No tools matched the requested name(s): ${unmatched.join(", ")}.`,
             TOOLS_ONLY_NOTE,
-            ...lazyServerHints(state, unmatched, all),
+            ...hints.lines,
             `Call discover-tools with no arguments to see every available tool by name, or with a sharper keyword as query.`,
           ].join("\n");
         }
@@ -298,7 +314,8 @@ export const makeDiscoverToolsHandler =
           ...budgetNote(result),
         ];
         if (unmatched.length > 0) {
-          lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched, all));
+          const hints = yield* lazyServerHintsWithAutoDisclose(state, unmatched, all);
+          lines.push(`Not found: ${unmatched.join(", ")}.`, ...hints.lines);
         }
         return lines.join("\n");
       }
@@ -338,7 +355,8 @@ export const makeDiscoverToolsHandler =
             ...budgetNote(result),
           ];
           if (unmatched.length > 0) {
-            lines.push(`Not found: ${unmatched.join(", ")}.`, ...lazyServerHints(state, unmatched, all));
+            const hints = yield* lazyServerHintsWithAutoDisclose(state, unmatched, all);
+            lines.push(`Not found: ${unmatched.join(", ")}.`, ...hints.lines);
           }
           return lines.join("\n");
         }
@@ -378,17 +396,28 @@ export const makeDiscoverToolsHandler =
 
       if (confident.length === 0) {
         // Honest exhaustion with ZERO schema blast (FM1 P0, 5,101-trace audit;
-        // grouped for large catalogs in Item 141): no tool is marked discovered.
+        // grouped for large catalogs in Item 141): no domain tool is marked discovered,
+        // except load_mcp_server when an unloaded lazy MCP server hint is emitted.
         const loaded: ReadonlySet<string> = new Set();
+        const hints = yield* lazyServerHintsWithAutoDisclose(state, [query], all, [], true);
         const body = shouldGroupCatalog(all)
           ? [...groupedCatalogLines(all), groupedLoadHint()]
           : [...catalogLines(all, loaded), ...loadHint(all, loaded)];
+        if (hints.hasPendingOrFailed) {
+          return [
+            `Your query "${query}" didn't closely keyword-match any currently mounted tool. ` +
+              `Below are the currently mounted TOOLS; note the pending or failed lazy MCP server status.`,
+            ...hints.lines,
+            ...body,
+            `Do not assume the pending/failed server's tools are available right now.`,
+          ].join("\n");
+        }
         return [
           `Your query "${query}" didn't closely keyword-match any tool by name or ` +
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
             `available to you — scan it below for the one you need before concluding ` +
             `nothing fits; a real match can still be here even without a keyword hit.`,
-          ...lazyServerHints(state, [query], all),
+          ...hints.lines,
           ...body,
           `If, after checking, genuinely none of the above can do what you need, that ` +
             `capability is NOT available as a tool; do not assume a hidden tool exists ` +
@@ -415,6 +444,7 @@ export const makeDiscoverToolsHandler =
           : taskRelevantAppendix(state, all, matches);
       const result = yield* disclose(state, all, [...matches, ...appendix], exact, requestedLimit);
       const loadedAppendix = appendix.filter((t) => result.loaded.has(t.name));
+      const hints = yield* lazyServerHintsWithAutoDisclose(state, [query], all, matches);
       const lines = [
         ...alreadyDiscoveredNotice(matches, result.alreadyLoaded),
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
@@ -422,7 +452,7 @@ export const makeDiscoverToolsHandler =
         ...catalogLines(matches, result.loaded, result.alreadyLoaded),
         ...loadHint(matches, result.loaded, result.deferred.length),
         ...budgetNote(result),
-        ...lazyServerHints(state, [query], all, matches),
+        ...hints.lines,
       ];
       if (loadedAppendix.length > 0) {
         lines.push("Also needed for this task (now callable):", ...loadedAppendix.map(formatToolLine));
@@ -670,66 +700,85 @@ function alreadyDiscoveredNotice(
 }
 
 /**
- * Hint lines for unloaded lazy MCP servers matching the query or requested
- * names (exact name, server prefix before `/`, or word token).
+ * Hint lines for unloaded/pending/failed lazy MCP servers matching the query
+ * or requested names, plus any `loadToolName`s to auto-disclose into `discoveredRef`.
  */
 function lazyServerHints(
   state: DiscoverToolsState,
   inputs: readonly string[],
   all: readonly DiscoverableTool[] = [],
   matchedTools: readonly DiscoverableTool[] = [],
-): readonly string[] {
+  includeAllPendingOrFailed = false,
+): { readonly lines: readonly string[]; readonly autoDisclose: readonly string[]; readonly hasPendingOrFailed: boolean } {
   const servers = state.availableLazyServers?.() ?? [];
-  if (servers.length === 0 || inputs.length === 0) return [];
-  const loadedPrefixes = new Set<string>();
-  for (const t of all) {
+  if (servers.length === 0) return { lines: [], autoDisclose: [], hasPendingOrFailed: false };
+  const catalogNames = new Set(all.map((t) => t.name));
+  const loadedPrefixes = new Set(all.flatMap((t) => { const i = t.name.indexOf("/"); return i > 0 ? [t.name.slice(0, i).toLowerCase()] : []; }));
+  const matchedPrefixes = new Set(matchedTools.flatMap((t) => {
     const lower = t.name.toLowerCase();
+    const out = lower.length > 0 ? [lower] : [];
     const slash = lower.indexOf("/");
-    if (slash > 0) loadedPrefixes.add(lower.slice(0, slash));
-  }
-  const matchedPrefixes = new Set<string>();
-  for (const t of matchedTools) {
-    const lower = t.name.toLowerCase();
-    if (lower.length > 0) matchedPrefixes.add(lower);
-    const slash = lower.indexOf("/");
-    if (slash > 0) matchedPrefixes.add(lower.slice(0, slash));
+    if (slash > 0) out.push(lower.slice(0, slash));
     const dash = lower.search(/[-_]/);
-    if (dash > 0) matchedPrefixes.add(lower.slice(0, dash));
-  }
+    if (dash > 0) out.push(lower.slice(0, dash));
+    return out;
+  }));
   const needles = new Set<string>();
   for (const raw of inputs) {
     const lower = raw.toLowerCase().trim();
-    if (lower.length === 0) continue;
+    if (!lower) continue;
     needles.add(lower);
     const slash = lower.indexOf("/");
     if (slash > 0) needles.add(lower.slice(0, slash));
-    for (const tok of lower.split(/[\s,/_\-*]+/)) {
-      if (tok.length >= 2) needles.add(tok);
-    }
+    for (const tok of lower.split(/[\s,/_\-*]+/)) if (tok.length >= 2) needles.add(tok);
   }
-  const lines: string[] = [];
-  const seen = new Set<string>();
+  const lines: string[] = [], autoDisclose: string[] = [], seen = new Set<string>();
+  let hasPendingOrFailed = false;
   for (const s of servers) {
     const key = s.name.toLowerCase().trim();
-    if (
-      key.length === 0 ||
-      seen.has(key) ||
-      !needles.has(key) ||
-      loadedPrefixes.has(key) ||
-      matchedPrefixes.has(key)
-    ) {
-      continue;
-    }
+    if (!key || seen.has(key) || loadedPrefixes.has(key) || matchedPrefixes.has(key)) continue;
+    const status = s.status ?? "unloaded";
+    if (!needles.has(key) && !(includeAllPendingOrFailed && (status === "pending" || status === "failed"))) continue;
     seen.add(key);
     const countPart = s.toolCount !== undefined ? ` (${s.toolCount} tools)` : "";
     const loadTool = s.loadToolName ?? "load_mcp_server";
     const loadParam = s.loadToolParam ?? "name";
-    lines.push(
-      `Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. ` +
-        `Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it so its tools are available on the next turn.`,
-    );
+    if (status === "pending") {
+      hasPendingOrFailed = true;
+      lines.push(`Lazy MCP server '${s.name}'${countPart} was requested via ${loadTool} but is NOT mounted in the live tool catalog yet (pending hydration).`);
+    } else if (status === "failed") {
+      hasPendingOrFailed = true;
+      lines.push(`Lazy MCP server '${s.name}'${countPart} failed to connect mid-run${s.error ? `: ${s.error}` : ""}. Inform the user rather than retrying nonexistent tools.`);
+    } else {
+      lines.push(`Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it so its tools become available.`);
+      if (catalogNames.has(loadTool) && !autoDisclose.includes(loadTool)) autoDisclose.push(loadTool);
+    }
   }
-  return lines;
+  return { lines, autoDisclose, hasPendingOrFailed };
+}
+
+function lazyServerHintsWithAutoDisclose(
+  state: DiscoverToolsState,
+  inputs: readonly string[],
+  all: readonly DiscoverableTool[],
+  matchedTools: readonly DiscoverableTool[] = [],
+  includeAllPendingOrFailed = false,
+): Effect.Effect<{ readonly lines: readonly string[]; readonly hasPendingOrFailed: boolean }, never> {
+  return Effect.gen(function* () {
+    const res = lazyServerHints(state, inputs, all, matchedTools, includeAllPendingOrFailed);
+    if (res.autoDisclose.length === 0) return { lines: res.lines, hasPendingOrFailed: res.hasPendingOrFailed };
+    const store = yield* resolveStore(state.discoveredRef, currentDiscoveredToolsStore);
+    const newly: string[] = [];
+    yield* Ref.update(store, (prev) => {
+      const next = new Set(prev);
+      for (const name of res.autoDisclose) if (!next.has(name)) { next.add(name); newly.push(name); }
+      return next;
+    });
+    return {
+      lines: newly.length > 0 ? [...res.lines, `(${newly.join(", ")} is now loaded and callable in your next response.)`] : res.lines,
+      hasPendingOrFailed: res.hasPendingOrFailed,
+    };
+  });
 }
 
 /** A loaded tool with its parameters, any other as one index line with no schema. */
