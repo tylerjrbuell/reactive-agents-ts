@@ -19,9 +19,34 @@ import { LearningEngineService, skillFragmentToProceduralEntry } from "@reactive
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { extractTaskText, toRiWireOutcome, type RunOutcomeClass } from "../util.js";
 import { SkillStoreService } from "@reactive-agents/memory";
-import { skillFragmentToSkillRecord } from "@reactive-agents/reactive-intelligence";
+import { skillFragmentToSkillRecord, guardSynthesizedSkill } from "@reactive-agents/reactive-intelligence";
+import type { SkillRecord } from "@reactive-agents/core";
 import { withRunProvenance } from "../memory-provenance.js";
 import { recordSkillOutcomes, usedSkillNames } from "./skill-outcomes.js";
+
+/**
+ * Write seam for a synthesized skill: run the skill write guard first. A
+ * blocked record is not stored; the block is reported through
+ * `emitErrorSwallowed` with the blocking rule ids in the tag.
+ */
+export const storeGuardedSkillRecord = (record: SkillRecord, runId: string) =>
+  Effect.serviceOption(SkillStoreService).pipe(
+    Effect.flatMap((svcOpt) => {
+      if (svcOpt._tag !== "Some") return Effect.void;
+      const guarded = guardSynthesizedSkill(record, { sourceRunId: runId });
+      if (!guarded.ok) {
+        return emitErrorSwallowed({
+          site: "runtime/src/engine/finalize/local-learning.ts:skill-guard-blocked",
+          tag: `skill-guard-blocked:${guarded.ruleIds.join(",")}`,
+          taskId: runId,
+        });
+      }
+      return svcOpt.value.store(guarded.record).pipe(
+        Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/local-learning.ts:store-skill-record", tag: errorTag(err) })),
+      );
+    }),
+    Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/local-learning.ts:service-option-skill-record", tag: errorTag(err) })),
+  );
 
 /** Full shape of a single entropy log entry (matches execution-engine.ts). */
 type EntropyLogEntry = {
@@ -127,15 +152,7 @@ export const runLocalLearning = (
                 taskCategory: learningResult.taskCategory,
                 modelId,
               });
-              yield* Effect.serviceOption(SkillStoreService).pipe(
-                Effect.flatMap((svcOpt) => {
-                  if (svcOpt._tag !== "Some") return Effect.void;
-                  return svcOpt.value.store(skillRecord).pipe(
-                    Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/local-learning.ts:store-skill-record", tag: errorTag(err) })),
-                  );
-                }),
-                Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/local-learning.ts:service-option-skill-record", tag: errorTag(err) })),
-              );
+              yield* storeGuardedSkillRecord(skillRecord, String(task.id));
             }
           });
         }),

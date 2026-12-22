@@ -1,4 +1,10 @@
-import type { ProceduralEntry, MemoryId } from "@reactive-agents/memory";
+import type {
+  ProceduralEntry,
+  MemoryId,
+  SkillGuardFinding,
+  SkillGuardTracePayload,
+} from "@reactive-agents/memory";
+import { evaluateSkillGuard, toSkillGuardTraceMetadata } from "@reactive-agents/memory";
 import type { SkillFragment } from "../telemetry/types.js";
 import type { SkillRecord } from "@reactive-agents/core";
 
@@ -169,6 +175,65 @@ export function skillFragmentToSkillRecord(
       summary: null,
       condensed: null,
     },
+  };
+}
+
+/** Run correlation and tool surface for {@link guardSynthesizedSkill}. */
+export type SynthesisGuardOptions = {
+  /** Originating run; without a run or task id the write is blocked (SG-PROV-002). */
+  readonly sourceRunId?: string;
+  readonly sourceTaskId?: string;
+  /** Pass id copied onto the trace payload for correlation. */
+  readonly passId?: string;
+  /** Tools on the run's declared surface; out-of-surface grants in the body are blocked. */
+  readonly declaredToolSurface?: readonly string[];
+};
+
+/** Outcome of {@link guardSynthesizedSkill}. */
+export type SynthesisGuardResult =
+  | { readonly ok: true; readonly record: SkillRecord }
+  | {
+      readonly ok: false;
+      /** Sorted ids of the blocking rules that fired. */
+      readonly ruleIds: readonly string[];
+      /** Blocking findings only, with reasons. */
+      readonly findings: readonly SkillGuardFinding[];
+      /** `guard-fired` trace payload for the blocked write. */
+      readonly trace: SkillGuardTracePayload;
+    };
+
+/**
+ * Run the skill write guard (`evaluateSkillGuard`, phase `"write"`) over a
+ * synthesized skill record before it is stored. Pure, zero LLM tokens.
+ * Returns the record unchanged when allowed, or the blocking rule ids,
+ * findings and trace payload so the caller can report why instead of hitting
+ * the store's own guard error. Opt-in: `skillFragmentToSkillRecord` is unchanged.
+ */
+export function guardSynthesizedSkill(
+  record: SkillRecord,
+  opts: SynthesisGuardOptions = {},
+): SynthesisGuardResult {
+  const verdict = evaluateSkillGuard({
+    phase: "write",
+    skill: record,
+    ...(opts.declaredToolSurface !== undefined ? { declaredToolSurface: opts.declaredToolSurface } : {}),
+    provenance: {
+      origin: "synthesis",
+      createdBy: "reactive-intelligence",
+      ...(opts.sourceRunId !== undefined ? { sourceRunId: opts.sourceRunId } : {}),
+      ...(opts.sourceTaskId !== undefined ? { sourceTaskId: opts.sourceTaskId } : {}),
+    },
+  });
+  if (verdict.action === "allow") return { ok: true, record };
+  const findings = verdict.findings.filter((f) => f.severity === "block");
+  return {
+    ok: false,
+    ruleIds: Array.from(new Set(findings.map((f) => f.ruleId))).sort(),
+    findings,
+    trace: toSkillGuardTraceMetadata(verdict, {
+      ...(opts.sourceRunId !== undefined ? { runId: opts.sourceRunId } : {}),
+      ...(opts.passId !== undefined ? { passId: opts.passId } : {}),
+    }),
   };
 }
 
