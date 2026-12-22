@@ -94,6 +94,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
     overview: "/features/cortex/",
     links: [
       { text: "Overview", href: "/features/cortex/" },
+      { text: "Autonomics & Reflexes", href: "/features/cortex/autonomics-and-reflexes/" },
       { text: "Tour", href: "/features/cortex/tour/" },
       { text: "Chat and Composer", href: "/features/cortex/chat-and-composer/" },
       { text: "Run View and Traces", href: "/features/cortex/run-view-and-traces/" },

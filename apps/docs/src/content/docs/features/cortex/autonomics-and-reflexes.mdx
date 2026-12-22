@@ -1,0 +1,68 @@
+---
+title: Autonomics and Reflexes
+type: how-to
+description: >-
+  Persistent autonomous agents (Autonomics) and zero-token gated stimulus arcs (Reflexes) in Cortex Studio.
+sidebar:
+  order: 6
+topic: cortex
+related:
+  - features/cortex/index
+  - features/cortex/chat-and-composer/stop-compact-and-control
+  - features/cortex/memory-and-skills
+  - features/cortex/connect-your-app
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import CortexShot from "../../../../components/CortexShot.astro";
+
+Most agent tools blur identity and triggers together into generic "bots" or polling loops that burn tokens even when nothing happened. Cortex models persistent agency as two clean, composable primitives:
+
+- **Autonomic (WHO):** A persistent autonomous agent with durable identity, SOUL instructions, memory, tool policy posture, budget guardrails, and its own Home Chat.
+- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Stimulus → 0-tok Gate → Autonomic → Delivery`) that watches for changes deterministically and wakes an Autonomic only when the gate passes.
+
+<CortexShot id="autonomics-workspace" />
+
+## Autonomics (WHO)
+
+Each Autonomic on `/autonomics` is backed by a validated `BotHome` manifest compiled through the framework's `ToolPolicyGate` compiler and paired with live `RunLedger` summaries:
+
+- **Identity & SOUL:** Name, role (`orchestrator` or `specialist`), model/provider assignment, and durable SOUL instructions that govern how the agent reasons, verifies claims, and escalates decisions.
+- **Dedicated Home Chat:** Every Autonomic has a persistent Home Chat thread where you can talk to it directly, inspect autonomous runs, and steer or continue its active subagents and background processes from the unified floating **Agents | Background processes** popover.
+- **4-Tier SQLite Memory:** Semantic facts, episodic logs, procedural workflows, and **Pinned Core** memory entries, linked in a Zettelkasten graph with scheduled zero-token `Tidy memory` maintenance so memory stays clean without LLM drift.
+- **ToolPolicyGate Posture:** Explicit, fail-closed execution posture per Autonomic:
+  - **`Auto`** — runs permitted tools automatically within policy bounds.
+  - **`Read-only`** — restricts the Autonomic to non-mutating tools and forces escalations through DecisionGate.
+  - **`Explicit`** — requires explicit approval before mutating or gated tool calls run.
+- **`CostService` Budget Guardrails:** Per-run token limits and daily USD spend caps enforced before model calls run, with cache-token accounting across supported providers.
+- **Governed Peer & Subagent Workers:** Orchestrator Autonomics can delegate work to specialist peers or background subagents with inherited budget/policy ceilings, live `/steer`, and history-preserving `/continue`.
+
+## Reflexes (WHEN + WHAT)
+
+A Reflex attaches a deterministic stimulus and zero-token gate to an Autonomic so idle checks cost **0 tokens**.
+
+<CortexShot id="reflexes-panel" />
+
+Each Reflex card shows its stimulus kind, **Next run** schedule, **Last verdict** (`Fired`, `Suppressed`, or `Not fired yet`), cumulative `Suppressed · 0 tok` counter, and an inline **Test stimulus (0 tok)** button so you can verify gate logic without spending a single token.
+
+### Six Stimulus Modes
+
+1. **Schedule:** Cron or interval cadences with timezone and quiet-hours support.
+2. **Connector watch:** Live discovery over connected MCP servers (Notion, GitHub, Linear, Slack, or any custom MCP server). Polls for deltas deterministically and suppresses the run at **0 tokens when unchanged**.
+3. **Event / Threshold:** Subscribes to framework and Cortex events (`BudgetThresholdReached`, run outcomes, failure rates, stale waits) with structured matcher conditions.
+4. **Webhook:** Signed inbound HTTP webhook ingress (`/api/reflexes/webhook/:id`) with secret verification and payload scrubbing.
+5. **File watch:** Local workspace file/directory change detection.
+6. **Manual:** On-demand stimulus with a reusable prompt template and delivery target.
+
+### The 2-Column Reflex Studio
+
+Click **New reflex** (or edit an existing one) to open the balanced 2-column Reflex Studio modal:
+
+<CortexShot id="reflex-studio-modal" />
+
+- **Left column (The Job):** Inline-editable Reflex title, spacious prompt canvas supporting `/skills` and `@tools`, collapsible **Zero-Token Gate** (cooldowns, deduplication keys, hourly rate limits, precheck conditions), and **Test stimulus (0 tok)** output preview.
+- **Right column (Stimulus & Execution Rail):** Live **Reflex Arc strip** (`Stimulus → 0-tok Gate → Autonomic → Delivery`), Target Autonomic selector, Stimulus mode picker with **Edit in chat** handoff, run context (`New thread`, `Home Chat`, or `Reuse thread`), optional model override, and delivery target (`Home Chat`, `Inbox`, or `Silent unless alert`) with a **Let Autonomic react** toggle.
+
+<Aside type="tip" title="Zero-Token Idle Discipline">
+When a Connector watch, Schedule precheck, or Event matcher finds nothing new, Cortex records a `Suppressed` firing at **0 tokens and $0.00**. The Autonomic's LLM is invoked only when a real delta clears the gate.
+</Aside>

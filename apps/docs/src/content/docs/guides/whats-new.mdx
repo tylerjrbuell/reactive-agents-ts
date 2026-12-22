@@ -20,6 +20,16 @@ Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
 
+<Aside type="note" title="On dev (heading into v0.23.0 — not yet tagged)">
+The following capabilities have landed on `origin/dev` (through PR #502) ahead of the `v0.23.0` release:
+
+- **Autonomics & Reflexes in Cortex:** Persistent autonomous agents (WHO: Identity, SOUL, Home Chat, 4-tier SQLite Memory with Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`, `ToolPolicyGate` postures `Auto` / `Read-only` / `Explicit`, `CostService` budgets) paired with zero-token gated stimulus arcs (WHEN + WHAT: Schedule, Connector watch with live MCP discovery, Event/Threshold, Webhook, File watch, Manual) in a 2-column Reflex Studio ([Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/)).
+- **Interactive steering, subagent continuity & background processes:** Live user steering wakes active background work immediately; parent→subagent steering (`manage-agents({ action: "steer" })` / `/steer`) and history-preserving subagent continuation (`manage-agents({ action: "continue" })` / `/continue`); first-class background commands (`shell-execute({ background: true })`, control-only `manage-processes`, zero-polling `WaitService` wake on exit) surfaced in a unified floating **Agents | Background processes** popover across Chat and Autonomic Home Chat ([Stop, continue, compact and agent control](/features/cortex/chat-and-composer/stop-compact-and-control/)).
+- **Live mid-run lazy MCP hydration:** Under progressive tool disclosure, discovering a lazy MCP tool hydrates and runs it in the same turn without an extra user turn ([Chat and composer](/features/cortex/chat-and-composer/)).
+- **Opt-in External Cortex MCP Server (`rax cortex --mcp`):** Disabled by default (`404`); exposes `POST /mcp` with 11 read-only tools by default, 9 write tools behind explicit `--mcp-scopes read,write`, `request-guard` enforcement, and response secret scrubbing ([Connect your app](/features/cortex/connect-your-app/#opt-in-external-cortex-mcp-server-post-mcp)).
+- **Differentiator hardening & one-instrument evals:** Unified `@reactive-agents/eval` ↔ Cortex `/api/evals` (`ExpectationSchema`, 0-token `gradeJsonSchema`, `evaluateGate`, 4 `RunLedger` dimensions), `CostService` budget/cache-token accounting, honest `verification` error status, Lift-Rule opt-in defaults in `@reactive-agents/reactive-intelligence`, OTLP hardening + default event redaction, and `ToolPolicyGate` enforcement inside `ToolService.execute`.
+</Aside>
+
 ---
 
 ## v0.22.0 - A slimmer install, MCP v2, and fail-closed approvals (December 2026)
