@@ -49,6 +49,11 @@ function meanLiftPp(tiers: readonly TierEvidence[]): number {
   return tiers.reduce((a, t) => a + t.liftPp, 0) / tiers.length;
 }
 
+/** Mean tier billed-token overhead (%); callers pass a non-empty list. */
+function meanBilledTokenOverheadPct(tiers: readonly TierEvidence[]): number {
+  return tiers.reduce((a, t) => a + t.billedTokenOverheadPct, 0) / tiers.length;
+}
+
 /** Pooled `sqrt(sum tier stdErrPp^2) / nTiers`; callers pass a non-empty list. */
 function pooledStdErrPp(tiers: readonly TierEvidence[]): number {
   return Math.sqrt(tiers.reduce((a, t) => a + t.stdErrPp ** 2, 0)) / tiers.length;
@@ -71,6 +76,7 @@ function notMeasured(
     matchedSharePct: null,
     matchedShareReason: "not measured",
     learningAttributablePp: null,
+    billedTokenOverheadPct: null,
     perTier,
   };
 }
@@ -141,7 +147,8 @@ function readRole(role: LearningRole, ctx: ReadContext): LearningSplitRead {
 
   const liftPp = meanLiftPp(conclusive);
   const stdErrPp = pooledStdErrPp(conclusive);
-  const base = { role, taskIds, measured: true, liftPp, stdErrPp, perTier };
+  const billedTokenOverheadPct = meanBilledTokenOverheadPct(conclusive);
+  const base = { role, taskIds, measured: true, liftPp, stdErrPp, billedTokenOverheadPct, perTier };
 
   const matchedArm = ctx.split.matchedArm;
   if (matchedArm === undefined) {
