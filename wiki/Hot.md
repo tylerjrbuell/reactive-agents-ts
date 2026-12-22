@@ -12,9 +12,9 @@ updated: 2026-12-21
 
 ---
 
-## 2026-12-21 — v0.22.0 shipped + `dev` ready for v0.23.0 cut (PR #505)
+## 2026-12-22 — v0.23.0 tagged (`bf85b1a2d`, 2026-12-21); release notes stamped after the tag
 
-- **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, `d2b90b279`). Notes: `CHANGELOG.md`, `guides/whats-new.mdx`.
+- **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, `d2b90b279`), v0.23.0 (2026-12-21, `bf85b1a2d`). Notes: `CHANGELOG.md`, `guides/whats-new.mdx`.
 - **Merged on `origin/dev` through PR #505 (`4b952f775`):**
   - **Trains 4.2–8 foundations:** `ToolPolicyGate` + `.withPolicy()` (`#417`/`#419`/`#438`), `BackgroundWork` join (`#386`), `RunEnvelope` + `plan-execute`/`blueprint` + `compileHarnessPlan` (`#439`/`#443`/`#446`/`#448`), Bedrock + `cacheSystemPrompt` (`#377`/`#393`/`#453`), `BotHome`/`StimulusPipeline`/`WaitService` (`#420`–`#434`), Tier Profiles (`#450`), C5 `RunAssessment` (`#454`), `AgentConfig` compiler (`#456`), governed delegation/fleet (`#457`/`#463`/`#473`), A2A v1.0 (`#368`/`#474`), 30-task local BFCL v4 receipt (`#458`).
   - **Wave 1 Differentiator Root Fixes:** `cost` budget record/hydrate + cache tokens (`#478`), `observability` OTLP hardening + default redaction (`#479`), `memory` optional `vec0`/JS-cosine + Pinned Core + zero-token `tidyMemory` (`#480`/`#486`), `verification` honest error status + C5 projection (`#481`), `reactive-intelligence` Lift-Rule opt-in defaults (`#482`), unified `@reactive-agents/eval` ↔ Cortex `/api/evals` (`#484`/Item 210).

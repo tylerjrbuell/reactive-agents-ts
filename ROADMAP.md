@@ -1,6 +1,6 @@
 # Reactive Agents — Roadmap
 
-> **Last updated:** 2026-12-21 (v0.22.0 released 2026-12-17; v0.21.0 released 2026-12-11; v0.20.1 released 2026-12-05; v0.20.0 released 2026-12-03).
+> **Last updated:** 2026-12-22 (v0.23.0 tagged 2026-12-21; v0.22.0 released 2026-12-17; v0.21.0 released 2026-12-11; v0.20.1 released 2026-12-05; v0.20.0 released 2026-12-03).
 > **Agents you can control, audit and improve.**
 
 This roadmap is the public-facing milestone tracker. The internal authoritative direction lives in `wiki/Architecture/Specs/09-UNIFIED-PROGRAM.md` (program sequencing + convergence rulings) over `wiki/Architecture/Specs/08-AGENTIC-OS-NORTH-STAR.md` (product-arc content, v6.0). When they disagree with this doc, the specs win and this doc is out of date — open an issue.
@@ -9,9 +9,9 @@ This roadmap is the public-facing milestone tracker. The internal authoritative 
 
 ---
 
-## Where we are today (v0.22.0 released)
+## Where we are today (v0.23.0 tagged)
 
-- **On `dev` (heading into v0.23.0, through PR #505):** Trains 4.2–8 plus **Differentiator Hardening & Cortex Convergence (Waves 1–3.2)** have landed on `origin/dev`:
+- **Shipped in v0.23.0 (tagged 2026-12-21 at `bf85b1a2d`, through PR #505):** Trains 4.2–8 plus **Differentiator Hardening & Cortex Convergence (Waves 1–3.2)** have landed on `origin/dev`:
   - **Tool Boundary, Governance & A2A v1.0:** `ToolPolicyGate` enforcement inside `ToolService.execute` (#417, #419, #438), C5 `RunAssessment` & contract (#454), A2A v1.0 alignment (#368, PR #474), governed delegation & fleet schemas (#457, #463, #470, #473, Item 185), canonical `AgentConfig` compilation (#456), `withDurableRuns()` config truthfulness (#449), and a 30-task local BFCL v4 receipt (#458).
   - **Wave 1 Differentiator Root Fixes:** `CostService` budget record/hydrate, pre-flight estimate & cache-token fields (#478); `observability` OTLP hardening, dynamic version & default event redaction (#479); `memory` optional `vec0` + bounded JS-cosine search (#480), Pinned Core & zero-token `tidyMemory` (#486); `verification` honest error status & C5 projection (#481); `reactive-intelligence` Lift-Rule opt-in defaults (#482); and unified `@reactive-agents/eval` ↔ Cortex `/api/evals` (`ExpectationSchema`, 0-token `gradeJsonSchema`, `evaluateGate`, 4 `RunLedger` dimensions, #484, Item 210).
   - **Wave 2 Cortex Autonomics, Steering & Background Processes:** 2-entity **Autonomics & Reflexes** split with 2-column Studio UX (#494), zero-token gateway automation primitives (#487), connector-to-trigger bridge with live MCP discovery (Item 207), first-class background commands/processes (`shell-execute({ background: true })`, `manage-processes`, `WaitService` wake, #491) in a unified floating `Agents | Background processes` popover across Chat and Autonomic Home Chat (#496), live user steering with active background work and subagent `/steer` + `/continue` continuity (#497, #502), live mid-run lazy MCP hydration (#500), harness-level auto-join & control-only `manage-agents` (#489, #490, #495), `BotRuntimeLive` unification (#492), `chat-session-service.ts` decomposition + local Ollama smoke harness (Item 186), and Cortex visual QA polish (#501).
