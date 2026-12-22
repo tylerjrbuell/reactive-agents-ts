@@ -813,13 +813,13 @@ export const makeExecuteStream =
                     confidence: receipt.confidence,
                   } satisfies AgentStreamEvent)
                 : Effect.void;
-              const completed: AgentStreamEvent = receipt !== undefined
-                ? { ...completedEvent, receipt }
-                : completedEvent;
+              const completed: StreamCompletedEvent = withObjectFailure(
+                receipt !== undefined ? { ...completedEvent, receipt } : completedEvent,
+              );
               // Settle BEFORE the terminal offer, so an approveRun caller has
               // the result no later than the stream's consumer does.
               const settled = completed._tag === "StreamCompleted" ? liveGate.completed(completed) : Effect.void;
-              return trustStep.pipe(Effect.zipRight(settled), Effect.zipRight(offerTerminal(completed, completedEvent.success ?? false, "success")));
+              return trustStep.pipe(Effect.zipRight(settled), Effect.zipRight(offerTerminal(completed, completed.success ?? false, "success")));
             }),
           );
         }),

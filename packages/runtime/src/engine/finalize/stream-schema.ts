@@ -179,8 +179,6 @@ export const applyStreamOutputSchema = (params: {
       }
     }
 
-    // The answer is JSON whose provided values break the contract (e.g. an
-    // out-of-enum member): report that, never let extraction rewrite it.
     const violation = providedValueViolation(parsedLoose, direct);
     if (violation !== undefined) {
       if (onParseFail === "throw") {
