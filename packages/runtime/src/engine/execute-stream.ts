@@ -36,6 +36,7 @@ import {
 } from "@reactive-agents/core";
 import { hash } from "@reactive-agents/runtime-shim";
 import { publishRunReceipt } from "./finalize/receipt-event.js";
+import { costCompleteOf } from "./finalize/run-cost.js";
 import { mkdirSync } from "node:fs";
 import type { ReactiveAgentsConfig } from "../types.js";
 import type { AgentOutcome, AgentResultMetadata } from "../builder/types.js";
@@ -632,8 +633,11 @@ export const makeExecuteStream =
             (baseMetadata as { runLedger?: ReadonlyArray<import("../types.js").RunLedgerEntryShape> })
               .runLedger,
           );
-          const streamMetadata: AgentResultMetadata =
-            derivedStreamToolCalls.length > 0 ? { ...baseMetadata, toolCalls: derivedStreamToolCalls } : baseMetadata;
+          // StreamCompleted always states `costComplete`; run() keeps absent = complete.
+          const streamMetadata: AgentResultMetadata = {
+            ...(derivedStreamToolCalls.length > 0 ? { ...baseMetadata, toolCalls: derivedStreamToolCalls } : baseMetadata),
+            costComplete: costCompleteOf(baseMetadata),
+          };
           // A failed run's output is never replaced with harness text (owner
           // decision 2026-11-10): an empty answer stays empty and the cause
           // rides `error` below, same as run()'s AgentResult.

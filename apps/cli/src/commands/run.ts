@@ -38,6 +38,9 @@ import {
 
 const DEFAULT_CORTEX_URL = "http://127.0.0.1:4321";
 
+/** Longest `--events jsonl` waits after the stream ends for the run's `RunCostFinalized` line. */
+const COST_EVENT_WAIT_MS = 5000;
+
 interface MCPConfigFile {
   servers: Array<{
     name: string;
@@ -465,6 +468,8 @@ export async function runAgent(args: string[]): Promise<void> {
   }
 
   let buildPhase = true;
+  let costSettled: Promise<void> | undefined;
+  let unsubscribeCost: (() => void) | undefined;
   let exitCode: number = EXIT_CODES.failed;
   try {
     agent = await builder.build();
@@ -497,6 +502,21 @@ export async function runAgent(args: string[]): Promise<void> {
     process.exitCode = EXIT_CODES.failed;
     // `runStream` ignores the agent's own `.withOutputSchema()`: a streamed turn
     // takes its schema (and options) per call. Pass both here, or the run drops them.
+    // The run's final billed cost is a bus event, not a stream event, and it can
+    // fire after StreamCompleted (the background debrief call settles first).
+    // Under --events, subscribe before the run so a jsonl consumer reads it too.
+    if (opts.events) {
+      let settle: () => void = () => undefined;
+      costSettled = new Promise<void>((resolveCost) => {
+        settle = resolveCost;
+      });
+      unsubscribeCost = await agent.subscribe("RunCostFinalized", (event) => {
+        // The root run has no `runId` (it equals the task id); delegated children carry one.
+        if (event.runId !== undefined) return;
+        process.stdout.write(`${JSON.stringify(event)}\n`);
+        settle();
+      });
+    }
     const handle = agent.runStream(prompt, {
       ...(fileConfig?.outputSchema !== undefined ? { outputSchema: fileConfig.outputSchema } : {}),
       ...(fileConfig?.outputSchemaOptions !== undefined ? { outputSchemaOptions: fileConfig.outputSchemaOptions } : {}),
@@ -522,6 +542,17 @@ export async function runAgent(args: string[]): Promise<void> {
     } finally {
       contract.dispose();
     }
+    // A signal hard stop leaves at once; otherwise wait (bounded) for the root cost line.
+    if (costSettled && contract.hardStopCode() === undefined) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        costSettled,
+        new Promise<void>((resolveWait) => {
+          timer = setTimeout(resolveWait, COST_EVENT_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
     exitCode = exitCodeFor(end, contract.hardStopCode());
     // A schema was asked for and no schema-valid value came back: the run
     // failed for a headless caller (exit 1); `reportEnd` says why on stderr.
@@ -545,6 +576,7 @@ export async function runAgent(args: string[]): Promise<void> {
     console.error(fail(`${msg}${cause ? `\n  Caused by: ${cause}` : ""}`));
     exitCode = EXIT_CODES.failed;
   } finally {
+    unsubscribeCost?.();
     if (agent) {
       try {
         await agent.dispose();
