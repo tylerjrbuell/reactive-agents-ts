@@ -2,8 +2,8 @@
   /**
    * Queued messages card above the to-do dock: messages typed while a turn runs wait here and go out
    * automatically on the next available turn. Each steerable message carries a "Steer" button to
-   * inject immediately into the running turn; active steering messages show their live status
-   * ("Queued" → "Applied at iteration N") in the same card.
+   * inject immediately into the running turn; pending/queued steering entries stay visible here
+   * until applied (once applied they appear inline in the chat transcript via `ChatSteeringRows`).
    */
   import Icon from "$lib/components/kit/Icon.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -27,7 +27,9 @@
   }
   const { queued, chips, sending, onSteer, onSendNow, onRemove, onClearAll }: Props = $props();
 
-  const visible = $derived(queued.length > 0 || chips.length > 0);
+  /** Drop applied steering entries immediately — they are already rendered inline in the transcript. */
+  const activeChips = $derived(chips.filter((c) => c.status !== "applied"));
+  const visible = $derived(queued.length > 0 || activeChips.length > 0);
   const heading = $derived(
     queued.length > 1
       ? `Queued messages (${queued.length})`
@@ -56,11 +58,11 @@
     </header>
 
     <ul class="rows">
-      {#each chips as chip (chip.id)}
+      {#each activeChips as chip (chip.id)}
         <li class="row chip" data-testid="steering-chip-row" data-status={chip.status}>
-          <span class="pill" class:applied={chip.status === "applied"}>
-            <Icon name={chip.status === "applied" ? "check" : "bolt"} size="sm" />
-            <span>{chip.status === "applied" ? "Steered" : "Steering"}</span>
+          <span class="pill">
+            <Icon name="bolt" size="sm" />
+            <span>Steering</span>
           </span>
           <span class="text" use:tooltip={chip.text}>{chip.text}</span>
           <span class="state" role="status">{chipLabel(chip)}</span>
@@ -168,9 +170,6 @@
     border-radius: var(--cortex-r-chip);
     background: var(--cortex-surface-2);
   }
-  .row.chip[data-status="applied"] {
-    border-color: color-mix(in srgb, var(--cortex-ok) 40%, var(--cortex-line));
-  }
   .pill {
     display: inline-flex;
     align-items: center;
@@ -183,10 +182,6 @@
     font-weight: 500;
     font-size: var(--cortex-t-2xs);
   }
-  .pill.applied {
-    background: var(--cortex-ok-tint);
-    color: var(--cortex-ok);
-  }
   .text {
     flex: 1;
     min-width: 0;
@@ -196,7 +191,6 @@
     color: var(--cortex-text);
   }
   .state { flex-shrink: 0; color: var(--cortex-text-2); font-size: var(--cortex-t-2xs); white-space: nowrap; }
-  .row.chip[data-status="applied"] .state { color: var(--cortex-ok); }
   .acts { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
   .btn {
     display: inline-flex;

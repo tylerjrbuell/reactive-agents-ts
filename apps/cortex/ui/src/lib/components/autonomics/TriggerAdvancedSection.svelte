@@ -33,6 +33,8 @@
 
   interface Props {
     open: boolean;
+    /** When mounted inside the 2-column Reflex Studio modal, omit duplicate prompt and Test-Fire controls. */
+    compactStudio?: boolean;
     draft: TriggerBuilderDraft;
     discoveredTools: readonly WatchableMcpTool[];
     toolOptions: readonly SelectOption[];
@@ -45,6 +47,7 @@
 
   let {
     open = $bindable(false),
+    compactStudio = false,
     draft,
     discoveredTools,
     toolOptions,
@@ -195,14 +198,14 @@
       {:else if draft.kind === "schedule"}
         <section class="tb-sec" data-testid="tb-schedule-advanced">
           <span class="tb-sec-label">Timezone &amp; quiet hours</span>
-          <Field id="tb-tz" label="Timezone" hint="Optional IANA zone">
-            <Input id="tb-tz" bind:value={draft.timezone} mono placeholder="America/New_York" />
-          </Field>
-          <div class="two-col">
-            <Field id="tb-quiet-start" label="Quiet hours start (UTC)">
+          <div class="three-col">
+            <Field id="tb-tz" label="Timezone">
+              <Input id="tb-tz" bind:value={draft.timezone} mono placeholder="America/New_York" />
+            </Field>
+            <Field id="tb-quiet-start" label="Quiet start (UTC)">
               <Input id="tb-quiet-start" bind:value={draft.quietHoursStart} mono placeholder="22:00" />
             </Field>
-            <Field id="tb-quiet-end" label="Quiet hours end (UTC)">
+            <Field id="tb-quiet-end" label="Quiet end (UTC)">
               <Input id="tb-quiet-end" bind:value={draft.quietHoursEnd} mono placeholder="07:00" />
             </Field>
           </div>
@@ -284,43 +287,45 @@
         </div>
       </section>
 
-      <section class="tb-sec">
-        <div class="sec-bar">
-          <span class="tb-sec-label">Prompt template</span>
-          <div class="var-chips">
-            {#each PROMPT_VARIABLE_CHIPS as chip (chip.token)}
-              <Chip data title={`Insert ${chip.token}`} onclick={() => insertVariable(chip.token)}>
-                {chip.label}
-              </Chip>
-            {/each}
+      {#if !compactStudio}
+        <section class="tb-sec">
+          <div class="sec-bar">
+            <span class="tb-sec-label">Prompt template</span>
+            <div class="var-chips">
+              {#each PROMPT_VARIABLE_CHIPS as chip (chip.token)}
+                <Chip data title={`Insert ${chip.token}`} onclick={() => insertVariable(chip.token)}>
+                  {chip.label}
+                </Chip>
+              {/each}
+            </div>
           </div>
-        </div>
-        <Textarea
-          id="tb-prompt"
-          bind:value={draft.promptTemplate}
-          rows={3}
-          placeholder={"Triage {{event.name}}: {{event.payload.title}}"}
-          data-testid="tb-prompt-input"
-        />
-        {#if livePromptPreview}
-          <div class="prompt-preview" data-testid="tb-prompt-preview">
-            <span class="tb-mini-label">Live preview</span>
-            <p class="preview-text">{livePromptPreview}</p>
-          </div>
-        {/if}
-      </section>
+          <Textarea
+            id="tb-prompt"
+            bind:value={draft.promptTemplate}
+            rows={3}
+            placeholder={"Triage {{event.name}}: {{event.payload.title}}"}
+            data-testid="tb-prompt-input"
+          />
+          {#if livePromptPreview}
+            <div class="prompt-preview" data-testid="tb-prompt-preview">
+              <span class="tb-mini-label">Live preview</span>
+              <p class="preview-text">{livePromptPreview}</p>
+            </div>
+          {/if}
+        </section>
 
-      <TriggerTestFirePanel
-        kind={draft.kind}
-        eventName={draft.eventName}
-        bind:sampleEventName={draft.sampleEventName}
-        bind:samplePayloadText={draft.samplePayloadText}
-        payloadError={!parsedSamplePayload.ok ? parsedSamplePayload.error : undefined}
-        {testing}
-        {testError}
-        {testResult}
-        {ontestfire}
-      />
+        <TriggerTestFirePanel
+          kind={draft.kind}
+          eventName={draft.eventName}
+          bind:sampleEventName={draft.sampleEventName}
+          bind:samplePayloadText={draft.samplePayloadText}
+          payloadError={!parsedSamplePayload.ok ? parsedSamplePayload.error : undefined}
+          {testing}
+          {testError}
+          {testResult}
+          {ontestfire}
+        />
+      {/if}
 
       <Switch
         id="tb-enabled"

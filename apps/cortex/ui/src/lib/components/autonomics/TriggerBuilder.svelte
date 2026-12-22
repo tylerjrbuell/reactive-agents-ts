@@ -86,6 +86,7 @@
     createTriggerDraft({ editing: null, defaultAutonomicId: "", firstAutonomicId: "", catalog: [] }),
   );
   let advancedOpen = $state(false);
+  let detailAdvancedOpen = $state(false);
   let discoveredTools = $state<readonly WatchableMcpTool[]>([]);
   let toolOptions = $state<readonly SelectOption[]>([]);
   let testing = $state(false);
@@ -132,6 +133,7 @@
       testError = "";
       testResult = null;
       advancedOpen = false;
+      detailAdvancedOpen = false;
       draft = createTriggerDraft({
         editing: target,
         defaultAutonomicId,
@@ -263,7 +265,7 @@
           <Textarea
             id="tb-prompt"
             bind:value={draft.promptTemplate}
-            rows={10}
+            rows={7}
             placeholder="Describe the job clearly. Reference /skills, @tools, or payload variables like &#123;&#123;event.name&#125;&#125;."
             data-testid="reflex-prompt-input"
           />
@@ -272,6 +274,50 @@
             <span class="rx-hint-pill">@tools</span>
             <span class="rx-hint-note">Once saved, runs automatically until paused.</span>
           </div>
+        </div>
+
+        <div class="gate-disclosure">
+          <button
+            type="button"
+            class="gate-toggle"
+            aria-expanded={advancedOpen}
+            onclick={() => { advancedOpen = !advancedOpen; }}
+            data-testid="reflex-gate-toggle"
+          >
+            <Icon name={advancedOpen ? "down" : "chevron"} size="sm" />
+            <span>Zero-Token Gate</span>
+            <span class="gate-pill">{arc.gate}</span>
+          </button>
+
+          {#if advancedOpen}
+            <div class="gate-body" data-testid="reflex-gate-body">
+              <Switch
+                id="tb-precheck"
+                bind:checked={draft.precheckEnabled}
+                label="0-token precheck before invoking model"
+              />
+              <div class="inline-two">
+                <Field id="tb-coalesce" label="Coalesce window (ms)">
+                  <Input id="tb-coalesce" type="number" bind:value={draft.coalesceWindowMs} mono placeholder="30000" />
+                </Field>
+                <Field id="tb-breaker" label="Circuit breaker (fails)">
+                  <Input id="tb-breaker" type="number" bind:value={draft.maxConsecutiveFailures} mono placeholder="3" />
+                </Field>
+              </div>
+              <TriggerAdvancedSection
+                bind:open={detailAdvancedOpen}
+                compactStudio={true}
+                {draft}
+                {discoveredTools}
+                {toolOptions}
+                {parsedSamplePayload}
+                {testing}
+                {testError}
+                {testResult}
+                ontestfire={runTestStimulus}
+              />
+            </div>
+          {/if}
         </div>
 
         {#if testError}
@@ -377,28 +423,30 @@
         </div>
 
         <div class="rail-block">
-          <Field id="tb-run-context" label="Runs in">
-            <Select
-              id="tb-run-context"
-              value={draft.runContext}
-              options={REFLEX_RUN_CONTEXT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-              onchange={(v) => { draft.runContext = v as ReflexRunContext; }}
-              data-testid="reflex-run-context-select"
-            />
-          </Field>
+          <div class="inline-two">
+            <Field id="tb-run-context" label="Runs in">
+              <Select
+                id="tb-run-context"
+                value={draft.runContext}
+                options={REFLEX_RUN_CONTEXT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                onchange={(v) => { draft.runContext = v as ReflexRunContext; }}
+                data-testid="reflex-run-context-select"
+              />
+            </Field>
 
-          <Field id="tb-model-mode" label="Model">
-            <Select
-              id="tb-model-mode"
-              value={draft.modelOverrideMode}
-              options={[
-                { value: "inherit", label: `Inherit from ${selectedAutonomicName}` },
-                { value: "override", label: "Override provider / model" },
-              ]}
-              onchange={(v) => { draft.modelOverrideMode = v as "inherit" | "override"; }}
-              data-testid="reflex-model-mode-select"
-            />
-          </Field>
+            <Field id="tb-model-mode" label="Model">
+              <Select
+                id="tb-model-mode"
+                value={draft.modelOverrideMode}
+                options={[
+                  { value: "inherit", label: `Inherit from ${selectedAutonomicName}` },
+                  { value: "override", label: "Override provider / model" },
+                ]}
+                onchange={(v) => { draft.modelOverrideMode = v as "inherit" | "override"; }}
+                data-testid="reflex-model-mode-select"
+              />
+            </Field>
+          </div>
           {#if draft.modelOverrideMode === "override"}
             <div class="inline-two">
               <Field id="tb-ovr-provider" label="Provider">
@@ -425,49 +473,6 @@
             bind:checked={draft.letAutonomicReact}
             label="Let {selectedAutonomicName} react"
           />
-        </div>
-
-        <div class="gate-disclosure">
-          <button
-            type="button"
-            class="gate-toggle"
-            aria-expanded={advancedOpen}
-            onclick={() => { advancedOpen = !advancedOpen; }}
-            data-testid="reflex-gate-toggle"
-          >
-            <Icon name={advancedOpen ? "down" : "chevron"} size="sm" />
-            <span>Zero-Token Gate</span>
-            <span class="gate-pill">{arc.gate}</span>
-          </button>
-
-          {#if advancedOpen}
-            <div class="gate-body" data-testid="reflex-gate-body">
-              <Switch
-                id="tb-precheck"
-                bind:checked={draft.precheckEnabled}
-                label="0-token precheck before invoking model"
-              />
-              <div class="inline-two">
-                <Field id="tb-coalesce" label="Coalesce window (ms)">
-                  <Input id="tb-coalesce" type="number" bind:value={draft.coalesceWindowMs} mono placeholder="30000" />
-                </Field>
-                <Field id="tb-breaker" label="Circuit breaker (fails)">
-                  <Input id="tb-breaker" type="number" bind:value={draft.maxConsecutiveFailures} mono placeholder="3" />
-                </Field>
-              </div>
-              <TriggerAdvancedSection
-                open={true}
-                {draft}
-                {discoveredTools}
-                {toolOptions}
-                {parsedSamplePayload}
-                {testing}
-                {testError}
-                {testResult}
-                ontestfire={runTestStimulus}
-              />
-            </div>
-          {/if}
         </div>
       </div>
     </div>
@@ -513,7 +518,7 @@
   .rx-title-input { width: 100%; padding: 4px 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--cortex-text); font-family: var(--cortex-font-ui); font-size: 19px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; outline: none; transition: border-color var(--cortex-d-fast) ease; }
   .rx-title-input::placeholder { color: var(--cortex-text-3); font-weight: 500; }
   .rx-title-input:focus { border-bottom-color: var(--cortex-accent); }
-  .rx-prompt-wrap { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; }
+  .rx-prompt-wrap { display: flex; flex-direction: column; gap: 8px; }
   .rx-prompt-label { font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
   .rx-prompt-hints { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .rx-hint-pill { padding: 2px 7px; border-radius: var(--cortex-r-pill); border: 1px solid var(--cortex-line); background: var(--cortex-surface-2); font-family: var(--cortex-font-data); font-size: 11px; color: var(--cortex-text-2); }
@@ -537,8 +542,8 @@
   .mode-pill { padding: 4px 9px; border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-line); background: var(--cortex-surface-1); color: var(--cortex-text-2); font-family: var(--cortex-font-ui); font-size: var(--cortex-t-xs); font-weight: 500; cursor: pointer; transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
   .mode-pill:hover { border-color: var(--cortex-line-strong); color: var(--cortex-text); }
   .mode-pill.active { border-color: var(--cortex-accent); background: var(--cortex-accent-tint); color: var(--cortex-text); }
-  .inline-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .gate-disclosure { border-top: 1px solid var(--cortex-line); padding-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .inline-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .gate-disclosure { border-top: 1px solid var(--cortex-line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
   .gate-toggle { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--cortex-text-2); font-family: var(--cortex-font-ui); font-size: var(--cortex-t-xs); font-weight: 600; cursor: pointer; text-align: left; }
   .gate-toggle:hover { color: var(--cortex-text); }
   .gate-pill { margin-left: auto; font-family: var(--cortex-font-data); font-size: 11px; font-weight: 400; color: var(--cortex-text-3); }

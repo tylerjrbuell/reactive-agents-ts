@@ -40,6 +40,7 @@
   import Status from "$lib/components/kit/Status.svelte";
   import NeuralMark from "$lib/components/kit/NeuralMark.svelte";
   import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
+  import SettingsModelLink from "$lib/components/settings/SettingsModelLink.svelte";
   import SettingsRow from "$lib/components/settings/SettingsRow.svelte";
 
   // Local copy bound to the form; Save writes it (without Appearance) to the shared store.
@@ -262,7 +263,9 @@
                 Local and self-hosted providers need no key.
               {/if}
               {#if providerModelsLink(localSettings.defaultProvider)}
-                <a class="st-link" href={providerModelsLink(localSettings.defaultProvider)}><Icon name="model" size="sm" /><span>Models</span><Icon name="chevron" size="sm" /></a>
+                <span class="st-help-action">
+                  <SettingsModelLink href={providerModelsLink(localSettings.defaultProvider)!} ariaLabel="{providerLabelOf(localSettings.defaultProvider)} models" />
+                </span>
               {/if}
             {/snippet}
             {#snippet control()}
@@ -285,7 +288,9 @@
                 Listed from the provider.
               {/if}
               {#if localSettings.defaultModel.trim()}
-                <a class="st-link" href={modelHref(localSettings.defaultProvider, localSettings.defaultModel)}><Icon name="model" size="sm" /><span>Model details</span><Icon name="chevron" size="sm" /></a>
+                <span class="st-help-action">
+                  <SettingsModelLink href={modelHref(localSettings.defaultProvider, localSettings.defaultModel)} label="Model details" />
+                </span>
               {/if}
             {/snippet}
             {#snippet control()}
@@ -507,9 +512,7 @@
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
   .st-data { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); }
-  /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
-  .st-link { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 4px; margin-left: 6px; color: var(--cortex-accent); text-decoration: none; }
-  .st-link:hover { text-decoration: underline; }
+  .st-help-action { display: block; margin-top: 6px; }
   .st-range { display: flex; align-items: center; gap: 10px; width: 100%; }
   .st-range input { flex: 1; min-width: 0; accent-color: var(--cortex-accent-fill); }
   .st-range input:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
