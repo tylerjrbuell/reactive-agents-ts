@@ -4,7 +4,8 @@ import type { ResolvedCapability } from "./capability.js";
 export interface MessageTrace {
   readonly role: string;
   readonly chars: number;
-  readonly projection?: "full" | "preview+ref" | "cleared";
+  /** `masked`: an older result replaced by a one-line pointer (`observationMasking`). */
+  readonly projection?: "full" | "preview+ref" | "cleared" | "masked";
   /** R4: tool name for a tool_result message (drives the compression report). */
   readonly tool?: string;
   /** R4: full pre-projection size, so a preview+ref carries the "X→Y" it hid. */

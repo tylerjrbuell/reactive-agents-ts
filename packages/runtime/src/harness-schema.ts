@@ -168,6 +168,20 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   resourceMeter: Schema.optional(Schema.Boolean),
   /**
+   * Observation masking: a tool result older than the newest
+   * `keepRecentToolResults` (default 4) and longer than `minCharsToMask`
+   * (default 400) is replaced by a one-line pointer (tool, size, ref). Control
+   * and meta tools, failed or refused calls and media results are never
+   * masked. Config only, default OFF pending an ablation.
+   */
+  observationMasking: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.Boolean,
+      keepRecentToolResults: Schema.optional(Schema.Number),
+      minCharsToMask: Schema.optional(Schema.Number),
+    }),
+  ),
+  /**
    * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model, the
    * answer-only final iteration is requested with thinking off; tools and the
    * output budget stay. Default `"adaptive"` (adaptive gate 2026-12-02,

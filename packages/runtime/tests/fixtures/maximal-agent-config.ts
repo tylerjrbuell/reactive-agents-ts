@@ -113,6 +113,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       parallelToolHint: "always",
       leanFinalTurn: true,
       resourceMeter: true,
+      observationMasking: { enabled: true, keepRecentToolResults: 3, minCharsToMask: 500 },
       finalTurnThinking: "adaptive",
       fullToolSchemaFill: "adaptive",
       inputPrefetch: true,

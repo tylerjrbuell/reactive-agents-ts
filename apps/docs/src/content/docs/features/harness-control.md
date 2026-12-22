@@ -89,8 +89,9 @@ agent.withHarness({
 | `verifyCommand` | `string` (unset = none) | unset | `RA_VERIFY_COMMAND` |
 | `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
 | `budgetAnswerTurn` | `boolean` | `true` | `RA_BUDGET_ANSWER_TURN` (`=0` to disable) |
-| `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`) |
+| `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`); final call: no tools, thinking off |
 | `resourceMeter` | `boolean` | `false` (opt-in, experimental) | `RA_RESOURCE_METER` (`=1`); see [Resource meter](#resource-meter) |
+| `observationMasking` | `boolean \| {enabled, keepRecentToolResults=4, minCharsToMask=400}` | `false` (opt-in, experimental) | none; older large tool results become a pointer, no model calls |
 | `finalTurnThinking` | `"adaptive" \| "off"` | `"adaptive"` (since 0.20) | `RA_FINAL_TURN_THINKING` (`=off` or `=0` to disable) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
 | `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |
@@ -107,9 +108,6 @@ budget allows ships with no tools, so the model writes its answer instead of a
 tool call nobody would answer. The harness never writes the answer, and a run
 with no evidence still fails. A stop (such as the RI controller's early stop)
 that would end such a run without an answer also gets this one answer iteration.
-
-`leanFinalTurn` (opt-in): once the run's declared tool work is done and only
-the answer is left, the next call ships with no tools and thinking off.
 
 ### On by default since 0.20: final-turn thinking and input prefetch
 

@@ -52,6 +52,7 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   parallelToolHint: "always",
   leanFinalTurn: true,
   resourceMeter: true,
+  observationMasking: { enabled: true },
   finalTurnThinking: "adaptive",
   fullToolSchemaFill: "adaptive",
   inputPrefetch: true,
@@ -182,6 +183,18 @@ describe("run-started.config harness drift", () => {
     process.env.RA_RESOURCE_METER = "1";
     const envOn = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
     expect(envOn.mechanisms.resourceMeter).toBe(true);
+  });
+
+  test("observationMasking records false by default and the resolved switch when enabled", () => {
+    const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(byDefault.mechanisms.observationMasking).toBe(false);
+    const on = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({
+        reasoningOptions: { harness: { observationMasking: { enabled: true, keepRecentToolResults: 2 } } },
+      } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    expect(on.mechanisms.observationMasking).toEqual({ enabled: true, keepRecentToolResults: 2, minCharsToMask: 400 });
   });
 
   // parallelToolHint is default ON (calibration-gated) since v0.19.0; the

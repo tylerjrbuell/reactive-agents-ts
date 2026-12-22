@@ -59,6 +59,8 @@ import {
   autoTickEnabled,
   bookkeepingRefundEnabled,
 } from "./harness-flags.js";
+import { resolveObservationMasking, type ObservationMaskingConfig, type ResolvedObservationMasking } from "./harness-observation-masking.js";
+export type { ObservationMaskingConfig, ResolvedObservationMasking };
 
 /** Default tools-array budget in wire tokens per turn (`schemaBudget` default; tool-schema-allocator.ts). */
 export const DEFAULT_TOOL_SCHEMA_BUDGET = 4000;
@@ -295,6 +297,15 @@ export interface HarnessConfig {
    * cross-tier ablation. (`RA_RESOURCE_METER=1`)
    */
   readonly resourceMeter?: boolean;
+  /**
+   * Observation masking. When `enabled`, the projector replaces each tool result
+   * older than the newest `keepRecentToolResults` (default 4) and longer than
+   * `minCharsToMask` (default 400) with a one-line pointer (tool, size, ref).
+   * Control and meta tools, failed or refused calls and media results are never
+   * masked. No summarizer call; the system prompt is untouched. Config only.
+   * Default OFF pending an ablation.
+   */
+  readonly observationMasking?: ObservationMaskingConfig;
   /**
    * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model
    * (`profile.thinkingModel`, a capability signal, never a model id), the
@@ -726,6 +737,8 @@ export interface ResolvedHarness {
   readonly leanFinalTurn?: true;
   /** Resource meter (see `HarnessConfig.resourceMeter`). Present only when on. */
   readonly resourceMeter?: true;
+  /** Observation masking (see `HarnessConfig.observationMasking`), defaults filled. Present only when enabled. */
+  readonly observationMasking?: ResolvedObservationMasking;
   /** Final-turn thinking (see `HarnessConfig.finalTurnThinking`). Present only when `"adaptive"`. */
   readonly finalTurnThinking?: "adaptive";
   /** Full tool schema fill (see `HarnessConfig.fullToolSchemaFill`). Present only when `"adaptive"`. */
@@ -825,6 +838,7 @@ export function resolveHarnessConfig(
   const toolSchemaBudget = clampToolSchemaBudget(config.toolSchemaBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   const guardIds = splitGuardIds(config.disabledGuards);
+  const observationMasking = resolveObservationMasking(config.observationMasking);
   // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
   const parallelHint =
     config.parallelToolHint === undefined ? parallelToolHintMode()
@@ -887,6 +901,7 @@ export function resolveHarnessConfig(
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),
     ...(pick(config.resourceMeter, resourceMeterEnabled()) ? { resourceMeter: true as const } : {}),
+    ...(observationMasking !== undefined ? { observationMasking } : {}),
     ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
     ...((config.fullToolSchemaFill ?? fullToolSchemaFillMode()) === "adaptive" ? { fullToolSchemaFill: "adaptive" as const } : {}),
     ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
