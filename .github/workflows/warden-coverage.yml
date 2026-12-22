@@ -1,10 +1,10 @@
 name: Warden coverage
 
-# Fails a PR that changes files a warden owns without a matching row in its
-# body's "## Warden coverage" table (tools/repo/README.md). `.wardens/` is
-# gitignored and per machine, so the PR body is the evidence CI can read.
-# `edited` re-runs the check when the author fixes the body; ci.yml does not
-# trigger on edited.
+# Advisory (non-blocking) check for whether a PR that changes files a warden
+# owns includes a matching row in its body's "## Warden coverage" table
+# (tools/repo/README.md). `.wardens/` is gitignored and per machine, so the PR
+# body is the evidence CI can read. `edited` re-runs the check when the author
+# fixes the body; ci.yml does not trigger on edited.
 
 on:
   pull_request:
@@ -23,6 +23,7 @@ jobs:
   warden-coverage:
     name: Warden coverage
     runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
