@@ -389,6 +389,9 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     ...(retryPolicy ? { retryPolicy } : {}),
     ...(observabilityVerbosity ? { observabilityVerbosity } : {}),
     skills,
+    ...(autonomicsTurn.builtinPins(sessionId).length > 0
+      ? { builtinSkillPins: autonomicsTurn.builtinPins(sessionId) }
+      : {}),
     ...(budget ? { budget } : {}),
     ...(grounding ? { grounding } : {}),
     ...(fabricationGuard ? { fabricationGuard } : {}),

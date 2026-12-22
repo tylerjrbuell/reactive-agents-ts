@@ -13,4 +13,10 @@ describe("ToolPosturePicker compact popover in ChatQuickBar", () => {
     expect(pickerSrc).toMatch(/\.posture-popover\s*\{[^}]*position:\s*fixed;/s);
     expect(pickerSrc).toMatch(/\.posture-pop-wrap\s*\{[^}]*flex-shrink:\s*0;/s);
   }, 15000);
+  it("prevents provider/model pills from squeezing or wrapping onto 2 lines at narrow widths", () => {
+    expect(quickBarSrc).toMatch(/\.combo\s*\{[^}]*flex:\s*0\s+0\s+auto;/s);
+    expect(quickBarSrc).toMatch(/\.combo\s*\{[^}]*white-space:\s*nowrap;/s);
+    expect(quickBarSrc).toMatch(/\.seg\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s);
+    expect(quickBarSrc).toMatch(/\.txt\s*\{[^}]*white-space:\s*nowrap;/s);
+  }, 15000);
 });

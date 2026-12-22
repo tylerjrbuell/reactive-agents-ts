@@ -144,6 +144,24 @@
       lastSyncedSig = sig;
     });
   });
+
+  // Refresh autonomous runs & delegation batches whenever an active Home Chat
+  // turn finishes (completed, failed, or stopped) so the floating `N running ^`
+  // pill and right-panel `In progress` section clear immediately.
+  let wasSendingActive = false;
+  $effect(() => {
+    const isSendingActive = Boolean(
+      targetSessionId && chat.activeSessionId === targetSessionId && chat.sending,
+    );
+    const botId = entry.id;
+    const configured = entry.configured;
+    untrack(() => {
+      if (wasSendingActive && !isSendingActive && configured && homeSessionId) {
+        void loadHomeChat(botId, true);
+      }
+      wasSendingActive = isSendingActive;
+    });
+  });
 </script>
 
 <div

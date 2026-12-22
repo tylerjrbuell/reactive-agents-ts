@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentStreamEvent } from "@reactive-agents/runtime";
-import { knownWindowTokens, makeContextFallback, storedContextOfPressure } from "../services/chat-context-fallback.js";
+import { knownWindowTokens, makeContextFallback, mergeTurnContext, storedContextOfPressure } from "../services/chat-context-fallback.js";
 
 const usage = (provider: string, model: string, tokensIn?: number): AgentStreamEvent => ({
   _tag: "TokenUsage",
@@ -61,5 +61,21 @@ describe("storedContextOfPressure", () => {
 
   it("a guess the prompt disproved stores tokens only", () => {
     expect(storedContextOfPressure({ ...p, tokensUsed: 623_100, tokensAvailable: 0, utilizationPct: 100, level: "critical", windowSource: "estimated" })).toEqual({ tokensUsed: 623_100 });
+  });
+});
+
+describe("mergeTurnContext", () => {
+  it("preserves peak turn context when a tiny wrap-up / tools-withheld call reports fewer tokens", () => {
+    const peak = { tokensUsed: 63_900, windowTokens: 1_000_000, utilizationPct: 6, level: "low" as const };
+    const wrapUp = { tokensUsed: 437, windowTokens: 1_000_000, utilizationPct: 0, level: "low" as const };
+    expect(mergeTurnContext(peak, wrapUp)).toEqual(peak);
+  });
+
+  it("adopts a larger reading and resets to a smaller reading after mid-turn compaction", () => {
+    const prev = { tokensUsed: 20_000, windowTokens: 1_000_000, utilizationPct: 2, level: "low" as const };
+    const higher = { tokensUsed: 63_900, windowTokens: 1_000_000, utilizationPct: 6, level: "low" as const };
+    const postCompact = { tokensUsed: 8_200, windowTokens: 1_000_000, utilizationPct: 1, level: "low" as const };
+    expect(mergeTurnContext(prev, higher)).toEqual(higher);
+    expect(mergeTurnContext(higher, postCompact, true)).toEqual(postCompact);
   });
 });

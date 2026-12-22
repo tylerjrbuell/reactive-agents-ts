@@ -1,6 +1,6 @@
 ---
 name: cortex-lab
-description: Inspect and manage saved Lab agents, library/workspace/living skills, and eval sets/cases in Cortex. Mutating actions are approval-gated.
+description: Inspect and manage Cortex Lab saved agents, skill library entries, and eval suites (mutations require approval).
 ---
 
 # Cortex Lab

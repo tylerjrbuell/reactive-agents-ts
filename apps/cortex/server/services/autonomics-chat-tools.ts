@@ -679,6 +679,7 @@ export class AutonomicsTurnState {
   private readonly active = new Set<string>();
   private readonly hydrated = new Set<string>();
   private readonly desk = new DeskTurnState();
+  private readonly turnBuiltinPins = new Map<string, readonly string[]>();
 
   /** Rehydrate sticky state from `cortex_chat_turns` once per session after restart. */
   hydrateFromDb(sessionId: string, db: ChatTurnsDb): boolean {
@@ -720,6 +721,11 @@ export class AutonomicsTurnState {
     return this.desk.packs(sessionId, db);
   }
 
+  /** Explicit per-turn `/skill cortex-*` pins requested on the current turn. */
+  builtinPins(sessionId: string): readonly string[] {
+    return this.turnBuiltinPins.get(sessionId) ?? [];
+  }
+
   has(sessionId: string, db?: ChatTurnsDb): boolean {
     if (this.active.has(sessionId) || this.desk.hasAny(sessionId, db)) return true;
     return db ? this.hydrateFromDb(sessionId, db) : false;
@@ -729,6 +735,7 @@ export class AutonomicsTurnState {
     this.active.delete(sessionId);
     this.hydrated.delete(sessionId);
     this.desk.forget(sessionId);
+    this.turnBuiltinPins.delete(sessionId);
   }
 
   async prepare(
@@ -760,6 +767,13 @@ export class AutonomicsTurnState {
       evicted = true;
       await opts.evict();
     };
+    const nextPins = [...new Set((opts.pins ?? []).map((p) => p.trim().toLowerCase()).filter((p) => p.startsWith("cortex-")))].sort();
+    const prevPins = this.turnBuiltinPins.get(sessionId) ?? [];
+    if (nextPins.join(",") !== prevPins.join(",")) {
+      if (nextPins.length > 0) this.turnBuiltinPins.set(sessionId, nextPins);
+      else this.turnBuiltinPins.delete(sessionId);
+      await evictOnce();
+    }
     if (!orchestratorHome && want !== alreadyActive) {
       want ? this.active.add(sessionId) : this.active.delete(sessionId);
       await evictOnce();

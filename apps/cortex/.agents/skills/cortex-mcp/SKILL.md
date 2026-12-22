@@ -1,6 +1,6 @@
 ---
 name: cortex-mcp
-description: List saved Cortex MCP servers or curated connector presets (no secrets) and enable, disable, test, or delete servers with user approval.
+description: Manage saved Cortex MCP servers and curated connector presets (enable, disable, probe, or delete with approval).
 ---
 
 # Cortex MCP

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { carryContext, latestContext } from "./chat-context.js";
+import { carryContext, latestContext, preferPeakContext } from "./chat-context.js";
 import type { ChatContext, ChatTurn } from "./stores/chat-store.js";
 
 const ctx = (pct: number): ChatContext => ({ tokensUsed: pct * 10, windowTokens: 1000, utilizationPct: pct, level: "low" });
@@ -60,5 +60,19 @@ describe("carryContext", () => {
     const server = [turn(11, "user"), { ...turn(12, "assistant"), compaction: serverComp }];
     expect(carryContext(local, server)[1]?.compaction).toEqual(serverComp);
     expect(carryContext(local, [turn(11, "user"), turn(12, "assistant")], { afterCompaction: true })[1]?.compaction).toBeUndefined();
+  });
+});
+
+describe("preferPeakContext", () => {
+  it("keeps the peak turn reading when a tiny final wrap-up call reports 437 tokens", () => {
+    const peak: ChatContext = { tokensUsed: 63_900, windowTokens: 1_000_000, utilizationPct: 6, level: "low" };
+    const wrapUp: ChatContext = { tokensUsed: 437, windowTokens: 1_000_000, utilizationPct: 0, level: "low" };
+    expect(preferPeakContext(peak, wrapUp)).toEqual(peak);
+  });
+
+  it("resets to the post-compaction reading when compacted is true", () => {
+    const peak: ChatContext = { tokensUsed: 63_900, windowTokens: 1_000_000, utilizationPct: 6, level: "low" };
+    const compacted: ChatContext = { tokensUsed: 8_000, windowTokens: 1_000_000, utilizationPct: 1, level: "low" };
+    expect(preferPeakContext(peak, compacted, true)).toEqual(compacted);
   });
 });

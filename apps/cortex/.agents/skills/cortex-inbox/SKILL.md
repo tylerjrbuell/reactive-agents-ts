@@ -1,6 +1,6 @@
 ---
 name: cortex-inbox
-description: List pending Cortex Bot Inbox DecisionGates, WorkItems, and durable waits, and resolve gates with user approval.
+description: Inspect pending Cortex Bot Inbox DecisionGates, WorkItems, and durable waits, and resolve gates with approval.
 ---
 
 # Cortex Inbox

@@ -432,16 +432,22 @@ export function projectBotAutonomousRuns(
        WHERE r.agent_id = ?
          AND (
            ? = ''
-           OR r.run_id NOT IN (
-             SELECT run_id FROM cortex_chat_turns
-             WHERE session_id = ? AND run_id IS NOT NULL
+           OR (
+             r.run_id NOT IN (
+               SELECT run_id FROM cortex_chat_turns
+               WHERE session_id = ? AND run_id IS NOT NULL
+             )
+             AND r.run_id NOT IN (
+               SELECT DISTINCT run_id FROM cortex_events
+               WHERE session_id = ? AND run_id IS NOT NULL
+             )
            )
          )
        GROUP BY r.run_id
        ORDER BY r.started_at DESC
        LIMIT ?`,
     )
-    .all(botId, homeSessionId, homeSessionId, safeLimit) as AutonomousRunQueryRow[];
+    .all(botId, homeSessionId, homeSessionId, homeSessionId, safeLimit) as AutonomousRunQueryRow[];
 
   return rows.map((r) => ({
     runId: r.run_id,

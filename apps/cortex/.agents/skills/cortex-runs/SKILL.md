@@ -1,6 +1,6 @@
 ---
 name: cortex-runs
-description: List, inspect, cancel, rerun, or delete Cortex runs with bounded summaries, cost breakdown, failure cause, and lineage.
+description: Inspect, cancel, rerun, or delete Cortex runs with bounded summaries, cost breakdown, failure diagnosis, and lineage.
 ---
 
 # Cortex Runs

@@ -30,6 +30,7 @@
   import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { getDefaultModel, getDefaultProvider } from "$lib/stores/settings.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -62,8 +63,8 @@
   let selectedArchetype = $state<AutonomicArchetype["id"] | null>(null);
   let role = $state<BotRole>("specialist");
 
-  let provider = $state("anthropic");
-  let model = $state("");
+  let provider = $state(getDefaultProvider() || "anthropic");
+  let model = $state(getDefaultModel());
   let posture = $state<AutonomicPosture>("read-only");
   let memoryEnabled = $state(true);
   let memoryPinnedCore = $state(true);
@@ -134,9 +135,10 @@
     untrack(() => {
       error = "";
       selectedArchetype = null;
-      let initialProvider = "anthropic";
+      const defaultProvider = getDefaultProvider() || "anthropic";
+      const defaultModel = getDefaultModel().trim();
+      let initialProvider = defaultProvider;
       let hasExistingModel = false;
-
       if (target) {
         name = target.name;
         id = target.id;
@@ -145,7 +147,7 @@
         purposeEditedByUser = Boolean(description.trim());
         systemPrompt = target.systemPrompt ?? "";
         soulEditedByUser = Boolean(systemPrompt.trim());
-        initialProvider = target.provider ?? "anthropic";
+        initialProvider = target.provider ?? defaultProvider;
         provider = initialProvider;
         model = target.model ?? "";
         hasExistingModel = Boolean(model.trim());
@@ -165,9 +167,9 @@
         purposeEditedByUser = Boolean(draft.description.trim());
         systemPrompt = draft.systemPrompt;
         soulEditedByUser = Boolean(draft.systemPrompt.trim());
-        initialProvider = draft.provider || "anthropic";
+        initialProvider = draft.provider || defaultProvider;
         provider = initialProvider;
-        model = draft.model;
+        model = draft.model || (draft.provider ? "" : defaultModel);
         hasExistingModel = Boolean(model.trim());
         posture = draft.toolPosture;
         role = "specialist";
@@ -186,7 +188,8 @@
         systemPrompt = "";
         soulEditedByUser = false;
         provider = initialProvider;
-        model = "";
+        model = defaultModel;
+        hasExistingModel = Boolean(defaultModel);
         posture = "read-only";
         role = "specialist";
         memoryEnabled = true;
@@ -196,7 +199,6 @@
         maxCostPerDay = "";
         enabled = true;
       }
-
       void ensureProviders();
       void loadModelsFor(initialProvider, hasExistingModel);
     });

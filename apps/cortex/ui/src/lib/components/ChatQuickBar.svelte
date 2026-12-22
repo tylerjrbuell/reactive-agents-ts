@@ -85,17 +85,18 @@
   .quick { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; padding: 6px 10px 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .quick::-webkit-scrollbar { display: none; }
   .quick :global(.quick-chip) { max-width: 100%; min-width: 0; flex-shrink: 0; }
-  /* provider · model: whisper-quiet chip; the model part gives way first (ellipsis). */
-  .combo { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 5px; min-width: 0; max-width: 100%; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
+  /* provider · model: whisper-quiet chip; never wraps onto 2 lines or squeezes provider to "ol...". */
+  .combo { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 5px; min-width: max-content; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); white-space: nowrap; transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
   .combo:hover { background: var(--cortex-surface-2); color: var(--cortex-text-2); }
-  .seg { display: inline-flex; min-width: 0; height: 20px; align-items: center; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .seg { display: inline-flex; flex-shrink: 0; min-width: 0; height: 20px; align-items: center; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
   .seg:hover { background: var(--cortex-surface-3); color: var(--cortex-text); }
   .seg:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
-  .seg:last-child { flex: 0 1 auto; }
-  .dot { color: var(--cortex-text-3); }
-  .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .seg:last-child { max-width: 180px; }
+  .dot { color: var(--cortex-text-3); flex-shrink: 0; }
+  .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skill {
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 5px;
     height: 22px;
@@ -106,6 +107,7 @@
     color: var(--cortex-accent);
     font: inherit;
     font-size: var(--cortex-t-2xs);
+    white-space: nowrap;
     cursor: pointer;
   }
   .config {
