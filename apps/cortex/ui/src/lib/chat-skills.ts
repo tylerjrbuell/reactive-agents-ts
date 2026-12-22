@@ -45,6 +45,8 @@ export function skillSourceLabel(source: DiscoveredSkill["source"]): string {
       return "configured folder";
     case "global":
       return "your home folder";
+    case "builtin":
+      return "Cortex built-in";
     default:
       return "skills folder";
   }

@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { join, normalize, resolve } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -19,13 +19,40 @@ export const SKILL_DIRECTORY_CANDIDATES = [
   "apps/cortex/.agents/skills",
 ] as const;
 
+function hasDir(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Absolute path to the `apps/cortex` package (parent of `server/`), derived from this module.
- * Used so skill discovery still works when `process.cwd()` is not the repo or `apps/cortex`
- * (e.g. launching the server from `$HOME` or an IDE).
+ * Absolute path to the `apps/cortex` package root, derived from this module.
+ * Works both from source (`server/services/skill-directories.ts`) and bundled `dist/index.js`
+ * (including published `@reactive-agents/cortex` installs), so built-in skill discovery
+ * still works when `process.cwd()` or the active workspace is outside the repo.
  */
 export function getCortexAppRoot(): string {
+  let cursor = dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 4; depth++) {
+    if (hasDir(join(cursor, ".agents", "skills"))) {
+      return normalize(resolve(cursor));
+    }
+    const parent = dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
   return normalize(resolve(fileURLToPath(new URL("../..", import.meta.url))));
+}
+
+/**
+ * Absolute path to Cortex's bundled built-in skills directory (`<cortexAppRoot>/.agents/skills`).
+ * Contains built-in skills (`cortex-orchestration`, `cortex-runs`, `cortex-inbox`, `cortex-mcp`,
+ * `cortex-settings`, `cortex-lab`) that remain available across every workspace.
+ */
+export function cortexBuiltinSkillsDir(): string {
+  return normalize(join(getCortexAppRoot(), ".agents", "skills"));
 }
 
 /**

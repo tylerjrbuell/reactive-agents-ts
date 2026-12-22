@@ -22,6 +22,7 @@ import { normalizeCortexAgentConfig } from "../services/cortex-agent-config.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { cortexAgentBuilder, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
+import { cortexBuiltinSkillsDir } from "../services/skill-directories.js";
 import { FULL_CONFIG_BODY } from "./fixtures/full-config-body.js";
 
 let dir: string;
@@ -38,10 +39,25 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** toConfig() of the builder Cortex runs vs. toConfig() of the mapped AgentConfig alone. */
+/**
+ * toConfig() of the builder Cortex runs vs. toConfig() of the mapped AgentConfig alone.
+ * `cortexAgentBuilder` attaches Cortex's machine-local built-in skills directory in memory
+ * (kept out of portable AgentConfig exports); normalize that documented overlay here so
+ * every other field must still match `mapped` strictly.
+ */
 async function builtVsMapped(params: BuildCortexAgentParams) {
   const built = (await cortexAgentBuilder(params)).toConfig();
   const mapped = (await agentConfigToBuilder(cortexParamsToAgentConfig(params))).toConfig();
+  const builtinDir = cortexBuiltinSkillsDir();
+  if (mapped.skills && built.skills?.paths?.includes(builtinDir) && !mapped.skills.paths?.includes(builtinDir)) {
+    const rest = built.skills.paths.filter((p) => p !== builtinDir);
+    const { paths: _dropped, ...skillsRest } = built.skills;
+    const normalizedBuilt = {
+      ...built,
+      skills: rest.length > 0 ? { ...skillsRest, paths: rest } : skillsRest,
+    };
+    return { built: normalizedBuilt, mapped };
+  }
   return { built, mapped };
 }
 
