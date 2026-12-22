@@ -428,6 +428,7 @@ export {
   type RunRecord,
   type RunStatus as RunStoreStatus,
 } from "./services/run-store.js";
+export { InMemoryRunStoreLive, makeInMemoryRunStore } from "./services/in-memory-run-store.js";
 export {
   WORK_ITEM_STATUSES,
   WorkItemStatusSchema,

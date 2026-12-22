@@ -33,7 +33,8 @@ import {
 } from "@reactive-agents/reasoning";
 import { emitErrorSwallowed, errorTag, type RunControllerLike } from "@reactive-agents/core";
 import type { AgentResult } from "../builder/agent-result.js";
-import { RunStoreLive, RunStoreService } from "../services/run-store.js";
+import { RunStoreService, type RunStore } from "../services/run-store.js";
+import { runStoreLayerFor } from "../services/run-store-layer.js";
 import { summarizeLoopStop } from "../loop-stop-summary.js";
 
 /** Extra iterations a resume gets when the caller does not say (the stopped run's own cap is spent). */
@@ -144,12 +145,14 @@ export const surfaceLoopStop = (
   params: {
     readonly runId?: string;
     readonly dbPath?: string;
+    /** A supplied `RunStore` (`.withDurableRuns({ store })`); wins over `dbPath`. */
+    readonly store?: RunStore;
     readonly record: LoopStopRecord | undefined;
     /** The run this one continues (`resumeRun` with `newRun`), stamped on the result. */
     readonly continuedFrom?: string;
   },
 ): Effect.Effect<AgentResult> => {
-  const { runId, dbPath } = params;
+  const { runId, dbPath, store: suppliedStore } = params;
   const record = params.record ?? loopStopOfResult(result);
   const withRunId =
     runId !== undefined
@@ -163,7 +166,7 @@ export const surfaceLoopStop = (
         const store = yield* RunStoreService;
         yield* store.setLoopStop(runId, loopStop);
       }).pipe(
-        Effect.provide(RunStoreLive(dbPath)),
+        Effect.provide(runStoreLayerFor({ dbPath, ...(suppliedStore !== undefined ? { store: suppliedStore } : {}) })),
         Effect.catchAllDefect((defect) =>
           emitErrorSwallowed({ site: "runtime/src/engine/loop-stop-resume.ts:setLoopStop", tag: errorTag(defect) }),
         ),

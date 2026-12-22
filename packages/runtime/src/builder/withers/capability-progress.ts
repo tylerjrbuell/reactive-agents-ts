@@ -5,6 +5,7 @@
  * Class methods on the builder are thin delegates that mutate state via these
  * helpers and return `this` for chaining; public-contract JSDoc moved verbatim.
  */
+import { BuildValidationError } from '../../build-validation.js'
 import type { CostTrackingOptions } from '../types.js'
 import type { BuilderState } from './_state.js'
 import type { SkillsOptions } from '../../runtime-skills-layer.js'
@@ -27,7 +28,19 @@ import { requiresTools } from '../../chat.js'
  */
 export const applyWithCostTracking = (state: BuilderState, options?: CostTrackingOptions) => {
     state._enableCostTracking = true
-    if (options) state._costTrackingOptions = options
+    if (options) {
+        if (options.store !== undefined) {
+            const missing = ['loadSpend', 'addSpend', 'close'].filter(
+                (m) => typeof Reflect.get(Object(options.store), m) !== 'function',
+            )
+            if (missing.length > 0) {
+                throw new BuildValidationError([
+                    `withCostTracking(): \`store\` must be a BudgetStore; missing method(s) ${missing.map((m) => `\`${m}\``).join(', ')}.`,
+                ])
+            }
+        }
+        state._costTrackingOptions = options
+    }
 }
 
 

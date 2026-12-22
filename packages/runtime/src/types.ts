@@ -692,9 +692,8 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
    * recompiles the per-run `HarnessPlan`.
    */
   adaptiveHarness: Schema.optional(Schema.Boolean),
-  /** Opt-in durable run persistence (`.withDurableRuns()`): kernel-state snapshots
-   *  to a SQLite RunStore every `checkpointEvery` iterations, pruned by `retention`.
-   *  Absent ⇒ off (zero overhead). */
+  /** Opt-in durable run persistence (`.withDurableRuns()`): kernel-state snapshots every
+   *  `checkpointEvery` iterations, pruned by `retention`. Absent ⇒ off (zero overhead). */
   durableRuns: Schema.optional(
     Schema.Struct({
       dir: Schema.optional(Schema.String),
@@ -791,6 +790,7 @@ export type ReactiveAgentsConfig = Schema.Schema.Type<typeof ReactiveAgentsConfi
    */
   readonly agentDisplayName?: string;
   readonly reasoningOptions?: ReasoningOptions;
+  readonly durableRuns?: { readonly store?: import("./services/run-store.js").RunStore }; // live RunStore from `.withDurableRuns({ store })`, not Schema-serialised
   /**
    * Durable HITL approval policy (Phase D). Resolved from `.withApprovalPolicy()`.
    * Carries a `requireFor` predicate (a function), so it lives on the non-Schema

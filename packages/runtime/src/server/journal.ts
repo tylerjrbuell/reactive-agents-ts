@@ -11,15 +11,16 @@
  *  - `toJournaledSSE` / `replaySSE` — serialize wire events to a `text/event-stream`
  *    `Response`, stamping `id: <seq>` lines so bindings can resume from a cursor.
  *
- * DURABILITY NOTE (v1): `openJournal` builds a fresh `RunStoreLive` layer per call,
- * which opens the SQLite file per operation. This mirrors the existing per-call
+ * DURABILITY NOTE (v1): `openJournal` builds the default `RunStoreLive` layer per call,
+ * which opens the SQLite file per operation (a supplied `store` is reused as is). This mirrors the existing per-call
  * store idiom in `engine/durable-resume.ts` (listDurableRuns / markRunStatus / …),
  * so we keep it for consistency. Measurable overhead under load — logged as a GAP.
  */
 import { Effect } from "effect";
 import { errorMessage } from "@reactive-agents/core";
 import type { AgentStreamEvent } from "../stream-types.js";
-import { RunStoreLive, RunStoreService } from "../services/run-store.js";
+import { RunStoreService } from "../services/run-store.js";
+import { runStoreLayerFor, type DurableStoreRef } from "../services/run-store-layer.js";
 
 export type WireEvent = Record<string, unknown> & { _tag: string };
 
@@ -70,13 +71,15 @@ export interface JournalHandle {
   status(): Promise<string | undefined>;
 }
 
-export const openJournal = (dbPath: string, runId: string): JournalHandle => {
+/** Open the run's journal on `store` (`{ dbPath, store? }` from `agent.getDurableInfo()`) or on the SQLite file at a bare `dbPath`. */
+export const openJournal = (storeRef: string | DurableStoreRef, runId: string): JournalHandle => {
+  const layer = runStoreLayerFor(typeof storeRef === "string" ? { dbPath: storeRef } : storeRef);
   const program = <A>(f: (store: typeof RunStoreService.Service) => Effect.Effect<A>) =>
     Effect.runPromise(
       Effect.gen(function* () {
         const store = yield* RunStoreService;
         return yield* f(store);
-      }).pipe(Effect.provide(RunStoreLive(dbPath))),
+      }).pipe(Effect.provide(layer)),
     );
   return {
     append: (event) =>

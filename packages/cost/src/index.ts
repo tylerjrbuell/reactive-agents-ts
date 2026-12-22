@@ -50,7 +50,8 @@ export type { PromptCompressor } from "./compression/prompt-compressor.js";
 export { makeBudgetEnforcer } from "./budgets/budget-enforcer.js";
 export type { BudgetEnforcer, BudgetState } from "./budgets/budget-enforcer.js";
 export { makeBudgetDb, todayKey, monthKey } from "./budgets/budget-db.js";
-export type { BudgetDb } from "./budgets/budget-db.js";
+export type { BudgetDb, BudgetStore } from "./budgets/budget-db.js";
+export { makeInMemoryBudgetStore } from "./budgets/in-memory-budget-store.js";
 
 // ─── Analytics ───
 export { makeCostTracker } from "./analytics/cost-tracker.js";

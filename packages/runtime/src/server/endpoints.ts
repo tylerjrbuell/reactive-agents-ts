@@ -23,7 +23,8 @@
  */
 import { Effect } from "effect";
 import type { ReactiveAgent } from "../reactive-agent.js";
-import { RunStoreLive, RunStoreService } from "../services/run-store.js";
+import { RunStoreService } from "../services/run-store.js";
+import { runStoreLayerFor } from "../services/run-store-layer.js";
 import { createEndpointGuards, DEFAULT_LIMITS, type EndpointLimits } from "./guards.js";
 import {
   enrichStream,
@@ -82,7 +83,7 @@ async function resolveRunOwnerGuard(
     Effect.gen(function* () {
       const store = yield* RunStoreService;
       return yield* store.getRun(runId);
-    }).pipe(Effect.provide(RunStoreLive(durable.dbPath))),
+    }).pipe(Effect.provide(runStoreLayerFor(durable))),
   );
   if (!run) {
     return { ok: false, response: json({ error: "not found" }, 404) };
@@ -199,7 +200,7 @@ export const createAgentEndpoint = (agent: ReactiveAgent, opts: AgentEndpointOpt
       onRunId:
         durable === undefined
           ? undefined
-          : (runId: string) => resolveJournal(openJournal(durable.dbPath, runId)),
+          : (runId: string) => resolveJournal(openJournal(durable, runId)),
     });
     if (durable === undefined) resolveJournal(undefined);
 
@@ -248,7 +249,7 @@ export const createRunAttachEndpoint = (
     const guard = await resolveRunOwnerGuard(agent, req, opts.identify, params.runId);
     if (!guard.ok) return guard.response;
     const cursor = Number(new URL(req.url).searchParams.get("cursor") ?? "0");
-    const journal = openJournal(durable.dbPath, params.runId);
+    const journal = openJournal(durable, params.runId);
     const status = await journal.status();
     if (status === undefined) return json({ error: "run not found" }, 404);
 

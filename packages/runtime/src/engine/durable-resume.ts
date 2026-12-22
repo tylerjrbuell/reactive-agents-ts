@@ -17,8 +17,8 @@ import { Effect } from "effect";
 import { resolve as resolvePath } from "node:path";
 import { deserializeKernelState, resumeMaxIterations, serializeKernelState } from "@reactive-agents/reasoning";
 import { withResumedCap } from "./loop-stop-resume.js";
+import { runStoreLayerFor, type DurableStoreRef } from "../services/run-store-layer.js";
 import {
-  RunStoreLive,
   RunStoreService,
   type RunRecord,
   type RunStatus,
@@ -77,9 +77,8 @@ export const checkpointTaskId = (stateJson: string): string | undefined => {
   return typeof taskId === "string" && taskId.length > 0 ? taskId : undefined;
 };
 
-export const loadResumePayload = (params: {
+export const loadResumePayload = (params: DurableStoreRef & {
   readonly runId: string;
-  readonly dbPath: string;
   readonly currentConfigHash: string;
 }): Effect.Effect<
   ResumePayload,
@@ -117,7 +116,7 @@ export const loadResumePayload = (params: {
       checkpointIteration: checkpoint.iteration,
       ...(taskId !== undefined ? { taskId } : {}),
     };
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * The data needed to fork a NEW run from any checkpoint of a prior run
@@ -146,9 +145,8 @@ export interface ForkPayload {
  * Fails `DurableRunNotFoundError` when the run row or a qualifying checkpoint
  * is missing.
  */
-export const loadForkPayload = (params: {
+export const loadForkPayload = (params: DurableStoreRef & {
   readonly runId: string;
-  readonly dbPath: string;
   readonly at?: number;
 }): Effect.Effect<ForkPayload, DurableRunNotFoundError> =>
   Effect.gen(function* () {
@@ -169,7 +167,7 @@ export const loadForkPayload = (params: {
       );
     }
     return { run, stateJson: checkpoint.stateJson, iteration: checkpoint.iteration };
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * The kernel state a fork child starts from: the checkpoint's state with its
@@ -217,25 +215,23 @@ export const forkStart = (
 };
 
 /** Enumerate persisted runs (newest-updated first), optionally filtered by status/userId. */
-export const listDurableRuns = (params: {
-  readonly dbPath: string;
+export const listDurableRuns = (params: DurableStoreRef & {
   readonly status?: RunStatus;
   readonly userId?: string;
 }): Effect.Effect<readonly RunRecord[], never> =>
   Effect.gen(function* () {
     const store = yield* RunStoreService;
     return yield* store.listRuns({ status: params.status, userId: params.userId });
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
-export const markRunStatus = (params: {
-  readonly dbPath: string;
+export const markRunStatus = (params: DurableStoreRef & {
   readonly runId: string;
   readonly status: RunStatus;
 }): Effect.Effect<void, never> =>
   Effect.gen(function* () {
     const store = yield* RunStoreService;
     yield* store.setStatus(params.runId, params.status);
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * Durable HITL (Phase D): record a human's approve/deny on a run's pending
@@ -243,8 +239,7 @@ export const markRunStatus = (params: {
  * already decided, completed, or never paused). Returns the decided gateId so the
  * caller can bind `approvalDecisionSlot` for the resumed run.
  */
-export const decideApprovalRecord = (params: {
-  readonly dbPath: string;
+export const decideApprovalRecord = (params: DurableStoreRef & {
   readonly runId: string;
   readonly status: "approved" | "denied";
   readonly reason?: string;
@@ -259,16 +254,15 @@ export const decideApprovalRecord = (params: {
     }
     yield* store.decideApproval(params.runId, pending.gateId, params.status, params.reason);
     return { gateId: pending.gateId };
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
-export const getPendingApprovalAt = (params: {
-  readonly dbPath: string;
+export const getPendingApprovalAt = (params: DurableStoreRef & {
   readonly runId: string;
 }): Effect.Effect<ApprovalRecord | undefined, never> =>
   Effect.gen(function* () {
     const store = yield* RunStoreService;
     return yield* store.getPendingApproval(params.runId);
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * Durable HITL (Phase D): create (or replace) a run row for the non-streaming
@@ -276,8 +270,7 @@ export const getPendingApprovalAt = (params: {
  * `runStream()` produce identical run rows (same config-hash guard on resume).
  * Idempotent (INSERT OR REPLACE) — safe to call again when resuming the same id.
  */
-export const createDurableRun = (params: {
-  readonly dbPath: string;
+export const createDurableRun = (params: DurableStoreRef & {
   readonly runId: string;
   readonly agentId: string;
   readonly task: string;
@@ -306,7 +299,7 @@ export const createDurableRun = (params: {
       // Absolute, so a resume from another process/cwd lands in the same directory.
       ...(params.workspace !== undefined ? { workspace: resolvePath(params.workspace) } : {}),
     });
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * The one writer of an approval pause: status → awaiting-approval + a pending
@@ -329,12 +322,11 @@ export const writeApprovalPause = (
   });
 
 /** Durable HITL (Phase D): persist a paused run for the `run()` path. */
-export const persistApprovalPauseAt = (params: {
-  readonly dbPath: string;
+export const persistApprovalPauseAt = (params: DurableStoreRef & {
   readonly runId: string;
   readonly gate: { gateId: string; toolName: string; args: unknown };
 }): Effect.Effect<void, never> =>
-  writeApprovalPause(params.runId, params.gate).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  writeApprovalPause(params.runId, params.gate).pipe(Effect.provide(runStoreLayerFor(params)));
 
 // ── Agentic-UI durable interaction rail (Task 10) ────────────────────────────
 // Mirror of the approval helpers above (persistApprovalPauseAt /
@@ -368,8 +360,7 @@ export const writeInteractionPause = (
   });
 
 /** Persist a paused-for-interaction run for the `run()` path. */
-export const persistInteractionPauseAt = (params: {
-  readonly dbPath: string;
+export const persistInteractionPauseAt = (params: DurableStoreRef & {
   readonly runId: string;
   readonly interaction: {
     interactionId: string;
@@ -379,7 +370,7 @@ export const persistInteractionPauseAt = (params: {
   };
 }): Effect.Effect<void, never> =>
   writeInteractionPause(params.runId, params.interaction).pipe(
-    Effect.provide(RunStoreLive(params.dbPath)),
+    Effect.provide(runStoreLayerFor(params)),
   );
 
 /**
@@ -390,8 +381,7 @@ export const persistInteractionPauseAt = (params: {
  * case matches 0 rows, which must not be treated as success. Mirrors
  * {@link decideApprovalRecord}.
  */
-export const decideInteractionRecord = (params: {
-  readonly dbPath: string;
+export const decideInteractionRecord = (params: DurableStoreRef & {
   readonly runId: string;
   readonly interactionId: string;
   readonly valueJson: string;
@@ -415,16 +405,15 @@ export const decideInteractionRecord = (params: {
         new InteractionStateError({ runId: params.runId, detail: "interaction already answered" }),
       );
     }
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
-export const getPendingInteractionAt = (params: {
-  readonly dbPath: string;
+export const getPendingInteractionAt = (params: DurableStoreRef & {
   readonly runId: string;
 }): Effect.Effect<InteractionRecord | undefined, never> =>
   Effect.gen(function* () {
     const store = yield* RunStoreService;
     return yield* store.getPendingInteraction(params.runId);
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**
  * Copy a parent run's tool-effect journal rows under a continuation's new run
@@ -434,8 +423,7 @@ export const getPendingInteractionAt = (params: {
  * again. Rows are copied verbatim (status, result, error); the parent's own
  * rows are not touched.
  */
-export const carryToolEffects = (params: {
-  readonly dbPath: string;
+export const carryToolEffects = (params: DurableStoreRef & {
   readonly toRunId: string;
   readonly rows: readonly ToolEffectRow[];
 }): Effect.Effect<void, never> =>
@@ -461,4 +449,4 @@ export const carryToolEffects = (params: {
         });
       }
     }
-  }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+  }).pipe(Effect.provide(runStoreLayerFor(params)));

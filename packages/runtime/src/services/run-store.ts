@@ -421,7 +421,7 @@ interface RunRow {
 }
 
 /** Statuses a run can end in without being resumable by `resumeRun` (completed, or waiting on its own approve/respond rail). */
-const NOT_RESUMABLE: ReadonlySet<string> = new Set(["completed", "awaiting-approval", "awaiting-interaction"]);
+export const NOT_RESUMABLE: ReadonlySet<string> = new Set(["completed", "awaiting-approval", "awaiting-interaction"]);
 
 /** Map a `runs` row to its public record. */
 const runRecordOf = (row: RunRow): RunRecord => {

@@ -45,7 +45,8 @@ import {
     Fiber,
 } from 'effect'
 import { ManagedRuntime } from 'effect'
-import { join } from 'node:path'
+import { durableStoreRef } from '../services/run-store-layer.js'
+import type { RunStore } from '../services/run-store.js'
 import { runFacadeEffect } from './run-facade-effect.js'
 import { surfaceLoopStop, tapLoopStop } from '../engine/loop-stop-resume.js'
 import { todoSeedMetadata, type TodoSeedItem } from '../chat/todo-seed.js'
@@ -186,7 +187,7 @@ export interface RunTaskDeps {
         readonly contract: SchemaContract<unknown>
         readonly options: OutputSchemaOptions
     }
-    readonly durableResume?: { readonly dir: string; readonly configHash: string }
+    readonly durableResume?: { readonly dir: string; readonly store?: RunStore; readonly configHash: string }
     /** Whether `.withTools()` (or `.withDocuments()`) was called at build (the class's `_enableTools`). */
     readonly enableTools: boolean
     readonly setTaskDescription?: (desc: string) => void
@@ -627,7 +628,7 @@ export const buildRunTaskEffect = (
             surfaceLoopStop(result, {
                 ...(options?.durableRunId !== undefined ? { runId: options.durableRunId } : {}),
                 ...(options?.continuedFrom !== undefined ? { continuedFrom: options.continuedFrom } : {}),
-                ...(deps.durableResume !== undefined ? { dbPath: join(deps.durableResume.dir, 'runs.db') } : {}),
+                ...(deps.durableResume !== undefined ? durableStoreRef(deps.durableResume) : {}),
                 record: readLoopStop(),
             })),
         // Carry any provider-fallback exhaustion cause into failed results so
