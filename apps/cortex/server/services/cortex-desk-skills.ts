@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { parseSKILLmd } from "@reactive-agents/reactive-intelligence";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
 import { estimateTokens } from "./cortex-orchestration-skill.js";
-import { getCortexAppRoot } from "./skill-directories.js";
+import { cortexBuiltinSkillsDir } from "./skill-directories.js";
 
 /** Canonical names of the 5 progressive-disclosure Cortex Desk skill packs. */
 export const DESK_SKILL_PACK_NAMES = [
@@ -111,7 +111,7 @@ const PACK_SET: ReadonlySet<string> = new Set(DESK_SKILL_PACK_NAMES);
 
 /** Directory containing Cortex's bundled `.agents/skills` packages. */
 export function deskSkillDir(): string {
-  return path.join(getCortexAppRoot(), ".agents", "skills");
+  return cortexBuiltinSkillsDir();
 }
 
 /** Absolute path to a bundled desk pack's `SKILL.md`. */

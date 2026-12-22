@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { parseSKILLmd } from "@reactive-agents/reactive-intelligence";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
 import { composeDeskTurnSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
-import { getCortexAppRoot } from "./skill-directories.js";
+import { cortexBuiltinSkillsDir } from "./skill-directories.js";
 
 /** Canonical name of the bundled Cortex orchestration skill. */
 export const CORTEX_ORCHESTRATION_SKILL_NAME = "cortex-orchestration";
@@ -31,7 +31,7 @@ export interface CortexOrchestrationSkillCatalog {
 
 /** Directory containing Cortex's bundled `.agents/skills` packages. */
 export function cortexOrchestrationSkillDir(): string {
-  return path.join(getCortexAppRoot(), ".agents", "skills");
+  return cortexBuiltinSkillsDir();
 }
 
 /** Absolute path to the bundled `cortex-orchestration/SKILL.md` file. */

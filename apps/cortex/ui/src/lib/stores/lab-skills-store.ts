@@ -12,7 +12,7 @@ import type { FetchFn } from "./gateway-agents-store.js";
 export type SkillRow = { id?: string; name?: string; description?: string; content?: string };
 
 /** Which scan root a workspace skill came from. */
-export type WorkspaceSkillSource = "agent" | "workspace" | "configured" | "claude" | "global";
+export type WorkspaceSkillSource = "agent" | "workspace" | "configured" | "claude" | "global" | "builtin";
 
 /** A skill an agent rooted at the workspace can load (GET /api/skills/workspace). */
 export type WorkspaceSkillSummary = {
@@ -233,6 +233,7 @@ export const WORKSPACE_SOURCE_LABEL: Record<WorkspaceSkillSource, string> = {
   configured: "configured folder",
   claude: ".claude/skills",
   global: "home folder",
+  builtin: "Cortex built-in",
 };
 
 /**

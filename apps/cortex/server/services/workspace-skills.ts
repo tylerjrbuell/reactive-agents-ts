@@ -20,9 +20,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverSkills, skillScanPaths } from "@reactive-agents/reactive-intelligence";
 import { parseCortexSkillsConfig, type CortexSkillsConfig } from "./cortex-agent-config.js";
+import { cortexBuiltinSkillsDir } from "./skill-directories.js";
 
 /** Which scan root a skill came from (display label for the UI). */
-export type WorkspaceSkillSource = "agent" | "workspace" | "configured" | "claude" | "global";
+export type WorkspaceSkillSource = "agent" | "workspace" | "configured" | "claude" | "global" | "builtin";
 
 /** One discoverable skill (summary only, never the body). */
 export interface WorkspaceSkill {
@@ -59,10 +60,15 @@ export interface WorkspaceSkillScope {
   readonly global?: boolean;
   /** `false`: skip the default workspace dirs (`withSkills({ workspace: false })`); the framework's own rule decides what is left. */
   readonly workspace?: boolean;
+  /** `false`: omit Cortex's built-in bundled skills directory. Defaults to `true`. */
+  readonly builtins?: boolean;
+  /** Override the built-in skills directory path (defaults to {@link cortexBuiltinSkillsDir}). */
+  readonly builtinDir?: string;
 }
 
-function sourceOf(dir: string, scope: WorkspaceSkillScope): WorkspaceSkillSource {
+function sourceOf(dir: string, scope: WorkspaceSkillScope, builtinDir?: string): WorkspaceSkillSource {
   const root = path.resolve(scope.root);
+  if (builtinDir && dir === builtinDir) return "builtin";
   if (scope.agentId && dir === path.join(root, `.${scope.agentId}`, "skills")) return "agent";
   if (dir === path.join(root, ".agents", "skills")) return "workspace";
   if (dir === path.join(root, ".claude", "skills")) return "claude";
@@ -78,23 +84,62 @@ const isDir = (p: string): boolean => {
   }
 };
 
+/**
+ * Append Cortex's built-in skills directory to a skills config so built-in Cortex skills
+ * remain discoverable and activatable in every workspace (including external directories
+ * without `.agents/skills`). Appended after workspace and user-configured paths so
+ * workspace-local and configured overrides take precedence, and skipped when already
+ * covered by the root's default dirs or explicit paths.
+ */
+export function withBuiltinCortexSkills(
+  skills: CortexSkillsConfig,
+  opts: { readonly root?: string; readonly builtinDir?: string } = {},
+): CortexSkillsConfig {
+  const builtinDir = path.resolve(opts.builtinDir ?? cortexBuiltinSkillsDir());
+  if (!isDir(builtinDir)) return skills;
+  const root = opts.root ? path.resolve(opts.root) : undefined;
+  const resolveBase = root ?? process.cwd();
+  const alreadyInPaths = skills.paths.some((p) => path.resolve(resolveBase, p) === builtinDir);
+  const coveredByWorkspace =
+    root !== undefined &&
+    skills.workspace !== false &&
+    (path.join(root, ".agents", "skills") === builtinDir || path.join(root, ".claude", "skills") === builtinDir);
+  if (alreadyInPaths || coveredByWorkspace) return skills;
+  return {
+    ...skills,
+    paths: [...skills.paths, builtinDir],
+  };
+}
+
 /** List the skills a run rooted at `scope.root` can load, through the framework's discovery. */
 export function listWorkspaceSkills(scope: WorkspaceSkillScope): WorkspaceSkillListing {
-  const paths = scope.paths ?? [];
+  const builtinDir =
+    scope.builtins === false ? undefined : path.resolve(scope.builtinDir ?? cortexBuiltinSkillsDir());
+  const basePaths = scope.paths ?? [];
+  const withBuiltins =
+    builtinDir !== undefined
+      ? withBuiltinCortexSkills(
+          {
+            paths: [...basePaths],
+            ...(scope.workspace === false ? { workspace: false as const } : {}),
+          },
+          { root: scope.root, builtinDir },
+        ).paths
+      : basePaths;
   const opts = {
     ...(scope.agentId ? { agentId: scope.agentId } : {}),
     global: scope.global === true,
     ...(scope.workspace === false ? { workspace: false } : {}),
   };
-  const dirs = skillScanPaths(scope.root, paths, opts);
-  const found = discoverSkills(scope.root, paths, opts);
+  const dirs = skillScanPaths(scope.root, withBuiltins, opts);
+  const found = discoverSkills(scope.root, withBuiltins, opts);
   const skills = found.skills.map((s): WorkspaceSkill => {
     const root = path.dirname(path.dirname(s.filePath));
-    return { name: s.name, description: s.description, filePath: s.filePath, root, source: sourceOf(root, scope) };
+    return { name: s.name, description: s.description, filePath: s.filePath, root, source: sourceOf(root, scope, builtinDir) };
   });
   return {
     root: path.resolve(scope.root),
-    scanned: dirs.map((d) => ({ path: d, source: sourceOf(d, scope), exists: isDir(d) })),
+    scanned: dirs.map((d) => ({ path: d, source: sourceOf(d, scope, builtinDir), exists: isDir(d) })),
     skills: [...skills].sort((a, b) => a.name.localeCompare(b.name)),
     collisions: found.collisions,
     warnings: found.warnings,

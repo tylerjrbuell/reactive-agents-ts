@@ -42,7 +42,9 @@ describe("skill row", () => {
 describe("chat skills", () => {
   test("source labels and the row detail", () => {
     expect(skillSourceLabel("claude")).toBe(".claude/skills");
+    expect(skillSourceLabel("builtin")).toBe("Cortex built-in");
     expect(skillDetail({ name: "a", description: "", source: "global" })).toBe("your home folder");
+    expect(skillDetail({ name: "cortex-orchestration", description: "Orchestrate", source: "builtin" })).toBe("Orchestrate · Cortex built-in");
   });
 
   test("fetchSessionSkills reads the session listing and degrades to empty", async () => {

@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  cortexBuiltinSkillsDir,
   discoverSkillDirectoryPaths,
   discoverSkillDirectoryPathsFromBases,
+  getCortexAppRoot,
   SKILL_DIRECTORY_CANDIDATES,
 } from "../services/skill-directories.js";
 
@@ -36,5 +39,11 @@ describe("discoverSkillDirectoryPaths", () => {
 
   test("SKILL_DIRECTORY_CANDIDATES is stable for Lab copy", () => {
     expect(SKILL_DIRECTORY_CANDIDATES.length).toBeGreaterThan(0);
+  });
+
+  test("cortexBuiltinSkillsDir resolves to the bundled Cortex .agents/skills directory", () => {
+    const dir = cortexBuiltinSkillsDir();
+    expect(dir).toBe(join(getCortexAppRoot(), ".agents", "skills"));
+    expect(existsSync(join(dir, "cortex-orchestration", "SKILL.md"))).toBe(true);
   });
 });
