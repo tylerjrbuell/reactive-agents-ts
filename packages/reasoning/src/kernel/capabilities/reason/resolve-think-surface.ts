@@ -27,7 +27,7 @@ import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
-import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
+import { resolveCapability as resolveModelCapability, estimateTokenCount } from "@reactive-agents/llm-provider";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
@@ -143,9 +143,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     ] as readonly ToolSchema[];
 
     // ── Context pressure hard gate ───────────────────────────────────────────
-    // When token budget is exhausted beyond the tier-specific threshold, the
-    // model has nothing useful to reason with. Narrow available tools to only
-    // final-answer so the model's next action is a clean exit.
+    // Size pressure against current-turn projected context occupancy (system
+    // prompt + task + current thread messages), NEVER cumulative `state.tokens`
+    // (which sums every LLM call in the run and caused false pressure-critical
+    // after approval resume, hiding approved tools — traces 01MAD9R2E2JS3XQ4GJP5MRR0VK
+    // and 01MADDG4FH499QW6VZR3KBY4S6).
     //
     // Important: never narrow while required tools are still pending — doing so
     // hides the very tools the harness is demanding, creating an unsatisfiable
@@ -155,10 +157,21 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       input.requiredTools ?? [],
       input.requiredToolQuantities,
     );
+    const turnMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+      ...(input.systemPrompt ? [{ role: "system" as const, content: input.systemPrompt }] : []),
+      ...(input.task ? [{ role: "user" as const, content: input.task }] : []),
+      ...state.messages.map((m) => ({
+        role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
+        content: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+      })),
+    ];
+    const estimatedTurnTokens = turnMessages.length > 0
+      ? yield* estimateTokenCount(turnMessages)
+      : 0;
     const pressureCritical =
       missingRequiredForPressure.length === 0 &&
       shouldNarrowToFinalAnswerOnly({
-        estimatedTokens: state.tokens,
+        estimatedTokens: estimatedTurnTokens,
         maxTokens: profile.maxTokens ?? Number.MAX_SAFE_INTEGER,
         tier: profile.tier,
       });

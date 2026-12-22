@@ -27,6 +27,17 @@ const WEB_SEARCH = {
   parameters: { type: "object", properties: {} },
 };
 
+const FILE_WRITE = {
+  name: "file-write",
+  description: "Write a file",
+  parameters: { type: "object", properties: {} },
+};
+
+/** Build a synthetic message large enough to exceed `mid`'s 0.85 pressure threshold (64k window). */
+const PRESSURE_MESSAGES = [
+  { role: "user" as const, content: "x".repeat(230_000) },
+];
+
 function makeState(overrides: Partial<KernelState> = {}): KernelState {
   const base: KernelState = {
     taskId: "seam-task",
@@ -37,7 +48,7 @@ function makeState(overrides: Partial<KernelState> = {}): KernelState {
     toolsUsed: new Set<string>(),
     scratchpad: new Map<string, string>(),
     iteration: 1,
-    tokens: 63000, // 0.98 of mid's 64k window — past the 0.85 pressure threshold
+    tokens: 63000, // cumulative tokens across the run (must NOT drive single-turn pressure gate)
     cost: 0,
     status: "thinking",
     output: null,
@@ -45,7 +56,7 @@ function makeState(overrides: Partial<KernelState> = {}): KernelState {
     llmCalls: 1,
     meta: { maxIterations: 10 },
     controllerDecisionLog: [],
-    messages: [],
+    messages: PRESSURE_MESSAGES,
     ...overrides,
   };
   // `evidence` is re-derived from the steps, as transitionState would.
@@ -91,5 +102,23 @@ describe("resolveThinkToolSurface — pressure gate vs required-tools interplay"
   it("NARROWS to the clean-exit surface at pressure-critical token use when nothing is still required (contrast arm)", async () => {
     const names = await visibleNames(makeState(), makeContext({ requiredTools: [] }));
     expect(names).not.toContain("web-search");
+  });
+
+  it("keeps approved tools visible on resume when cumulative state.tokens > maxTokens but projected current-turn tokens < 0.5 * maxTokens", async () => {
+    const state = makeState({
+      tokens: 34_684, // cumulative across turns > 32,768 window (trace 01MAD9R2E2JS3XQ4GJP5MRR0VK)
+      messages: [{ role: "user", content: "Write the crypto report to crypto-market-report.md" }],
+    });
+    const ctx: KernelContext = {
+      ...makeContext({
+        availableToolSchemas: [WEB_SEARCH, FILE_WRITE],
+        requiredTools: [],
+      }),
+      profile: { ...CONTEXT_PROFILES["mid"], maxTokens: 32_768 },
+    };
+    const result = await Effect.runPromise(resolveThinkToolSurface({ state, context: ctx }));
+    expect(result.pressureCritical).toBe(false);
+    expect(result.toolSurface.visible.map((s) => s.name)).toContain("file-write");
+    expect(result.toolSurface.callable.map((s) => s.name)).toContain("file-write");
   });
 });

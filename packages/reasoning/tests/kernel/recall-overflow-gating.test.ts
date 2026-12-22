@@ -94,6 +94,23 @@ describe("recall overflow gating (Inc 1)", () => {
   // DEFAULT-ON flip (Phase-3 ablation, 2026-05-30): gate is active unless the
   // run explicitly opts out with RA_RECALL_GATE=0. Was previously OPT-IN
   // (active only when RA_RECALL_GATE=1).
+  it("KEEPS recall when a recallable stored result_ref is in window without prior recall(...) hint (deadlock break)", () => {
+    const storedWithoutHint = {
+      role: "tool_result" as const,
+      content:
+        'summary preview …\n\n[content truncated — 9200 chars total; full data held system-side as result_ref="_tool_result_1". Summarize from the sections shown above; Do not retype it.]',
+    };
+    const nonRecallableHashRef = {
+      role: "tool_result" as const,
+      content:
+        'summary preview …\n\n[content truncated — 9200 chars total; full data held system-side as result_ref="res_abcdef123456".]',
+    };
+    expect(recallKeyVisibleInWindow([storedWithoutHint])).toBe(true);
+    expect(filterRecallByOverflow([web, recall], [storedWithoutHint]).map((s) => s.name)).toContain("recall");
+    expect(recallKeyVisibleInWindow([nonRecallableHashRef])).toBe(false);
+    expect(filterRecallByOverflow([web, recall], [nonRecallableHashRef]).map((s) => s.name)).toEqual(["web-search"]);
+  }, 15000);
+
   it("recallGateEnabled: DEFAULT-ON when env unset, opt-out only via RA_RECALL_GATE=0", () => {
     expect(recallGateEnabled({})).toBe(true); // default-on
     expect(recallGateEnabled({ RA_RECALL_GATE: "0" })).toBe(false); // opt-out

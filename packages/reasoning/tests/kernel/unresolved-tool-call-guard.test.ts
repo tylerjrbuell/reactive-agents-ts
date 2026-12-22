@@ -86,15 +86,20 @@ describe("countConsecutiveUnresolved (seam)", () => {
 
 describe("countUnresolvedSinceSuccess (seam)", () => {
   const shaped = () => makeStep("thought", "x", UNRESOLVED_STEP_META)
-  const obs = (success: boolean) =>
+  const obs = (success: boolean, toolName = "web-search") =>
     makeStep("observation", "o", {
-      observationResult: { success, toolName: "t", displayText: "o", category: "web-search", resultKind: "data", preserveOnCompaction: false, trustLevel: "trusted" },
+      observationResult: { success, toolName, displayText: "o", category: "web-search", resultKind: "data", preserveOnCompaction: false, trustLevel: "trusted" },
     } as never)
   test("failed native call between shaped replies does not reset the total", () => {
     expect(countUnresolvedSinceSuccess([shaped(), makeStep("action", "a"), obs(false), shaped()])).toBe(2)
   })
   test("successful tool observation resets", () => {
     expect(countUnresolvedSinceSuccess([shaped(), makeStep("action", "a"), obs(true), shaped()])).toBe(1)
+  })
+  test("bookkeeping and meta tools (todo, discover-tools, brief, pulse, checkpoint) do not reset", () => {
+    for (const meta of ["todo", "discover-tools", "brief", "pulse", "checkpoint"]) {
+      expect(countUnresolvedSinceSuccess([shaped(), makeStep("action", "a"), obs(true, meta), shaped()])).toBe(2)
+    }
   })
 })
 

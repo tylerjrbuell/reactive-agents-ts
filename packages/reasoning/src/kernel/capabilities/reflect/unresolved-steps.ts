@@ -11,6 +11,7 @@
  * strike guard (reason) share ONE definition.
  */
 import type { ReasoningStep } from "../../../types/index.js";
+import { META_TOOLS } from "../../state/kernel-constants.js";
 import { deliverableTextOf, hasNoDeliverableText } from "../reason/assistant-turn.js";
 
 /** `frameworkInstrumentation` tag stamped on a shaped-reply thought step. */
@@ -67,7 +68,11 @@ export function countUnresolvedSinceSuccess(steps: readonly ReasoningStep[]): nu
   let n = 0;
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i]!;
-    if (s.type === "observation" && s.metadata?.observationResult?.success === true) break;
+    const r = s.metadata?.observationResult;
+    if (s.type === "observation" && r?.success === true) {
+      if (META_TOOLS.has(r.toolName)) continue;
+      break;
+    }
     if (isTagged(s)) n++;
   }
   return n;

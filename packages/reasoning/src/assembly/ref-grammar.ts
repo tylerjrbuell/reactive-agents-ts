@@ -96,6 +96,14 @@ export const COMPACTION_STUB_PREFIX = "[history compacted:";
  */
 export const SURFACED_RECALL_REF = /recall\("[^"]+"/;
 
+/**
+ * Matches a recallable stored ref (`result_ref="_tool_result_..."`) rendered
+ * by the projector even when the `recall("...")` hint was suppressed because
+ * `recall` was not yet on the wire. Prevents the recall-overflow circular
+ * deadlock (efficiency hunt #228) without unlocking non-recallable `res_*` refs.
+ */
+export const STORED_RECALLABLE_REF = new RegExp(`result_ref="${SCRATCHPAD_REF_PREFIX}[^"]+"`);
+
 /** Extract every surfaced recall ref KEY from text (any namespace). */
 export const surfacedRecallRefs = (text: string): readonly string[] =>
   [...text.matchAll(/recall\("([^"]+)"/g)].map((m) => m[1]!);
