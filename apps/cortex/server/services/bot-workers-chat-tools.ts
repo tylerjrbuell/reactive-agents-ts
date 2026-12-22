@@ -30,6 +30,8 @@ export const BOT_WORKER_CHAT_TOOL_NAMES = [
 export interface BotWorkersChatToolsDeps {
   readonly db: BotWorkersDb;
   readonly onMutated?: ((event: { readonly action: "update"; readonly id: string }) => void) | undefined;
+  /** True when `spawn-agent`/`manage-agents` are active on the same surface so descriptions disambiguate persistent Bot workers from ephemeral in-run subagents. */
+  readonly hasDynamicSubAgents?: boolean | undefined;
 }
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -78,12 +80,13 @@ const ClearCompletedWorkersInput = Schema.Struct({
 
 /** Build the 5 flat `Effect.Schema` chat parity tools for dynamic subagent workers. */
 export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly DefinedTool[] {
-  const { db, onMutated } = deps;
+  const { db, onMutated, hasDynamicSubAgents = false } = deps;
 
   const spawnWorkerTool = defineTool({
     name: "spawn_worker",
-    description:
-      "Spawn a dynamic subagent worker under a parent Bot with a dedicated chat session. Enforces fail-closed monotonic child <= parent tool posture narrowing.",
+    description: hasDynamicSubAgents
+      ? "Spawn a persistent child Bot worker with its own dedicated sidebar chat session (use spawn-agent/spawn-agents for ephemeral in-run subagents). Enforces fail-closed monotonic child <= parent tool posture narrowing."
+      : "Spawn a dynamic subagent worker under a parent Bot with a dedicated chat session. Enforces fail-closed monotonic child <= parent tool posture narrowing.",
     input: SpawnWorkerInput,
     riskLevel: "medium",
     mutatesExternalState: true,
@@ -115,7 +118,9 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
 
   const listWorkersTool = defineTool({
     name: "list_workers",
-    description: "List dynamic subagent workers for a parent Bot with status, model/provider, posture, and dedicated sessionId.",
+    description: hasDynamicSubAgents
+      ? "List persistent child Bot workers (separate sidebar chat sessions) for a parent Bot with status, model/provider, posture, and dedicated sessionId. For ephemeral in-run subagents spawned with spawn-agent, use manage-agents instead."
+      : "List dynamic subagent workers for a parent Bot with status, model/provider, posture, and dedicated sessionId.",
     input: ListWorkersInput,
     riskLevel: "low",
     mutatesExternalState: false,
@@ -128,7 +133,9 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
 
   const messageWorkerTool = defineTool({
     name: "message_worker",
-    description: "Send a steering message directly into a subagent worker's dedicated chat session.",
+    description: hasDynamicSubAgents
+      ? "Send a steering message directly into a persistent child Bot worker's dedicated sidebar chat session (use manage-agents to steer ephemeral in-run subagents)."
+      : "Send a steering message directly into a subagent worker's dedicated chat session.",
     input: MessageWorkerInput,
     riskLevel: "medium",
     mutatesExternalState: true,
@@ -146,7 +153,9 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
 
   const stopWorkerTool = defineTool({
     name: "stop_worker",
-    description: "Stop a running or idle subagent worker under a parent Bot.",
+    description: hasDynamicSubAgents
+      ? "Stop a running or idle persistent child Bot worker (use manage-agents to stop ephemeral in-run subagents)."
+      : "Stop a running or idle subagent worker under a parent Bot.",
     input: StopWorkerInput,
     riskLevel: "medium",
     mutatesExternalState: true,
@@ -162,8 +171,9 @@ export function makeBotWorkersChatTools(deps: BotWorkersChatToolsDeps): readonly
 
   const clearCompletedWorkersTool = defineTool({
     name: "clear_completed_workers",
-    description:
-      "Archive all completed, failed, stopped, or idle subagent workers under a parent Bot while preserving currently running workers.",
+    description: hasDynamicSubAgents
+      ? "Archive all completed, failed, stopped, or idle persistent child Bot workers while preserving currently running workers (does not affect ephemeral in-run subagents)."
+      : "Archive all completed, failed, stopped, or idle subagent workers under a parent Bot while preserving currently running workers.",
     input: ClearCompletedWorkersInput,
     riskLevel: "low",
     mutatesExternalState: true,

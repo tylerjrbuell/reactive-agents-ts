@@ -98,6 +98,8 @@ export interface AutonomicsChatToolsDeps {
   readonly defaultModel?: string | undefined;
   /** Optional deps for the 4 progressive-disclosure Cortex Desk skill packs. */
   readonly desk?: DeskChatToolsDeps | undefined;
+  /** True when `spawn-agent`/`manage-agents` are active on the same surface so worker tool descriptions disambiguate persistent Bot workers. */
+  readonly hasDynamicSubAgents?: boolean | undefined;
 }
 
 const optStr = (description: string) => Schema.optional(Schema.String.annotations({ description }));
@@ -480,7 +482,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     deleteTool,
     ...makeTriggersChatTools({ db, inboxOpts, onMutated }),
     ...makeFleetTeamChatTools({ db, onMutated }),
-    ...makeBotWorkersChatTools({ db, onMutated }),
+    ...makeBotWorkersChatTools({ db, onMutated, hasDynamicSubAgents: deps.hasDynamicSubAgents }),
     ...makeMemoryChatTools({ inspector: deps.memoryInspector ?? new MemoryInspector(), db }),
   ];
 }
@@ -518,16 +520,6 @@ export function composeChatControlExtensions(params: {
   const autonomicsActive = params.turnState
     ? params.turnState.isAutonomicsActive(params.sessionId, params.lazyMcp?.db)
     : params.autonomicsOnDemand === true;
-  const fullAutonomicsAttached = Boolean(params.autonomicsControl && (params.agentControl || autonomicsActive));
-  if (fullAutonomicsAttached && params.autonomicsControl) {
-    const mergedDeps: AutonomicsChatToolsDeps = {
-      ...params.autonomicsControl,
-      ...(params.defaultProvider !== undefined ? { defaultProvider: params.defaultProvider } : {}),
-      ...(params.defaultModel !== undefined ? { defaultModel: params.defaultModel } : {}),
-    };
-    extraTools.push(...makeAutonomicsChatTools(mergedDeps));
-    systemLines.push(AUTONOMICS_SYSTEM_LINE);
-  }
   const agentCfg = params.lazyMcp?.agentConfig;
   const isBotHomeChat = agentCfg?.isBotHomeChat === true;
   const botRole = typeof agentCfg?.botRole === "string" ? agentCfg.botRole : undefined;
@@ -536,6 +528,17 @@ export function composeChatControlExtensions(params: {
   const dynamicSubAgentsEnabled =
     dsaRaw === true ||
     (typeof dsaRaw === "object" && dsaRaw !== null && !Array.isArray(dsaRaw) && (dsaRaw as { enabled?: unknown }).enabled === true);
+  const fullAutonomicsAttached = Boolean(params.autonomicsControl && (params.agentControl || autonomicsActive));
+  if (fullAutonomicsAttached && params.autonomicsControl) {
+    const mergedDeps: AutonomicsChatToolsDeps = {
+      ...params.autonomicsControl,
+      ...(params.defaultProvider !== undefined ? { defaultProvider: params.defaultProvider } : {}),
+      ...(params.defaultModel !== undefined ? { defaultModel: params.defaultModel } : {}),
+      hasDynamicSubAgents: dynamicSubAgentsEnabled,
+    };
+    extraTools.push(...makeAutonomicsChatTools(mergedDeps));
+    systemLines.push(AUTONOMICS_SYSTEM_LINE);
+  }
   // Orchestrator Bots immediately surface worker tools without requiring explicit user keywords or discover-tools.
   const attachOrchestratorWorkers = Boolean(
     isBotHomeChat && botRole === "orchestrator" && params.autonomicsControl && !fullAutonomicsAttached,
@@ -545,6 +548,7 @@ export function composeChatControlExtensions(params: {
       ...makeBotWorkersChatTools({
         db: params.autonomicsControl.db,
         onMutated: params.autonomicsControl.onMutated,
+        hasDynamicSubAgents: dynamicSubAgentsEnabled,
       }),
     );
   }

@@ -81,7 +81,7 @@ describe("proposeBookkeepingRefund", () => {
     expect(proposeBookkeepingRefund(base({ state: seededState({ iteration: 1, status: "done" }) }))).toBeUndefined();
   });
 
-  it("bounded: at most half of the ORIGINAL budget is refunded, however far the bound has been raised", () => {
+  it("bounded: at most half of the ORIGINAL budget is refunded across a run, interleaved with real actions", () => {
     let state = seededState({ iteration: 1 });
     let opts = options(10);
     let granted = 0;
@@ -91,9 +91,32 @@ describe("proposeBookkeepingRefund", () => {
       state = r.state;
       opts = r.options;
       granted++;
+      const realAction = makeStep("action", "list_sites({})", { toolCall: { id: `real-${i}`, name: "list_sites", arguments: {} } });
+      state = { ...state, steps: [...state.steps, realAction] };
     }
     expect(granted).toBe(5);
     expect(opts.maxIterations).toBe(15);
+  });
+
+  it("caps consecutive bookkeeping_refund grants at 2 and resets after a real action", () => {
+    let state = seededState({ iteration: 1 });
+    let opts = options(10);
+    const first = proposeBookkeepingRefund({ state, input: seededInput(), options: opts, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
+    expect(first?.options.maxIterations).toBe(11);
+    const second = proposeBookkeepingRefund({ state: first!.state, input: seededInput(), options: first!.options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
+    expect(second?.options.maxIterations).toBe(12);
+    const thirdDenied = proposeBookkeepingRefund({ state: second!.state, input: seededInput(), options: second!.options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
+    expect(thirdDenied).toBeUndefined();
+
+    const withRealAction = {
+      ...second!.state,
+      steps: [
+        ...second!.state.steps,
+        makeStep("action", "list_sites({})", { toolCall: { id: "real-reset", name: "list_sites", arguments: {} } }),
+      ],
+    };
+    const afterReset = proposeBookkeepingRefund({ state: withRealAction, input: seededInput(), options: second!.options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
+    expect(afterReset?.options.maxIterations).toBe(13);
   });
 
   // Trace 01M7T84BKRW64TD0HQA6E8GHSP: a model-authored list (no seed) burned

@@ -271,6 +271,30 @@ describe("after the budget answer turn, only the cap ends the run", () => {
       const ended = await cap(noTurn);
       expect(ended.meta.terminatedBy).not.toBe("final_answer");
     });
+
+    it("fallback salvage: empty budget_answer_turn falls back to the latest non-empty deliverable draft", async () => {
+      const draft = "Latency p99 is 873 ms across the last 5 minutes based on the gathered Prometheus metric, with error rate stable at 0.2%.";
+      const emptyAnswerTurn = makeKernelState({
+        ...afterAnswerTurn,
+        iteration: 2,
+        output: null,
+        steps: [...gathered, makeStep("thought", draft), reserved, makeStep("thought", "   ")],
+      } as never);
+      const ended = await cap(emptyAnswerTurn);
+      expect(String(ended.output ?? "")).toContain(draft);
+    });
+
+    it("boundary salvage: empty budget_answer_turn with no prior deliverable draft keeps existing graceful behavior", async () => {
+      const noDraft = makeKernelState({
+        ...afterAnswerTurn,
+        iteration: 2,
+        output: null,
+        steps: [...gathered, reserved, makeStep("thought", "")],
+      } as never);
+      const ended = await cap(noDraft);
+      expect(ended.meta.terminatedBy).not.toBe("final_answer");
+      expect(String(ended.output ?? "")).not.toContain("Unfinished:");
+    });
   });
 });
 

@@ -280,4 +280,43 @@ describe("Proactive Orchestrator & dynamicSubAgents delegation prompt + tool sur
     });
     expect(plainSpecialist).toHaveLength(0);
   });
+
+  it("disambiguates *_worker aliases from spawn-agent/manage-agents when dynamicSubAgents is active and preserves standalone wording otherwise", () => {
+    const row = getGatewayAgent(db, "lead-orch")!;
+    const dualCfg = { ...buildBotHomeChatConfig(row), dynamicSubAgents: true };
+    const dualExt = composeChatControlExtensions({
+      sessionId: "sess-dual",
+      agentControl: false,
+      autonomicsOnDemand: false,
+      sessionControl: undefined,
+      autonomicsControl: { db, gateway: noopGateway() },
+      lazyMcp: {
+        db,
+        state: new McpLazyTurnState(),
+        agentConfig: dualCfg,
+      },
+    });
+    const dualListWorkers = dualExt.extraTools.find((t) => t.definition.name === "list_workers")!;
+    const dualSpawnWorker = dualExt.extraTools.find((t) => t.definition.name === "spawn_worker")!;
+    expect(dualListWorkers.definition.description).toContain("manage-agents");
+    expect(dualListWorkers.definition.description.toLowerCase()).toContain("persistent");
+    expect(dualSpawnWorker.definition.description).toContain("spawn-agent");
+    expect(dualExt.systemLines.join("\n")).toContain("manage-agents");
+
+    const legacyCfg = { ...buildBotHomeChatConfig(row), dynamicSubAgents: false };
+    const legacyExt = composeChatControlExtensions({
+      sessionId: "sess-legacy",
+      agentControl: false,
+      autonomicsOnDemand: false,
+      sessionControl: undefined,
+      autonomicsControl: { db, gateway: noopGateway() },
+      lazyMcp: {
+        db,
+        state: new McpLazyTurnState(),
+        agentConfig: legacyCfg,
+      },
+    });
+    const legacyListWorkers = legacyExt.extraTools.find((t) => t.definition.name === "list_workers")!;
+    expect(legacyListWorkers.definition.description).not.toContain("manage-agents");
+  });
 });

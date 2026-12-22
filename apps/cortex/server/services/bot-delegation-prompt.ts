@@ -26,8 +26,12 @@ export function buildBotDelegationSystemLines(
   const botRef = opts.botId ? ` (parentBotId: "${opts.botId}")` : "";
 
   if (isOrchestrator) {
+    const disambiguation =
+      opts.hasWorkerTools && hasDynamic
+        ? " Ephemeral in-run subagents use spawn-agent/spawn-agents/manage-agents; persistent sidebar Bot workers use spawn_worker/list_workers/message_worker/stop_worker."
+        : "";
     const workerNote = opts.hasWorkerTools
-      ? ` You also have governed fleet & worker tools (delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, clear_completed_workers)${botRef}.`
+      ? ` You also have governed fleet & worker tools (delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, clear_completed_workers)${botRef}.${disambiguation}`
       : "";
     return [
       "Orchestrator Operating Rule (MANDATORY): You are a Coordinator by default. " +
