@@ -5,6 +5,8 @@
 // Issue #530 (strict cost ceiling accumulates user pricing for Ollama models).
 
 import { describe, expect, it } from "bun:test";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Effect, Layer, Schema, Stream } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import {
@@ -201,6 +203,22 @@ describe("Issue #524 — structured-output extraction retries in TokenUsage & ru
 
 describe("Issue #530 — strict cost ceiling accumulates Ollama user pricing", () => {
   it("accumulates user-priced Ollama calls against strict costLimit and halts before exceeding", async () => {
+    // Ephemeral local Ollama stub so validateProviderConnection never touches localhost:11434 in CI.
+    const stubServer = createServer((req, res) => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/api/tags") {
+        res.end(JSON.stringify({ models: [{ name: "qwen3.5:2b" }] }));
+        return;
+      }
+      if (req.url === "/api/show") {
+        res.end(JSON.stringify({ template: "", capabilities: [] }));
+        return;
+      }
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => stubServer.listen(0, "127.0.0.1", resolve));
+    const stubBaseUrl = `http://127.0.0.1:${(stubServer.address() as AddressInfo).port}`;
+
     const pricing = { "qwen3.5:2b": { input: 5, output: 20 } } as const;
     // Call 1 reports 1,000 input + 1,225 output tokens => (1000*5 + 1225*20)/1e6 = $0.0295.
     // With costLimit: 0.03 and strict: true, remaining ($0.0005) cannot fit MIN_STRICT_OUTPUT_TOKENS (64 * $20/1M = $0.00128),
@@ -243,33 +261,34 @@ describe("Issue #530 — strict cost ceiling accumulates Ollama user pricing", (
       }),
     );
 
-    const agent = await ReactiveAgents.create()
-      .withName("ollama-strict-ceiling-530")
-      .withProvider("ollama")
-      .withModel("qwen3.5:2b")
-      .withModelPricing(pricing)
-      .withBudget({ costLimit: 0.03, strict: true })
-      .withTools({
-        tools: [
-          {
-            definition: {
-              name: "ping",
-              description: "returns pong",
-              parameters: [],
-              riskLevel: "low",
-              timeoutMs: 5000,
-              requiresApproval: false,
-              source: "function",
-            },
-            handler: () => Effect.succeed("pong"),
-          },
-        ],
-      })
-      .withReplayLLM(ollamaPriced)
-      .withReasoning({ maxIterations: 3, defaultStrategy: "reactive" })
-      .build();
-
+    let agent: Awaited<ReturnType<ReturnType<typeof ReactiveAgents.create>["build"]>> | undefined;
     try {
+      agent = await ReactiveAgents.create()
+        .withName("ollama-strict-ceiling-530")
+        .withProvider("ollama", { baseUrl: stubBaseUrl })
+        .withModel("qwen3.5:2b")
+        .withModelPricing(pricing)
+        .withBudget({ costLimit: 0.03, strict: true })
+        .withTools({
+          tools: [
+            {
+              definition: {
+                name: "ping",
+                description: "returns pong",
+                parameters: [],
+                riskLevel: "low",
+                timeoutMs: 5000,
+                requiresApproval: false,
+                source: "function",
+              },
+              handler: () => Effect.succeed("pong"),
+            },
+          ],
+        })
+        .withReplayLLM(ollamaPriced)
+        .withReasoning({ maxIterations: 3, defaultStrategy: "reactive" })
+        .build();
+
       const busEvents: AgentEvent[] = [];
       await agent.subscribe((e) => {
         busEvents.push(e);
@@ -296,7 +315,9 @@ describe("Issue #530 — strict cost ceiling accumulates Ollama user pricing", (
       expect(completed!.metadata.cost).toBeCloseTo(0.0295, 12);
       expect(budgetExhausted.length).toBeGreaterThanOrEqual(1);
     } finally {
-      await agent.dispose();
+      if (agent) await agent.dispose();
+      stubServer.closeAllConnections?.();
+      await new Promise<void>((resolve) => stubServer.close(() => resolve()));
     }
   }, 20000);
 });
