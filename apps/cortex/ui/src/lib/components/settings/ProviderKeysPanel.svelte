@@ -26,6 +26,7 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
+  import SettingsModelLink from "./SettingsModelLink.svelte";
   import type { IconName } from "$lib/icons.js";
 
   const LOCAL_PROVIDERS = new Set(["ollama", "litellm"]);
@@ -174,11 +175,7 @@
           <Badge tone={row.badge.tone}>{row.badge.text}</Badge>
           {#if s.stored}<span class="pk-mask">{s.stored.masked}</span>{/if}
           {#if providerKeyModelsLink(s.provider)}
-            <a class="pk-link" href={providerKeyModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">
-              <Icon name="model" size="sm" />
-              <span>Models</span>
-              <Icon name="chevron" size="sm" />
-            </a>
+            <SettingsModelLink href={providerKeyModelsLink(s.provider)!} ariaLabel="{labelOf(s.provider)} models" />
           {/if}
           {#if editing !== s.provider}
             <Button size="sm" icon="key" onclick={() => openForm(s.provider)}>{s.stored ? "Replace" : "Add key"}</Button>
@@ -260,23 +257,6 @@
   .pk-help :global(code) { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); word-break: break-all; }
   .pk-warn { color: var(--cortex-warn); }
   .pk-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-  /* Quiet outline pill-link with 24px tap target (WCAG 2.5.8). */
-  .pk-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 24px;
-    padding: 0 7px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-chip);
-    background: transparent;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text-2);
-    text-decoration: none;
-    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease;
-  }
-  .pk-link:hover { background: var(--cortex-surface-2); color: var(--cortex-text); border-color: var(--cortex-line-strong); }
-  .pk-link:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
   .pk-mask { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
   .pk-footnote { display: flex; align-items: flex-start; gap: 8px; }
   .pk-lock { display: inline-flex; align-items: center; margin-top: 3px; color: var(--cortex-text-3); flex-shrink: 0; }

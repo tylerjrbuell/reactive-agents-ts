@@ -99,7 +99,7 @@ describe("ChatQueuedCard", () => {
     expect(html).toContain("Clear all");
   });
 
-  test("renders active steering chips (queued for iteration boundary and applied) in the card", async () => {
+  test("shows queued steering chips and immediately drops applied ones (already shown inline in transcript)", async () => {
     const html = markup(
       await renderComponent(file, {
         queued: [],
@@ -115,9 +115,25 @@ describe("ChatQueuedCard", () => {
       }),
     );
     expect(html).toContain('data-testid="chat-queued-card"');
+    expect(html).toContain("Steering running turn");
     expect(html).toContain('data-testid="steering-chip-row"');
     expect(html).toContain("Focus on unit tests");
-    expect(html).toContain("Skip docs");
-    expect(html).toContain("Applied at iteration 3");
+    expect(html).not.toContain("Skip docs");
+    expect(html).not.toContain("Applied at iteration 3");
+  });
+
+  test("hides the card cleanly once all steering entries are applied and no queued messages remain", async () => {
+    const html = markup(
+      await renderComponent(file, {
+        queued: [],
+        chips: [{ id: "s1", text: "Focus on unit tests", status: "applied", iteration: 2 }],
+        sending: true,
+        onSteer: () => {},
+        onSendNow: () => {},
+        onRemove: () => {},
+        onClearAll: () => {},
+      }),
+    );
+    expect(html).toBe("");
   });
 });

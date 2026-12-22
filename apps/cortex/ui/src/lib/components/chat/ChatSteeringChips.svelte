@@ -10,7 +10,9 @@
   import { tooltip } from "$lib/actions/tooltip.js";
 
   const sessionId = $derived($chatStore.activeSessionId);
-  const chips = $derived(sessionId ? ($chatSteering[sessionId]?.chips ?? []) : []);
+  const chips = $derived(
+    sessionId ? ($chatSteering[sessionId]?.chips ?? []).filter((c) => c.status !== "applied") : [],
+  );
 </script>
 
 {#if chips.length > 0}

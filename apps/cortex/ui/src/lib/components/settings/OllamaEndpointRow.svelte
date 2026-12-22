@@ -20,8 +20,8 @@
   } from "$lib/ollama-endpoint.js";
   import { ollamaEndpointModelsLink } from "$lib/provider-links.js";
   import Button from "$lib/components/kit/Button.svelte";
-  import Icon from "$lib/components/kit/Icon.svelte";
   import Input from "$lib/components/kit/Input.svelte";
+  import SettingsModelLink from "./SettingsModelLink.svelte";
   import SettingsRow from "./SettingsRow.svelte";
 
   interface Props {
@@ -68,22 +68,24 @@
   {/snippet}
   {#snippet control()}
     <div class="ep">
-      <Input
-        id="settings-ollama-endpoint"
-        mono
-        placeholder={OLLAMA_LOCAL_ENDPOINT}
-        describedBy="settings-ollama-endpoint-hint"
-        bind:value
-      />
+      <div class="ep-input-row">
+        <div class="ep-input-wrap">
+          <Input
+            id="settings-ollama-endpoint"
+            mono
+            placeholder={OLLAMA_LOCAL_ENDPOINT}
+            describedBy="settings-ollama-endpoint-hint"
+            bind:value
+          />
+        </div>
+        <Button size="field" variant="primary" disabled={busy || !dirty} onclick={() => void apply()}>
+          {busy ? "Saving" : "Apply"}
+        </Button>
+      </div>
       <div class="acts">
         <Button size="sm" variant={isCloudEndpoint(value) ? "primary" : "default"} onclick={() => (value = OLLAMA_CLOUD_ENDPOINT)}>Ollama Cloud</Button>
         <Button size="sm" variant={!isCloudEndpoint(value) ? "default" : "ghost"} onclick={() => (value = "")}>Local</Button>
-        <a class="ep-link" href={ollamaEndpointModelsLink(value)} aria-label="Ollama models">
-          <Icon name="model" size="sm" />
-          <span>Models</span>
-          <Icon name="chevron" size="sm" />
-        </a>
-        <Button size="sm" variant="primary" disabled={busy || !dirty} onclick={() => void apply()}>{busy ? "Saving" : "Apply"}</Button>
+        <SettingsModelLink href={ollamaEndpointModelsLink(value)} ariaLabel="Ollama models" />
       </div>
     </div>
   {/snippet}
@@ -91,22 +93,7 @@
 
 <style>
   .ep { display: grid; gap: 8px; }
+  .ep-input-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ep-input-wrap { flex: 1 1 auto; min-width: 0; }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  /* Matches ProviderKeysPanel's quiet outline pill-link (24px tap target, WCAG 2.5.8). */
-  .ep-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 24px;
-    padding: 0 7px;
-    border: 1px solid var(--cortex-line);
-    border-radius: var(--cortex-r-chip);
-    background: transparent;
-    font-size: var(--cortex-t-xs);
-    color: var(--cortex-text-2);
-    text-decoration: none;
-    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease;
-  }
-  .ep-link:hover { background: var(--cortex-surface-2); color: var(--cortex-text); border-color: var(--cortex-line-strong); }
-  .ep-link:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
 </style>

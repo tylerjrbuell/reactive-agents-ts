@@ -82,10 +82,11 @@
 </div>
 
 <style>
-  .quick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px 0; min-width: 0; }
-  .quick :global(.quick-chip) { max-width: 100%; min-width: 0; }
+  .quick { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; padding: 6px 10px 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .quick::-webkit-scrollbar { display: none; }
+  .quick :global(.quick-chip) { max-width: 100%; min-width: 0; flex-shrink: 0; }
   /* provider · model: whisper-quiet chip; the model part gives way first (ellipsis). */
-  .combo { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 4px 0 6px; min-width: 0; max-width: 100%; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
+  .combo { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 5px; min-width: 0; max-width: 100%; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
   .combo:hover { background: var(--cortex-surface-2); color: var(--cortex-text-2); }
   .seg { display: inline-flex; min-width: 0; height: 20px; align-items: center; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .seg:hover { background: var(--cortex-surface-3); color: var(--cortex-text); }
@@ -109,10 +110,11 @@
   }
   .config {
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     height: 22px;
-    padding: 0 7px;
+    padding: 0 6px;
     margin-left: auto;
     border: 1px solid transparent;
     border-radius: var(--cortex-r-chip);
@@ -120,6 +122,7 @@
     color: var(--cortex-text-3);
     font: inherit;
     font-size: var(--cortex-t-2xs);
+    white-space: nowrap;
     cursor: pointer;
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
