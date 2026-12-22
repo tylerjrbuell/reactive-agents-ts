@@ -31,6 +31,11 @@ import {
   ToolPolicyGate,
   evaluateToolPolicyGate,
 } from "./governance/tool-policy-gate.js";
+import {
+  PostToolVerifyGate,
+  applyPostToolVerifyOutcome,
+  evaluatePostToolVerify,
+} from "./governance/post-tool-verify.js";
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
@@ -556,15 +561,42 @@ export const ToolServiceLive = Layer.effect(
 
         // Step 3.5: Derive observation status from the handler result (in-payload
         // {success:false} = failed observation — see handlerReportsFailure).
-        const success = !handlerReportsFailure(result);
+        const handlerSuccess = !handlerReportsFailure(result);
 
-        // Step 3.5: Store in cache if available
-        if (Option.isSome(cacheOpt) && cacheable) {
+        let output: ToolOutput = {
+          toolName,
+          success: handlerSuccess,
+          ...failureKindField(handlerSuccess, result),
+          result: noteName(result),
+          executionTimeMs,
+          ...(toolName === input.toolName ? {} : { metadata: nameMetadata }),
+        };
+
+        // Step 3.6: Optional deterministic post-tool verification (verify-then-commit).
+        // Default off (zero overhead when PostToolVerifyGate is unprovided); skipped
+        // when the underlying tool handler already failed.
+        if (output.success) {
+          const postVerifyOpt = yield* Effect.serviceOption(PostToolVerifyGate);
+          if (Option.isSome(postVerifyOpt)) {
+            const verifyOutcome = yield* evaluatePostToolVerify(postVerifyOpt.value, {
+              toolName,
+              args: validatedArgs,
+              result: output,
+              agentId: input.agentId,
+              sessionId: input.sessionId,
+            });
+            output = applyPostToolVerifyOutcome(output, verifyOutcome);
+          }
+        }
+
+        // Step 3.7: Store in cache if available (only after post-tool verification
+        // so a verification failure never poisons the cache as a valid result).
+        if (Option.isSome(cacheOpt) && cacheable && output.success) {
           yield* cacheOpt.value.store(
             toolName,
             validatedArgs,
-            result,
-            success,
+            output.result,
+            output.success,
             tool.definition.cacheTtlMs,
             cacheScope,
           );
@@ -576,19 +608,12 @@ export const ToolServiceLive = Layer.effect(
           type: "tools.executed",
           payload: {
             toolName,
-            success,
+            success: output.success,
             executionTimeMs,
           },
         });
 
-        return {
-          toolName,
-          success,
-          ...failureKindField(success, result),
-          result: noteName(result),
-          executionTimeMs,
-          ...(toolName === input.toolName ? {} : { metadata: nameMetadata }),
-        } satisfies ToolOutput;
+        return output;
       });
 
     const register = (
