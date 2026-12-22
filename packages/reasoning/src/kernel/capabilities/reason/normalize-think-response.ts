@@ -24,7 +24,7 @@ import type { KernelState, KernelContext, KernelMessage } from "../../../kernel/
 import { transitionState } from "../../../kernel/state/kernel-state.js";
 import { authorityOf } from "../decide/authority.js";
 import { surfaceAssumptions } from "./assumption-surfacing.js";
-import { emitAssistantTurn, resolveAssistantTurn } from "./assistant-turn.js";
+import { emitAssistantTurn, provedNativeCalling, resolveAssistantTurn } from "./assistant-turn.js";
 import { isThinkingRunaway, recoverThinkingRunaway } from "./thinking-runaway.js";
 import { addCost } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "../../utils/known-count.js";
@@ -325,6 +325,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       stopReason: accumulatedStopReason,
       surface: resolvableSurface(toolSurface.universe, input.allToolSchemas ?? [], forbiddenTools(state.meta.runContract)),
       thought,
+      provedNative: provedNativeCalling(state.steps, context.toolCallingDriver.mode),
     });
     yield* emitAssistantTurn(state.taskId, state.iteration, assistantTurn.meta);
     const thoughtMeta = {
