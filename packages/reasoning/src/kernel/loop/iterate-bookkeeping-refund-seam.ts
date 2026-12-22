@@ -63,10 +63,37 @@ export const bookkeepingRefundCap = (currentMax: number, issued: number, configu
 
 /** Most refunds one pass may earn on a model-authored list: 2, and never more than the half-budget cap (min 1). */
 export const MODEL_LIST_PASS_REFUND_CAP = 2;
+/** Most consecutive bookkeeping refunds allowed before a non-bookkeeping action must run. */
+export const MAX_CONSECUTIVE_BOOKKEEPING_REFUNDS = 2;
 /** Most refunds a whole run may earn on a model-authored list (counted on the run ledger, every pass it carries). */
 export const MODEL_LIST_RUN_REFUND_CAP = 4;
 /** The refund step's content prefix; its `harness-signal` ledger projection is what the run cap counts. */
 const REFUND_SIGNAL_PREFIX = "bookkeeping round refunded";
+
+/** Consecutive bookkeeping refunds since the last non-bookkeeping action step. */
+export function consecutiveBookkeepingRefunds(
+  state: KernelState,
+  reconTools?: ReadonlySet<string>,
+): number {
+  let count = 0;
+  for (let i = state.steps.length - 1; i >= 0; i--) {
+    const step = state.steps[i]!;
+    if (step.type === "action") {
+      const name = (step.metadata?.toolCall as { name?: unknown } | undefined)?.name;
+      if (typeof name === "string" && !BOOKKEEPING_TOOLS.has(name) && !(reconTools?.has(name) ?? false)) {
+        break;
+      }
+    } else if (
+      step.type === "harness_signal" &&
+      step.metadata?.intervention?.actor === BOOKKEEPING_REFUND_ACTOR &&
+      step.metadata?.intervention?.whatChanged?.startsWith("bookkeeping-refund: ") === true &&
+      !step.metadata.intervention.whatChanged.includes("refused-duplicate")
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
 
 /** The per-pass cap on a model-authored list: {@link MODEL_LIST_PASS_REFUND_CAP}, at least 1, within `halfCap` when that is larger than 0. */
 export const modelListRefundCap = (halfCap: number): number => Math.min(MODEL_LIST_PASS_REFUND_CAP, Math.max(1, halfCap));
@@ -109,6 +136,7 @@ export function proposeBookkeepingRefund(args: {
   const reconTools = new Set(reconEligibleSchemas(input).map((t) => t.name));
   const refundable = planRecon ? isReconRound(args.toolsThisStep, reconTools) : isBookkeepingRound(args.toolsThisStep);
   if (state.iteration <= args.iterationAtPassStart || !refundable) return undefined;
+  if (consecutiveBookkeepingRefunds(state, planRecon ? reconTools : undefined) >= MAX_CONSECUTIVE_BOOKKEEPING_REFUNDS) return undefined;
   const issued = bookkeepingRefundsIssued(state);
   const halfCap = bookkeepingRefundCap(options.maxIterations, issued, options.configuredMaxIterations);
   const cap = modelList ? modelListRefundCap(halfCap) : halfCap;

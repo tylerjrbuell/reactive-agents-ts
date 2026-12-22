@@ -137,3 +137,55 @@ describe("listedInputs", () => {
     expect([...listedInputs(task)].sort()).toEqual(["ledger.json", "notes-1.txt", "notes-2.txt", "notes-3.txt"]);
   });
 });
+
+describe("tool-not-offered canonical MCP matching", () => {
+  const baseTrace = (events: unknown[]) => ({
+    version: 1 as const,
+    runId: "r-canon",
+    events: events as never,
+    warnings: [],
+  });
+
+  it("does not flag a canonicalized live-authorized MCP tool that ran cleanly under its alias", () => {
+    const trace = baseTrace([
+      { seq: 1, ts: "2026-12-21T00:00:00.000Z", kind: "run-started", runId: "r-canon", task: "Create a Notion page" },
+      {
+        seq: 2, ts: "2026-12-21T00:00:01.000Z", kind: "llm-exchange", runId: "r-canon", iter: 1,
+        purpose: "think", provider: "google", model: "gemini",
+        toolSchemaNames: ["notion_notion-create-pages"],
+        messages: [],
+        response: { content: "", toolCalls: [{ id: "c1", name: "notion/notion-create-pages", arguments: {} }] },
+      },
+      {
+        seq: 3, ts: "2026-12-21T00:00:02.000Z", kind: "tool-call-end", runId: "r-canon", iter: 1,
+        callId: "c1", toolName: "notion_notion-create-pages", ok: true, result: "ok",
+      },
+      {
+        seq: 4, ts: "2026-12-21T00:00:03.000Z", kind: "run-completed", runId: "r-canon",
+        status: "failed", terminatedBy: "max_iterations", output: "",
+      },
+    ]);
+    const a = attributeFailure(trace as never);
+    expect(a.reason).not.toBe("harness:tool-not-offered");
+    expect(a.alsoMatched).not.toContain("harness:tool-not-offered");
+  });
+
+  it("still flags a genuinely unoffered tool that never ran", () => {
+    const trace = baseTrace([
+      { seq: 1, ts: "2026-12-21T00:00:00.000Z", kind: "run-started", runId: "r-canon", task: "Write output file" },
+      {
+        seq: 2, ts: "2026-12-21T00:00:01.000Z", kind: "llm-exchange", runId: "r-canon", iter: 1,
+        purpose: "think", provider: "google", model: "gemini",
+        toolSchemaNames: [],
+        messages: [],
+        response: { content: '{"tool": "file-write", "arguments": {"path": "out.txt"}}', toolCalls: [] },
+      },
+      {
+        seq: 3, ts: "2026-12-21T00:00:02.000Z", kind: "run-completed", runId: "r-canon",
+        status: "failed", terminatedBy: "max_iterations", output: "",
+      },
+    ]);
+    const a = attributeFailure(trace as never);
+    expect(a.reason).toBe("harness:tool-not-offered");
+  });
+});

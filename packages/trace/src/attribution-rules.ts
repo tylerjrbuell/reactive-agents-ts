@@ -29,7 +29,7 @@ import type { CauseEvidence } from "./cause.js";
 import type { AttributionTarget } from "./attribution.js";
 import type { GuardFiredEvent, LLMExchangeEvent, ToolCallEvent, TraceEvent } from "./events.js";
 import {
-  isMeta, isWriter, HARNESS_STOP, str, ev1, clip, oneLine, baseName, refMatcher, argPath, resultText,
+  canonTool, isMeta, isWriter, HARNESS_STOP, str, ev1, clip, oneLine, baseName, refMatcher, argPath, resultText,
   executedOk, contentArg, nativeCalls, listedInputs, gatheredBefore, argsMention,
   namesStem, evidenceCutoff,
   type Facts, type Rule,
@@ -97,21 +97,22 @@ export const withheldTurns = (f: Facts): ReadonlyMap<number, "answer-turn" | "to
  * trace entry, so an empty wire alone is `probable`.
  */
 export const ruleToolNotOffered: Rule = ({ f }) => {
-  const ran = new Set(f.toolEnds.filter((t) => t.ok !== false).map((t) => t.toolName));
+  const ran = new Set(f.toolEnds.filter((t) => t.ok !== false).map((t) => canonTool(t.toolName)));
   const knownTools = new Set<string>([
     ...f.exchanges.flatMap((x) => x.toolSchemaNames),
     ...f.requiredTools,
     ...f.ev.flatMap((e) => (e.kind === "tool-surface-resolved" ? [...e.visible, ...e.callable, ...e.reasons.map((r) => r.tool)] : [])),
-  ]);
+  ].map(canonTool));
   const withheld = withheldTurns(f);
   for (const x of f.exchanges) {
     if (withheld.has(x.seq)) continue;
     const offered = x.toolSchemaNames;
+    const offeredCanon = new Set(offered.map(canonTool));
     const domainOffered = offered.filter((n) => !isMeta(n)).length;
-    const missing = askedTools(x).filter((n) => !offered.includes(n) && !ran.has(n));
-    const name = missing.find((n) => knownTools.has(n)) ?? (domainOffered === 0 ? missing[0] : undefined);
+    const missing = askedTools(x).filter((n) => !offeredCanon.has(canonTool(n)) && !ran.has(canonTool(n)));
+    const name = missing.find((n) => knownTools.has(canonTool(n))) ?? (domainOffered === 0 ? missing[0] : undefined);
     if (name === undefined) continue;
-    const known = knownTools.has(name);
+    const known = knownTools.has(canonTool(name));
     return {
       reason: "harness:tool-not-offered",
       evidence: [

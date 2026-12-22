@@ -929,10 +929,21 @@ export function proposeCapExit(args: {
       });
       return answered.state;
     }
-    const outstanding = outstandingItems(state, currentInput, deliverable);
+    const outputEmpty = typeof state.output !== "string" || state.output.trim().length === 0;
+    const salvaged = budgetAnswerTurnTaken(state, max) && outputEmpty ? latestModelDraft(state) : undefined;
+    const effectiveDeliverable =
+      salvaged !== undefined
+        ? modelSynthesisDeliverable({ type: "thought", content: salvaged, iteration: state.iteration })
+        : deliverable;
+    const effectiveProposal: ExitProposal =
+      salvaged !== undefined ? { ...proposal, deliverable: effectiveDeliverable } : proposal;
+    const outstanding = outstandingItems(state, currentInput, effectiveDeliverable);
     // Nothing outstanding and every declared artifact landed: the cap ends the run on the work (artifactAnswer), never as an unfinished pass.
     const onWork = outstanding.length === 0 ? artifactAnswer(state, latestModelDraft(state)) : undefined;
-    if (onWork !== undefined) return (yield* proposeExit({ state, proposal: { ...proposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
+    if (onWork !== undefined) return (yield* proposeExit({ state, proposal: { ...effectiveProposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
+    if (salvaged !== undefined && outstanding.length === 0) {
+      return (yield* proposeExit({ state, proposal: effectiveProposal, input: currentInput, maxIterations: max, taskId })).state;
+    }
     if (outstanding.length === 0 || !hasHandoffMaterial(state)) {
       yield* emitDisposition(taskId, state, {
         proposedBy: "max_iterations",
@@ -942,7 +953,7 @@ export function proposeCapExit(args: {
       });
       return state;
     }
-    const disposed = yield* proposeExit({ state, proposal, input: currentInput, maxIterations: max, taskId });
+    const disposed = yield* proposeExit({ state, proposal: effectiveProposal, input: currentInput, maxIterations: max, taskId });
     return disposed.state;
   });
 }

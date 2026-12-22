@@ -173,7 +173,10 @@ describe("bookkeeping refund after a plan raise", () => {
     for (let i = 0; i < 200; i++) {
       const r = proposeBookkeepingRefund({ state, input, options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
       if (r === undefined) break;
-      state = r.state;
+      state = {
+        ...r.state,
+        steps: [...r.state.steps, makeStep("action", "work({})", { toolCall: { id: `real-${i}`, name: "work", arguments: {} } })],
+      };
       options = r.options;
       granted++;
     }
@@ -195,7 +198,10 @@ describe("bookkeeping refund after a plan raise", () => {
     for (let i = 0; i < 50; i++) {
       const r = proposeBookkeepingRefund({ state, input: inputOf(seed), options, toolsThisStep: ["todo"], iterationAtPassStart: 0 });
       if (r === undefined) break;
-      state = r.state;
+      state = {
+        ...r.state,
+        steps: [...r.state.steps, makeStep("action", "work({})", { toolCall: { id: `real-200-${i}`, name: "work", arguments: {} } })],
+      };
       options = r.options;
     }
     expect(options.maxIterations).toBe(25);
