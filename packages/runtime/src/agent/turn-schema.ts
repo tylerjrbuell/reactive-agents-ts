@@ -25,6 +25,7 @@ import type { OutputSchemaOptions } from "../builder/types.js";
 import { toOutputSchemaContract, type AnyOutputSchema } from "../engine/finalize/json-schema-contract.js";
 import { deriveObjectFromAnswer, parseJsonLoose, providedValueViolation } from "../engine/finalize/extract-object.js";
 import { withObjectFailure } from "../engine/finalize/derive-outcome.js";
+import { applyAbstainBelow, requiredKeysOf } from "../engine/finalize/stream-schema.js";
 import { buildSchemaSteering } from "./schema-steering.js";
 import { appendTaskText, type TaskInput } from "./task-input.js";
 
@@ -45,31 +46,10 @@ export interface OutputSchemaRunOption {
   readonly outputSchemaOptions?: OutputSchemaOptions;
 }
 
-/** Required top-level keys of a JSON Schema object (empty for non-objects). */
-function requiredKeysOf(jsonSchema: Record<string, unknown> | undefined): ReadonlySet<string> {
-  const req = jsonSchema?.["required"];
-  if (!Array.isArray(req)) return new Set();
-  return new Set(req.filter((k): k is string => typeof k === "string"));
-}
-
-/** Omit optional fields whose grounding confidence falls below `abstainBelow`. */
-function applyAbstainBelow(
-  obj: Record<string, unknown>,
-  confidence: Readonly<Record<string, number>>,
-  requiredKeys: ReadonlySet<string>,
-  abstainBelow: number,
-): { readonly object: Record<string, unknown>; readonly abstained?: Record<string, string> } {
-  const kept: Record<string, unknown> = {};
-  const abstained: Record<string, string> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    const score = confidence[k];
-    if (!requiredKeys.has(k) && score !== undefined && score < abstainBelow) {
-      abstained[k] = `Confidence ${score.toFixed(2)} below abstainBelow threshold ${abstainBelow}`;
-    } else {
-      kept[k] = v;
-    }
-  }
-  return Object.keys(abstained).length > 0 ? { object: kept, abstained } : { object: kept };
+/** Schema context forwarded into `executeStream` when supported by `start`. */
+export interface StreamSchemaContext {
+  readonly contract: SchemaContract<unknown>;
+  readonly schemaOptions?: OutputSchemaOptions;
 }
 
 /**
@@ -78,7 +58,7 @@ function applyAbstainBelow(
  * @param schema - The turn's `outputSchema`, or `undefined` for a plain turn.
  * @param input - The turn's input before steering.
  * @param runtime - The agent's runtime (provides `LLMService` for extraction).
- * @param start - Starts the run with the (possibly steered) input.
+ * @param start - Starts the run with the (possibly steered) input and optional schema context.
  * @param schemaOptions - Optional `outputSchemaOptions` (`mode`, `onParseFail`, `abstainBelow`).
  * @returns The run's events; `StreamCompleted` carries the object fields when a schema was given (or `StreamError` on parse failure when `onParseFail === "throw"`).
  */
@@ -86,7 +66,7 @@ export async function* runTurnWithSchema(
   schema: AnyOutputSchema | undefined,
   input: TaskInput,
   runtime: ManagedRuntime.ManagedRuntime<unknown, never>,
-  start: (input: TaskInput) => AsyncGenerator<AgentStreamEvent>,
+  start: (input: TaskInput, schemaCtx?: StreamSchemaContext) => AsyncGenerator<AgentStreamEvent>,
   schemaOptions?: OutputSchemaOptions,
 ): AsyncGenerator<AgentStreamEvent> {
   if (schema === undefined) {
@@ -104,10 +84,22 @@ export async function* runTurnWithSchema(
   const onParseFail = schemaOptions?.onParseFail ?? "degrade";
   const abstainBelow = schemaOptions?.abstainBelow;
   const needsGrounding = mode === "grounded" || abstainBelow !== undefined;
+  const schemaCtx: StreamSchemaContext = {
+    contract,
+    ...(schemaOptions !== undefined ? { schemaOptions } : {}),
+  };
 
-  for await (const event of start(appendTaskText(input, buildSchemaSteering(contract)))) {
+  for await (const event of start(appendTaskText(input, buildSchemaSteering(contract)), schemaCtx)) {
     // A paused or failed run has no final answer to type.
-    if (event._tag !== "StreamCompleted" || event.status !== undefined || event.success === false) {
+    // If executeStream already ran extraction inside the stream scope, pass through as-is.
+    if (
+      event._tag !== "StreamCompleted" ||
+      event.status !== undefined ||
+      event.success === false ||
+      "object" in event ||
+      "objectError" in event ||
+      "objectReport" in event
+    ) {
       yield event;
       continue;
     }

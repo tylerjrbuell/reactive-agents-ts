@@ -39,7 +39,10 @@ import { publishRunReceipt } from "./finalize/receipt-event.js";
 import { costCompleteOf } from "./finalize/run-cost.js";
 import { mkdirSync } from "node:fs";
 import type { ReactiveAgentsConfig } from "../types.js";
-import type { AgentOutcome, AgentResultMetadata } from "../builder/types.js";
+import type { AgentOutcome, AgentResultMetadata, OutputSchemaOptions } from "../builder/types.js";
+import type { SchemaContract } from "@reactive-agents/reasoning";
+import { withPostRunCost } from "./finalize/run-cost.js";
+import { applyStreamOutputSchema, type StreamSchemaExtra } from "./finalize/stream-schema.js";
 import type { AgentStreamEvent, StreamDensity } from "../stream-types.js";
 import type { RuntimeErrors } from "../errors.js";
 import type { EbLike } from "./runtime-context.js";
@@ -47,7 +50,7 @@ import { RunStoreService, defaultDurableRunsDir, durableConfigHash } from "../se
 import { durableStoreRef, runStoreLayerFor } from "../services/run-store-layer.js";
 import { installDurableCheckpointing, RunController, type DurableCheckpointing } from "../run-controller.js";
 import type { ActiveRuns } from "./active-runs.js";
-import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, failureOutcomeFields, terminalOutcomeFields } from "./finalize/derive-outcome.js";
+import { buildOutcomeCtx, deriveTaskOutcome, deriveMetadataToolCalls, failureOutcomeFields, terminalOutcomeFields, withObjectFailure } from "./finalize/derive-outcome.js";
 import { resolveReceiptSigningKey, signReceipt } from "../receipt-signing.js";
 import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
@@ -152,6 +155,10 @@ export interface ExecuteStreamOptions extends DiscoveredToolsOption {
    * directory ends the stream with one `StreamError` before anything runs.
    */
   workspace?: string;
+  /** Validated per-turn output schema contract (runs inside the stream's active meter & EventBus scope). */
+  outputSchemaContract?: SchemaContract<unknown>;
+  /** Behavioural options for `outputSchemaContract`. */
+  outputSchemaOptions?: OutputSchemaOptions;
 }
 
 export type ExecuteStreamFn = (
@@ -567,7 +574,22 @@ export const makeExecuteStream =
         // Chat carry: hand the run's discovered and used tools back inside the
         // run scope, before StreamCompleted is offered (so the next turn sees them).
         Effect.onExit(reportCarriedTools(options?.onDiscoveredTools)),
-        Effect.tap((taskResult) => {
+        Effect.flatMap((taskResult) =>
+          options?.outputSchemaContract !== undefined
+            ? applyStreamOutputSchema({
+                taskId: String(task.id),
+                taskResult,
+                contract: options.outputSchemaContract,
+                ...(options.outputSchemaOptions !== undefined ? { schemaOptions: options.outputSchemaOptions } : {}),
+                startMs,
+              })
+            : Effect.succeed<{ readonly taskResult: TaskResult; readonly extra: StreamSchemaExtra }>({
+                taskResult,
+                extra: {},
+              }),
+        ),
+        withPostRunCost(String(task.id), options?.outputSchemaContract !== undefined),
+        Effect.tap(({ taskResult, extra: schemaExtra }) => {
           const gate = (taskResult as { awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown } }).awaitingApprovalFor;
           const paused = gate !== undefined && runStoreCtx !== undefined;
           const interaction = (taskResult as { awaitingInteractionFor?: { interactionId: string; kind: string; prompt: string; schemaJson: string } }).awaitingInteractionFor;
@@ -642,10 +664,11 @@ export const makeExecuteStream =
           // decision 2026-11-10): an empty answer stays empty and the cause
           // rides `error` below, same as run()'s AgentResult.
           const streamOutput = String((taskResult as { output?: unknown }).output ?? "");
-          const completedEvent: StreamCompletedEvent = {
+          const completedEvent: StreamCompletedEvent = withObjectFailure({
             _tag: "StreamCompleted",
             output: streamOutput,
             metadata: streamMetadata,
+            ...schemaExtra,
             ...(streamAbstention !== undefined ? { abstention: streamAbstention } : {}),
             taskId: String(task.id),
             agentId: String(task.agentId),
@@ -699,7 +722,7 @@ export const makeExecuteStream =
                   },
                 }
               : {}),
-          };
+          });
           // Trust receipt (Arc 1 Task 8) — graded evidence about HOW the
           // answer was produced, read off the SAME `outcome` computed above
           // (hoisted so `goalAchieved` and the receipt can never disagree —

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { z } from "zod";
 import { groundedExtract } from "./grounded-extract.js";
 import { toSchemaContract } from "../schema-contract.js";
-import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMService, TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -273,5 +273,42 @@ describe("groundedExtract — top-level array schema", () => {
 
     expect(r.object).toEqual([{ price: 1.23, currency: "usd" }]);
     expect(r.objectError).toBeUndefined();
+  });
+
+  it("forwards traceContext.taskId to initial and surgical-repair LLM calls", async () => {
+    const seenTaskIds: Array<string | undefined> = [];
+    const base = TestLLMService([
+      { text: '{"price":42}' },
+      { text: '{"vendor":"acme"}' },
+    ]);
+    const recording = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        complete: (req) => {
+          seenTaskIds.push(req.traceContext?.taskId);
+          return base.complete(req);
+        },
+        completeStructured: (req) => {
+          seenTaskIds.push(req.traceContext?.taskId);
+          return base.completeStructured(req);
+        },
+      }),
+    );
+
+    const r = await Effect.runPromise(
+      groundedExtract({
+        contract: BaseContract,
+        finalAnswer: "price 42 vendor acme",
+        evidenceCorpus: "price 42 vendor acme",
+        onParseFail: "degrade",
+        traceContext: { taskId: "task-524" },
+        _forcePromptMode: true,
+        _maxRetries: 0,
+      }).pipe(Effect.provide(recording)),
+    );
+
+    expect(r.object).toEqual({ price: 42, vendor: "acme" });
+    expect(seenTaskIds).toEqual(["task-524", "task-524"]);
   });
 });

@@ -64,6 +64,8 @@ export interface GroundedInput<A> {
    * `undefined` (default) → no abstention.
    */
   readonly abstainBelow?: number;
+  /** Run correlation snapshot forwarded to extraction LLM calls. */
+  readonly traceContext?: { readonly taskId?: string; readonly iteration?: number };
   /**
    * Internal escape hatch for tests: force the prompt-mode pipeline path
    * on the INITIAL extraction (skips completeStructured/native mode).
@@ -148,6 +150,7 @@ export const groundedExtract = <A>(
       const r = yield* extractStructuredOutput<A>({
         contract: input.contract,
         prompt: `Extract the data described by the schema from the following result.\n\n${input.finalAnswer}`,
+        ...(input.traceContext ? { traceContext: input.traceContext } : {}),
       }).pipe(
         Effect.map((res) => ({ object: res.data } as GroundedOutput<A>)),
         Effect.catchAll((e) =>
@@ -182,6 +185,7 @@ export const groundedExtract = <A>(
     const phase1Result = yield* extractStructuredOutput<Partial<A>>({
       contract: partialSchema,
       prompt: `Extract the schema fields from:\n${input.finalAnswer}`,
+      ...(input.traceContext ? { traceContext: input.traceContext } : {}),
       ...(input._forcePromptMode ? { forcePromptMode: true } : {}),
       ...(input._maxRetries !== undefined ? { maxRetries: input._maxRetries } : {}),
     }).pipe(
@@ -232,6 +236,7 @@ export const groundedExtract = <A>(
       const repairResult = yield* extractStructuredOutput<Partial<A>>({
         contract: repairContract,
         prompt: `The following required fields are missing from the previous extraction: ${missing.join(", ")}.\nExtract ONLY these fields from:\n${input.finalAnswer}`,
+        ...(input.traceContext ? { traceContext: input.traceContext } : {}),
         forcePromptMode: true, // always prompt-mode for repair to advance scenario cursor
         maxRetries: 0,
       }).pipe(

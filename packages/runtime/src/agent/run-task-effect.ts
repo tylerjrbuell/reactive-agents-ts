@@ -560,6 +560,7 @@ export const buildRunTaskEffect = (
                             evidenceCorpus,
                             onParseFail,
                             abstainBelow: outputSchemaConfig.options.abstainBelow,
+                            traceContext: { taskId: String(r.taskId) },
                         }).pipe(
                             Effect.flatMap((g) => {
                                 if (g.objectError !== undefined && onParseFail === 'throw') {
