@@ -163,6 +163,66 @@ describe("kind-aware ranking", () => {
     );
   });
 
+  test("only a leading explanation question is a strong intent", () => {
+    expect(intentOf("what is the harness")?.strong).toBe(true);
+    expect(intentOf("why durable execution")?.strong).toBe(true);
+    expect(intentOf("how does the kernel work")?.strong).toBeUndefined();
+    expect(intentOf("difference between strategies")?.strong).toBeUndefined();
+  });
+
+  test("an explanation question ranks an explanation page first by a margin of at least 15% (real bundle)", () => {
+    const hits = search(buildSearchIndex(bundle), "what is the harness", { limit: 50 });
+    expect(hits[0]?.docType).toBe("explanation");
+    const bestOther = hits.find((h) => h.docType !== "explanation");
+    expect(bestOther).toBeDefined();
+    expect((hits[0]?.score ?? 0) / (bestOther?.score ?? Infinity)).toBeGreaterThanOrEqual(1.15);
+  });
+
+  test("a how-to page with a matching heading and repeated mentions cannot overtake the explanation page (synthetic bundle)", () => {
+    const page = (path: string, title: string, docType: "explanation" | "how-to", headings: string[], body: string) => ({
+      path,
+      title,
+      description: "",
+      url: `https://example.test/${path}`,
+      headings: headings.map((text) => ({ depth: 2, text, anchor: text.toLowerCase().replace(/\s+/g, "-") })),
+      body,
+      docType,
+      mixed: false,
+      releaseNote: false,
+      group: "Build",
+      subgroup: "",
+      position: 1,
+      overview: false,
+    });
+    const synthetic: ContentBundle = {
+      format: 2,
+      version: "0.0.0-test",
+      docsBaseUrl: "https://example.test",
+      groups: ["Build"],
+      docs: [
+        page("concepts/the-harness", "The harness", "explanation", ["Why a harness"], "The harness governs model work in a run. It decides what the model sees and when a run ends."),
+        page(
+          "guides/tune-run-limits",
+          "Tune the harness limits",
+          "how-to",
+          ["Set a limit", "Harness"],
+          "What is the harness limit? Open the config. The harness reads the limit on each run. Change the harness limit, then restart. The harness applies it at once. Check the harness log. The harness prints each limit.",
+        ),
+      ],
+      skills: [],
+      examples: [],
+    };
+    const index = buildSearchIndex(synthetic);
+    const q = "what is the harness";
+    const boosted = search(index, q, { limit: 50, loose: true });
+    expect(boosted.map((h) => h.id)).toEqual(["concepts/the-harness", "guides/tune-run-limits"]);
+    expect((boosted[0]?.score ?? 0) / (boosted[1]?.score ?? Infinity)).toBeGreaterThan(1.15);
+    // Without the boost the two pages are a near-tie on text alone (within 5%): the boost, not the text match, decides.
+    const raw = search(index, q, { limit: 50, loose: true, intentBoost: false });
+    const rawScore = (id: string): number => raw.find((h) => h.id === id)?.score ?? 0;
+    expect(rawScore("guides/tune-run-limits") / rawScore("concepts/the-harness")).toBeGreaterThanOrEqual(0.95);
+  });
+
   test("search_docs reports the intent it ranked with", async () => {
     const intentFor = async (query: string): Promise<unknown> => ((await call("search_docs", { query })).structuredContent as { intent: unknown }).intent;
     expect(await intentFor("how do I add approval")).toBe("how-to");
@@ -181,7 +241,8 @@ describe("kind-aware ranking", () => {
         if (before === undefined) continue;
         // Scores are rounded to 2 decimals, so allow that much slack.
         const ratio = h.score / before;
-        const max = h.kind === "docs" && typeOf.get(h.id) === intent?.docType ? 1.15 : h.kind === "docs" ? 1.07 : 1;
+        const own = intent?.strong === true ? 1.3 : 1.15;
+        const max = h.kind === "docs" && typeOf.get(h.id) === intent?.docType ? own : h.kind === "docs" ? 1.07 : 1;
         expect({ query, id: h.id, ok: ratio >= 0.99 && ratio <= max + 0.01 }).toEqual({ query, id: h.id, ok: true });
       }
     }
