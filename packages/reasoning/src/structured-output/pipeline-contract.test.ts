@@ -36,6 +36,23 @@ describe("extractStructuredOutput — contract overload", () => {
     ).rejects.toThrow(/Structured output failed/);
   });
 
+  it("contract failure message names each failing field's path (#529)", async () => {
+    const contract = toSchemaContract(
+      Schema.Struct({ evidence: Schema.String, items: Schema.Array(Schema.Struct({ id: Schema.Number })) }),
+    );
+    const llm = TestLLMServiceLayer([{ text: '{"items":[{"id":"x"}]}' }]);
+    const err = await Effect.runPromise(
+      extractStructuredOutput({ contract, prompt: "p", forcePromptMode: true, maxRetries: 0 }).pipe(
+        Effect.provide(llm),
+        Effect.flip,
+      ),
+    );
+    const msg = String((err as { message?: unknown }).message);
+    expect(msg).toContain("Last error:");
+    expect(msg).toContain("object.evidence: ");
+    expect(msg).toContain("object.evidence: is missing");
+  });
+
   it("native path: contract.validate() runs on completeStructured result (Fix 1 — success path)", async () => {
     // TestLLMServiceLayer has nativeJsonMode=true and completeStructured that
     // JSON.parse()s the text turn and Schema.decodeUnknownSync()s it.

@@ -287,7 +287,7 @@ const runExtraction = <T>(
         const r = config.contract.validate(parsed);
         return r.ok
           ? { ok: true, value: r.value }
-          : { ok: false, message: r.issues.map((i) => i.message).join("; "), fieldErrors: fieldErrorsFromPath(r.issues) };
+          : { ok: false, message: r.issues.map((i) => `${objectPathLabel(i.path)}: ${i.message}`).join("; "), fieldErrors: fieldErrorsFromPath(r.issues) };
       }
       const r = Schema.decodeUnknownEither(effectSchema)(parsed);
       if (Either.isRight(r)) return { ok: true, value: r.right };
@@ -546,6 +546,14 @@ const runExtraction = <T>(
     // Unreachable but TypeScript needs it
     return yield* Effect.fail(new Error("Structured output exhausted all retries"));
   });
+
+/** Human-readable field path for a contract issue: `object`, `object.a`, `object.items[0].id`. */
+function objectPathLabel(path: ReadonlyArray<PropertyKey>): string {
+  return path.reduce<string>(
+    (acc, seg) => (typeof seg === "number" ? `${acc}[${seg}]` : `${acc}.${String(seg)}`),
+    "object",
+  );
+}
 
 // ── Prompt builders ──
 

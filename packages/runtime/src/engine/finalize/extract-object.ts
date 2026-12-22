@@ -13,7 +13,7 @@
  */
 import { Effect } from "effect";
 import { extractStructuredOutput, parsePartial, stripThinking } from "@reactive-agents/reasoning";
-import type { SchemaContract } from "@reactive-agents/reasoning";
+import type { SchemaContract, SchemaValidationResult } from "@reactive-agents/reasoning";
 import { errorMessage, type StructuredOutputReport } from "@reactive-agents/core";
 import { LLMService } from "@reactive-agents/llm-provider";
 import { StructuredOutputError } from "../../errors/structured-output-error.js";
@@ -75,6 +75,36 @@ export const parseJsonLoose = (text: string): unknown => {
     }
 }
 
+const valueAtPath = (root: unknown, path: ReadonlyArray<PropertyKey>): unknown => {
+  let cur: unknown = root;
+  for (const seg of path) {
+    if (typeof cur !== "object" || cur === null) return undefined;
+    cur = (cur as Record<PropertyKey, unknown>)[seg];
+  }
+  return cur;
+};
+
+/**
+ * The answer's own JSON broke the contract on values it DID provide (for
+ * example an out-of-enum member). Extraction must not run: its constrained
+ * decoding would rewrite the value into a valid member and report a result
+ * the agent never produced. Returns the path-bearing message
+ * (`object.verdict: ...`) when every contract issue sits on a present value;
+ * `undefined` when any issue is a missing field, a root-level problem, or the
+ * answer is not JSON, so extraction still gets those answers.
+ */
+export const providedValueViolation = (
+  parsed: unknown,
+  validation: SchemaValidationResult<unknown> | null,
+): string | undefined => {
+  if (parsed === null || validation === null || validation.ok) return undefined;
+  const { issues } = validation;
+  if (issues.length === 0) return undefined;
+  const provided = issues.every((i) => i.path.length > 0 && valueAtPath(parsed, i.path) !== undefined);
+  if (!provided) return undefined;
+  return issues.map((i) => `object.${i.path.map(String).join(".")}: ${i.message}`).join("; ");
+};
+
 /**
  * Extract typed structured output from a final answer string.
  *
@@ -123,6 +153,8 @@ export const deriveObjectFromAnswer = <A>(input: {
   const parsed = parseJsonLoose(input.finalAnswer);
   const direct = parsed !== null ? input.contract.validate(parsed) : null;
   if (direct?.ok === true) return Effect.succeed({ object: direct.value });
+  const violation = providedValueViolation(parsed, direct);
+  if (violation !== undefined) return Effect.succeed({ objectError: violation });
   return extractObjectFromAnswer({
     contract: input.contract,
     finalAnswer: input.finalAnswer,

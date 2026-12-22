@@ -186,7 +186,7 @@ function validateNode(value: unknown, node: Node, root: JsonSchemaObject, path: 
     }
   }
   if (Array.isArray(node.enum) && !node.enum.some((e) => jsonEqual(e, value))) {
-    fail(`expected one of ${JSON.stringify(node.enum)}`);
+    fail(`must be one of ${node.enum.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("|")}`);
   }
   if ("const" in node && !jsonEqual(node.const, value)) fail(`expected ${JSON.stringify(node.const)}`);
   if (Array.isArray(node.allOf)) for (const child of node.allOf as Node[]) validateNode(value, child, root, path, out);

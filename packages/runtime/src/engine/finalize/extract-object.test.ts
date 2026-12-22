@@ -3,6 +3,10 @@ import { Effect, Schema } from "effect";
 import { toSchemaContract } from "@reactive-agents/reasoning";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { deriveObjectFromAnswer, extractObjectFromAnswer } from "./extract-object.js";
+import { toOutputSchemaContract } from "./json-schema-contract.js";
+import { withObjectFailure } from "./derive-outcome.js";
+import type { TrustReceipt } from "@reactive-agents/core";
+import type { AgentOutcome } from "../../builder/agent-result.js";
 
 describe("extractObjectFromAnswer", () => {
   const contract = toSchemaContract(Schema.Struct({ city: Schema.String }));
@@ -116,5 +120,65 @@ describe("deriveObjectFromAnswer", () => {
     );
     expect(r.object).toEqual({ city: "Rome" });
     expect(r.objectReport?.layer).toBe("native");
+  });
+});
+
+describe("deriveObjectFromAnswer — provided-but-invalid values never reach extraction", () => {
+  const verdictContract = toOutputSchemaContract({
+    type: "object",
+    properties: { verdict: { enum: ["flake", "infra", "real"] }, why: { type: "string" } },
+    required: ["verdict", "why"],
+  });
+  // If extraction ran, this scenario would hand back a valid, rewritten object.
+  const rewriting = TestLLMServiceLayer([{ json: { verdict: "real", why: "rewritten" } }]);
+
+  it("out-of-enum value: objectError names the path, no object, extraction never runs", async () => {
+    const r = await Effect.runPromise(
+      deriveObjectFromAnswer({ contract: verdictContract, finalAnswer: '{"verdict":"decline","why":"x"}' }).pipe(
+        Effect.provide(rewriting),
+      ),
+    );
+    expect(r.object).toBeUndefined();
+    expect(r.objectReport).toBeUndefined();
+    expect(r.objectError).toContain("object.verdict");
+    expect(r.objectError).toContain("must be one of flake|infra|real");
+  });
+
+  it("missing field still falls through to extraction", async () => {
+    const r = await Effect.runPromise(
+      deriveObjectFromAnswer({ contract: verdictContract, finalAnswer: '{"verdict":"real"}' }).pipe(
+        Effect.provide(rewriting),
+      ),
+    );
+    expect(r.object).toEqual({ verdict: "real", why: "rewritten" });
+  });
+
+  it("prose answer still falls through to extraction", async () => {
+    const r = await Effect.runPromise(
+      deriveObjectFromAnswer({ contract: verdictContract, finalAnswer: "I decline." }).pipe(Effect.provide(rewriting)),
+    );
+    expect(r.object).toEqual({ verdict: "real", why: "rewritten" });
+  });
+});
+
+describe("withObjectFailure", () => {
+  const base: {
+    objectError?: string;
+    success: boolean;
+    outcome: AgentOutcome;
+    error?: string;
+    receipt?: TrustReceipt;
+  } = { success: true, outcome: "success", receipt: { verifierVerdict: "pass" } as TrustReceipt };
+
+  it("objectError makes the result failed with a non-passing verdict", () => {
+    const r = withObjectFailure({ ...base, objectError: "object.verdict: bad" });
+    expect(r.success).toBe(false);
+    expect(r.outcome).toBe("failed");
+    expect(r.error).toBe("object.verdict: bad");
+    expect(r.receipt?.verifierVerdict).toBe("reject");
+  });
+
+  it("a result without objectError is unchanged", () => {
+    expect(withObjectFailure(base)).toBe(base);
   });
 });
