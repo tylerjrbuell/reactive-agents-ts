@@ -98,7 +98,7 @@ import type { ContextProfile } from "../../../context/context-profile.js";
 import { declineSettlesOutstanding } from "../../loop/honest-decline-exit.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
-import { resolveAssistantTurn, type AssistantTurnMeta } from "./assistant-turn.js";
+import { provedNativeCalling, resolveAssistantTurn, type AssistantTurnMeta } from "./assistant-turn.js";
 import { prepareThinkGatewayCall, type PrepareThinkGatewayCallParams } from "./prepare-think-gateway-call.js";
 import { consumeThinkStream } from "./consume-think-stream.js";
 import { contextOverflowOf } from "./context-overflow-retry.js";
@@ -585,6 +585,7 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
       stopReason: first.accumulatedStopReason,
       surface: params.universe,
       thought: first.accumulatedContent,
+      provedNative: provedNativeCalling(state.steps, context.toolCallingDriver.mode),
     });
     const facts: NoCallStallFacts = {
       nativeFC: true,

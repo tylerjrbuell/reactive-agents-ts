@@ -52,7 +52,33 @@ export interface ResolveAssistantTurnParams {
   readonly surface: readonly ToolSchema[];
   /** The stored thought text — consumed spans index into THIS string. */
   readonly thought: string;
+  /**
+   * The model has already proved native function calling this run (see
+   * {@link provedNativeCalling}). A clean end of turn with zero native calls is
+   * then its answer: printed code examples in it are never read as calls.
+   */
+  readonly provedNative?: boolean;
 }
+
+/**
+ * True when the run's driver is native function calling and an earlier
+ * thought of this run carried provider-native calls. A model that called a tool
+ * natively and later ends a turn cleanly with prose is answering, not printing
+ * a call; a model that only prints calls (no native call yet) keeps the text
+ * route. Read from the steps (the record of what each turn did), never from
+ * the last observed dialect, which a text turn overwrites.
+ */
+export const provedNativeCalling = (
+  steps: readonly ReasoningStep[],
+  driverMode: ToolCallingDriver["mode"],
+): boolean =>
+  driverMode === "native-fc" &&
+  steps.some((s) => {
+    const turn = s.type === "thought" ? s.metadata?.assistantTurn : undefined;
+    return turn?.source === "native" && (turn.disposition === "calls" || turn.disposition === "mixed");
+  });
+
+const isCleanEnd = (stopReason: string): boolean => stopReason === "end_turn" || stopReason === "stop";
 
 /** Parse the native tool-call inputs (moved verbatim from the dispatch stage). */
 const parseNativeCalls = (calls: ResolveAssistantTurnParams["nativeCalls"]) =>
@@ -239,6 +265,14 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
         meta: nativeCalls.length > 0
           ? callsMeta(thought, "native", "native-fc", nativeCalls.map((c) => c.id), [])
           : proseMeta(thought, "none"),
+      };
+    }
+    if (params.provedNative === true && nativeCalls.length === 0 && isCleanEnd(params.stopReason) && params.content.trim() !== "") {
+      // The resolver is bypassed (its text tiers would read fenced examples as
+      // calls); the verdict is the one it gives a plain prose end of turn.
+      return {
+        meta: proseMeta(thought, "none"),
+        resolution: { result: { _tag: "final_answer", content: params.content }, dialect: "none" },
       };
     }
     const parsedToolCalls = parseNativeCalls(nativeCalls);

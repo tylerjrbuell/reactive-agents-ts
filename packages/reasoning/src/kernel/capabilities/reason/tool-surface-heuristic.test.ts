@@ -141,7 +141,10 @@ describe("lazy disclosure on a CLASSIFIED run", () => {
       ...base,
       hasClassification: true,
       relevantTools: ["file-write"],
-      taskText: TASK,
+      // Keyword-matches sql-query's description WITHOUT naming it: a tool the
+      // task names outright is pinned even on a classified run
+      // (named-tools.ts, QA 2026-12-22); keyword noise still never widens it.
+      taskText: "Run a read-only SQL query against the analytics warehouse and report the answer value it returns.",
       floorTools: ["file-write"],
     });
 

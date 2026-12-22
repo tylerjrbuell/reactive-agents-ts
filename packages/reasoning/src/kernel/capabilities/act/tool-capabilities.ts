@@ -28,6 +28,7 @@ import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { resolveHarnessConfig, resolveToolSchemaBudget, type ResolvedHarness } from "../../../harness-config.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 import { owedToolNames, owedTools } from "../comprehend/owed-tools.js";
+import { toolsNamedInTask } from "../reason/named-tools.js";
 
 type ToolCapabilitySnapshot = {
   readonly availableToolSchemas: readonly ToolSchema[];
@@ -85,7 +86,7 @@ export function taskRelevantToolNames(
         const domain = catalog.filter((ts) => !META_TOOLS.has(ts.name));
         const owed = owedToolNames(owedTools({ task, allToolSchemas: domain }));
         const ranked = filterToolsByRelevance(task, domain).primary.map((ts) => ts.name);
-        memo = [...new Set([...owed, ...ranked])];
+        memo = [...new Set([...owed, ...toolsNamedInTask(task, domain), ...ranked])];
       }
     }
     return memo;

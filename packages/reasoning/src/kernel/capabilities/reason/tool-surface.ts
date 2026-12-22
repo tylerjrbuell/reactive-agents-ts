@@ -52,6 +52,7 @@ import {
   type ToolSchemaAllocation,
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
+import { toolsNamedInTask } from "./named-tools.js";
 import { requestedChange } from "@reactive-agents/core";
 import { lookupTools, rankForRequestedChange, requestedWriteTools, toolEffectClass } from "../comprehend/requested-write.js";
 
@@ -536,6 +537,7 @@ function visibleReason(
   withinBudget: boolean,
   autoMode: boolean,
   entry?: ToolAllocationEntry,
+  namedSet: ReadonlySet<string> = new Set(),
 ): string {
   if (inputs.requiredTools.includes(name)) return "required";
   if (META_TOOL_SET.has(name)) return "meta-floor";
@@ -555,6 +557,7 @@ function visibleReason(
   if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
   if (autoMode && entry?.reason === "ranked") return "admitted in relevance rank within the tool-schema budget";
   if (autoMode && entry?.reason === "floor") return "never-strand floor (no domain tool fit the tool-schema budget)";
+  if (namedSet.has(name)) return "named in the task (pinned; permission still bounds it)";
   if (withinBudget) return `within-budget (at most ${inputs.pruneMinTools} domain tools: all disclosed)`;
   return inputs.lazyMode ? "lazy-fallback (never-prune-to-meta-only)" : "unpruned";
 }
@@ -662,8 +665,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // Owed tools (comprehend/owed-tools.ts) are a visibility pin in every mode:
   // the allocator's essential set under "auto", appended below otherwise.
   // Permission still bounds them: the deny-list (`permitted`) and a non-empty allowlist.
+  // The tools the task names outright (named-tools.ts) ride the same pin;
+  // explicit strict discover keeps its load-on-demand contract.
+  const permittedDomain = dedupeByName(permitted([...inputs.augmented, ...(inputs.catalog ?? [])]))
+    .filter((ts) => !META_TOOL_SET.has(ts.name));
+  const namedSet = new Set(strictDiscover ? [] : toolsNamedInTask(inputs.taskText, permittedDomain));
   const owedSet = new Set(
-    (inputs.owedTools ?? []).filter((n) => inputs.allowedTools.length === 0 || inputs.allowedTools.includes(n) || inputs.requiredTools.includes(n)),
+    [...(inputs.owedTools ?? []), ...namedSet].filter((n) => inputs.allowedTools.length === 0 || inputs.allowedTools.includes(n) || inputs.requiredTools.includes(n)),
   );
   const essential = new Set([...(change?.essential ?? []), ...owedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
@@ -711,9 +719,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
   // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
   const pressureArm = pressureCritical && !inputs.lazyMode;
-  const permittedDomain = dedupeByName(permitted([...inputs.augmented, ...(inputs.catalog ?? [])]))
-    .filter((ts) => !META_TOOL_SET.has(ts.name));
-  // Owed tools the disclosure rule left out ship anyway (strict discover, the
+  // Owed and task-named tools the disclosure rule left out ship anyway (strict discover, the
   // lazy prune, a catalog-only owed tool under "auto"); the pressure arm's
   // final-answer-only narrowing is deliberate and stays.
   const prunedNames = new Set(pruned.map((ts) => ts.name));
@@ -723,10 +729,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const budgeted = owedAdded.length > 0 ? [...pruned, ...owedAdded] : pruned;
   // Never-zero floor: a surface with no domain tool while some tool is
   // permitted gets the floor's picks (the pressure arm's final-answer-only
-  // narrowing is deliberate and stays).
+  // narrowing is deliberate and stays). A task-named pin alone does not count
+  // as a surviving domain tool: the floor still adds the required tools.
+  const budgetedNames = new Set(budgeted.map((ts) => ts.name));
+  const namedOnly = (ts: ToolSchema): boolean => namedSet.has(ts.name) && !(inputs.owedTools ?? []).includes(ts.name);
   const floor: readonly ToolSchema[] =
-    !pressureArm && !strictDiscover && !budgeted.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
-      ? neverZeroFloor(permittedDomain, inputs)
+    !pressureArm && !strictDiscover && !pruned.some((ts) => !META_TOOL_SET.has(ts.name)) && !owedAdded.some((ts) => !namedOnly(ts)) && permittedDomain.length > 0
+      ? neverZeroFloor(permittedDomain, inputs).filter((ts) => !budgetedNames.has(ts.name))
       : [];
   // Delegation companion: `manage-agents` rides with any spawn or agent-* tool
   // on the surface (their descriptions tell the model to call it to await a
@@ -869,7 +878,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       const entry = autoMode ? allocation.entries.get(name) : undefined;
       reasons.set(
         name,
-        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry)}`,
+        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry, namedSet)}`,
       );
     }
   }
