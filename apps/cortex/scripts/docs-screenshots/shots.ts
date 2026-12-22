@@ -498,7 +498,7 @@ export const SHOTS: readonly Shot[] = [
     crop: { x: 370, y: 650, width: 960, height: 250, shows: "The composer: quick-bar chips, Config, the message box, the Plan and Execute switch and the action buttons." },
     async capture({ page, base, sessionId }) {
       await page.goto(`${base}/chat?session=${sessionId("New chat")}`);
-      await page.getByPlaceholder("Message the agent").waitFor({ timeout: 20_000 });
+      await page.getByText("Ask the agent anything").waitFor({ timeout: 20_000 });
       await settle(page);
     },
   },
@@ -513,8 +513,8 @@ export const SHOTS: readonly Shot[] = [
     note: "Config opens the composer's slash-command list (the same one typing / opens); the older grouped popover no longer exists.",
     async capture({ page, base, sessionId }) {
       await page.goto(`${base}/chat?session=${sessionId("New chat")}`);
-      await page.getByPlaceholder("Message the agent").waitFor({ timeout: 20_000 });
-      await page.getByRole("button", { name: "Config" }).click();
+      await page.getByText("Ask the agent anything").waitFor({ timeout: 20_000 });
+      await page.locator('button.config[aria-haspopup="listbox"]').click();
       await page.getByText("/provider").first().waitFor({ timeout: 10_000 });
       await settle(page);
     },
@@ -587,8 +587,7 @@ export const SHOTS: readonly Shot[] = [
     alt: "Cortex run view with the Save as eval case drawer open: the case set, the case name, the task, a summary of the config, the run and its answer, and one suggested expectation, Calls tool file-read.",
     async capture({ page, base, seeded }) {
       await openRun(page, base, seeded("notesRun"));
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: /Save as eval case/ }).click();
+      await page.getByRole("button", { name: "Add eval case" }).click();
       await page.getByText("Expectations").first().waitFor({ timeout: 20_000 });
       await settle(page);
     },

@@ -32,6 +32,11 @@ const port = Number(process.env.DEMO_PORT ?? "4399");
 const demoDir = resolve(process.env.DEMO_DIR ?? join(tmpdir(), "cortex-docs-demo"));
 const base = `http://127.0.0.1:${port}`;
 const BUDGET_BYTES = 200 * 1024;
+// Workspace package.json files stay at a baseline version; the repo VERSION file is the real one (what /api/health reports).
+const versionFile = join(repoRoot, "VERSION");
+const cortexVersion = existsSync(versionFile)
+  ? readFileSync(versionFile, "utf8").trim()
+  : (JSON.parse(readFileSync(join(cortexRoot, "package.json"), "utf8")) as { version: string }).version;
 
 /**
  * Environment for every process this script spawns. HOME is the demo dir AT SPAWN: Bun reads it for
@@ -46,6 +51,7 @@ const demoEnv = (): Record<string, string> => ({
   XDG_DATA_HOME: join(demoDir, ".local", "share"),
   DEMO_DIR: demoDir,
   DEMO_PORT: String(port),
+  CORTEX_TRACE_DIR: join(demoDir, "traces"),
   // The server prints its own timezone and clock ({{timezone}}, {{datetime}} on Lab > Variables): never the machine's.
   TZ: "UTC",
 });
@@ -229,6 +235,13 @@ async function runDataset(dataset: Dataset, shots: readonly Shot[]): Promise<voi
   if (dataset === "studio") await sh("seed-studio.ts", "seed-studio");
   const server = await startServer();
   try {
+    // Suppress first-run onboarding and What's New modals so they never cover captured views.
+    const prefRes = await fetch(`${base}/api/preferences`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ seenOnboarding: true, lastSeenVersion: cortexVersion }),
+    });
+    if (!prefRes.ok) throw new Error(`failed to suppress first-run modal (${prefRes.status})`);
     const ids = new Map<string, string>();
     let failedRunId = "";
     let seededIds: Record<string, string> = {};
@@ -303,11 +316,6 @@ const now = new Date();
 const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 const prior: Entry[] = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, "utf8")) as { shots: Entry[] }).shots : [];
 const byId = new Map(prior.map((e) => [e.id, e] as const));
-// Workspace package.json files stay at a baseline version; the repo VERSION file is the real one (what /api/health reports).
-const versionFile = join(repoRoot, "VERSION");
-const cortexVersion = existsSync(versionFile)
-  ? readFileSync(versionFile, "utf8").trim()
-  : (JSON.parse(readFileSync(join(cortexRoot, "package.json"), "utf8")) as { version: string }).version;
 for (const shot of SHOTS) {
   const r = results.find((x) => x.shot.id === shot.id && !x.crop);
   const cur = byId.get(shot.id);
