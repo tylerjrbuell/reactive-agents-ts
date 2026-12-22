@@ -245,6 +245,9 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.leanThinking` | `boolean` | no |  |
 | `reasoning.harness.llmRecoveryBudget` | `number` | no |  |
 | `reasoning.harness.numCtxPolicy` | `fixed` \| `demand` | no |  |
+| `reasoning.harness.observationMasking.enabled` | `boolean` | **yes** |  |
+| `reasoning.harness.observationMasking.keepRecentToolResults` | `number` | no |  |
+| `reasoning.harness.observationMasking.minCharsToMask` | `number` | no |  |
 | `reasoning.harness.parallelToolHint` | `boolean` \| `"always"` | no |  |
 | `reasoning.harness.planBudget` | `boolean` | no |  |
 | `reasoning.harness.planRecon` | `boolean` | no |  |
