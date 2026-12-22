@@ -246,9 +246,12 @@ export interface QueryIntent {
   readonly docType: DocType;
   /** A second kind that also fits (a tutorial for a how-to question, and the reverse). */
   readonly alsoFits?: DocType;
+  /** The query opens with an explicit explanation question ("what is", "why"), so the fitting kind gets the stronger boost. */
+  readonly strong?: true;
 }
 
 const TUTORIAL_INTENT = /\b(getting started|get started|tutorial|walk-?through|step[- ]by[- ]step|first)\b/;
+const EXPLANATION_LEAD = /^\s*(what is|what are|what's|whats|why)\b/;
 const EXPLANATION_INTENT = /^\s*(what is|what are|what's|whats|why)\b|\bhow (does|do)\b.*\bworks?\b|\bconcepts?\b|\bdifferences?\b|\bvs\.?(\s|$)|\bversus\b|\bexplain/;
 const HOW_TO_INTENT = /\bhow (do|can|should|would) (i|we|you)\b|\bhow to\b|\b(add|set ?up|connect|configure|enable|install|deploy)\b/;
 /** An API name or flag, case-sensitive: `.withTools()`, `withMCP`, `maxIterations`, `AgentResult`, `run()`, `max_tokens`, `--provider`. */
@@ -269,7 +272,7 @@ export function intentOf(query: string): QueryIntent | undefined {
   const q = query.slice(0, MAX_QUERY_CHARS);
   const lower = q.toLowerCase();
   if (TUTORIAL_INTENT.test(lower)) return { docType: "tutorial", alsoFits: "how-to" };
-  if (EXPLANATION_INTENT.test(lower)) return { docType: "explanation" };
+  if (EXPLANATION_INTENT.test(lower)) return EXPLANATION_LEAD.test(lower) ? { docType: "explanation", strong: true } : { docType: "explanation" };
   if (HOW_TO_INTENT.test(lower)) return { docType: "how-to", alsoFits: "tutorial" };
   if (API_NAME.test(q) || REFERENCE_INTENT.test(lower)) return { docType: "reference" };
   return undefined;
@@ -277,10 +280,13 @@ export function intentOf(query: string): QueryIntent | undefined {
 
 /**
  * Intent boost: a docs page of the kind the query is after scores 15% higher, and a page of the next-best
- * kind, or a `mixed` page (it does a second kind's job too), 7% higher. Small on purpose: it reorders
- * results whose text scores are within that margin and cannot lift a weak match over a strong one.
+ * kind, or a `mixed` page (it does a second kind's job too), 7% higher. A query that opens with an explicit
+ * explanation question ("what is", "why": `strong` intent) boosts explanation pages by 30% instead, so one
+ * heading hit on a how-to page cannot outrank the page that explains the topic. Small on purpose: it
+ * reorders results whose text scores are within that margin and cannot lift a weak match over a strong one.
  */
 const INTENT_BOOST = 1.15;
+const INTENT_BOOST_STRONG = 1.3;
 const INTENT_BOOST_SECOND = 1.07;
 
 const RELEASE_NOTES_QUERY =
@@ -330,7 +336,7 @@ function resolveTerm(index: SearchIndex, term: string): string {
  * few or no hits instead of `limit` weak ones.
  *
  * Docs pages carry their Diátaxis kind. The query's wording picks an intent ({@link intentOf}) and pages of
- * the fitting kind get a small, bounded boost. Release notes are left out unless the query asks for them
+ * the fitting kind get a small, bounded boost (15%, or 30% for a leading "what is" / "why"). Release notes are left out unless the query asks for them
  * ({@link asksForReleaseNotes}) or `options.releaseNotes` says otherwise. `options.docTypes` filters by kind.
  */
 export function search(index: SearchIndex, query: string, options: SearchOptions = {}): SearchHit[] {
@@ -347,7 +353,7 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
   const intent = options.intentBoost === false ? undefined : intentOf(query);
   const boostOf = (doc: Entry["doc"]): number => {
     if (intent === undefined || doc === undefined) return 1;
-    if (doc.docType === intent.docType) return INTENT_BOOST;
+    if (doc.docType === intent.docType) return intent.strong === true ? INTENT_BOOST_STRONG : INTENT_BOOST;
     return doc.docType === intent.alsoFits || doc.mixed ? INTENT_BOOST_SECOND : 1;
   };
 
