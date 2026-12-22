@@ -22,6 +22,7 @@ import { missingRequired } from "../verify/requirement-state.js";
 import { transitionState, asKernelStateLike, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
+import { liveToolCatalog } from "../act/live-tool-catalog.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
@@ -207,19 +208,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // Compute offload (opt-in): an aggregate-over-data task keeps code-execute visible.
     const offload = h.computeOffload === true && asksForComputedAggregate(input.task);
     const toolServiceOpt = yield* Effect.serviceOption(ToolService);
-    const liveMcpSchemas: readonly ToolSchema[] =
-      toolServiceOpt._tag === "Some"
-        ? (yield* toolServiceOpt.value.listTools({ source: "mcp" })).map((t) => ({
-            name: t.name,
-            description: t.description,
-            parameters: t.parameters,
-          }))
-        : [];
-    const baseCatalog = input.allToolSchemas ?? [];
-    const liveCatalog =
-      liveMcpSchemas.length === 0
-        ? baseCatalog
-        : [...new Map([...baseCatalog, ...liveMcpSchemas].map((s) => [s.name, s])).values()];
+    const liveCatalog = yield* liveToolCatalog(input.allToolSchemas ?? [], Option.getOrUndefined(toolServiceOpt));
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema(augmentedToolSchemas, input.allToolSchemas, offload),
       finalAnswerSchema: {

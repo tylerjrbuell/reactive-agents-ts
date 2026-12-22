@@ -6,7 +6,7 @@
  * so that adding a new inline meta-tool is a one-line addition instead of
  * another 30-line if-block.
  */
-import { Effect, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { LLMService, selectAdapter } from "@reactive-agents/llm-provider";
 import { adapterCalibrationArg } from "../../utils/calibration-trace.js";
 import { ObservableLogger } from "@reactive-agents/observability";
@@ -68,7 +68,7 @@ import { blockingCompletionGaps } from "../verify/completion-gap.js";
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
 import { syncRoundScratchpad } from "./scratchpad-sync.js";
-import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
+import { liveToolCatalog } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../../kernel/state/kernel-constants.js";
 import { emitErrorSwallowed, errorTag, type KernelMessageLike } from "@reactive-agents/core";
 
@@ -186,8 +186,8 @@ export function handleActing(
     const exposedToolNames = (): ReadonlySet<string> =>
       (exposedToolNamesCache ??= new Set(filteredToolSchemas.map((s) => s.name)))
 
-    // Full registry — used for HealingPipeline so fuzzy name matching works even when a tool was pruned from context
-    const allHealingSchemas = (input.allToolSchemas ?? input.availableToolSchemas ?? []) as typeof filteredToolSchemas;
+    const allHealingSchemas = (yield* liveToolCatalog(input.allToolSchemas ?? input.availableToolSchemas ?? [], Option.getOrUndefined(toolService))) as typeof filteredToolSchemas; // live full registry: healer + availableToolGuard
+    const guardInput = { ...input, allToolSchemas: allHealingSchemas } as typeof input;
 
     // Shared healer — repairs fuzzy tool names, param aliases, paths, types.
     // Applied on EVERY call (single-call path AND parallel-batch members) so a
@@ -579,7 +579,7 @@ export function handleActing(
             const guardOutcome = guardCheck(
               batchCall,
               transitionState(state, { steps: allSteps, lastMetaToolCall, consecutiveMetaToolCount }),
-              input,
+              guardInput,
             );
 
             if (!guardOutcome.pass) {
@@ -753,7 +753,7 @@ export function handleActing(
           toolsUsed: newToolsUsed,
           lastMetaToolCall,
           consecutiveMetaToolCount,
-        }), input);
+        }), guardInput);
         if (!guardOutcome.pass) {
           allSteps = [...allSteps, ...(yield* refuseGuardedCall(state, allSteps, tc, guardOutcome, hooks))];
           // Update meta-tool dedup tracking even for blocked calls (the call still happened)
