@@ -1,3 +1,4 @@
+// Run: bun run repo test apps/cortex/server/tests/cortex-scheduler.test.ts
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -9,15 +10,34 @@ import {
 
 const serverServicesDir = resolve(import.meta.dir, "../services");
 
+function createDeferredSignal(
+  timeoutMs = 5000,
+  label = "scheduler condition",
+): { promise: Promise<void>; resolve: () => void } {
+  let resolveFn!: () => void;
+  const promise = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`));
+    }, timeoutMs);
+    resolveFn = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+  return { promise, resolve: resolveFn };
+}
+
 describe("ManagedIntervalScheduler", () => {
   it("runs ticks repeatedly and stops cleanly with zero trailing ticks", async () => {
     let count = 0;
+    const twoTicks = createDeferredSignal(5000, "2 scheduler ticks");
     const scheduler = new ManagedIntervalScheduler({
       name: "test-tick",
       initialDelayMs: 5,
       intervalMs: 10,
       onTick: () => {
         count += 1;
+        if (count >= 2) twoTicks.resolve();
       },
     });
 
@@ -26,19 +46,24 @@ describe("ManagedIntervalScheduler", () => {
     scheduler.start();
     expect(scheduler.isRunning).toBe(true);
 
-    await new Promise((r) => setTimeout(r, 45));
-    await scheduler.dispose();
+    try {
+      await twoTicks.promise;
+    } finally {
+      await scheduler.dispose();
+    }
+
     const stoppedAt = count;
     expect(scheduler.isRunning).toBe(false);
-    expect(stoppedAt).toBeGreaterThanOrEqual(1);
+    expect(stoppedAt).toBeGreaterThanOrEqual(2);
 
     await new Promise((r) => setTimeout(r, 35));
     expect(count).toBe(stoppedAt);
-  });
+  }, 15000);
 
   it("contains tick errors and invokes onError without halting the loop", async () => {
     const errors: unknown[] = [];
     let ticks = 0;
+    const twoTicks = createDeferredSignal(5000, "2 ticks after transient error");
     const scheduler = new ManagedIntervalScheduler({
       name: "test-error",
       initialDelayMs: 5,
@@ -46,6 +71,7 @@ describe("ManagedIntervalScheduler", () => {
       onTick: () => {
         ticks += 1;
         if (ticks === 1) throw new Error("transient boom");
+        if (ticks >= 2) twoTicks.resolve();
       },
       onError: (err) => {
         errors.push(err);
@@ -53,17 +79,21 @@ describe("ManagedIntervalScheduler", () => {
     });
 
     scheduler.start();
-    await new Promise((r) => setTimeout(r, 45));
-    await scheduler.dispose();
+    try {
+      await twoTicks.promise;
+    } finally {
+      await scheduler.dispose();
+    }
 
     expect(errors.length).toBe(1);
     expect(ticks).toBeGreaterThanOrEqual(2);
-  });
+  }, 15000);
 
   it("skips overlapping ticks when preventOverlap is true", async () => {
     let active = 0;
     let maxActive = 0;
     let completed = 0;
+    const oneCompleted = createDeferredSignal(5000, "1 completed overlapping tick");
 
     const scheduler = new ManagedIntervalScheduler({
       name: "test-overlap",
@@ -76,16 +106,20 @@ describe("ManagedIntervalScheduler", () => {
         await new Promise((r) => setTimeout(r, 25));
         active -= 1;
         completed += 1;
+        if (completed >= 1) oneCompleted.resolve();
       },
     });
 
     scheduler.start();
-    await new Promise((r) => setTimeout(r, 60));
-    await scheduler.dispose();
+    try {
+      await oneCompleted.promise;
+    } finally {
+      await scheduler.dispose();
+    }
 
     expect(maxActive).toBe(1);
     expect(completed).toBeGreaterThanOrEqual(1);
-  });
+  }, 15000);
 
   it("cancels pending initial delay when stop() is called synchronously", async () => {
     let fired = false;
