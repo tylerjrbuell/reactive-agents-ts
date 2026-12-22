@@ -2,17 +2,63 @@
 title: Cortex Studio
 type: explanation
 description: >-
-  A local companion web app for Reactive Agents: watch reasoning traces live, inspect run history, chat with agents and build them without writing code.
+  Build on a transparent harness that you can control and adapts to your use-case. Cortex is the local-first glass-box studio for Reactive Agents: live Inspector, Autonomics & Reflexes, interactive steering, background processes, unified Evals, and an opt-in MCP facade.
 sidebar:
-  order: 2
+  order: 1
+topic: cortex
+related:
+  - features/cortex/autonomics-and-reflexes
+  - features/cortex/tour
+  - features/cortex/chat-and-composer
+  - features/cortex/run-view-and-traces
 ---
 
-import { Tabs, TabItem, Aside, Card, CardGrid } from "@astrojs/starlight/components";
+import { Aside, Card, CardGrid } from "@astrojs/starlight/components";
 import CortexShot from "../../../../components/CortexShot.astro";
 
-**Cortex** is the official local-first companion studio for Reactive Agents. Fire it up alongside any agent run and get an instant GUI — live reasoning traces, entropy signal charts, token/cost vitals, debrief summaries, a full trace panel, and an interactive chat interface — all persisted to SQLite so you can replay any run at any time.
+> **"Build on a transparent harness that you can control and adapts to your use-case."**
 
-<CortexShot id="beacon" hero />
+Black-box agent frameworks hide prompts, silently swallow tool failures, burn tokens on idle polling loops, and make you guess why a run drifted. **Cortex** is the local-first companion studio for Reactive Agents that turns every run, chat turn, autonomic agent, and background worker into an inspectable glass box — persisted to SQLite on your machine with zero SaaS dependency.
+
+<CortexShot id="chat-inspector-studio" hero />
+
+## Why Cortex + Reactive Agents
+
+### 1. Glass-Box Studio (Chat + Live Inspector)
+
+Every chat turn and agent run streams directly into a side-by-side Inspector backed by the same trace engine as `rax diagnose`:
+
+- **Live Entropy Trajectory & Run Assessment:** Watch entropy `η`, token/cost vitals, C5 `RunAssessment`, and `RunReceipt` updates as each iteration completes.
+- **Context Pressure Breakdown:** See exactly where the context window went (system prompt, injected guidance, skills, memory recall, tool schemas, conversation history, tool results) with per-call schema diffs.
+- **Zero-Token Progressive Tool Disclosure with Live Mid-Run Lazy MCP Hydration:** Large tool catalogs stay compact until needed; when an agent discovers a lazy MCP tool mid-run, it hydrates and runs in the same turn without forcing an extra user turn.
+- **One-Click Promote to Eval:** Turn any finished run or chat turn into a repeatable eval case with credentials stripped.
+
+### 2. Autonomics & Reflexes
+
+Cortex separates **WHO** runs persistently from **WHEN + WHAT** wakes it up — a neuro-systems architecture built around zero-token idle discipline:
+
+- **Autonomic (WHO):** A persistent autonomous agent with Identity, SOUL instructions, a dedicated Home Chat, 4-tier SQLite Memory (Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`), `ToolPolicyGate` posture (`Auto` / `Read-only` / `Explicit`), `CostService` budget guardrails, and governed peer/subagent workers.
+- **Reflex (WHEN + WHAT):** A stimulus-driven arc (`Stimulus → 0-tok Gate → Autonomic → Delivery`) supporting Schedule, Connector watch (Notion, GitHub, Linear, Slack live discovery — **0 tokens when unchanged**), Event/Threshold, Webhook, File watch, and Manual triggers, authored in a 2-column Studio canvas with `Test stimulus (0 tok)` and `Edit in chat`.
+
+<CortexShot id="autonomics-workspace" />
+
+<CortexShot id="reflex-studio-modal" />
+
+### 3. Interactive Steering, Subagent Continuity & Background Processes
+
+Long-running work should never lock you out of your agent:
+
+- **Live User Steering:** Keep typing while a turn or background work is running — your steering message wakes the run at the next iteration boundary instead of waiting for completion.
+- **Subagent Steering & Continuity:** Steer live children with `manage-agents({ action: "steer" })` (or `/steer` in worker drill-in), and continue finished subagents with preserved conversation and tool history via `manage-agents({ action: "continue" })` (or `/continue`) instead of spinning up fresh workers from scratch.
+- **First-Class Background Processes:** Run long shell commands asynchronously via `shell-execute({ background: true })`, control them with `manage-processes`, and wake on exit through zero-polling `WaitService` — all surfaced in a unified floating **Agents | Background processes** popover across both regular Chat and Autonomic Home Chat.
+
+### 4. One-Instrument Evals, Lab & External MCP Facade
+
+- **Unified Evals:** Cortex `/api/evals` and `@reactive-agents/eval` share one `ExpectationSchema`, deterministic 0-token `gradeJsonSchema`, `evaluateGate`, and four `RunLedger` dimensions (Context Efficiency, Verification Cost, Trajectory Recovery, Memory Hygiene).
+- **Opt-In External Cortex MCP Server:** Start Cortex with `rax cortex --mcp` to expose `POST /mcp` to external coding agents (Claude Code, Cursor, Codex). Disabled by default (`404`); serves 11 read-only tools by default, gates 9 write tools behind explicit `--mcp-scopes read,write`, and scrubs secrets on every response.
+- **Local-Model-First Reliability:** Honest `verification` error status, `CostService` cache-token accounting, Lift-Rule opt-in defaults, and repeatable local Ollama smoke QA — the same studio works identically on local Ollama models and frontier cloud APIs.
+
+<CortexShot id="evals-set" />
 
 ## Quick start
 
@@ -24,38 +70,38 @@ rax cortex
 
 # Terminal 2 — run an agent that streams to Cortex
 rax run "Research the top 5 TypeScript testing frameworks" \
- --provider anthropic \
- --reasoning \
- --tools \
- --cortex
+  --provider anthropic \
+  --reasoning \
+  --tools \
+  --cortex
 ```
 
-Cortex opens your browser at `http://127.0.0.1:4321`. From a source checkout, `bun cortex` serves the API on `:4321` and the hot-reloading Vite UI on `http://localhost:5173`; connect agents with `.withCortex()` ([Connect your app](/features/cortex/connect-your-app/)).
+From a source checkout, `bun cortex` serves the API on `:4321` and the hot-reloading Vite UI on `http://localhost:5173`. Connect any programmatic agent with `.withCortex()` ([Connect your app](/features/cortex/connect-your-app/)).
 
 <CortexShot id="beacon-board" />
 
-## In this section
+## Explore Cortex Studio
 
 <CardGrid>
-  <Card title="Tour" icon="rocket">Beacon, Runs, Chat and the Lab. [Cortex tour](/features/cortex/tour/)</Card>
-  <Card title="Chat and composer" icon="comment">Slash commands, `@` files, attachments, Config, to-do dock. [Open](/features/cortex/chat-and-composer/)</Card>
-  <Card title="Goals, plans, loops" icon="approve-check">Supervised goals and schedules. [Open](/features/cortex/goals-plans-loops/)</Card>
-  <Card title="Run view and traces" icon="magnifier">Why it ended, trace, Context, Safety. [Open](/features/cortex/run-view-and-traces/)</Card>
-  <Card title="Spend budgets and alerts" icon="document">USD limits per run, day or month, warnings and blocks. [Open](/features/cortex/budgets/)</Card>
-  <Card title="Lab builder" icon="setting">Build, save and export agents. [Open](/features/cortex/lab-builder/)</Card>
-  <Card title="Gateway and channels" icon="rocket">Telegram, Signal, webhooks, the Channels tab and the Gateway tab. [Open](/features/cortex/gateway-and-channels/)</Card>
-  <Card title="Memory and skills" icon="open-book">Studios and what a run used. [Open](/features/cortex/memory-and-skills/)</Card>
-  <Card title="Judgments and evals" icon="random">Jev, Ollama, rubric graders. [Open](/features/cortex/judgments-and-evals/)</Card>
-  <Card title="Approvals and questions" icon="warning">Gate calls, answer agents. [Open](/features/cortex/approvals-and-questions/)</Card>
-  <Card title="Voice" icon="seti:audio">Dictation, read aloud, voice mode. [Open](/features/cortex/voice/)</Card>
-  <Card title="Settings and keys" icon="seti:config">Provider keys and the request guard. [Open](/features/cortex/settings-and-keys/)</Card>
-  <Card title="Local setup recipes" icon="laptop">Ollama, Ollama Cloud, Speaches. [Open](/features/cortex/local-setup-recipes/)</Card>
-  <Card title="Connect your app" icon="puzzle">`.withCortex()`, events, architecture. [Open](/features/cortex/connect-your-app/)</Card>
+  <Card title="Autonomics & Reflexes" icon="rocket">Persistent agents (WHO), stimulus-driven Reflexes (WHEN + WHAT), 0-token gates, and 2-column Studio. [Open](/features/cortex/autonomics-and-reflexes/)</Card>
+  <Card title="Tour" icon="compass">Walk through Beacon, Chat, Autonomics, Runs, Evals, and Lab. [Open](/features/cortex/tour/)</Card>
+  <Card title="Chat and composer" icon="comment">Live Inspector, slash commands, live steering, background processes, and `@` file tagging. [Open](/features/cortex/chat-and-composer/)</Card>
+  <Card title="Run view and traces" icon="magnifier">Why it ended, Entropy Trajectory, Receipt, Context breakdown, and LLM call inspector. [Open](/features/cortex/run-view-and-traces/)</Card>
+  <Card title="Judgments and evals" icon="random">Unified `@reactive-agents/eval` suites, 0-token JSON schema grading, and RunLedger gates. [Open](/features/cortex/judgments-and-evals/)</Card>
+  <Card title="Connect & External MCP" icon="puzzle">`.withCortex()`, WebSocket event streaming, and opt-in `rax cortex --mcp` server facade. [Open](/features/cortex/connect-your-app/)</Card>
+  <Card title="Goals, plans, loops" icon="approve-check">Supervised goals, editable Plan/Execute mode, and session schedules. [Open](/features/cortex/goals-plans-loops/)</Card>
+  <Card title="Spend budgets and alerts" icon="document">USD limits per run, day, or month with cache-token accounting and pre-flight warnings. [Open](/features/cortex/budgets/)</Card>
+  <Card title="Lab builder" icon="setting">Build, save, and export portable Open Agent Spec agents. [Open](/features/cortex/lab-builder/)</Card>
+  <Card title="Gateway and channels" icon="external">Telegram, Signal, signed webhooks, and fail-closed sender policies. [Open](/features/cortex/gateway-and-channels/)</Card>
+  <Card title="Memory and skills" icon="open-book">4-tier SQLite memory, Pinned Core, Zettelkasten graph, and `SKILL.md` evolution. [Open](/features/cortex/memory-and-skills/)</Card>
+  <Card title="Approvals and questions" icon="warning">Fail-closed tool approvals and structured `request_user_input` prompts. [Open](/features/cortex/approvals-and-questions/)</Card>
+  <Card title="Voice" icon="seti:audio">Dictation, read aloud, and hands-free voice mode. [Open](/features/cortex/voice/)</Card>
+  <Card title="Settings and keys" icon="seti:config">Shared encrypted key store (`~/.reactive-agents/keys`), budgets, and request guard. [Open](/features/cortex/settings-and-keys/)</Card>
 </CardGrid>
 
 ## Related
 
--   [Observability](/features/observability/) — terminal-based metrics and tracing that Cortex complements
--   [Reactive Intelligence](/features/reactive-intelligence/) — the entropy signals visualized in the Signal Monitor
--   [Rax CLI Reference](/reference/cli/#cortex-companion-studio) — `rax cortex` command reference
--   [Builder API Reference](/reference/builder-api/#optional-features) — `.withCortex(url?)` signature
+- [Observability](/features/observability/) — terminal-based metrics, W3C spans, and OTLP export that Cortex complements
+- [Reactive Intelligence](/features/reactive-intelligence/) — the entropy signals visualized in the Signal Monitor
+- [Rax CLI Reference](/reference/cli/#cortex-companion-studio) — `rax cortex` and `--mcp` flags
+- [Builder API Reference](/reference/builder-api/#optional-features) — `.withCortex(url?)` signature

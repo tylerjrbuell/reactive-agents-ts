@@ -558,6 +558,7 @@ export default defineConfig({
                             label: 'Runs and control',
                             collapsed: true,
                             items: [
+                                { label: 'Autonomics and Reflexes', link: 'features/cortex/autonomics-and-reflexes/' },
                                 { label: 'Run view and traces', link: 'features/cortex/run-view-and-traces/' },
                                 { label: 'Rerun and fork a run', link: 'features/cortex/rerun-and-fork/' },
                                 { label: 'Goals, plans and loops', link: 'features/cortex/goals-plans-loops/' },

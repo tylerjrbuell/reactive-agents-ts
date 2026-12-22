@@ -12,18 +12,17 @@ updated: 2026-12-21
 
 ---
 
-## 2026-12-21 — v0.22.0 shipped + post-v0.22.0 `dev` (Trains 4–8)
+## 2026-12-21 — v0.22.0 shipped + `dev` ready for v0.23.0 cut (PR #502)
 
 - **Released:** v0.20.0 (2026-12-03), v0.20.1 (2026-12-05), v0.21.0 (2026-12-11), v0.22.0 (2026-12-17, `d2b90b279`). Notes: `CHANGELOG.md`, `guides/whats-new.mdx`.
-- **Post-v0.22.0 on `dev` (148 commits, 29 changesets at `de56a7b01`):**
-  - **Kernel & Phase 7A (Train 6):** Step 2 closed (`#397`/`#401`/`#407`); `BackgroundWork` join (`#386`); `RunEnvelope` + `direct.ts` collapsed (`#439`); `plan-execute`/`blueprint` unified (`#443`); RI observer + `RunScope` budget (`#446`); `compileHarnessPlan` + `code-action` via `executeToolAndObserve` (`#448`); Bedrock + `cacheSystemPrompt` (`#377`/`#393`, `#453`); `input-prefetch` fixes (`#380`/`#396`).
-  - **Arc 2 & Train 5:** `ToolPolicyGate` in `ToolService.execute` + `.withPolicy()` (`#417`, `#419`, `#438`); P2 `SkillGuard` (`#414`, `#441`); `CustomDetector`/`checkOutput` ablation (`#459`); `withDurableRuns` validation (`#449`); H3 seed rotation + `BTpS` (`#447`); P3 memory-flush cost (`#442`).
-  - **Train 4 & 4.2 (Bot + Cortex):** `BotHome`, `WorkItem`/`DecisionGate`/`StimulusPipeline`/`WaitService`/`WakeupBoundary`/`BotLifecycleHooks`/`BotSendService` (`#420`–`#425`); `Gateway`→`StimulusPipeline` (`#429`); `wait`/`ask_owner`/`bot_send` (`#433`); `rax bot`/`trigger simulate` (`#430`, `#434`); Cortex 3-pane workbench, Bot Home Chat, Autonomics, Team tab (`#470`).
-  - **Trains 7–8:** Tier Profiles (`#450`), `Artifact` + C5 `RunAssessment` (`#454`), `AgentConfig` compiler (`#456`), governed delegation/fleet (`#457`, `#463`, `#473`), A2A v1.0 (`#368`, `#474`).
-  - **Truth & Benchmarks:** P1 split (`#403`), `rax-diagnose dossier` (`#398`), local reliability matrix + 30-task BFCL v4 receipt (`#316`, `#458`), `09` v2/Item 190 amendments (`#428`, [[2026-12-21-differentiators-polish-and-trains-4-8-closure]]), golden runs recaptured (`#388`/`#400`).
-- **Next (ratified Item 190, `09` §7.1):** Wave 1 differentiator root fixes (`cost`, `observability`, `memory`, `verification`, `reactive-intelligence`, C4 `eval`↔Cortex) → Wave 2 live Orchestrator delegation (Item 185), Cortex surfacing, `chat-session-service.ts` breakup + Ollama smoke (Item 186) → Wave 3 thin Cortex MCP facade (Item 187) + `v0.23.0` cut (Item 188).
+- **Merged on `origin/dev` through PR #502 (`d03056277`):**
+  - **Trains 4.2–8 foundations:** `ToolPolicyGate` + `.withPolicy()` (`#417`/`#419`/`#438`), `BackgroundWork` join (`#386`), `RunEnvelope` + `plan-execute`/`blueprint` + `compileHarnessPlan` (`#439`/`#443`/`#446`/`#448`), Bedrock + `cacheSystemPrompt` (`#377`/`#393`/`#453`), `BotHome`/`StimulusPipeline`/`WaitService` (`#420`–`#434`), Tier Profiles (`#450`), C5 `RunAssessment` (`#454`), `AgentConfig` compiler (`#456`), governed delegation/fleet (`#457`/`#463`/`#473`), A2A v1.0 (`#368`/`#474`), 30-task local BFCL v4 receipt (`#458`).
+  - **Wave 1 Differentiator Root Fixes:** `cost` budget record/hydrate + cache tokens (`#478`), `observability` OTLP hardening + default redaction (`#479`), `memory` optional `vec0`/JS-cosine + Pinned Core + zero-token `tidyMemory` (`#480`/`#486`), `verification` honest error status + C5 projection (`#481`), `reactive-intelligence` Lift-Rule opt-in defaults (`#482`), unified `@reactive-agents/eval` ↔ Cortex `/api/evals` (`#484`/Item 210).
+  - **Wave 2 Cortex Autonomics, Steering & Background Processes:** 2-entity **Autonomics & Reflexes** split with 2-column Studio (`#494`), zero-token gateway automation (`#487`), live MCP connector-to-trigger bridge (Item 207), first-class background processes (`#491`) + unified floating `Agents | Background processes` popover (`#496`), live user steering + subagent `/steer` & `/continue` continuity (`#497`/`#502`), live mid-run lazy MCP hydration (`#500`), harness auto-join + control-only `manage-agents` (`#489`/`#490`/`#495`), `BotRuntimeLive` unification (`#492`), `chat-session-service.ts` breakup + Ollama smoke (Item 186), visual QA polish (`#501`), deterministic scheduler/clock tests (`#498`/`#499`).
+  - **Wave 3.1 External Cortex MCP Facade (`#493`):** opt-in `rax cortex --mcp` (`POST /mcp`, disabled by default, 11 read-only tools default, 9 write tools behind `--mcp-scopes read,write`, secret scrubbing).
+  - **Wave 3.2 (Item 188):** Cortex showcase docs reframe, fresh populated screenshots, and `v0.23.0` truthfulness refresh.
+- **Next:** cut `v0.23.0` from `dev` → `main`, then Arc 4 Validated Flywheel (Phase 7B behind P1 `#403` + P2 `#414`).
 - **Debt ratchet:** wither census 89 (62 proven, 22 unobservable-deterministic [3 live + 19 silent], 5 infra); `+1` proven `.withPolicy()` (`#419`).
-- **Release hygiene:** after tag, sync `VERSION`, `CHANGELOG.md`, and consumed changesets from `main` to `dev`.
 
 ## Open (re-check before acting)
 

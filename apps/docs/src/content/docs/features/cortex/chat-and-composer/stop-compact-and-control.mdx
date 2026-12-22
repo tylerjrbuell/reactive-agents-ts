@@ -24,7 +24,7 @@ import CortexShot from "../../../../../components/CortexShot.astro";
 
 ## Steer a running turn
 
-The composer stays usable while a turn runs. Enter on a plain message sends it to the running turn as a **steering message**: user input the framework applies before the run's next model call (the framework's `RunHandle.steer`, see [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext)). You do not wait for the turn to end.
+The composer stays usable while a turn, background subagent, or background process runs. Enter on a plain message sends it to the running turn as a **steering message**: user input the framework applies before the run's next model call (the framework's `RunHandle.steer`, see [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext)). When background agents or processes are active, steering triggers an immediate wakeup instead of waiting for completion.
 
 - **Chips under the composer.** Each message shows as a chip: **Queued** first, then **Applied at iteration N** when the stream reports `SteeringApplied`.
 - **In the thread.** An applied message stays on the turn as a steering row ("You steered") in the thread and the Steps tab, and in the stored trace after a reload.
@@ -34,6 +34,14 @@ The composer stays usable while a turn runs. Enter on a plain message sends it t
 - **Limits.** Only a plain streamed chat turn is steerable. Steering reaches the reactive kernel, plan-execute, reflexion and tree-of-thought. A message the run does not apply goes out as the next turn: one queued after the last pass boundary, or during a plan-execute composite step without `toolHints` (a direct model call that never drains). The queue holds 8 messages of at most 4000 characters.
 
 The route behind it is `POST /api/chat/sessions/:id/chat/steer` with `{ text, runId? }`. The composer sends the `runId` the stream announced, so a request that races a turn boundary answers `409` instead of landing on the next turn. It answers `200 { accepted: true, id }`, `409` when no turn is running, the named run is not the live one, or the run's queue is full, and `422` for an empty or too-long message. A late answer no longer leaves a stuck "Queued" chip. A parked slash command is sent first, ahead of unapplied steering text.
+
+### Subagent steering, continuity & background processes
+
+Both regular **Chat** and **Autonomic Home Chat** share a unified floating **Agents | Background processes** popover whenever subagents or background commands are active:
+
+- **Parent→subagent steering:** A parent agent can steer a running child via `manage-agents({ action: "steer", ... })`, and you can steer any worker directly from its drill-in drawer (`POST /api/autonomics/:id/workers/:workerId/steer` or `/steer`).
+- **Subagent continuity:** Finished subagents keep their conversation and tool history so you can reprompt or extend them via `manage-agents({ action: "continue", ... })` (or `/continue` in worker drill-in) instead of spawning a fresh worker from scratch.
+- **First-class background processes:** Long-running commands started with `shell-execute({ background: true })` are managed through the control-only `manage-processes` tool (`list`, `inspect`, `stop`) and wake the parent on exit via zero-polling `WaitService` — no polling loops burning iterations.
 
 A run that reached its iteration limit ends with a **Ran out of budget** card: the reason, the tools already done, **Retry** and **Adjust**.
 
