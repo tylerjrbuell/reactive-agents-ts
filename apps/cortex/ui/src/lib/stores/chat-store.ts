@@ -24,6 +24,7 @@ import { todoFromChecklist, type TodoItem } from "../todo-dock.js";
 import type { ChatPendingApprovalWire } from "../chat-approvals.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
 import type { ChatSession, ChatSessionConfigInput, ChatTurn } from "./chat-types.js";
+import { patchChatSessionMeta, upsertChatSessionMeta } from "./chat-session-meta.js";
 import { autonomicsStore } from "./autonomics-store.js";
 
 export type {
@@ -167,6 +168,7 @@ function createChatStore() {
       stillActive = true;
       return {
         ...s,
+        sessions: upsertChatSessionMeta(s.sessions, session),
         activeTurns: session.turns.map(hydrateTurn),
         activeTotals: session.totals,
         activeTodo: session.todo ?? [],
@@ -245,6 +247,7 @@ function createChatStore() {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? "Failed to update session config");
     }
+    update((s) => ({ ...s, sessions: patchChatSessionMeta(s.sessions, sessionId, patch) }));
     const sessions = await loadSessions();
     const patched = sessions.find((s) => s.sessionId === sessionId);
     if (patched?.agentConfig?.isBotHomeChat === true || typeof patched?.agentConfig?.botId === "string") {
@@ -286,7 +289,15 @@ function createChatStore() {
       // Totals are server-summed, so they are always safe to adopt.
       const pendingApprovals = session.pendingApprovals ?? [];
       const pendingInteractions = session.pendingInteractions ?? [];
-      s = { ...s, activeTotals: session.totals, activeTodo: session.todo ?? [], activeDocumentFailures: session.documentFailures ?? [], activePendingApprovals: pendingApprovals, activePendingInteractions: pendingInteractions };
+      s = {
+        ...s,
+        sessions: upsertChatSessionMeta(s.sessions, session),
+        activeTotals: session.totals,
+        activeTodo: session.todo ?? [],
+        activeDocumentFailures: session.documentFailures ?? [],
+        activePendingApprovals: pendingApprovals,
+        activePendingInteractions: pendingInteractions,
+      };
       // After a stream, only adopt server rows when they line up 1:1 with what we rendered —
       // never replace a richer local view with a shorter / different server view. A turn that
       // paused (approval or a question) is the exception: its streamed "paused" text is not a

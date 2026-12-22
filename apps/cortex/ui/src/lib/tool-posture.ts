@@ -7,6 +7,59 @@ import { CORTEX_SERVER_URL } from "./constants.js";
 /** Supported 3-mode Tool Posture values across Chat and Autonomics. */
 export type ToolPosture = "auto" | "read-only" | "explicit";
 
+/** Trigger bounding box needed to anchor a fixed compact posture popover. */
+export interface PostureTriggerRect {
+  readonly left: number;
+  readonly top: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Viewport dimensions used to clamp a fixed compact posture popover. */
+export interface PostureViewport {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Computed viewport-relative coordinates for the compact ToolPosturePicker popover. */
+export interface PosturePopoverPosition {
+  readonly placement: "above" | "below";
+  readonly left: number;
+  readonly bottom?: number;
+  readonly top?: number;
+}
+
+/**
+ * Compute fixed viewport coordinates for the compact ToolPosturePicker popover so
+ * it escapes `overflow-x: auto` toolbars (e.g. ChatQuickBar) without clipping.
+ */
+export function computePosturePopoverPosition(
+  trigger: PostureTriggerRect,
+  viewport: PostureViewport,
+  popoverWidth = 300,
+  gap = 8,
+  margin = 12,
+  minAboveSpace = 220,
+): PosturePopoverPosition {
+  const effectiveWidth = Math.min(popoverWidth, Math.max(0, viewport.width - margin * 2));
+  const maxLeft = Math.max(margin, viewport.width - effectiveWidth - margin);
+  const left = Math.round(Math.min(Math.max(trigger.left, margin), maxLeft));
+
+  if (trigger.top >= minAboveSpace) {
+    return {
+      placement: "above",
+      left,
+      bottom: Math.round(Math.max(margin, viewport.height - trigger.top + gap)),
+    };
+  }
+  return {
+    placement: "below",
+    left,
+    top: Math.round(Math.max(margin, trigger.bottom + gap)),
+  };
+}
+
 /** Live tool catalog counts returned by `GET /api/tools/catalog/summary`. */
 export interface ToolCatalogSummary {
   readonly reachableTools: number;
