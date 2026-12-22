@@ -131,11 +131,16 @@ Reactive Agents focuses on reliability across model tiers, evidence for every ru
 
 ## Cortex Studio
 
-A local studio for live debugging: watch runs as they happen, inspect traces, edit plans, and build agents on your machine. Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
+Build on a transparent harness that you can control and adapts to your use-case. **Cortex** is the local-first glass-box studio for Reactive Agents: live Chat + Inspector (context breakdown, entropy trajectory, C5 `RunAssessment`, `Receipt`, and `rax diagnose` traces), persistent **Autonomics & Reflexes** with zero-token stimulus gating, live user and parent→subagent steering with history-preserving subagent continuity, first-class background processes, unified `@reactive-agents/eval` suites, and an opt-in External Cortex MCP Server (`rax cortex --mcp`). Start it with `.withCortex()` or `rax run --cortex`; standalone: `bun add @reactive-agents/cortex`, then `rax cortex`.
+
+<div align="center">
+  <img src="apps/docs/public/screens/cortex/chat-inspector-studio--crop.webp" alt="Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation. Cropped to show: The Chat thread side by side with the live Inspector panel." width="800" />
+  <p><em>Glass-Box Studio: multi-turn Chat paired with the live Inspector showing Context pressure, Receipt, Entropy, and Run trace. <a href="https://docs.reactiveagents.dev/features/cortex/">Cortex Studio showcase</a> · <a href="https://docs.reactiveagents.dev/features/cortex/autonomics-and-reflexes/">Autonomics &amp; Reflexes</a>.</em></p>
+</div>
 
 <div align="center">
   <img src="apps/docs/public/screens/cortex/run-cause--crop.webp" alt="Cortex run view for a run that hit its iteration limit, with the Why it ended card open: cause, what to try, decisive steps, and the trace below." width="800" />
-  <p><em>The run view's Why it ended card: the cause, who is at fault, what to try, and the steps that decided it. <a href="https://docs.reactiveagents.dev/features/cortex/">Cortex docs and more screenshots</a>.</em></p>
+  <p><em>The run view's Why it ended card: the cause, who is at fault, what to try, and the steps that decided it.</em></p>
 </div>
 
 ## Learn more

@@ -259,6 +259,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/features/benchmarks/` | keep | self | Compare and migrate | add dated corrections-welcome footer |
 | `/features/code-action/` | keep | self | Build > Capabilities |  |
 | `/features/cortex/` | keep | self | Cortex | top-level group instead of nested under How It Works |
+| `/features/cortex/autonomics-and-reflexes/` | new | self | Cortex | persistent Autonomics (WHO) and zero-token gated Reflexes (WHEN + WHAT) (2026-12-21) |
 | `/features/cortex/approvals-and-questions/` | keep | self | Cortex |  |
 | `/features/cortex/toolsets/` | new | self | Cortex | custom toolsets (2026-12-01) |
 | `/features/cortex/variables/` | new | self | Cortex | variables and secrets (2026-12-01) |

@@ -336,7 +336,7 @@ export class TurnTraceRecorder {
   }
 
   record(event: ChatStreamEvent): void {
-    if (event._tag === "ChatRunStarted") return; // Cortex's own routing hint for steering: no part of the turn's trace
+    if (event._tag === "ChatRunStarted" || event._tag === "UserSteeringQueued") return; // Cortex's own routing hint for steering: no part of the turn's trace
     if (!isTerminalStreamEvent(event)) {
       this.seen.push(event);
       if (this.seen.length > MAX_PAUSED_LEG_EVENTS) this.seen.splice(0, this.seen.length - MAX_PAUSED_LEG_EVENTS);

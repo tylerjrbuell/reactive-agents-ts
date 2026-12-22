@@ -15,7 +15,7 @@ import { Effect } from "effect";
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
 import { blockingCompletionGaps } from "../verify/completion-gap.js";
 import { computeNoveltyRatio } from "../attend/tool-formatting.js";
-import { COMPACTION_STUB_PREFIX, SURFACED_RECALL_REF } from "../../../assembly/ref-grammar.js";
+import { COMPACTION_STUB_PREFIX, STORED_RECALLABLE_REF, SURFACED_RECALL_REF } from "../../../assembly/ref-grammar.js";
 import {
   buildEvidenceCorpusFromSteps,
   validateNumericGrounding,
@@ -629,7 +629,7 @@ export function recallKeyVisibleInWindow(
       (m.role === "tool_result" ||
         m.role === "tool" ||
         (m.role === "user" && m.content.startsWith(COMPACTION_STUB_PREFIX))) &&
-      SURFACED_RECALL_KEY.test(m.content),
+      (SURFACED_RECALL_KEY.test(m.content) || STORED_RECALLABLE_REF.test(m.content)),
   );
 }
 

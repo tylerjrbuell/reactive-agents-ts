@@ -578,22 +578,14 @@ and any earlier "what is next" reading of this section.
 
 1. **DONE (on `dev`, unreleased) — Trains 4.2 through 8 foundations** (recorded in §4.3
    above; awaiting `v0.23.0` cut).
-2. **Wave 1 — Differentiator Truthfulness & Single-Instrument Unification (Item 190):**
-   close root bugs and Honest-Claims / C4 gaps in `cost` (dead `budget.record`/`hydrate`,
-   `checkBudget(0)`, cache tokens, `PROVIDER_TIERS`), `observability` (OTLP `Effect.orDie`,
-   `"0.6.3"` version, `CortexReporter` default redaction, OTLP E2E), `memory` (honest
-   `sqlite-vec`/bounded JS-cosine `searchVector`), `verification` (remove synthetic `0.45`,
-   2-tier split into C5 `RunAssessment`), `reactive-intelligence` (Lift-Rule default audit
-   + `scoresEntropyInline`-gated non-kernel subscriber), and `eval` ↔ Cortex `/api/evals`
-   C4 unification.
-3. **Wave 2 — Cortex Full-Potential Surfacing, Live Fleet Execution & Hardening:** wire
-   `executeGovernedDelegationPlan` into Cortex Orchestrator/Peer Bots (Item 185); surface
-   Cost cache-savings, RI Entropy/Calibration/SkillGuard, Memory Zettelkasten Graph, and
-   C5 Verification in Cortex (UI + Chat parity); decompose `chat-session-service.ts`
-   (1,406 LOC) and add repeatable local-Ollama E2E smoke harness (Item 186).
-4. **Wave 3 — External Cortex MCP Facade & `v0.23.0` Release:** ship opt-in thin External
-   Cortex MCP Server over shared Cortex services (Item 187); cut `v0.23.0` with full docs
-   truthfulness refresh (Item 188).
+2. **DONE (on `dev`, unreleased) — Wave 1 — Differentiator Truthfulness & Single-Instrument Unification (Item 190):**
+   closed root bugs and Honest-Claims / C4 gaps in `cost` (`#478`), `observability` (`#479`),
+   `memory` (`#480`, `#486`), `verification` (`#481`), `reactive-intelligence` (`#482`), and
+   `eval` ↔ Cortex `/api/evals` C4 unification (`#484`, Item 210).
+3. **DONE (on `dev`, unreleased) — Wave 2 — Cortex Full-Potential Surfacing, Live Fleet Execution & Hardening:**
+   wired live governed delegation (`Item 185`), surfaced Cost cache-savings / RI / Memory Pinned Core + Zettelkasten + `tidyMemory` / C5 Verification (`Item 208`), decomposed `chat-session-service.ts` + added local-Ollama E2E smoke harness (`Item 186`), shipped 2-entity Autonomics & Reflexes with 2-column Studio (`#494`), background processes (`#491`, `#496`), live user & subagent steering/continuity (`#497`, `#502`), live mid-run lazy MCP hydration (`#500`), and visual QA polish (`#501`).
+4. **IN PROGRESS (on `dev`) — Wave 3 — External Cortex MCP Facade & `v0.23.0` Release:**
+   **DONE (on `dev`, unreleased):** opt-in thin External Cortex MCP Server over shared Cortex services (Item 187, `#493`). **In prep:** Cortex showcase docs reframe, fresh populated screenshots, and `v0.23.0` truthfulness refresh (Item 188) ahead of `v0.23.0` cut.
 5. **Post-`v0.23.0` — Arc 4 Validated Flywheel & Remaining Owner-Gated Proof:** Phase 7B
    learned policies/skills behind P1 (`#403`) + P2 (`#414`), `τ-bench` multi-turn receipt,
    Postgres `RunStore` (`#313`), and semver window decision (`#288`).

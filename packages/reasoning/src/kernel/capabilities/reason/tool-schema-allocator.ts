@@ -306,6 +306,29 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     }
     spent += set(ts, "index", rankedNames.has(ts.name) ? "budget" : "index");
   }
+  // Budget-overrun compaction: degrade non-essential disclosed schemas from
+  // "full" to "compact" when spent exceeds budget before recording overrun.
+  // Rule 1 pinned/harness/promoted tools remain untouched.
+  if (spent > input.budget) {
+    for (const ts of tools) {
+      if (spent <= input.budget) break;
+      const entry = entries.get(ts.name);
+      if (
+        entry === undefined ||
+        entry.presentation !== "full" ||
+        entry.reason !== "disclosed" ||
+        isHarness(ts) ||
+        input.essential?.has(ts.name) === true
+      ) {
+        continue;
+      }
+      const compactTokens = cost.compact(ts);
+      if (compactTokens < entry.tokens) {
+        spent = spent - entry.tokens + compactTokens;
+        entries.set(ts.name, { presentation: "compact", reason: entry.reason, tokens: compactTokens });
+      }
+    }
+  }
   // Keep `entries` in `tools` order for a stable trace.
   const ordered = new Map(tools.flatMap((ts) => {
     const entry = entries.get(ts.name);

@@ -835,6 +835,86 @@ export const SHOTS: readonly Shot[] = [
       await settle(page);
     },
   },
+  {
+    id: "autonomics-workspace",
+    status: "stable",
+    dataset: "studio",
+    route: "/autonomics",
+    caption: "Autonomics & Reflexes: persistent agents with identity, SOUL instructions, ToolPolicyGate posture, and attached stimulus-driven Reflexes.",
+    alt: "Cortex Autonomics page showing research-bot and release-scout autonomics with their policy postures, model assignments, and Reflex tabs.",
+    crop: {
+      x: 180,
+      y: 70,
+      width: 1080,
+      height: 675,
+      shows: "The Autonomics workspace header, tabs for Autonomics and Reflexes, and configured autonomic cards.",
+    },
+    async capture({ page, base }) {
+      await page.goto(`${base}/autonomics`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: /Autonomics/i }).first().waitFor({ timeout: 20_000 });
+      await settle(page);
+    },
+  },
+  {
+    id: "reflexes-panel",
+    status: "stable",
+    dataset: "studio",
+    route: "/autonomics#reflexes",
+    caption: "Reflexes: stimulus-driven arcs with zero-token gating, next-run schedules, last verdicts, and 0-token suppression counters.",
+    alt: "Cortex Reflexes panel listing scheduled, connector-watch, and event reflexes with Next run, Last verdict, and Suppressed 0 tok badges.",
+    crop: {
+      x: 180,
+      y: 80,
+      width: 1080,
+      height: 675,
+      shows: "The Reflexes list showing stimulus kinds, next run, last verdict, and 0-token suppression history.",
+    },
+    async capture({ page, base }) {
+      await page.goto(`${base}/autonomics`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("tab", { name: /Reflexes/i }).first().click();
+      await settle(page);
+    },
+  },
+  {
+    id: "reflex-studio-modal",
+    status: "stable",
+    dataset: "studio",
+    route: "/autonomics",
+    caption: "New Reflex Studio: 2-column canvas pairing the reflex prompt on the left with the Live Reflex Arc strip, stimulus mode, delivery target, and Zero-Token Gate on the right.",
+    alt: "Cortex 2-column New Reflex Studio modal showing the reflex title and prompt canvas on the left and the Stimulus to 0-tok Gate to Autonomic to Delivery arc strip on the right.",
+    crop: {
+      x: 210,
+      y: 60,
+      width: 1020,
+      height: 760,
+      shows: "The balanced 2-column Reflex Studio modal with the Live Reflex Arc strip and Zero-Token Gate controls.",
+    },
+    async capture({ page, base }) {
+      await page.goto(`${base}/autonomics`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: /New reflex/i }).first().click();
+      await settle(page);
+    },
+  },
+  {
+    id: "chat-inspector-studio",
+    status: "stable",
+    dataset: "chat",
+    route: "/chat",
+    caption: "Glass-Box Studio: multi-turn Chat paired with the live Inspector showing Context pressure, Receipt, Entropy, and Run trace.",
+    alt: "Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation.",
+    crop: {
+      x: 220,
+      y: 50,
+      width: 1200,
+      height: 780,
+      shows: "The Chat thread side by side with the live Inspector panel.",
+    },
+    async capture({ page, base }) {
+      await page.goto(`${base}/chat`, { waitUntil: "domcontentloaded" });
+      await page.getByText("Summarise the changelog", { exact: false }).first().click();
+      await settle(page);
+    },
+  },
 ];
 
 /** Pause every CSS animation at a fixed time (JS-driven motion is not covered; compare runs to confirm). */

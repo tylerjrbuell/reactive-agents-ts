@@ -8,7 +8,9 @@ const fieldFor = (provider: string, model: string): Record<string, unknown> =>
 describe("openai token-limit field by model family", () => {
   const reasoning = [
     "gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5.1", "gpt-5.2-mini",
-    "gpt-5-mini-2025-08-07", "gpt-5-chat-latest", "o1", "o1-mini", "o3",
+    "gpt-5-mini-2025-08-07", "gpt-5-chat-latest",
+    "gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+    "o1", "o1-mini", "o3",
     "o3-mini", "o4-mini", "o4-mini-2025-04-16", "o5-reasoning",
   ];
   for (const m of reasoning) {
@@ -18,6 +20,12 @@ describe("openai token-limit field by model family", () => {
       expect(f.max_tokens).toBeUndefined();
     });
   }
+
+  it("gpt-6-luna no-tool turn (hasTools=false) emits max_completion_tokens, never max_tokens", () => {
+    const f = buildTokenField(resolveCapability("openai", "gpt-6-luna"), 1024, undefined, "medium", false);
+    expect(f.max_completion_tokens).toBe(1024);
+    expect(f.max_tokens).toBeUndefined();
+  });
 
   for (const m of ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "gpt-3.5-turbo", "gpt-4-turbo"]) {
     it(`${m} -> max_tokens`, () => {

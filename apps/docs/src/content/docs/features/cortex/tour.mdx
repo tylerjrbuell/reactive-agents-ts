@@ -37,6 +37,12 @@ With no agents yet, Beacon shows a welcome with **Open a chat**, **Build an agen
 Under Settings · Motion, **Reduce motion** (or the system setting) stills the background, the glow, the sonar ring and the flowing links; status text still says what is running.
 
 
+## Autonomics and Reflexes
+
+**Autonomics** (`/autonomics`) manages persistent autonomous agents (**Autonomics** — WHO) and their zero-token gated stimulus arcs (**Reflexes** — WHEN + WHAT). Each Autonomic carries Identity, SOUL instructions, a dedicated Home Chat, 4-tier SQLite Memory (Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`), `ToolPolicyGate` posture (`Auto` / `Read-only` / `Explicit`), and `CostService` budget guardrails. Attach **Reflexes** (Schedule, Connector watch, Event/Threshold, Webhook, File watch, Manual) in the 2-column Studio modal with live `Test stimulus (0 tok)` and `Edit in chat`. See [Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/).
+
+<CortexShot id="autonomics-workspace" />
+
 ## Runs
 
 **Runs** (`/runs`; `/run` redirects there) lists every run Cortex has seen: chat turns, desk runs from Beacon or the Lab, saved gateway agents, and any app built with `.withCortex()`. Each row shows the run's name (its label, or the chat it came from, never a bare id), where it came from, its status, model, strategy, steps, tokens, cost, time and start. Live rows update over WebSocket and carry an accent edge.
