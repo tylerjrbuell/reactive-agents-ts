@@ -1,7 +1,7 @@
 // Run: bun run repo test apps/cortex/server/tests/triggers.test.ts
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
-import { Effect } from "effect";
+import { Effect, TestClock, TestContext } from "effect";
 import { applySchema } from "../db/schema.js";
 import { createGatewayAgent } from "../db/queries.js";
 import {
@@ -513,19 +513,89 @@ describe("triggers service (shared multi-trigger backend)", () => {
       expect(created.ok).toBe(true);
       if (!created.ok) return;
 
+      const evalAtMs = Date.UTC(2026, 11, 21, 23, 30, 0);
       const res = await Effect.runPromise(
-        evaluateTriggerWithStimulusPipeline({
-          trigger: created.trigger,
-          eventName: "schedule.tick",
-          payload: {},
-          timestamp: Date.UTC(2026, 11, 21, 23, 30, 0),
-        }),
+        Effect.gen(function* () {
+          yield* TestClock.setTime(evalAtMs);
+          return yield* evaluateTriggerWithStimulusPipeline({
+            trigger: created.trigger,
+            eventName: "schedule.tick",
+            payload: {},
+            timestamp: evalAtMs,
+          });
+        }).pipe(Effect.provide(TestContext.TestContext)),
       );
 
       expect(res.fired).toBe(false);
       expect(res.deferred).toBe(true);
       expect(res.outcome).toBe("quiet_hours_deferred");
       expect(res.triggerOutcome).toBe("quiet_hours");
+    });
+
+    it("handles UTC midnight and 23:59 quiet-hours boundaries deterministically with TestClock", async () => {
+      const sameDayTrigger = await Effect.runPromise(
+        createTrigger(db, {
+          autonomicId: "pr-bot",
+          name: "Same-Day Quiet",
+          kind: "schedule",
+          config: { cron: "0 * * * *", quietHoursStart: "00:00", quietHoursEnd: "23:59", timezone: "UTC" },
+          promptTemplate: "Run check",
+        }),
+      );
+      expect(sameDayTrigger.ok).toBe(true);
+      if (!sameDayTrigger.ok) return;
+
+      const evalWithClock = (trigger: typeof sameDayTrigger.trigger, timestampMs: number) =>
+        Effect.runPromise(
+          Effect.gen(function* () {
+            yield* TestClock.setTime(timestampMs);
+            return yield* evaluateTriggerWithStimulusPipeline({
+              trigger,
+              eventName: "schedule.tick",
+              payload: {},
+              timestamp: timestampMs,
+            });
+          }).pipe(Effect.provide(TestContext.TestContext)),
+        );
+
+      // 23:59:17Z is outside [00:00, 23:59) because end is exclusive.
+      const at2359 = await evalWithClock(sameDayTrigger.trigger, Date.UTC(2026, 11, 21, 23, 59, 17));
+      expect(at2359.fired).toBe(true);
+      expect(at2359.deferred).toBe(false);
+      expect(at2359.outcome).toBe("fired");
+      expect(at2359.triggerOutcome).toBe("matched");
+
+      const overnightTrigger = await Effect.runPromise(
+        createTrigger(db, {
+          autonomicId: "pr-bot",
+          name: "Overnight Quiet",
+          kind: "schedule",
+          config: { cron: "0 * * * *", quietHoursStart: "23:00", quietHoursEnd: "01:00", timezone: "UTC" },
+          promptTemplate: "Run check",
+        }),
+      );
+      expect(overnightTrigger.ok).toBe(true);
+      if (!overnightTrigger.ok) return;
+
+      // Both sides of UTC midnight fall inside [23:00, 01:00).
+      const beforeMidnight = await evalWithClock(overnightTrigger.trigger, Date.UTC(2026, 11, 21, 23, 59, 17));
+      expect(beforeMidnight.fired).toBe(false);
+      expect(beforeMidnight.deferred).toBe(true);
+      expect(beforeMidnight.outcome).toBe("quiet_hours_deferred");
+      expect(beforeMidnight.triggerOutcome).toBe("quiet_hours");
+
+      const afterMidnight = await evalWithClock(overnightTrigger.trigger, Date.UTC(2026, 11, 22, 0, 30, 0));
+      expect(afterMidnight.fired).toBe(false);
+      expect(afterMidnight.deferred).toBe(true);
+      expect(afterMidnight.outcome).toBe("quiet_hours_deferred");
+      expect(afterMidnight.triggerOutcome).toBe("quiet_hours");
+
+      // 01:00:00Z is the exclusive end of [23:00, 01:00).
+      const atEnd = await evalWithClock(overnightTrigger.trigger, Date.UTC(2026, 11, 22, 1, 0, 0));
+      expect(atEnd.fired).toBe(true);
+      expect(atEnd.deferred).toBe(false);
+      expect(atEnd.outcome).toBe("fired");
+      expect(atEnd.triggerOutcome).toBe("matched");
     });
   });
 });
