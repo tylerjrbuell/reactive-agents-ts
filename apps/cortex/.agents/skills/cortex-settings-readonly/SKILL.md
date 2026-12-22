@@ -1,6 +1,6 @@
 ---
 name: cortex-settings-readonly
-description: Backwards-compatible alias for cortex-settings (read/write non-secret Cortex preferences, key presence booleans, calibration, and approval-gated budget caps).
+description: Legacy alias for cortex-settings (Cortex preferences, provider calibration, and budget caps).
 ---
 
 # Cortex Settings (Alias)

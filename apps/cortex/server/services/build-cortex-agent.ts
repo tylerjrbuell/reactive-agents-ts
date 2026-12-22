@@ -9,6 +9,7 @@
  * AgentConfig path, then agentConfigToBuilder() applies it. A thin overlay applies
  * only what has no AgentConfig form (see cortexAgentBuilder).
  */
+import * as path from "node:path";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { AvailableLazyServer, DefinedTool } from "@reactive-agents/tools";
 import {
@@ -23,7 +24,12 @@ import type { ModelTier } from "@reactive-agents/reasoning";
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { ensureParentDirForFile } from "./ensure-log-path.js";
-import { cortexBuiltinSkillsDir, cortexNonOrchestrationBuiltinSkillsDir } from "./skill-directories.js";
+import {
+  cortexBuiltinSkillsDir,
+  cortexFilteredBuiltinSkillsDir,
+  isCortexBuiltinSkillsViewDir,
+} from "./skill-directories.js";
+import { permittedBuiltinCortexSkillNames } from "./cortex-builtin-skill-gating.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
@@ -228,6 +234,8 @@ export interface BuildCortexAgentParams {
    * the shared 3-mode Tool Posture (`auto` | `read-only` | `explicit`).
    */
   readonly toolPolicy?: PolicyOptions;
+  /** Explicit per-turn built-in `cortex-*` skill pins (`/skill cortex-*`), discovery-only. */
+  readonly builtinSkillPins?: readonly string[];
   /**
    * Judgment backend (`.withJudgment()`): present only when a desk user turned it on. An
    * overlay, not an AgentConfig field (the framework has no config form for it).
@@ -288,28 +296,41 @@ export async function cortexAgentBuilder(
   // at the one funnel every build path shares. Exports read `cortexParamsToAgentConfig` directly, so a
   // secret never reaches exported code or a file; stored configs keep the placeholder.
   const mcpServers = revealMcpSecrets(baseConfig.mcpServers);
-  // Built-in Cortex skills (cortex-runs, cortex-inbox, etc.) are attached in memory at
-  // the one funnel every build path shares, so every workspace — including external dirs
-  // without `.agents/skills` — can discover and activate them, while exported AgentConfigs
-  // stay portable and free of machine-local paths.
-  // Offer-Truthfulness Invariant: `cortex-orchestration` is only included when Cortex
-  // orchestration tools (`create_autonomic`) are attached for this run.
-  const hasOrchestrationTools = (params.extraTools ?? []).some(
-    (t) => t.definition.name === "create_autonomic",
+  // Offer-Truthfulness Invariant: gate ALL built-in `cortex-*` skills against the
+  // posture-filtered permitted tool set so plain chats and Explicit-posture runs without
+  // Cortex tools never offer or auto-activate `cortex-orchestration` or desk skills.
+  // Also guard against the server's cwd being `apps/cortex`, where default workspace
+  // discovery (`<cwd>/.agents/skills`) would otherwise scan the unfiltered built-in dir.
+  const permittedBuiltinSkills = permittedBuiltinCortexSkillNames({
+    extraTools: params.extraTools,
+    allowedTools: baseConfig.tools?.allowedTools,
+    toolPolicy: params.toolPolicy,
+    explicitPins: [...(baseConfig.skills?.activate ?? []), ...(params.builtinSkillPins ?? [])],
+  });
+  const builtinDir = cortexFilteredBuiltinSkillsDir(permittedBuiltinSkills);
+  const effectiveSkillRoot = path.resolve(baseConfig.tools?.workspace ?? process.cwd());
+  const rootDefaultIsCortexBuiltins =
+    path.normalize(path.join(effectiveSkillRoot, ".agents", "skills")) === cortexBuiltinSkillsDir();
+  const baseSkillPaths = (baseConfig.skills?.paths ?? []).filter(
+    (p) => !isCortexBuiltinSkillsViewDir(path.resolve(effectiveSkillRoot, p)),
   );
-  const builtinDir = hasOrchestrationTools
-    ? cortexBuiltinSkillsDir()
-    : cortexNonOrchestrationBuiltinSkillsDir();
-  const skills = baseConfig.skills
-    ? withBuiltinCortexSkills(
-        {
-          paths: [...(baseConfig.skills.paths ?? [])],
-          ...(baseConfig.skills.activate?.length ? { activate: [...baseConfig.skills.activate] } : {}),
-          ...(baseConfig.skills.global === true ? { global: true } : {}),
-          ...(baseConfig.skills.workspace === false ? { workspace: false as const } : {}),
-        },
-        { ...(baseConfig.tools?.workspace ? { root: baseConfig.tools.workspace } : {}), builtinDir },
-      )
+  const filteredSkillsBase = baseConfig.skills
+    ? {
+        paths: baseSkillPaths,
+        ...(baseConfig.skills.activate?.length ? { activate: [...baseConfig.skills.activate] } : {}),
+        ...(baseConfig.skills.global === true ? { global: true } : {}),
+        ...(baseConfig.skills.workspace === false || rootDefaultIsCortexBuiltins
+          ? { workspace: false as const }
+          : {}),
+      }
+    : undefined;
+  const skills = filteredSkillsBase
+    ? builtinDir
+      ? withBuiltinCortexSkills(filteredSkillsBase, {
+          ...(baseConfig.tools?.workspace ? { root: baseConfig.tools.workspace } : {}),
+          builtinDir,
+        })
+      : filteredSkillsBase
     : undefined;
   const agentConfig = {
     ...baseConfig,
@@ -317,7 +338,9 @@ export async function cortexAgentBuilder(
     ...(skills !== undefined
       ? {
           skills: {
-            ...baseConfig.skills,
+            ...(skills.activate?.length ? { activate: [...skills.activate] } : {}),
+            ...(skills.global === true ? { global: true } : {}),
+            ...(skills.workspace === false ? { workspace: false as const } : {}),
             ...(skills.paths.length > 0 ? { paths: [...skills.paths] } : {}),
           },
         }

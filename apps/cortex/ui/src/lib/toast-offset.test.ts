@@ -1,15 +1,30 @@
-/** Toast placement by route: top-right under the header on chat, lifted on Beacon, the bottom-right corner elsewhere. */
+/** Toast placement by route: bottom-right across all routes (Beacon clears its prompt bar, Chat/Autonomics clear the status bar without covering Inspector tabs). */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { BEACON_TOAST_BOTTOM_PX, CHAT_HEADER_FALLBACK_TOP_PX, CHAT_HEADER_TOAST_GAP_PX, HEADER_TOAST_TOP_PX, TOAST_BOTTOM_PX, toastBottomFor, toastPlacementFor, toastTopBelowHeader } from "./toast-offset.js";
+import {
+  BEACON_TOAST_BOTTOM_PX,
+  CHAT_HEADER_FALLBACK_TOP_PX,
+  CHAT_HEADER_TOAST_GAP_PX,
+  CHAT_TOAST_BOTTOM_PX,
+  HEADER_TOAST_TOP_PX,
+  TOAST_BOTTOM_PX,
+  toastBottomFor,
+  toastPlacementFor,
+  toastTopBelowHeader,
+} from "./toast-offset.js";
 
 describe("toastBottomFor", () => {
   test("Beacon clears its prompt bar", () => {
     expect(toastBottomFor("/")).toBe(BEACON_TOAST_BOTTOM_PX);
     expect(BEACON_TOAST_BOTTOM_PX).toBeGreaterThan(TOAST_BOTTOM_PX);
   });
-  test.each(["/chat", "/lab", "/runs", "/runs/abc", "/settings"])("%s keeps the standard corner offset", (path) => {
+  test.each(["/chat", "/chat/abc", "/autonomics", "/autonomics?agentId=bot-1"])(
+    "%s clears the bottom status bar so Inspector tabs stay uncovered",
+    (path) => {
+      expect(toastBottomFor(path)).toBe(CHAT_TOAST_BOTTOM_PX);
+      expect(CHAT_TOAST_BOTTOM_PX).toBeGreaterThan(TOAST_BOTTOM_PX);
+    },
+  );
+  test.each(["/lab", "/runs", "/runs/abc", "/settings"])("%s keeps the standard corner offset", (path) => {
     expect(toastBottomFor(path)).toBe(TOAST_BOTTOM_PX);
   });
 });
@@ -32,24 +47,15 @@ describe("toastTopBelowHeader", () => {
 
 describe("toastPlacementFor", () => {
   test.each(["/chat", "/chat/abc", "/chat?x=1", "/autonomics", "/autonomics?agentId=bot-1", "/autonomics/bot-1"])(
-    "%s: top-right, below the chat/workspace header",
+    "%s: bottom-right above the status bar, never covering Inspector tabs",
     (path) => {
       expect(toastPlacementFor(path)).toEqual({
-        vertical: "top",
-        top: CHAT_HEADER_FALLBACK_TOP_PX,
-        bottom: TOAST_BOTTOM_PX,
+        vertical: "bottom",
+        top: HEADER_TOAST_TOP_PX,
+        bottom: CHAT_TOAST_BOTTOM_PX,
       });
-      expect(toastPlacementFor(path, 150).top).toBe(150 + CHAT_HEADER_TOAST_GAP_PX);
     },
   );
-  test("ToastContainer measures both .convo-h and .ws-header for top-right placement", () => {
-    const src = readFileSync(
-      resolve(import.meta.dir, "components/ToastContainer.svelte"),
-      "utf8",
-    );
-    expect(src).toContain(".convo-h");
-    expect(src).toContain(".ws-header");
-  });
   test("other routes ignore the header measurement", () => {
     expect(toastPlacementFor("/runs", 150).top).toBe(HEADER_TOAST_TOP_PX);
   });

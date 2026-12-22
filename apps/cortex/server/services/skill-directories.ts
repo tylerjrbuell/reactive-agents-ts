@@ -59,12 +59,69 @@ export function cortexBuiltinSkillsDir(): string {
 
 const ORCHESTRATION_SKILL_DIR_NAME = "cortex-orchestration";
 let cachedNonOrchestrationDir: { readonly source: string; readonly view: string } | undefined;
+const cachedFilteredViews = new Map<string, string>();
+
+/**
+ * Filtered view of {@link cortexBuiltinSkillsDir} containing ONLY the specified
+ * built-in `cortex-*` skill names. Returns `undefined` when `allowedSkillNames`
+ * is empty so runs without permitted Cortex host tools receive zero built-in
+ * `cortex-*` skills in `<available_skills>`.
+ */
+export function cortexFilteredBuiltinSkillsDir(
+  allowedSkillNames: readonly string[],
+): string | undefined {
+  const uniqueSorted = [...new Set(allowedSkillNames.map((n) => n.trim()).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b),
+  );
+  if (uniqueSorted.length === 0) return undefined;
+
+  const source = cortexBuiltinSkillsDir();
+  const cacheKey = `${source}\0${uniqueSorted.join(",")}`;
+  const cached = cachedFilteredViews.get(cacheKey);
+  if (cached && hasDir(cached)) return cached;
+
+  const hash = createHash("sha256").update(cacheKey).digest("hex").slice(0, 12);
+  const view = normalize(join(tmpdir(), `cortex-builtin-view-${hash}`));
+  mkdirSync(view, { recursive: true });
+  const allowedSet = new Set(uniqueSorted);
+
+  // Prune any stale subdirectory not in the allowed set.
+  try {
+    for (const existing of readdirSync(view, { withFileTypes: true })) {
+      if (existing.isDirectory() && !allowedSet.has(existing.name)) {
+        rmSync(join(view, existing.name), { recursive: true, force: true });
+      }
+    }
+  } catch {
+    /* best-effort */
+  }
+
+  for (const name of uniqueSorted) {
+    const srcSkillMd = join(source, name, "SKILL.md");
+    if (!existsSync(srcSkillMd)) continue;
+    const dstDir = join(view, name);
+    try {
+      mkdirSync(dstDir, { recursive: true });
+      copyFileSync(srcSkillMd, join(dstDir, "SKILL.md"));
+    } catch {
+      /* best-effort concurrent sync */
+    }
+  }
+  cachedFilteredViews.set(cacheKey, view);
+  return view;
+}
+
+/** True when `dir` is either Cortex's raw built-in skills root or a filtered tmpdir view of it. */
+export function isCortexBuiltinSkillsViewDir(dir: string): boolean {
+  const norm = normalize(resolve(dir));
+  if (norm === cortexBuiltinSkillsDir()) return true;
+  const tmpPrefix = normalize(join(tmpdir(), "cortex-builtin-"));
+  return norm.startsWith(tmpPrefix);
+}
 
 /**
  * Filtered view of {@link cortexBuiltinSkillsDir} omitting `cortex-orchestration`.
- * Used by `cortexAgentBuilder` when Cortex orchestration tools are NOT attached to a run
- * so `cortex-orchestration` is offered IFF its tools are attached (Offer-Truthfulness Invariant),
- * while all other built-in Cortex skills (`cortex-runs`, `cortex-inbox`, etc.) remain available.
+ * Kept for backwards compatibility; prefer {@link cortexFilteredBuiltinSkillsDir}.
  */
 export function cortexNonOrchestrationBuiltinSkillsDir(): string {
   const source = cortexBuiltinSkillsDir();

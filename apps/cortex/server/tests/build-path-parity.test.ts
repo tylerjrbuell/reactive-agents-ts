@@ -46,7 +46,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   auditRationale: true, memory: true, contextSynthesis: true, guardrails: true, persona: true,
   testScenario: true, streaming: true, outputSchema: true, outputSchemaOnParseFail: true,
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
-  rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, judgment: true,
+  rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, builtinSkillPins: true, judgment: true,
   gateway: true, channelAdapters: true,
 };
 
@@ -90,6 +90,10 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   toolPolicy: {
     paths: [],
     why: "derived from the session's 3-mode Tool Posture (`auto` | `read-only` | `explicit`); legacy maximal fixture omits toolPosture and resolves to explicit",
+  },
+  builtinSkillPins: {
+    paths: [],
+    why: "chat-only per-turn `/skill cortex-*` discovery override so one-turn built-in pins resolve without leaking into session config or desk/gateway builds",
   },
   tierProfile: {
     paths: [],

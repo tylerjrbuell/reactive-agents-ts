@@ -27,7 +27,7 @@ import { turnSkillPinsOf, turnSkillsOption, withTurnSkills, type SkillActivityLo
 import type { StrategyStepLog } from "./strategy-steps.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { turnEvidenceOf, type TurnEvidence } from "./chat-turn-evidence.js";
-import { storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
+import { mergeTurnContext, storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
 import { resolveEnableTools } from "./chat-tool-params.js";
 import { addUsageCost, completedTurnCostOf, directReplyMetadata, reportedTurnCostOf, type TurnCost } from "./chat-turn-cost.js";
 import {
@@ -369,6 +369,7 @@ export async function* executeChatStream(
     let reportedCost = EMPTY_COST_SUM;
     let reportedInSeen = false;
     let reportedOutSeen = false;
+    let compactedSinceLastContext = false;
     let done: Extract<AgentStreamEvent, { _tag: "StreamCompleted" }> | undefined;
     const recorder = new TurnTraceRecorder((id) => deps.turnStops.steering.textOf(sessionId, id));
     try {
@@ -388,9 +389,17 @@ export async function* executeChatStream(
         yield* deps.turnStops.steering.announce(sessionId, entry.ingest?.liveRootRunId()); // the page names this run when it steers
         recorder.record(event);
         syncChatSubAgentStreamEvent(deps.db, cfg, event as { readonly _tag: string } & Readonly<Record<string, unknown>>);
+        if (
+          event._tag === "LedgerEntry" &&
+          (event as { readonly entry?: { readonly kind?: string } }).entry?.kind === "compaction-marker"
+        ) {
+          compactedSinceLastContext = true;
+        }
         if (event._tag === "ContextPressure") {
           // A guessed window is stored marked (windowEstimated) so a reload still reads it as unconfirmed.
-          context = storedContextOfPressure(event);
+          // Preserve turn peak across tiny wrap-up / tools-withheld calls unless mid-turn compaction ran.
+          context = mergeTurnContext(context, storedContextOfPressure(event), compactedSinceLastContext);
+          compactedSinceLastContext = false;
         } else if (event._tag === "TextDelta") {
           replyText += event.text;
         } else if (event._tag === "IterationProgress") {

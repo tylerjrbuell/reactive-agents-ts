@@ -45,6 +45,12 @@ describe("Item 218 — 2-Column Studio Modals (Autonomic WHO + Reflex WHEN/WHAT)
     expect(panel).toContain("Edit in chat");
   });
 
+  it("CreateAutonomicModal inherits Settings default provider & model instead of hardcoding anthropic", () => {
+    expect(autonomicModal).toContain("getDefaultProvider");
+    expect(autonomicModal).toContain("getDefaultModel");
+    expect(autonomicModal).not.toContain('let initialProvider = "anthropic"');
+  });
+
   it("enforces Cortex design-system invariants (zero native <select>, zero native title=)", () => {
     for (const src of [autonomicModal, reflexModal, panel]) {
       expect(src).not.toMatch(/<select[\s>]/);

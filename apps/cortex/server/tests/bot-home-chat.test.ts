@@ -296,6 +296,16 @@ describe("bot-home-chat (Slice A)", () => {
     expect(manualCard?.status).toBe("completed");
     expect(manualCard?.triggerLabel).toBe("Scheduled / manual run");
     expect(manualCard?.summary).toContain("Checked 4 services; all healthy.");
+
+    // In-flight Home Chat run (present in cortex_events with session_id = homeSessionId,
+    // not yet persisted in cortex_chat_turns) must NEVER leak as a live autonomous run.
+    upsertRun(db, "ops-bot", "run-chat-inflight");
+    db.prepare(
+      `INSERT INTO cortex_events (agent_id, run_id, session_id, seq, ts, type, payload)
+       VALUES (?, ?, ?, 1, ?, 'AgentStarted', '{}')`,
+    ).run("ops-bot", "run-chat-inflight", homeId, Date.now());
+    const cardsWithInflight = projectBotAutonomousRuns(db, "ops-bot", 10);
+    expect(cardsWithInflight.map((c) => c.runId)).not.toContain("run-chat-inflight");
     db.close();
   });
 

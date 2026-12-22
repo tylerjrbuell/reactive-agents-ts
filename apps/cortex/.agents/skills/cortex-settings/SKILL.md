@@ -1,6 +1,6 @@
 ---
 name: cortex-settings
-description: Read and update non-secret Cortex preferences (theme, motion, defaults, notifications, voice, storage, developer), inspect key presence booleans, calibration, and approval-gated budget caps.
+description: Inspect and update Cortex preferences (theme, motion, defaults, notifications, voice, developer), provider key presence, model calibration, and budget caps.
 ---
 
 # Cortex Settings

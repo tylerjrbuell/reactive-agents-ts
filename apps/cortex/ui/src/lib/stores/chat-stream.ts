@@ -63,6 +63,7 @@ import { liveInteractionAfter, type LiveInteraction } from "../chat-live-interac
 import { controlFactsOfStreamEvent, onChatControlEvent } from "./chat-control.js";
 import { rowsAfter, steeringSignalOf, type SteeringRow, type SteeringSignal } from "../chat-steering.js";
 import { compactionFinished, compactionFromStreamEvent, EMPTY_COMPACTION, type CompactionState } from "../chat-compaction.js";
+import { preferPeakContext } from "../chat-context.js";
 
 /**
  * Single SSE → ChatTurn reduction shared by the desk Chat store and the run-view
@@ -266,6 +267,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   let steeringRows: readonly SteeringRow[] = [];
   // Inline context compaction state (`LedgerEntry` compaction-marker -> done on next delta/tool/end).
   let compaction: CompactionState = EMPTY_COMPACTION;
+  let peakContext: ChatContext | undefined;
+  let resetPeakContext = false;
 
   for await (const event of connectRunStream({
     endpoint: opts.endpoint,
@@ -370,6 +373,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     const next = compactionFromStreamEvent(compaction, event, contextPromptTokens > 0 ? contextPromptTokens : undefined);
     if (next === compaction) return;
     compaction = next;
+    if (next.phase !== "idle") resetPeakContext = true;
     flushPending();
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, compaction: next })));
   }
@@ -549,16 +553,14 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
       }
       case "ContextPressure": {
         flushPending();
-        const { tokensUsed } = event;
-        // A guessed window stays, marked; a disproven guess leaves tokens only (windowTokens 0).
-        const context = contextOfPressure(event);
-        basePromptTokens = tokensUsed;
-        contextPromptTokens = tokensUsed;
+        const context = preferPeakContext(peakContext, contextOfPressure(event), resetPeakContext);
+        peakContext = context;
+        resetPeakContext = false;
+        basePromptTokens = context.tokensUsed;
+        contextPromptTokens = context.tokensUsed;
         windowTokens = context.windowTokens ?? 0;
         windowEstimated = context.windowEstimated === true;
         hasContext = true;
-        // Publish an input estimate immediately so the counters appear before
-        // the first text delta rather than waiting for a reported call.
         const liveUsage = (trace.usage?.calls.length ?? 0) === 0 ? computeLiveUsage() : undefined;
         apply((turns) =>
           patchTurn(turns, id, (t) => ({
@@ -576,22 +578,26 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         const usage = trace.usage;
         if (!usage) return;
         liveCostUsd += event.costUsd ?? 0;
-        // The call that just reported consumed every delta streamed so far;
-        // the next delta belongs to the next call.
         inFlightText = "";
         inFlightStartedAt = undefined;
         contextPromptTokens = typeof event.tokensIn === "number" ? event.tokensIn : contextPromptTokens;
         const liveUsage = computeLiveUsage();
         const newUsed = (typeof event.tokensIn === "number" ? event.tokensIn : basePromptTokens) + (event.tokensOut ?? 0);
+        const nextContext = hasContext && windowTokens > 0
+          ? preferPeakContext(peakContext, contextFor(newUsed), resetPeakContext)
+          : undefined;
+        if (nextContext) {
+          peakContext = nextContext;
+          resetPeakContext = false;
+        }
         apply((turns) =>
           patchTurn(turns, id, (t) => ({
             ...t,
             usage,
-            // The call reported: its measured speed is in `usage` now, not the estimate.
             liveRate: undefined,
             ...livePatch(liveUsage),
             ...(liveCostUsd > 0 ? { liveCost: liveCostUsd } : {}),
-            ...(hasContext && windowTokens > 0 ? { context: contextFor(newUsed) } : {}),
+            ...(nextContext ? { context: nextContext } : {}),
           })),
         );
         return;

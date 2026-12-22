@@ -11,9 +11,25 @@ export const TOAST_BOTTOM_PX = 24;
 /** Gap on Beacon (`/`), clearing the prompt bar and its Run button, in px. */
 export const BEACON_TOAST_BOTTOM_PX = 96;
 
+/** Gap on Chat and Autonomics routes, clearing the bottom status bar while never covering top-right Inspector tabs. */
+export const CHAT_TOAST_BOTTOM_PX = 40;
+
+function isChatOrAutonomicsRoute(pathname: string): boolean {
+  return (
+    pathname === "/chat" ||
+    pathname.startsWith("/chat/") ||
+    pathname.startsWith("/chat?") ||
+    pathname === "/autonomics" ||
+    pathname.startsWith("/autonomics/") ||
+    pathname.startsWith("/autonomics?")
+  );
+}
+
 /** The stack's `bottom` in px for the current route. */
 export function toastBottomFor(pathname: string): number {
-  return pathname === "/" ? BEACON_TOAST_BOTTOM_PX : TOAST_BOTTOM_PX;
+  if (pathname === "/") return BEACON_TOAST_BOTTOM_PX;
+  if (isChatOrAutonomicsRoute(pathname)) return CHAT_TOAST_BOTTOM_PX;
+  return TOAST_BOTTOM_PX;
 }
 
 /** Gap from the viewport top on routes that stack toasts at the top, clearing the app header, in px. */
@@ -45,22 +61,15 @@ export function toastTopBelowHeader(headerBottom: number | null): number {
 }
 
 /**
- * Chat and Autonomic Home Chat are bottom-heavy (composer, Send, quick bar), so
- * their toasts go top-right just under the chat/workspace header (`headerBottom`,
- * measured by the container); every other route keeps the bottom-right corner
- * (Beacon lifted over its prompt bar).
+ * Keep completion and notice toasts in the bottom-right corner across all routes:
+ * Beacon lifts above its prompt bar, and Chat / Autonomic Home Chat lift above
+ * the bottom status bar so toasts never cover the top-right Inspector's
+ * clickable `Trace / Receipt / Ledger` tabs.
  */
-export function toastPlacementFor(pathname: string, headerBottom: number | null = null): ToastPlacement {
-  const onTopRightChat =
-    pathname === "/chat" ||
-    pathname.startsWith("/chat/") ||
-    pathname.startsWith("/chat?") ||
-    pathname === "/autonomics" ||
-    pathname.startsWith("/autonomics/") ||
-    pathname.startsWith("/autonomics?");
+export function toastPlacementFor(pathname: string, _headerBottom: number | null = null): ToastPlacement {
   return {
-    vertical: onTopRightChat ? "top" : "bottom",
-    top: onTopRightChat ? toastTopBelowHeader(headerBottom) : HEADER_TOAST_TOP_PX,
+    vertical: "bottom",
+    top: HEADER_TOAST_TOP_PX,
     bottom: toastBottomFor(pathname),
   };
 }

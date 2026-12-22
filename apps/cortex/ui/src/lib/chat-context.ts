@@ -10,6 +10,20 @@ export function latestContext(turns: readonly ChatTurn[]): ChatContext | undefin
 }
 
 /**
+ * Keep the turn's peak prompt context during live streaming so a tiny final
+ * wrap-up / `tools-withheld` pass never wipes the header meter down to a few
+ * hundred tokens. Resets when `compacted` is true (mid-turn compaction shrunk history).
+ */
+export function preferPeakContext(
+  previous: ChatContext | undefined,
+  next: ChatContext,
+  compacted = false,
+): ChatContext {
+  if (!previous || compacted) return next;
+  return next.tokensUsed >= previous.tokensUsed ? next : previous;
+}
+
+/**
  * Adopt freshly fetched server turns without losing a live reading the server
  * has not persisted (older rows, or a stream that ended before the write):
  * when none of the new turns carries one, the previous reading rides on the last assistant turn.

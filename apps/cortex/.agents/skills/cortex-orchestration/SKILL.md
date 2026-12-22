@@ -1,6 +1,6 @@
 ---
 name: cortex-orchestration
-description: Scaffold, update, simulate, run, list, or delete persistent Cortex Autonomics, zero-token triggers, fleet peers, and workers via flat Cortex Chat tools.
+description: Manage persistent Cortex Autonomics, zero-token reflexes/triggers, fleet peers, and bot workers.
 ---
 
 # Cortex Orchestration

@@ -91,6 +91,12 @@ describe("Bot Workspace Orca-style 3-pane structure & invariants", () => {
     expect(ws).toContain("onOpenContext={handleOpenContext}");
   });
 
+  it("refreshes Home Chat autonomousRuns when an active chat turn finishes so running pills clear", () => {
+    const homeChat = readFileSync(resolve(COMPONENT_DIR, "BotHomeChatTab.svelte"), "utf8");
+    expect(homeChat).toContain("wasSendingActive");
+    expect(homeChat).toContain("loadHomeChat(botId, true)");
+  });
+
   it("enforces Cortex design-system invariants (zero native <select>, zero native title=, unified Inspector)", () => {
     for (const file of WORKSPACE_COMPONENTS) {
       const src = readFileSync(resolve(COMPONENT_DIR, file), "utf8");

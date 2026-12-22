@@ -19,6 +19,21 @@ export function storedContextOfPressure(event: ContextPressureEvent): StoredCont
 }
 
 /**
+ * Preserve the turn's peak context reading across a tiny wrap-up / `tools-withheld`
+ * pass (e.g. 437 tokens after a 63.9k-token iteration) so the header meter does not
+ * drop to ~0% on completion. When `compacted` is true (a mid-turn compaction genuinely
+ * shrunk the prompt), the new post-compaction reading replaces the previous peak.
+ */
+export function mergeTurnContext(
+  previous: StoredContext | undefined,
+  next: StoredContext,
+  compacted = false,
+): StoredContext {
+  if (!previous || compacted) return next;
+  return next.tokensUsed >= previous.tokensUsed ? next : previous;
+}
+
+/**
  * Context-window reading for providers that never report one on the stream.
  *
  * Note (2026-12-06): the kernel now publishes `ContextPressure` on every correlated call
