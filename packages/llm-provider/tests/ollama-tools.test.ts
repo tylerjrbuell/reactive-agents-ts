@@ -511,3 +511,47 @@ describe("Ollama image parts — adapter wiring pin", () => {
     ]);
   });
 });
+
+describe("lenient tool-call arguments (provider boundary)", () => {
+  const tools = [{ name: "search", description: "d", inputSchema: { query: { type: "string" } } }] as never;
+  const forced = { toolChoice: "required" as const, tools };
+
+  it("normalizeToolArguments parses stringified (fenced, trailing-comma) objects", async () => {
+    const { normalizeToolArguments } = await import("../src/providers/ollama-tools.js");
+    expect(normalizeToolArguments('{"q":"x"}')).toEqual({ q: "x" });
+    expect(normalizeToolArguments('```json\n{"q":"x",}\n```')).toEqual({ q: "x" });
+  });
+
+  it("normalizeToolArguments passes objects through and leaves non-object results unchanged", async () => {
+    const { normalizeToolArguments } = await import("../src/providers/ollama-tools.js");
+    const obj = { q: "x" };
+    expect(normalizeToolArguments(obj)).toBe(obj);
+    expect(normalizeToolArguments("[1,2]")).toBe("[1,2]");
+    expect(normalizeToolArguments("plain text")).toBe("plain text");
+    expect(normalizeToolArguments(undefined)).toBeUndefined();
+  });
+
+  it("parseToolCalls normalizes stringified arguments", async () => {
+    const { parseToolCalls } = await import("../src/providers/ollama-tools.js");
+    const calls = parseToolCalls([{ function: { name: "search", arguments: '{"query":"a",}' } }]);
+    expect(calls?.[0]?.input).toEqual({ query: "a" });
+  });
+
+  it("parseOllamaForcedToolCall reads fenced, trailing-comma content", async () => {
+    const { parseOllamaForcedToolCall } = await import("../src/providers/ollama-tools.js");
+    const call = parseOllamaForcedToolCall(forced, '```json\n{"tool":"search","arguments":{"query":"a",},}\n```');
+    expect(call?.name).toBe("search");
+    expect(call?.input).toEqual({ query: "a" });
+  });
+
+  it("parseOllamaForcedToolCall accepts stringified arguments", async () => {
+    const { parseOllamaForcedToolCall } = await import("../src/providers/ollama-tools.js");
+    const call = parseOllamaForcedToolCall(forced, JSON.stringify({ tool: "search", arguments: '{"query":"a"}' }));
+    expect(call?.input).toEqual({ query: "a" });
+  });
+
+  it("parseOllamaForcedToolCall still declines non-object arguments", async () => {
+    const { parseOllamaForcedToolCall } = await import("../src/providers/ollama-tools.js");
+    expect(parseOllamaForcedToolCall(forced, '{"tool":"search","arguments":"nope"}')).toBeUndefined();
+  });
+});

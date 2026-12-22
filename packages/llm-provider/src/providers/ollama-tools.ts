@@ -16,6 +16,7 @@ import type { LLMService } from '../llm-service.js'
 import type { CompletionResponse, StreamEvent } from '../types.js'
 import { isToolCallRequired, type ToolCall, type ToolChoice, type ToolDefinition } from '../tool-protocol.js'
 import { normalizeToolSchemaFor } from '../schema-utils.js'
+import { parseJsonLenient } from '../lenient-json.js'
 
 // ─── Ollama SDK types (from the `ollama` npm package) ───
 
@@ -44,6 +45,21 @@ export const toOllamaTools = (
     }))
 }
 
+/**
+ * Tool-call arguments as a plain object. A string (some small models
+ * stringify the arguments) is parsed leniently; the parsed value is used only
+ * when it is a plain object. Anything else is returned unchanged.
+ */
+export const normalizeToolArguments = (args: unknown): unknown => {
+    if (typeof args !== 'string') return args
+    try {
+        const parsed = parseJsonLenient(args)
+        return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : args
+    } catch {
+        return args
+    }
+}
+
 export const parseToolCalls = (
     toolCalls?: Array<{
         function: { name: string; arguments: unknown }
@@ -53,7 +69,7 @@ export const parseToolCalls = (
     return toolCalls.map((tc, i) => ({
         id: `ollama-tc-${Date.now()}-${i}`,
         name: tc.function.name,
-        input: tc.function.arguments,
+        input: normalizeToolArguments(tc.function.arguments),
     }))
 }
 
@@ -108,7 +124,7 @@ export const ollamaToolRequestFields = (
 
 const parseJson = (text: string): unknown => {
     try {
-        return JSON.parse(text)
+        return parseJsonLenient(text)
     } catch {
         return undefined
     }
@@ -126,7 +142,8 @@ export const parseOllamaForcedToolCall = (
     if (!isToolCallRequired(request) || !content) return undefined
     const parsed = parseJson(content)
     if (typeof parsed !== 'object' || parsed === null) return undefined
-    const { tool, arguments: args } = parsed as { tool?: unknown; arguments?: unknown }
+    const { tool, arguments: rawArgs } = parsed as { tool?: unknown; arguments?: unknown }
+    const args = normalizeToolArguments(rawArgs)
     if (typeof tool !== 'string' || !(request.tools ?? []).some((t) => t.name === tool)) return undefined
     if (typeof args !== 'object' || args === null || Array.isArray(args)) return undefined
     return { id: `ollama-tc-${Date.now()}-0`, name: tool, input: args }
