@@ -22,7 +22,7 @@ import { normalizeCortexAgentConfig } from "../services/cortex-agent-config.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { cortexAgentBuilder, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
-import { cortexBuiltinSkillsDir } from "../services/skill-directories.js";
+import { cortexBuiltinSkillsDir, cortexNonOrchestrationBuiltinSkillsDir } from "../services/skill-directories.js";
 import { FULL_CONFIG_BODY } from "./fixtures/full-config-body.js";
 
 let dir: string;
@@ -48,9 +48,10 @@ afterAll(() => {
 async function builtVsMapped(params: BuildCortexAgentParams) {
   const built = (await cortexAgentBuilder(params)).toConfig();
   const mapped = (await agentConfigToBuilder(cortexParamsToAgentConfig(params))).toConfig();
-  const builtinDir = cortexBuiltinSkillsDir();
-  if (mapped.skills && built.skills?.paths?.includes(builtinDir) && !mapped.skills.paths?.includes(builtinDir)) {
-    const rest = built.skills.paths.filter((p) => p !== builtinDir);
+  const builtinDirs = new Set([cortexBuiltinSkillsDir(), cortexNonOrchestrationBuiltinSkillsDir()]);
+  const mappedPaths = new Set(mapped.skills?.paths ?? []);
+  if (mapped.skills && built.skills?.paths?.some((p) => builtinDirs.has(p) && !mappedPaths.has(p))) {
+    const rest = built.skills.paths.filter((p) => !builtinDirs.has(p) || mappedPaths.has(p));
     const { paths: _dropped, ...skillsRest } = built.skills;
     const normalizedBuilt = {
       ...built,

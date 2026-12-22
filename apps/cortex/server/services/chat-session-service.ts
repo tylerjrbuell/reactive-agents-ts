@@ -40,6 +40,7 @@ import { applyDefaultChatPosture, templateChatParams } from "./chat-tool-params.
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { AutonomicsTurnState, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
+import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
 import {
   McpLazyTurnState,
   hydrateMcpServerLive,
@@ -604,7 +605,13 @@ export class ChatSessionService {
     const ingest = sink
       ? await attachChatIngest(agent, sink, { sessionId, ...(stableAgentId ? { stableAgentId } : {}) })
       : undefined;
-    const { logs, unsubscribe: unRecorders } = await attachTurnRecorders(agent);
+    const { logs, unsubscribe: unRecorders } = await attachTurnRecorders(agent, {
+      onSkillActivated: (skillName) => {
+        if (skillName.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME && this.autonomicsTurn.markAutonomicsActive(sessionId)) {
+          this.evictAfterTurn.add(sessionId);
+        }
+      },
+    });
     // A `detach` gate or a `request_user_input` question without durable runs waits live
     // mid-turn: list and answer it (durable-approvals.ts).
     const unLive = waitsLive(params)

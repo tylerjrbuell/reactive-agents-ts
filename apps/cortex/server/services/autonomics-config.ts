@@ -453,14 +453,56 @@ export function validateDynamicSubAgents(
   };
 }
 
+/** Supported fleet role persisted on an Autonomic (`cortex_agents.config.role`). */
+export type StoredBotRole = "specialist" | "orchestrator";
+
+/**
+ * Resolve a Bot's effective fleet role from its stored config (and optional `agentId`).
+ * Explicit `config.role` (`"orchestrator"` | `"specialist"`) always wins.
+ * Legacy orchestrator bots created before role persistence (with `config.archetype === "orchestrator"`
+ * or `agentId === "orchestrator"` and no explicit `role`) resolve cleanly to `"orchestrator"`
+ * without affecting specialist bots.
+ */
+export function resolveBotRole(
+  config: Readonly<Record<string, unknown>>,
+  agentId?: string,
+): StoredBotRole {
+  if (config.role === "orchestrator") return "orchestrator";
+  if (config.role === "specialist") return "specialist";
+  if (config.archetype === "orchestrator") return "orchestrator";
+  if (typeof agentId === "string" && agentId.trim().toLowerCase() === "orchestrator") {
+    return "orchestrator";
+  }
+  return "specialist";
+}
+
+/** Validate optional `role` on Autonomic create/update requests. */
+export function validateBotRole(
+  raw: unknown,
+): { readonly ok: true; readonly value: StoredBotRole | undefined } | AutonomicValidationError {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: undefined };
+  }
+  if (raw === "orchestrator" || raw === "specialist") {
+    return { ok: true, value: raw };
+  }
+  return {
+    ok: false,
+    status: 400,
+    code: "invalid-role",
+    error: 'Field "role" must be "specialist" or "orchestrator".',
+  };
+}
+
 /**
  * Resolve effective `CortexDynamicSubAgentsConfig` for a Bot's stored config.
  * Enabled when `config.dynamicSubAgents` is explicitly `true` / `{ enabled: true }`,
- * OR when `config.role === "orchestrator"` and `dynamicSubAgents` was not explicitly
- * disabled (`false` / `{ enabled: false }`).
+ * OR when the Bot resolves to role `"orchestrator"` and `dynamicSubAgents` was not
+ * explicitly disabled (`false` / `{ enabled: false }`).
  */
 export function resolveBotDynamicSubAgents(
   config: Record<string, unknown>,
+  agentId?: string,
 ): CortexDynamicSubAgentsConfig | undefined {
   const raw = config.dynamicSubAgents;
   if (raw === false) return undefined;
@@ -487,11 +529,11 @@ export function resolveBotDynamicSubAgents(
     }
   }
   if (raw === true) return { enabled: true };
-  if (config.role === "orchestrator") return { enabled: true };
+  if (resolveBotRole(config, agentId) === "orchestrator") return { enabled: true };
   return undefined;
 }
 
 /** Whether dynamic subagent spawning is effectively enabled for a Bot config. */
-export function readStoredDynamicSubAgents(config: Record<string, unknown>): boolean {
-  return resolveBotDynamicSubAgents(config) !== undefined;
+export function readStoredDynamicSubAgents(config: Record<string, unknown>, agentId?: string): boolean {
+  return resolveBotDynamicSubAgents(config, agentId) !== undefined;
 }

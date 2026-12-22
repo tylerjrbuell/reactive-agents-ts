@@ -24,6 +24,7 @@
     applyArchetypeToDraft,
     type AutonomicArchetype,
   } from "$lib/reflexes.js";
+  import type { BotRole } from "$lib/fleet-team.js";
   import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import { fetchModelsForProvider, modelSelectOption } from "$lib/framework-models.js";
   import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
@@ -59,6 +60,7 @@
   let systemPrompt = $state("");
   let soulEditedByUser = $state(false);
   let selectedArchetype = $state<AutonomicArchetype["id"] | null>(null);
+  let role = $state<BotRole>("specialist");
 
   let provider = $state("anthropic");
   let model = $state("");
@@ -148,6 +150,7 @@
         model = target.model ?? "";
         hasExistingModel = Boolean(model.trim());
         posture = target.toolPosture ?? policySummaryToPosture(target.policySummary);
+        role = target.role ?? "specialist";
         memoryEnabled = target.memory?.enabled ?? true;
         memoryPinnedCore = target.memory?.pinnedCore ?? true;
         memoryAutoTidy = target.memory?.autoTidy ?? true;
@@ -167,6 +170,7 @@
         model = draft.model;
         hasExistingModel = Boolean(model.trim());
         posture = draft.toolPosture;
+        role = "specialist";
         memoryEnabled = true;
         memoryPinnedCore = true;
         memoryAutoTidy = true;
@@ -184,6 +188,7 @@
         provider = initialProvider;
         model = "";
         posture = "read-only";
+        role = "specialist";
         memoryEnabled = true;
         memoryPinnedCore = true;
         memoryAutoTidy = true;
@@ -212,13 +217,14 @@
   function applyArchetype(arch: AutonomicArchetype): void {
     selectedArchetype = arch.id;
     const next = applyArchetypeToDraft(
-      { description, systemPrompt, posture },
+      { description, systemPrompt, posture, role },
       arch,
       { soulEditedByUser, purposeEditedByUser },
     );
     description = next.description;
     systemPrompt = next.systemPrompt;
     posture = next.posture;
+    role = next.role ?? arch.role;
   }
 
   function parseOptionalPositive(raw: string): number | undefined | "invalid" {
@@ -273,6 +279,7 @@
       provider,
       ...(model.trim() ? { model: model.trim() } : {}),
       enabled,
+      role,
       toolPosture: posture,
       autonomy: postureToAutonomy(posture),
       memory: {

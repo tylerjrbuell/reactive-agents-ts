@@ -149,6 +149,7 @@ export interface AutonomicMutationPayload {
   readonly maxIterations?: number;
   readonly askBeforeRiskyTools?: boolean;
   readonly dynamicSubAgents?: boolean;
+  readonly role?: BotRole;
   readonly budget?: AutonomicBudgetConfig | null;
   readonly memory?: AutonomicMemoryConfig;
   readonly notifications?: AutonomicNotificationsConfig;

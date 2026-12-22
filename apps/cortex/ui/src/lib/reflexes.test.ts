@@ -26,6 +26,16 @@ describe("reflexes pure helpers & Starter Archetypes", () => {
     expect(fresh.description).toBe(engineer.purpose);
     expect(fresh.systemPrompt).toBe(engineer.soul);
     expect(fresh.posture).toBe("auto");
+    expect(fresh.role).toBe("specialist");
+
+    const orchestrator = AUTONOMIC_ARCHETYPES.find((a) => a.id === "orchestrator")!;
+    const orchDraft = applyArchetypeToDraft(
+      { description: "", systemPrompt: "", posture: "read-only", role: "specialist" },
+      orchestrator,
+      { soulEditedByUser: false, purposeEditedByUser: false },
+    );
+    expect(orchDraft.role).toBe("orchestrator");
+    expect(orchDraft.posture).toBe("auto");
 
     const preserved = applyArchetypeToDraft(
       {

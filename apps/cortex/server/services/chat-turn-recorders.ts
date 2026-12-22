@@ -21,10 +21,13 @@ export interface TurnRecorderLogs {
 }
 
 /** Subscribe every recorder to `agent`; `unsubscribe` ends them all. */
-export async function attachTurnRecorders(agent: SubscribableAgent): Promise<{ readonly logs: TurnRecorderLogs; readonly unsubscribe: () => void }> {
+export async function attachTurnRecorders(
+  agent: SubscribableAgent,
+  opts?: { readonly onSkillActivated?: (skillName: string) => void },
+): Promise<{ readonly logs: TurnRecorderLogs; readonly unsubscribe: () => void }> {
   const a = await recordTurnAssessments(agent);
   const e = await recordRunErrors(agent);
-  const s = await recordSkillActivity(agent);
+  const s = await recordSkillActivity(agent, opts);
   const r = await recordRecallActivity(agent);
   const t = await recordStrategySteps(agent);
   return {

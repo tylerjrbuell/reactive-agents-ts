@@ -50,7 +50,7 @@ import {
   readStoredDynamicSubAgents,
   readStoredMaxIterations, readStoredMcpServerIds, readStoredMemory, readStoredNotifications,
   resolveProviderForModel, VALID_TRIGGER_MODES, validateAutonomicId, validateAutonomicTrigger,
-  validateBudget, validateDynamicSubAgents, validateMaxIterations, validateMcpServerIds, validateMemoryConfig, validateNotifications,
+  validateBotRole, validateBudget, validateDynamicSubAgents, validateMaxIterations, validateMcpServerIds, validateMemoryConfig, validateNotifications,
   type AutonomicBudgetConfig, type AutonomicMemoryConfig, type AutonomicNotificationsConfig,
   type AutonomicTriggerConfig, type AutonomicTriggerMode, type AutonomicValidationError,
 } from "./autonomics-config.js";
@@ -184,6 +184,7 @@ export interface CreateAutonomicInput {
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
   readonly dynamicSubAgents?: unknown;
+  readonly role?: unknown;
   readonly budget?: unknown;
   readonly memory?: unknown;
   readonly notifications?: unknown;
@@ -209,6 +210,7 @@ export interface UpdateAutonomicInput {
   readonly maxIterations?: unknown;
   readonly askBeforeRiskyTools?: unknown;
   readonly dynamicSubAgents?: unknown;
+  readonly role?: unknown;
   readonly budget?: unknown;
   readonly memory?: unknown;
   readonly notifications?: unknown;
@@ -358,7 +360,7 @@ async function rowToAutonomicEntry(
     egress: readStoredEgress(config),
     maxIterations: readStoredMaxIterations(config),
     askBeforeRiskyTools: config.askBeforeRiskyTools !== false,
-    dynamicSubAgents: readStoredDynamicSubAgents(config),
+    dynamicSubAgents: readStoredDynamicSubAgents(config, row.agent_id),
     budget: readStoredBudget(config),
     memory: readStoredMemory(config),
     notifications: readStoredNotifications(config),
@@ -368,7 +370,7 @@ async function rowToAutonomicEntry(
     trigger: effectiveTrigger,
     schedule: row.schedule,
     homeSessionId: row.home_session_id ?? null,
-    role: readStoredBotRole(config),
+    role: readStoredBotRole(config, row.agent_id),
     teamConfig: readStoredBotTeam(config),
     workers,
     activeWorkerWaits: listInstalledWorkerWaitsByParent().get(row.agent_id) ?? [],
@@ -531,6 +533,9 @@ export async function createAutonomic(
   const dsaRes = validateDynamicSubAgents(input.dynamicSubAgents);
   if (!dsaRes.ok) return dsaRes;
 
+  const roleRes = validateBotRole(input.role);
+  if (!roleRes.ok) return roleRes;
+
   const requestedPosture = parseToolPosture(input.toolPosture);
   const autonomyInput =
     input.autonomy !== undefined
@@ -561,6 +566,7 @@ export async function createAutonomic(
     maxIterations,
     askBeforeRiskyTools,
     ...(dsaRes.value !== undefined ? { dynamicSubAgents: dsaRes.value } : {}),
+    ...(roleRes.value !== undefined ? { role: roleRes.value } : {}),
     notifications: notifRes.value,
     ...(mcpServerIds.length > 0 ? { mcpServerIds } : {}),
     ...(budgetRes.value ? { budget: budgetRes.value } : {}),
@@ -648,48 +654,37 @@ export async function updateAutonomic(
 
   const iterRes = validateMaxIterations(input.maxIterations);
   if (!iterRes.ok) return iterRes;
-  const nextMaxIterations =
-    input.maxIterations !== undefined
-      ? (iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS)
-      : readStoredMaxIterations(currentConfig);
+  const nextMaxIterations = input.maxIterations !== undefined ? (iterRes.value ?? DEFAULT_AUTONOMIC_MAX_ITERATIONS) : readStoredMaxIterations(currentConfig);
 
   const strategyRes = validateAutonomicStrategy(input.strategy);
   if (!strategyRes.ok) return strategyRes;
-  const nextStrategy =
-    strategyRes.value === undefined ? readStoredStrategy(currentConfig) : strategyRes.value;
+  const nextStrategy = strategyRes.value === undefined ? readStoredStrategy(currentConfig) : strategyRes.value;
 
   const tierRes = validateAutonomicTierProfile(input.tierProfile);
   if (!tierRes.ok) return tierRes;
-  const nextTierProfile =
-    tierRes.value === undefined ? readStoredTierProfile(currentConfig) : tierRes.value;
+  const nextTierProfile = tierRes.value === undefined ? readStoredTierProfile(currentConfig) : tierRes.value;
 
   const egressRes = validateAutonomicEgress(input.egress);
   if (!egressRes.ok) return egressRes;
-  const nextEgress =
-    egressRes.value === undefined ? readStoredEgress(currentConfig) : egressRes.value;
+  const nextEgress = egressRes.value === undefined ? readStoredEgress(currentConfig) : egressRes.value;
 
   const budgetRes = validateBudget(input.budget);
   if (!budgetRes.ok) return budgetRes;
-  const memoryRes = validateMemoryConfig(input.memory);
-  if (!memoryRes.ok) return memoryRes;
-  const nextBudget =
-    budgetRes.value === undefined ? readStoredBudget(currentConfig) : budgetRes.value;
+  const nextBudget = budgetRes.value === undefined ? readStoredBudget(currentConfig) : budgetRes.value;
 
   const notifRes = validateNotifications(input.notifications, readStoredNotifications(currentConfig));
   if (!notifRes.ok) return notifRes;
 
   const mcpIdsRes = validateMcpServerIds(input.mcpServerIds);
   if (!mcpIdsRes.ok) return mcpIdsRes;
-  const nextMcpServerIds =
-    mcpIdsRes.value !== undefined ? mcpIdsRes.value : readStoredMcpServerIds(currentConfig);
+  const nextMcpServerIds = mcpIdsRes.value !== undefined ? mcpIdsRes.value : readStoredMcpServerIds(currentConfig);
 
-  const nextAskBeforeRiskyTools =
-    typeof input.askBeforeRiskyTools === "boolean"
-      ? input.askBeforeRiskyTools
-      : currentConfig.askBeforeRiskyTools !== false;
+  const nextAskBeforeRiskyTools = typeof input.askBeforeRiskyTools === "boolean" ? input.askBeforeRiskyTools : currentConfig.askBeforeRiskyTools !== false;
 
   const dsaRes = validateDynamicSubAgents(input.dynamicSubAgents);
   if (!dsaRes.ok) return dsaRes;
+  const roleRes = validateBotRole(input.role);
+  if (!roleRes.ok) return roleRes;
   const memRes = validateMemoryConfig(input.memory, readStoredMemory(currentConfig));
   if (!memRes.ok) return memRes;
 
@@ -700,16 +695,7 @@ export async function updateAutonomic(
       : requestedPosture !== undefined
         ? autonomicAutonomyForPosture(requestedPosture)
         : currentBlock.manifest.autonomy;
-  const candidateManifest = buildCandidateManifest(
-    id,
-    nextName,
-    nextDescription,
-    nextProvider,
-    nextModel,
-    autonomySource,
-    input.manifest,
-    nextTrigger,
-  );
+  const candidateManifest = buildCandidateManifest(id, nextName, nextDescription, nextProvider, nextModel, autonomySource, input.manifest, nextTrigger);
   const compiledRes = await Effect.runPromise(compileManifestOrError(candidateManifest));
   if (!compiledRes.ok) return compiledRes;
 
@@ -725,6 +711,7 @@ export async function updateAutonomic(
     maxIterations: nextMaxIterations,
     askBeforeRiskyTools: nextAskBeforeRiskyTools,
     ...(dsaRes.value !== undefined ? { dynamicSubAgents: dsaRes.value } : {}),
+    ...(roleRes.value !== undefined ? { role: roleRes.value } : {}),
     notifications: notifRes.value,
     ...(nextMcpServerIds.length > 0 ? { mcpServerIds: nextMcpServerIds } : {}),
     ...(nextBudget ? { budget: nextBudget } : {}),

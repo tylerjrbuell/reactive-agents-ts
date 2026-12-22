@@ -13,7 +13,7 @@
  */
 import { Schema } from "effect";
 import { getGatewayAgent, getGatewayAgents, updateGatewayAgent } from "../db/queries.js";
-import { asOptionalString, isRecord } from "./autonomics-config.js";
+import { asOptionalString, isRecord, resolveBotRole } from "./autonomics-config.js";
 import { readStoredTierProfile } from "./autonomics-policy.js";
 import { syncBotHomeSessionConfig } from "./bot-home-chat.js";
 import { parseToolPosture, ToolPostureSchema, type ToolPosture } from "./tool-posture.js";
@@ -155,8 +155,11 @@ function isConfiguredAutonomic(config: Record<string, unknown>): boolean {
 }
 
 /** Read a Bot's persisted fleet role from `cortex_agents.config` (defaults to `"specialist"`). */
-export function readStoredBotRole(config: Readonly<Record<string, unknown>>): BotRole {
-  return config.role === "orchestrator" ? "orchestrator" : "specialist";
+export function readStoredBotRole(
+  config: Readonly<Record<string, unknown>>,
+  agentId?: string,
+): BotRole {
+  return resolveBotRole(config, agentId);
 }
 
 /** Read a Bot's persisted `BotTeamConfig` from `cortex_agents.config`, or `null`. */

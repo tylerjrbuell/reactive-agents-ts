@@ -23,6 +23,7 @@ import type { ModelTier } from "@reactive-agents/reasoning";
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { ensureParentDirForFile } from "./ensure-log-path.js";
+import { cortexBuiltinSkillsDir, cortexNonOrchestrationBuiltinSkillsDir } from "./skill-directories.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
@@ -287,10 +288,18 @@ export async function cortexAgentBuilder(
   // at the one funnel every build path shares. Exports read `cortexParamsToAgentConfig` directly, so a
   // secret never reaches exported code or a file; stored configs keep the placeholder.
   const mcpServers = revealMcpSecrets(baseConfig.mcpServers);
-  // Built-in Cortex skills (cortex-orchestration, cortex-runs, cortex-inbox, etc.) are
-  // attached in memory at the one funnel every build path shares, so every workspace —
-  // including external dirs without `.agents/skills` — can discover and activate them,
-  // while exported AgentConfigs stay portable and free of machine-local paths.
+  // Built-in Cortex skills (cortex-runs, cortex-inbox, etc.) are attached in memory at
+  // the one funnel every build path shares, so every workspace — including external dirs
+  // without `.agents/skills` — can discover and activate them, while exported AgentConfigs
+  // stay portable and free of machine-local paths.
+  // Offer-Truthfulness Invariant: `cortex-orchestration` is only included when Cortex
+  // orchestration tools (`create_autonomic`) are attached for this run.
+  const hasOrchestrationTools = (params.extraTools ?? []).some(
+    (t) => t.definition.name === "create_autonomic",
+  );
+  const builtinDir = hasOrchestrationTools
+    ? cortexBuiltinSkillsDir()
+    : cortexNonOrchestrationBuiltinSkillsDir();
   const skills = baseConfig.skills
     ? withBuiltinCortexSkills(
         {
@@ -299,7 +308,7 @@ export async function cortexAgentBuilder(
           ...(baseConfig.skills.global === true ? { global: true } : {}),
           ...(baseConfig.skills.workspace === false ? { workspace: false as const } : {}),
         },
-        { ...(baseConfig.tools?.workspace ? { root: baseConfig.tools.workspace } : {}) },
+        { ...(baseConfig.tools?.workspace ? { root: baseConfig.tools.workspace } : {}), builtinDir },
       )
     : undefined;
   const agentConfig = {
