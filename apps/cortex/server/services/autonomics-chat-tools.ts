@@ -487,6 +487,13 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
   ];
 }
 
+/** True when a chat session is an Orchestrator Autonomic's Home Chat. */
+export function isOrchestratorHomeChat(
+  cfg: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  return cfg?.isBotHomeChat === true && cfg?.botRole === "orchestrator";
+}
+
 /** Compose `agentControl`, on-demand Autonomics host tools, or lazy MCP loader tools without growing `chat-session-service.ts`. */
 export function composeChatControlExtensions(params: {
   readonly sessionId: string;
@@ -524,11 +531,16 @@ export function composeChatControlExtensions(params: {
   const isBotHomeChat = agentCfg?.isBotHomeChat === true;
   const botRole = typeof agentCfg?.botRole === "string" ? agentCfg.botRole : undefined;
   const botId = typeof agentCfg?.botId === "string" ? agentCfg.botId : undefined;
+  const orchestratorHome = isOrchestratorHomeChat(agentCfg);
   const dsaRaw = agentCfg?.dynamicSubAgents;
   const dynamicSubAgentsEnabled =
     dsaRaw === true ||
     (typeof dsaRaw === "object" && dsaRaw !== null && !Array.isArray(dsaRaw) && (dsaRaw as { enabled?: unknown }).enabled === true);
-  const fullAutonomicsAttached = Boolean(params.autonomicsControl && (params.agentControl || autonomicsActive));
+  // Orchestrator Home Chats attach full Cortex orchestration + worker tools by default on turn 1
+  // (not gated on a brittle keyword regex) so they can scaffold peer Autonomics, Reflexes, and workers immediately.
+  const fullAutonomicsAttached = Boolean(
+    params.autonomicsControl && (params.agentControl || autonomicsActive || orchestratorHome),
+  );
   if (fullAutonomicsAttached && params.autonomicsControl) {
     const mergedDeps: AutonomicsChatToolsDeps = {
       ...params.autonomicsControl,
@@ -621,13 +633,18 @@ export function resolveChatOrchestrationSkills(
   opts: {
     readonly agentControl: boolean;
     readonly autonomicsOnDemand: boolean;
+    readonly orchestratorHome?: boolean | undefined;
     readonly attached: boolean;
     readonly deskPacks?: readonly DeskSkillPackName[] | undefined;
   },
 ): CortexSkillsConfig {
   let next = skills;
-  if (opts.attached && (opts.agentControl || opts.autonomicsOnDemand)) {
-    next = withCortexOrchestrationSkill(next, { pin: opts.autonomicsOnDemand && !opts.agentControl });
+  const orchestrationAttached =
+    opts.attached && (opts.agentControl || opts.autonomicsOnDemand || opts.orchestratorHome === true);
+  if (orchestrationAttached) {
+    next = withCortexOrchestrationSkill(next, {
+      pin: opts.autonomicsOnDemand && !opts.agentControl && opts.orchestratorHome !== true,
+    });
   }
   if (opts.attached && opts.deskPacks && opts.deskPacks.length > 0) {
     next = withDeskSkills(next, opts.deskPacks, { pin: true });
@@ -688,6 +705,17 @@ export class AutonomicsTurnState {
     return false;
   }
 
+  /**
+   * Mark `cortex-orchestration` active immediately in memory for a live session
+   * (e.g. when `SkillActivated` fires mid-turn) so orchestration tools attach on
+   * the next turn without requiring a server restart. Returns `true` on transition.
+   */
+  markAutonomicsActive(sessionId: string): boolean {
+    if (this.active.has(sessionId)) return false;
+    this.active.add(sessionId);
+    return true;
+  }
+
   deskPacks(sessionId: string, db?: ChatTurnsDb): readonly DeskSkillPackName[] {
     return this.desk.packs(sessionId, db);
   }
@@ -714,8 +742,10 @@ export class AutonomicsTurnState {
       readonly evict: () => Promise<void>;
     },
   ): Promise<boolean> {
+    const orchestratorHome = opts.attached && isOrchestratorHomeChat(cfg);
     const alreadyActive = opts.db ? this.isAutonomicsActive(sessionId, opts.db) : this.active.has(sessionId);
     const want =
+      !orchestratorHome &&
       cfg.agentControl !== true &&
       shouldAttachAutonomicsForTurn({
         message,
@@ -730,13 +760,13 @@ export class AutonomicsTurnState {
       evicted = true;
       await opts.evict();
     };
-    if (want !== alreadyActive) {
+    if (!orchestratorHome && want !== alreadyActive) {
       want ? this.active.add(sessionId) : this.active.delete(sessionId);
       await evictOnce();
     }
     const deskActive = opts.attached
       ? await this.desk.prepare(sessionId, message, { pins: opts.pins, db: opts.db, evict: evictOnce })
       : [];
-    return want || deskActive.length > 0;
+    return orchestratorHome || want || deskActive.length > 0;
   }
 }

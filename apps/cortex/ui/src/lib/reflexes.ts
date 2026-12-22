@@ -5,6 +5,7 @@
  */
 import { writable } from "svelte/store";
 import { describeCron, type AutonomicPosture } from "./autonomics.js";
+import type { BotRole } from "./fleet-team.js";
 import type { InboxBadgeTone } from "./bot-inbox.js";
 import type { TriggerBuilderDraft } from "./trigger-builder-draft.js";
 import type {
@@ -21,6 +22,7 @@ export interface AutonomicArchetype {
   readonly purpose: string;
   readonly soul: string;
   readonly posture: AutonomicPosture;
+  readonly role: BotRole;
 }
 
 export const AUTONOMIC_ARCHETYPES: readonly AutonomicArchetype[] = [
@@ -30,6 +32,7 @@ export const AUTONOMIC_ARCHETYPES: readonly AutonomicArchetype[] = [
     purpose: "Synthesizes sources, tracks developments, and surfaces concise briefs",
     soul: "You are a disciplined research analyst. Verify claims against primary sources, separate observations from hypotheses, and keep summaries scannable with citations.",
     posture: "read-only",
+    role: "specialist",
   },
   {
     id: "monitor",
@@ -37,6 +40,7 @@ export const AUTONOMIC_ARCHETYPES: readonly AutonomicArchetype[] = [
     purpose: "Watches signals and escalates anomalies without noisy false alarms",
     soul: "You are a calm operational monitor. Stay silent when systems are healthy, investigate root causes before alerting, and include concrete next actions in every alert.",
     posture: "read-only",
+    role: "specialist",
   },
   {
     id: "engineer",
@@ -44,6 +48,7 @@ export const AUTONOMIC_ARCHETYPES: readonly AutonomicArchetype[] = [
     purpose: "Audits code, triages issues, and prepares verified technical fixes",
     soul: "You are a senior software engineer. Read before proposing edits, isolate root causes with minimal diffs, and ask for approval before mutating external state.",
     posture: "auto",
+    role: "specialist",
   },
   {
     id: "orchestrator",
@@ -51,6 +56,7 @@ export const AUTONOMIC_ARCHETYPES: readonly AutonomicArchetype[] = [
     purpose: "Coordinates specialized workers, tracks waits, and synthesizes outcomes",
     soul: "You are a mission orchestrator. Decompose multi-step goals into bounded worker tasks, enforce budget and posture limits, and report clear progress to the owner.",
     posture: "auto",
+    role: "orchestrator",
   },
 ] as const;
 
@@ -58,6 +64,7 @@ export interface AutonomicIdentityDraft {
   readonly description: string;
   readonly systemPrompt: string;
   readonly posture: AutonomicPosture;
+  readonly role?: BotRole;
 }
 
 /**
@@ -75,6 +82,7 @@ export function applyArchetypeToDraft(
     description: preservePurpose ? current.description : archetype.purpose,
     systemPrompt: preserveSoul ? current.systemPrompt : archetype.soul,
     posture: archetype.posture,
+    role: archetype.role,
   };
 }
 

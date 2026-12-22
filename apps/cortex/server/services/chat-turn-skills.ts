@@ -35,6 +35,7 @@ export interface SkillActivityLog {
 /** Subscribe `agent`; returns the log and its unsubscribe. */
 export async function recordSkillActivity(
   agent: SubscribableAgent,
+  opts?: { readonly onSkillActivated?: (skillName: string) => void },
 ): Promise<{ readonly log: SkillActivityLog; readonly unsubscribe: () => void }> {
   const runs = new Map<string, AgentEvent[]>();
   let current: string | undefined;
@@ -49,6 +50,7 @@ export async function recordSkillActivity(
       return;
     }
     if (event._tag !== "SkillActivated") return;
+    opts?.onSkillActivated?.(event.skillName);
     // Bootstrap activations are published before AgentStarted, with the run's taskId.
     const runId = event.taskId ?? current;
     if (runId === undefined) return;

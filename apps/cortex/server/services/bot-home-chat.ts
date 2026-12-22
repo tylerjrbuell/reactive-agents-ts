@@ -27,6 +27,7 @@ import {
   readStoredMaxIterations,
   readStoredMcpServerIds,
   resolveBotDynamicSubAgents,
+  resolveBotRole,
 } from "./autonomics-config.js";
 import {
   readStoredEgress,
@@ -132,8 +133,8 @@ export function buildBotHomeChatConfig(row: GatewayAgentRow): Record<string, unk
   const budget = readStoredBudget(cfg);
   const mcpServerIds = readStoredMcpServerIds(cfg);
   const systemPrompt = asOptionalString(cfg.systemPrompt);
-  const dynamicSubAgents = resolveBotDynamicSubAgents(cfg);
-  const botRole = cfg.role === "orchestrator" ? "orchestrator" : "specialist";
+  const dynamicSubAgents = resolveBotDynamicSubAgents(cfg, row.agent_id);
+  const botRole = resolveBotRole(cfg, row.agent_id);
 
   return {
     provider,

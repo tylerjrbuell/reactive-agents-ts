@@ -1,4 +1,6 @@
-import { statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -53,6 +55,49 @@ export function getCortexAppRoot(): string {
  */
 export function cortexBuiltinSkillsDir(): string {
   return normalize(join(getCortexAppRoot(), ".agents", "skills"));
+}
+
+const ORCHESTRATION_SKILL_DIR_NAME = "cortex-orchestration";
+let cachedNonOrchestrationDir: { readonly source: string; readonly view: string } | undefined;
+
+/**
+ * Filtered view of {@link cortexBuiltinSkillsDir} omitting `cortex-orchestration`.
+ * Used by `cortexAgentBuilder` when Cortex orchestration tools are NOT attached to a run
+ * so `cortex-orchestration` is offered IFF its tools are attached (Offer-Truthfulness Invariant),
+ * while all other built-in Cortex skills (`cortex-runs`, `cortex-inbox`, etc.) remain available.
+ */
+export function cortexNonOrchestrationBuiltinSkillsDir(): string {
+  const source = cortexBuiltinSkillsDir();
+  if (cachedNonOrchestrationDir?.source === source && hasDir(cachedNonOrchestrationDir.view)) {
+    return cachedNonOrchestrationDir.view;
+  }
+  const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
+  const view = normalize(join(tmpdir(), `cortex-builtin-general-${hash}`));
+  mkdirSync(view, { recursive: true });
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = readdirSync(source, { withFileTypes: true });
+  } catch {
+    return view;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const dstDir = join(view, entry.name);
+    if (entry.name === ORCHESTRATION_SKILL_DIR_NAME) {
+      rmSync(dstDir, { recursive: true, force: true });
+      continue;
+    }
+    const srcSkillMd = join(source, entry.name, "SKILL.md");
+    if (!existsSync(srcSkillMd)) continue;
+    try {
+      mkdirSync(dstDir, { recursive: true });
+      copyFileSync(srcSkillMd, join(dstDir, "SKILL.md"));
+    } catch {
+      /* best-effort concurrent sync */
+    }
+  }
+  cachedNonOrchestrationDir = { source, view };
+  return view;
 }
 
 /**

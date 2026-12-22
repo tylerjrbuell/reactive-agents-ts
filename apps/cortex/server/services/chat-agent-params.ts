@@ -25,6 +25,7 @@ import { chatMetaTools } from "./chat-meta-tools.js";
 import {
   type AutonomicsTurnState,
   composeChatControlExtensions,
+  isOrchestratorHomeChat,
   resolveChatOrchestrationSkills,
   type AutonomicsChatToolsDeps,
 } from "./autonomics-chat-tools.js";
@@ -114,7 +115,9 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       ...(mcpLiveStatus ? { liveStatus: mcpLiveStatus } : {}),
     },
   });
-  const enableTools = autonomicsOnDemand || resolveEnableTools(agentConfig);
+  const orchestratorHome = isOrchestratorHomeChat(agentConfig);
+  const enableTools =
+    autonomicsOnDemand || (orchestratorHome && autonomicsControl !== undefined) || resolveEnableTools(agentConfig);
 
   const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";
   const configuredStrategy =
@@ -252,6 +255,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     {
       agentControl: agentConfig.agentControl === true,
       autonomicsOnDemand: autonomicsTurn.isAutonomicsActive(sessionId, db),
+      orchestratorHome,
       attached: autonomicsControl !== undefined,
       deskPacks: autonomicsTurn.deskPacks(sessionId, db),
     },
