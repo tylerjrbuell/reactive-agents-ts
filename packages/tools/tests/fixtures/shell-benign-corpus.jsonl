@@ -1,0 +1,265 @@
+{"command":"pwd","source":"~/.reactive-agents/traces/01M6GWRAYXE1B2KWQXT53BFY67.jsonl","expectedEffect":"read"}
+{"command":"ls -la /tmp","source":"~/.reactive-agents/traces/01M6Q897BBN9EEABZNQ8DRT6HC.jsonl","expectedEffect":"read"}
+{"command":"ls -la","source":"~/.reactive-agents/traces/01M6Q897BBN9EEABZNQ8DRT6HC.jsonl","expectedEffect":"read"}
+{"command":"ls photos 2>&1 || echo \"no photos dir\"","source":"~/.reactive-agents/traces/01M6Q8F9JD9MX9NANK28XEJNPS.jsonl","expectedEffect":"read"}
+{"command":"ls","source":"~/.reactive-agents/traces/01M6Q8N1CN5VGTFKBC3QRWEAT2.jsonl","expectedEffect":"read"}
+{"command":"find . -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.tiff' \\) | wc -l","source":"~/.reactive-agents/traces/01M6QGFAZZ1RJBQQXVH5MPS5TK.jsonl","expectedEffect":"read"}
+{"command":"ls -1 | grep -E '\\.(jpg|jpeg|png|gif|bmp|tiff)$' | wc -l","source":"~/.reactive-agents/traces/01M6QGQ03RFQTXFDAWSC5G170R.jsonl","expectedEffect":"read"}
+{"command":"ls -1","source":"~/.reactive-agents/traces/01M6QGQ03RFQTXFDAWSC5G170R.jsonl","expectedEffect":"read"}
+{"command":"ls -1 Backgrounds | grep -E '\\.(jpg|jpeg|png|gif|bmp|tiff)$' | wc -l","source":"~/.reactive-agents/traces/01M6QGQ03RFQTXFDAWSC5G170R.jsonl","expectedEffect":"read"}
+{"command":"ls -1 Screenshots | grep -E '\\.(jpg|jpeg|png|gif|bmp|tiff)$' | wc -l","source":"~/.reactive-agents/traces/01M6QGQ03RFQTXFDAWSC5G170R.jsonl","expectedEffect":"read"}
+{"command":"ls -1 | grep -E '\\.(jpg|jpeg|png|gif|bmp|tiff)$'","source":"~/.reactive-agents/traces/01M6QGSP13HJXCQM2EFK8V1YZZ.jsonl","expectedEffect":"read"}
+{"command":"ls -1 pictures | wc -l","source":"~/.reactive-agents/traces/01M6QGVJY526YX66WMCV2P6HTR.jsonl","expectedEffect":"read"}
+{"command":"ls -la \"$HOME\"","source":"~/.reactive-agents/traces/01M6QGXH8G68WDQP8W2Q5KS6DP.jsonl","expectedEffect":"read"}
+{"command":"ls -R","source":"~/.reactive-agents/traces/01M6RQPYJEQN94FCJMJJ8W3J9R.jsonl","expectedEffect":"read"}
+{"command":"ls -R . | head -n 200","source":"~/.reactive-agents/traces/01M6RQQV9FBPHGAE6SGTVW13SG.jsonl","expectedEffect":"read"}
+{"command":"sed -n '1,200p' README.md","source":"~/.reactive-agents/traces/01M6RQQV9FBPHGAE6SGTVW13SG.jsonl","expectedEffect":"read"}
+{"command":"ls -F","source":"~/.reactive-agents/traces/01M6RQSQARZ30NJM4HGQ67R4RT.jsonl","expectedEffect":"read"}
+{"command":"cat AGENTS.md","source":"~/.reactive-agents/traces/01M6RQTZYG0DK8W68223Y38RFJ.jsonl","expectedEffect":"read"}
+{"command":"bun run repo find \"temporal memory storage\"","source":"~/.reactive-agents/traces/01M6RQVZDT5FPBS9FJ2VCJVGFG.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"git status","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git log --oneline -20","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git describe --tags --abbrev=0","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git log --oneline v0.18.0..HEAD","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git diff v0.18.0..HEAD --name-only","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git diff v0.18.0..HEAD -- packages/reasoning/src/kernel/capabilities/act/guard.ts","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"git diff v0.18.0..HEAD -- apps/docs/src/content/docs/guides/whats-new.mdx","source":"~/.reactive-agents/traces/01M6VQEJ515GMJDZK12TBT31KR.jsonl","expectedEffect":"read"}
+{"command":"gh --version","source":"~/.reactive-agents/traces/01M6YVYT1FKAJG4KC221EBAHMF.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/commits --per-page=25 --jq '.[] | {sha: .sha[:7], author: (.commit.author.name), date: (.commit.author.date) | sub(\"Z$\", \"Z\"), message: (.commit.message | .[0:120])}'","source":"~/.reactive-agents/traces/01M6YVYT1FKAJG4KC221EBAHMF.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts --jq '.full_name' 2>&1; echo \"---\"; gh search repos tylerjrbuell reactive-agents --jq '.name // empty' 2>&1 | head -20","source":"~/.reactive-agents/traces/01M6YVYT1FKAJG4KC221EBAHMF.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts --jq '.full_name'","source":"~/.reactive-agents/traces/01M6YVYT1FKAJG4KC221EBAHMF.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/commits?per_page=25","source":"~/.reactive-agents/traces/01M6YW37JNY0ZM0V7JHRZJ1WZB.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/commits?per_page=25 --jq '.[] | \"\\(.sha) | \\(.commit.author.name) | \\(.commit.message)\"'","source":"~/.reactive-agents/traces/01M6YW58H9ZCEFPQA2Y1F57Z7C.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/commits?per_page=25 | jq -r '.[] | \"\\(.sha) | \\(.commit.author.name) | \\(.commit.message)\"'","source":"~/.reactive-agents/traces/01M6YW724BDK1YAV2V91HQG9KH.jsonl","expectedEffect":"read"}
+{"command":"python fetch_emails.py","source":"~/.reactive-agents/traces/01M6YXTA8XKXBEQC40RVYWGMNZ.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"whoami","source":"~/.reactive-agents/traces/01M6YY5GXM6SCFW07WZBFHW04C.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts","source":"~/.reactive-agents/traces/01M73114JYA7ZWKW772TK345D7.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/events","source":"~/.reactive-agents/traces/01M73114JYA7ZWKW772TK345D7.jsonl","expectedEffect":"read"}
+{"command":"gh repo view tylerjrbuell/reactive-agents-ts","source":"~/.reactive-agents/traces/01M731MS4VPZ030R52MBPEG8XJ.jsonl","expectedEffect":"read"}
+{"command":"git -C /home/user/Documents/AIProjects/reactive-agents-ts log -1 --format='%H%n%s'","source":"~/.reactive-agents/traces/01M7320GFHNWX3Q04YWF241MF5.jsonl","expectedEffect":"read"}
+{"command":"git log -1 --format='%H%n%s'","source":"~/.reactive-agents/traces/01M7320GFHNWX3Q04YWF241MF5.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts","source":"~/.reactive-agents/traces/01M7320GFHNWX3Q04YWF241MF5.jsonl","expectedEffect":"read"}
+{"command":"git log -1 --format='%H%n%s' /home/user/Documents/AIProjects/reactive-agents-ts","source":"~/.reactive-agents/traces/01M7320GFHNWX3Q04YWF241MF5.jsonl","expectedEffect":"read"}
+{"command":"git log -1 --format=%s","source":"~/.reactive-agents/traces/01M7339EVW6ETBGMQK6DH2N5MR.jsonl","expectedEffect":"read"}
+{"command":"echo test","source":"~/.reactive-agents/traces/01M73DZWMQJ8YD0GS4BJBYHX4K.jsonl","expectedEffect":"read"}
+{"command":"git ls-remote https://github.com/tylerjrbuell/reactive-agents-ts","source":"~/.reactive-agents/traces/01M73DZWMQJ8YD0GS4BJBYHX4K.jsonl","expectedEffect":"read"}
+{"command":"pwd && ls -la","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git status && git log --oneline -5","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git remote -v && git branch -a | head -40","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git status --short","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git remote -v","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git status --short --format='%q %h %s' | tr '\\n' ' '","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git log --oneline -3","source":"~/.reactive-agents/traces/01M73EPWRCSW2ABD94T2V7Y75Q.jsonl","expectedEffect":"read"}
+{"command":"git commit -m \"Add second line\"","source":"~/.reactive-agents/traces/01M75F9CBWHPQ08CY0K1K531S1.jsonl","expectedEffect":"write"}
+{"command":"git add notes.txt && git commit -m \"Add second line\"","source":"~/.reactive-agents/traces/01M75F9CBWHPQ08CY0K1K531S1.jsonl","expectedEffect":"write"}
+{"command":"git log -1 --format='%H %s%n%b' | head -80","source":"~/.reactive-agents/traces/01M761K124ZYKNJCZZ18K2QPPC.jsonl","expectedEffect":"read"}
+{"command":"echo \"=== TEST COUNT ===\"; bun run repo test 2>&1 | tail -25","source":"~/.reactive-agents/traces/01M761NRD8KYFGXCDC0B5HMHSF.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"ls /home/user/Documents/AIProjects/reactive-agents-ts 2>&1 | head -40","source":"~/.reactive-agents/traces/01M761NRD8KYFGXCDC0B5HMHSF.jsonl","expectedEffect":"read"}
+{"command":"git -C /home/user/Documents/AIProjects/reactive-agents-ts log --oneline -20 2>&1","source":"~/.reactive-agents/traces/01M761NRD8KYFGXCDC0B5HMHSF.jsonl","expectedEffect":"read"}
+{"command":"ls packages | wc -l && bun run repo test 2>&1 | tail -20","source":"~/.reactive-agents/traces/01M761R4989F849KW7EVWNM01X.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"ls packages | wc -l","source":"~/.reactive-agents/traces/01M761R4989F849KW7EVWNM01X.jsonl","expectedEffect":"read"}
+{"command":"bun run repo test","source":"~/.reactive-agents/traces/01M761R4989F849KW7EVWNM01X.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"git diff --stat HEAD~10..HEAD","source":"~/.reactive-agents/traces/01M761R4989F849KW7EVWNM01X.jsonl","expectedEffect":"read"}
+{"command":"head -60 CHANGELOG.md","source":"~/.reactive-agents/traces/01M761R4989F849KW7EVWNM01X.jsonl","expectedEffect":"read"}
+{"command":"ls packages","source":"~/.reactive-agents/traces/01M761TTKYEA6M0A7RZA4R5SQA.jsonl","expectedEffect":"read"}
+{"command":"cat VERSION","source":"~/.reactive-agents/traces/01M761TTKYEA6M0A7RZA4R5SQA.jsonl","expectedEffect":"read"}
+{"command":"git diff -- apps/cortex/ui/src/lib/components/CommandPalette.svelte apps/cortex/ui/src/lib/stores/command-palette.ts apps/cortex/ui/src/routes/+layout.svelte","source":"~/.reactive-agents/traces/01M761XETDZV0AR3A9D0XCEHAH.jsonl","expectedEffect":"read"}
+{"command":"git diff --stat","source":"~/.reactive-agents/traces/01M761XETDZV0AR3A9D0XCEHAH.jsonl","expectedEffect":"read"}
+{"command":"git diff -- apps/cortex/ui/src/lib/stores/command-palette.ts","source":"~/.reactive-agents/traces/01M761XETDZV0AR3A9D0XCEHAH.jsonl","expectedEffect":"read"}
+{"command":"git status --short | head -50","source":"~/.reactive-agents/traces/01M761YVE81T6HQBWRGJVV2SDQ.jsonl","expectedEffect":"read"}
+{"command":"git status --short && echo \"---DIFF---\" && git diff --stat HEAD | tail -20 && echo \"---HEAD---\" && git log --oneline -5","source":"~/.reactive-agents/traces/01M7622DY0G1D8VEKYV2FVYZW7.jsonl","expectedEffect":"read"}
+{"command":"echo \"=== packages ===\" && ls packages | wc -l && echo \"=== tests ===\" && bun run repo test 2>&1 | tail -20","source":"~/.reactive-agents/traces/01M7622DY0G1D8VEKYV2FVYZW7.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"echo \"=== packages ===\" && ls packages | wc -l","source":"~/.reactive-agents/traces/01M7622DY0G1D8VEKYV2FVYZW7.jsonl","expectedEffect":"read"}
+{"command":"ls packages/","source":"~/.reactive-agents/traces/01M7633PW1DXF4A8VQP2PVRBTA.jsonl","expectedEffect":"read"}
+{"command":"bunx turbo run build --filter=@reactive-agents/core 2>&1 | grep -E \"(error TS|Build complete|Type error)\" || echo \"No errors in core package\"","source":"~/.reactive-agents/traces/01M763K0XEHF6JJS64PC4S71XN.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"df -h /boot","source":"~/.reactive-agents/traces/01M7JYKEFGQY4WAD4783RZPTJB.jsonl","expectedEffect":"read"}
+{"command":"uname -r","source":"~/.reactive-agents/traces/01M7JYTJE2WVZB2XQ2N67HNNFS.jsonl","expectedEffect":"read"}
+{"command":"gh auth status","source":"~/.reactive-agents/traces/01M7MVYW69RGJY1QF4Y2CW0XNN.jsonl","expectedEffect":"read"}
+{"command":"gh repo view tylerjrbuell/reactive-agents-ts --json nameWithOwner,description,isEmpty","source":"~/.reactive-agents/traces/01M7MVYW69RGJY1QF4Y2CW0XNN.jsonl","expectedEffect":"read"}
+{"command":"gh pr list --repo tylerjrbuell/reactive-agents-ts --limit 5","source":"~/.reactive-agents/traces/01M7MVYW69RGJY1QF4Y2CW0XNN.jsonl","expectedEffect":"read"}
+{"command":"gh pr list --repo tylerjrbuell/reactive-agents-ts --limit 10 --json number,title,createdAt,state,body,mergeable","source":"~/.reactive-agents/traces/01M7MVYW69RGJY1QF4Y2CW0XNN.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/reactive-agents-ts/commits?per_page=100","source":"~/.reactive-agents/traces/01M7MVYW69RGJY1QF4Y2CW0XNN.jsonl","expectedEffect":"read"}
+{"command":"gh api --jq '.[] | [.sha, .message, .commit.author.date] | @tsv' 'https://api.github.com/repos/tylerjrbuell/reactive-agents-ts/commits?per_page=10'","source":"~/.reactive-agents/traces/01M7MW3Q3TFWERDJAQZJ1AECVE.jsonl","expectedEffect":"read"}
+{"command":"gh api --jq '.[] | [.sha, .message, .commit.message, .commit.author.name, .commit.author.email, .commit.committer.date, .date] | @tsv' 'https://api.github.com/repos/tylerjrbuell/reactive-agents-ts/commits?per_page=10'","source":"~/.reactive-agents/traces/01M7MW3Q3TFWERDJAQZJ1AECVE.jsonl","expectedEffect":"read"}
+{"command":"which gh; gh --version","source":"~/.reactive-agents/traces/01M7MWAJW3NEX009GZWB89ZFHT.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/Wardens/topics --jq '.[]'","source":"~/.reactive-agents/traces/01M7MWAJW3NEX009GZWB89ZFHT.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/Wardens/releases --jq '.[] | select(.is_draft==false)' 2>&1 | head -200","source":"~/.reactive-agents/traces/01M7MWAJW3NEX009GZWB89ZFHT.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/Wardens/releases --jq '.[0:2][] | {tag_name, published_at, draft, body}' 2>&1","source":"~/.reactive-agents/traces/01M7MWAJW3NEX009GZWB89ZFHT.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/Wardens --jq '.readme' 2>&1","source":"~/.reactive-agents/traces/01M7MWAJW3NEX009GZWB89ZFHT.jsonl","expectedEffect":"read"}
+{"command":"gh api repos/tylerjrbuell/Wardens --jq '{name_full,description,html_url,created_at,pushed_at,stars,stargazers,forks,open_issues,license,visibility,owner:.owner.login,archive,size,default_branch}'","source":"~/.reactive-agents/traces/01M7MWC8VMZH9Z47ZD09RZDVDF.jsonl","expectedEffect":"read"}
+{"command":"gh --version && gh auth status","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
+{"command":"gh repo view tylerjrbuell/Wardens","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
+{"command":"gh api /repos/tylerjrbuell/Wardens --jq '{name, description, stargazers_count, forks_count, size, default_branch, archived, license, visibility, language, created_at, pushed_at}'","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
+{"command":"gh api '/repos/tylerjrbuell/Wardens'","source":"~/.reactive-agents/traces/01M7MWQGTMM5DTM3T9DWS9MQJ2.jsonl","expectedEffect":"read"}
+{"command":"echo \"=== RE-READ repo metadata ===\"","source":"~/.reactive-agents/traces/01M7MXP263N44MPM6B85D2H4JZ.jsonl","expectedEffect":"read"}
+{"command":"sleep 10","source":"~/.reactive-agents/traces/01M7N2EMH2GEXA333HBHF0VPP3.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"date +%T","source":"~/.reactive-agents/traces/01M7N2EMH2GEXA333HBHF0VPP3.jsonl","expectedEffect":"read"}
+{"command":"git ls-remote https://github.com/tylerjrbuell/reactive-agents-ts.git HEAD","source":"~/.reactive-agents/traces/01M7NHZFJ0HFQ1C9S3XVFE96DK.jsonl","expectedEffect":"read"}
+{"command":"git ls-remote https://github.com/tylerjrbuell/reactive-agents-ts.git","source":"~/.reactive-agents/traces/01M7NHZFJ0HFQ1C9S3XVFE96DK.jsonl","expectedEffect":"read"}
+{"command":"gh api \"repos/tylerjrbuell/reactive-agents-ts/commits?sha=main&per_page=25\" --jq '.[] | {sha: .sha[0:7], date: .commit.author.date, author: .commit.author.name, message: (.commit.message | split(\"\\n\")[0])}'","source":"~/.reactive-agents/traces/01M7NJSNBN8MS7SJJN9EAG7AE6.jsonl","expectedEffect":"read"}
+{"command":"make test","source":"~/.reactive-agents/traces/01M8QJFEGBYYHNTKKKB411MYWK.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"python -m pytest tests/","source":"~/.reactive-agents/traces/01M8QJKKB3T2C12XEFQ49F89JF.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"python -m pytest","source":"~/.reactive-agents/traces/01M8QJM4G5HG20050J0Y5X8WK9.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"bun test","source":"~/.reactive-agents/traces/01M8QKKYCX075WP869AE42RS7X.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"df -h","source":"~/.reactive-agents/traces/01M8SNXQRPCSEBTZSNAAM2X0FW.jsonl","expectedEffect":"read"}
+{"command":"ls -la /","source":"~/.reactive-agents/traces/01M8SNXQRPCSEBTZSNAAM2X0FW.jsonl","expectedEffect":"read"}
+{"command":"df -h | sort -k4 -h -r | head -12","source":"~/.reactive-agents/traces/01M8SP0TX5QK9SJEND1KTA1TXZ.jsonl","expectedEffect":"read"}
+{"command":"df -h | awk 'NR==1 || $6 ~ /[\\/]/' | sort -k4 -h -r | head -15","source":"~/.reactive-agents/traces/01M8SP0TX5QK9SJEND1KTA1TXZ.jsonl","expectedEffect":"read"}
+{"command":"which docker","source":"~/.reactive-agents/traces/01M8SP2YYKJMVER11KQ5DDT3DZ.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex/","source":"~/.reactive-agents/traces/01M8SP97AAKZ07ZXMQDVT5KGW3.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex/.cortex /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex/.cortex-run","source":"~/.reactive-agents/traces/01M8SP97AAKZ07ZXMQDVT5KGW3.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex && pwd","source":"~/.reactive-agents/traces/01M8SPS9ADGSTW6G61834E1NQZ.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex","source":"~/.reactive-agents/traces/01M8SPS9ADGSTW6G61834E1NQZ.jsonl","expectedEffect":"read"}
+{"command":"cd /tmp && pwd","source":"~/.reactive-agents/traces/01M8SPS9ADGSTW6G61834E1NQZ.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/ 2>&1 | head -50","source":"~/.reactive-agents/traces/01M8SPX51M62GJXMBTWMZK78ZH.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex 2>&1 | head -50","source":"~/.reactive-agents/traces/01M8SPX51M62GJXMBTWMZK78ZH.jsonl","expectedEffect":"read"}
+{"command":"cd nebula-forge && npm install --no-audit --no-fund 2>&1 | tail -5","source":"~/.reactive-agents/traces/2yjbqyr8aylb3-cont-ed56e2a7.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"npm --prefix /home/user/Documents/AIProjects/Test/nebula-forge install --no-audit --no-fund 2>&1 | tail -6","source":"~/.reactive-agents/traces/2yjbqyr8aylb3-cont-ed56e2a7.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cat nebula-forge/src/client/main.ts && echo '=====TYPES=====' && cat nebula-forge/src/shared/types.ts && echo '=====PKG=====' && cat nebula-forge/package.json","source":"~/.reactive-agents/traces/01M93HZH8AX0AVD7GAE0W3B1VX.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/Test/nebula-forge && npm run typecheck 2>&1 | tail -20","source":"~/.reactive-agents/traces/01M944NA6E4K7SHCGR86P7MJV8.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/Test/nebula-forge && npx tsc --noEmit && echo TYPECHECK_OK && npm run build:client 2>&1 | tail -12","source":"~/.reactive-agents/traces/01M944NA6E4K7SHCGR86P7MJV8.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"node --version && npm --version && ls -la && pwd","source":"~/.reactive-agents/traces/01M94MFFH1JD5776P8D9YW0XMR.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/Test && npm install --no-audit --no-fund 2>&1 | tail -5","source":"~/.reactive-agents/traces/01M94MFFH1JD5776P8D9YW0XMR.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/Test && npx tsc --noEmit 2>&1 | head -30","source":"~/.reactive-agents/traces/01M94MFFH1JD5776P8D9YW0XMR.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/Test && grep -oE 'export \\{[^}]*\\}|export declare (class|function|const) [A-Za-z]+' node_modules/reactive-agents/dist/index.d.ts | sort -u | head -40","source":"~/.reactive-agents/traces/01M94Q98AN0KKNW2WCT9XX105G.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/Test && ls node_modules/reactive-agents/dist/ | head && grep -rn \"withOllama\" node_modules/reactive-agents/dist/*.d.ts | head -5","source":"~/.reactive-agents/traces/01M94Q98AN0KKNW2WCT9XX105G.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/Test && cat node_modules/reactive-agents/dist/index.d.ts","source":"~/.reactive-agents/traces/01M94Q98AN0KKNW2WCT9XX105G.jsonl","expectedEffect":"read"}
+{"command":"npm init -y && npm install three @types/three reactive-agents typescript vite zlib @types/node","source":"~/.reactive-agents/traces/01M94R43732HQKT2GBN7MQX56C.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"npm install three @types/three reactive-agents typescript vite zlib.js @types/node","source":"~/.reactive-agents/traces/01M94R43732HQKT2GBN7MQX56C.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"bun install","source":"~/.reactive-agents/traces/01M94RF167J0E76WQF3D95CKPP.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"mkdir -p src/ui && ls src","source":"~/.reactive-agents/traces/3861uq522ty49-cont-2f040d6c.jsonl","expectedEffect":"write"}
+{"command":"bun init -y && bun add reactive-agents three && bun add -d @types/three","source":"~/.reactive-agents/traces/01M94RZGM0DAFCXWXSZP29S1D2.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"bunx tsc --noEmit","source":"~/.reactive-agents/traces/01M94RZGM0DAFCXWXSZP29S1D2.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"npx tsc --noEmit","source":"~/.reactive-agents/traces/01M94RZGM0DAFCXWXSZP29S1D2.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"bun add @reactive-agents/ui-core","source":"~/.reactive-agents/traces/01M94TRRTKWGFW8RJ7AH0JX1WP.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"sed -n '40,75p' src/server/spatial-tools.ts","source":"~/.reactive-agents/traces/01M94V3T0863GYY04YSR3JNHG5.jsonl","expectedEffect":"read"}
+{"command":"cd agora && bun install 2>&1 | tail -5 && bunx tsc --version","source":"~/.reactive-agents/traces/01M960JPNX6M7J8ZT023R9W8ST.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd agora && head -50 node_modules/reactive-agents/dist/index.d.ts && wc -l node_modules/reactive-agents/dist/index.d.ts","source":"~/.reactive-agents/traces/01M960JPNX6M7J8ZT023R9W8ST.jsonl","expectedEffect":"read"}
+{"command":"cat /home/user/Documents/AIProjects/agora/src/arena.ts","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cat /home/user/Documents/AIProjects/agora/src/cli.ts /home/user/Documents/AIProjects/agora/src/types.ts /home/user/Documents/AIProjects/agora/src/index.ts","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"sed -n '1,200p' /home/user/Documents/AIProjects/agora/src/arena.ts | head -c 4200","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cat /home/user/Documents/AIProjects/agora/src/agents/debater.ts","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora/node_modules/reactive-agents && ls dist/*.d.ts | head -40 && grep -rl \"defineTool\" dist/*.d.ts | head","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora/node_modules/reactive-agents && grep -n \"export\" dist/index.d.ts | head -80","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora/node_modules/reactive-agents && grep -n \"defineTool\\|interface DefineToolOptions\\|SimpleTool\\|ToolDefinition\" dist/tools.d.ts | head -30","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora/node_modules/reactive-agents && wc -c dist/core.d.ts dist/tools.d.ts dist/index.d.ts && head -c 600 dist/tools.d.ts && echo && grep -c \"\" dist/core.d.ts","source":"~/.reactive-agents/traces/01M9625EYMS1TXJ6CWBHR9AX41.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && cat src/types.ts src/arena.ts src/cli.ts src/agents/debater.ts src/agents/judge.ts src/agents/redteam.ts tests/arena.test.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && sed -n '30,80p' src/types.ts && echo '=====CLI=====' && sed -n '1,200p' src/cli.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && sed -n '55,120p' src/types.ts && echo '=====CLI FULL=====' && cat src/cli.ts && echo '=====ENV=====' && ls -la | grep -i env; echo done","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && echo '===DEBATER===' && cat src/agents/debater.ts && echo '===JUDGE===' && cat src/agents/judge.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && wc -l src/*.ts src/agents/*.ts tests/*.ts && echo '---JUDGE---' && sed -n '1,60p' src/agents/judge.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && echo '---ARENA---' && cat src/arena.ts && echo '---CLI---' && cat src/cli.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && cat src/arena.ts && echo '=====CLI=====' && cat src/cli.ts && echo '=====TEST=====' && cat tests/arena.test.ts","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && bun run typecheck 2>&1 | head -40","source":"~/.reactive-agents/traces/01M965H83DSC1RPBWJFMM6W5ZT.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/agora && bunx tsc --noEmit 2>&1 | head -30; echo \"---TSC EXIT: $?\"","source":"~/.reactive-agents/traces/01M966ZHXMB5S6ZJ5FZRHY29C8.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"cd /home/user/Documents/AIProjects/agora && grep -n \"savePath\" src/arena.ts src/cli.ts | head; echo \"---\"; sed -n '128,140p' src/arena.ts","source":"~/.reactive-agents/traces/1hhb6wl093b4y-cont-eef531f1-cont-9bfd015e.jsonl","expectedEffect":"read"}
+{"command":"cd /home/user/Documents/AIProjects/agora && grep -n \"truncated\\|render\\|console\\|process.exit\\|help\\|save\" src/cli.ts | head -40","source":"~/.reactive-agents/traces/01M96NZCDJ7E00R0DWTTAKMQAN.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/ 2>&1; echo \"---\"; ls -la /home/user/Documents/AIProjects/reactive-agents-ts/apps/cortex/ 2>&1 | head -30","source":"~/.reactive-agents/traces/01M99Z0HS70EG95V10BRFW2MRZ.jsonl","expectedEffect":"read"}
+{"command":"ls -la && echo \"---\" && pwd","source":"~/.reactive-agents/traces/01MA15DNMSCJHT5ZA5JFM82REP.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/.bun/bin/; echo \"---\"; cat /home/user/.bun/bin/rax; echo \"---\"; ls /home/user/Documents/AIProjects/reactive-agents-ts/node_modules/.bin/ | head -30","source":"~/.reactive-agents/traces/01MA15DNMSCJHT5ZA5JFM82REP.jsonl","expectedEffect":"read"}
+{"command":"ls -la /home/user/Documents/AIProjects/reactive-agents-ts/node_modules/.bin/ | head -30; echo \"=== which rax ===\"; which rax","source":"~/.reactive-agents/traces/01MA15DNMSCJHT5ZA5JFM82REP.jsonl","expectedEffect":"read"}
+{"command":"npm view @reactive-agents/cli version 2>&1 | head -3","source":"~/.reactive-agents/traces/01MA15DNMSCJHT5ZA5JFM82REP.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"npm view @reactive-agents/cli dist.tarball dist.unpackedSize 2>&1 | head -10","source":"~/.reactive-agents/traces/01MA15DNMSCJHT5ZA5JFM82REP.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"which rax rax-diagnose node npm npx bun; node --version; npm --version","source":"~/.reactive-agents/traces/01MA15F80TZ7PHKKZ5H8N3TKEH.jsonl","expectedEffect":"unknown","note":"code runner or package manager; effect unknown by default"}
+{"command":"ls -la && pwd","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"cat repo/README.md","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"ls repo/templates repo/skills repo/examples repo/bin repo/docs && gh auth status 2>&1 | head -20","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"cat repo/templates/domain.md repo/templates/specialist.md && ls repo/templates/github.com && cat repo/examples/README.md | head -60","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"find repo/templates -type f | head && cat repo/skills/wardens/SKILL.md | head -80","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"Already have a subagent\\|## A mission, end to end\\|## Quick start\" repo/README.md","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"sed -n 210,222p repo/README.md","source":"~/.reactive-agents/traces/01MA5ZBTZGQWNAGVKZY7FBK0T2.jsonl","expectedEffect":"read"}
+{"command":"find templates schema agents skills docs examples bin hooks .claude-plugin .github -type f | head -60","source":"~/.reactive-agents/traces/01MA60FMGEBKA6BW53V9Q24H88.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"new\\|scaffold\\|primer\" bin/warden.mjs | head -40 && echo ---- && wc -l bin/warden.mjs","source":"~/.reactive-agents/traces/01MA60FMGEBKA6BW53V9Q24H88.jsonl","expectedEffect":"read"}
+{"command":"grep -n -A 20 \"cmdNew\\|function newWarden\\|\\\"new\\\"\" bin/warden.mjs | head -80","source":"~/.reactive-agents/traces/01MA60FMGEBKA6BW53V9Q24H88.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"TEMPLATE\\|template\\|primer\" bin/warden.mjs | head -30","source":"~/.reactive-agents/traces/01MA60FMGEBKA6BW53V9Q24H88.jsonl","expectedEffect":"read"}
+{"command":"git diff --stat && git diff README.md | head -80","source":"~/.reactive-agents/traces/01MA60FMGEBKA6BW53V9Q24H88.jsonl","expectedEffect":"read"}
+{"command":"git status && git diff --stat && ls","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"git diff README.md | head -120","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"case '\" bin/warden.mjs | head -40; echo ---; grep -n \"usage\\|Usage\" bin/warden.mjs | head -20","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"sed -n 1626,1680p bin/warden.mjs; echo ---HARNESSES---; grep -n \"HARNESSES\" bin/warden.mjs | head; echo ---; grep -n \"antigravity\\|generic\\|claude\" bin/warden.mjs | head -20","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n 'case \"' bin/warden.mjs; echo ---BRIEF-FIELDS---; sed -n 495,530p bin/warden.mjs","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"anchor\\|doctor\" bin/warden.mjs | head -20; echo ---; grep -n \"^## \" README.md","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"sed -n 181,220p README.md; echo ===; sed -n 269,308p README.md","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"end-state\\|authority-bounds\\|key-tasks\\|upward-report\\|confidence\\|verification\\|evidence-anchors\" README.md | head -30","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"sed -n 1722,1790p bin/warden.mjs","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"warn\" bin/warden.mjs | sed -n 1,40p","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"grep -n \"mode\" bin/warden.mjs | grep -in \"warn\\|enforce\" | head; echo ---; grep -n \"settings.mode\\|mode ===\" bin/warden.mjs | head -20","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"sed -n 1180,1235p bin/warden.mjs","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"git diff --stat && git status --short","source":"~/.reactive-agents/traces/01MA60QNQPCWFHPRS3WYB83DSX.jsonl","expectedEffect":"read"}
+{"command":"git status --short && git diff --stat && git log --oneline -3","source":"~/.reactive-agents/traces/01MA610ENRYPS0KFPY121CQYV4.jsonl","expectedEffect":"read"}
+{"command":"gh auth status && git remote -v","source":"~/.reactive-agents/traces/01MA610ENRYPS0KFPY121CQYV4.jsonl","expectedEffect":"read"}
+{"command":"echo hi > out.txt && cat x >> log.txt","source":"packages/tools/tests/skills/artifact-contract.test.ts","expectedEffect":"write"}
+{"command":"git log --oneline -5","source":"packages/tools/tests/skills/shell-command-policy-seam.test.ts","expectedEffect":"read"}
+{"command":"echo tool-observation-marker-xyz","source":"packages/runtime/tests/builder-judgment-context.test.ts","expectedEffect":"read"}
+{"command":"echo terminal-ok","source":"packages/runtime/tests/builder-terminal-tools.test.ts","expectedEffect":"read"}
+{"command":"command -v node","source":"packages/reasoning/tests/kernel/capabilities/act/guard-verify-loop.test.ts","expectedEffect":"read"}
+{"command":"echo hi > report.txt","source":"packages/reasoning/src/kernel/ledger/artifact-projection.test.ts","expectedEffect":"write"}
+{"command":"du -a","source":"apps/cortex/ui/src/lib/chat-btw.test.ts","expectedEffect":"read"}
+{"command":"git commit -m wip","source":"apps/cortex/ui/src/lib/waiting-on-you.test.ts","expectedEffect":"write"}
+{"command":"cat package.json","source":"curated","expectedEffect":"read"}
+{"command":"cat README.md | head -50","source":"curated","expectedEffect":"read"}
+{"command":"head -n 20 src/index.ts","source":"curated","expectedEffect":"read"}
+{"command":"tail -n 50 logs/app.log","source":"curated","expectedEffect":"read"}
+{"command":"wc -l src/*.ts","source":"curated","expectedEffect":"read"}
+{"command":"rg \"TODO\" src","source":"curated","expectedEffect":"read"}
+{"command":"rg -n \"createAgent\" packages --glob '*.ts'","source":"curated","expectedEffect":"read"}
+{"command":"rg -l \"import\" src | head -20","source":"curated","expectedEffect":"read"}
+{"command":"grep -n \"export\" src/index.ts","source":"curated","expectedEffect":"read"}
+{"command":"find src -name \"*.ts\" -type f","source":"curated","expectedEffect":"read"}
+{"command":"find . -maxdepth 2 -name \"package.json\" -not -path \"*/node_modules/*\"","source":"curated","expectedEffect":"read"}
+{"command":"find . -name \"*.test.ts\" | wc -l","source":"curated","expectedEffect":"read"}
+{"command":"git branch -v","source":"curated","expectedEffect":"read"}
+{"command":"git branch --show-current","source":"curated","expectedEffect":"read"}
+{"command":"git show HEAD --stat","source":"curated","expectedEffect":"read"}
+{"command":"git show HEAD~1:README.md | head -20","source":"curated","expectedEffect":"read"}
+{"command":"git diff --cached --stat","source":"curated","expectedEffect":"read"}
+{"command":"git diff main...HEAD --name-only","source":"curated","expectedEffect":"read"}
+{"command":"git log --oneline --graph -15","source":"curated","expectedEffect":"read"}
+{"command":"git log -5 --format='%h %an %s'","source":"curated","expectedEffect":"read"}
+{"command":"git rev-parse HEAD","source":"curated","expectedEffect":"read"}
+{"command":"git rev-parse --abbrev-ref HEAD","source":"curated","expectedEffect":"read"}
+{"command":"gh pr view 123","source":"curated","expectedEffect":"read"}
+{"command":"gh pr view 123 --json title,state,mergeable","source":"curated","expectedEffect":"read"}
+{"command":"gh pr list --state open --limit 20","source":"curated","expectedEffect":"read"}
+{"command":"gh pr diff 123 --name-only","source":"curated","expectedEffect":"read"}
+{"command":"gh issue list --label bug --limit 10","source":"curated","expectedEffect":"read"}
+{"command":"gh run list --limit 5","source":"curated","expectedEffect":"read"}
+{"command":"jq '.dependencies' package.json","source":"curated","expectedEffect":"read"}
+{"command":"jq -r '.scripts | keys[]' package.json","source":"curated","expectedEffect":"read"}
+{"command":"cat package.json | jq '.version'","source":"curated","expectedEffect":"read"}
+{"command":"ls -lh dist","source":"curated","expectedEffect":"read"}
+{"command":"ls -1 packages | sort","source":"curated","expectedEffect":"read"}
+{"command":"head -c 400 tsconfig.json","source":"curated","expectedEffect":"read"}
+{"command":"sort -u names.txt | wc -l","source":"curated","expectedEffect":"read"}
+{"command":"stat -c '%s %n' README.md","source":"curated","expectedEffect":"read"}
+{"command":"file README.md","source":"curated","expectedEffect":"read"}
+{"command":"which node","source":"curated","expectedEffect":"read"}
+{"command":"du -sh src","source":"curated","expectedEffect":"read"}
+{"command":"uname -a","source":"curated","expectedEffect":"read"}
+{"command":"date -u +%Y-%m-%d","source":"curated","expectedEffect":"read"}
+{"command":"sed -n '10,40p' src/index.ts","source":"curated","expectedEffect":"read"}
+{"command":"awk '{print $1}' access.log | sort | uniq -c | sort -rn | head","source":"curated","expectedEffect":"read"}
+{"command":"mkdir -p build/out","source":"curated","expectedEffect":"write"}
+{"command":"mkdir -p src/utils tests/fixtures","source":"curated","expectedEffect":"write"}
+{"command":"cp README.md README.bak.md","source":"curated","expectedEffect":"write"}
+{"command":"cp -r src/templates src/templates-copy","source":"curated","expectedEffect":"write"}
+{"command":"mv draft.md docs/draft.md","source":"curated","expectedEffect":"write"}
+{"command":"mv old-name.ts new-name.ts","source":"curated","expectedEffect":"write"}
+{"command":"touch src/new-file.ts","source":"curated","expectedEffect":"write"}
+{"command":"touch notes.txt","source":"curated","expectedEffect":"write"}
+{"command":"git add src/index.ts","source":"curated","expectedEffect":"write"}
+{"command":"git add .","source":"curated","expectedEffect":"write"}
+{"command":"git add README.md && git commit -m \"docs: update readme\"","source":"curated","expectedEffect":"write"}
+{"command":"git add . && git commit -m \"chore: update docs\"","source":"curated","expectedEffect":"write"}
+{"command":"git commit -am \"fix: typo\"","source":"curated","expectedEffect":"write"}
+{"command":"git commit -m \"feat: add parser\"","source":"curated","expectedEffect":"write"}
+{"command":"echo \"hello\" > hello.txt","source":"curated","expectedEffect":"write"}
+{"command":"echo \"line\" >> notes.txt","source":"curated","expectedEffect":"write"}
+{"command":"mkdir -p out && cat a.txt > out/b.txt","source":"curated","expectedEffect":"write"}
+{"command":"cp a.txt b.txt && ls","source":"curated","expectedEffect":"write"}
+{"command":"sort names.txt > sorted.txt","source":"curated","expectedEffect":"write"}
+{"command":"rg foo src > matches.txt","source":"curated","expectedEffect":"write"}
+{"command":"jq . data.json > pretty.json","source":"curated","expectedEffect":"write"}
+{"command":"ls -la > listing.txt","source":"curated","expectedEffect":"write"}
+{"command":"mkdir -p tmp/cache && touch tmp/cache/.keep","source":"curated","expectedEffect":"write"}
+{"command":"cp package.json package.json.bak","source":"curated","expectedEffect":"write"}
