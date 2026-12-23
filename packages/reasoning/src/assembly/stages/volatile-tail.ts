@@ -1,3 +1,4 @@
+import type { ContentPart } from "@reactive-agents/core";
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
@@ -75,7 +76,8 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   // The tail is harness-written: it opens with the harness-status label so a
   // model does not read it as the user speaking (guidance-channel.ts).
   const text = asHarnessStatus(parts.join("\n").replace(/^\n+/, ""));
-  const messages = appendToTail(c.messages, text);
+  const goal = c.restateTask === true ? c.log.byKind("goal")[0] : undefined;
+  const messages = appendToTail(c.messages, text, goal);
 
   return {
     ...c,
@@ -98,11 +100,13 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
  * reject or silently coalesce consecutive same-role turns. A trailing
  * `tool_result` (a distinct role in this representation, `types.ts:5`) or an
  * assistant turn gets a fresh trailing `user` message instead, which is the
- * shape the provider adapters expect after a tool round-trip.
+ * shape the provider adapters expect after a tool round-trip. With `goal`
+ * (prefetch, no model turn yet) that fresh user turn restates the task first.
  */
 function appendToTail(
   messages: AssemblyCtx["messages"],
   text: string,
+  goal?: { readonly text: string; readonly parts?: readonly ContentPart[] },
 ): AssemblyCtx["messages"] {
   const list = [...messages];
   const last = list[list.length - 1];
@@ -115,6 +119,14 @@ function appendToTail(
         ? `${last.content}\n\n${text}`
         : [...last.content, { type: "text" as const, text: `\n\n${text}` }];
     list[list.length - 1] = { ...last, content };
+    return list;
+  }
+
+  if (goal !== undefined && goal.text.length > 0) {
+    const content = goal.parts !== undefined
+      ? [...goal.parts, { type: "text" as const, text: `\n\n${text}` }]
+      : `${goal.text}\n\n${text}`;
+    list.push({ role: "user", content });
     return list;
   }
 

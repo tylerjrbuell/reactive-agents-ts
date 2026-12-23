@@ -538,6 +538,25 @@ describe("compressToolResult", () => {
     expect(compressed.content).not.toContain("decorative/banner");
   });
 
+  // QA cycle 3: file-read prefixes each line with a cat -n number, so the JSON
+  // start check missed `     1\t{` and the preview jumped to the flag line.
+  it("treats numbered (cat -n) JSON file-read output as JSON from line 1", () => {
+    const body = [
+      "{",
+      '  "name": "x",',
+      '  "version": "1.0.0",',
+      '  "scripts": {',
+      '    "build": "tsc --noEmit"',
+      "  },",
+      '  "trunc' + "x".repeat(3000),
+    ];
+    const text = body.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join("\n");
+    const compressed = compressToolResult(text, "file-read", 300, 6);
+    expect(compressed.content).toContain('     1\t{');
+    expect(compressed.content).toContain('     2\t  "name": "x"');
+    expect(compressed.content).not.toContain("decorative/banner");
+  });
+
   it("still seeks Usage/help lines past non-JSON filler", () => {
     const text = "Some filler line\nUsage: rax [options]\n  --help    Show help";
     expect(compressToolResult(text, "shell-execute", 90, 4).content).toContain("Usage: rax");

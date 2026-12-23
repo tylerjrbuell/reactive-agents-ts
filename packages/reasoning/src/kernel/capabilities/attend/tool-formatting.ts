@@ -876,7 +876,8 @@ function buildPlainTextToolPreview(
   // Text that opens as JSON (a truncated file or payload that failed to parse)
   // is content from its first line: a ` --flag` inside a value is not a help
   // line, and seeking to it would drop the opening lines as "banner".
-  const startsAsJson = i < lines.length && /^\s*(?:[{[\]}]|"[^"\n]*"\s*:)/.test(lines[i]!);
+  // A cat -n line-number prefix (file-read output) may precede the JSON token.
+  const startsAsJson = i < lines.length && /^\s*(?:\d+\s*[\t|:]\s*)?(?:[{[\]}]|"[^"\n]*"\s*:)/.test(lines[i]!);
   const scanEnd = startsAsJson ? i : Math.min(lines.length, i + 100);
   for (let j = i; j < scanEnd; j++) {
     if (looksLikeCliHelpLine(lines[j]!)) {
