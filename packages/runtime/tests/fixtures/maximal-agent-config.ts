@@ -140,6 +140,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       // exported as an env reference (builder/secrets.ts), so it cannot round-trip by value.
       readOnlyShell: true,
       trustedCommands: ["bun test"],
+      allowlistMode: "classifier",
     },
     builtins: true,
     disclosure: "discover",

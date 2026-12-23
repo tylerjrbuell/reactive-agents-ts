@@ -4,7 +4,8 @@ import { openDatabase } from "./db/schema.js";
 import { CortexIngestServiceLive, CortexIngestService } from "./services/ingest-service.js";
 import { CortexEventBridge, CortexEventBridgeLive } from "./services/event-bridge.js";
 import { CortexStoreServiceLive } from "./services/store-service.js";
-import { CortexRunnerServiceLive, CortexRunnerService } from "./services/runner-service.js";
+import { makeCortexRunnerServiceLive, CortexRunnerService } from "./services/runner-service.js";
+import type { RunShellCredentials } from "./services/run-shell-lease.js";
 import { GatewayProcessManager, gatewayConfigToBuildParams } from "./services/gateway-process-manager.js";
 import { ChannelHub } from "./services/channel-hub.js";
 import {
@@ -27,6 +28,8 @@ export interface CortexRuntime {
   readonly hub: ChannelHub;
   /** Single source of truth for active & recent background processes */
   readonly processes: BackgroundProcessRegistry;
+  /** Give desk runs a run-token source for their shell (`desk-run-shell.ts`); set once at startup. */
+  readonly attachRunShellCredentials: (credentials: RunShellCredentials) => void;
 }
 
 export function createCortexRuntime(config: CortexConfig): CortexRuntime {
@@ -48,10 +51,15 @@ export function createCortexRuntime(config: CortexConfig): CortexRuntime {
   // request) would rebuild the service with a fresh empty registry, so
   // POST /:runId/pause|stop|resume could never find the agent that POST /api/runs
   // started in a different instance — controls would silently no-op.
+  // The runner's shell token source is attached after the ops API exists (`attachRunShellCredentials`),
+  // so it reads the holder at each run start.
+  let shellCredentials: RunShellCredentials | undefined;
   const runnerService = Effect.runSync(
     CortexRunnerService.pipe(
       Effect.provide(
-        CortexRunnerServiceLive.pipe(Layer.provide(Layer.merge(storeLayer, ingestLayer))),
+        makeCortexRunnerServiceLive({ db, credentials: () => shellCredentials }).pipe(
+          Layer.provide(Layer.merge(storeLayer, ingestLayer)),
+        ),
       ),
     ),
   );
@@ -63,5 +71,10 @@ export function createCortexRuntime(config: CortexConfig): CortexRuntime {
   const processes = new BackgroundProcessRegistry();
   installBackgroundProcessRegistry(processes);
 
-  return { db, ingestLayer, bridgeLayer, storeLayer, runnerLayer, rawDb: db, gateway, hub, processes };
+  return {
+    db, ingestLayer, bridgeLayer, storeLayer, runnerLayer, rawDb: db, gateway, hub, processes,
+    attachRunShellCredentials: (credentials) => {
+      shellCredentials = credentials;
+    },
+  };
 }

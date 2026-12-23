@@ -60,6 +60,7 @@ import {
   TYPESAFE_KEY_ID,
   type CortexJudgmentConfig,
 } from "./cortex-judgment.js";
+import { judgmentFallbackInputs, resolveJudgmentFallback } from "./cortex-judgment-layer.js";
 
 export interface BuildCortexAgentParams {
   readonly agentName?: string;
@@ -413,7 +414,16 @@ export async function cortexAgentBuilder(
   // `.withJudgment()` is an overlay. The saved TypeSafe key (Settings · Providers) is a secret,
   // so it rides here and not in a config; without one the framework reads TYPESAFE_API_KEY.
   const judgment = parseCortexJudgmentConfig(params.judgment);
-  if (judgment) b = b.withJudgment(judgmentBuilderOptionsOf(judgment, providerKeyForAgent(TYPESAFE_KEY_ID)));
+  if (judgment) {
+    b = b.withJudgment(judgmentBuilderOptionsOf(judgment, providerKeyForAgent(TYPESAFE_KEY_ID)));
+  } else {
+    // No Lab · Judgment setup: an Answer-for-me agent still gets a backend with no paid key
+    // (Jev, then local Ollama, then the session LLM; none falls through to the human card).
+    const fallback = resolveJudgmentFallback(
+      judgmentFallbackInputs(params.toolPolicy?.tools?.posture, { provider: agentConfig.provider, model: agentConfig.model }),
+    );
+    if (fallback.options) b = b.withJudgment(fallback.options);
+  }
 
   // Messaging channels: live adapters, so an overlay. `.withChannels` needs the gateway, which
   // the AgentConfig carries (`gateway`, set by the host with `ingress` off: cortexParamsToAgentConfig).

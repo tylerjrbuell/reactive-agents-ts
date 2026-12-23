@@ -23,6 +23,7 @@ import { personaToConfig } from "./cortex-persona.js";
 import { cortexLog } from "../cortex-log.js";
 import { customToolsetMcp } from "./custom-toolsets.js";
 import { isDurableBuild } from "./crashed-runs.js";
+import { shellUsesClassifier } from "./posture-tool-surface.js";
 import { stripUntrustedBuildKeys } from "./raw-config-trust.js";
 
 /**
@@ -37,20 +38,46 @@ export function todoGuidanceOption(
   return { todoGuidance: { reminder: g.reminder === true, systemLine: g.systemLine === true } };
 }
 
+/** The harness verify command, trimmed, or `undefined`. */
+const verifyCommandOf = (harness: Record<string, unknown> | undefined): string | undefined => {
+  const v = harness?.verifyCommand;
+  return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+};
+
 /**
  * The `.withTools({ terminal })` value for a shell-enabled build: `true` (framework defaults)
- * when nothing is customised, else one `ShellExecuteConfig` carrying the command lists and
- * {@link CortexShellOptions}. Pure — exported for the pin.
+ * when nothing is customised, else one `ShellExecuteConfig` carrying the command lists,
+ * {@link CortexShellOptions} and the data fields of the shell (`ShellConfigSchema`):
+ *
+ * - `allowlistMode: "classifier"` for Auto and Answer-for-me (their `toolPolicy` posture), so a
+ *   program such as `bun` or `python3` reaches `classifyShellCommand` and the `ToolPolicyGate`
+ *   instead of a "not in allowlist" refusal. A desk user's own `allowedCommands` ("only these")
+ *   list keeps `strict`: skipping the allow-list would void it.
+ * - the harness verify command (`harness.verifyCommand`): the exit gate runs it through this shell,
+ *   where the classifier would refuse a test runner as `unknown`. It is added to `trustedCommands`
+ *   (classified `write`) and its program joins `additionalCommands`; no other command of that
+ *   program is trusted.
+ *
+ * `env` (the run token) and the Read-only preset are code, applied by `cortex-shell-overlay.ts`.
+ * Pure — exported for the pin.
  */
 export function shellTerminalOption(
-  params: Pick<BuildCortexAgentParams, "terminalShellAdditionalCommands" | "terminalShellAllowedCommands" | "terminalShellOptions">,
+  params: Pick<
+    BuildCortexAgentParams,
+    "terminalShellAdditionalCommands" | "terminalShellAllowedCommands" | "terminalShellOptions" | "toolPolicy" | "harness"
+  >,
 ): true | ShellExecuteConfig {
-  const addl = splitCortexListInput(params.terminalShellAdditionalCommands);
   const allowOnly = splitCortexListInput(params.terminalShellAllowedCommands);
+  const verify = verifyCommandOf(params.harness);
+  const verifyProgram = verify?.split(/\s+/)[0];
+  const addl = [...new Set([...splitCortexListInput(params.terminalShellAdditionalCommands), ...(verifyProgram ? [verifyProgram] : [])])];
   const o = params.terminalShellOptions;
+  const classified = shellUsesClassifier(params.toolPolicy?.tools?.posture) && allowOnly.length === 0;
   const cfg: ShellExecuteConfig = {
     ...(allowOnly.length > 0 ? { allowedCommands: allowOnly } : {}),
     ...(addl.length > 0 ? { additionalCommands: addl } : {}),
+    ...(verify ? { trustedCommands: [verify] } : {}),
+    ...(classified ? { allowlistMode: "classifier" as const } : {}),
     ...(o?.cwd ? { cwd: o.cwd } : {}),
     ...(o?.allowUnsafeCwd === true ? { allowUnsafeCwd: true } : {}),
     ...(o?.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),

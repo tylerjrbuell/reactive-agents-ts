@@ -467,9 +467,9 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(autoParams.mcpConfigs.length).toBe(0);
     expect(autoParams.mergedTools).not.toContain("docs/search");
     expect(autoParams.mergedTools).not.toContain("docs/delete_page");
-    // No default approval policy: it would fold every `requiresApproval` tool into the gate and pause
-    // the workspace writes the posture allows (tool-posture.ts `leanCoreApproval`).
-    expect(autoParams.approvalPolicy).toBeUndefined();
+    // The approval gate is on so destructive/unknown calls pause for a person; the ToolPolicyGate's
+    // explicit `allow` lifts the static `requiresApproval` of the workspace writes the posture allows.
+    expect(autoParams.approvalPolicy).toEqual({ mode: "detach" });
 
     const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
     expect(roParams.posture).toBe("read-only");

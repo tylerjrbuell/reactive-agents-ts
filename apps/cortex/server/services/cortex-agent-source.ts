@@ -24,6 +24,7 @@ import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { cortexParamsToAgentConfig, shellExecuteRequested } from "./cortex-to-agent-config.js";
 import { KEYED_PROVIDER_ENV, providerKeyForAgent } from "./provider-key-store.js";
 import { parseCortexJudgmentConfig, TYPESAFE_KEY_ID } from "./cortex-judgment.js";
+import { judgmentFallbackInputs, resolveJudgmentFallback } from "./cortex-judgment-layer.js";
 import { WEB_SEARCH_KEY_PROVIDERS } from "./web-search-keys.js";
 import { globalsSnapshot } from "./global-variables.js";
 import { describeVariableUse, referencedGlobalCounts, variableRefsOf } from "./variable-usage.js";
@@ -136,6 +137,17 @@ export function cortexOnlySettings(
         .filter((x): x is string => x !== undefined)
         .join(" · "),
     );
+  } else {
+    const fallback = resolveJudgmentFallback(
+      judgmentFallbackInputs(params.toolPolicy?.tools?.posture, { provider: config.provider, model: config.model }),
+    );
+    if (fallback.options) {
+      add(
+        "Answer-for-me judgment backend",
+        "withJudgment",
+        `${fallback.source}: not exported. Add .withJudgment(${JSON.stringify({ ...fallback.options, apiKey: undefined })}) where the code runs; the key, if any, comes from ${KEYED_PROVIDER_ENV[TYPESAFE_KEY_ID]?.[0]}.`,
+      );
+    }
   }
   // Global variables the export references stay `{{name}}` text; the target needs its own value.
   for (const use of describeVariableUse(variableRefsOf(config), globalsSnapshot())) {

@@ -72,6 +72,17 @@ describe("AgentConfig tools.terminal readOnlyShell / trustedCommands (env is cod
     expect(JSON.stringify(result)).toContain('"executed":false');
   }, 15000);
 
+  it("allowlistMode round-trips through the builder and reaches the registration config", async () => {
+    const t = { allowlistMode: "classifier" as const };
+    const back = (await agentConfigToBuilder({ name: "al", provider: "test", tools: { terminal: t } })).toConfig();
+    expect(back.tools?.terminal).toEqual(t);
+    expect(exactDecode({ name: "al", provider: "test", tools: { terminal: t } }).tools?.terminal).toEqual(t);
+    expect(registrationFor(t)?.config?.allowlistMode).toBe("classifier");
+    expect(() =>
+      exactDecode({ name: "al", provider: "test", tools: { terminal: { allowlistMode: "bogus" } } }),
+    ).toThrow();
+  });
+
   it("trustedCommands lifts a matching runner to write", () => {
     const reg = registrationFor({ additionalCommands: ["bun"], trustedCommands: ["bun test"] });
     expect(resolveToolEffect(reg!.definition, { command: "bun test" })).toBe("write");

@@ -122,6 +122,8 @@ export const ShellConfigSchema = Schema.Struct({
   readOnlyShell: Schema.optional(Schema.Boolean),
   /** Command rules (`"bun test"`) classified `write` instead of `unknown`. Does not widen the allow-list. */
   trustedCommands: Schema.optional(Schema.Array(Schema.String)),
+  /** `"strict"` (default) enforces the program allow-list; `"classifier"` lets the command classifier decide. */
+  allowlistMode: Schema.optional(Schema.Literal("strict", "classifier")),
 });
 
 /** Object form of `.withThinking(options)`. A plain boolean is the quick on/off. */

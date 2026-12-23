@@ -20,7 +20,7 @@ import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
 import { getChatSession } from "../db/chat-queries.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
-import { cortexAgentBuilder, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
+import { cortexAgentBuilder, shellTerminalOption, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
 import { chatPostureParams } from "../services/chat-tool-params.js";
 import { createRunTokenService } from "../services/run-tokens.js";
 import { shellOverlayOption } from "../services/cortex-shell-overlay.js";
@@ -88,8 +88,42 @@ describe("posture tool surface", () => {
       for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(p.mergedTools).not.toContain(dropped);
       expect(p.disclosure).toBeUndefined(); // framework default: the small core ships from iteration 0
       expect(p.shellReadOnly).toBeUndefined();
-      expect(p.approvalPolicy).toBeUndefined(); // see leanCoreApproval in tool-posture.ts
+      // The approval gate is on: the ToolPolicyGate's explicit `allow` lifts the static
+      // `requiresApproval` of workspace writes, and `destructive`/`unknown` calls pause for a person.
+      expect(p.approvalPolicy).toEqual({ mode: "detach" });
     }
+  });
+
+  it("Auto and Answer-for-me build the shell with allowlistMode classifier; the other postures stay strict", async () => {
+    const mode = async (toolPosture: string) => {
+      const sid = await svc.createSession({ agentConfig: baseCfg(toolPosture) });
+      const p = paramsOf(sid);
+      const terminal = shellTerminalOption(p);
+      return terminal === true ? undefined : terminal.allowlistMode;
+    };
+    expect(await mode("auto")).toBe("classifier");
+    expect(await mode("answer-for-me")).toBe("classifier");
+    for (const strict of ["read-only", "require-approval", "edits-only", "explicit"]) {
+      expect(await mode(strict)).toBeUndefined();
+    }
+    // The Read-only overlay forces strict and sets the read-only shell.
+    const sid = await svc.createSession({ agentConfig: baseCfg("read-only") });
+    const p = paramsOf(sid);
+    const o = shellOverlayOption(p, shellTerminalOption(p));
+    expect(o?.readOnlyShell).toBe(true);
+    expect(o?.allowlistMode).toBe("strict");
+  });
+
+  it("a desk user's own allowed-commands list keeps strict under Auto", async () => {
+    const sid = await svc.createSession({ agentConfig: { ...baseCfg("auto"), terminalShellAllowedCommands: "ls, cat" } });
+    const terminal = shellTerminalOption(paramsOf(sid));
+    expect(terminal === true ? undefined : terminal.allowlistMode).toBeUndefined();
+  });
+
+  it("the classifier mode reaches the built agent's recorded config", async () => {
+    const sid = await svc.createSession({ agentConfig: baseCfg("auto") });
+    const builder = await cortexAgentBuilder({ ...paramsOf(sid), testScenario: [{ text: "ok" }] });
+    expect(JSON.stringify(builder.toConfig())).toContain('"allowlistMode":"classifier"');
   });
 
   it("a registered MCP server keeps strict discover so the lazy load_mcp_server flow works", () => {
@@ -141,12 +175,77 @@ describe("built agent behavior (scripted, zero tokens)", () => {
     expect(existsSync(join(ws, "out.txt"))).toBe(true);
   });
 
-  it("Auto refuses a destructive shell command (fail closed, the file stays)", async () => {
-    await runScript("auto", [
-      { toolCall: { name: "shell-execute", args: { command: "rm a.txt" } } },
+  it("Auto runs git status and a file-edit with no prompt", async () => {
+    const r = await runScript("auto", [
+      { toolCall: { name: "shell-execute", args: { command: "git status" } } },
+      { toolCall: { name: "file-edit", args: { path: join(ws, "a.txt"), oldText: "hello", newText: "edited" } } },
       { text: "FINAL ANSWER: done." },
     ]);
-    expect(existsSync(join(ws, "a.txt"))).toBe(true);
+    expect(String(r.output)).not.toContain("awaiting human approval");
+    expect(readFileSync(join(ws, "a.txt"), "utf8")).toBe("edited");
+  });
+
+  it("Auto pauses a destructive shell command for approval, never refuses it (the file stays)", async () => {
+    // `rm` itself is on the shell's hard block-list (refused whatever the posture), so the
+    // destructive calls here are ones the block-list lets through and the classifier rates destructive.
+    for (const command of ["git reset --hard HEAD", "git clean -fd"]) {
+      const r = await runScript("auto", [
+        { toolCall: { name: "shell-execute", args: { command } } },
+        { text: "FINAL ANSWER: done." },
+      ]);
+      expect(String(r.output)).toContain("awaiting human approval");
+      expect(existsSync(join(ws, "a.txt"))).toBe(true);
+    }
+  });
+
+  it("Auto pauses an unfamiliar program (bun) for approval instead of refusing it as not in the allowlist", async () => {
+    const r = await runScript("auto", [
+      { toolCall: { name: "shell-execute", args: { command: "bun --version" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(String(r.output)).toContain("awaiting human approval");
+    expect(String(r.output)).not.toContain("allowed commands list");
+  });
+
+  it("classifier mode lets a read program past the allow-list that strict refuses (gh is not on it)", async () => {
+    const script: TestTurn[] = [
+      { toolCall: { name: "shell-execute", args: { command: "gh --version" } } },
+      { text: "FINAL ANSWER: done." },
+    ];
+    const auto = await runScript("auto", script);
+    expect(observationsOf(auto)).not.toContain("allowed commands list");
+    expect(String(auto.output)).not.toContain("awaiting human approval");
+    // Control arm: the same call under a desk user's own allow-list (strict) is refused by the allow-list.
+    const strict = await runScript("auto", script, { terminalShellAllowedCommands: "ls, cat" });
+    expect(observationsOf(strict)).toContain("allowed commands list");
+  });
+
+  it("Edits-only allows file-edit and file-write with no prompt and pauses the shell", async () => {
+    const sid = await svc.createSession({ agentConfig: baseCfg("edits-only") });
+    const p = paramsOf(sid);
+    const withShell: BuildCortexAgentParams = { ...p, terminalTools: true, tools: [...(p.tools ?? []), "shell-execute"] };
+    const run = async (scenario: TestTurn[]) => {
+      const agent = await (await cortexAgentBuilder({ ...withShell, testScenario: scenario })).build();
+      try {
+        return await agent.run("go");
+      } finally {
+        await agent.dispose();
+      }
+    };
+    const edits = await run([
+      { toolCall: { name: "file-write", args: { path: join(ws, "w.txt"), content: "x" } } },
+      { toolCall: { name: "file-edit", args: { path: join(ws, "a.txt"), oldText: "hello", newText: "bye" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(String(edits.output)).not.toContain("awaiting human approval");
+    expect(existsSync(join(ws, "w.txt"))).toBe(true);
+    expect(readFileSync(join(ws, "a.txt"), "utf8")).toBe("bye");
+    const shell = await run([
+      { toolCall: { name: "shell-execute", args: { command: "mkdir held-dir" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(String(shell.output)).toContain("awaiting human approval");
+    expect(existsSync(join(ws, "held-dir"))).toBe(false);
   });
 
   it("Read-only runs ls and refuses rm, a redirect and a write", async () => {
@@ -270,17 +369,29 @@ describe("run token for the shell", () => {
 });
 
 describe("verify command", () => {
-  it("overlay trusts exactly the verify command and keeps the rest classified", () => {
-    const o = shellOverlayOption({ harness: { verifyCommand: "bun test" } }, true);
-    expect(o?.trustedCommands).toEqual(["bun test"]);
-    expect(o?.additionalCommands).toEqual(["bun"]);
+  it("the shell config trusts exactly the verify command and keeps the rest classified", () => {
+    const o = shellTerminalOption({ harness: { verifyCommand: "bun test" } });
+    expect(o).not.toBe(true);
+    if (o !== true) {
+      expect(o.trustedCommands).toEqual(["bun test"]);
+      expect(o.additionalCommands).toEqual(["bun"]);
+    }
+    expect(shellTerminalOption({})).toBe(true);
     expect(shellOverlayOption({}, true)).toBeUndefined();
   });
 
   it("Read-only drops trusted commands and sets the read-only shell", () => {
-    const o = shellOverlayOption({ terminalShellReadOnly: true, harness: { verifyCommand: "bun test" } }, true);
+    const params = { harness: { verifyCommand: "bun test" } };
+    const o = shellOverlayOption({ terminalShellReadOnly: true }, shellTerminalOption(params));
     expect(o?.readOnlyShell).toBe(true);
     expect(o?.trustedCommands).toBeUndefined();
+  });
+
+  it("the overlay adds only env and keeps the data path's lists", () => {
+    const base = shellTerminalOption({ harness: { verifyCommand: "bun test" } });
+    const o = shellOverlayOption({ terminalShellEnv: { CORTEX_RUN_TOKEN: "t" } }, base);
+    expect(o?.env).toEqual({ CORTEX_RUN_TOKEN: "t" });
+    expect(o?.trustedCommands).toEqual(["bun test"]);
   });
 
   it("Settings value persists, fills the harness, and a per-agent value wins", async () => {

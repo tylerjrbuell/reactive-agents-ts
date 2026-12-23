@@ -380,6 +380,7 @@ export async function startCortexServer(
   };
   chatSessionService.attachRunShellCredentials(shellCredentials);
   runtime.gateway.attachRunShellCredentials(shellCredentials);
+  runtime.attachRunShellCredentials(shellCredentials);
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)

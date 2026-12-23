@@ -46,3 +46,12 @@ export const offersShell = (posture: ToolPosture): boolean => usesLeanCore(postu
 
 /** Whether the shell the posture registers is the read-only preset (`readOnlyShellConfig`). */
 export const shellIsReadOnly = (posture: ToolPosture): boolean => posture === "read-only";
+
+/**
+ * Whether the posture's shell skips the static program allow-list (`allowlistMode: "classifier"`):
+ * the lean core's shell reaches `classifyShellCommand` and the `ToolPolicyGate` for any program
+ * (`bun`, `python3`, `rax`), which allow, pause for approval or deny it. Every other posture keeps
+ * the strict allow-list (Read-only also forces it).
+ */
+export const shellUsesClassifier = (posture: ToolPosture | undefined): boolean =>
+  posture !== undefined && usesLeanCore(posture);
