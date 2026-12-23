@@ -316,6 +316,7 @@ function makeRunsTools(deps: DeskChatToolsDeps): readonly DefinedTool[] {
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const deleted = deleteRun(deps.db, args.runId);
       if (!deleted) return `error: run "${args.runId}" not found.`;
@@ -514,6 +515,7 @@ function makeMcpTools(deps: DeskChatToolsDeps): readonly DefinedTool[] {
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const row = findMcpRowByName(deps.db, args.name);
       if (!row) return `error: MCP server "${args.name}" not found.`;

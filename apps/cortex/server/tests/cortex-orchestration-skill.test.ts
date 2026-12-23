@@ -14,7 +14,7 @@ import {
   resolveChatOrchestrationSkills,
   type AutonomicsChatToolsDeps,
 } from "../services/autonomics-chat-tools.js";
-import { isMutatingToolName } from "../services/tool-posture.js";
+import { isReadOnlyTool } from "@reactive-agents/tools";
 import {
   CORTEX_ORCHESTRATION_CATALOG_MAX_TOKENS,
   CORTEX_ORCHESTRATION_SKILL_NAME,
@@ -248,7 +248,7 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
       autonomicsControl: deps,
     });
     const names = ext.extraTools.map((t) => t.definition.name);
-    expect(names.some((n) => isMutatingToolName(n))).toBe(false);
+    expect(ext.extraTools.every((t) => isReadOnlyTool(t.definition))).toBe(true);
     expect(ext.systemLines).not.toContain(AUTONOMICS_SYSTEM_LINE);
     expect(names).toContain("list_autonomics");
 

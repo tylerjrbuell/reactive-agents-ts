@@ -61,6 +61,16 @@ export function makeSessionControlTool(sessionId: string, port: SessionControlPo
       `Actions: ${SESSION_ACTIONS.join(", ")}.`,
     input: Input,
     riskLevel: "low",
+    mutatesExternalState: true,
+    effectOf: (args) => {
+      const healed = healAction(typeof args.action === "string" ? args.action : "");
+      return healed.ok &&
+        (healed.action === "status" ||
+          healed.action === "describe-session" ||
+          healed.action === "list-schedules")
+        ? "read"
+        : "write";
+    },
     handler: async (args): Promise<string> => {
       const healed = healAction(args.action);
       if (!healed.ok) return `error: ${healed.message}`;

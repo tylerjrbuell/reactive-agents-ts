@@ -485,8 +485,11 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     // Headless gateway runs have no chat-session lazy MCP host tool.
     expect(params.tools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(params.mcpConfigs).toEqual([]);
+    expect(params.toolPolicy?.tools?.effects?.read?.action).toBe("allow");
+    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("allow");
+    expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
     expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("require-approval");
-    expect(params.toolPolicy?.tools?.rules?.["shell-execute"]?.action).toBe("require-approval");
     expect(params.approvalPolicy?.mode).toBe("block");
     expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
 
@@ -536,8 +539,10 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(params.tools).not.toContain("file-write");
     expect(params.tools).not.toContain("file-edit");
     expect(params.tools).not.toContain("code-execute");
-    expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("deny");
-    expect(params.toolPolicy?.tools?.rules?.["shell-execute"]?.action).toBe("deny");
+    expect(params.toolPolicy?.tools?.effects?.read?.action).toBe("allow");
+    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("deny");
+    expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("deny");
+    expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("deny");
     expect(params.approvalPolicy).toBeUndefined();
     expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
   });
@@ -555,6 +560,8 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     });
 
     expect(params.toolPolicy?.tools?.rules?.["file-write"]?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
     expect(params.approvalPolicy?.mode).toBe("block");
     expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
   });

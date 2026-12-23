@@ -17,7 +17,7 @@
   import type { McpServerAuth } from "$lib/mcp-oauth-view.js";
   import { DETAIL_TABS, failureOf, serverListRow, testOutcomeText, type DetailTab, type TestReply } from "$lib/mcp-servers-view.js";
   import { tabPanelId, tabId } from "$lib/tablist.js";
-  import type { McpDraft, McpListRow, McpToolDetail, secretsPayload } from "$lib/tool-workshop.js";
+  import { mcpDraftFromRow, type McpDraft, type McpListRow, type McpToolDetail, type secretsPayload } from "$lib/tool-workshop.js";
 
   interface Props {
     row: McpListRow;
@@ -38,6 +38,7 @@
     onTest: () => void;
     onRefresh: () => void;
     onToggleEnabled: (enabled: boolean) => void;
+    onToggleTrustAnnotations?: (trust: boolean) => void;
     onEdit: () => void;
     onRemove: () => void;
     onSaveOptions: (draft: McpDraft) => void | Promise<void>;
@@ -50,7 +51,7 @@
     onCancelSignIn?: () => void;
     onSignOut?: () => void;
   }
-  const { row, tools, toolsError = null, testResult, testing, refreshing, saving, now = Date.now(), checking = false, credentialsVersion = 0, onTest, onRefresh, onToggleEnabled, onEdit, onRemove, onSaveOptions, onSaveCredentials, auth, authBusy = false, onSignIn = () => undefined, onCancelSignIn = () => undefined, onSignOut = () => undefined }: Props = $props();
+  const { row, tools, toolsError = null, testResult, testing, refreshing, saving, now = Date.now(), checking = false, credentialsVersion = 0, onTest, onRefresh, onToggleEnabled, onToggleTrustAnnotations, onEdit, onRemove, onSaveOptions, onSaveCredentials, auth, authBusy = false, onSignIn = () => undefined, onCancelSignIn = () => undefined, onSignOut = () => undefined }: Props = $props();
 
   /** The last check or Test said "sign in first", and no login is stored yet. */
   const wantsSignIn = $derived(auth !== undefined && auth.state === "absent" && (auth.authRequired || (testResult !== null && !testResult.ok && testResult.authRequired === true)));
@@ -59,6 +60,11 @@
   const view = $derived(serverListRow(row, now, checking));
   const failure = $derived(failureOf(row));
   const enabled = $derived(row.enabled !== false);
+  const trustAnnotations = $derived(row.config.trustAnnotations === true);
+  function handleToggleTrust(next: boolean) {
+    if (onToggleTrustAnnotations) onToggleTrustAnnotations(next);
+    else void onSaveOptions({ ...mcpDraftFromRow(row), trustAnnotations: next });
+  }
   const keysOf = (v: unknown): string => (v !== null && typeof v === "object" ? Object.keys(v).join(",") : "");
   const credentialKeys = $derived(`${credentialsVersion}|${keysOf(row.config.env)}|${keysOf(row.config.headers)}`);
   const TABS = DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }));
@@ -73,6 +79,15 @@
     </div>
     <div class="sd-actions">
       <Switch id="sd-enabled" label={enabled ? "Enabled" : "Disabled"} checked={enabled} onchange={onToggleEnabled} />
+      {#if enabled}
+        <Switch
+          id="sd-trust-hints"
+          label="Trust read-only hints"
+          checked={trustAnnotations}
+          disabled={saving}
+          onchange={handleToggleTrust}
+        />
+      {/if}
       <Button size="sm" icon="play" disabled={testing || !enabled} onclick={onTest}>{testing ? "Testing…" : "Test"}</Button>
       <Button size="sm" icon="retry" disabled={refreshing || !enabled} onclick={onRefresh}>{refreshing ? "Refreshing…" : "Refresh tools"}</Button>
       <Button size="sm" icon="edit" onclick={onEdit}>Edit</Button>

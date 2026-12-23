@@ -80,6 +80,7 @@ export function makeMemoryChatTools(deps: {
     input: TidyMemoryInput,
     riskLevel: "low",
     mutatesExternalState: true,
+    effectOf: (args) => (args.dryRun === true ? "read" : "write"),
     handler: async (args) => {
       const saved = db ? getTidySchedule(db, args.agentId) : null;
       const policy: MemoryTidyPolicy = {

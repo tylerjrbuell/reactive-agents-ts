@@ -430,6 +430,7 @@ export function makeTriggersChatTools(deps: {
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const res = await Effect.runPromise(deleteTrigger(db, args.triggerId));
       if (!res.ok) return `error: [${res.code}] ${res.error}`;

@@ -262,6 +262,7 @@ export function makeLabChatTools(deps: LabChatToolsDeps): readonly DefinedTool[]
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const id = args.agentId.trim();
       const row = getGatewayAgent(deps.db, id);
@@ -315,6 +316,7 @@ export function makeLabChatTools(deps: LabChatToolsDeps): readonly DefinedTool[]
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const id = args.id.trim();
       const existing = deps.db.prepare("SELECT id FROM skills WHERE id = ?").get(id);

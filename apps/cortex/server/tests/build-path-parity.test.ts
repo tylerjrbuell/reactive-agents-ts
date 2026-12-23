@@ -88,8 +88,8 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
     why: "live adapters are built by the channel host from the saved channels and credentials (channel-adapters.ts); not part of the shared config",
   },
   toolPolicy: {
-    paths: [],
-    why: "derived from the session's 3-mode Tool Posture (`auto` | `read-only` | `explicit`); legacy maximal fixture omits toolPosture and resolves to explicit",
+    paths: ["chat", "gateway"],
+    why: "derived from the 4-row ToolEffect posture table (`auto` | `read-only` | `explicit`) on chat and gateway paths (even `explicit` enforces `destructive: require-approval`); ad-hoc desk runner omits posture policy",
   },
   builtinSkillPins: {
     paths: [],
