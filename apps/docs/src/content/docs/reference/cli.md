@@ -345,7 +345,7 @@ Manage durable `WorkItem` records, `DecisionGate` approvals, stimuli, and `BotHo
 
 ```bash
 rax bot create <id> [options] [--propose] [--json]
-rax bot list [--dir <dir>] [--json]
+rax bot list [--dir <dir>] [--local] [--url <url>] [--json]
 rax bot item add --agent <id> --title <text> [--id <id>] [--status <s>] [--db <path>] [--json]
 rax bot item set <id> --expected-version <n> --status <s> [--db <path>] [--json]
 rax bot item done <id> --expected-version <n> [--reason <text>] [--db <path>] [--json]
@@ -360,16 +360,22 @@ rax bot validate <manifest-path> [--json]
 - `item add|set|done` manages `WorkItem` state with `--expected-version` concurrency.
 - `inbox` / `show` / `answer` / `validate` inspect and decide `RunStore` facts (`--limit` default `20`, max `200`). All support `--json` and `--help`.
 
-### `rax autonomic`
+### `rax reflex`
 
-Manage Autonomics triggers and inspect `StimulusEvaluated` and `DurableWait` records.
+Manage stimulus rules and inspect `StimulusEvaluated` and `DurableWait` records.
 
 ```bash
-rax autonomic trigger-options [--json]
-rax autonomic create <ruleId> [options] [--propose] [--json]
-rax autonomic list [--dir <dir>] [--json]
-rax autonomic runs [--rule <id>] [--outcome <o>] [--wait-status <s>] [--since <window>] [--limit <n>] [--db <path>] [--json]
+rax reflex trigger-options [--json]
+rax reflex create <ruleId> [options] [--propose] [--json]
+rax reflex list [--dir <dir>] [--local] [--url <url>] [--json]
+rax reflex runs [--rule <id>] [--outcome <o>] [--wait-status <s>] [--since <window>] [--limit <n>] [--db <path>] [--json]
 ```
+
+`rax autonomic` is a deprecated alias for `rax reflex`. It prints a one-line deprecation notice on stderr only, so stdout and `--json` output stay clean, then runs the matching `rax reflex` subcommand. For persistent bots use [`rax bot`](#rax-bot) or `rax cortex autonomic`.
+
+#### Cortex or local
+
+Without `--local`, `rax reflex list` and `rax bot list` first probe Cortex (about 300 ms). The probe needs a token (`CORTEX_RUN_TOKEN`, `CORTEX_TOKEN` or the token file). The URL comes from `--url` or `CORTEX_URL`, default `http://127.0.0.1:4321`. When Cortex answers, the command uses `/api/ops` (`reflex.list`, `autonomic.list`). Otherwise, or with `--local` (no network at all), it uses the local file and `RunStore` path. All other subcommands are local-only.
 
 ### `rax agent-context`
 
