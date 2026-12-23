@@ -235,7 +235,10 @@ export async function startCortexServer(
   const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now()) + closePhantomChatRun(runtime.rawDb, Date.now());
   if (orphaned > 0) cortexLog("info", "server", "closed chat runs left live by a restart", { count: orphaned });
 
-  const chatSessionService = new ChatSessionService(runtime.rawDb, { ingestLayer: runtime.ingestLayer });
+  const chatSessionService = new ChatSessionService(runtime.rawDb, {
+    ingestLayer: runtime.ingestLayer,
+    dataDir: storage.placement.dir,
+  });
   // Chat turns paused on a durable approval gate before a restart: list them again (desk + chat).
   chatSessionService.approvals.restore();
 
