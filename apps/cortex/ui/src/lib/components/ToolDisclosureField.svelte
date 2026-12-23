@@ -10,14 +10,15 @@
   import { disclosureChoice, disclosurePatch } from "$lib/chat-quickbar.js";
   import { disclosureSummary } from "$lib/chat-composer-bar.js";
   import { DISCLOSURE_CHOICES, FRAMEWORK_DEFAULT_SCHEMA_BUDGET, MIN_SCHEMA_BUDGET, disclosureDefaultNote, disclosureLabel, disclosureOptionLabel, parseSchemaBudget, schemaBudgetOf, schemaBudgetPatch, type DisclosureChoice } from "$lib/tool-disclosure.js";
+  import type { ToolPosture } from "$lib/tool-posture.js";
   import { untrack } from "svelte";
   import Select from "$lib/components/kit/Select.svelte";
 
   /** `defaultMode`: the selected model's tier default (server `disclosureDefault`); omit when no model is chosen. */
-  let { rawConfig = $bindable(), tools = [], defaultMode }: { rawConfig: Record<string, unknown>; tools?: readonly string[]; defaultMode?: DisclosureChoice } = $props();
+  let { rawConfig = $bindable(), tools = [], toolPosture, defaultMode }: { rawConfig: Record<string, unknown>; tools?: readonly string[]; toolPosture?: ToolPosture; defaultMode?: DisclosureChoice } = $props();
 
   const current = $derived(disclosureChoice({ rawConfig }, defaultMode));
-  const summary = $derived(disclosureSummary({ tools: [...tools], rawConfig }, defaultMode));
+  const summary = $derived(disclosureSummary({ tools: [...tools], rawConfig, ...(toolPosture ? { toolPosture } : {}) }, defaultMode));
   const stored = $derived(schemaBudgetOf(rawConfig));
 
   function set(value: string) {

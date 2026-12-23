@@ -108,47 +108,47 @@ export const TOOL_POSTURE_OPTIONS: readonly ToolPostureOption[] = [
     value: "read-only",
     label: "Read-only",
     shortLabel: "Read-only",
-    description: "Discover read, search, and inspect tools only; deny all mutations fail-closed.",
-    tooltip: "Read-only: read tools allowed; all write, destructive, and unannotated tools denied fail-closed.",
-    badgeHint: "Mutations denied by ToolPolicyGate",
+    description: "Read-only scoped shell (ls, git log, rg, jq) + read-only files & search; zero mutations.",
+    tooltip: "Read-only: read-only scoped shell (ls, git log, rg, jq), read-only files, and search; all mutations denied fail-closed.",
+    badgeHint: "Read-only scoped shell + read tools; mutations denied",
   },
   {
     value: "require-approval",
     label: "Require approval",
     shortLabel: "Ask",
-    description: "Allow read tools; require approval before every write, destructive, or unannotated tool.",
-    tooltip: "Require approval: read tools run freely; every write, destructive, or unannotated tool asks first.",
-    badgeHint: "Every mutation asks for approval",
+    description: "Allow read tools; require approval before every mutation, shell call, or unannotated tool.",
+    tooltip: "Require approval: read tools run freely; every mutation, shell call, or unannotated tool asks first.",
+    badgeHint: "All mutations & shell calls pause for approval",
   },
   {
     value: "edits-only",
     label: "Edits only",
     shortLabel: "Edits",
-    description: "Allow reads and workspace file-edit/file-write; require approval for external or destructive tools.",
-    tooltip: "Edits only: read tools plus file-edit and file-write run freely; other writes and destructive tools ask first.",
-    badgeHint: "Workspace file edits allowed; other mutations ask",
+    description: "Allow reads and workspace file edits; shell & destructive calls require approval.",
+    tooltip: "Edits only: read tools plus workspace file-edit/file-write run freely; shell, external, and destructive tools ask first.",
+    badgeHint: "Workspace file edits allowed; shell & destructive ask",
   },
   {
     value: "auto",
     label: "Auto",
     shortLabel: "Auto",
-    description: "Discover safe tools, MCP servers, and skills on demand; gate mutations for approval.",
-    tooltip: "Auto: discover safe tools on demand; mutations and unannotated tools ask for approval.",
-    badgeHint: "Compact catalog via discover-tools; mutations ask first",
+    description: "Lean coding core: classified host shell + workspace file edits/reads + search + cortex; destructive, unknown & untrusted runners pause for approval.",
+    tooltip: "Auto: lean shell-native coding core (classified host shell, file-read/edit/write, grep, list-directory, web-search, cortex); destructive, unknown, and untrusted runners ask first.",
+    badgeHint: "Lean coding core + classified shell; risky calls ask",
   },
   {
     value: "answer-for-me",
     label: "Answer for me",
     shortLabel: "Judge",
-    description: "Auto + System-1 judge approvals when enabled.",
-    tooltip: "Auto + System-1 judge approvals when enabled",
-    badgeHint: "Auto + System-1 judge approvals when enabled",
+    description: "Auto lean coding core + System-1 judge approvals for paused calls when enabled.",
+    tooltip: "Auto lean coding core + System-1 judge approvals when enabled",
+    badgeHint: "Auto lean core + System-1 judge approvals",
   },
   {
     value: "explicit",
     label: "Explicit",
     shortLabel: "Explicit",
-    description: "Expose only the exact tools and toolsets you explicitly select.",
+    description: "Expose only the exact tools, toolsets, and shell options you explicitly select.",
     tooltip: "Explicit: strict allowlist with configured approval policy; destructive tools require approval.",
     badgeHint: "Strict allowlist with configured approval policy",
   },
@@ -181,17 +181,89 @@ export function toolPostureMeta(posture: ToolPosture): ToolPostureOption {
 export function toolPostureEmptyStateCopy(posture: ToolPosture): string {
   switch (posture) {
     case "read-only":
-      return "Read and inspect tools are discovered on demand. Mutations are blocked.";
+      return "Read-only scoped shell (ls, git log, rg, jq), read-only files, and search are active. Mutations are blocked.";
     case "require-approval":
-      return "Read tools run freely. Every write, destructive, or unannotated tool asks for approval.";
+      return "Read tools run freely. Every mutation, shell call, or unannotated tool asks for approval.";
     case "edits-only":
-      return "Read tools and workspace file edits run freely. External and destructive tools ask for approval.";
+      return "Read tools and workspace file edits run freely. Shell, external, and destructive tools ask for approval.";
     case "auto":
-      return "Safe tools, MCP servers, and skills are discovered on demand. Mutations ask for approval.";
+      return "Lean coding core is active: classified host shell, workspace file tools, search, and cortex. Destructive or unknown calls ask for approval.";
     case "answer-for-me":
-      return "Auto + System-1 judge approvals when enabled.";
+      return "Auto lean coding core + System-1 judge approvals when enabled.";
     case "explicit":
       return "Only the tools selected below are enabled for this session.";
+  }
+}
+
+/** Truthful runtime summary of active shell & core tools for the Chat Session Settings Tools tab. */
+export function postureRuntimeSummary(posture: ToolPosture): string {
+  switch (posture) {
+    case "auto":
+      return "Lean coding core active: classified host shell + file-read/edit/write + grep/list-directory + web-search + cortex.";
+    case "read-only":
+      return "Read-only scoped shell (ls, git log, rg, jq) + read-only files + search. Zero mutations.";
+    case "edits-only":
+      return "Workspace file edits allowed; shell & destructive calls require approval.";
+    case "require-approval":
+      return "Read tools run freely; all mutations & shell calls pause for approval.";
+    case "answer-for-me":
+      return "Auto lean coding core + System-1 judgment for paused calls.";
+    case "explicit":
+      return "Custom allowlist: only the Quick picks, additional tools, and shell options selected below are active.";
+  }
+}
+
+/** Truthful host-shell status note shown in the Tools tab when a non-explicit posture manages shell access. */
+export function postureShellSummary(posture: ToolPosture): string | undefined {
+  switch (posture) {
+    case "auto":
+      return "Classified host shell is already active under Auto posture (safe reads/writes run; destructive, unknown, and untrusted runners pause for approval). Enable full host shell below only to override with custom Explicit rules.";
+    case "answer-for-me":
+      return "Classified host shell is already active under Answer for me posture (with System-1 judgment for paused calls). Enable full host shell below only to override with custom Explicit rules.";
+    case "read-only":
+      return "Read-only scoped shell (ls, git log, rg, jq) is already active under Read-only posture with zero mutations. Enabling full host shell below switches this session to Explicit posture.";
+    case "edits-only":
+      return "Managed by Edits only posture (workspace file edits run; shell & destructive calls require approval). Enabling full host shell below switches this session to Explicit posture.";
+    case "require-approval":
+      return "Managed by Require approval posture (all mutations & shell calls pause for approval). Enabling full host shell below switches this session to Explicit posture.";
+    case "explicit":
+      return undefined;
+  }
+}
+
+/** Compact Tools section header badge for a posture-managed session. */
+export function postureToolsBadge(posture: ToolPosture, explicitCount: number): string {
+  switch (posture) {
+    case "auto":
+      return "Auto · lean core";
+    case "read-only":
+      return "Read-only · scoped shell";
+    case "edits-only":
+      return "Edits only";
+    case "require-approval":
+      return "Require approval";
+    case "answer-for-me":
+      return "Answer for me · lean core";
+    case "explicit":
+      return `${explicitCount} selected`;
+  }
+}
+
+/** Parenthetical tool-set note for `disclosureSummary` when a posture manages the active tool set. */
+export function postureDisclosureNote(posture: ToolPosture): string | undefined {
+  switch (posture) {
+    case "auto":
+      return "managed by Auto posture — lean coding core";
+    case "answer-for-me":
+      return "managed by Answer for me posture — lean coding core";
+    case "read-only":
+      return "managed by Read-only posture — scoped shell + read tools";
+    case "edits-only":
+      return "managed by Edits only posture";
+    case "require-approval":
+      return "managed by Require approval posture";
+    case "explicit":
+      return undefined;
   }
 }
 
@@ -210,7 +282,8 @@ export function toolPostureBadgeText(
     }
     return `${explicitCount} selected`;
   }
-  return summary ? `${summary.reachableTools} reachable` : "On demand";
+  if (summary) return `${summary.reachableTools} reachable`;
+  return posture === "auto" || posture === "answer-for-me" ? "Lean core" : "On demand";
 }
 
 /** Format available vs connected MCP server counts clearly for UI stats lines. */

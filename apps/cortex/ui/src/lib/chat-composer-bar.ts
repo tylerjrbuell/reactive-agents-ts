@@ -7,6 +7,7 @@
 import type { QuickBarChip, QuickBarChipContext } from "./chat-quickbar-chips.js";
 import { CHAT_DEFAULT_MAX_ITERATIONS, disclosureChoice, disclosureLabel, selectedTools } from "./chat-quickbar.js";
 import { FRAMEWORK_DEFAULT_SCHEMA_BUDGET, disclosureDefaultOf, schemaBudgetOf, type DisclosureChoice } from "./tool-disclosure.js";
+import { normalizeToolPosture, postureDisclosureNote } from "./tool-posture.js";
 
 /** Re-exported so ChatPanel reads the selected model's disclosure default through this module (one import). */
 export { disclosureDefaultOf };
@@ -61,8 +62,10 @@ export function composerBar(
 export function disclosureSummary(cfg: Cfg, defaultMode?: DisclosureChoice): { readonly text: string; readonly explain: string } {
   const mode = disclosureChoice({ rawConfig: cfg.rawConfig }, defaultMode);
   const budget = schemaBudgetOf(cfg.rawConfig);
+  const posture = typeof cfg.toolPosture === "string" ? normalizeToolPosture(cfg.toolPosture, "explicit") : undefined;
+  const postureNote = posture ? postureDisclosureNote(posture) : undefined;
   const n = selectedTools(cfg).length;
-  const tools = n > 0 ? ` (${n} tool${n === 1 ? "" : "s"} picked)` : "";
+  const tools = postureNote ? ` (${postureNote})` : n > 0 ? ` (${n} tool${n === 1 ? "" : "s"} picked)` : "";
   const spend = mode === "all" ? "" : budget === undefined ? ` · budget ${FRAMEWORK_DEFAULT_SCHEMA_BUDGET} tokens (default)` : ` · budget ${budget} tokens`;
   const modeNote = mode === defaultMode ? " (default)" : "";
   const explain =

@@ -6,6 +6,7 @@ import { rootsFrom, type ExtraRoot } from "../additional-roots.js";
 import type { ChannelEntry } from "../channels.js";
 import type { GatewayBlock } from "../channel-access.js";
 import { CORTEX_DEFAULT_MAX_ITERATIONS } from "../chat-quickbar.js";
+import { normalizeToolPosture, type ToolPosture } from "../tool-posture.js";
 
 /**
  * `.withDynamicSubAgents(options)`; matches server `CortexDynamicSubAgentsConfig`.
@@ -159,6 +160,8 @@ export interface AgentConfig {
    */
   auditRationale: boolean;
   tools: string[];
+  /** Active session Tool Posture (`auto`, `read-only`, `edits-only`, `require-approval`, `answer-for-me`, `explicit`). */
+  toolPosture?: ToolPosture;
   /**
    * Registers `shell-execute` with default allowlist/blocklist on the host (**not** Docker-isolated).
    * You are responsible for risk; only enable on trusted machines and with awareness of allowed commands.
@@ -356,6 +359,7 @@ export function hydrateAgentConfig(raw: Record<string, unknown>): AgentConfig {
     judgment: judgmentFrom(raw.judgment),
     // A saved or imported file may hold a record, null or a string here; one coercion for every consumer.
     variables: normalizeVariables(raw.variables),
+    ...(raw.toolPosture !== undefined ? { toolPosture: normalizeToolPosture(raw.toolPosture) } : {}),
   };
 }
 
