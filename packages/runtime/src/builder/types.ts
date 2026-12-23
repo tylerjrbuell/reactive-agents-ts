@@ -170,7 +170,7 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      *     (every built-in), or a toolset name from `BUILTIN_TOOLSET_ALIASES`
      *     (`@reactive-agents/tools`), e.g. `"read"` (file-read, list-directory,
      *     grep), `"research"` (web-search, http-get, grep), `"file"`, `"web"`,
-     *     `"code"`, `"git"`. Matched case-insensitively; mixable with names.
+     *     `"code"`, `"git"`, `"coding"`. Matched case-insensitively; mixable with names.
      *   - `string`: one name, sugar for `[name]`, with the same permitted set.
      *     A single name that resolves to no built-in throws `ToolsOptionError`
      *     (array entries do not: an unmatched entry matches nothing).

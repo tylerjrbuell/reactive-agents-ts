@@ -215,6 +215,8 @@ export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set(
  * - `read`      — `file-read`, `list-directory`, `grep` (read-only filesystem)
  * - `code`      — `code-execute`
  * - `git`       — `shell-execute` running only `git` and `gh`
+ * - `coding`    — `file-read`, `file-write`, `file-edit`, `list-directory`, `grep`, `shell-execute`
+ *                 (classified host shell scoped to `git`, `gh` read-only, and the workspace-scoped allowlist)
  *
  * `workspace` (gws) was removed 2026-11-10: it now selects nothing and logs a
  * deprecation (see `REMOVED_BUILTIN_NAMES`).
@@ -226,6 +228,7 @@ export const BUILTIN_TOOLSET_ALIASES = {
   read: ["file-read", "list-directory", "grep"],
   code: ["code-execute"],
   git: ["shell-execute"],
+  coding: ["file-read", "file-write", "file-edit", "list-directory", "grep", "shell-execute"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** Name of a builtin toolset alias / preset (a key of `BUILTIN_TOOLSET_ALIASES`). */
