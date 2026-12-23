@@ -36,6 +36,7 @@ import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, t
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
+import { resolveScratchDataDir, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
 const MAX_BUILD_ERROR_CHARS = 500;
@@ -288,6 +289,8 @@ export interface CortexRunnerOptions extends DeskShellOptions {
   readonly stopGraceMs?: number;
   /** How long Terminate waits for `agent.run()` to settle before disposing the agent anyway. Default 5s. */
   readonly settleTimeoutMs?: number;
+  /** Optional Cortex data dir holding per-run scratch workspaces (`<dataDir>/scratch/<safeId>`). */
+  readonly dataDir?: string;
 }
 
 export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
@@ -361,6 +364,7 @@ const defaultCortexHttpUrl = (): string =>
 export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) => {
   const stopGraceMs = options.stopGraceMs ?? 5_000;
   const settleTimeoutMs = options.settleTimeoutMs ?? 5_000;
+  const scratchDataDir = resolveScratchDataDir(options.db as { readonly filename?: string } | undefined, options.dataDir);
   return Layer.effect(
   CortexRunnerService,
   Effect.gen(function* () {
@@ -542,11 +546,14 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
           const buildParams = launchParamsToBuildParams(params, providerRaw, mcpConfigs);
           const runId = generateTaskId();
+          // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
+          // Stored launchParamsJson stays unchanged so the run record remains honest.
+          const { params: scopedBuildParams } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);
           // The run's shell token: its env is handed to the build, the token is minted just before
           // `agent.run` and revoked when the run settles or is terminated (`desk-run-shell.ts`).
           const shellLease = deskShellLease(options, params, runId);
           const agent = yield* Effect.tryPromise({
-            try: () => buildCortexAgent(shellLease ? { ...buildParams, terminalShellEnv: shellLease.env } : buildParams),
+            try: () => buildCortexAgent(shellLease ? { ...scopedBuildParams, terminalShellEnv: shellLease.env } : scopedBuildParams),
             catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
 

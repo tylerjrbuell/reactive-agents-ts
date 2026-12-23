@@ -70,6 +70,11 @@ import {
   type PersistTurnFn,
 } from "./chat-turn-executor.js";
 import {
+  removeSessionScratchDir,
+  resolveScratchDataDir,
+  withSessionScratchWorkspace,
+} from "./session-scratch-dir.js";
+import {
   clearChatSession,
   compactChatSession,
   editChatSummary,
@@ -99,6 +104,7 @@ function resolveMaxCachedSessions(): number {
 
 export class ChatSessionService {
   private readonly db: Database;
+  private readonly dataDir: string;
   private readonly maxCachedSessions: number;
   /** In-process ingest sink; chat agents report here when the server wires an `ingestLayer`. */
   private readonly ingestLayer: Layer.Layer<CortexIngestService> | undefined;
@@ -150,6 +156,8 @@ export class ChatSessionService {
       readonly maxCachedSessions?: number;
       /** Same ingest layer Lab and gateway runs use; chat agents (and their sub-agents) feed it in-process. */
       readonly ingestLayer?: Layer.Layer<CortexIngestService>;
+      /** Optional Cortex data dir holding per-session scratch workspaces (`<dataDir>/scratch/<safeId>`). */
+      readonly dataDir?: string;
       /** Document fetch seam for tests; defaults to the runtime's SSRF-guarded fetch. */
       readonly fetchDocument?: DocumentFetcher;
       readonly title?: (userMessage: string, reply: string, cfg: Record<string, unknown>) => Promise<string>;
@@ -157,6 +165,7 @@ export class ChatSessionService {
     },
   ) {
     this.db = db;
+    this.dataDir = resolveScratchDataDir(db, opts?.dataDir);
     this.ingestLayer = opts?.ingestLayer;
     this.documents = new SessionDocumentCache(opts?.fetchDocument);
     this.titler = opts?.title ?? runUtilityTitleAgent;
@@ -482,7 +491,9 @@ export class ChatSessionService {
     this.documents.clear(sessionId);
     this.env.forget(sessionId);
     this.cortexTurnPins.forget(sessionId);
-    return deleteChatSession(this.db, sessionId);
+    const deleted = deleteChatSession(this.db, sessionId);
+    removeSessionScratchDir(this.dataDir, sessionId);
+    return deleted;
   }
 
   renameSession(sessionId: string, name: string): void {
@@ -567,7 +578,10 @@ export class ChatSessionService {
     // URL docs are fetched once per session and reused across rebuilds; failures are recorded for the UI.
     const resolved = built.documents ? await this.documents.resolve(sessionId, built.documents) : undefined;
     const { documents: _unresolved, ...rest } = built;
-    const params = resolved && resolved.length > 0 ? { ...rest, documents: resolved } : rest;
+    const baseParams = resolved && resolved.length > 0 ? { ...rest, documents: resolved } : rest;
+    // Unattached tool sessions share one isolated scratch root across file-*, code-execute, and shell-execute.
+    // Never persisted into chat_sessions.agent_config so the UI stays honest.
+    const { params } = withSessionScratchWorkspace(baseParams, this.dataDir, sessionId);
     // The shell's run token: minted per turn (chat-turn-executor), revoked when the turn ends or the session is disposed.
     const shellLease = shellLeaseForBuild(this.shellCredentials, params, {
       runKey: `chat:${sessionId}`,
