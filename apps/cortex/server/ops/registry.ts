@@ -105,15 +105,17 @@ export interface ListCortexOpsFilter {
   readonly noun?: CortexOpNoun;
   readonly effect?: CortexOpEffect;
   readonly mcpOnly?: boolean;
+  readonly offerableOnly?: boolean;
 }
 
-/** List registered `CortexOp`s with optional filtering by noun, effect, or MCP exposure. */
+/** List registered `CortexOp`s with optional filtering by noun, effect, MCP exposure, or offerability. */
 export function listCortexOps(filter?: ListCortexOpsFilter): readonly AnyCortexOp[] {
   if (!filter) return CORTEX_OPS;
   return CORTEX_OPS.filter((op) => {
     if (filter.noun !== undefined && op.id.split(".")[0] !== filter.noun) return false;
     if (filter.effect !== undefined && op.effect !== filter.effect) return false;
     if (filter.mcpOnly === true && op.mcpName === undefined) return false;
+    if (filter.offerableOnly === true && op.offerable !== true) return false;
     return true;
   });
 }

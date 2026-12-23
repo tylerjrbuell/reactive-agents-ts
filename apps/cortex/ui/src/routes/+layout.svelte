@@ -30,6 +30,7 @@
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { createResourceSyncHandler } from "$lib/resource-sync.js";
+  import { opOffersStore, parseOfferWsMessage } from "$lib/stores/op-offers.js";
   import { startBudgets } from "$lib/stores/budget-start.js";
   import { refreshBudgets } from "$lib/stores/budget-watcher.js";
   import { BUDGET_ALERT_TYPE } from "$lib/budgets.js";
@@ -224,6 +225,11 @@
 
     wsUnsub = wsClient.onMessage((raw) => {
       if (resourceSync.handle(raw)) return;
+      const offerMsg = parseOfferWsMessage(raw);
+      if (offerMsg) {
+        opOffersStore.upsert(offerMsg);
+        return;
+      }
       const msg = raw as {
         agentId?: string;
         runId?: string;

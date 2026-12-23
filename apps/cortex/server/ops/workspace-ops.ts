@@ -220,6 +220,7 @@ export const WORKSPACE_OPS: readonly AnyCortexOp[] = [
     id: "mcp.toggle",
     summary: "Enable or disable a saved MCP server configuration by name.",
     effect: "write",
+    offerable: true,
     input: ToggleMcpInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -351,6 +352,7 @@ export const WORKSPACE_OPS: readonly AnyCortexOp[] = [
     id: "skills.setMode",
     summary: "Set a living agent skill evolution mode to auto, suggest, or locked.",
     effect: "write",
+    offerable: true,
     input: SetSkillModeInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>

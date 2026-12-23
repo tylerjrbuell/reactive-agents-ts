@@ -9,6 +9,13 @@ Call the `cortex` tool with `op` set to a `noun.verb` operation ID and optional 
 Always call a `*.list` or `*.get` op first to inspect existing IDs before updating, deleting, or resolving resources.
 Never invent shell commands unless `shell-execute` is explicitly available in your tool list.
 
+## Interactive Offer Cards (--offer and offer: true)
+
+When proposing a new autonomic bot, reflex trigger, MCP setup, worker spawn, team update, Lab save, or settings change for the user to review, prefer offering an interactive creation card instead of mutating silently or dumping raw config text.
+- Via the `cortex` tool: pass `offer: true` alongside `op` and `input`. Cortex validates the fields and renders a 1-click Create or Dismiss card in Chat without mutating state until the user confirms. This works even under `read-only` posture.
+- Via the `rax cortex` CLI (when shell-execute is available): pass `--offer` (for example: `rax cortex autonomic create --offer --id daily-digest --name "Daily Digest"`).
+- Offerable ops: `autonomic.create`, `autonomic.update`, `reflex.create`, `reflex.update`, `reflex.toggle`, `worker.spawn`, `team.update`, `mcp.toggle`, `skills.setMode`, `lab.save`, `eval.run`, `settings.update`, `settings.setBudget`, and `runs.start`.
+
 ## Status and Runs
 
 - `op: status.get` — server health and resource counts. No input required.

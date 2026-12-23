@@ -85,6 +85,7 @@ import { reflexesRouter } from "./api/reflexes.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { opsRouter } from "./api/ops.js";
+import { createBridgeOfferBroadcaster, createCortexOpOfferStore } from "./ops/offer-store.js";
 import type { ExternalMcpDeps } from "./services/external-mcp-server.js";
 import { createRunTokenService, ensureUserTokenFile, type RunTokenService } from "./services/run-tokens.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
@@ -322,6 +323,9 @@ export async function startCortexServer(
     cortexLog("info", "mcp", `external MCP facade enabled at POST /mcp (scopes: ${resolvedScopes.join(",")})`);
   }
   const mcpServerTester = makeMcpServerTester(runtime.rawDb, defaultMcpProbeDeps);
+  const offerStore = createCortexOpOfferStore({
+    onEvent: createBridgeOfferBroadcaster(bridgeSvc),
+  });
   // One CortexOpDeps shared across all op surfaces: in-chat `cortex` tool, External MCP (`POST /mcp`), and `/api/ops`.
   const opDeps: ExternalMcpDeps = {
     db: runtime.rawDb,
@@ -335,6 +339,7 @@ export async function startCortexServer(
     ollamaEndpoint,
     memoryInspector,
     testMcpServer: mcpServerTester,
+    offerStore,
     stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),
     agentRemoved: (agentId) => runtime.gateway.agentRemoved(agentId),
     setAgentSkillMode: async (agentId, skillName, mode) => {
@@ -510,7 +515,7 @@ export async function startCortexServer(
         .use(reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
         .use(processesRouter(runtime.processes))
         .use(externalMcpRouter({ config: mcpConfig, deps: opDeps }))
-        .use(opsRouter({ tokens: runTokens, deps: opDeps })),
+        .use(opsRouter({ tokens: runTokens, deps: opDeps, offers: offerStore, hasAccessToken: token !== undefined })),
     )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,

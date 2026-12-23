@@ -40,6 +40,7 @@ export interface CortexOpsIo {
 interface RawParsedArgs {
   readonly urlFlag?: string;
   readonly json: boolean;
+  readonly offer: boolean;
   readonly showHelp: boolean;
   readonly inputSource?: string;
   readonly positionals: readonly string[];
@@ -87,6 +88,7 @@ export function resolveCortexToken(
 function parseRawArgs(argv: readonly string[]): RawParsedArgs {
   let urlFlag: string | undefined;
   let json = false;
+  let offer = false;
   let showHelp = false;
   let inputSource: string | undefined;
   const positionals: string[] = [];
@@ -96,12 +98,14 @@ function parseRawArgs(argv: readonly string[]): RawParsedArgs {
     const token = argv[i]!;
     if (token === "--json") {
       json = true;
+    } else if (token === "--offer") {
+      offer = true;
     } else if (token === "-h" || token === "--help") {
       showHelp = true;
     } else if (token === "--url") {
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("-")) {
-        return { json, showHelp, positionals, flags, flagError: "--url requires a value." };
+        return { json, offer, showHelp, positionals, flags, flagError: "--url requires a value." };
       }
       urlFlag = next;
       i += 1;
@@ -110,7 +114,7 @@ function parseRawArgs(argv: readonly string[]): RawParsedArgs {
     } else if (token === "--input") {
       const next = argv[i + 1];
       if (next === undefined) {
-        return { json, showHelp, positionals, flags, flagError: "--input requires @path or -." };
+        return { json, offer, showHelp, positionals, flags, flagError: "--input requires @path or -." };
       }
       inputSource = next;
       i += 1;
@@ -135,7 +139,7 @@ function parseRawArgs(argv: readonly string[]): RawParsedArgs {
     }
   }
 
-  return { urlFlag, json, showHelp, inputSource, positionals, flags };
+  return { urlFlag, json, offer, showHelp, inputSource, positionals, flags };
 }
 
 function defaultReadStdin(): Promise<string> {
@@ -239,8 +243,9 @@ export async function runCortexOps(
   const token = resolveCortexToken(env, homeDir);
 
   let catalogRes: Response;
+  const catalogPath = parsed.offer ? "/api/ops?offer=true" : "/api/ops";
   try {
-    catalogRes = await fetchFn(`${baseUrl}/api/ops`, { method: "GET", headers: buildHeaders(token) });
+    catalogRes = await fetchFn(`${baseUrl}${catalogPath}`, { method: "GET", headers: buildHeaders(token) });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     stderr(formatHealError(`Could not reach Cortex at ${baseUrl}: ${msg}`, "Start Cortex with 'rax cortex' or pass --url <url>.", "rax cortex --no-open"));
@@ -293,6 +298,18 @@ export async function runCortexOps(
     return 0;
   }
 
+  // 6b. Item 267 healer: --offer on a non-offerable op (e.g. read or destructive op)
+  if (parsed.offer && (op.offerable === false || (op.offerable === undefined && op.effect !== "write"))) {
+    stderr(
+      formatHealError(
+        `"--offer" is for creation and configuration ops, not "${op.id}" (${op.effect}).`,
+        undefined,
+        `rax cortex ${noun} ${effectiveVerb} --json`,
+      ),
+    );
+    return 2;
+  }
+
   // 7. Assemble payload and execute POST /api/ops/:id
   const assembled = await assembleOpPayload({
     op,
@@ -309,9 +326,10 @@ export async function runCortexOps(
     return 2;
   }
 
+  const execQuery = parsed.offer ? "?offer=true" : "";
   let execRes: Response;
   try {
-    execRes = await fetchFn(`${baseUrl}/api/ops/${encodeURIComponent(op.id)}`, {
+    execRes = await fetchFn(`${baseUrl}/api/ops/${encodeURIComponent(op.id)}${execQuery}`, {
       method: "POST",
       headers: buildHeaders(token, true),
       body: JSON.stringify(assembled.payload),
@@ -330,10 +348,26 @@ export async function runCortexOps(
       else stderr(`Operation "${op.id}" failed: ${errFields.message ?? errFields.error ?? "ok=false"}`);
       return errFields.error === "invalid_input" ? 2 : 1;
     }
+    if (parsed.offer && !parsed.json) {
+      const rec = resBody !== null && typeof resBody === "object" ? (resBody as Record<string, unknown>) : {};
+      const offerId = typeof rec.offerId === "string" ? rec.offerId : "pending";
+      stdout(`Offered creation card for ${op.id} (offerId: ${offerId})`);
+      return 0;
+    }
     stdout(JSON.stringify(resBody, null, 2));
     return 0;
   }
   if (execRes.status === 400) {
+    if (errFields.error === "not_offerable") {
+      stderr(
+        formatHealError(
+          `"--offer" is for creation and configuration ops, not "${op.id}".`,
+          undefined,
+          `rax cortex ${noun} ${effectiveVerb} --json`,
+        ),
+      );
+      return 2;
+    }
     stderr(formatHealError(`Invalid input for "${op.id}": ${errFields.message ?? errFields.error ?? "bad request"}`, undefined, `rax cortex ${noun} ${effectiveVerb} --help`));
     return 2;
   }

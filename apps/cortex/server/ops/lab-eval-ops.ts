@@ -98,6 +98,7 @@ export const LAB_EVAL_OPS: readonly AnyCortexOp[] = [
     id: "lab.save",
     summary: "Create or update a saved Cortex Lab agent configuration.",
     effect: "write",
+    offerable: true,
     input: SaveLabAgentInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -189,6 +190,7 @@ export const LAB_EVAL_OPS: readonly AnyCortexOp[] = [
     id: "eval.run",
     summary: "Start a graded run for a saved evaluation case.",
     effect: "write",
+    offerable: true,
     input: RunEvalCaseInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
