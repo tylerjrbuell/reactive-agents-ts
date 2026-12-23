@@ -28,7 +28,7 @@ import type { StrategyStepLog } from "./strategy-steps.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { turnEvidenceOf, type TurnEvidence } from "./chat-turn-evidence.js";
 import { mergeTurnContext, storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
-import { resolveEnableTools } from "./chat-tool-params.js";
+import { resolveEnableTools, resolveToolPosture } from "./chat-tool-params.js";
 import { addUsageCost, completedTurnCostOf, directReplyMetadata, reportedTurnCostOf, type TurnCost } from "./chat-turn-cost.js";
 import {
   TurnTraceRecorder,
@@ -47,7 +47,10 @@ import {
 import type { ChatTurnStops } from "./chat-turn-stop.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 import { syncChatSubAgentStreamEvent } from "./bot-worker-runtime-bridge.js";
-import { composeAutonomicsTurnSkills } from "./cortex-orchestration-skill.js";
+import {
+  CORTEX_ORCHESTRATION_SKILL_NAME,
+  composeAutonomicsTurnSkills,
+} from "./cortex-orchestration-skill.js";
 import type { AutonomicsTurnState } from "./autonomics-chat-tools.js";
 import type { ApprovableAgent, ChatApprovals } from "./chat-approvals.js";
 import type { ResumableAgent } from "./chat-resume.js";
@@ -289,9 +292,12 @@ export async function* executeChatStream(
     let entry: CachedChatSession;
     try {
       onDemand = await deps.prepareAutonomics(sessionId, cfg, message, rawPins);
+      const isReadOnly = resolveToolPosture(cfg) === "read-only";
       turnPins = composeAutonomicsTurnSkills(
-        rawPins,
-        deps.autonomicsTurn.isAutonomicsActive(sessionId, deps.db),
+        isReadOnly
+          ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_ORCHESTRATION_SKILL_NAME)
+          : rawPins,
+        !isReadOnly && deps.autonomicsTurn.isAutonomicsActive(sessionId, deps.db),
         deps.autonomicsTurn.deskPacks(sessionId, deps.db),
       );
       enableTools = onDemand || enableTools;

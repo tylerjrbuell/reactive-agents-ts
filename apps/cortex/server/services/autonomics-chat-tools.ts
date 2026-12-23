@@ -33,6 +33,7 @@ import {
   CORTEX_ORCHESTRATION_SKILL_NAME,
   isAutonomicsOrchestrationIntent,
   withCortexOrchestrationSkill,
+  withoutCortexOrchestrationSkillPin,
   shouldAttachAutonomicsForTurn,
 } from "./cortex-orchestration-skill.js";
 import {
@@ -537,9 +538,7 @@ export function composeChatControlExtensions(params: {
   const botId = typeof agentCfg?.botId === "string" ? agentCfg.botId : undefined;
   const orchestratorHome = isOrchestratorHomeChat(agentCfg);
   const dsaRaw = agentCfg?.dynamicSubAgents;
-  const dynamicSubAgentsEnabled =
-    dsaRaw === true ||
-    (typeof dsaRaw === "object" && dsaRaw !== null && !Array.isArray(dsaRaw) && (dsaRaw as { enabled?: unknown }).enabled === true);
+  const dynamicSubAgentsEnabled = !isReadOnly && (dsaRaw === true || (typeof dsaRaw === "object" && dsaRaw !== null && !Array.isArray(dsaRaw) && (dsaRaw as { enabled?: unknown }).enabled === true));
   // Orchestrator Home Chats attach full Cortex orchestration + worker tools by default on turn 1
   // (not gated on a brittle keyword regex) so they can scaffold peer Autonomics, Reflexes, and workers immediately.
   const fullAutonomicsAttached = Boolean(
@@ -655,10 +654,8 @@ export function resolveChatOrchestrationSkills(
     opts.posture !== "read-only" &&
     (opts.agentControl || opts.autonomicsOnDemand || opts.orchestratorHome === true);
   if (orchestrationAttached) {
-    next = withCortexOrchestrationSkill(next, {
-      pin: opts.autonomicsOnDemand && !opts.agentControl && opts.orchestratorHome !== true,
-    });
-  }
+    next = withCortexOrchestrationSkill(next, { pin: opts.autonomicsOnDemand && !opts.agentControl && opts.orchestratorHome !== true });
+  } else if (opts.posture === "read-only") next = withoutCortexOrchestrationSkillPin(next);
   if (opts.attached && opts.deskPacks && opts.deskPacks.length > 0) {
     next = withDeskSkills(next, opts.deskPacks, { pin: true });
   }

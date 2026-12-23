@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
-import { getChatSession } from "../db/chat-queries.js";
+import { getChatSession, getChatTurns } from "../db/chat-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import type { BuildCortexAgentParams } from "../services/build-cortex-agent.js";
@@ -340,6 +340,69 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
       const pAfter = paramsOf(sid);
       expect((pAfter.extraTools ?? []).map((t) => t.definition.name)).toEqual([...AUTONOMICS_TOOL_NAMES]);
       expect(pAfter.skills?.paths ?? []).toContain(cortexOrchestrationSkillDir());
+    } finally {
+      await svc.disposeAll();
+    }
+  }, 30_000);
+
+  it("strips ghost cortex-orchestration skill pins from resolveChatOrchestrationSkills and run-started.config under read-only (QA Cycle 3 Item 261)", async () => {
+    // 1. Unit pin: resolveChatOrchestrationSkills strips pre-existing cortex-orchestration pins under read-only
+    const strippedOnly = resolveChatOrchestrationSkills(
+      { paths: [], activate: ["cortex-orchestration"] },
+      {
+        agentControl: true,
+        autonomicsOnDemand: true,
+        orchestratorHome: true,
+        attached: true,
+        posture: "read-only",
+      },
+    );
+    expect(strippedOnly.activate).toBeUndefined();
+    expect(strippedOnly.paths).not.toContain(cortexOrchestrationSkillDir());
+
+    const keptOther = resolveChatOrchestrationSkills(
+      { paths: [], activate: ["Cortex-Orchestration", "custom-readonly-skill"] },
+      {
+        agentControl: false,
+        autonomicsOnDemand: true,
+        orchestratorHome: false,
+        attached: true,
+        posture: "read-only",
+      },
+    );
+    expect(keptOther.activate).toEqual(["custom-readonly-skill"]);
+
+    // 2. End-to-end pin: ChatSessionService.chatStream under read-only never records cortex-orchestration in run-started.config.skills.pinned
+    const svc = new ChatSessionService(db);
+    svc.attachAutonomicsControl(deps);
+    try {
+      const sid = await svc.createSession({
+        name: "ro-no-ghost-pin",
+        agentConfig: {
+          provider: "test",
+          model: "test-model",
+          strategy: "reactive",
+          maxIterations: 4,
+          toolPosture: "read-only",
+          traceRuns: false,
+          skills: { paths: [], activate: ["cortex-orchestration"] },
+          testScenario: [{ text: "Read-only reply without orchestration pin." }],
+        },
+      });
+      for await (const _ of svc.chatStream(
+        sid,
+        "List my autonomics and explain how they are configured",
+        undefined,
+        undefined,
+        { skills: ["cortex-orchestration"] },
+      )) {
+        void _;
+      }
+      const turns = getChatTurns(db, sid);
+      const assistantTurn = [...turns].reverse().find((t) => t.role === "assistant");
+      expect(assistantTurn).toBeDefined();
+      const pinned = assistantTurn?.trace?.skills?.pinned ?? [];
+      expect(pinned).not.toContain("cortex-orchestration");
     } finally {
       await svc.disposeAll();
     }

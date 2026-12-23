@@ -45,6 +45,7 @@ describe("Bot dynamicSubAgents wiring & parity", () => {
       name: "Lead Bot",
       provider: "anthropic",
       model: "claude-sonnet-4-20250514",
+      toolPosture: "auto",
     });
     expect(created.ok).toBe(true);
     if (!created.ok) return;

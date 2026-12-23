@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import {
+  MUTATING_BUILTIN_TOOLS,
   ToolPostureSchema,
   applyDefaultChatPosture,
   buildToolCatalogSummary,
@@ -17,7 +18,7 @@ import { makeToolPolicyGate } from "@reactive-agents/tools";
 import { AUTONOMICS_TOOL_NAMES } from "../services/autonomics-chat-tools.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
-import { chatPostureParams, resolveEnableTools } from "../services/chat-tool-params.js";
+import { chatPostureParams, chatToolParams, resolveEnableTools } from "../services/chat-tool-params.js";
 import {
   LOAD_MCP_SERVER_TOOL_NAME,
   McpLazyTurnState,
@@ -481,5 +482,73 @@ describe("autonomics toolPosture integration", () => {
     expect(listed.autonomics[0]?.toolPosture).toBe("read-only");
 
     expect(postureFromAutonomicPolicy(updated.entry.policySummary)).toBe("read-only");
+  });
+
+  it("strips spawn-agent and dynamicSubAgents on read-only Orchestrator surfaces (QA Cycle 3 Item 261)", async () => {
+    expect(MUTATING_BUILTIN_TOOLS).toContain("spawn-agent");
+    expect(MUTATING_BUILTIN_TOOLS).toContain("spawn-agents");
+    expect(isMutatingToolName("spawn-agent")).toBe(true);
+    expect(isMutatingToolName("spawn-agents")).toBe(true);
+
+    const policy = buildToolPosturePolicy("read-only");
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy!.tools!));
+    const spawnRes = await Effect.runPromise(
+      gate.evaluate({ toolName: "spawn-agent", riskLevel: "high", requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+    );
+    expect(spawnRes.decision).toBe("deny");
+
+    // chatToolParams suppresses dynamicSubAgents in read-only, preserves in auto & explicit
+    const roToolParams = chatToolParams(
+      { provider: "test", toolPosture: "read-only", dynamicSubAgents: { enabled: true } },
+      true,
+      [],
+    );
+    expect(roToolParams.dynamicSubAgents).toBeUndefined();
+
+    const autoToolParams = chatToolParams(
+      { provider: "test", toolPosture: "auto", dynamicSubAgents: { enabled: true } },
+      true,
+      [],
+    );
+    expect(autoToolParams.dynamicSubAgents).toEqual({ enabled: true });
+
+    // Full Orchestrator Home Chat build under read-only exposes 0 mutating/spawning tools
+    const db = makeDb();
+    const svc = new ChatSessionService(db);
+    svc.attachAutonomicsControl({ db, gateway: makeGateway() });
+    try {
+      const sid = await svc.createSession({
+        agentConfig: {
+          provider: "test",
+          model: "test-model",
+          toolPosture: "read-only",
+          isBotHomeChat: true,
+          botRole: "orchestrator",
+          botId: "orch-ro",
+          dynamicSubAgents: { enabled: true },
+          traceRuns: false,
+        },
+      });
+      const cfg = svc.sessionConfig(sid)!;
+      const builderAccess = svc as unknown as {
+        buildChatAgentParams(
+          sessionId: string,
+          agentConfig: Record<string, unknown>,
+          stableAgentId: string | undefined,
+        ): import("../services/build-cortex-agent.js").BuildCortexAgentParams;
+      };
+      const params = builderAccess.buildChatAgentParams(sid, normalizeCortexAgentConfig(cfg), "orch-ro");
+      expect(params.dynamicSubAgents).toBeUndefined();
+      const agentConfig = cortexParamsToAgentConfig(params);
+      expect(agentConfig.dynamicSubAgents).toBeUndefined();
+      const allowed = agentConfig.tools?.allowedTools ?? [];
+      expect(allowed).not.toContain("spawn-agent");
+      expect(allowed).not.toContain("spawn-agents");
+      expect(allowed).not.toContain("manage-agents");
+      expect(allowed.filter((t) => isMutatingToolName(t))).toEqual([]);
+      expect((params.extraTools ?? []).map((t) => t.definition.name).filter((n) => isMutatingToolName(n))).toEqual([]);
+    } finally {
+      await svc.disposeAll();
+    }
   });
 });

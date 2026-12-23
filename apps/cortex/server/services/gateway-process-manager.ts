@@ -150,7 +150,8 @@ export function gatewayConfigToBuildParams(input: {
   const maxIterations = posNum(config.maxIterations);
   const minIterations = posNum(config.minIterations);
   const timeout = posNum(config.timeout);
-  const dynamicSubAgents = resolveBotDynamicSubAgents(config);
+  const dynamicSubAgents =
+    input.posture?.posture === "read-only" ? undefined : resolveBotDynamicSubAgents(config);
   const delegationLines = buildBotDelegationSystemLines({
     role: str(config.role),
     dynamicSubAgents: dynamicSubAgents?.enabled === true,

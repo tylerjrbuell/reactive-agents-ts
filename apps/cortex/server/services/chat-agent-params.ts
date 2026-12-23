@@ -29,6 +29,7 @@ import {
   resolveChatOrchestrationSkills,
   type AutonomicsChatToolsDeps,
 } from "./autonomics-chat-tools.js";
+import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
 import type { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { effectiveDurableRuns } from "./durable-default.js";
@@ -390,9 +391,14 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     ...(retryPolicy ? { retryPolicy } : {}),
     ...(observabilityVerbosity ? { observabilityVerbosity } : {}),
     skills,
-    ...(autonomicsTurn.builtinPins(sessionId).length > 0
-      ? { builtinSkillPins: autonomicsTurn.builtinPins(sessionId) }
-      : {}),
+    ...(() => {
+      const rawPins = autonomicsTurn.builtinPins(sessionId);
+      const filteredPins =
+        posture.posture === "read-only"
+          ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_ORCHESTRATION_SKILL_NAME)
+          : rawPins;
+      return filteredPins.length > 0 ? { builtinSkillPins: filteredPins } : {};
+    })(),
     ...(budget ? { budget } : {}),
     ...(grounding ? { grounding } : {}),
     ...(fabricationGuard ? { fabricationGuard } : {}),

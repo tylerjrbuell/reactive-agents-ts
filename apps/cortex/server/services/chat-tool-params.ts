@@ -58,8 +58,10 @@ export function chatToolParams(
   if (egress) out.egress = egress;
   if (!enableTools) return out;
 
+  const isReadOnly = resolveToolPosture(agentConfig) === "read-only";
   const dsa = agentConfig.dynamicSubAgents;
   const dsaEnabled =
+    !isReadOnly &&
     !!dsa &&
     typeof dsa === "object" &&
     !Array.isArray(dsa) &&
