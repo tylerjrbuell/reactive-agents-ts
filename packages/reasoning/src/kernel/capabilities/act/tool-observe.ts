@@ -17,7 +17,7 @@
  */
 import { Effect, Option, Ref } from "effect";
 import { ObservableLogger, type LogEvent } from "@reactive-agents/observability";
-import { runHealingPipeline, type ToolCallSpec } from "@reactive-agents/tools";
+import { runHealingPipeline, withPreApprovedToolCall, type ToolCallSpec } from "@reactive-agents/tools";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import {
   emitToCompose,
@@ -40,7 +40,7 @@ import { resolveBatchBlockApprovals } from "./batch-approval.js";
 import { makeStep } from "../sense/step-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
 import { type RunLedger } from "../../ledger/run-ledger.js";
-import { recordToolDispatch } from "../../ledger/emit.js";
+import { recordApprovalJudged, recordToolDispatch } from "../../ledger/emit.js";
 import { appendAnnounced, ledgerSinkTarget } from "../../ledger/ledger-sink.js";
 import { makeObservationResult, TOOL_POLICY_OUTCOME } from "../../utils/observation-helpers.js";
 import { toolCallCompletedEvent, toolCallStartedEvent } from "../../utils/tool-call-events.js";
@@ -673,16 +673,14 @@ export function executeToolAndObserve(
       const obsStep = makeStep("observation", approval.message, {
         toolCallId: ctx.callId,
         observationResult: makeObservationResult(toolName, false, approval.message, NEVER_RAN),
+        ...(approval.judgment ? { approvalJudged: approval.judgment } : {}),
       });
+      if (config.ledgerSink && approval.judgment) {
+        const j = approval.judgment;
+        yield* appendAnnounced(config.ledgerSink, (l) => recordApprovalJudged(l, j, ctx.iteration), ledgerSinkTarget(config.eventBus ?? Option.none(), config.taskId ?? "reasoning", config.agentId, "tool-observe.ledger-sink"));
+      }
       yield* emitEarlyToolOutcome(approval.message, { success: false, policyRefusal: true });
-      return {
-        obsStep,
-        content: approval.message,
-        success: false,
-        durationMs: 0,
-        healed,
-        healedArgs: args,
-      } satisfies ToolObserveResult;
+      return { obsStep, content: approval.message, success: false, durationMs: 0, healed, healedArgs: args } satisfies ToolObserveResult;
     }
 
     // ── 2. ToolService unavailable → failed observation (parity with act.ts) ─
@@ -762,7 +760,7 @@ export function executeToolAndObserve(
     // stop wait for the tool to return: a cut tool is ambiguous and a resumed
     // run would call it again, which can repeat a write. A cut call still
     // closes its durable record: `interrupted`, with the verb when known.
-    const exec = yield* executeNativeToolCall(
+    const rawExec = executeNativeToolCall(
       toolService.value,
       { id: ctx.callId, name: toolName, arguments: args },
       config.agentId ?? "reasoning-agent",
@@ -782,7 +780,8 @@ export function executeToolAndObserve(
         // The called tool's exposed schema: a rejected-arguments hint shows it.
         ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),
       },
-    ).pipe(
+    );
+    const exec = yield* (approval.gated && approval.approved ? withPreApprovedToolCall(toolName, args)(rawExec) : rawExec).pipe(
       Effect.onInterrupt(() => {
         if (effectSpec === undefined || durableCtl?.onToolEffectEnd === undefined) return Effect.void;
         const kind = standingRunControl(durableCtl);
@@ -921,6 +920,7 @@ export function executeToolAndObserve(
       // the ledgerSink path below read the obs step), so no writer outside
       // kernel/ledger/ ever appends — check-ledger-writes.sh still holds.
       ...(exec.subAgentLedger ? { subAgentLedger: exec.subAgentLedger } : {}),
+      ...(approval.gated && approval.judgment ? { approvalJudged: approval.judgment } : {}),
     });
 
     // ── 9b. RunLedger mint (C8) — config-gated sink ──────────────────────────

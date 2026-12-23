@@ -32,6 +32,8 @@ import {
   inspectToolPolicyGate,
   preflightToolCall,
   resolveToolEffect,
+  type AnswerForMeOptions,
+  type ApprovalJudgedFact,
   type ApprovalVerdict,
   type ToolDefinition,
   type ToolEffect,
@@ -39,10 +41,12 @@ import {
 import { shouldGate, type ApprovalGateConfig } from "../decide/tool-gating.js";
 import type { ToolServiceInstance } from "../../state/kernel-state.js";
 
-/** A human's decision on one gated call. `reason` is surfaced in the deny observation. */
+/** A human's or System-1 decider's decision on one gated call. `reason` is surfaced in the deny observation. */
 export interface ApprovalDecision {
   readonly approve: boolean;
   readonly reason?: string;
+  /** Optional typed audit fact produced by `answer-for-me` (System-1 or red-line floor). */
+  readonly judgment?: ApprovalJudgedFact;
 }
 
 /**
@@ -59,6 +63,10 @@ export interface PendingApproval {
   readonly toolName: string;
   readonly args: unknown;
   readonly iteration: number;
+  /** Resolved {@link ToolEffect} from `ToolPolicyGate` / `resolveToolEffect`, when known. */
+  readonly effect?: ToolEffect;
+  /** Policy or tool-input reason that paused this call for approval, when known. */
+  readonly reason?: string;
   /**
    * How long the decider should wait for a human, in ms, from the policy's
    * `timeoutMs`. Absent ⇒ the decider's own default. The kernel does not
@@ -88,6 +96,12 @@ export interface PendingApproval {
 /** Which half of Durable HITL a gated call goes through. */
 export type ApprovalMode = "detach" | "block";
 
+/** Serializable `answer-for-me` System-1 approval judge options carried on `ResolvedApprovalPolicy` and `ConfiguredApprovalPolicy`. */
+export type ConfiguredAnswerForMe = Omit<AnswerForMeOptions, "humanFallback"> & {
+  /** Opt-in switch (defaults to `true` when object is present). */
+  readonly enabled?: boolean;
+};
+
 /**
  * The resolved, kernel-facing approval policy — the CANONICAL shape. Both
  * `KernelInput.approvalPolicy` and `RunEnvelope.rails.approvalPolicy` are typed
@@ -106,6 +120,11 @@ export interface ResolvedApprovalPolicy extends ApprovalGateConfig {
    * default). Ignored in detach mode, where the run is paused, not waiting.
    */
   readonly timeoutMs?: number;
+  /**
+   * Opt-in `answer-for-me` 3-tier System-1 approval judge configuration.
+   * Activates ONLY when `posture === "answer-for-me"` or explicitly configured.
+   */
+  readonly answerForMe?: ConfiguredAnswerForMe;
 }
 
 /**
@@ -141,12 +160,18 @@ export type AuthoredApprovalPolicy = Partial<ConfiguredApprovalPolicy>;
  */
 export type BlockApprovalOutcome =
   | { readonly gated: false }
-  | { readonly gated: true; readonly approved: true; readonly verdict?: ApprovalVerdictSummary }
+  | {
+      readonly gated: true;
+      readonly approved: true;
+      readonly verdict?: ApprovalVerdictSummary;
+      readonly judgment?: ApprovalJudgedFact;
+    }
   | {
       readonly gated: true;
       readonly approved: false;
       readonly message: string;
       readonly verdict?: ApprovalVerdictSummary;
+      readonly judgment?: ApprovalJudgedFact;
     };
 
 /**
@@ -286,6 +311,8 @@ export function resolveBlockApproval(
       toolName,
       args,
       iteration: ctx.iteration,
+      ...(verdict.effect !== undefined ? { effect: verdict.effect } : {}),
+      ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}),
       ...(policy.timeoutMs !== undefined ? { timeoutMs: policy.timeoutMs } : {}),
     };
     const decideEff = Effect.suspend(() => policy.decide!(pendingReq));
@@ -312,13 +339,16 @@ export function resolveBlockApproval(
             }),
       ),
     );
-    if (decision.approve) return { gated: true, approved: true, ...withVerdict };
+    const withJudgment =
+      decision.judgment !== undefined ? { judgment: decision.judgment } : {};
+    if (decision.approve) return { gated: true, approved: true, ...withVerdict, ...withJudgment };
     const reasonSuffix = decision.reason ? ` Reason: ${decision.reason}` : "";
     return {
       gated: true,
       approved: false,
       message: `[Tool "${toolName}" was denied by the approval handler.${reasonSuffix} Blocked — the call did not run.]`,
       ...withVerdict,
+      ...withJudgment,
     };
   });
 }

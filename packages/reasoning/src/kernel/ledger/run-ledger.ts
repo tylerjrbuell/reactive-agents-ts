@@ -284,6 +284,23 @@ export interface UserSteeringEntry extends LedgerEntryBase {
   readonly preview: string;
 }
 
+/**
+ * Typed audit fact for an `answer-for-me` approval judgment (Tier-1 System-1
+ * `JudgmentService` verdict or Tier-2 deterministic red-line floor hit).
+ */
+export interface ApprovalJudgedEntry extends LedgerEntryBase {
+  readonly kind: "approval-judged";
+  readonly toolName: string;
+  readonly effect: "read" | "write" | "destructive" | "unknown";
+  readonly tier: "system1" | "redline";
+  readonly model?: string;
+  readonly decision: "approve" | "deny" | "escalate-to-human";
+  readonly confidence?: number;
+  readonly rationale: string;
+  readonly latencyMs: number;
+  readonly stepId?: string;
+}
+
 /** The append-only entry union. */
 export type LedgerEntry =
   | ToolInvocationEntry
@@ -299,7 +316,8 @@ export type LedgerEntry =
   | ResultTruncatedEntry
   | SkillActivatedEntry
   | PlanFindingEntry
-  | UserSteeringEntry;
+  | UserSteeringEntry
+  | ApprovalJudgedEntry;
 
 /**
  * The fact families the ledger can record — DERIVED from {@link LedgerEntry}

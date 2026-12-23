@@ -20,7 +20,8 @@
  * is Phase 3/6 work (the ideal-architecture single-authority pillar); this
  * hotfix only makes the mechanism real and reachable.
  */
-import { Cause, Context, Effect } from "effect";
+import { Cause, Context, Effect, Option } from "effect";
+import { canonicalToolArgsJson } from "@reactive-agents/core";
 import type { ToolDefinition } from "../types.js";
 
 export interface ToolApprovalRequest {
@@ -101,3 +102,75 @@ export function evaluateToolApprovalGate(
 /** True when the tool definition demands approval before execution. */
 export const definitionRequiresApproval = (def: ToolDefinition): boolean =>
   def.requiresApproval === true;
+
+interface PreApprovedCallGrant {
+  readonly toolName: string;
+  readonly argsKey: string;
+  used: boolean;
+}
+
+class PreApprovedToolCallGrant extends Context.Tag("PreApprovedToolCallGrant")<
+  PreApprovedToolCallGrant,
+  PreApprovedCallGrant
+>() {}
+
+function canonicalArgsKey(args: unknown): string {
+  const normalized =
+    typeof args === "object" && args !== null && !Array.isArray(args)
+      ? (args as Record<string, unknown>)
+      : {};
+  return canonicalToolArgsJson(normalized);
+}
+
+/**
+ * Scope a one-shot per-call approval grant around a single `ToolService.execute`
+ * invocation after the converged Kernel approval gate has already approved it.
+ *
+ * Prevents double-prompting `ToolApprovalGate` (and prevents fail-closed denial
+ * when `ToolApprovalGate` is absent) for the exact `(toolName, args)` pair that
+ * just cleared the Kernel gate, without weakening direct `ToolService.execute`
+ * calls or nested tool invocations.
+ *
+ * @param toolName - Approved tool name
+ * @param args - Approved call arguments
+ * @returns Effect combinator attaching the one-shot grant to the scoped Effect
+ */
+export const withPreApprovedToolCall =
+  (toolName: string, args: unknown) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.suspend(() =>
+      Effect.provideService(effect, PreApprovedToolCallGrant, {
+        toolName,
+        argsKey: canonicalArgsKey(args),
+        used: false,
+      }),
+    );
+
+/**
+ * Consume a matching one-shot per-call approval grant set by
+ * {@link withPreApprovedToolCall}. Returns `true` at most once for the exact
+ * approved `(toolName, args)` call, and `false` for any other call or caller.
+ */
+export function consumePreApprovedToolCall(
+  toolName: string,
+  rawArgs: unknown,
+  validatedArgs?: Record<string, unknown>,
+): Effect.Effect<boolean, never> {
+  return Effect.serviceOption(PreApprovedToolCallGrant).pipe(
+    Effect.map((grantOpt) => {
+      if (Option.isNone(grantOpt)) return false;
+      const grant = grantOpt.value;
+      if (grant.used || grant.toolName !== toolName) {
+        return false;
+      }
+      const rawKey = canonicalArgsKey(rawArgs);
+      const validKey =
+        validatedArgs !== undefined ? canonicalArgsKey(validatedArgs) : rawKey;
+      if (grant.argsKey !== rawKey && grant.argsKey !== validKey) {
+        return false;
+      }
+      grant.used = true;
+      return true;
+    }),
+  );
+}

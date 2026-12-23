@@ -22,7 +22,12 @@ import {
   defaultToolDisclosureMode,
   fromDisclosureMode,
 } from "@reactive-agents/reasoning";
-import type { BuildRunEnvelopeOptions, RunEnvelopeData } from "@reactive-agents/reasoning";
+import type {
+  BlockApprovalDecider,
+  BuildRunEnvelopeOptions,
+  RunEnvelopeData,
+} from "@reactive-agents/reasoning";
+import { evaluateAnswerForMe } from "@reactive-agents/tools";
 import type { RunPosture, TaskContract } from "@reactive-agents/core";
 import type { ReactiveAgentsConfig } from "../types.js";
 import { disclosureHarness } from "./tool-disclosure.js";
@@ -189,11 +194,42 @@ export function buildRunEnvelopeFromConfig(
           // block mode ⇒ `resolveBlockApproval` denies by default.
           // A live `detach` wait asks a person (approveRun/denyRun) and, like a
           // durable detach, ignores `onApprove`.
-          ...(live
-            ? { decide: liveApprovalDecider(runTask !== undefined ? { task: runTask } : {}) }
-            : config.approvalPolicy.onApprove
-              ? { decide: withDecisionTimeout(wrapApprovalDecider(config.approvalPolicy.onApprove)) }
-              : {}),
+          ...(() => {
+            const humanDecider: BlockApprovalDecider | undefined = live
+              ? liveApprovalDecider(runTask !== undefined ? { task: runTask } : {})
+              : config.approvalPolicy!.onApprove
+                ? withDecisionTimeout(wrapApprovalDecider(config.approvalPolicy!.onApprove))
+                : undefined;
+            const afm = config.approvalPolicy!.answerForMe;
+            if (afm !== undefined && afm.enabled !== false) {
+              const decide: BlockApprovalDecider = (pending) =>
+                evaluateAnswerForMe(
+                  {
+                    toolName: pending.toolName,
+                    arguments: pending.args,
+                    resolvedEffect: pending.effect ?? "unknown",
+                    ...(runTask !== undefined ? { taskGoal: runTask } : {}),
+                    ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+                  },
+                  {
+                    ...afm,
+                    ...(humanDecider !== undefined
+                      ? {
+                          humanFallback: (req) =>
+                            humanDecider({
+                              ...pending,
+                              toolName: req.toolName,
+                              args: req.arguments,
+                              reason: req.escalationReason,
+                            }),
+                        }
+                      : {}),
+                  },
+                );
+              return { decide };
+            }
+            return humanDecider !== undefined ? { decide: humanDecider } : {};
+          })(),
         }
       : undefined,
     ...(askWaitsLive(config) ? { askUser: liveAskUser(runTask !== undefined ? { task: runTask } : {}) } : {}),

@@ -24,6 +24,7 @@ import { builtinTools } from "./skills/builtin.js";
 import { ToolResultCache, invalidatesCachedResults, isResultCacheable } from "./caching/tool-result-cache.js";
 import {
   ToolApprovalGate,
+  consumePreApprovedToolCall,
   definitionRequiresApproval,
   evaluateToolApprovalGate,
 } from "./governance/tool-approval-gate.js";
@@ -465,7 +466,10 @@ export const ToolServiceLive = Layer.effect(
         // fails closed if ToolApprovalGate is absent).
         const needsApproval =
           definitionRequiresApproval(tool.definition) || policyRequiresApproval;
-        if (needsApproval) {
+        const preApproved = needsApproval
+          ? yield* consumePreApprovedToolCall(toolName, args, validatedArgs)
+          : false;
+        if (needsApproval && !preApproved) {
           const gateOpt = yield* Effect.serviceOption(ToolApprovalGate);
           if (Option.isNone(gateOpt)) {
             if (policyRequiresApproval) {
