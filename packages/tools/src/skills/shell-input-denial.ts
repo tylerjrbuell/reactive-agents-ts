@@ -11,10 +11,29 @@
  * (type-only import aside), so the definition module can use it at load time.
  */
 import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } from "./shell-command-catalog.js";
-import { isRedirectAmpersand, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
+import { isRedirectAmpersand, shellWords, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
 import type { AllowedRoot } from "./path-policy.js";
 import { checkShellPaths } from "./shell-path-guard.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
+import { isAllowedShellEnvKey } from "./shell-run-config.js";
+import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
+import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
+
+/**
+ * Rules in the default block-list that intentionally inspect quoted arguments
+ * (awk/sed script programs and quoted git options like `git '--exec-path=...'`).
+ */
+const UNMASKED_BLOCK_PATTERNS: ReadonlySet<RegExp> = new Set(
+  [...SCRIPT_BLOCKED_RULES, ...GIT_BLOCKED_RULES].map((r) => r.pattern),
+);
+
+/**
+ * Test one block-list pattern against either the unmasked command (for
+ * script/git rules that inspect quoted strings) or the quote-masked command.
+ */
+export function patternMatchesCommand(pattern: RegExp, raw: string, masked: string): boolean {
+  return pattern.test(UNMASKED_BLOCK_PATTERNS.has(pattern) ? raw : masked);
+}
 
 // The run's additional roots, for the handler (shell-execution.ts) to pass in.
 export { getAdditionalRoots } from "./path-policy.js";
@@ -26,22 +45,158 @@ import { classifyShellCommand } from "./shell-command-effect.js";
 const MAX_COMMAND_LENGTH = 4096;
 
 /**
- * Sanitize a command string: strip null bytes, ANSI escapes, newlines,
- * carriage returns, and enforce a maximum length. Returns empty string
- * for excessively long commands (which will then be rejected as empty).
+ * Sanitize a command string: strip null bytes, ANSI escapes, normalize CRLF/CR
+ * to unix newlines, and enforce a maximum length. Returns empty string for
+ * excessively long commands (which will then be rejected as empty).
+ *
+ * Unix newlines are preserved so {@link splitCommandSegments} and
+ * {@link parseHeredoc} can distinguish statement separators from quoted
+ * strings and heredoc bodies.
  */
 export function sanitizeCommand(raw: string): string {
   if (raw.length > MAX_COMMAND_LENGTH) return "";
-  const cleaned = raw
+  return raw
     .replace(/\x00/g, " ")
     // eslint-disable-next-line no-control-regex
     .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
     .trim();
-  // A single trailing heredoc keeps its newlines (they are data); see ./shell-heredoc.ts.
-  const unixLines = cleaned.replace(/\r\n/g, "\n");
-  if (!unixLines.includes("\r") && parseHeredoc(unixLines) !== null) return unixLines;
-  // Strip newlines and carriage returns — prevents CWE-78 newline injection
-  return cleaned.replace(/[\r\n]+/g, " ").trim();
+}
+
+/**
+ * Replace inactive literal characters inside quotes and backslash escapes with
+ * spaces so regex block-list rules inspect only active shell syntax.
+ *
+ * - Single quotes `'...'`: contents become spaces (nothing executes in `sh`).
+ * - Double quotes `"..."`: literal contents become spaces, backslash escapes
+ *   (`\"`, `\$`, `` \` ``, `\\`) become spaces, while unescaped `$(`, `${`,
+ *   and `` ` `` remain visible so block-list rules still catch them.
+ * - Outside quotes: non-newline backslash escapes (`\<ch>`) become spaces.
+ * - Single trailing heredocs: a quoted heredoc masks only its head line (its
+ *   body is literal data); an unquoted heredoc masks its head line and leaves
+ *   its body unmasked so destructive commands in unquoted bodies stay blocked.
+ */
+export function maskQuotedForBlocklist(command: string): string {
+  if (command.includes("\n")) {
+    const heredoc = parseHeredoc(command);
+    if (heredoc !== null) {
+      const maskedHead = maskQuotedSegment(heredoc.head);
+      return heredoc.quoted ? maskedHead : `${maskedHead}\n${heredoc.body}`;
+    }
+  }
+  return maskQuotedSegment(command);
+}
+
+function maskQuotedSegment(text: string): string {
+  let out = "";
+  let quote: "'" | '"' | null = null;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = i + 1 < text.length ? text[i + 1]! : "";
+
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = null;
+        out += ch;
+      } else {
+        out += ch === "\n" ? "\n" : " ";
+      }
+      continue;
+    }
+
+    if (quote === '"') {
+      if (ch === "\\") {
+        if (i + 1 < text.length && '"\\$`'.includes(next)) {
+          out += "  ";
+          i++;
+        } else if (next === "\n") {
+          out += " \n";
+          i++;
+        } else {
+          out += " ";
+        }
+        continue;
+      }
+      if (ch === '"') {
+        quote = null;
+        out += ch;
+        continue;
+      }
+      if (ch === "$" && (next === "(" || next === "{")) {
+        out += ch + next;
+        i++;
+        continue;
+      }
+      if (ch === "`" || ch === "\n") {
+        out += ch;
+        continue;
+      }
+      out += " ";
+      continue;
+    }
+
+    if (ch === "\\") {
+      if (i + 1 < text.length) {
+        if (next === "\n") {
+          out += "\\\n";
+        } else {
+          out += "  ";
+        }
+        i++;
+      } else {
+        out += " ";
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+
+/**
+ * Return the first forbidden environment variable key assigned in any segment
+ * (leading `KEY=val`, `env KEY=val`, or `export KEY=val` / `export KEY`), or
+ * `null` when every assignment uses an allowed key per {@link isAllowedShellEnvKey}.
+ */
+function findForbiddenEnvKey(command: string): string | null {
+  for (const seg of splitCommandSegments(command)) {
+    const trimmed = seg.trim();
+    if (!trimmed) continue;
+    const words = shellWords(trimmed);
+    let i = 0;
+    if (words[i] === "env") {
+      i++;
+      while (i < words.length && words[i]!.startsWith("-")) i++;
+    }
+    while (i < words.length) {
+      const w = words[i]!;
+      const eq = w.indexOf("=");
+      if (eq <= 0) break;
+      const key = w.slice(0, eq);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !key.toUpperCase().startsWith("BASH_FUNC_")) break;
+      if (!isAllowedShellEnvKey(key)) return key;
+      i++;
+    }
+    if (words[i] === "export") {
+      for (const w of words.slice(i + 1)) {
+        if (w.startsWith("-")) continue;
+        const eq = w.indexOf("=");
+        const key = eq === -1 ? w : w.slice(0, eq);
+        if (key && !isAllowedShellEnvKey(key)) return key;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -90,7 +245,10 @@ export function findDisallowedCommand(
  *
  * Returns an error message if unsafe, or `null` if safe.
  */
-function detectShellExpansion(command: string): string | null {
+function detectShellExpansion(
+  command: string,
+  options?: { readonly allowCommandSubstitution?: boolean },
+): string | null {
   let inSingle = false;
   let inDouble = false;
 
@@ -112,6 +270,7 @@ function detectShellExpansion(command: string): string | null {
     // $VAR / ${VAR} / $(...) — variable and command substitution.
     // A `$` followed by a digit (e.g. `$5`) is not a shell variable, so allow it.
     if (ch === "$" && /[A-Za-z_{(]/.test(next)) {
+      if (next === "(" && options?.allowCommandSubstitution === true) continue;
       return "shell variable/command expansion ($…) is not supported by shell-execute";
     }
     // Backtick command substitution.
@@ -131,7 +290,7 @@ function detectShellExpansion(command: string): string | null {
         continue;
       }
       if (!isRedirectAmpersand(command, i)) {
-        return "background operator '&' is not supported by shell-execute (escapes the timeout)";
+        return "background operator '&' is not supported by shell-execute (use background: true instead)";
       }
     }
   }
@@ -272,6 +431,15 @@ export function checkShellInput(
     }
   }
 
+  // ── 1c. Forbidden env assignments (hard-blocked in all modes) ──
+  const forbiddenEnv = findForbiddenEnvKey(command);
+  if (forbiddenEnv !== null) {
+    return refuse(
+      "forbidden-env",
+      `Command blocked by security policy: environment variable "${forbiddenEnv}" is forbidden (loader/runtime/shell-startup override)`,
+    );
+  }
+
   // ── 2. Allow-list check ──
   const disallowed = policy.allowlistMode === "classifier" ? null : findDisallowedCommand(command, policy.allowedCommands);
   if (disallowed !== null) {
@@ -305,9 +473,17 @@ export function checkShellInput(
     );
   }
 
-  // ── 3. Block-list check (default rules skip redirects to exactly /dev/null; custom patterns see the raw command) ──
-  const scanned = policy.customBlocklist ? command : withoutNullRedirects(command);
-  const blocked = policy.blockedRules.find((rule) => rule.pattern.test(scanned));
+  // ── 3. Block-list check (default rules inspect unquoted syntax and skip redirects to exactly /dev/null) ──
+  const classifierMode = policy.allowlistMode === "classifier";
+  const rawScanned = policy.customBlocklist ? command : withoutNullRedirects(command);
+  const maskedScanned = policy.customBlocklist ? command : maskQuotedForBlocklist(rawScanned);
+  const blocked = policy.blockedRules.find(
+    (rule) =>
+      !(classifierMode && !policy.customBlocklist && rule.reason.startsWith("$(...)")) &&
+      (policy.customBlocklist
+        ? rule.pattern.test(rawScanned)
+        : patternMatchesCommand(rule.pattern, rawScanned, maskedScanned)),
+  );
   if (blocked) {
     return refuse("blocked-pattern", `Command blocked by security policy: ${blockedRuleMessage(blocked, policy.allowedCommands)}`);
   }
@@ -316,10 +492,11 @@ export function checkShellInput(
   // A heredoc body is data to `sh`, so the quote-aware scan covers the command line only;
   // an unquoted body is scanned for the expansions `sh` performs there.
   const heredoc = command.includes("\n") ? parseHeredoc(command) : null;
+  const expansionOpts = classifierMode ? { allowCommandSubstitution: true } : undefined;
   const expansionIssue =
     heredoc === null
-      ? detectShellExpansion(command)
-      : detectShellExpansion(heredoc.head) ?? (heredoc.quoted ? null : heredocBodyExpansion(heredoc.body));
+      ? detectShellExpansion(command, expansionOpts)
+      : detectShellExpansion(heredoc.head, expansionOpts) ?? (heredoc.quoted ? null : heredocBodyExpansion(heredoc.body));
   if (expansionIssue !== null) {
     return refuse("shell-expansion", `Command blocked by security policy: ${expansionIssue}`);
   }

@@ -165,8 +165,13 @@ export function shellExecuteToolFor(
     requiresApproval: true,
     mutatesExternalState: true,
     // Per-call effect so a posture gate runs `ls` / `git log` without approval and
-    // stops `rm`. `trustedCommands` lifts matching unknown runners to `write`.
-    effectOf: (args) => classifyShellCommand(String(args?.command ?? ""), { trustedCommands: config?.trustedCommands }).effect,
+    // stops `rm`. `trustedCommands` / `readSafeCommands` lift matching unknown runners.
+    effectOf: (args) =>
+      classifyShellCommand(String(args?.command ?? ""), {
+        trustedCommands: config?.trustedCommands,
+        workspaceRoots: config?.workspaceRoots,
+        readSafeCommands: config?.readSafeCommands,
+      }).effect,
     source: "builtin",
     // CAN write files via redirects / commands — file producer (audit 01-F1 / C2).
     produces: "file",

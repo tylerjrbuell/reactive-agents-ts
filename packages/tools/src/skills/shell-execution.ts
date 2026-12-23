@@ -13,7 +13,7 @@ import { startBackgroundShell,type ShellBackgroundConfig } from "./shell-backgro
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
-import { blockedRuleMessage, checkShellInput, findDisallowedCommand, getAdditionalRoots, type BlockedCommandRule, type ShellAllowlistConfig, type ShellInputPolicy } from "./shell-input-denial.js";
+import { blockedRuleMessage, checkShellInput, findDisallowedCommand, getAdditionalRoots, maskQuotedForBlocklist, patternMatchesCommand, type BlockedCommandRule, type ShellAllowlistConfig, type ShellInputPolicy } from "./shell-input-denial.js";
 import {
   DEFAULT_ALLOWED_COMMANDS,
   resolveCommandAccess,
@@ -75,7 +75,7 @@ export const DEFAULT_BLOCKED_RULES: ReadonlyArray<BlockedCommandRule> = [
   { pattern: /\bchmod\s+7[0-7]{2}\b/i, reason: "chmod 7xx grants world-writable permissions" },
   { pattern: /(?:^|\s|[;&|])\s*chown\b/i, reason: "chown is blocked" },
   // Shell injection
-  { pattern: /(?:^|\s|[;&|])\s*eval\b/i, reason: "eval enables shell injection (CWE-78)" },
+  { pattern: /(?:^|[;&|\n])\s*eval\b/i, reason: "eval enables shell injection (CWE-78)" },
   { pattern: /\$\(/, reason: "$(...) command substitution is blocked (shell injection)" },
   { pattern: /`[^`]*`/, reason: "backtick command substitution is blocked (shell injection)" },
   // Pipe to shell interpreters
@@ -114,7 +114,7 @@ export const DEFAULT_BLOCKED_RULES: ReadonlyArray<BlockedCommandRule> = [
   ...GIT_BLOCKED_RULES,
   // Background operator & (CWE-400): escapes timeout, spawns unmanaged process.
   // Negative lookbehind ensures && (legitimate chaining) is not matched.
-  { pattern: /(?<!&)&\s*$/, reason: "trailing & (background operator) is blocked — escapes timeout" },
+  { pattern: /(?<!&)&\s*$/, reason: "trailing & (background operator) is blocked — use background: true instead" },
   // ${...} variable interpolation (CWE-78): indirect injection via parameter expansion
   { pattern: /\$\{/, reason: "${...} parameter expansion is blocked (CWE-78)" },
 ];
@@ -154,9 +154,8 @@ export function findBlockedReason(
   rules: ReadonlyArray<BlockedCommandRule> = DEFAULT_BLOCKED_RULES,
   allowList: ReadonlyArray<string> = DEFAULT_ALLOWED_COMMANDS,
 ): string | null {
-  for (const rule of rules) {
-    if (rule.pattern.test(command)) return blockedRuleMessage(rule, allowList);
-  }
+  const scanned = rules === DEFAULT_BLOCKED_RULES ? maskQuotedForBlocklist(command) : command;
+  for (const rule of rules) if (rules === DEFAULT_BLOCKED_RULES ? patternMatchesCommand(rule.pattern, command, scanned) : rule.pattern.test(scanned)) return blockedRuleMessage(rule, allowList);
   return null;
 }
 
@@ -167,7 +166,8 @@ export function isCommandBlocked(
   command: string,
   blockList: ReadonlyArray<RegExp> = DEFAULT_BLOCKED_PATTERNS,
 ): boolean {
-  return blockList.some((pattern) => pattern.test(command));
+  const scanned = blockList === DEFAULT_BLOCKED_PATTERNS ? maskQuotedForBlocklist(command) : command;
+  return blockList.some((pattern) => (blockList === DEFAULT_BLOCKED_PATTERNS ? patternMatchesCommand(pattern, command, scanned) : pattern.test(scanned)));
 }
 
 // ── Config ────────────────────────────────────────────────────────────

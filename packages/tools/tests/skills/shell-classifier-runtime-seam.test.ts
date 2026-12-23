@@ -118,15 +118,15 @@ describe("PATH for invoked programs (classifier only)", () => {
 });
 
 describe("heredocs", () => {
-  it("sanitizeCommand keeps newlines for a single trailing heredoc, collapses everything else", () => {
+  it("sanitizeCommand preserves unix newlines and normalizes CRLF/CR", () => {
     expect(sanitizeCommand("cat <<EOF\nhello\nworld\nEOF")).toBe("cat <<EOF\nhello\nworld\nEOF");
     expect(sanitizeCommand("cat <<EOF\r\nhi\r\nEOF")).toBe("cat <<EOF\nhi\nEOF");
     expect(sanitizeCommand("cat <<-'EOF'\n\thi\n\tEOF")).toBe("cat <<-'EOF'\n\thi\n\tEOF");
-    expect(sanitizeCommand("echo a\necho b")).toBe("echo a echo b");
-    expect(sanitizeCommand('echo "<<EOF"\nrm x\nEOF')).toBe('echo "<<EOF" rm x EOF');
-    expect(sanitizeCommand("cat <<EOF\nhi\nEOF\nrm -rf x")).toBe("cat <<EOF hi EOF rm -rf x");
-    expect(sanitizeCommand("cat <<EOF \\\nhi\nEOF")).not.toContain("\n");
-    expect(sanitizeCommand("cat <<A <<B\nx\nA\nB")).not.toContain("\n");
+    expect(sanitizeCommand("echo a\necho b")).toBe("echo a\necho b");
+    expect(sanitizeCommand('echo "<<EOF"\nrm x\nEOF')).toBe('echo "<<EOF"\nrm x\nEOF');
+    expect(sanitizeCommand("cat <<EOF\nhi\nEOF\nrm -rf x")).toBe("cat <<EOF\nhi\nEOF\nrm -rf x");
+    expect(sanitizeCommand("cat <<EOF \\\nhi\nEOF")).toBe("cat <<EOF \\\nhi\nEOF");
+    expect(sanitizeCommand("cat <<A <<B\nx\nA\nB")).toBe("cat <<A <<B\nx\nA\nB");
   });
 
   it("returns the exact multiline output", async () => {
