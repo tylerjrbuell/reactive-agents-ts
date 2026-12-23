@@ -60,6 +60,9 @@ const SetBudgetInput = Schema.Struct({
   enabled: optBool("Optional enabled flag (default true)."),
 });
 
+/** The preference `settings.update` refuses: see `services/verify-command.ts`. */
+const OPERATOR_ONLY_PREFERENCE = "verifyCommand";
+
 /** All `settings.*` operations. */
 export const SETTINGS_OPS: readonly AnyCortexOp[] = [
   defineCortexOp({
@@ -101,6 +104,18 @@ export const SETTINGS_OPS: readonly AnyCortexOp[] = [
           input.patch !== null && typeof input.patch === "object" && !Array.isArray(input.patch)
             ? input.patch
             : { ...input };
+        // The verify command runs as a trusted shell command at the exit gate, so only the desk user
+        // sets it (Settings page). An op caller, a run token or the in-chat `cortex` tool included,
+        // must not choose a command that later runs unasked (services/verify-command.ts).
+        if (Object.hasOwn(rawPatch, OPERATOR_ONLY_PREFERENCE)) {
+          return yield* Effect.fail(
+            new CortexOpError({
+              message: `"${OPERATOR_ONLY_PREFERENCE}" is set by the person in Settings, not through ops. Ask them to change it there.`,
+              code: "operator-only",
+              details: { key: OPERATOR_ONLY_PREFERENCE },
+            }),
+          );
+        }
         const checked = validatePreferencesPatch(rawPatch);
         if (Either.isLeft(checked)) {
           return yield* Effect.fail(

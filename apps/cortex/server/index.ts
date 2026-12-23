@@ -367,6 +367,14 @@ export async function startCortexServer(
   const runTokens = createRunTokenService({
     operatorTokens: () => [...(userTokenFile.ok ? [userTokenFile.token] : []), ...(token ? [token] : [])],
   });
+  // A chat turn's shell gets a run token minted at turn start and revoked in its `finally` (run-shell-lease.ts).
+  // The URL is read when a turn starts, after `app` is listening.
+  const shellCredentials = {
+    tokens: runTokens,
+    cortexUrl: () => cortexListenDisplayUrl(app.server?.port ?? resolvedConfig.port),
+  };
+  chatSessionService.attachRunShellCredentials(shellCredentials);
+  runtime.gateway.attachRunShellCredentials(shellCredentials);
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)

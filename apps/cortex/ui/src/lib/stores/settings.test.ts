@@ -28,6 +28,20 @@ describe("CortexSettings", () => {
     expect(mergeSettings(DEFAULTS, { defaultToolPosture: "bogus" }).defaultToolPosture).toBe("auto");
   });
 
+  it("verifyCommand defaults to none, merges from the server, and ignores non-strings", () => {
+    expect(DEFAULTS.verifyCommand).toBe("");
+    expect(mergeSettings(DEFAULTS, { verifyCommand: "bun test" }).verifyCommand).toBe("bun test");
+    expect(mergeSettings({ ...DEFAULTS, verifyCommand: "tsc --noEmit" }, { verifyCommand: 7 }).verifyCommand).toBe("tsc --noEmit");
+  });
+
+  it("the Settings page has the verify command input with its placeholder", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../routes/settings/+page.svelte", import.meta.url), "utf8");
+    expect(src).toContain("localSettings.verifyCommand");
+    expect(src).toContain("e.g. bun test or tsc --noEmit");
+    expect(src).toContain("exit gate");
+  });
+
   it("DEFAULTS marks onboarding unseen and lastSeenVersion null", () => {
     expect(DEFAULTS.seenOnboarding).toBe(false);
     expect(DEFAULTS.lastSeenVersion).toBeNull();

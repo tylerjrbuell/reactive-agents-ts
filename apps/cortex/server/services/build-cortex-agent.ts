@@ -41,7 +41,12 @@ import {
   type CortexObservabilityConfig,
   type CortexSkillsConfig,
 } from "./cortex-agent-config.js";
-import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
+import {
+  cortexParamsToAgentConfig,
+  shellExecuteRequested,
+  shellTerminalOption,
+} from "./cortex-to-agent-config.js";
+import { shellOverlayOption } from "./cortex-shell-overlay.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
 import { withRunCap } from "./budget-gate.js";
@@ -126,6 +131,16 @@ export interface BuildCortexAgentParams {
   readonly terminalShellAllowedCommands?: string;
   /** Host-shell cwd / timeout / output cap / command groups / sandbox — see {@link CortexShellOptions}. */
   readonly terminalShellOptions?: CortexShellOptions;
+  /**
+   * The Read-only posture's shell (`readOnlyShellConfig`): only commands proven to read run. An
+   * overlay (see `cortex-shell-overlay.ts`): the AgentConfig has no field for it.
+   */
+  readonly terminalShellReadOnly?: boolean;
+  /**
+   * Environment for the shell (`ShellExecuteConfig.env`): the run's `CORTEX_RUN_TOKEN` and
+   * `CORTEX_URL`. An overlay, never in an AgentConfig, so a token cannot reach an export or a trace.
+   */
+  readonly terminalShellEnv?: Record<string, string>;
   /**
    * Agent working directory (`.withTools({ workspace })`): file tools resolve and confine to it,
    * `shell-execute` runs in it. Must be an existing directory or the build throws `ToolsOptionError`.
@@ -379,6 +394,14 @@ export async function cortexAgentBuilder(
   if (agentConfig.features?.tools || agentConfig.tools) {
     const webSearch = webSearchOptionOf(agentConfig.tools?.webSearch?.providers, providerKeyForAgent);
     if (webSearch) b = b.withTools({ webSearch });
+  }
+
+  // The Read-only shell preset and the run's token env: code, not data (cortex-shell-overlay.ts).
+  // `withTools` replaces `terminal` whole, so the data path's value is the base. Only when the
+  // build registers the shell, so this call never switches the tools layer on.
+  if (shellExecuteRequested(params)) {
+    const terminal = shellOverlayOption(params, shellTerminalOption(params));
+    if (terminal) b = b.withTools({ terminal });
   }
 
   // Cortex's trace dir. Kept out of the AgentConfig: its only config form,

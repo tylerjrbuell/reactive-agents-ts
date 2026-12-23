@@ -225,7 +225,7 @@ describe("4-row ToolEffect posture matrix & F8(a) fail-closed MCP", () => {
     const autoPolicy = buildToolPosturePolicy("auto");
     const afmPolicy = buildToolPosturePolicy("answer-for-me");
     expect(afmPolicy.tools?.posture).toBe("answer-for-me");
-    expect(afmPolicy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: false });
+    expect(afmPolicy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: true });
     const autoGate = await Effect.runPromise(makeToolPolicyGate(autoPolicy.tools!));
     const afmGate = await Effect.runPromise(makeToolPolicyGate(afmPolicy.tools!));
 
@@ -243,10 +243,10 @@ describe("4-row ToolEffect posture matrix & F8(a) fail-closed MCP", () => {
     }
   });
 
-  it("auto: allows read; requires approval for writes, destructive, and unannotated MCP (F8a); allows trusted readOnlyHint MCP", async () => {
+  it("auto: allows read and workspace writes; requires approval for destructive and unannotated MCP (F8a); allows trusted readOnlyHint MCP", async () => {
     const policy = buildToolPosturePolicy("auto");
     expect(policy.tools?.posture).toBe("auto");
-    expect(policy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: false });
+    expect(policy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: true });
     expect(policy.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
     const gate = await Effect.runPromise(makeToolPolicyGate(policy.tools!));
 
@@ -254,10 +254,13 @@ describe("4-row ToolEffect posture matrix & F8(a) fail-closed MCP", () => {
     expect((await Effect.runPromise(gate.evaluate(makeReq("web-search", "read")))).decision).toBe("allow");
     expect((await Effect.runPromise(gate.evaluate(makeReq("discover-tools", "read")))).decision).toBe("allow");
 
-    // Wave 1.4a keeps allowWorkspaceWrites: false until Wave 3.4 lands.
-    expect((await Effect.runPromise(gate.evaluate(makeReq("file-write", "write")))).decision).toBe("require-approval");
-    expect((await Effect.runPromise(gate.evaluate(makeReq("file-edit", "write")))).decision).toBe("require-approval");
-    expect((await Effect.runPromise(gate.evaluate(makeReq("cortex", "write")))).decision).toBe("require-approval");
+    // Wave 3.4: allowWorkspaceWrites is true, so every `write` effect (workspace file tools, a
+    // classified shell write, a cortex write op) runs; destructive and unknown still ask.
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-write", "write")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-edit", "write")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("cortex", "write")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("shell-execute", "write")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("shell-execute", "destructive")))).decision).toBe("require-approval");
 
     // Real MCP server registration via ToolServiceLive: destructiveHint, unannotated, untrusted vs trusted readOnlyHint.
     const mcpTools = [
@@ -450,19 +453,23 @@ describe("chat posture resolution & progressive disclosure", () => {
 
     const autoParams = chatPostureParams({ provider: "test", toolPosture: "auto" }, db);
     expect(autoParams.posture).toBe("auto");
+    // A registered MCP server (`docs` above) keeps strict discover for the lazy load_mcp_server flow;
+    // without one the core is shown from iteration 0 (shell-native-auto-core.test.ts).
     expect(autoParams.disclosure).toBe("discover");
     expect(autoParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
     expect(autoParams.mergedTools).toContain("file-read");
     expect(autoParams.mergedTools).toContain("discover-tools");
     expect(autoParams.mergedTools).toContain("activate-skill");
     expect(autoParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
-    // Safety gate: shell-execute is NOT added to auto in Wave 1.2 (Wave 3.4).
-    expect(autoParams.mergedTools).not.toContain("shell-execute");
+    expect(autoParams.mergedTools).toContain("shell-execute");
+    for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(autoParams.mergedTools).not.toContain(dropped);
     // Lazy MCP: do NOT eagerly connect or dump cached MCP tool schemas at build time.
     expect(autoParams.mcpConfigs.length).toBe(0);
     expect(autoParams.mergedTools).not.toContain("docs/search");
     expect(autoParams.mergedTools).not.toContain("docs/delete_page");
-    expect(autoParams.approvalPolicy).toEqual({ mode: "detach" });
+    // No default approval policy: it would fold every `requiresApproval` tool into the gate and pause
+    // the workspace writes the posture allows (tool-posture.ts `leanCoreApproval`).
+    expect(autoParams.approvalPolicy).toBeUndefined();
 
     const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
     expect(roParams.posture).toBe("read-only");
@@ -472,7 +479,9 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(roParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(roParams.mergedTools).not.toContain("file-write");
     expect(roParams.mergedTools).not.toContain("file-edit");
-    expect(roParams.mergedTools).not.toContain("shell-execute");
+    // The shell is on, as the read-only preset (readOnlyShellConfig): mutations are refused before they run.
+    expect(roParams.mergedTools).toContain("shell-execute");
+    expect(roParams.shellReadOnly).toBe(true);
     expect(roParams.mergedTools).not.toContain("docs/search");
     expect(roParams.mergedTools).not.toContain("docs/delete_page");
     expect(roParams.mcpConfigs.length).toBe(0);
@@ -586,7 +595,7 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(expParams.mergedTools).toEqual(["file-read", "web-search"]);
   });
 
-  it("new ChatSessionService session defaults to auto posture and builds with discover disclosure", async () => {
+  it("new ChatSessionService session defaults to auto posture and builds with the framework's default disclosure", async () => {
     const db = makeDb();
     const svc = new ChatSessionService(db);
     const sid = await svc.createSession({ agentConfig: { provider: "test", model: "test-model" } });
@@ -602,9 +611,10 @@ describe("chat posture resolution & progressive disclosure", () => {
     };
     const params = builderAccess.buildChatAgentParams(sid, normalizeCortexAgentConfig(cfg!), undefined);
     expect(params.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
-    expect(params.rawConfig).toMatchObject({ tools: { disclosure: "discover" } });
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
     const agentConfig = cortexParamsToAgentConfig(params);
-    expect(agentConfig.tools?.disclosure).toBe("discover");
+    expect(agentConfig.tools?.disclosure).toBeUndefined();
+    expect(agentConfig.tools?.allowedTools).toContain("shell-execute");
 
     const builder = await cortexAgentBuilder(params);
     expect(builder).toBeDefined();
