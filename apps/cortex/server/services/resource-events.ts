@@ -8,7 +8,6 @@
 import type { Context } from "effect";
 import { Effect } from "effect";
 import type { CortexEventBridge } from "./event-bridge.js";
-import type { DeskSkillPackName } from "./cortex-desk-skills.js";
 import { CORTEX_DESK_LIVE_AGENT_ID, type CortexLiveMessage } from "../types.js";
 
 /** Live WebSocket message `type` emitted whenever a shared Cortex resource mutates. */
@@ -98,20 +97,4 @@ export function createBridgeResourceEmitter(
     };
     Effect.runFork(bridge.broadcast(CORTEX_DESK_LIVE_AGENT_ID, msg));
   };
-}
-
-/** Map a Cortex Desk skill pack name to its primary invalidated resource. */
-export function packToResource(pack: DeskSkillPackName): CortexResourceName {
-  switch (pack) {
-    case "cortex-runs":
-      return "runs";
-    case "cortex-inbox":
-      return "inbox";
-    case "cortex-mcp":
-      return "mcp";
-    case "cortex-settings":
-      return "settings";
-    case "cortex-lab":
-      return "lab";
-  }
 }

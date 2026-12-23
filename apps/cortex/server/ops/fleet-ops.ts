@@ -10,6 +10,7 @@ import {
   spawnBotWorker,
   stopBotWorker,
 } from "../services/bot-workers.js";
+import { getBotWorkerWakeupService } from "../services/bot-worker-wakeup.js";
 import {
   getBotTeam,
   listFleetBots,
@@ -131,6 +132,15 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
         );
         if (!res.ok) {
           return yield* Effect.fail(new CortexOpError({ message: res.error, code: res.code }));
+        }
+        if (input.wakeParentOnDone !== false) {
+          const wakeup = getBotWorkerWakeupService();
+          if (wakeup) {
+            yield* Effect.tryPromise({
+              try: () => wakeup.registerWorkerWaits({ parentBotId, workerId: res.worker.id }),
+              catch: () => undefined,
+            }).pipe(Effect.ignore);
+          }
         }
         notifyMutated(deps, "bot-workers", "spawn", res.worker.id);
         return { worker: res.worker };

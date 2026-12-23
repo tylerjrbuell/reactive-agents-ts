@@ -19,7 +19,8 @@ import {
 } from "../services/eval-expectations.js";
 import { computeRunLedgerDimensions } from "../services/eval-ledger-projection.js";
 import { insertCase, insertResult, insertSet } from "../db/eval-queries.js";
-import { makeLabChatTools } from "../services/cortex-lab-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { defaultCortexConfig } from "../types.js";
 import { rmDbFiles, rmTmpDirs, tmpDbPath } from "./helpers/tmp-db.js";
 
@@ -293,17 +294,21 @@ describe("C4 POST /api/evals/sets/:id/gate & Chat eval_gate parity", () => {
     expect(btps.candidateBtps).toBe(2400);
     expect(btps.deltaPct).toBeCloseTo(140, 1);
 
-    // Chat `cortex-lab` parity tool `eval_gate` returns the exact same canonical GateVerdict
-    const labTools = makeLabChatTools({ db: runtime.rawDb });
-    const evalGateTool = labTools.find((t) => t.definition.name === "eval_gate");
-    expect(evalGateTool).toBeDefined();
-    const rawToolOut = await Effect.runPromise(evalGateTool!.handler({ setId: "set_gate" }));
-    const parsedToolOut = JSON.parse(String(rawToolOut)) as {
-      verdict: { decision: string; aggregate: { liftPp: number } };
-      exitCode: number;
-    };
-    expect(parsedToolOut.verdict.decision).toBe("reject");
-    expect(parsedToolOut.verdict.aggregate.liftPp).toBeCloseTo(-50, 1);
-    expect(parsedToolOut.exitCode).toBe(1);
+    // Unified `cortex` tool `eval.gate` returns the exact same canonical GateVerdict
+    const opFixture = makeTestCortexOpDeps({ db: runtime.rawDb });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+      const parsedToolOut = (await Effect.runPromise(
+        cortex.handler({ op: "eval.gate", input: { setId: "set_gate" } }),
+      )) as {
+        verdict: { decision: string; aggregate: { liftPp: number } };
+        exitCode: number;
+      };
+      expect(parsedToolOut.verdict.decision).toBe("reject");
+      expect(parsedToolOut.verdict.aggregate.liftPp).toBeCloseTo(-50, 1);
+      expect(parsedToolOut.exitCode).toBe(1);
+    } finally {
+      opFixture.close();
+    }
   });
 });

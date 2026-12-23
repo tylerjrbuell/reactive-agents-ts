@@ -3,7 +3,6 @@ import {
   CORTEX_RESOURCE_CHANGED_TYPE,
   emitResourceChanged,
   installResourceEventEmitter,
-  packToResource,
   type CortexResourceName,
 } from "../services/resource-events.js";
 
@@ -51,13 +50,5 @@ describe("resource-events (cortex.resource.changed)", () => {
       throw new Error("socket closed");
     });
     expect(() => emitResourceChanged("runs", "stop", "r-1")).not.toThrow();
-  });
-
-  it("maps desk skill packs to resource names", () => {
-    expect(packToResource("cortex-runs")).toBe("runs");
-    expect(packToResource("cortex-inbox")).toBe("inbox");
-    expect(packToResource("cortex-mcp")).toBe("mcp");
-    expect(packToResource("cortex-settings")).toBe("settings");
-    expect(packToResource("cortex-lab")).toBe("lab");
   });
 });

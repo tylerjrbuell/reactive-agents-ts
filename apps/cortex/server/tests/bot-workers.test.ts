@@ -17,10 +17,8 @@ import {
   stopBotWorker,
 } from "../services/bot-workers.js";
 import { autonomicsRouter } from "../api/autonomics.js";
-import {
-  AUTONOMICS_TOOL_NAMES,
-  makeAutonomicsChatTools,
-} from "../services/autonomics-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { installResourceEventEmitter } from "../services/resource-events.js";
 
 function createFakeGateway(): AutonomicsGateway {
@@ -236,84 +234,76 @@ describe("bot-workers service (Item 179)", () => {
     expect(emitted.filter((e) => e.resource === "autonomics" && e.id === "alpha-bot").length).toBe(3);
   });
 
-  it("exposes flat Effect.Schema Chat parity tools (spawn_worker, list_workers, message_worker, stop_worker)", async () => {
-    expect(AUTONOMICS_TOOL_NAMES).toContain("spawn_worker");
-    expect(AUTONOMICS_TOOL_NAMES).toContain("list_workers");
-    expect(AUTONOMICS_TOOL_NAMES).toContain("message_worker");
-    expect(AUTONOMICS_TOOL_NAMES).toContain("stop_worker");
-
-    const mutations: Array<{ action: string; id: string }> = [];
-    const tools = makeAutonomicsChatTools({
+  it("exposes worker.spawn, worker.list, worker.message, worker.stop via the unified cortex tool", async () => {
+    const mutations: Array<{ resource: string; action: string | undefined; id: string | undefined }> = [];
+    const opFixture = makeTestCortexOpDeps({
       db,
       gateway: gw,
       inboxOpts: { db },
-      onMutated: (e) => mutations.push(e),
+      onMutated: (resource, action, id) => mutations.push({ resource, action, id }),
     });
-    const byName = new Map(tools.map((t) => [t.definition.name, t]));
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
 
-    const spawn = byName.get("spawn_worker")!;
-    const list = byName.get("list_workers")!;
-    const message = byName.get("message_worker")!;
-    const stop = byName.get("stop_worker")!;
+      // Narrowing rejection via cortex tool fails with ToolExecutionError
+      const badSpawn = await Effect.runPromise(
+        Effect.flip(
+          cortex.handler({
+            op: "worker.spawn",
+            input: {
+              parentBotId: "reader-bot",
+              name: "Escalated Worker",
+              toolPosture: "auto",
+            },
+          }),
+        ),
+      );
+      expect(badSpawn._tag).toBe("ToolExecutionError");
 
-    // Narrowing rejection via chat tool
-    const badSpawn = await Effect.runPromise(
-      spawn.handler({
-        parentBotId: "reader-bot",
-        name: "Escalated Worker",
-        toolPosture: "auto",
-      }),
-    );
-    expect(String(badSpawn)).toContain("posture-escalation-rejected");
-
-    // Valid spawn
-    const okSpawn = JSON.parse(
-      String(
-        await Effect.runPromise(
-          spawn.handler({
+      // Valid spawn
+      const okSpawn = (await Effect.runPromise(
+        cortex.handler({
+          op: "worker.spawn",
+          input: {
             parentBotId: "alpha-bot",
             name: "Doc Scanner",
             slug: "doc-scanner",
             toolPosture: "read-only",
-          }),
-        ),
-      ),
-    ) as { ok: boolean; worker: { id: string; sessionId: string } };
-    expect(okSpawn.ok).toBe(true);
-    const workerId = okSpawn.worker.id;
+          },
+        }),
+      )) as { worker: { id: string; sessionId: string } };
+      const workerId = okSpawn.worker.id;
 
-    // List
-    const listed = JSON.parse(
-      String(await Effect.runPromise(list.handler({ parentBotId: "alpha-bot" }))),
-    ) as {
-      workers: Array<{ id: string; slug: string }>;
-    };
-    expect(listed.workers.length).toBe(1);
-    expect(listed.workers[0]?.slug).toBe("doc-scanner");
+      // List
+      const listed = (await Effect.runPromise(
+        cortex.handler({ op: "worker.list", input: { parentBotId: "alpha-bot" } }),
+      )) as { workers: Array<{ id: string; slug: string }> };
+      expect(listed.workers.length).toBe(1);
+      expect(listed.workers[0]?.slug).toBe("doc-scanner");
 
-    // Message
-    const msgOut = JSON.parse(
-      String(
-        await Effect.runPromise(
-          message.handler({
+      // Message
+      const msgOut = (await Effect.runPromise(
+        cortex.handler({
+          op: "worker.message",
+          input: {
             parentBotId: "alpha-bot",
             workerId,
             message: "Scan README for broken links.",
-          }),
-        ),
-      ),
-    ) as { ok: boolean; sessionId: string };
-    expect(msgOut.ok).toBe(true);
-    expect(msgOut.sessionId).toBe(okSpawn.worker.sessionId);
+          },
+        }),
+      )) as { sessionId: string };
+      expect(msgOut.sessionId).toBe(okSpawn.worker.sessionId);
 
-    // Stop
-    const stopOut = JSON.parse(
-      String(await Effect.runPromise(stop.handler({ parentBotId: "alpha-bot", workerId }))),
-    ) as { ok: boolean; worker: { status: string } };
-    expect(stopOut.ok).toBe(true);
-    expect(stopOut.worker.status).toBe("stopped");
+      // Stop
+      const stopOut = (await Effect.runPromise(
+        cortex.handler({ op: "worker.stop", input: { parentBotId: "alpha-bot", workerId } }),
+      )) as { worker: { status: string } };
+      expect(stopOut.worker.status).toBe("stopped");
 
-    expect(mutations.length).toBeGreaterThanOrEqual(3);
+      expect(mutations.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      opFixture.close();
+    }
   });
 
   it("archives single completed/errored workers, preserves running workers on clear-completed, and emits bot-workers resource events", async () => {
@@ -402,20 +392,22 @@ describe("bot-workers service (Item 179)", () => {
     expect(alpha?.workers?.map((w) => w.slug)).toEqual(["live-runner"]);
 
     // Direct service helper + chat parity tool
-    expect(AUTONOMICS_TOOL_NAMES).toContain("clear_completed_workers");
     const wExtra = spawnBotWorker(db, "alpha-bot", {
       name: "Extra Done",
       slug: "extra-done",
       status: "completed",
     });
     expect(wExtra.ok).toBe(true);
-    const tools = makeAutonomicsChatTools({ db, gateway: gw });
-    const clearTool = tools.find((t) => t.definition.name === "clear_completed_workers")!;
-    const toolOut = JSON.parse(
-      String(await Effect.runPromise(clearTool.handler({ parentBotId: "alpha-bot" }))),
-    ) as { ok: boolean; clearedCount: number };
-    expect(toolOut.ok).toBe(true);
-    expect(toolOut.clearedCount).toBe(1);
+    const opFixture = makeTestCortexOpDeps({ db, gateway: gw });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+      const toolOut = (await Effect.runPromise(
+        cortex.handler({ op: "worker.clear", input: { parentBotId: "alpha-bot" } }),
+      )) as { clearedCount: number };
+      expect(toolOut.clearedCount).toBe(1);
+    } finally {
+      opFixture.close();
+    }
 
     // Direct service check: archiveBotWorker + clearCompletedBotWorkers idempotency
     const archRunning = archiveBotWorker(db, "alpha-bot", wRunning.worker.id);

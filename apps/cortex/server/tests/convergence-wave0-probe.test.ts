@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Database } from "bun:sqlite";
 import { Layer } from "effect";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import {
   LLMService,
   TestLLMService,
@@ -224,7 +225,8 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
   });
 
   it("cortex-orchestrator-home: Orchestrator Autonomic Home Chat, posture auto", async () => {
-    svc.attachAutonomicsControl({ db, gateway: fakeGateway(), inboxOpts: { db, env: {} } });
+    const opFixture = makeTestCortexOpDeps({ db, gateway: fakeGateway(), inboxOpts: { db, env: {} } });
+    svc.attachCortexOps(opFixture.deps);
     const created = await createAutonomic(db, fakeGateway(), {
       id: "wave0-orchestrator",
       name: "Wave0 Orchestrator",

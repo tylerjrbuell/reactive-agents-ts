@@ -1,0 +1,271 @@
+// Run: bun run repo test apps/cortex/server/tests/cortex-chat-tool.test.ts
+import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Effect } from "effect";
+import { resolveToolEffect, toolEffect } from "@reactive-agents/tools";
+import {
+  CORTEX_READ_ONLY_SYSTEM_LINE,
+  CORTEX_SKILL_NAME,
+  CORTEX_SYSTEM_LINE,
+  CORTEX_TOOL_NAME,
+  closestOpIds,
+  levenshteinDistance,
+  makeCortexChatTool,
+} from "../ops/cortex-chat-tool.js";
+import { CORTEX_OPS, listCortexOps } from "../ops/registry.js";
+import {
+  CORTEX_SKILL_CATALOG_MAX_TOKENS,
+  composeChatControlExtensions,
+  cortexSkillFile,
+  loadCortexSkillCatalog,
+  resolveChatCortexSkills,
+} from "../services/cortex-chat-extensions.js";
+import {
+  installResourceEventEmitter,
+  type CortexResourceName,
+} from "../services/resource-events.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  installResourceEventEmitter(null);
+  while (cleanups.length > 0) cleanups.pop()?.();
+});
+
+function fixture(overrides?: Parameters<typeof makeTestCortexOpDeps>[0]) {
+  const f = makeTestCortexOpDeps(overrides);
+  cleanups.push(f.close);
+  return f;
+}
+
+describe("Wave 2.4 — single registry-projected cortex tool", () => {
+  it("projects all 51 CortexOps with exact per-call effectOf classification", () => {
+    expect(CORTEX_OPS.length).toBe(51);
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+
+    expect(tool.definition.name).toBe(CORTEX_TOOL_NAME);
+    expect(toolEffect(tool.definition)).toBe("write");
+    const opParam = tool.definition.parameters.find((p) => p.name === "op");
+    expect(opParam?.enum?.length).toBe(51);
+
+    for (const op of CORTEX_OPS) {
+      expect(opParam?.enum).toContain(op.id);
+      expect(resolveToolEffect(tool.definition, { op: op.id })).toBe(op.effect);
+    }
+    expect(resolveToolEffect(tool.definition, { op: "nonexistent.op" })).toBe("unknown");
+    expect(resolveToolEffect(tool.definition, {})).toBe("unknown");
+  });
+
+  it("Offer-Truthfulness Invariant: read-only posture advertises ONLY read ops and fails closed on writes", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "read-only" });
+    const readOps = listCortexOps({ effect: "read" });
+    const nonReadOps = CORTEX_OPS.filter((o) => o.effect !== "read");
+
+    expect(toolEffect(tool.definition)).toBe("read");
+    const opParam = tool.definition.parameters.find((p) => p.name === "op");
+    expect(opParam?.enum).toEqual(readOps.map((o) => o.id));
+    for (const nonRead of nonReadOps) {
+      expect(opParam?.enum).not.toContain(nonRead.id);
+      expect(tool.definition.description).not.toContain(nonRead.id);
+    }
+
+    const writeErr = await Effect.runPromise(
+      Effect.flip(tool.handler({ op: "autonomic.create", input: { id: "x", name: "X" } })),
+    );
+    expect(writeErr._tag).toBe("ToolExecutionError");
+    expect(writeErr.message).toContain("read-only");
+
+    const destErr = await Effect.runPromise(
+      Effect.flip(tool.handler({ op: "autonomic.delete", input: { id: "x" } })),
+    );
+    expect(destErr._tag).toBe("ToolExecutionError");
+    expect(destErr.message).toContain("read-only");
+  });
+
+  it("Item 267 healing: unknown op fails with ToolExecutionError and top-3 Levenshtein suggestions", async () => {
+    expect(levenshteinDistance("autonomic.lst", "autonomic.list")).toBe(1);
+    expect(closestOpIds("autonomic.lst", CORTEX_OPS.map((o) => o.id), 3)[0]).toBe("autonomic.list");
+
+    const { deps } = fixture();
+    const autoTool = makeCortexChatTool(deps, { posture: "auto" });
+    const err = await Effect.runPromise(Effect.flip(autoTool.handler({ op: "autonomic.lst" })));
+    expect(err._tag).toBe("ToolExecutionError");
+    expect(err.message).toContain('Unknown cortex op "autonomic.lst"');
+    expect(err.message).toContain("autonomic.list");
+
+    // In read-only posture, suggestions never include write/destructive ops.
+    const roTool = makeCortexChatTool(deps, { posture: "read-only" });
+    const roErr = await Effect.runPromise(Effect.flip(roTool.handler({ op: "autonomic.delet" })));
+    expect(roErr._tag).toBe("ToolExecutionError");
+    expect(roErr.message).not.toContain("autonomic.delete");
+    expect(roErr.message).toContain("autonomic.get");
+  });
+
+  it("Item 267 healing: schema validation failure fails with 1-line brace-free field error", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+    const err = await Effect.runPromise(
+      Effect.flip(tool.handler({ op: "autonomic.create", input: { id: "missing-name" } })),
+    );
+    expect(err._tag).toBe("ToolExecutionError");
+    expect(err.message).toContain("autonomic.create");
+    expect(err.message).toContain("name");
+    expect(err.message).not.toContain("{");
+    expect(err.message).not.toContain("}");
+    expect(err.message.includes("\n")).toBe(false);
+  });
+
+  it("Item 267 healing: not-found resource errors fail cleanly with corresponding *.list hint", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+
+    for (const [op, input, expectedHint] of [
+      ["autonomic.get", { botId: "does-not-exist" }, "autonomic.list"],
+      ["runs.get", { runId: "missing-run" }, "runs.list"],
+      ["reflex.get", { triggerId: "missing-trigger" }, "reflex.list"],
+      ["inbox.get", { workItemId: "missing-item" }, "inbox.list"],
+      ["lab.delete", { agentId: "missing-agent" }, "lab.list"],
+    ] as const) {
+      const err = await Effect.runPromise(Effect.flip(tool.handler({ op, input })));
+      expect(err._tag).toBe("ToolExecutionError");
+      expect(err.message).toContain(expectedHint);
+    }
+  });
+
+  it("executes real CRUD ops end-to-end and preserves onMutated + cortex.resource.changed broadcasts", async () => {
+    const hookEvents: Array<{ resource: CortexResourceName; action: string | undefined; id: string | undefined }> = [];
+    const busEvents: Array<{ resource: CortexResourceName; action: string | undefined; id: string | undefined }> = [];
+    installResourceEventEmitter((resource, action, id) => {
+      busEvents.push({ resource, action, id });
+    });
+
+    const { deps } = fixture({
+      onMutated: (resource, action, id) => {
+        hookEvents.push({ resource, action, id });
+      },
+    });
+    const tool = makeCortexChatTool(deps, { posture: "auto" });
+
+    const created = (await Effect.runPromise(
+      tool.handler({
+        op: "autonomic.create",
+        input: { id: "daily-brief", name: "Daily Brief", prompt: "Summarize updates", provider: "test" },
+      }),
+    )) as { bot: { id: string; name: string } };
+    expect(created.bot.id).toBe("daily-brief");
+    expect(hookEvents.some((e) => e.resource === "autonomics" && e.id === "daily-brief")).toBe(true);
+    expect(busEvents.some((e) => e.resource === "autonomics" && e.id === "daily-brief")).toBe(true);
+
+    const listed = (await Effect.runPromise(tool.handler({ op: "autonomic.list" }))) as {
+      bots: Array<{ id: string }>;
+    };
+    expect(listed.bots.some((a) => a.id === "daily-brief")).toBe(true);
+
+    const status = (await Effect.runPromise(tool.handler({ op: "status.get" }))) as {
+      ok?: boolean;
+      counts?: { agents?: number };
+    };
+    expect(status.ok).toBe(true);
+    expect(status.counts?.agents ?? 0).toBeGreaterThanOrEqual(1);
+
+    const deleted = (await Effect.runPromise(
+      tool.handler({ op: "autonomic.delete", input: { botId: "daily-brief" } }),
+    )) as { deleted: boolean; botId: string };
+    expect(deleted.deleted).toBe(true);
+    expect(deleted.botId).toBe("daily-brief");
+  });
+
+  it("executes read-only ops cleanly across every noun without error", async () => {
+    const { deps } = fixture();
+    const tool = makeCortexChatTool(deps, { posture: "read-only" });
+
+    for (const op of [
+      "status.get",
+      "autonomic.list",
+      "reflex.list",
+      "runs.list",
+      "inbox.list",
+      "team.list",
+      "mcp.list",
+      "skills.list",
+      "lab.list",
+      "eval.list",
+      "settings.get",
+    ] as const) {
+      const res = await Effect.runPromise(tool.handler({ op }));
+      expect(res).toBeDefined();
+    }
+  });
+});
+
+describe("Wave 2.4 — brace-free cortex SKILL.md & truthful read-only gating", () => {
+  it("apps/cortex/.agents/skills/cortex/SKILL.md contains ZERO curly braces and stays within catalog token budget", () => {
+    const raw = readFileSync(cortexSkillFile(), "utf8");
+    expect(raw).not.toContain("{");
+    expect(raw).not.toContain("}");
+
+    const catalog = loadCortexSkillCatalog();
+    expect(catalog).not.toBeNull();
+    expect(catalog!.name).toBe(CORTEX_SKILL_NAME);
+    expect(catalog!.catalogTokens).toBeLessThanOrEqual(CORTEX_SKILL_CATALOG_MAX_TOKENS);
+
+    // Every registered op ID is documented in the single SKILL.md.
+    for (const op of CORTEX_OPS) {
+      expect(raw).toContain(op.id);
+    }
+
+    // System prompt lines and tool descriptions are also brace-free.
+    expect(CORTEX_SYSTEM_LINE).not.toContain("{");
+    expect(CORTEX_SYSTEM_LINE).not.toContain("}");
+    expect(CORTEX_READ_ONLY_SYSTEM_LINE).not.toContain("{");
+    expect(CORTEX_READ_ONLY_SYSTEM_LINE).not.toContain("}");
+
+    const { deps } = fixture();
+    const autoDesc = makeCortexChatTool(deps, { posture: "auto" }).definition.description;
+    const roDesc = makeCortexChatTool(deps, { posture: "read-only" }).definition.description;
+    expect(autoDesc).not.toContain("{");
+    expect(autoDesc).not.toContain("}");
+    expect(roDesc).not.toContain("{");
+    expect(roDesc).not.toContain("}");
+  });
+
+  it("withholds cortex skill and strips cortex pins under read-only posture", () => {
+    const stripped = resolveChatCortexSkills(
+      { paths: [], activate: ["cortex", "user-skill"] },
+      { cortexToolAttached: true, posture: "read-only" },
+    );
+    expect(stripped.activate).toEqual(["user-skill"]);
+    expect(stripped.paths).toEqual([]);
+
+    const autoSkills = resolveChatCortexSkills(
+      { paths: [] },
+      { cortexToolAttached: true, posture: "auto" },
+    );
+    expect(autoSkills.paths.length).toBe(1);
+  });
+
+  it("composeChatControlExtensions attaches ONE cortex tool in auto/read-only and omits it in explicit without opt-in", () => {
+    const { deps } = fixture();
+    const autoExt = composeChatControlExtensions({
+      sessionId: "s-auto",
+      agentControl: false,
+      posture: "auto",
+      sessionControl: undefined,
+      cortexOps: deps,
+    });
+    expect(autoExt.cortexToolAttached).toBe(true);
+    expect(autoExt.extraTools.map((t) => t.definition.name)).toEqual([CORTEX_TOOL_NAME]);
+
+    const explicitExt = composeChatControlExtensions({
+      sessionId: "s-exp",
+      agentControl: false,
+      posture: "explicit",
+      sessionControl: undefined,
+      cortexOps: deps,
+    });
+    expect(explicitExt.cortexToolAttached).toBe(false);
+    expect(explicitExt.extraTools).toEqual([]);
+  });
+});

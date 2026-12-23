@@ -14,7 +14,8 @@ import {
   listTriggers,
 } from "../services/triggers.js";
 import { triggersRouter } from "../api/triggers.js";
-import { makeAutonomicsChatTools } from "../services/autonomics-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import type { AutonomicsGateway } from "../services/autonomics.js";
 import {
   HttpDeltaPoller,
@@ -495,31 +496,15 @@ describe("Connector-Agnostic Stimulus Ingress Engines (Item 182)", () => {
       const pollText = await pollRes.text();
       expect(pollText).not.toContain(canary);
 
-      // 3) Chat tool outputs must not leak canary
-      const tools = makeAutonomicsChatTools({ db, gateway: stubGateway(), inboxOpts: { db } });
-      const listTool = tools.find((t) => t.definition.name === "list_triggers")!;
-      const toolOut = String(await Effect.runPromise(listTool.handler({})));
-      expect(toolOut).not.toContain(canary);
-    });
-
-    it("keeps all cortex-orchestration scaffolding tools strictly flat with explicit enum hints", () => {
-      const tools = makeAutonomicsChatTools({ db, gateway: stubGateway(), inboxOpts: { db } });
-      const upsert = tools.find((t) => t.definition.name === "upsert_trigger")!;
-      expect(upsert).toBeDefined();
-      for (const tool of tools) {
-        for (const p of tool.definition.parameters) {
-          expect(p.type).not.toBe("object");
-        }
+      // 3) Unified `cortex` tool outputs must not leak canary
+      const opFixture = makeTestCortexOpDeps({ db, gateway: stubGateway(), inboxOpts: { db } });
+      try {
+        const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+        const toolOut = JSON.stringify(await Effect.runPromise(cortex.handler({ op: "reflex.list" })));
+        expect(toolOut).not.toContain(canary);
+      } finally {
+        opFixture.close();
       }
-      const kindParam = upsert.definition.parameters.find((p) => p.name === "kind");
-      expect(kindParam?.enum).toContain("delta_poll");
-      expect(kindParam?.enum).toContain("socket");
-      expect(kindParam?.enum).toContain("local_watch");
-
-      const presetParam = upsert.definition.parameters.find((p) => p.name === "presetId");
-      expect(presetParam?.enum).toContain("notion-delta-poll");
-      expect(presetParam?.enum).toContain("github-etag-poll");
-      expect(presetParam?.enum).toContain("slack-socket");
     });
   });
 });

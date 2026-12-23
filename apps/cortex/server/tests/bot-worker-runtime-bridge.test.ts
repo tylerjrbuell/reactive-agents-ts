@@ -13,7 +13,8 @@ import {
   syncRuntimeSubAgentIngestEvent,
 } from "../services/bot-worker-runtime-bridge.js";
 import { buildBotDelegationSystemLines } from "../services/bot-delegation-prompt.js";
-import { composeChatControlExtensions } from "../services/autonomics-chat-tools.js";
+import { composeChatControlExtensions } from "../services/cortex-chat-extensions.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { McpLazyTurnState } from "../services/mcp-lazy-loader.js";
 import { gatewayConfigToBuildParams } from "../services/gateway-process-manager.js";
 import { resolveToolPostureBundle } from "../services/tool-posture.js";
@@ -228,29 +229,27 @@ describe("Proactive Orchestrator & dynamicSubAgents delegation prompt + tool sur
     expect(homeCfg.botRole).toBe("orchestrator");
     expect(resolveToolPostureBundle({ ...homeCfg, toolPosture: "auto" }, db).disclosure).toBe("all");
 
+    const opFixture = makeTestCortexOpDeps({ db, gateway: noopGateway() });
     const ext = composeChatControlExtensions({
       sessionId: "sess-1",
       agentControl: false,
-      autonomicsOnDemand: false,
       sessionControl: undefined,
-      autonomicsControl: { db, gateway: noopGateway() },
+      cortexOps: opFixture.deps,
       lazyMcp: {
         db,
         state: new McpLazyTurnState(),
         agentConfig: homeCfg,
       },
     });
+    opFixture.close();
 
     const toolNames = ext.extraTools.map((t) => t.definition.name);
-    expect(toolNames).toContain("spawn_worker");
-    expect(toolNames).toContain("list_workers");
-    expect(toolNames).toContain("message_worker");
-    expect(toolNames).toContain("stop_worker");
+    expect(toolNames).toContain("cortex");
 
     const combinedPrompt = ext.systemLines.join("\n");
     expect(combinedPrompt).toContain("Orchestrator Operating Rule");
     expect(combinedPrompt).toContain("spawn-agent");
-    expect(combinedPrompt).toContain("spawn_worker");
+    expect(combinedPrompt).toContain("worker.spawn");
     expect(combinedPrompt).toContain("lead-orch");
 
     // Gateway autonomous run path also receives proactive delegation prompt
@@ -282,42 +281,27 @@ describe("Proactive Orchestrator & dynamicSubAgents delegation prompt + tool sur
     expect(plainSpecialist).toHaveLength(0);
   });
 
-  it("disambiguates *_worker aliases from spawn-agent/manage-agents when dynamicSubAgents is active and preserves standalone wording otherwise", () => {
+  it("disambiguates persistent worker ops from spawn-agent/manage-agents when dynamicSubAgents is active", () => {
     const row = getGatewayAgent(db, "lead-orch")!;
     const dualCfg = { ...buildBotHomeChatConfig(row), dynamicSubAgents: true };
-    const dualExt = composeChatControlExtensions({
-      sessionId: "sess-dual",
-      agentControl: false,
-      autonomicsOnDemand: false,
-      sessionControl: undefined,
-      autonomicsControl: { db, gateway: noopGateway() },
-      lazyMcp: {
-        db,
-        state: new McpLazyTurnState(),
-        agentConfig: dualCfg,
-      },
-    });
-    const dualListWorkers = dualExt.extraTools.find((t) => t.definition.name === "list_workers")!;
-    const dualSpawnWorker = dualExt.extraTools.find((t) => t.definition.name === "spawn_worker")!;
-    expect(dualListWorkers.definition.description).toContain("manage-agents");
-    expect(dualListWorkers.definition.description.toLowerCase()).toContain("persistent");
-    expect(dualSpawnWorker.definition.description).toContain("spawn-agent");
-    expect(dualExt.systemLines.join("\n")).toContain("manage-agents");
-
-    const legacyCfg = { ...buildBotHomeChatConfig(row), dynamicSubAgents: false };
-    const legacyExt = composeChatControlExtensions({
-      sessionId: "sess-legacy",
-      agentControl: false,
-      autonomicsOnDemand: false,
-      sessionControl: undefined,
-      autonomicsControl: { db, gateway: noopGateway() },
-      lazyMcp: {
-        db,
-        state: new McpLazyTurnState(),
-        agentConfig: legacyCfg,
-      },
-    });
-    const legacyListWorkers = legacyExt.extraTools.find((t) => t.definition.name === "list_workers")!;
-    expect(legacyListWorkers.definition.description).not.toContain("manage-agents");
+    const opFixture = makeTestCortexOpDeps({ db, gateway: noopGateway() });
+    try {
+      const dualExt = composeChatControlExtensions({
+        sessionId: "sess-dual",
+        agentControl: false,
+        sessionControl: undefined,
+        cortexOps: opFixture.deps,
+        lazyMcp: {
+          db,
+          state: new McpLazyTurnState(),
+          agentConfig: dualCfg,
+        },
+      });
+      expect(dualExt.extraTools.some((t) => t.definition.name === "cortex")).toBe(true);
+      expect(dualExt.systemLines.join("\n")).toContain("manage-agents");
+      expect(dualExt.systemLines.join("\n")).toContain("worker.spawn");
+    } finally {
+      opFixture.close();
+    }
   });
 });

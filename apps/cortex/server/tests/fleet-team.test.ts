@@ -11,7 +11,8 @@ import {
   recordDelegationLeg,
   updateBotTeam,
 } from "../services/fleet-team.js";
-import { makeFleetTeamChatTools } from "../services/fleet-team-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { autonomicsRouter } from "../api/autonomics.js";
 import { runDelegationsRouter } from "../api/run-delegations-routes.js";
 
@@ -334,73 +335,69 @@ describe("fleet-team service & monotonic narrowing", () => {
     db.close();
   });
 
-  it("exposes chat parity tools (list_fleet_bots, get_bot_team, update_bot_team) with approval gating", async () => {
+  it("exposes team.list, team.get, team.update via the unified cortex tool", async () => {
     const db = openDatabase(":memory:");
     const gw = makeFakeGateway();
     await seedFleetBots(db, gw);
 
     const mutated: string[] = [];
-    const tools = makeFleetTeamChatTools({
+    const opFixture = makeTestCortexOpDeps({
       db,
-      onMutated: (ev) => mutated.push(`${ev.action}:${ev.id}`),
+      gateway: gw,
+      onMutated: (_resource, action, id) => mutated.push(`${action}:${id}`),
     });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
 
-    const listTool = tools.find((t) => t.definition.name === "list_fleet_bots");
-    const getTool = tools.find((t) => t.definition.name === "get_bot_team");
-    const updateTool = tools.find((t) => t.definition.name === "update_bot_team");
+      const listOut = (await Effect.runPromise(cortex.handler({ op: "team.list" }))) as {
+        bots: Array<{ id: string }>;
+      };
+      expect(listOut.bots.length).toBeGreaterThanOrEqual(4);
 
-    expect(listTool).toBeDefined();
-    expect(getTool).toBeDefined();
-    expect(updateTool).toBeDefined();
-    expect(updateTool?.definition.requiresApproval).toBe(true);
-    expect(updateTool?.definition.riskLevel).toBe("high");
+      const badErr = await Effect.runPromise(
+        Effect.flip(
+          cortex.handler({
+            op: "team.update",
+            input: {
+              botId: "readonly-lead",
+              role: "orchestrator",
+              pattern: "router",
+              peers: [
+                { peerBotId: "spec-writer", allowedVerbs: ["delegate_to_bot"], toolPosture: "auto" },
+              ],
+            },
+          }),
+        ),
+      );
+      expect(badErr._tag).toBe("ToolExecutionError");
+      expect(mutated).toHaveLength(0);
 
-    const listOut = JSON.parse(String(await Effect.runPromise(listTool!.handler({})))) as { bots: Array<{ id: string }> };
-    expect(listOut.bots.length).toBeGreaterThanOrEqual(4);
-
-    const badOut = String(
-      await Effect.runPromise(
-        updateTool!.handler({
-          botId: "readonly-lead",
-          role: "orchestrator",
-          pattern: "router",
-          peersJson: JSON.stringify([
-            { peerBotId: "spec-writer", allowedVerbs: ["delegate_to_bot"], toolPosture: "auto" },
-          ]),
-        }),
-      ),
-    );
-    expect(badOut).toContain("posture-escalation-rejected");
-    expect(mutated).toHaveLength(0);
-
-    const okOut = JSON.parse(
-      String(
-        await Effect.runPromise(
-          updateTool!.handler({
+      const okOut = (await Effect.runPromise(
+        cortex.handler({
+          op: "team.update",
+          input: {
             botId: "orch-lead",
             role: "orchestrator",
             pattern: "maker-checker",
             maxParallelLegs: 2,
-            peersJson: JSON.stringify([
+            peers: [
               { peerBotId: "spec-research", allowedVerbs: ["ask_bot"], maxCostUsd: 0.1, toolPosture: "read-only" },
-            ]),
-          }),
-        ),
-      ),
-    ) as { ok: boolean; role: string; teamConfig: { pattern: string } };
-    expect(okOut.ok).toBe(true);
-    expect(okOut.role).toBe("orchestrator");
-    expect(okOut.teamConfig.pattern).toBe("maker-checker");
-    expect(mutated).toEqual(["update:orch-lead"]);
+            ],
+          },
+        }),
+      )) as { role: string; teamConfig: { pattern: string } };
+      expect(okOut.role).toBe("orchestrator");
+      expect(okOut.teamConfig.pattern).toBe("maker-checker");
+      expect(mutated).toEqual(["team-update:orch-lead"]);
 
-    const getOut = JSON.parse(
-      String(await Effect.runPromise(getTool!.handler({ botId: "orch-lead" }))),
-    ) as {
-      role: string;
-      teamConfig: { pattern: string };
-    };
-    expect(getOut.role).toBe("orchestrator");
-    expect(getOut.teamConfig.pattern).toBe("maker-checker");
-    db.close();
+      const getOut = (await Effect.runPromise(
+        cortex.handler({ op: "team.get", input: { botId: "orch-lead" } }),
+      )) as { role: string; teamConfig: { pattern: string } };
+      expect(getOut.role).toBe("orchestrator");
+      expect(getOut.teamConfig.pattern).toBe("maker-checker");
+    } finally {
+      opFixture.close();
+      db.close();
+    }
   });
 });

@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools, setMcpServerEnabled } from "../db/mcp-queries.js";
 import { availableLazyServers, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState } from "../services/mcp-lazy-loader.js";
-import { composeChatControlExtensions } from "../services/autonomics-chat-tools.js";
+import { composeChatControlExtensions } from "../services/cortex-chat-extensions.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 
@@ -147,7 +147,7 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
       sessionId: "sess-configured",
       agentControl: false,
       sessionControl: undefined,
-      autonomicsControl: undefined,
+      cortexOps: undefined,
       lazyMcp: {
         db,
         state: new McpLazyTurnState(),

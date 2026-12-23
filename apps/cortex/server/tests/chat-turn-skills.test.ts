@@ -111,7 +111,7 @@ describe("chatStream with a one-turn pin (test provider, real agent)", () => {
       });
       const events: { _tag: string }[] = [];
       for await (const e of svc.chatStream(id, "Help me check runs", undefined, undefined, {
-        skills: ["cortex-runs"],
+        skills: ["cortex"],
       })) {
         events.push(e);
       }
@@ -120,8 +120,8 @@ describe("chatStream with a one-turn pin (test provider, real agent)", () => {
       const last = getChatTurns(db, id).at(-1)!;
       expect(last.role).toBe("assistant");
       const skills = last.trace?.skills;
-      expect(skills?.activations.find((a) => a.name === "cortex-runs")?.via).toBe("pinned");
-      expect(skills?.pinned).toContain("cortex-runs");
+      expect(skills?.activations.find((a) => a.name === "cortex")?.via).toBe("pinned");
+      expect(skills?.pinned).toContain("cortex");
     } finally {
       await svc.disposeAll();
       db.close();

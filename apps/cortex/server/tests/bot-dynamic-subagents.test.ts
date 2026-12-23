@@ -14,7 +14,8 @@ import { buildBotHomeChatConfig } from "../services/bot-home-chat.js";
 import { gatewayConfigToBuildParams } from "../services/gateway-process-manager.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { chatToolParams } from "../services/chat-tool-params.js";
-import { makeAutonomicsChatTools } from "../services/autonomics-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 
 function noopGateway(): AutonomicsGateway {
   return {
@@ -97,11 +98,15 @@ describe("Bot dynamicSubAgents wiring & parity", () => {
     if (!updated.ok) return;
     expect((updated.entry as { dynamicSubAgents?: boolean }).dynamicSubAgents).toBe(false);
 
-    const tools = makeAutonomicsChatTools({ db, gateway: gw });
-    const updateTool = tools.find((t) => t.definition.name === "update_autonomic")!;
-    const toolRes = await Effect.runPromise(updateTool.handler({ id: "worker-bot", dynamicSubAgents: true }));
-    const parsed = JSON.parse(String(toolRes)) as { ok: boolean; autonomic: { dynamicSubAgents?: boolean } };
-    expect(parsed.ok).toBe(true);
-    expect(parsed.autonomic.dynamicSubAgents).toBe(true);
+    const { deps, close } = makeTestCortexOpDeps({ db, gateway: gw });
+    try {
+      const cortex = makeCortexChatTool(deps, { posture: "auto" });
+      const toolRes = (await Effect.runPromise(
+        cortex.handler({ op: "autonomic.update", input: { botId: "worker-bot", patch: { dynamicSubAgents: true } } }),
+      )) as { bot: { dynamicSubAgents?: boolean } };
+      expect(toolRes.bot.dynamicSubAgents).toBe(true);
+    } finally {
+      close();
+    }
   });
 });

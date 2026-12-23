@@ -44,6 +44,6 @@ describe("discoverSkillDirectoryPaths", () => {
   test("cortexBuiltinSkillsDir resolves to the bundled Cortex .agents/skills directory", () => {
     const dir = cortexBuiltinSkillsDir();
     expect(dir).toBe(join(getCortexAppRoot(), ".agents", "skills"));
-    expect(existsSync(join(dir, "cortex-orchestration", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, "cortex", "SKILL.md"))).toBe(true);
   });
 });

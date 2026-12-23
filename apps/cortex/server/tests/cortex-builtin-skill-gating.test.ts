@@ -76,79 +76,51 @@ describe("Item 251 — posture-filtered built-in cortex-* skill gating", () => {
     expect(names.filter((n) => n.startsWith("cortex-"))).toEqual([]);
   });
 
-  it("offers ONLY cortex-orchestration when only autonomics tools are attached and permitted", async () => {
+  it("offers ONLY cortex when the cortex tool is attached and permitted", async () => {
     const names = await discoveredSkillNames({
       provider: "test",
       model: "test-model",
       workspace: emptyWs,
       skills: { paths: [] },
-      extraTools: [fakeExtraTool("list_autonomics"), fakeExtraTool("create_autonomic")],
+      extraTools: [fakeExtraTool("cortex")],
     });
-    expect(names).toEqual(["cortex-orchestration"]);
+    expect(names).toEqual(["cortex"]);
   });
 
-  it("offers ONLY the matching desk skill when its host tools are attached, and excludes cortex-settings-readonly by default", async () => {
-    const names = await discoveredSkillNames({
-      provider: "test",
-      model: "test-model",
-      workspace: emptyWs,
-      skills: { paths: [] },
-      extraTools: [fakeExtraTool("get_cortex_settings_summary")],
-    });
-    expect(names).toEqual(["cortex-settings"]);
-  });
-
-  it("never emits removed legacy cortex-settings-readonly even when explicitly pinned (resolves to cortex-settings when tools are permitted)", () => {
-    const extraTools = [fakeExtraTool("get_cortex_settings_summary")];
-    expect(permittedBuiltinCortexSkillNames({ extraTools })).toEqual(["cortex-settings"]);
-    expect(
-      permittedBuiltinCortexSkillNames({
-        extraTools,
-        explicitPins: ["cortex-settings-readonly"],
-      }),
-    ).toEqual(["cortex-settings"]);
-    expect(
-      permittedBuiltinCortexSkillNames({
-        extraTools: [],
-        explicitPins: ["cortex-settings-readonly"],
-      }),
-    ).toEqual([]);
-  });
-
-  it("withholds a built-in cortex-* skill when toolPolicy denies all of its attached tools", () => {
+  it("withholds cortex skill when toolPolicy denies the cortex tool", () => {
     const denyAll: PolicyOptions = {
       tools: { defaultAction: "deny", rules: {} },
     };
-    const denyCreateWildcard: PolicyOptions = {
+    const denyCortex: PolicyOptions = {
       tools: {
         defaultAction: "allow",
-        rules: { "create_*": { action: "deny", reason: "read-only" } },
+        rules: { cortex: { action: "deny", reason: "read-only" } },
       },
     };
-    expect(isToolPermittedByPolicy("create_autonomic", denyAll)).toBe(false);
-    expect(isToolPermittedByPolicy("create_autonomic", denyCreateWildcard)).toBe(false);
+    expect(isToolPermittedByPolicy("cortex", denyAll)).toBe(false);
+    expect(isToolPermittedByPolicy("cortex", denyCortex)).toBe(false);
     expect(
       permittedBuiltinCortexSkillNames({
-        extraTools: [fakeExtraTool("create_autonomic")],
-        toolPolicy: denyCreateWildcard,
+        extraTools: [fakeExtraTool("cortex")],
+        toolPolicy: denyCortex,
       }),
     ).toEqual([]);
   });
 
-  it("withholds cortex-orchestration in read-only posture even when read-only autonomics tools are attached (F3)", () => {
+  it("withholds cortex skill in read-only posture even when cortex tool is attached (F3)", () => {
     expect(
       permittedBuiltinCortexSkillNames({
-        extraTools: [fakeExtraTool("list_autonomics"), fakeExtraTool("list_triggers")],
+        extraTools: [fakeExtraTool("cortex")],
         toolPosture: "read-only",
-        explicitPins: ["cortex-orchestration"],
+        explicitPins: ["cortex"],
       }),
     ).toEqual([]);
 
     expect(
       permittedBuiltinCortexSkillNames({
-        extraTools: [fakeExtraTool("list_autonomics"), fakeExtraTool("get_bot_team")],
+        extraTools: [fakeExtraTool("cortex")],
         toolPolicy: buildToolPosturePolicy("read-only"),
-        explicitPins: ["cortex-orchestration"],
+        explicitPins: ["cortex"],
       }),
     ).toEqual([]);
   });

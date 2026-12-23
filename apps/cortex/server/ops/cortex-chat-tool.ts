@@ -1,0 +1,234 @@
+/**
+ * Single registry-projected in-chat `cortex` tool (`apps/cortex/server/ops/cortex-chat-tool.ts`).
+ *
+ * Replaces the 8 hand-written `*-chat-tools.ts` files and intent-regex routers with one
+ * `{ op, input }` tool backed directly by `apps/cortex/server/ops/registry.ts` (all 51 ops):
+ * - Per-call `effectOf` delegates to `getCortexOp(op)?.effect ?? "unknown"` so `ToolPolicyGate`
+ *   and Cortex's 4-row `ToolEffect` posture table enforce read / write / destructive per call.
+ * - Offer-Truthfulness Invariant: under `read-only` posture, only `effect === "read"` ops are
+ *   advertised in the `op` enum and description, and non-read calls fail closed.
+ * - Item 267 deterministic healing: unknown `op` fails with top-3 Levenshtein suggestions;
+ *   schema decode failures return a 1-line plain-prose field error; `not-found` / `not_found`
+ *   errors include an actionable hint to call the corresponding `*.list` op.
+ */
+import { Effect, Either, ParseResult, Schema } from "effect";
+import { defineTool, ToolExecutionError, type DefinedTool } from "@reactive-agents/tools";
+import {
+  CORTEX_SKILL_NAME,
+  CORTEX_TOOL_NAME,
+  type CortexOpDeps,
+  type CortexOpError,
+} from "./types.js";
+import { getCortexOp, listCortexOps } from "./registry.js";
+import type { ToolPosture } from "../services/tool-posture.js";
+
+export { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME };
+
+/** Plain-prose, brace-free system prompt line added when the `cortex` tool is attached. */
+export const CORTEX_SYSTEM_LINE =
+  "You can inspect and control Cortex (bots/autonomics, triggers/reflexes, runs, inbox gates, fleet teams, workers, memory, MCP servers, skills, Lab agents, evals, and settings) with the cortex tool by passing op and optional input. " +
+  "Activate the cortex skill when you need op names or input field lists. " +
+  "Destructive ops (delete/clear) require explicit user approval.";
+
+/** Plain-prose, brace-free system prompt line added under `read-only` posture. */
+export const CORTEX_READ_ONLY_SYSTEM_LINE =
+  "You can inspect Cortex state (bots, triggers, runs, inbox, teams, workers, memory graph, MCP servers, skills, Lab agents, evals, and settings) with the cortex tool using read-only ops only.";
+
+/** Options for {@link makeCortexChatTool}. */
+export interface CortexChatToolOptions {
+  readonly posture?: ToolPosture | undefined;
+}
+
+const CortexToolInput = Schema.Struct({
+  op: Schema.String.annotations({
+    description:
+      "Cortex operation ID in noun.verb form (for example: autonomic.list, runs.get, settings.get).",
+  }),
+  input: Schema.optional(
+    Schema.Record({ key: Schema.String, value: Schema.Unknown }).annotations({
+      description: "Optional operation parameters as key-value fields.",
+    }),
+  ),
+});
+
+/** Standard Levenshtein edit distance (case-insensitive) for deterministic op-name healing. */
+export function levenshteinDistance(a: string, b: string): number {
+  const left = a.toLowerCase();
+  const right = b.toLowerCase();
+  if (left === right) return 0;
+  if (left.length === 0) return right.length;
+  if (right.length === 0) return left.length;
+
+  let prev = Array.from({ length: right.length + 1 }, (_, i) => i);
+  let curr = new Array<number>(right.length + 1);
+
+  for (let i = 1; i <= left.length; i++) {
+    curr[0] = i;
+    const chLeft = left.charCodeAt(i - 1);
+    for (let j = 1; j <= right.length; j++) {
+      const cost = chLeft === right.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(
+        prev[j]! + 1,
+        curr[j - 1]! + 1,
+        prev[j - 1]! + cost,
+      );
+    }
+    const swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+  return prev[right.length]!;
+}
+
+/** Return the top-N closest valid `op` IDs sorted by Levenshtein distance, then alphabetically. */
+export function closestOpIds(
+  query: string,
+  candidates: readonly string[],
+  limit = 3,
+): readonly string[] {
+  const trimmed = query.trim();
+  return [...candidates]
+    .map((id) => ({ id, dist: levenshteinDistance(trimmed, id) }))
+    .sort((a, b) => (a.dist !== b.dist ? a.dist - b.dist : a.id.localeCompare(b.id)))
+    .slice(0, Math.max(0, limit))
+    .map((entry) => entry.id);
+}
+
+/** Strip curly braces from error prose so local model templates never choke on raw schema dumps. */
+function stripBraces(text: string): string {
+  return text.replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** Format a Schema decode failure as a single actionable plain-prose line. */
+export function formatCortexSchemaError(opId: string, err: ParseResult.ParseError): string {
+  const issue = ParseResult.ArrayFormatter.formatErrorSync(err)[0];
+  if (!issue) return `Invalid input for ${opId}: check required fields.`;
+  const fieldPath = issue.path.map(String).join(".");
+  const reason = stripBraces(issue.message);
+  return fieldPath
+    ? `Invalid input for ${opId}: field "${fieldPath}" — ${reason}`
+    : `Invalid input for ${opId}: ${reason}`;
+}
+
+/** Find the corresponding list/get inspection op for a `not-found` resource hint. */
+function listOpHintFor(opId: string, allowedOps: ReadonlySet<string>): string | undefined {
+  const noun = opId.split(".")[0];
+  if (!noun) return undefined;
+  const listCandidate = `${noun}.list`;
+  if (allowedOps.has(listCandidate)) return listCandidate;
+  const getCandidate = `${noun}.get`;
+  if (getCandidate !== opId && allowedOps.has(getCandidate)) return getCandidate;
+  return undefined;
+}
+
+/** Format a `CortexOpError` with an actionable `*.list` hint on `not-found` / `not_found` errors. */
+export function formatCortexOpError(
+  opId: string,
+  err: CortexOpError,
+  allowedOps: ReadonlySet<string>,
+): string {
+  const base = stripBraces(err.message);
+  const normCode = err.code.toLowerCase().replace(/_/g, "-");
+  if (normCode === "not-found") {
+    const hintOp = listOpHintFor(opId, allowedOps);
+    if (hintOp) {
+      return `${base} Call cortex with op "${hintOp}" to list valid IDs.`;
+    }
+  }
+  return base;
+}
+
+/** Build a concise, brace-free description listing the permitted `op` IDs for this posture. */
+function buildToolDescription(isReadOnly: boolean, opIds: readonly string[]): string {
+  const header = isReadOnly
+    ? "Inspect Cortex control-plane state (read-only posture). Pass op and optional input."
+    : "Inspect and manage Cortex control-plane resources. Pass op and optional input. Destructive ops require user approval.";
+  return `${header} Valid ops: ${opIds.join(", ")}.`;
+}
+
+/**
+ * Build the single registry-projected in-chat `cortex` tool.
+ *
+ * - Per-call `effectOf` looks up `getCortexOp(args.op)?.effect ?? "unknown"`.
+ * - Under `read-only` posture, advertises only `effect === "read"` ops and denies non-read ops.
+ * - Unknown ops, schema errors, and op failures fail via `ToolExecutionError` (never `{ ok: false }`).
+ */
+export function makeCortexChatTool(
+  deps: CortexOpDeps,
+  opts?: CortexChatToolOptions,
+): DefinedTool {
+  const posture: ToolPosture = opts?.posture ?? "auto";
+  const isReadOnly = posture === "read-only";
+  const advertisedOps = isReadOnly ? listCortexOps({ effect: "read" }) : listCortexOps();
+  const advertisedIds = advertisedOps.map((op) => op.id);
+  const advertisedSet = new Set<string>(advertisedIds);
+
+  const tool = defineTool({
+    name: CORTEX_TOOL_NAME,
+    description: buildToolDescription(isReadOnly, advertisedIds),
+    input: CortexToolInput,
+    riskLevel: isReadOnly ? "low" : "medium",
+    mutatesExternalState: !isReadOnly,
+    effectOf: (args) => getCortexOp(String(args?.op ?? "").trim())?.effect ?? "unknown",
+    handler: (args): Effect.Effect<unknown, ToolExecutionError> => {
+      const opId = args.op.trim();
+      const op = getCortexOp(opId);
+      if (!op) {
+        const suggestions = closestOpIds(opId, advertisedIds, 3);
+        const hint =
+          suggestions.length > 0
+            ? ` Closest valid ops: ${suggestions.join(", ")}.`
+            : "";
+        return Effect.fail(
+          new ToolExecutionError({
+            message: `Unknown cortex op "${opId}".${hint}`,
+            toolName: CORTEX_TOOL_NAME,
+          }),
+        );
+      }
+
+      if (isReadOnly && op.effect !== "read") {
+        return Effect.fail(
+          new ToolExecutionError({
+            message: `Op "${op.id}" has effect "${op.effect}" and is denied under read-only posture. Use a read-only op instead.`,
+            toolName: CORTEX_TOOL_NAME,
+          }),
+        );
+      }
+
+      const rawInput = args.input ?? {};
+      const decoded = Schema.decodeUnknownEither(op.input)(rawInput);
+      if (Either.isLeft(decoded)) {
+        return Effect.fail(
+          new ToolExecutionError({
+            message: formatCortexSchemaError(op.id, decoded.left),
+            toolName: CORTEX_TOOL_NAME,
+          }),
+        );
+      }
+
+      return op.run(deps, decoded.right).pipe(
+        Effect.mapError(
+          (err) =>
+            new ToolExecutionError({
+              message: formatCortexOpError(op.id, err, advertisedSet),
+              toolName: CORTEX_TOOL_NAME,
+              cause: err,
+            }),
+        ),
+      );
+    },
+  });
+
+  // Advertise the posture-filtered closed op enum on the wire schema while allowing
+  // unknown strings to reach the handler for deterministic Levenshtein healing.
+  return {
+    ...tool,
+    definition: {
+      ...tool.definition,
+      parameters: tool.definition.parameters.map((p) =>
+        p.name === "op" ? { ...p, enum: [...advertisedIds] } : p,
+      ),
+    },
+  };
+}
