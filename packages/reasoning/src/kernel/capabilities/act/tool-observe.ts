@@ -667,7 +667,7 @@ export function executeToolAndObserve(
       toolName,
       args,
       envelope?.rails.approvalPolicy,
-      { iteration: ctx.iteration },
+      { iteration: ctx.iteration, toolService },
     ));
     if (approval.gated && !approval.approved) {
       const obsStep = makeStep("observation", approval.message, {
