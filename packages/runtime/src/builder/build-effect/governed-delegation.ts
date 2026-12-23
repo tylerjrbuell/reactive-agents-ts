@@ -26,6 +26,7 @@ import {
   type RunAssessmentOutcome,
   type RunAssessmentVerdict,
 } from "@reactive-agents/core";
+import { narrowApprovalPosture } from "@reactive-agents/tools";
 import { tightenAccess } from "./sub-agent-access.js";
 
 /** Egress permission flags for a delegated child. */
@@ -54,6 +55,13 @@ export const DelegationToolPolicySchema = Schema.Struct({
   access: Schema.optional(Schema.Literal("inherit", "read-only")),
   /** Optional egress flags (only allowed to become stricter). */
   egress: Schema.optional(DelegationEgressPolicySchema),
+  /**
+   * Approval posture (ordered most restrictive to most permissive). When
+   * narrowed, the child can never exceed the parent's posture.
+   */
+  posture: Schema.optional(
+    Schema.Literal("read-only", "require-approval", "edits-only", "auto", "answer-for-me"),
+  ),
 });
 /** Tool and egress policy type. */
 export type DelegationToolPolicy = typeof DelegationToolPolicySchema.Type;
@@ -277,6 +285,8 @@ export const carveChildBudget = (
  *   to `"inherit"`.
  * - `egress` flags are combined with logical AND so egress can only become
  *   stricter.
+ * - `posture` uses `narrowApprovalPosture` (the less permissive of the two);
+ *   if only one side sets it, it is preserved, so a child never widens a parent.
  */
 export const narrowDelegationPolicy = (
   parent: DelegationToolPolicy,
@@ -312,11 +322,17 @@ export const narrowDelegationPolicy = (
           ? { ...child.egress }
           : undefined;
 
+  const posture =
+    parent.posture !== undefined && child.posture !== undefined
+      ? narrowApprovalPosture(parent.posture, child.posture)
+      : (parent.posture ?? child.posture);
+
   return {
     ...(allow !== undefined ? { allow } : {}),
     ...(deny !== undefined ? { deny } : {}),
     ...(access !== undefined ? { access } : {}),
     ...(egress !== undefined ? { egress } : {}),
+    ...(posture !== undefined ? { posture } : {}),
   };
 };
 

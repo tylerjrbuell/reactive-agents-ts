@@ -192,6 +192,29 @@ describe("narrowDelegationPolicy", () => {
     );
     expect(narrowed.allow).toEqual([]);
   });
+
+  it("read-only parent cannot be escalated by auto/answer-for-me child", () => {
+    expect(narrowDelegationPolicy({ posture: "read-only" }, { posture: "auto" }).posture).toBe("read-only");
+    expect(narrowDelegationPolicy({ posture: "read-only" }, { posture: "answer-for-me" }).posture).toBe("read-only");
+  });
+
+  it("edits-only parent cannot be escalated by auto/answer-for-me child", () => {
+    expect(narrowDelegationPolicy({ posture: "edits-only" }, { posture: "auto" }).posture).toBe("edits-only");
+    expect(narrowDelegationPolicy({ posture: "edits-only" }, { posture: "answer-for-me" }).posture).toBe("edits-only");
+  });
+
+  it("keeps a child posture narrower than the parent", () => {
+    expect(narrowDelegationPolicy({ posture: "auto" }, { posture: "read-only" }).posture).toBe("read-only");
+  });
+
+  it("preserves a one-sided posture", () => {
+    expect(narrowDelegationPolicy({ posture: "edits-only" }, {}).posture).toBe("edits-only");
+    expect(narrowDelegationPolicy({}, { posture: "require-approval" }).posture).toBe("require-approval");
+  });
+
+  it("omits the posture key when neither side sets it", () => {
+    expect("posture" in narrowDelegationPolicy({ allow: ["a"] }, {})).toBe(false);
+  });
 });
 
 describe("DelegationBrief and DelegationReport schemas", () => {
