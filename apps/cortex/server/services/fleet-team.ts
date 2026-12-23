@@ -16,7 +16,7 @@ import { getGatewayAgent, getGatewayAgents, updateGatewayAgent } from "../db/que
 import { asOptionalString, isRecord, resolveBotRole } from "./autonomics-config.js";
 import { readStoredTierProfile } from "./autonomics-policy.js";
 import { syncBotHomeSessionConfig } from "./bot-home-chat.js";
-import { parseToolPosture, ToolPostureSchema, type ToolPosture } from "./tool-posture.js";
+import { isToolPostureNarrowerOrEqual, parseToolPosture, ToolPostureSchema, type ToolPosture } from "./tool-posture.js";
 export {
   listBotDelegationBatches,
   listRunDelegations,
@@ -127,18 +127,12 @@ const VALID_ROLES = new Set<string>(["specialist", "orchestrator"]);
 const VALID_PATTERNS = new Set<string>(["router", "fanout-synthesis", "maker-checker"]);
 const VALID_VERBS = new Set<string>(["ask_bot", "delegate_to_bot", "run_team_fanout"]);
 
-const POSTURE_RANK: Readonly<Record<ToolPosture, number>> = {
-  "read-only": 0,
-  explicit: 1,
-  auto: 2,
-};
-
 /**
- * Check monotonic Tool Posture narrowing (`child ⊆ parent`):
- * `read-only` (0) <= `explicit` (1) <= `auto` (2).
+ * Check monotonic Tool Posture narrowing (`child ⊆ parent`), delegating to
+ * `narrowApprovalPosture` from `@reactive-agents/tools` for canonical postures.
  */
 export function isPostureNarrowerOrEqual(parent: ToolPosture, child: ToolPosture): boolean {
-  return POSTURE_RANK[child] <= POSTURE_RANK[parent];
+  return isToolPostureNarrowerOrEqual(parent, child);
 }
 
 function parseConfigJson(raw: string): Record<string, unknown> {
@@ -380,7 +374,7 @@ export function validateBotTeamConfig(
           ok: false,
           status: 400,
           code: "invalid-peer-posture",
-          error: `Peer "${peerBotId}" toolPosture must be "read-only", "explicit", or "auto".`,
+          error: `Peer "${peerBotId}" toolPosture must be one of "read-only", "require-approval", "edits-only", "auto", "answer-for-me", or "explicit".`,
         };
       }
       if (!isPostureNarrowerOrEqual(parentPosture, parsed)) {

@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 
 const pickerSrc = readFileSync(resolve(import.meta.dir, "ToolPosturePicker.svelte"), "utf8");
 const quickBarSrc = readFileSync(resolve(import.meta.dir, "ChatQuickBar.svelte"), "utf8");
+const settingsPageSrc = readFileSync(resolve(import.meta.dir, "../../routes/settings/+page.svelte"), "utf8");
+const createModalSrc = readFileSync(resolve(import.meta.dir, "autonomics/CreateAutonomicModal.svelte"), "utf8");
 
 describe("ToolPosturePicker compact popover in ChatQuickBar", () => {
   it("uses fixed positioning so ChatQuickBar overflow-x:auto never clips the popover", () => {
@@ -18,5 +20,13 @@ describe("ToolPosturePicker compact popover in ChatQuickBar", () => {
     expect(quickBarSrc).toMatch(/\.combo\s*\{[^}]*white-space:\s*nowrap;/s);
     expect(quickBarSrc).toMatch(/\.seg\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/s);
     expect(quickBarSrc).toMatch(/\.txt\s*\{[^}]*white-space:\s*nowrap;/s);
+  }, 15000);
+  it("renders all canonical postures via TOOL_POSTURE_OPTIONS and wires Settings default inheritance", () => {
+    expect(pickerSrc).toContain("TOOL_POSTURE_OPTIONS");
+    expect(pickerSrc).toContain("opt.shortLabel");
+    expect(pickerSrc).toContain("opt.tooltip");
+    expect(settingsPageSrc).toContain("settings-default-posture");
+    expect(settingsPageSrc).toContain("localSettings.defaultToolPosture");
+    expect(createModalSrc).toContain("getDefaultToolPosture");
   }, 15000);
 });

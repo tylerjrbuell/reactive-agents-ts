@@ -36,8 +36,18 @@ describe("bot-workers UI helpers (Item 179)", () => {
 
   it("computes monotonic child postures and worker status badges", () => {
     expect(allowedChildPostures("read-only")).toEqual(["read-only"]);
-    expect(allowedChildPostures("explicit")).toEqual(["read-only", "explicit"]);
-    expect(allowedChildPostures("auto")).toEqual(["read-only", "explicit", "auto"]);
+    expect(allowedChildPostures("require-approval")).toEqual(["read-only", "require-approval"]);
+    expect(allowedChildPostures("edits-only")).toEqual(["read-only", "require-approval", "edits-only", "explicit"]);
+    expect(allowedChildPostures("explicit")).toEqual(["read-only", "require-approval", "edits-only", "explicit"]);
+    expect(allowedChildPostures("auto")).toEqual(["read-only", "require-approval", "edits-only", "explicit", "auto"]);
+    expect(allowedChildPostures("answer-for-me")).toEqual([
+      "read-only",
+      "require-approval",
+      "edits-only",
+      "explicit",
+      "auto",
+      "answer-for-me",
+    ]);
 
     expect(workerStatusLabel("running")).toBe("Running");
     expect(workerStatusTone("running")).toBe("accent");

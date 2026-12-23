@@ -325,7 +325,7 @@ export async function runGovernedDelegationPlan(
         ok: false,
         status: 400,
         code: "invalid-peer-posture",
-        error: `Peer "${peerBotId}" toolPosture must be "read-only", "explicit", or "auto".`,
+        error: `Peer "${peerBotId}" toolPosture must be one of "read-only", "require-approval", "edits-only", "auto", "answer-for-me", or "explicit".`,
       };
     }
 

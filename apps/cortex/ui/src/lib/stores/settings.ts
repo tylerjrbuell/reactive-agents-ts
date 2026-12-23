@@ -10,10 +10,13 @@ import { writable, get, type Writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { parseMotion, type MotionSetting } from "../motion.js";
 import { parseTheme, type ThemeSetting } from "../theme.js";
+import { normalizeToolPosture, type ToolPosture } from "../tool-posture.js";
 
 export interface CortexSettings {
   defaultProvider: string;
   defaultModel: string;
+  /** Default Tool Posture inherited by new chats and autonomics (`lib/tool-posture.ts`). */
+  defaultToolPosture: ToolPosture;
   notificationLevel: "all" | "completions" | "failures" | "none";
   notificationsEnabled: boolean;
   runRetentionDays: number;
@@ -37,6 +40,7 @@ export const DEFAULTS: CortexSettings = {
   /** Empty → resolved live from the framework (`/api/models/:provider`
    * `default`) so it follows `PROVIDER_DEFAULT_MODELS` instead of drifting. */
   defaultModel: "",
+  defaultToolPosture: "auto",
   notificationLevel: "completions",
   notificationsEnabled: false,
   runRetentionDays: 30,
@@ -72,6 +76,10 @@ export function mergeSettings(base: CortexSettings, raw: unknown): CortexSetting
   return {
     defaultProvider: typeof o.defaultProvider === "string" && o.defaultProvider.trim() ? o.defaultProvider.trim() : base.defaultProvider,
     defaultModel: typeof o.defaultModel === "string" ? o.defaultModel : base.defaultModel,
+    defaultToolPosture:
+      o.defaultToolPosture !== undefined
+        ? normalizeToolPosture(o.defaultToolPosture, base.defaultToolPosture)
+        : base.defaultToolPosture,
     notificationLevel: notify,
     notificationsEnabled: typeof o.notificationsEnabled === "boolean" ? o.notificationsEnabled : base.notificationsEnabled,
     runRetentionDays: retention,
@@ -247,4 +255,9 @@ export function getDefaultProvider(): string {
 /** Convenience: read the current default model without subscribing. */
 export function getDefaultModel(): string {
   return settings.get().defaultModel;
+}
+
+/** Convenience: read the current default Tool Posture without subscribing. */
+export function getDefaultToolPosture(): ToolPosture {
+  return settings.get().defaultToolPosture;
 }

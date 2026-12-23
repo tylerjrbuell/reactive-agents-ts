@@ -26,7 +26,7 @@ type MutableToolParams = { -readonly [K in ToolParamKeys]?: NonNullable<BuildCor
 export function resolveEnableTools(cfg: Record<string, unknown>): boolean {
   if (cfg.agentControl === true) return true;
   const posture = resolveToolPosture(cfg);
-  if (posture === "auto" || posture === "read-only") return true;
+  if (posture !== "explicit") return true;
   if (typeof cfg.enableTools === "boolean") return cfg.enableTools;
   const nonEmpty = (v: unknown): boolean => Array.isArray(v) && v.length > 0;
   const dsa = cfg.dynamicSubAgents;

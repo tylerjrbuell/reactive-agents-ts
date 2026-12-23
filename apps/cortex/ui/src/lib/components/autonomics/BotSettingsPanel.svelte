@@ -501,7 +501,7 @@
               <span class="bs-row-title">Tool posture</span>
               <span class="bs-row-sub">Controls which tools are visible and how mutating calls are gated</span>
             </span>
-            <Badge tone={currentPosture === "auto" ? "accent" : currentPosture === "read-only" ? "io" : "neutral"}>
+            <Badge tone={currentPosture === "auto" || currentPosture === "answer-for-me" ? "accent" : currentPosture === "read-only" ? "io" : "neutral"}>
               {postureLabel(entry.policySummary, currentPosture)}
             </Badge>
           </div>

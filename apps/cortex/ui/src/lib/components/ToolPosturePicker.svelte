@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * Reusable 3-mode Tool Posture picker (`Auto` | `Read-only` | `Explicit`)
-   * shared across Cortex Chat (`variant="compact"`) and Autonomics
-   * (`variant="inline"`).
+   * Reusable 5-posture Tool Posture picker (`Read-only` | `Ask` | `Edits` | `Auto` | `Judge`,
+   * plus legacy `Explicit`) shared across Cortex Chat (`variant="compact"`), Settings, and
+   * Autonomics (`variant="inline"`).
    *
    * - Uses `use:tooltip` (zero native `title=` attributes).
-   * - Uses a segmented button group (zero native `<select>` elements).
+   * - Uses a segmented / radio control (zero native `<select>` elements).
+   * - Uses `position: fixed` popover coordinates so `ChatQuickBar` never wraps or clips.
    * - Shows real live catalog counts from `GET /api/tools/catalog/summary`.
    */
   import { onMount } from "svelte";
@@ -59,8 +60,22 @@
   const meta = $derived(toolPostureMeta(value));
   const badge = $derived(toolPostureBadgeText(value, summary, explicitCount));
 
-  const iconFor = (p: ToolPosture) =>
-    p === "auto" ? "shield" : p === "read-only" ? "eye" : "tool";
+  const iconFor = (p: ToolPosture) => {
+    switch (p) {
+      case "read-only":
+        return "eye";
+      case "require-approval":
+        return "lock";
+      case "edits-only":
+        return "edit";
+      case "auto":
+        return "shield";
+      case "answer-for-me":
+        return "unlock";
+      case "explicit":
+        return "tool";
+    }
+  };
 
   function updatePopoverPosition(): void {
     if (!triggerEl || typeof window === "undefined") return;
@@ -125,7 +140,7 @@
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label="Tool posture: {meta.label}"
-      use:tooltip={`${meta.label}: ${meta.description}`}
+      use:tooltip={meta.tooltip}
       onclick={togglePopover}
       data-testid="{testId}-trigger"
     >
@@ -149,25 +164,27 @@
           <span class="pop-badge" data-testid="{testId}-badge">{badge}</span>
         </div>
 
-        <div class="seg-group" role="radiogroup" aria-label="Tool posture mode">
+        <div class="pop-list" role="radiogroup" aria-label="Tool posture mode">
           {#each TOOL_POSTURE_OPTIONS as opt (opt.value)}
             <button
               type="button"
               role="radio"
               aria-checked={value === opt.value}
-              class="seg-btn"
+              class="pop-opt"
               class:active={value === opt.value}
-              use:tooltip={opt.description}
+              use:tooltip={opt.tooltip}
               onclick={() => selectPosture(opt.value)}
               data-testid="{testId}-opt-{opt.value}"
             >
-              <Icon name={iconFor(opt.value)} size="sm" />
-              <span>{opt.label}</span>
+              <span class="pop-opt-head">
+                <Icon name={iconFor(opt.value)} size="sm" />
+                <span class="pop-opt-label">{opt.label}</span>
+                <span class="pop-opt-short">{opt.shortLabel}</span>
+              </span>
+              <span class="pop-opt-desc">{opt.description}</span>
             </button>
           {/each}
         </div>
-
-        <p class="posture-desc">{meta.description}</p>
 
         {#if value === "explicit" && onPickExplicitTools}
           <button
@@ -207,12 +224,12 @@
             aria-checked={value === opt.value}
             class="seg-btn"
             class:active={value === opt.value}
-            use:tooltip={opt.description}
+            use:tooltip={opt.tooltip}
             onclick={() => selectPosture(opt.value)}
             data-testid="{testId}-opt-{opt.value}"
           >
             <Icon name={iconFor(opt.value)} size="sm" />
-            <span>{opt.label}</span>
+            <span>{opt.shortLabel}</span>
           </button>
         {/each}
       </div>
@@ -272,8 +289,10 @@
   .posture-popover {
     position: fixed;
     z-index: 60;
-    width: 300px;
-    max-width: min(300px, calc(100vw - 24px));
+    width: 320px;
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
     padding: 10px;
     display: flex;
     flex-direction: column;
@@ -282,6 +301,61 @@
     border-radius: var(--cortex-r-panel, 10px);
     background: var(--cortex-surface-1);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  }
+  .pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .pop-opt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--cortex-text-2);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .pop-opt:hover {
+    background: var(--cortex-surface-2);
+    color: var(--cortex-text);
+  }
+  .pop-opt.active {
+    background: var(--cortex-surface-2);
+    border-color: var(--cortex-line-strong, var(--cortex-line));
+    color: var(--cortex-text);
+  }
+  .pop-opt:focus-visible {
+    outline: 2px solid var(--cortex-focus);
+    outline-offset: 1px;
+  }
+  .pop-opt-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pop-opt-label {
+    font-size: var(--cortex-t-xs);
+    font-weight: 500;
+    color: var(--cortex-text);
+  }
+  .pop-opt-short {
+    margin-left: auto;
+    font-family: var(--cortex-font-data);
+    font-size: 11px;
+    color: var(--cortex-text-3);
+  }
+  .pop-opt-desc {
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--cortex-text-3);
+    padding-left: 20px;
   }
   .pop-head,
   .inline-head {
@@ -315,6 +389,7 @@
   .seg-group {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 2px;
     padding: 2px;
     border-radius: var(--cortex-r-ctl, 8px);

@@ -175,11 +175,21 @@ export const MAX_PARALLEL_LEG_OPTIONS = [
 
 const POSTURE_RANK: Readonly<Record<ToolPosture, number>> = {
   "read-only": 0,
-  explicit: 1,
-  auto: 2,
+  "require-approval": 1,
+  "edits-only": 2,
+  explicit: 2,
+  auto: 3,
+  "answer-for-me": 4,
 };
 
-const ALL_POSTURES: readonly ToolPosture[] = ["read-only", "explicit", "auto"];
+const ALL_POSTURES: readonly ToolPosture[] = [
+  "read-only",
+  "require-approval",
+  "edits-only",
+  "explicit",
+  "auto",
+  "answer-for-me",
+];
 
 /** Monotonic narrowing check (`child ⊆ parent`). */
 export function isPostureNarrowerOrEqual(parent: ToolPosture, child: ToolPosture): boolean {
@@ -193,9 +203,20 @@ export function allowedChildPostures(parentPosture: ToolPosture): readonly ToolP
 
 /** Human-readable posture label for compact chips. */
 export function shortPostureLabel(posture: ToolPosture): string {
-  if (posture === "read-only") return "Read-only";
-  if (posture === "auto") return "Auto";
-  return "Explicit";
+  switch (posture) {
+    case "read-only":
+      return "Read-only";
+    case "require-approval":
+      return "Ask";
+    case "edits-only":
+      return "Edits";
+    case "auto":
+      return "Auto";
+    case "answer-for-me":
+      return "Judge";
+    case "explicit":
+      return "Explicit";
+  }
 }
 
 /** Visual guard badge text describing `child ⊆ parent` narrowing state. */

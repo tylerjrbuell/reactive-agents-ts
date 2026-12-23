@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CANONICAL_APPROVAL_POSTURES,
   TOOL_POSTURE_OPTIONS,
   computePosturePopoverPosition,
   fetchToolCatalogSummary,
@@ -27,27 +28,50 @@ const SAMPLE_SUMMARY: ToolCatalogSummary = {
 };
 
 describe("tool-posture UI helpers", () => {
-  it("defines all 3 posture options with concise descriptions", () => {
-    expect(TOOL_POSTURE_OPTIONS.map((o) => o.value)).toEqual(["auto", "read-only", "explicit"]);
+  it("defines all 5 canonical postures plus legacy explicit with compact pill labels and honest tooltips", () => {
+    expect(CANONICAL_APPROVAL_POSTURES).toEqual([
+      "read-only",
+      "require-approval",
+      "edits-only",
+      "auto",
+      "answer-for-me",
+    ]);
+    expect(TOOL_POSTURE_OPTIONS.map((o) => o.value)).toEqual([
+      "read-only",
+      "require-approval",
+      "edits-only",
+      "auto",
+      "answer-for-me",
+      "explicit",
+    ]);
     for (const opt of TOOL_POSTURE_OPTIONS) {
       expect(opt.label.length).toBeGreaterThan(0);
+      expect(opt.shortLabel.length).toBeGreaterThan(0);
       expect(opt.description.length).toBeGreaterThan(10);
+      expect(opt.tooltip.length).toBeGreaterThan(10);
     }
-    expect(toolPostureMeta("auto").label).toBe("Auto");
-    expect(toolPostureMeta("read-only").label).toBe("Read-only");
+    expect(toolPostureMeta("read-only").shortLabel).toBe("Read-only");
+    expect(toolPostureMeta("require-approval").shortLabel).toBe("Ask");
+    expect(toolPostureMeta("edits-only").shortLabel).toBe("Edits");
+    expect(toolPostureMeta("auto").shortLabel).toBe("Auto");
+    expect(toolPostureMeta("answer-for-me").shortLabel).toBe("Judge");
+    expect(toolPostureMeta("answer-for-me").tooltip).toBe("Auto + System-1 judge approvals when enabled");
     expect(toolPostureMeta("explicit").label).toBe("Explicit");
   });
 
   it("normalizes unknown values safely", () => {
-    expect(normalizeToolPosture("auto")).toBe("auto");
-    expect(normalizeToolPosture("read-only")).toBe("read-only");
-    expect(normalizeToolPosture("explicit")).toBe("explicit");
+    for (const p of [...CANONICAL_APPROVAL_POSTURES, "explicit"] as const) {
+      expect(normalizeToolPosture(p)).toBe(p);
+    }
     expect(normalizeToolPosture("something-else", "read-only")).toBe("read-only");
     expect(normalizeToolPosture(undefined)).toBe("auto");
   });
 
   it("formats live catalog badge counts for each posture", () => {
     expect(toolPostureBadgeText("auto", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
+    expect(toolPostureBadgeText("require-approval", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
+    expect(toolPostureBadgeText("edits-only", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
+    expect(toolPostureBadgeText("answer-for-me", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
     expect(toolPostureBadgeText("read-only", SAMPLE_SUMMARY, 2)).toBe("12 read-only");
     expect(toolPostureBadgeText("explicit", SAMPLE_SUMMARY, 3)).toBe("3/18 selected");
     expect(toolPostureBadgeText("explicit", null, 0)).toBe("0 selected");
@@ -116,6 +140,11 @@ describe("tool-posture UI helpers", () => {
     );
     expect(toolPostureEmptyStateCopy("read-only")).toBe(
       "Read and inspect tools are discovered on demand. Mutations are blocked.",
+    );
+    expect(toolPostureEmptyStateCopy("require-approval")).toContain("asks for approval");
+    expect(toolPostureEmptyStateCopy("edits-only")).toContain("workspace file edits");
+    expect(toolPostureEmptyStateCopy("answer-for-me")).toBe(
+      "Auto + System-1 judge approvals when enabled.",
     );
     expect(toolPostureEmptyStateCopy("explicit")).toBe(
       "Only the tools selected below are enabled for this session.",

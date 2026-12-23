@@ -11,16 +11,21 @@ import {
   type ToolEffect,
 } from "@reactive-agents/tools";
 import {
+  APPROVAL_POSTURES,
   TOOL_POSTURE_EFFECTS,
   ToolPostureSchema,
   applyDefaultChatPosture,
   autonomicAutonomyForPosture,
   buildToolCatalogSummary,
   buildToolPosturePolicy,
+  isToolPostureNarrowerOrEqual,
+  narrowToolPosture,
   parseToolPosture,
   postureFromAutonomicPolicy,
   resolveToolPosture,
 } from "../services/tool-posture.js";
+import { scopesForPosture } from "../services/run-tokens.js";
+import { getPreferences, patchPreferences } from "../services/preferences.js";
 import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
 import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { makeLoadMcpServerTool, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState, buildMcpServerCatalog, composeLazyMcpExtensions } from "../services/mcp-lazy-loader.js";
@@ -64,18 +69,60 @@ const makeReq = (toolName: string, effect: ToolEffect) => ({
 });
 
 describe("tool-posture schema & parsing", () => {
-  it("accepts only auto, read-only, explicit", () => {
+  it("accepts all 5 canonical ApprovalPosture presets plus legacy explicit", () => {
     const decode = Schema.decodeUnknownSync(ToolPostureSchema);
-    expect(decode("auto")).toBe("auto");
-    expect(decode("read-only")).toBe("read-only");
-    expect(decode("explicit")).toBe("explicit");
+    for (const p of [...APPROVAL_POSTURES, "explicit"] as const) {
+      expect(decode(p)).toBe(p);
+      expect(parseToolPosture(p)).toBe(p);
+    }
     expect(() => decode("yolo")).toThrow();
 
-    expect(parseToolPosture("auto")).toBe("auto");
-    expect(parseToolPosture("read-only")).toBe("read-only");
-    expect(parseToolPosture("explicit")).toBe("explicit");
     expect(parseToolPosture("invalid")).toBeUndefined();
     expect(parseToolPosture(undefined)).toBeUndefined();
+  });
+
+  it("enforces monotonic child narrowing via narrowApprovalPosture across all 5 canonical postures", () => {
+    // Child can never widen parent across the canonical lattice.
+    expect(narrowToolPosture("read-only", "auto")).toBe("read-only");
+    expect(narrowToolPosture("read-only", "require-approval")).toBe("read-only");
+    expect(narrowToolPosture("require-approval", "edits-only")).toBe("require-approval");
+    expect(narrowToolPosture("edits-only", "auto")).toBe("edits-only");
+    expect(narrowToolPosture("auto", "answer-for-me")).toBe("auto");
+
+    // Narrower or equal child is preserved.
+    expect(narrowToolPosture("answer-for-me", "auto")).toBe("auto");
+    expect(narrowToolPosture("auto", "edits-only")).toBe("edits-only");
+    expect(narrowToolPosture("edits-only", "require-approval")).toBe("require-approval");
+    expect(narrowToolPosture("require-approval", "read-only")).toBe("read-only");
+
+    // Monotonic check helper matches narrowing.
+    expect(isToolPostureNarrowerOrEqual("read-only", "require-approval")).toBe(false);
+    expect(isToolPostureNarrowerOrEqual("require-approval", "edits-only")).toBe(false);
+    expect(isToolPostureNarrowerOrEqual("edits-only", "auto")).toBe(false);
+    expect(isToolPostureNarrowerOrEqual("auto", "answer-for-me")).toBe(false);
+    expect(isToolPostureNarrowerOrEqual("answer-for-me", "auto")).toBe(true);
+    expect(isToolPostureNarrowerOrEqual("edits-only", "require-approval")).toBe(true);
+    expect(isToolPostureNarrowerOrEqual("explicit", "auto")).toBe(false);
+    expect(isToolPostureNarrowerOrEqual("auto", "explicit")).toBe(true);
+  });
+
+  it("maps run-token scopes strictly (read-only is read-only; never destructive)", () => {
+    expect(scopesForPosture("read-only")).toEqual(["read"]);
+    for (const p of ["require-approval", "edits-only", "auto", "answer-for-me", "explicit"] as const) {
+      expect(scopesForPosture(p)).toEqual(["read", "write"]);
+      expect(scopesForPosture(p)).not.toContain("destructive");
+    }
+  });
+
+  it("persists and validates defaultToolPosture in CortexPreferences", async () => {
+    const db = makeDb();
+    const initial = await Effect.runPromise(getPreferences(db));
+    expect(initial.defaultToolPosture).toBe("auto");
+
+    for (const p of [...APPROVAL_POSTURES, "explicit"] as const) {
+      const updated = await Effect.runPromise(patchPreferences(db, { defaultToolPosture: p }));
+      expect(updated.defaultToolPosture).toBe(p);
+    }
   });
 
   it("defaults new Cortex chats to auto while preserving legacy configs", () => {
@@ -133,8 +180,73 @@ describe("4-row ToolEffect posture matrix & F8(a) fail-closed MCP", () => {
     expect(benignUnknown.decision).toBe("deny");
   });
 
-  it("auto: allows read; requires approval for file-write/file-edit, destructive, and unannotated MCP (F8a); allows trusted readOnlyHint MCP", async () => {
+  it("require-approval: allows read; requires approval for write, destructive, unknown", async () => {
+    const policy = buildToolPosturePolicy("require-approval");
+    expect(policy.tools?.posture).toBe("require-approval");
+    expect(policy.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS["require-approval"]);
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy.tools!));
+
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-read", "read")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-write", "write")))).decision).toBe("require-approval");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-edit", "write")))).decision).toBe("require-approval");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("cortex", "write")))).decision).toBe("require-approval");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("mcp/wipe_db", "destructive")))).decision).toBe(
+      "require-approval",
+    );
+    expect((await Effect.runPromise(gate.evaluate(makeReq("mcp/unannotated", "unknown")))).decision).toBe(
+      "require-approval",
+    );
+  });
+
+  it("edits-only: allows read and exact file-edit/file-write; requires approval for external/cortex write, destructive, unknown", async () => {
+    const policy = buildToolPosturePolicy("edits-only");
+    expect(policy.tools?.posture).toBe("edits-only");
+    expect(policy.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS["edits-only"]);
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy.tools!));
+
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-read", "read")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-edit", "write")))).decision).toBe("allow");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("file-write", "write")))).decision).toBe("allow");
+
+    // Non-edit writes (external MCP or cortex write ops), destructive, and unknown still require approval.
+    expect((await Effect.runPromise(gate.evaluate(makeReq("cortex", "write")))).decision).toBe("require-approval");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("mcp/post_message", "write")))).decision).toBe(
+      "require-approval",
+    );
+    expect((await Effect.runPromise(gate.evaluate(makeReq("mcp/wipe_db", "destructive")))).decision).toBe(
+      "require-approval",
+    );
+    expect((await Effect.runPromise(gate.evaluate(makeReq("mcp/unannotated", "unknown")))).decision).toBe(
+      "require-approval",
+    );
+  });
+
+  it("answer-for-me: maps to the exact same ToolPolicyGate matrix as auto and flags posture metadata", async () => {
+    const autoPolicy = buildToolPosturePolicy("auto");
+    const afmPolicy = buildToolPosturePolicy("answer-for-me");
+    expect(afmPolicy.tools?.posture).toBe("answer-for-me");
+    expect(afmPolicy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: false });
+    const autoGate = await Effect.runPromise(makeToolPolicyGate(autoPolicy.tools!));
+    const afmGate = await Effect.runPromise(makeToolPolicyGate(afmPolicy.tools!));
+
+    for (const [name, effect] of [
+      ["file-read", "read"],
+      ["file-write", "write"],
+      ["file-edit", "write"],
+      ["cortex", "write"],
+      ["mcp/wipe_db", "destructive"],
+      ["mcp/unannotated", "unknown"],
+    ] as const) {
+      const a = await Effect.runPromise(autoGate.evaluate(makeReq(name, effect)));
+      const b = await Effect.runPromise(afmGate.evaluate(makeReq(name, effect)));
+      expect(b.decision).toBe(a.decision);
+    }
+  });
+
+  it("auto: allows read; requires approval for writes, destructive, and unannotated MCP (F8a); allows trusted readOnlyHint MCP", async () => {
     const policy = buildToolPosturePolicy("auto");
+    expect(policy.tools?.posture).toBe("auto");
+    expect(policy.tools?.postureOptions).toEqual({ allowWorkspaceWrites: false });
     expect(policy.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
     const gate = await Effect.runPromise(makeToolPolicyGate(policy.tools!));
 
@@ -142,12 +254,10 @@ describe("4-row ToolEffect posture matrix & F8(a) fail-closed MCP", () => {
     expect((await Effect.runPromise(gate.evaluate(makeReq("web-search", "read")))).decision).toBe("allow");
     expect((await Effect.runPromise(gate.evaluate(makeReq("discover-tools", "read")))).decision).toBe("allow");
 
-    // Non-approval Cortex write tools (e.g. create_autonomic) are allowed in auto (no double-gating).
-    expect((await Effect.runPromise(gate.evaluate(makeReq("create_autonomic", "write")))).decision).toBe("allow");
-
-    // File writes preserve auto write-approval boundary.
+    // Wave 1.4a keeps allowWorkspaceWrites: false until Wave 3.4 lands.
     expect((await Effect.runPromise(gate.evaluate(makeReq("file-write", "write")))).decision).toBe("require-approval");
     expect((await Effect.runPromise(gate.evaluate(makeReq("file-edit", "write")))).decision).toBe("require-approval");
+    expect((await Effect.runPromise(gate.evaluate(makeReq("cortex", "write")))).decision).toBe("require-approval");
 
     // Real MCP server registration via ToolServiceLive: destructiveHint, unannotated, untrusted vs trusted readOnlyHint.
     const mcpTools = [
@@ -315,9 +425,10 @@ describe("Cortex-owned tool metadata classification (zero unknown, zero name-gue
 });
 
 describe("chat posture resolution & progressive disclosure", () => {
-  it("resolveEnableTools returns true for auto and read-only even with empty tools[]", () => {
-    expect(resolveEnableTools({ toolPosture: "auto" })).toBe(true);
-    expect(resolveEnableTools({ toolPosture: "read-only" })).toBe(true);
+  it("resolveEnableTools returns true for all 5 canonical postures even with empty tools[]", () => {
+    for (const p of APPROVAL_POSTURES) {
+      expect(resolveEnableTools({ toolPosture: p })).toBe(true);
+    }
     expect(resolveEnableTools({ toolPosture: "explicit" })).toBe(false);
     expect(resolveEnableTools({ toolPosture: "explicit", tools: ["file-read"] })).toBe(true);
     expect(resolveEnableTools({})).toBe(false);

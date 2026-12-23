@@ -91,7 +91,7 @@ export function gatewayConfigToBuildParams(input: {
     : undefined;
   const durableRuns = effectiveDurableRuns(config);
   const effectivePosture = input.posture?.posture ?? resolveToolPosture(config);
-  const postureActive = effectivePosture === "auto" || effectivePosture === "read-only";
+  const postureActive = effectivePosture !== "explicit";
   const disclosure = input.posture?.disclosure ?? (postureActive ? "discover" : undefined);
   const toolPolicy = input.posture?.toolPolicy ?? buildToolPosturePolicy(effectivePosture);
   // Headless: nobody watches a gateway agent, so the default gate refuses instead of waiting.

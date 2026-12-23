@@ -1,21 +1,29 @@
 /**
- * Single shared 3-mode Tool Posture contract (`auto` | `read-only` | `explicit`)
- * reused across Cortex Chat and Autonomics, driven by the 4-row `ToolEffect`
- * posture table (`read` | `write` | `destructive` | `unknown`) from
- * `@reactive-agents/tools` — zero tool-name globs or regex guessing.
+ * Single shared Tool Posture contract (`read-only` | `require-approval` |
+ * `edits-only` | `auto` | `answer-for-me`, plus legacy `explicit`) reused across
+ * Cortex Chat, Settings, and Autonomics, driven by `resolvePosturePolicyConfig`
+ * and `narrowApprovalPosture` from `@reactive-agents/tools` — zero tool-name globs.
  *
  * - `read-only`: `read = allow`; `write`, `destructive`, `unknown` = `deny` (fail-closed).
- * - `auto`: `read = allow`; `write`, `destructive`, `unknown` = `require-approval`
- *   (F8a fail-closed for unannotated MCP tools; preserves file-write approval
- *   boundary; `shell-execute` is NOT added to `auto` here).
- * - `explicit`: per explicit user/session config, with `destructive = require-approval`.
+ * - `require-approval`: `read = allow`; `write`, `destructive`, `unknown` = `require-approval`.
+ * - `edits-only`: `read = allow`, exact workspace `file-edit`/`file-write` = `allow`,
+ *   all other `write`, `destructive`, `unknown` = `require-approval`.
+ * - `auto`: `resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: false })`
+ *   (preserves Wave 1.2 approval boundary until Wave 3.4; `shell-execute` is NOT added here).
+ * - `answer-for-me`: `resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: false })`
+ *   (same policy gate; flags `posture: "answer-for-me"` on policy metadata for Wave 1.4b judge).
+ * - `explicit`: legacy per-session allowlist, with `destructive = require-approval`.
  */
 import { Schema } from "effect";
 import type { BotHomeAutonomy, MCPServerConfig, PolicyOptions } from "@reactive-agents/runtime";
 import {
+  APPROVAL_POSTURES,
   builtinTools,
+  narrowApprovalPosture,
+  resolvePosturePolicyConfig,
   shellExecuteTool,
   toolEffect,
+  type ApprovalPosture,
   type ToolEffect,
   type ToolPolicyRule,
 } from "@reactive-agents/tools";
@@ -24,11 +32,57 @@ import { buildToolCatalog } from "./tool-catalog.js";
 import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js";
 import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 
-/** Effect Schema for the 3-mode Cortex Tool Posture. */
-export const ToolPostureSchema = Schema.Literal("auto", "read-only", "explicit");
+/** Re-export canonical SDK ApprovalPosture union and ordered list. */
+export { APPROVAL_POSTURES, type ApprovalPosture };
 
-/** Supported Tool Posture modes across Cortex Chat and Autonomics. */
+/** Effect Schema for Cortex Tool Posture (5 canonical ApprovalPosture presets + legacy `explicit`). */
+export const ToolPostureSchema = Schema.Literal(
+  "read-only",
+  "require-approval",
+  "edits-only",
+  "auto",
+  "answer-for-me",
+  "explicit",
+);
+
+/** Supported Tool Posture modes across Cortex Chat, Settings, and Autonomics. */
 export type ToolPosture = Schema.Schema.Type<typeof ToolPostureSchema>;
+
+const CANONICAL_POSTURE_SET: ReadonlySet<string> = new Set<string>(APPROVAL_POSTURES);
+
+const TOOL_POSTURE_RANK: Readonly<Record<ToolPosture, number>> = {
+  "read-only": 0,
+  "require-approval": 1,
+  "edits-only": 2,
+  explicit: 2,
+  auto: 3,
+  "answer-for-me": 4,
+};
+
+/** Type guard for the 5 canonical SDK {@link ApprovalPosture} values. */
+export function isCanonicalApprovalPosture(posture: ToolPosture): posture is ApprovalPosture {
+  return CANONICAL_POSTURE_SET.has(posture);
+}
+
+/**
+ * Monotonically narrow a child posture against its parent so a child can NEVER
+ * widen its parent's permissions. Delegates directly to {@link narrowApprovalPosture}
+ * from `@reactive-agents/tools` for canonical postures.
+ */
+export function narrowToolPosture(parent: ToolPosture, child: ToolPosture): ToolPosture {
+  if (isCanonicalApprovalPosture(parent) && isCanonicalApprovalPosture(child)) {
+    return narrowApprovalPosture(parent, child);
+  }
+  return TOOL_POSTURE_RANK[child] <= TOOL_POSTURE_RANK[parent] ? child : parent;
+}
+
+/** Return `true` iff `child` is at least as restrictive as `parent` (`child ⊆ parent`). */
+export function isToolPostureNarrowerOrEqual(parent: ToolPosture, child: ToolPosture): boolean {
+  if (isCanonicalApprovalPosture(parent) && isCanonicalApprovalPosture(child)) {
+    return narrowApprovalPosture(parent, child) === child;
+  }
+  return TOOL_POSTURE_RANK[child] <= TOOL_POSTURE_RANK[parent];
+}
 
 /** Summary of live reachable tools in Cortex's catalog. */
 export interface ToolCatalogSummary {
@@ -48,31 +102,57 @@ export interface ToolCatalogSummary {
 const READ_ONLY_DENY_REASON =
   "Denied by read-only tool posture: non-read tools are disabled for this session. Do not retry this tool; proceed with read/search/inspect tools or ask the user to switch posture.";
 
+const REQUIRE_APPROVAL_REASON =
+  "Approval required by require-approval tool posture before executing a non-read or unannotated tool.";
+
+const EDITS_ONLY_APPROVAL_REASON =
+  "Approval required by edits-only tool posture before executing a non-edit write, destructive, or unannotated tool.";
+
 const AUTO_APPROVAL_REASON =
   "Approval required by auto tool posture before executing a non-read or unannotated tool.";
+
+const ANSWER_FOR_ME_APPROVAL_REASON =
+  "Approval required by answer-for-me tool posture before executing a non-read or unannotated tool.";
 
 const EXPLICIT_DESTRUCTIVE_REASON =
   "Approval required before executing a destructive tool.";
 
+function withEffectReasons(
+  effects: Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>> | undefined,
+  reason: string,
+): Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>> {
+  const out: Partial<Record<ToolEffect, ToolPolicyRule>> = {};
+  if (!effects) return out;
+  for (const effect of ["read", "write", "destructive", "unknown"] as const) {
+    const rule = effects[effect];
+    if (!rule) continue;
+    out[effect] = rule.action === "allow" ? rule : { ...rule, reason };
+  }
+  return out;
+}
+
 /**
- * The 4-row `ToolEffect` posture table (`read` | `write` | `destructive` | `unknown`).
- * Single source of truth consumed by `ToolPolicyGate` (`ToolPolicyConfig.effects`).
+ * The 4-row `ToolEffect` posture table (`read` | `write` | `destructive` | `unknown`),
+ * derived from `resolvePosturePolicyConfig` in `@reactive-agents/tools` for every
+ * canonical posture (zero name globs).
  */
 export const TOOL_POSTURE_EFFECTS: Readonly<
   Record<ToolPosture, Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>>>
 > = {
-  "read-only": {
-    read: { action: "allow" },
-    write: { action: "deny", reason: READ_ONLY_DENY_REASON },
-    destructive: { action: "deny", reason: READ_ONLY_DENY_REASON },
-    unknown: { action: "deny", reason: READ_ONLY_DENY_REASON },
-  },
-  auto: {
-    read: { action: "allow" },
-    write: { action: "allow" },
-    destructive: { action: "require-approval", reason: AUTO_APPROVAL_REASON },
-    unknown: { action: "require-approval", reason: AUTO_APPROVAL_REASON },
-  },
+  "read-only": withEffectReasons(resolvePosturePolicyConfig("read-only").effects, READ_ONLY_DENY_REASON),
+  "require-approval": withEffectReasons(
+    resolvePosturePolicyConfig("require-approval").effects,
+    REQUIRE_APPROVAL_REASON,
+  ),
+  "edits-only": withEffectReasons(resolvePosturePolicyConfig("edits-only").effects, EDITS_ONLY_APPROVAL_REASON),
+  auto: withEffectReasons(
+    resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: false }).effects,
+    AUTO_APPROVAL_REASON,
+  ),
+  "answer-for-me": withEffectReasons(
+    resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: false }).effects,
+    ANSWER_FOR_ME_APPROVAL_REASON,
+  ),
   explicit: {
     destructive: { action: "require-approval", reason: EXPLICIT_DESTRUCTIVE_REASON },
   },
@@ -82,7 +162,14 @@ const NON_EMPTY_ARRAY = (v: unknown): boolean => Array.isArray(v) && v.length > 
 
 /** Parse an untrusted value into a valid {@link ToolPosture}, or `undefined`. */
 export function parseToolPosture(raw: unknown): ToolPosture | undefined {
-  return raw === "auto" || raw === "read-only" || raw === "explicit" ? raw : undefined;
+  return raw === "read-only" ||
+    raw === "require-approval" ||
+    raw === "edits-only" ||
+    raw === "auto" ||
+    raw === "answer-for-me" ||
+    raw === "explicit"
+    ? raw
+    : undefined;
 }
 
 /**
@@ -115,36 +202,34 @@ export function applyDefaultChatPosture(
 
 /**
  * Build the fail-closed `ToolPolicyGate` {@link PolicyOptions} for a posture
- * from {@link TOOL_POSTURE_EFFECTS}.
+ * via `resolvePosturePolicyConfig` from `@reactive-agents/tools`.
  */
 export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions {
-  if (posture === "read-only") {
-    return {
-      tools: {
-        defaultAction: "deny",
-        defaultReason: READ_ONLY_DENY_REASON,
-        effects: TOOL_POSTURE_EFFECTS["read-only"],
-      },
-    };
-  }
-  if (posture === "auto") {
+  if (posture === "explicit") {
     return {
       tools: {
         defaultAction: "allow",
-        // Preserve today's auto write-approval safety boundary for file writes;
-        // other `requiresApproval: true` tools are gated by `ToolApprovalGate`.
-        rules: {
-          "file-write": { action: "require-approval", reason: AUTO_APPROVAL_REASON },
-          "file-edit": { action: "require-approval", reason: AUTO_APPROVAL_REASON },
-        },
-        effects: TOOL_POSTURE_EFFECTS.auto,
+        effects: TOOL_POSTURE_EFFECTS.explicit,
       },
     };
   }
+  const postureOptions =
+    posture === "auto" || posture === "answer-for-me" ? { allowWorkspaceWrites: false } : undefined;
+  const resolved = resolvePosturePolicyConfig(posture, postureOptions);
+  // `session-control` only records user-reviewed proposals (never mutates directly), so avoid
+  // double-gating it behind ToolApprovalGate in non-read-only canonical postures.
+  const rules =
+    posture === "read-only"
+      ? resolved.rules
+      : { ...resolved.rules, "session-control": { action: "allow" as const } };
   return {
     tools: {
-      defaultAction: "allow",
-      effects: TOOL_POSTURE_EFFECTS.explicit,
+      posture,
+      ...(postureOptions ? { postureOptions } : {}),
+      defaultAction: resolved.defaultAction ?? "deny",
+      ...(posture === "read-only" ? { defaultReason: READ_ONLY_DENY_REASON } : {}),
+      ...(rules ? { rules } : {}),
+      effects: TOOL_POSTURE_EFFECTS[posture],
     },
   };
 }
@@ -166,10 +251,19 @@ function builtinNamesByReadEffect(): { readonly read: string[]; readonly nonRead
  */
 export function autonomicAutonomyForPosture(posture: ToolPosture): BotHomeAutonomy {
   const { read, nonRead } = builtinNamesByReadEffect();
-  if (posture === "auto") {
+  if (posture === "auto" || posture === "answer-for-me" || posture === "require-approval") {
     return {
       defaultAction: "allow",
       tools: { requireApproval: nonRead },
+    };
+  }
+  if (posture === "edits-only") {
+    return {
+      defaultAction: "allow",
+      tools: {
+        allow: [...read, "file-edit", "file-write"],
+        requireApproval: nonRead.filter((name) => name !== "file-edit" && name !== "file-write"),
+      },
     };
   }
   if (posture === "read-only") {
@@ -291,7 +385,7 @@ export function resolveToolPostureBundle(
     mcpConfigs,
     disclosure: isOrchestrator ? "all" : "discover",
     toolPolicy: buildToolPosturePolicy(posture),
-    approvalPolicy: posture === "auto" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+    approvalPolicy: posture !== "read-only" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
   };
 }
 

@@ -19,6 +19,17 @@ describe("freshChatPayload", () => {
     expect("prompt" in p).toBe(false);
   });
 
+  test("inherits defaultToolPosture from Settings when provided", async () => {
+    const p = await freshChatPayload(
+      { defaultProvider: "ollama", defaultModel: "qwen3:8b", ollamaEndpoint: "", defaultToolPosture: "edits-only" },
+      {
+        loadBlocks: async () => ({}),
+        loadProviderList: async () => [{ id: "ollama", label: "Ollama", local: true }],
+      },
+    );
+    expect(p.toolPosture).toBe("edits-only");
+  });
+
   test("falls back to the provider's own default when no model is set", async () => {
     const p = await freshChatPayload(
       { defaultProvider: "anthropic", defaultModel: "  ", ollamaEndpoint: "" },

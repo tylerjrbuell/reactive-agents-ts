@@ -79,7 +79,14 @@ export interface ConnectorOfferProposal {
   readonly configureHref?: string;
 }
 
-const VALID_POSTURES = new Set<string>(["auto", "read-only", "explicit"]);
+const VALID_POSTURES = new Set<string>([
+  "read-only",
+  "require-approval",
+  "edits-only",
+  "auto",
+  "answer-for-me",
+  "explicit",
+]);
 const VALID_TRIGGER_MODES = new Set<string>(["manual", "schedule", "event"]);
 const VALID_CONNECTOR_STATUSES = new Set<string>(["disabled", "not-connected", "needs-sign-in", "connected"]);
 

@@ -42,6 +42,7 @@
   import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
   import SettingsModelLink from "$lib/components/settings/SettingsModelLink.svelte";
   import SettingsRow from "$lib/components/settings/SettingsRow.svelte";
+  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
 
   // Local copy bound to the form; Save writes it (without Appearance) to the shared store.
   let localSettings = $state<CortexSettings>({ ...DEFAULTS });
@@ -312,6 +313,21 @@
                   bind:value={localSettings.defaultModel}
                 />
               {/if}
+            {/snippet}
+          </SettingsRow>
+          <SettingsRow label="Tool posture">
+            {#snippet help()}
+              Default approval posture inherited by new chats and autonomics until you pick another.
+            {/snippet}
+            {#snippet control()}
+              <ToolPosturePicker
+                variant="inline"
+                value={localSettings.defaultToolPosture}
+                onchange={(next) => {
+                  localSettings = { ...localSettings, defaultToolPosture: next };
+                }}
+                testId="settings-default-posture"
+              />
             {/snippet}
           </SettingsRow>
         </SettingsGroup>
