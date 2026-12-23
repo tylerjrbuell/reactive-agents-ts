@@ -287,6 +287,26 @@ const COMMAND_CATALOG: readonly AgentContextCommandSchema[] = [
     ],
   },
   {
+    name: "reflex",
+    summary: "Stimulus rules (canonical name; `autonomic` is a deprecated alias). `list` routes to Cortex when live",
+    contracts: ["StimulusPipeline", "WaitService", "StimulusEvaluated"],
+    subcommands: [
+      {
+        name: "list",
+        usage: "rax reflex list [--bot <id>] [--local] [--url <u>] [--dir <dir>] [--json]",
+        description: "List reflexes via Cortex reflex.list when reachable, else local definitions",
+        readOnly: true,
+        supportsJson: true,
+        options: [
+          { flag: "--bot", value: "<id>", description: "Filter by bot (autonomic) id (Cortex only)" },
+          { flag: "--local", description: "Skip Cortex; use local files only (no network)" },
+          { flag: "--url", value: "<u>", description: "Cortex base URL" },
+          { flag: "--json", description: "Output machine-readable JSON" },
+        ],
+      },
+    ],
+  },
+  {
     name: "trigger",
     summary: "Dry-run trigger simulation over RunStore StimulusEvaluated history",
     contracts: ["StimulusPipeline", "RunStore", "StimulusEvaluated"],

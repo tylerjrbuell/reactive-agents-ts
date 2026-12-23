@@ -4,8 +4,8 @@ import "./node-preflight.js";
 import { psCommand } from "./commands/ps.js";
 import { attachCommand } from "./commands/attach.js";
 import { runTrigger } from "./commands/trigger.js";
-import { runBot } from "./commands/bot.js";
-import { runAutonomic } from "./commands/autonomic.js";
+import { runReflex, runAutonomicAlias, runBotUnified } from "./commands/reflex.js";
+import { splitRouteFlags } from "./commands/cortex-route.js";
 import { runAgentContext } from "./commands/agent-context.js";
 import { runInit, DEFAULT_TEMPLATE } from "./commands/init.js";
 import { runCreateAgent } from "./commands/create-agent.js";
@@ -86,8 +86,9 @@ export const HELP = `
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
     trigger simulate [--rule <id>] [--rule-config <path>] [--since <w>] [--db <path>] [--json]
                                                       Dry-run trigger simulation over RunStore history
-    autonomic <trigger-options|create|list|runs> [options]
-                                                      Manage Autonomics triggers and inspect evaluations/waits
+    reflex <trigger-options|create|list|runs> [--local] [--url <u>] [options]
+                                                      Manage stimulus rules and inspect evaluations/waits (list uses Cortex when live)
+    autonomic ...                                     Deprecated alias of reflex
     agent-context [--command <name>] [--json]         Machine-readable CLI schema summary for chat/autonomic sessions
     bot create <id> [options] [--propose] [--json]    Scaffold & validate a BotHome manifest (or open a DecisionGate)
     bot list [--dir <dir>] [--json]                   List and validate BotHome manifests
@@ -210,15 +211,19 @@ export function main(argv: string[] = process.argv.slice(2)) {
       break;
 
     case "trigger":
-      runAsync(runTrigger(argv.slice(1)));
+      runAsync(runTrigger(splitRouteFlags(argv.slice(1)).rest));
       break;
 
     case "bot":
-      runAsync(runBot(argv.slice(1)));
+      runAsync(runBotUnified(argv.slice(1)));
+      break;
+
+    case "reflex":
+      runAsync(runReflex(argv.slice(1)));
       break;
 
     case "autonomic":
-      runAsync(runAutonomic(argv.slice(1)));
+      runAsync(runAutonomicAlias(argv.slice(1)));
       break;
 
     case "agent-context":
