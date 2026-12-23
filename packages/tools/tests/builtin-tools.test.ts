@@ -76,14 +76,16 @@ describe("resolveBuiltinNames (toolset aliases)", () => {
   it("every alias expands only into BUILTIN_TOOL_NAMES, or is a shell preset", () => {
     // The framework's core policy: an alias is sugar for an explicit list,
     // never a way to pull in something the caller couldn't have named directly.
-    // A shell preset (git) is the one exception: it is exactly
-    // shell-execute, and BUILTIN_SHELL_PRESETS names the programs it may run.
+    // Shell presets (git, coding) are the one exception: they may include
+    // shell-execute alongside BUILTIN_TOOL_NAMES, and BUILTIN_SHELL_PRESETS
+    // names the programs that shell may run.
     for (const [alias, names] of Object.entries(BUILTIN_TOOLSET_ALIASES)) {
-      if (Object.hasOwn(BUILTIN_SHELL_PRESETS, alias)) {
-        expect([...names]).toEqual(["shell-execute"]);
-        continue;
+      const isShellPreset = Object.hasOwn(BUILTIN_SHELL_PRESETS, alias);
+      if (isShellPreset) {
+        expect(names).toContain("shell-execute");
       }
       for (const n of names) {
+        if (isShellPreset && n === "shell-execute") continue;
         expect(BUILTIN_TOOL_NAMES.has(n)).toBe(true);
       }
     }
@@ -107,6 +109,7 @@ describe("resolveBuiltinNames (toolset aliases)", () => {
       read: ["file-read", "list-directory", "grep"],
       code: ["code-execute"],
       git: ["shell-execute"],
+      coding: ["file-read", "file-write", "file-edit", "list-directory", "grep", "shell-execute"],
     });
   });
 

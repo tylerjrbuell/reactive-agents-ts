@@ -183,6 +183,23 @@ Other CLIs, such as the Google Workspace CLI (`gws`), have no toolset. Enable th
 const result = await agent.run("What meetings do I have today?");
 ```
 
+### Coding toolset (`builtins: "coding"`)
+
+For coding agents that need workspace file editing and a classified shell in one preset, pass `builtins: "coding"`:
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withTools({ builtins: "coding", workspace: "./project" })
+  .withHarness({ verifyCommand: "bun test" })
+  .withReasoning()
+  .build();
+```
+
+`builtins: "coding"` expands to `file-read`, `file-write`, `file-edit`, `list-directory`, `grep`, and a scoped `shell-execute` classified per call by `classifyShellCommand` (`effectOf`). It grants `git` and `gh` (read-only by default via `gitReadOnly`) plus the workspace-scoped default shell allowlist. Code runners (`bun`, `node`, `npm`, `python`) stay opt-in and classify as `"unknown"` (approval-gated) unless explicitly trusted via `trustedCommands`. Passing `builtins: "*"` or `builtins: "all"` still excludes `shell-execute`.
+
+For a fail-closed read-only shell that refuses every command not proven `"read"` before execution (dropping `approvalCommands` and `trustedCommands`), use `readOnlyShellConfig()` / `createReadOnlyShellTool()` from `@reactive-agents/tools`. See [Host shell is a guardrail, not a sandbox](/guides/tools/scoping-and-policy/#host-shell-is-a-guardrail-not-a-sandbox) for the host-shell security boundary.
+
 ### Kernel meta-tools (reasoning loop)
 
 These are registered by the kernel with live state — not part of the static `builtinTools` list:

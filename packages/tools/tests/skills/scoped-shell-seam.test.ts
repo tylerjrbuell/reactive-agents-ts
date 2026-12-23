@@ -193,7 +193,7 @@ describe("scopedShellTool — guard (shell-execute's, reused)", () => {
 describe("toolset aliases map to the scoped shell", () => {
   test("`git` expands to shell-execute; its programs live in BUILTIN_SHELL_PRESETS", () => {
     expect([...BUILTIN_TOOLSET_ALIASES.git]).toEqual(["shell-execute"]);
-    expect(BUILTIN_SHELL_PRESETS).toEqual({ git: ["git", "gh"] });
+    expect(BUILTIN_SHELL_PRESETS.git).toEqual(["git", "gh"]);
     expect(isBuiltinToolsetAlias("git")).toBe(true);
   });
 

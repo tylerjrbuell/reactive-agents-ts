@@ -16,7 +16,7 @@ import type { Effect } from "effect";
 import type { ToolDefinition } from "../types.js";
 import type { ToolExecutionError } from "../errors.js";
 import { sandboxDockerEnabled } from "../flags.js";
-import { shellExecuteHandler, type ShellExecuteConfig } from "./shell-execution.js";
+import { DEFAULT_ALLOWED_COMMANDS, shellExecuteHandler, type ShellExecuteConfig } from "./shell-execution.js";
 import {
   describeShellLocation,
   shellExecuteToolFor,
@@ -24,12 +24,20 @@ import {
 } from "./shell-execute-definition.js";
 
 /**
- * Programs each shell toolset alias grants (`.withTools({ builtins: ["git"] })`).
- * The alias itself expands to `shell-execute` in `BUILTIN_TOOLSET_ALIASES`;
+ * Programs each shell toolset alias grants (`.withTools({ builtins: ["git"] })`,
+ * `.withTools({ builtins: "coding" })`).
+ * The alias itself expands to include `shell-execute` in `BUILTIN_TOOLSET_ALIASES`;
  * this table says which programs that shell may run.
+ *
+ * `coding` grants `git` and `gh` (read-only by default via `gitReadOnly`) plus
+ * the workspace-scoped `DEFAULT_ALLOWED_COMMANDS` allowlist. Code runners
+ * (`bun`, `node`, `npm`, `python`, ...) remain opt-in and classify as
+ * `"unknown"` under `classifyShellCommand` unless explicitly trusted via
+ * `trustedCommands`.
  */
 export const BUILTIN_SHELL_PRESETS = {
   git: ["git", "gh"],
+  coding: [...DEFAULT_ALLOWED_COMMANDS, "gh"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /**
@@ -112,7 +120,11 @@ export function scopedShellToolFor(
   const config = scopedShellConfig(programs, base);
   const list = config.additionalCommands ?? [];
   const names = list.join(", ");
-  const examples = list.map((p) => `\`${exampleFor(p)}\``).join(", ");
+  const examplePrograms =
+    list.length <= 4
+      ? list
+      : [...list.filter((p) => Object.hasOwn(EXAMPLES, p)), ...list.filter((p) => !Object.hasOwn(EXAMPLES, p))].slice(0, 4);
+  const examples = examplePrograms.map((p) => `\`${exampleFor(p)}\``).join(", ");
   const docker = (config.sandbox ?? (sandboxDockerEnabled() ? "docker" : "host")) === "docker";
   const generic = shellExecuteToolFor(config, surface);
 
@@ -146,7 +158,7 @@ export function scopedShellToolFor(
       {
         name: "command",
         type: "string",
-        description: `The full command line, starting with ${list.length === 1 ? names : `one of ${names}`}, e.g. ${examples}.`,
+        description: `The full command line, starting with ${list.length === 1 ? names : list.length <= 4 ? `one of ${names}` : "an allowed program"}, e.g. ${examples}.`,
         required: true,
       },
     ],

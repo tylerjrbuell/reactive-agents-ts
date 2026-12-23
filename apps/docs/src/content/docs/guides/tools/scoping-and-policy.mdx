@@ -175,6 +175,14 @@ A relative path resolves against `process.cwd()` and is stored as an absolute pa
 
 The working directory is not a sandbox for shell commands. The command allowlist and blocklist are what limit the shell. `cwd` only decides where relative paths in a command land. The shell never sees your real home directory. With a workspace, each command gets a fresh, private `HOME` and `TMPDIR` outside the workspace, deleted when the command ends, so `~`, dotfiles and tool caches never land in your project (caches do not persist between commands). Without a workspace, the shell's own throwaway sandbox directory is `HOME`.
 
+### Host shell is a guardrail, not a sandbox
+
+Host `shell-execute` runs as the **same OS user (UID)** as your process. Treat it as a **guardrail, not a sandbox**:
+
+- **What it stops:** `classifyShellCommand` (`effectOf`), `ToolPolicyGate`, command allowlists/blocklists, workspace path confinement, and secret-path checks block accidental, naive, and prompt-injected commands before execution.
+- **What it cannot isolate:** if you grant an agent access to code runners or interpreters (`bun`, `node`, `npm`, `python`, etc.), any code that runs executes with your OS user's permissions.
+- **For real OS-level isolation:** use the **Docker sandbox** (`docker-sandbox` via `terminal: { sandbox: "docker" }` or `RA_SANDBOX=docker`), which executes commands inside a throwaway non-root container with `--network none`, a read-only root filesystem, `--cap-drop ALL`, and seccomp filtering. See [code-execute Docker mode](/guides/tools/built-in-tools/#code-execute) for container details.
+
 Every path in a command, including a redirect target, must stay inside the working directory or an [additional root](#extra-directories-additionalroots), and writes to system paths such as `/etc/` and `/dev/` are refused. One exception: a redirect whose target is exactly `/dev/null` is allowed, so `cmd 2>/dev/null`, `cmd >/dev/null 2>&1`, `cmd &>/dev/null` and `cmd </dev/null` run. Any other `/dev/` target (`>/dev/sda`, `>/dev/null2`, `>/dev/./sda`) is still refused, and so is anything glued after the null redirect (`2>/dev/null>/etc/x`). The read-only `git` toolset shell also allows redirects to exactly `/dev/null` (`git log 2>/dev/null`) and refuses output redirects to any other file.
 
 ### Extra directories (`additionalRoots`)
