@@ -296,6 +296,16 @@
                 bind:checked={draft.precheckEnabled}
                 label="0-token precheck before invoking model"
               />
+              {#if draft.precheckEnabled}
+                <div class="inline-two">
+                  <Field id="tb-precheck-cmd" label="Precheck command (0 tok)">
+                    <Input id="tb-precheck-cmd" bind:value={draft.precheckCommand} mono placeholder="git status --porcelain | grep -q ." />
+                  </Field>
+                  <Field id="tb-precheck-timeout" label="Timeout (ms)">
+                    <Input id="tb-precheck-timeout" type="number" bind:value={draft.precheckTimeoutMs} mono placeholder="10000" />
+                  </Field>
+                </div>
+              {/if}
               <div class="inline-two">
                 <Field id="tb-coalesce" label="Coalesce window (ms)">
                   <Input id="tb-coalesce" type="number" bind:value={draft.coalesceWindowMs} mono placeholder="30000" />

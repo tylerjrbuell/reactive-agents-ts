@@ -88,6 +88,8 @@ export interface TriggerBuilderDraft {
   rateLimitPerHour: string;
   dedupeKeyTemplate: string;
   precheckEnabled: boolean;
+  precheckCommand: string;
+  precheckTimeoutMs: string;
   coalesceWindowMs: string;
   maxConsecutiveFailures: string;
   runContext: ReflexRunContext;
@@ -177,6 +179,9 @@ export function createTriggerDraft(params: {
       rateLimitPerHour: t.flowControl.rateLimitPerHour !== undefined ? String(t.flowControl.rateLimitPerHour) : "",
       dedupeKeyTemplate: t.flowControl.dedupeKeyTemplate ?? "",
       precheckEnabled: t.flowControl.precheckEnabled !== false,
+      precheckCommand: t.flowControl.precheckCommand ?? "",
+      precheckTimeoutMs:
+        t.flowControl.precheckTimeoutMs !== undefined ? String(t.flowControl.precheckTimeoutMs) : "",
       coalesceWindowMs:
         t.flowControl.coalesceWindowMs !== undefined
           ? String(t.flowControl.coalesceWindowMs)
@@ -262,6 +267,8 @@ export function createTriggerDraft(params: {
     rateLimitPerHour: "",
     dedupeKeyTemplate: "",
     precheckEnabled: true,
+    precheckCommand: "",
+    precheckTimeoutMs: "",
     coalesceWindowMs: "",
     maxConsecutiveFailures: "3",
     runContext: "new-thread",
@@ -504,6 +511,10 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
       : {}),
     ...(draft.dedupeKeyTemplate.trim() ? { dedupeKeyTemplate: draft.dedupeKeyTemplate.trim() } : {}),
     precheckEnabled: draft.precheckEnabled,
+    ...(draft.precheckCommand.trim() ? { precheckCommand: draft.precheckCommand.trim() } : {}),
+    ...(draft.precheckTimeoutMs.trim() !== "" && Number.isFinite(Number(draft.precheckTimeoutMs)) && Number(draft.precheckTimeoutMs) >= 0
+      ? { precheckTimeoutMs: Number(draft.precheckTimeoutMs) }
+      : {}),
     ...(draft.coalesceWindowMs.trim() !== "" && Number.isFinite(Number(draft.coalesceWindowMs)) && Number(draft.coalesceWindowMs) > 0
       ? { coalesceWindowMs: Number(draft.coalesceWindowMs) }
       : {}),
