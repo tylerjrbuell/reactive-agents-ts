@@ -94,6 +94,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Resource meter** (`.withHarness({ resourceMeter: true })`, `prompt.meter` harness hook; added 2026-12-15, opt-in, GH #329) — one short harness-written line (at most 25 tokens) at the end of the message tail each iteration: context used, iterations, tokens and time left, and whether the last model call hit the prompt cache. Builders replace or remove it through the `prompt.meter` hook. *Not:* guidance (guidance steers; the meter only reports budget state), and not the run-budget meter (`RunBudgetMeter`, the spend accounting it reads from).
 - **Thin harness profile** (`thinHarness()`; added 2026-12-15, opt-in, GH #329) — a preset of harness mechanism switches that turns off the harness's default-on scaffolding (answer turn, parallel-call hint, input prefetch, todo auto-tick and refund, plan tool catalog, final-turn thinking), meant for frontier-class models. Spread into `.withHarness()`. *Not:* a context profile (per-tier context defaults) and not `HarnessProfile.lean()` (which switches capability layers such as memory and Reactive Intelligence off); the two compose.
 - **Built-in tools / meta tools** (`META_TOOLS`) — built-in tools do work (file-read, web-search); meta tools steer the run itself (final-answer, todo, recall). *Retire:* "capability tools" (clashes with kernel capability).
+- **Tool effect** (`ToolEffect`: `"read" | "write" | "destructive" | "unknown"`; added 2026-12-22, ratified F7) — the side-effect class declared on a tool definition and enforced at the policy/posture boundary (`ToolPolicyGate`, `ToolPosture`). *Not:* `riskLevel` (a legacy coarse severity hint).
 
 ### Guards and gates
 
@@ -105,6 +106,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Guardrails** (`GuardrailService`, `.withGuardrails()`) — safety checks on inputs and outputs (injection, PII, toxicity). *Not:* kernel guards.
 - **Run envelope** (`RunEnvelope`) — the resolved, read-only settings a run carries (rails such as `posture`, required tools, focused tools). *Retire:* "envelope" alone (channels has `InboundEnvelope`; internal specs have `CompletionEnvelope`).
 - **Run posture** (`RunPosture`) — the run's stance toward finishing (for example plan posture: the plan's rows are the deliverable). *Retire:* "posture" for sandbox or launch settings.
+- **Run token** (`CORTEX_RUN_TOKEN`; added 2026-12-22, ratified F7) — a per-run, posture-scoped bearer token issued by Cortex for local control-plane operations during a run; delegated child runs receive attenuated tokens satisfying `child ⊆ parent`. *Not:* a long-lived user API key.
 
 ### Reactive Intelligence
 
@@ -131,6 +133,9 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 ### Apps
 
 - **Cortex** — the local studio app for building, chatting with and inspecting agents.
+- **Cortex operation** (`CortexOp`; added 2026-12-22, ratified F7) — a single typed registry entry defining one Cortex control-plane capability (schemas, `ToolEffect`, approval/posture gate, handler), projected uniformly to HTTP, External MCP, `rax cortex` CLI, and Cortex chat. *Not:* a hand-duplicated per-transport endpoint.
+- **Autonomic** (`BotHome`; added 2026-12-22, ratified F7) — a persistent autonomous agent entity with its own workspace, policy, and inbox. *Retire:* calling a trigger or scheduled job an "autonomic".
+- **Reflex** (added 2026-12-22, ratified F7) — a zero-token stimulus-driven job (cron, webhook, watcher) bound to an Autonomic that wakes it only when deterministic filters pass. CLI migration: `rax autonomic` is aliased/migrated to `rax reflex` so **Autonomic = Bot, Reflex = Trigger** everywhere. *Not:* an Autonomic itself, or a polling LLM heartbeat.
 - **rax** — the command-line tool.
 
 ## Where each term is defined (interweaving rules)

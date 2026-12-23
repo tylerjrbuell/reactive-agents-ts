@@ -32,6 +32,13 @@ Hardening & Cortex Convergence (Waves 1–3)** ahead of `v0.23.0` release cut an
 flywheel. Decision doc:
 [[../../Decisions/2026-12-21-differentiators-polish-and-trains-4-8-closure]].
 
+**Amended 2026-12-22** (ratification event; owner approval, Item 262 / e2539, full
+Convergence Waves 0–4 F1a + F2–F10): §2 Lift Rule extended with statistical-power
+design rules (F6: paired-replay on matched seeds, non-inferiority leg for
+removals/simplifications, Wave 0.4 power sizing); §7.1 re-ranked placing **Convergence
+Waves 0–3** ahead of Arc 4 Validated Flywheel, with Wave 4 lift-gated ablations
+following (F10). Ontology updated with F7 ratified terms.
+
 **Supersedes:** 08's arc sequencing (§3). **Governs:** every plan, spec and decision doc.
 **Do not write another north-star document. Amend this one.** Three proposals hit this
 wall (2026-08-10 ×2, absorbed by
@@ -68,6 +75,14 @@ K makes agents capable. P makes them governable. T keeps both honest.
   USD field at all). Amended 2026-08-24 from a raw-token leg — see
   [[../../Decisions/2026-08-24-external-research-convergence-amendment]] §4 (F-3: raw
   tokens stopped being a sound cost proxy once prompt caching shipped).
+  **Statistical-power amendment (NEW 2026-12-22, owner-ratified F6, Item 262):** the
+  `≥3pp` accuracy lift and `≤15%` billed-token overhead thresholds for new default-on
+  promotions remain unchanged; in addition: (i) **paired-replay on matched seeds** is the
+  default ablation design to minimize variance across arms, (ii) **removals and
+  simplifications** are evaluated on a **non-inferiority leg** (confirming no meaningful
+  accuracy regression while reducing complexity or billed tokens) rather than requiring
+  `+3pp` accuracy lift, and (iii) **sample-size power sizing** follows the Wave 0.4
+  power analysis so underpowered cells are sized up front rather than discarded post hoc.
 - **The safety-guard rule (NEW 2026-12-19, item 46).** A defensive security or integrity
   guard (`SkillGuard`, `StimulusEnvelope`/`WakeupBoundary`, `ToolPolicyGate`, output/egress
   screens) is judged by protection + zero-harm, not task-accuracy lift. Default-on
@@ -571,22 +586,37 @@ primitives (`#420`–`#425`) and the Cortex 3-Pane Workbench landed on `dev`, wi
 Gateway/CLI/Trace last-mile wiring scheduled immediately as **Train 4.2**. Arc 3 stays
 behind C5; its A2A v1 alignment half of #328 is deferred there (PR #367).
 
-### 7.1 Re-ranked next work (amended 2026-12-21)
+### 7.1 Re-ranked next work (amended 2026-12-22, F10)
 
-Order, highest first. This replaces the 2026-12-19 Train 4.2→8 stack (now landed on `dev`)
-and any earlier "what is next" reading of this section.
+Order, highest first. This replaces the 2026-12-21 ranking (Waves 1–3 differentiator
+hardening now landed on `dev`) and places **Convergence Waves 0–3** ahead of Arc 4
+Validated Flywheel, with Wave 4 lift-gated ablations following (owner-ratified
+2026-12-22, Item 262 / e2539).
 
 1. **DONE (on `dev`, unreleased) — Trains 4.2 through 8 foundations** (recorded in §4.3
    above; awaiting `v0.23.0` cut).
-2. **DONE (on `dev`, unreleased) — Wave 1 — Differentiator Truthfulness & Single-Instrument Unification (Item 190):**
+2. **DONE (on `dev`, unreleased) — Differentiator Hardening Waves 1–2 & External Cortex MCP (Items 185–190, 208, 210):**
    closed root bugs and Honest-Claims / C4 gaps in `cost` (`#478`), `observability` (`#479`),
    `memory` (`#480`, `#486`), `verification` (`#481`), `reactive-intelligence` (`#482`), and
-   `eval` ↔ Cortex `/api/evals` C4 unification (`#484`, Item 210).
-3. **DONE (on `dev`, unreleased) — Wave 2 — Cortex Full-Potential Surfacing, Live Fleet Execution & Hardening:**
-   wired live governed delegation (`Item 185`), surfaced Cost cache-savings / RI / Memory Pinned Core + Zettelkasten + `tidyMemory` / C5 Verification (`Item 208`), decomposed `chat-session-service.ts` + added local-Ollama E2E smoke harness (`Item 186`), shipped 2-entity Autonomics & Reflexes with 2-column Studio (`#494`), background processes (`#491`, `#496`), live user & subagent steering/continuity (`#497`, `#502`), live mid-run lazy MCP hydration (`#500`), and visual QA polish (`#501`).
-4. **IN PROGRESS (on `dev`) — Wave 3 — External Cortex MCP Facade & `v0.23.0` Release:**
-   **DONE (on `dev`, unreleased):** opt-in thin External Cortex MCP Server over shared Cortex services (Item 187, `#493`). **In prep:** Cortex showcase docs reframe, fresh populated screenshots, and `v0.23.0` truthfulness refresh (Item 188) ahead of `v0.23.0` cut.
-5. **Post-`v0.23.0` — Arc 4 Validated Flywheel & Remaining Owner-Gated Proof:** Phase 7B
+   `eval` ↔ Cortex `/api/evals` C4 unification (`#484`); wired live governed delegation,
+   Cortex full-potential surfacing, 2-entity Autonomics & Reflexes (`#494`), background
+   processes (`#491`, `#496`), live steering (`#497`, `#502`), lazy MCP hydration (`#500`),
+   visual QA polish (`#501`), and the opt-in External Cortex MCP Server (`#493`).
+3. **ACTIVE (on `dev`) — Convergence Waves 0–3 (F1a + F2–F10, ~-2.5k net LOC):**
+   - **Wave 0:** Harness instrumentation & truth baselines (Wave 0A) + truth fixes &
+     owner-ratified governance/ontology amendments F6/F7/F10 (Wave 0B) + Wave 0.4
+     sample-size power sizing.
+   - **Wave 1:** Typed `ToolEffect` (`read | write | destructive | unknown`) boundary
+     across built-in tools, `ToolPolicyGate`, and `ToolPosture`.
+   - **Wave 2:** Single typed `CortexOp` registry projected uniformly to HTTP, External
+     MCP, `rax cortex` CLI, and chat, backed by per-run posture-scoped
+     `CORTEX_RUN_TOKEN` (`child ⊆ parent`).
+   - **Wave 3:** Shell-native Cortex `Auto` mode under F1a + `builtins: "coding"`
+     convergence (~-2.5k net LOC reduction across duplicated desk/tool plumbing).
+4. **NEXT — Wave 4 (Lift-Gated Ablations) & `v0.23.0` Release Cut:**
+   paired-replay ablations and non-inferiority checks under the amended §2 Lift Rule
+   (F6), Cortex showcase docs/screenshots refresh (Item 188), and `v0.23.0` release cut.
+5. **Post-Convergence — Arc 4 Validated Flywheel & Remaining Owner-Gated Proof:** Phase 7B
    learned policies/skills behind P1 (`#403`) + P2 (`#414`), `τ-bench` multi-turn receipt,
    Postgres `RunStore` (`#313`), and semver window decision (`#288`).
 
