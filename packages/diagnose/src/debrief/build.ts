@@ -1,4 +1,5 @@
 import { loadTrace, type TraceEvent } from "@reactive-agents/trace";
+import { extractApprovalJudgments } from "../lib/approval-judgments.js";
 import type {
   Debrief,
   DebriefStep,
@@ -91,6 +92,7 @@ export async function buildDebrief(tracePath: string): Promise<Debrief> {
     runId,
     goal,
     path,
+    approvalJudgments: extractApprovalJudgments(trace.events),
     assumptions,
     curatorActions,
     termination,
@@ -162,6 +164,7 @@ export function foldDebrief(events: readonly TraceEvent[], runId: string): Debri
     runId: actualRunId,
     goal,
     path,
+    approvalJudgments: extractApprovalJudgments(events),
     assumptions,
     curatorActions,
     termination,

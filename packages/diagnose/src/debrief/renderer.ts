@@ -32,6 +32,18 @@ function renderMarkdown(d: Debrief): string {
     }
   }
 
+  // ── Approvals (autonomous `Answer for me` decisions from the run ledger) ──
+  if (d.approvalJudgments.length > 0) {
+    lines.push(`├─ Approvals (answer-for-me)`);
+    for (const a of d.approvalJudgments) {
+      const tier = a.model ? `${a.tier}/${a.model}` : a.tier;
+      const conf = a.confidence !== undefined ? ` conf ${a.confidence.toFixed(2)}` : "";
+      lines.push(
+        `│   • iter ${a.iter} ${a.toolName} [${a.effect}] ${tier} → ${a.decision}${conf} ${a.latencyMs}ms — "${truncate(a.rationale, 120)}"`,
+      );
+    }
+  }
+
   // ── Assumptions ──
   if (d.assumptions.length > 0) {
     lines.push(`├─ Assumptions`);

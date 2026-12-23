@@ -1,4 +1,5 @@
 import type { Rationale } from "@reactive-agents/core";
+import type { ApprovalJudgment } from "../lib/approval-judgments.js";
 
 export type DebriefStep = {
   readonly iter: number;
@@ -20,10 +21,14 @@ export type DebriefCuratorAction = {
   readonly rationale: Rationale;
 };
 
+/** An autonomous `Answer for me` approval decision recorded on the run ledger. */
+export type DebriefApprovalJudgment = ApprovalJudgment;
+
 export type Debrief = {
   readonly runId: string;
   readonly goal: string;
   readonly path: readonly DebriefStep[];
+  readonly approvalJudgments: readonly DebriefApprovalJudgment[];
   readonly assumptions: readonly DebriefAssumption[];
   readonly curatorActions: readonly DebriefCuratorAction[];
   readonly termination: {
