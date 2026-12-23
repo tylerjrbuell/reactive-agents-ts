@@ -73,10 +73,12 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       expect(schedules).toHaveLength(1);
       expect(schedules[0]!.graceMs).toBe(12 * 60 * 60_000);
 
-      // Advance 65 minutes past creation so the next hourly slot is due
-      const futureMs = Date.now() + 65 * 60_000;
-      const results = await supervisor.tickSchedules(futureMs);
-      expect(results.length).toBeGreaterThanOrEqual(1);
+      // Tick 30 minutes after the first hourly slot, so exactly one slot is due whatever the
+      // wall-clock minute. A fixed offset from now can span two slots. The fire is past the
+      // registry's 5 minute default grace, so it is on time only because the 12h graceMs applies.
+      const dueAt = schedules[0]!.nextFireAt!;
+      const results = await supervisor.tickSchedules(dueAt + 30 * 60_000);
+      expect(results).toHaveLength(1);
       expect(results[0]!.fired).toBe(true);
       expect(results[0]!.runId).toBe("run-1");
       expect(fired).toHaveLength(1);
@@ -86,6 +88,7 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       const firings = await Effect.runPromise(listTriggerFirings(db, { triggerId: "hourly-audit" }));
       expect(firings).toHaveLength(1);
       expect(firings[0]!.runId).toBe("run-1");
+      expect(firings[0]!.eventName).toBe("schedule.tick");
     } finally {
       await supervisor.stop();
     }
