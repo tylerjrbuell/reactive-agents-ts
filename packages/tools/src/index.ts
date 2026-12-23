@@ -356,6 +356,16 @@ export {
   commandMatchesRules,
   shellCallMatchesCommandRules,
 } from "./skills/shell-command-rules.js";
+// Per-command effect classifier: deterministic, fail-closed, zero model tokens.
+export {
+  /**
+   * Classify a shell command line as `read`, `write`, `destructive` or `unknown`
+   * (worst effect across segments; anything unproven is not `read`/`write`).
+   */
+  classifyShellCommand,
+  type ShellCommandClassification,
+  type ShellCommandEffectGrants,
+} from "./skills/shell-command-effect.js";
 export {
   shellExecuteHandler,
   DEFAULT_BLOCKED_PATTERNS,

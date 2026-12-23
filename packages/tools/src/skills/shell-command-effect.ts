@@ -1,0 +1,660 @@
+/**
+ * Deterministic, fail-closed effect classifier for one shell command line.
+ *
+ * `classifyShellCommand` answers "what could this command do?" with a
+ * {@link ToolEffect} so the kernel approval gate can treat `ls` and `rm` the
+ * same way it treats any other tool call. It is pure: no I/O, no model call,
+ * no Effect. Anything it cannot prove safe is `"unknown"` or `"destructive"`;
+ * it never guesses `"read"` or `"write"`.
+ *
+ * Precedence across segments (split on newline, `&&`, `||`, `;`, `|`, `&`):
+ * destructive > unknown > write > read.
+ *
+ * - `read`: every segment runs a program on the read allow-list with no output
+ *   redirect, no expansion that runs code, and no secret path.
+ * - `write`: every segment is a known workspace-local mutation (`mkdir`, `cp`,
+ *   `git commit`, `> file`, ...) and every path stays inside the workspace roots.
+ * - `destructive`: deletes, publishes, pushes, changes permissions, writes
+ *   outside the workspace roots or into `.git`, or hides a command inside a
+ *   wrapper, `find -exec`, `$(...)`, `eval` or `sh -c`.
+ * - `unknown`: everything else, including every code runner (`bun`, `node`,
+ *   `python`, `npm`, ...) unless the caller trusts it with
+ *   {@link ShellCommandEffectGrants.trustedCommands}.
+ *
+ * Reuses the parsing in `shell-command-segments.ts`, the rule matching in
+ * `shell-command-rules.ts` and the git/gh read allow-list in
+ * `shell-git-readonly.ts`.
+ */
+import { posix } from "node:path";
+
+import type { ToolEffect } from "../read-only.js";
+import { segmentMatchesCommandRules } from "./shell-command-rules.js";
+import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
+import { readOnlyGitDenial } from "./shell-git-readonly.js";
+
+/** What the caller grants the classifier. Every field is optional. */
+export interface ShellCommandEffectGrants {
+  /** Absolute directories a write may touch. Relative paths that stay under the working directory are always inside. */
+  readonly workspaceRoots?: readonly string[];
+  /** Command rules (`"bun test"`, `"npm run build"`) a human trusts: an otherwise unknown command that matches is `"write"`. */
+  readonly trustedCommands?: readonly string[];
+  /** Command rules known to only read: an otherwise unknown command that matches is `"read"`. */
+  readonly readSafeCommands?: readonly string[];
+  /** Effect of each `rax cortex <noun> <verb>` operation, keyed `"<noun> <verb>"`. An operation not listed is `"unknown"`. */
+  readonly cortexOpEffects?: Readonly<Record<string, ToolEffect>>;
+}
+
+/** The typed result of {@link classifyShellCommand}. */
+export interface ShellCommandClassification {
+  readonly effect: ToolEffect;
+  /** One sentence saying why. */
+  readonly reason: string;
+  /** The segment that decided the effect (the first one for `"read"`). */
+  readonly matchedSegment?: string;
+  /** Stable label of the rule that decided it, for diagnostics (`"destructive-program:rm"`). */
+  readonly matchedRule?: string;
+}
+
+interface Verdict {
+  readonly effect: ToolEffect;
+  readonly rule: string;
+  readonly reason: string;
+  readonly segment?: string;
+  /** An unknown that comes only from the program being unlisted: trusted rules may lift it. */
+  readonly liftable?: boolean;
+}
+
+interface Ctx {
+  readonly grants: ShellCommandEffectGrants;
+  readonly roots: readonly string[];
+  cwdOutside: boolean;
+}
+
+const RANK: Readonly<Record<ToolEffect, number>> = { read: 0, write: 1, unknown: 2, destructive: 3 };
+const verdict = (effect: ToolEffect, rule: string, reason: string, liftable = false): Verdict => ({ effect, rule, reason, liftable });
+const worse = (a: Verdict | undefined, b: Verdict): Verdict => (a === undefined || RANK[b.effect] > RANK[a.effect] ? b : a);
+const unlisted = (name: string): Verdict => verdict("unknown", `unlisted-program:${name}`, `"${name}" is not on a read or write allow-list`, true);
+
+const DESTRUCTIVE_PROGRAMS: ReadonlySet<string> = new Set([
+  "rm", "rmdir", "unlink", "shred", "truncate", "dd", "fdisk", "parted", "chmod", "chown", "chgrp", "chattr", "setfacl",
+  "sudo", "su", "doas", "docker", "podman", "kubectl", "kill", "pkill", "killall", "systemctl", "service", "shutdown",
+  "reboot", "halt", "poweroff", "mount", "umount", "crontab", "passwd", "useradd", "userdel", "usermod", "iptables", "eval",
+]);
+
+const READ_PROGRAMS: ReadonlySet<string> = new Set([
+  "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "diff", "jq", "cut", "tr", "pwd", "which", "basename",
+  "dirname", "stat", "file", "du", "df", "echo", "printf", "test", "[", "true", "false", ":", "seq", "whoami", "uname",
+  "hostname", "id", "uptime", "nproc", "free", "tree", "realpath", "readlink", "nl", "tac", "rev", "column", "fold",
+  "paste", "comm", "join", "md5sum", "sha1sum", "sha256sum", "cksum", "type",
+]);
+
+const WRITE_PROGRAMS: ReadonlySet<string> = new Set(["mkdir", "cp", "mv", "touch"]);
+
+/**
+ * Programs that run another program given as an argument. The same set as
+ * `RUNNER_PROGRAMS` in shell-command-rules.ts, which does not export it.
+ */
+const WRAPPER_PROGRAMS: ReadonlySet<string> = new Set([
+  "sudo", "env", "command", "exec", "nohup", "xargs", "timeout", "nice", "time", "stdbuf", "ionice", "setsid",
+]);
+
+const SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+const PACKAGE_MANAGERS: ReadonlySet<string> = new Set(["npm", "yarn", "pnpm", "bun", "cargo", "gem", "twine"]);
+const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  "publish", "unpublish", "deprecate", "dist-tag", "owner", "access", "token", "adduser", "login", "logout", "push", "upload", "yank",
+]);
+const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
+const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
+  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command",
+]);
+
+const SECRET_PATHS: readonly RegExp[] = [
+  /(^|\/)\.(ssh|aws|gnupg|kube|docker|azure)(\/|$)/,
+  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/,
+  /(^|\/)\.(netrc|npmrc|pgpass|git-credentials|pypirc|bash_history|zsh_history)$/,
+  /(^|\/)\.env(\.[\w.-]+)?$/,
+  /^\/etc\/(shadow|gshadow|sudoers|ssh)/,
+  /^\/proc\/[^/]*\/(environ|mem)$/,
+  /(^|\/)(credentials|secrets?)\.(json|ya?ml|toml)$/,
+];
+
+const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`;
+const isKnownProgram = (name: string): boolean =>
+  DESTRUCTIVE_PROGRAMS.has(name) || READ_PROGRAMS.has(name) || WRITE_PROGRAMS.has(name) || WRAPPER_PROGRAMS.has(name) ||
+  SPECIAL_PROGRAMS.has(name) || SHELLS.has(name) || PACKAGE_MANAGERS.has(name);
+
+/** Split on newlines outside quotes. */
+function splitLines(command: string): string[] {
+  const lines: string[] = [];
+  let current = "";
+  let q: "'" | '"' | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!;
+    if (q !== null) {
+      if (ch === q) q = null;
+      else if (q === '"' && ch === "\\") current += command[i++]!;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\") {
+      current += ch + (command[++i] ?? "");
+      continue;
+    }
+    if (ch === "'" || ch === '"') q = ch;
+    if (ch === "\n" || ch === "\r") {
+      lines.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  lines.push(current);
+  return lines;
+}
+
+/** Split one segment on a lone `&` (background) outside quotes. */
+function splitBackground(segment: string): { readonly parts: string[]; readonly background: boolean } {
+  const parts: string[] = [];
+  let current = "";
+  let background = false;
+  let q: "'" | '"' | null = null;
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i]!;
+    if (q !== null) {
+      if (ch === q) q = null;
+      else if (q === '"' && ch === "\\") current += segment[i++]!;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\") {
+      current += ch + (segment[++i] ?? "");
+      continue;
+    }
+    if (ch === "'" || ch === '"') q = ch;
+    if (ch === "&" && q === null && !isRedirectAmpersand(segment, i)) {
+      background = true;
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  return { parts: parts.map((p) => p.trim()).filter((p) => p !== ""), background };
+}
+
+interface Scan {
+  /** The segment with every redirect (and fd dup) blanked out. */
+  readonly stripped: string;
+  readonly hazard?: Verdict;
+  readonly outTargets: readonly string[];
+  readonly inTargets: readonly string[];
+}
+
+/**
+ * One quote- and escape-aware pass: finds expansions that run code, groups,
+ * here-documents and background-free redirects, and blanks the redirects so the
+ * program words can be read on their own.
+ */
+function scanSegment(seg: string): Scan {
+  const chars = seg.split("");
+  const outTargets: string[] = [];
+  const inTargets: string[] = [];
+  let hazard: Verdict | undefined;
+  const flag = (effect: ToolEffect, rule: string, reason: string): void => {
+    hazard = worse(hazard, verdict(effect, rule, reason));
+  };
+  let q: "'" | '"' | null = null;
+  for (let i = 0; i < seg.length; i++) {
+    const ch = seg[i]!;
+    if (q === "'") {
+      if (ch === "'") q = null;
+      continue;
+    }
+    if (ch === "\\") {
+      i++;
+      continue;
+    }
+    if (ch === "`" || (ch === "$" && seg[i + 1] === "(")) {
+      flag("destructive", "command-substitution", "command substitution runs a command the classifier cannot see");
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      q = ch;
+      continue;
+    }
+    if ((ch === "<" || ch === ">") && seg[i + 1] === "(") {
+      flag("destructive", "process-substitution", "process substitution runs a command the classifier cannot see");
+      continue;
+    }
+    if (ch === "(" || ch === ")") {
+      flag("unknown", "subshell-group", "a subshell or group hides its commands");
+      continue;
+    }
+    if (ch === "<" && seg[i + 1] === "<") {
+      flag("unknown", "heredoc", "a here-document carries text the classifier does not parse");
+      while (seg[i + 1] === "<") i++;
+      continue;
+    }
+    if (ch !== ">" && ch !== "<") continue;
+
+    let start = i;
+    if (ch === ">" && seg[i - 1] === "&") start = i - 1;
+    else {
+      let d = i;
+      while (d > 0 && /\d/.test(seg[d - 1]!)) d--;
+      if (d < i && (d === 0 || /[\s;&|(]/.test(seg[d - 1]!))) start = d;
+    }
+    let end = i + 1;
+    const next = seg[end];
+    if (ch === ">" && (next === ">" || next === "|")) end++;
+    else if (next === "&") {
+      const dup = /^(\d+|-)/.exec(seg.slice(end + 1));
+      if (dup !== null) {
+        const stop = end + 1 + dup[0].length;
+        for (let k = start; k < stop; k++) chars[k] = " ";
+        i = stop - 1;
+        continue;
+      }
+      end++;
+    } else if (ch === "<" && next === ">") end++;
+
+    let w = end;
+    while (seg[w] === " " || seg[w] === "\t") w++;
+    let we = w;
+    let tq: "'" | '"' | null = null;
+    while (we < seg.length) {
+      const c = seg[we]!;
+      if (tq !== null) {
+        if (c === tq) tq = null;
+        else if (tq === '"' && c === "\\") we++;
+      } else if (c === "\\") we++;
+      else if (c === "'" || c === '"') tq = c;
+      else if (/[\s<>&|;()]/.test(c)) break;
+      we++;
+    }
+    const target = shellWords(seg.slice(w, Math.min(we, seg.length)))[0] ?? "";
+    if (target === "") flag("unknown", "dangling-redirect", "a redirect has no target word");
+    else (ch === ">" ? outTargets : inTargets).push(target);
+    for (let k = start; k < Math.min(we, chars.length); k++) chars[k] = " ";
+    i = we - 1;
+  }
+  return { stripped: chars.join(""), hazard, outTargets, inTargets };
+}
+
+type PathStatus = "in" | "out" | "dynamic" | "git";
+
+/** Where a path a command writes lands, relative to the workspace roots. */
+function pathStatus(path: string, ctx: Ctx): PathStatus {
+  if (/[$`]/.test(path)) return "dynamic";
+  if (path.startsWith("~")) return "out";
+  const normal = posix.normalize(path);
+  if (/(^|\/)\.git(\/|$)/.test(normal)) return "git";
+  if (path.startsWith("/")) {
+    return ctx.roots.some((r) => normal === r || normal.startsWith(r.endsWith("/") ? r : `${r}/`)) ? "in" : "out";
+  }
+  return ctx.cwdOutside || normal === ".." || normal.startsWith("../") ? "out" : "in";
+}
+
+/** The words of `args` that name a path: positionals, `--opt=value` values and glued `-oPATH` values. */
+function pathArgs(args: readonly string[]): string[] {
+  return args.flatMap((a) => {
+    if (!a.startsWith("-")) return [a];
+    if (a.startsWith("--")) return a.includes("=") ? [a.slice(a.indexOf("=") + 1)] : [];
+    const glued = /(\/|~|\.\.).*/.exec(a);
+    return glued === null ? [] : [glued[0]];
+  });
+}
+
+/** The effect of writing every path in `paths` (write, or worse when one escapes the roots). */
+function writePaths(paths: readonly string[], ctx: Ctx, what: string): Verdict {
+  let result = verdict("write", `workspace-write:${what}`, `${what} changes files inside the workspace`);
+  for (const p of paths) {
+    const status = pathStatus(p, ctx);
+    if (status === "in") continue;
+    result = worse(
+      result,
+      status === "dynamic"
+        ? verdict("unknown", `dynamic-path:${what}`, `${what} writes "${p}", a path built by expansion`)
+        : verdict("destructive", status === "git" ? `git-internal-write:${what}` : `outside-workspace-write:${what}`,
+            status === "git" ? `${what} writes "${p}" inside .git (config and hooks run code)` : `${what} writes "${p}", outside the workspace roots`),
+    );
+  }
+  return result;
+}
+
+const mentionsSecret = (tokens: readonly string[]): string | undefined =>
+  tokens.find((t) => SECRET_PATHS.some((re) => re.test(t)));
+
+/** `git` global options and subcommand. */
+function gitVerdict(args: readonly string[], ctx: Ctx): Verdict {
+  let i = 0;
+  while (i < args.length && args[i]!.startsWith("-")) {
+    const o = args[i]!;
+    if (o === "-c" || /^-c./.test(o) || o.startsWith("--config-env") || o.startsWith("--exec-path")) {
+      return verdict("destructive", "git-config-override", "git -c / --exec-path can name a command git then runs");
+    }
+    if (["--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source"].some((n) => o.startsWith(n))) {
+      return verdict("unknown", "git-redirected-repo", `git ${o} points git at a repository the classifier cannot place`);
+    }
+    if (o === "-C") i += 2;
+    else if (["--no-pager", "-P", "--no-optional-locks", "--paginate", "-p", "--bare", "--no-replace-objects"].includes(o)) i++;
+    else return verdict("unknown", "git-global-option", `git option "${o}" is not modelled`);
+  }
+  const sub = args[i];
+  const rest = args.slice(i + 1);
+  if (sub === undefined || sub === "--version") return verdict("read", "git-read:version", "git prints its version");
+  if (rest.some((w) => /^--(upload-pack|receive-pack|exec)\b/.test(w))) {
+    return verdict("destructive", "git-exec-option", `git ${sub} names a program git runs`);
+  }
+  const positional = rest.filter((w) => !w.startsWith("-"));
+  const has = (...flags: string[]): boolean => rest.some((w) => flags.includes(w));
+  if (readOnlyGitDenial(["git", ...args].map(quote).join(" ")) === null) {
+    return sub === "fetch"
+      ? verdict("write", "git-write:fetch", "git fetch updates remote-tracking refs")
+      : verdict("read", `git-read:${sub}`, `git ${sub} only reads the repository`);
+  }
+  const destructive = (why: string): Verdict => verdict("destructive", `git-destructive:${sub}`, `git ${sub}: ${why}`);
+  const write = (): Verdict => verdict("write", `git-write:${sub}`, `git ${sub} changes the local repository`);
+  switch (sub) {
+    case "push": return destructive("it changes a remote");
+    case "clean": case "rebase": case "rm": case "filter-branch": case "prune": case "reflog": case "gc":
+      return destructive("it discards or rewrites history or files");
+    case "reset":
+      return has("--hard", "--merge", "--keep") ? destructive("--hard discards work") : write();
+    case "config":
+      return has("--list", "-l", "--get", "--get-all", "--get-regexp") ||
+        (positional.length <= 1 && !has("--add", "--unset", "--unset-all", "--replace-all", "--edit", "-e", "--rename-section", "--remove-section"))
+        ? verdict("read", "git-read:config", "git config reads a setting")
+        : destructive("it can store an alias or hook command in the config");
+    case "branch": case "tag":
+      return has("-D", "-d", "--delete", "-f", "--force", "-M", "-m") ? destructive("it deletes or moves a ref") : write();
+    case "stash":
+      return positional[0] === "drop" || positional[0] === "clear" ? destructive("it drops stashed work") : write();
+    case "checkout":
+      return has("-f", "--force", "--", "-B", ".") || positional.includes(".")
+        ? destructive("it can overwrite working-tree files")
+        : write();
+    case "switch":
+      return has("-f", "--force", "--discard-changes", "-C", "--force-create") ? destructive("it discards changes") : write();
+    case "add": case "restore": case "mv":
+      return worse(write(), writePaths(pathArgs(rest), ctx, `git ${sub}`));
+    case "commit": case "init":
+      return write();
+    default:
+      return verdict("unknown", `git-unlisted:${sub}`, `git ${sub} is not a modelled subcommand`);
+  }
+}
+
+function ghVerdict(args: readonly string[]): Verdict {
+  if (args[0] === "auth" && args[1] === "status" && !args.some((a) => a === "--show-token" || a === "-t")) {
+    return verdict("read", "gh-read:auth-status", "gh auth status prints login state without the token");
+  }
+  if (readOnlyGitDenial(["gh", ...args].map(quote).join(" ")) === null) return verdict("read", "gh-read", "gh only reads");
+  return args.some((w) => ["delete", "merge", "close", "archive", "transfer"].includes(w))
+    ? verdict("destructive", "gh-destructive", "gh changes or removes remote state")
+    : verdict("unknown", "gh-unlisted", "gh command is not read-only");
+}
+
+function sedVerdict(args: readonly string[], ctx: Ctx): Verdict {
+  const scripts: string[] = [];
+  const files: string[] = [];
+  let inPlace = false;
+  let haveScriptFlag = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--in-place" || a.startsWith("--in-place=")) inPlace = true;
+    else if (a === "--expression" || a === "--file") {
+      if (a === "--file") return verdict("unknown", "sed-script-file", "sed -f reads a script the classifier cannot see");
+      haveScriptFlag = true;
+      scripts.push(args[++i] ?? "");
+    } else if (a.startsWith("--expression=")) {
+      haveScriptFlag = true;
+      scripts.push(a.slice(13));
+    } else if (a.startsWith("--")) continue;
+    else if (a.startsWith("-") && a.length > 1) {
+      for (let c = 1; c < a.length; c++) {
+        const f = a[c]!;
+        if (f === "i") {
+          inPlace = true;
+          break;
+        }
+        if (f === "e" || f === "f") {
+          if (f === "f") return verdict("unknown", "sed-script-file", "sed -f reads a script the classifier cannot see");
+          haveScriptFlag = true;
+          scripts.push(a.length > c + 1 ? a.slice(c + 1) : (args[++i] ?? ""));
+          break;
+        }
+      }
+    } else files.push(a);
+  }
+  if (!haveScriptFlag && files.length > 0) scripts.push(files.shift()!);
+  const safe = (s: string): boolean =>
+    /^[0-9,$\s;!{}pPdnq=]*$/.test(s) || /^[0-9,$\s]*s(.)(?:(?!\1).)*\1(?:(?!\1).)*\1[gGpIi0-9]*$/.test(s);
+  if (!scripts.every(safe)) return verdict("unknown", "sed-script", "sed script has a command that can run code or write (e, w)");
+  return inPlace ? worse(verdict("write", "sed-in-place", "sed -i edits files"), writePaths(files, ctx, "sed -i")) : verdict("read", "read-allowlist:sed", "sed prints to stdout");
+}
+
+function awkVerdict(args: readonly string[]): Verdict {
+  const text = args.filter((a) => !a.startsWith("-")).join(" ").replace(/\|\||>=|<=/g, " ");
+  const unsafe = args.some((a) => a === "-f" || a === "-i" || a.startsWith("--file") || a.startsWith("--include")) || /system|getline|[>|]|@include|\bclose\b/.test(text);
+  return unsafe
+    ? verdict("unknown", "awk-script", "awk script can run commands or write files")
+    : verdict("read", "read-allowlist:awk", "awk prints to stdout");
+}
+
+function findVerdict(args: readonly string[]): Verdict {
+  const exec = args.find((a) => ["-exec", "-execdir", "-ok", "-okdir", "-delete"].includes(a));
+  if (exec !== undefined) return verdict("destructive", "find-exec", `find ${exec} runs or deletes for every match`);
+  const out = args.find((a) => /^-(fprint0?|fprintf|fls)$/.test(a));
+  return out !== undefined
+    ? verdict("destructive", "find-write", `find ${out} writes a file`)
+    : verdict("read", "read-allowlist:find", "find only lists paths");
+}
+
+function curlVerdict(name: string, args: readonly string[]): Verdict {
+  const bad = args.some((a, i) => {
+    if (/^--(data|form|upload-file|output|remote-name|json|post|request|method|post-data|post-file|output-document|directory-prefix)/.test(a)) {
+      const m = /^--(?:request|method)(?:=(.*))?$/.exec(a);
+      return m === null || !/^(get|head)$/i.test(m[1] ?? args[i + 1] ?? "");
+    }
+    if (a.startsWith("--") || !a.startsWith("-")) return false;
+    const x = a.indexOf("X");
+    if (x > 0) return !/^(get|head)$/i.test(a.slice(x + 1) || args[i + 1] || "");
+    return name === "curl" ? /^-[A-Za-z]*[dFToO]/.test(a) : /^-[A-Za-z]*[OPrm]/.test(a);
+  });
+  return bad
+    ? verdict("destructive", `network-write:${name}`, `${name} sends data or writes a file`)
+    : verdict("unknown", `network:${name}`, `${name} reaches the network`, true);
+}
+
+function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Verdict {
+  const long = (re: RegExp): boolean => args.some((a) => re.test(a));
+  if (name === "sort") {
+    if (long(/^--compress-program/)) return verdict("destructive", "sort-compress-program", "sort --compress-program runs a program");
+    return args.some((a) => /^-[A-Za-z]*o/.test(a) || a.startsWith("--output"))
+      ? worse(verdict("write", "sort-output", "sort -o writes a file"), writePaths(pathArgs(args), ctx, "sort -o"))
+      : verdict("read", "read-allowlist:sort", "sort prints to stdout");
+  }
+  if (name === "uniq") {
+    return args.filter((a) => !a.startsWith("-")).length > 1
+      ? verdict("unknown", "uniq-output-file", "uniq with two files writes the second")
+      : verdict("read", "read-allowlist:uniq", "uniq prints to stdout");
+  }
+  if (name === "date") {
+    return args.some((a) => a === "-s" || a.startsWith("--set"))
+      ? verdict("destructive", "date-set", "date -s changes the system clock")
+      : verdict("read", "read-allowlist:date", "date prints the time");
+  }
+  return long(/^--(pre|hostname-bin)/)
+    ? verdict("destructive", "rg-pre", "rg --pre runs a program on each file")
+    : verdict("read", "read-allowlist:rg", "rg searches files");
+}
+
+/** Wrapper programs (`xargs`, `timeout`, `env`, ...): the verdict of the command they run. */
+function wrapperVerdict(name: string, words: readonly string[], ctx: Ctx): Verdict {
+  if (name === "command" && (words[1] === "-v" || words[1] === "-V")) return verdict("read", "read-allowlist:command", "command -v looks up a program");
+  let worst: Verdict | undefined;
+  let sawKnown = false;
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i]!;
+    if (w.startsWith("-") || /^\d+(\.\d+)?[smhd]?$/.test(w) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || w === "{}") continue;
+    const inner = programName(w);
+    if (inner !== undefined && isKnownProgram(inner)) {
+      sawKnown = true;
+      worst = worse(worst, classifyWords(words.slice(i), ctx));
+    } else if (!sawKnown) {
+      worst = worse(worst, verdict("unknown", "wrapped-unknown-command", `"${name}" runs "${w}", which is not a known program`));
+    }
+  }
+  return worst ?? verdict("unknown", "wrapper-no-command", `"${name}" has no command the classifier can read`);
+}
+
+/** The program a command word names, or `undefined` when it is built by expansion or a path the classifier cannot trust. */
+function programName(word: string): string | undefined {
+  if (/[$`*?{}~]/.test(word) && word !== "{") return undefined;
+  if (!word.includes("/")) return word;
+  const base = word.split("/").pop()!;
+  return DESTRUCTIVE_PROGRAMS.has(base) || /^\/(usr\/)?(local\/)?s?bin\/[^/]+$/.test(word) ? base : undefined;
+}
+
+/** Classify the words of one command (no redirects). */
+function classifyWords(words: readonly string[], ctx: Ctx): Verdict {
+  const first = words[0]!;
+  const name = programName(first);
+  if (name === undefined) return verdict("unknown", "dynamic-command-word", `command word "${first}" is built by expansion or is a local script`);
+  const args = words.slice(1);
+  let result: Verdict;
+  if (DESTRUCTIVE_PROGRAMS.has(name) || name.startsWith("mkfs")) {
+    result = verdict("destructive", `destructive-program:${name}`, `${name} deletes, changes permissions, or runs with elevated rights`);
+  } else if (SHELLS.has(name)) {
+    result = args.some((a) => /^-[A-Za-z]*c/.test(a))
+      ? verdict("destructive", `shell-dash-c:${name}`, `${name} -c runs a command string the classifier cannot see`)
+      : unlisted(name);
+  } else if (WRAPPER_PROGRAMS.has(name)) {
+    result = wrapperVerdict(name, words, ctx);
+  } else if (name === "git") {
+    result = gitVerdict(args, ctx);
+  } else if (name === "gh") {
+    result = ghVerdict(args);
+  } else if (name === "find") {
+    result = findVerdict(args);
+  } else if (name === "sed") {
+    result = sedVerdict(args, ctx);
+  } else if (name === "awk") {
+    result = awkVerdict(args);
+  } else if (name === "tee") {
+    const files = pathArgs(args);
+    result = files.length === 0 ? verdict("read", "read-allowlist:tee", "tee with no file only copies stdin") : writePaths(files, ctx, "tee");
+  } else if (["sort", "uniq", "date", "rg"].includes(name)) {
+    result = simpleReadVerdict(name, args, ctx);
+  } else if (name === "curl" || name === "wget") {
+    result = curlVerdict(name, args);
+  } else if (name === "cd" || name === "pushd" || name === "popd") {
+    const target = args.find((a) => !a.startsWith("-"));
+    if (target === undefined || pathStatus(target, ctx) !== "in") ctx.cwdOutside = true;
+    result = verdict("read", "read-allowlist:cd", "cd changes the shell's directory only");
+  } else if (name === "rax") {
+    const [sub, noun, verb] = args;
+    const op = sub === "cortex" && noun !== undefined && verb !== undefined && !noun.startsWith("-") && !verb.startsWith("-") ? `${noun} ${verb}` : undefined;
+    const effect = op === undefined ? undefined : ctx.grants.cortexOpEffects?.[op];
+    result = effect === undefined
+      ? verdict("unknown", "cortex-op-unknown", "rax operation has no declared effect", true)
+      : verdict(effect, `cortex-op:${op}`, `rax cortex ${op} is declared ${effect}`);
+  } else if (PACKAGE_MANAGERS.has(name)) {
+    const sub = args.find((a) => !a.startsWith("-"));
+    result = sub !== undefined && PUBLISH_SUBCOMMANDS.has(sub)
+      ? verdict("destructive", `publish:${name}`, `${name} ${sub} changes a public registry`)
+      : unlisted(name);
+  } else if (WRITE_PROGRAMS.has(name)) {
+    result = writePaths(pathArgs(args), ctx, name);
+  } else if (READ_PROGRAMS.has(name)) {
+    result = verdict("read", `read-allowlist:${name}`, `${name} only reads`);
+  } else {
+    result = unlisted(name);
+  }
+  const secret = result.effect === "read" || result.effect === "write" ? mentionsSecret([...words, ...words.map((w) => w.slice(w.indexOf("=") + 1))]) : undefined;
+  return secret === undefined ? result : verdict("unknown", "secret-path", `the command names "${secret}", a path that holds secrets`);
+}
+
+/** Classify one segment (no `&&`, `||`, `;`, `|` or `&`). `undefined` for a bare block-closing keyword. */
+function classifySegment(seg: string, ctx: Ctx): Verdict | undefined {
+  const scan = scanSegment(seg);
+  if (scan.hazard !== undefined && scan.hazard.effect === "destructive") return scan.hazard;
+
+  let redirect: Verdict | undefined;
+  for (const t of scan.outTargets) {
+    if (["/dev/null", "/dev/stdout", "/dev/stderr"].includes(t)) continue;
+    redirect = worse(redirect, writePaths([t], ctx, "output redirect"));
+  }
+  const secret = mentionsSecret([...scan.inTargets, ...pathCandidateTokens(seg)]);
+  if (secret !== undefined) redirect = worse(redirect, verdict("unknown", "secret-path", `the command names "${secret}", a path that holds secrets`));
+
+  let words = shellWords(scan.stripped);
+  while (words.length > 0 && CONTROL_KEYWORDS.has(words[0]!)) words = words.slice(1);
+  if (words.length === 0) {
+    if (redirect !== undefined) return worse(scan.hazard, redirect);
+    return NEUTRAL_KEYWORDS.has(shellWords(seg)[0] ?? "") ? undefined : worse(scan.hazard, verdict("unknown", "empty-segment", "segment has no command"));
+  }
+  let program: Verdict;
+  let leading = 0;
+  while (leading < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[leading]!)) leading++;
+  if (leading > 0) {
+    program = leading === words.length
+      ? verdict("unknown", "env-assignment", "a variable assignment can change how later commands run")
+      : worse(verdict("unknown", "env-assignment", "a variable assignment before a command can change how it runs"), classifyWords(words.slice(leading), ctx));
+  } else {
+    program = classifyWords(words, ctx);
+  }
+  if (program.liftable === true) {
+    const { readSafeCommands, trustedCommands } = ctx.grants;
+    if (readSafeCommands !== undefined && segmentMatchesCommandRules(seg, readSafeCommands)) {
+      program = verdict("read", "trusted-read-command", "the command matches a read-safe rule the caller granted");
+    } else if (trustedCommands !== undefined && segmentMatchesCommandRules(seg, trustedCommands)) {
+      program = verdict("write", "trusted-command", "the command matches a trusted rule the caller granted");
+    }
+  }
+  return worse(worse(scan.hazard, program), redirect ?? verdict("read", "none", ""));
+}
+
+/**
+ * Classify a shell command line by what it could do. Pure and deterministic:
+ * same command and grants, same answer, no model call.
+ *
+ * @param command - the full command line as the model wrote it
+ * @param grants - workspace roots, trusted rules and `rax cortex` operation effects
+ * @returns the worst effect across segments with the segment and rule that decided it
+ *
+ * @example
+ * classifyShellCommand("git status && ls | wc -l").effect; // "read"
+ * classifyShellCommand("mkdir -p out && cp a out/b").effect; // "write"
+ * classifyShellCommand("find . -name '*.tmp' -exec rm {} +").effect; // "destructive"
+ * classifyShellCommand("bun test").effect; // "unknown"
+ */
+export function classifyShellCommand(command: string, grants: ShellCommandEffectGrants = {}): ShellCommandClassification {
+  const ctx: Ctx = {
+    grants,
+    roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)),
+    cwdOutside: false,
+  };
+  let worst: Verdict | undefined;
+  const take = (v: Verdict | undefined, seg: string): void => {
+    if (v !== undefined) worst = worse(worst, { ...v, segment: seg });
+  };
+  for (const line of splitLines(command)) {
+    for (const raw of splitCommandSegments(line.trim())) {
+      if (raw === "") continue;
+      const { parts, background } = splitBackground(raw);
+      if (background) take(verdict("unknown", "background", "a background command outlives the call and cannot be observed"), raw);
+      for (const part of parts) take(classifySegment(part, ctx), part);
+    }
+  }
+  const decided: Verdict | undefined = worst;
+  if (decided === undefined) return { effect: "unknown", reason: "the command has no segment to classify", matchedRule: "empty-command" };
+  return { effect: decided.effect, reason: decided.reason, matchedSegment: decided.segment, matchedRule: decided.rule };
+}
