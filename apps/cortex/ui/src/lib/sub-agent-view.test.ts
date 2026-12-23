@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { ChecklistGroupWire, ChecklistSnapshotWire, PersistedSubAgent } from "@reactive-agents/ui-core";
 import { restoreSubAgents, subAgentCard, type ChatSubAgent } from "./sub-agent-view.js";
 import type { ChatTurn } from "./stores/chat-store.js";
+import { hydrateTurn } from "./stores/chat-hydrate.js";
 
 const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ id: 0, role: "assistant", content: "", tokensUsed: 0, ts: 0, ...over });
 const agent = (over: Partial<ChatSubAgent> = {}, t: Partial<ChatTurn> = {}): ChatSubAgent => ({
@@ -73,5 +74,41 @@ describe("restoreSubAgents", () => {
     expect(a!.turn.strategy).toBe("reflexion");
     // The drill-in transcript closes with the child's own ending, not "succeeded".
     expect(a!.turn.runFailed).toEqual({ ending: "abstained", abstention: { reason: "nope" } });
+  });
+
+  it("a reloaded turn hydrates a delegated child's trace and ledger, and its grandchild's", () => {
+    const childChecklist: ChecklistSnapshotWire = {
+      lastSeq: 2,
+      root: group("root", "child", [{ id: "answer", kind: "requirement", title: "answer", status: "done" }]),
+    };
+    const grand: PersistedSubAgent = {
+      run: { key: "g1", runId: "rg", name: "grand", depth: 2 } as PersistedSubAgent["run"],
+      status: "done",
+      startedAt: 3,
+      output: "grand out",
+      trace: { reasoningSteps: [{ iteration: 1, thought: "g-think" }], toolCalls: [] },
+    };
+    const child: PersistedSubAgent = {
+      run: { key: "c1", runId: "rc", name: "child", depth: 1 } as PersistedSubAgent["run"],
+      status: "done",
+      startedAt: 2,
+      endedAt: 9,
+      output: "child out",
+      tokens: 120,
+      trace: {
+        reasoningSteps: [{ iteration: 1, thought: "c-think", narration: "looking" }],
+        toolCalls: [{ id: "k1", name: "web-search", iteration: 1, status: "done" }],
+        checklist: childChecklist,
+        subAgents: [grand],
+      },
+    };
+    const hydrated = hydrateTurn({ ...turn({ id: 5 }), trace: { subAgents: [child] } });
+    const [c] = hydrated.subAgents ?? [];
+    expect(c).toMatchObject({ key: "c1", status: "done", tokens: 120, output: "child out" });
+    expect(c!.turn.reasoningSteps?.[0]).toMatchObject({ thought: "c-think", narration: "looking" });
+    expect(c!.turn.toolCalls?.map((t) => t.name)).toEqual(["web-search"]);
+    expect(c!.turn.checklist).toEqual(childChecklist);
+    expect(c!.turn.subAgents?.[0]).toMatchObject({ key: "g1", output: "grand out" });
+    expect(c!.turn.subAgents?.[0]!.turn.reasoningSteps?.[0]?.thought).toBe("g-think");
   });
 });

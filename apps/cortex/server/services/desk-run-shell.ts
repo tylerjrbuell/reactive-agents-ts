@@ -35,8 +35,9 @@ export function withDeskVerifyCommand(options: DeskShellOptions, params: LaunchP
 
 /**
  * The run's token lease, not yet begun, or `undefined` without credentials or without a shell.
- * A desk run carries no tool posture, so its token holds the `explicit` scopes (`read`, `write`).
+ * The token's scopes follow the run's `toolPosture`; a run that sets none holds the legacy
+ * `explicit` scopes (`read`, `write`).
  */
 export function deskShellLease(options: DeskShellOptions, params: LaunchParams, runId: string): ShellLease | undefined {
-  return shellLeaseForBuild(options.credentials?.(), params, { runKey: runId, posture: "explicit" });
+  return shellLeaseForBuild(options.credentials?.(), params, { runKey: runId, posture: params.toolPosture ?? "explicit" });
 }
