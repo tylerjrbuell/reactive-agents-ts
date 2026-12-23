@@ -107,6 +107,13 @@ export const isGuardedPath = (pathname: string): boolean =>
   pathname === "/mcp" ||
   pathname.startsWith("/mcp/");
 
+/**
+ * Paths whose router verifies the credential itself (`api/ops.ts`: run tokens, user token file,
+ * `CORTEX_TOKEN`), so the global `CORTEX_TOKEN` equality check skips them. Exactly `/api/ops` and
+ * `/api/ops/...`; Host, Origin and cross-site checks still apply.
+ */
+export const authenticatesItself = (pathname: string): boolean => pathname === "/api/ops" || pathname.startsWith("/api/ops/");
+
 /** Name of the cookie that carries the access token for the browser UI. */
 export const TOKEN_COOKIE = "cortex_token";
 
@@ -191,7 +198,7 @@ export function guardRequest(request: Request, cfg: RequestGuardConfig): Respons
     return forbidden("Forbidden: Host or Origin not allowed. Set CORTEX_ALLOWED_HOSTS to add a name.");
   }
   if (request.headers.get("sec-fetch-site") === "cross-site") return forbidden("Forbidden: cross-site request.");
-  if (cfg.token !== undefined) {
+  if (cfg.token !== undefined && !authenticatesItself(pathname)) {
     const offered = presentedToken(request);
     if (offered === undefined || !tokensEqual(offered, cfg.token)) {
       return new Response(JSON.stringify({ error: "Unauthorized: this Cortex needs its access token (CORTEX_TOKEN)." }), {

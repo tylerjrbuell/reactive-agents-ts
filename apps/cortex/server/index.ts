@@ -84,6 +84,9 @@ import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
+import { opsRouter } from "./api/ops.js";
+import type { ExternalMcpDeps } from "./services/external-mcp-server.js";
+import { createRunTokenService, ensureUserTokenFile, type RunTokenService } from "./services/run-tokens.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
 import { getCase } from "./db/eval-queries.js";
@@ -422,6 +425,24 @@ export async function startCortexServer(
       env: env.raw,
     },
   });
+  // One CortexOpDeps for both op transports: the external MCP facade (POST /mcp) and the ops HTTP API (/api/ops).
+  const opDeps: ExternalMcpDeps = {
+    db: runtime.rawDb,
+    gateway: runtime.gateway,
+    storeLayer: runtime.storeLayer,
+    runnerLayer: runtime.runnerLayer,
+    runCauseReader,
+    runFactsReader,
+    inboxOpts: { db: runtime.rawDb, env: env.raw },
+    providerKeys,
+    ollamaEndpoint,
+  };
+  // Ops API credentials: run tokens (minted per run, memory only), the 0600 user token file, CORTEX_TOKEN.
+  const userTokenFile = ensureUserTokenFile(storage.placement.dir);
+  if (!userTokenFile.ok) cortexLog("warn", "ops-token", `user token file not usable, only CORTEX_TOKEN and run tokens are accepted: ${userTokenFile.reason}`);
+  const runTokens = createRunTokenService({
+    operatorTokens: () => [...(userTokenFile.ok ? [userTokenFile.token] : []), ...(token ? [token] : [])],
+  });
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)
@@ -556,22 +577,8 @@ export async function startCortexServer(
         .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
         .use(reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
         .use(processesRouter(runtime.processes))
-        .use(
-          externalMcpRouter({
-            config: mcpConfig,
-            deps: {
-              db: runtime.rawDb,
-              gateway: runtime.gateway,
-              storeLayer: runtime.storeLayer,
-              runnerLayer: runtime.runnerLayer,
-              runCauseReader,
-              runFactsReader,
-              inboxOpts: { db: runtime.rawDb, env: env.raw },
-              providerKeys,
-              ollamaEndpoint,
-            },
-          }),
-        ),
+        .use(externalMcpRouter({ config: mcpConfig, deps: opDeps }))
+        .use(opsRouter({ tokens: runTokens, deps: opDeps })),
     )
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,
@@ -686,6 +693,7 @@ export async function startCortexServer(
   return {
     hostname: app.server?.hostname ?? hostname,
     port: app.server?.port ?? resolvedConfig.port,
+    runTokens,
     stop: async () => {
       speechSupervisor.stop();
       chatScheduleService.dispose();
@@ -706,6 +714,8 @@ export interface StartedCortexServer {
   /** The bound interface (`127.0.0.1` unless opted in via `hostname` / `CORTEX_HOST`). */
   readonly hostname: string;
   readonly port: number;
+  /** Mints and revokes the per-run tokens the ops API (`/api/ops`) accepts. */
+  readonly runTokens: RunTokenService;
   /** Stop listening and dispose chat agents, schedules and goals. */
   readonly stop: () => Promise<void>;
 }

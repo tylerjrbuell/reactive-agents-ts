@@ -19,7 +19,8 @@
  */
 import { isAbsolute, resolve } from "node:path";
 
-import { allowedRoots, containingRoot, rootsAdvice, userHome, type AllowedRoot } from "./path-policy.js";
+import { isCortexTokenPath } from "./file-root.js";
+import { allowedRoots,containingRoot, rootsAdvice, userHome, type AllowedRoot } from "./path-policy.js";
 import { hasOutputRedirect, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
 
 /** Programs that only read the paths they are given (no write option). */
@@ -141,13 +142,17 @@ export function checkShellPaths(
     return null;
   };
 
+  const tokenRefusal = (shown: string): string =>
+    `"${shown}" is the Cortex operator token, a credential file; shell-execute never reads it.`;
   for (const target of tilde.targets) {
+    if (isCortexTokenPath(target.path)) return deny(tokenRefusal(target.raw));
     const issue = confine(target.raw, target.path, "home");
     if (issue !== null) return deny(issue);
   }
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
     if (!token) continue;
+    if (isCortexTokenPath(resolve(sandboxDir, token))) return deny(tokenRefusal(token));
     const issue = isAbsolute(token)
       ? confine(token, resolve(token), "absolute")
       : token.includes("..")

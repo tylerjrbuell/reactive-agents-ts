@@ -112,7 +112,28 @@ export function isSecretPath(root: string, target: string): boolean {
   if (secretAccessStore.getStore() === true) return false;
   const rel = path.relative(root, target);
   const shown = isWithinRoot(root, target) ? rel : target;
-  return shown.split(/[\\/]+/).some(isSecretSegment);
+  const segments = shown.split(/[\\/]+/);
+  return segments.some(isSecretSegment) || hasCortexTokenSegments(segments);
+}
+
+/**
+ * True when `segments` contain `.reactive-agents`, `cortex`, `token` in a row:
+ * the Cortex operator token file (`<home>/.reactive-agents/cortex/token`). A
+ * `cortex/token` path outside a `.reactive-agents` directory is not matched.
+ */
+function hasCortexTokenSegments(segments: ReadonlyArray<string>): boolean {
+  return segments.some(
+    (s, i) => s === ".reactive-agents" && segments[i + 1] === "cortex" && segments[i + 2] === "token",
+  );
+}
+
+/**
+ * True when the absolute or relative `target` names the Cortex operator token
+ * file. Pure and lexical, so the shell path guard can use it without I/O; it
+ * ignores {@link withSecretPathAccess} because shell-execute never opts in.
+ */
+export function isCortexTokenPath(target: string): boolean {
+  return hasCortexTokenSegments(target.split(/[\\/]+/));
 }
 
 /** {@link isSecretPath} on the lexical path and on where symlinks really lead. */
