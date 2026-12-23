@@ -7,6 +7,7 @@
  */
 import { runAutonomic } from "./autonomic.js";
 import { runBot } from "./bot.js";
+import { box } from "../ui.js";
 import { splitRouteFlags, tryCortexOp } from "./cortex-route.js";
 import type { CortexOpsIo } from "./cortex-ops.js";
 
@@ -28,9 +29,37 @@ function takeBotFlag(args: readonly string[]): { readonly botId?: string; readon
   return { botId, rest };
 }
 
+/** Root help for `rax reflex`; `rax autonomic` routes here too, so it names the alias. */
+export const HELP_REFLEX = `
+  Usage: rax reflex <subcommand> [options]
+
+  Manage reflex (stimulus rule) definitions and inspect StimulusPipeline /
+  WaitService run history on the C1 RunStore.
+
+  Subcommands:
+    trigger-options   Show supported combinators, outcomes, and wait statuses
+    create <ruleId>   Create a validated trigger definition (--propose for DecisionGate)
+    list              List and validate saved reflex trigger definitions
+    runs              Inspect StimulusEvaluated evaluations and DurableWait entries
+
+  Options:
+    --help, -h        Show this help
+
+  Example:
+    rax reflex trigger-options --json
+    rax reflex create pr-review --event github.pr.opened --dedupe-ttl 10m
+    rax reflex runs --rule pr-review --since 24h
+
+  Note: 'rax autonomic' is a deprecated alias of 'rax reflex'.
+`.trimEnd();
+
 /** Entry point for `rax reflex`: Cortex-routed `list`, local everything else. */
 export async function runReflex(args: string[], io: CortexOpsIo = {}): Promise<void> {
   const { rest } = splitRouteFlags(args);
+  if (rest.length === 0 || rest[0] === "--help" || rest[0] === "-h" || rest[0] === "help") {
+    box(HELP_REFLEX, { title: " rax reflex " });
+    return;
+  }
   if (rest[0] === "list") {
     const { botId, rest: localRest } = takeBotFlag(rest.slice(1));
     const code = await tryCortexOp("reflex.list", botId === undefined ? {} : { autonomicId: botId }, args, io);
