@@ -257,6 +257,8 @@ export interface BuildCortexAgentParams {
    * overlay, not an AgentConfig field (the framework has no config form for it).
    */
   readonly judgment?: CortexJudgmentConfig;
+  /** Settings' fast/decision Ollama model for Answer-for-me judgment fallback (`cortex-judgment-layer.ts`). */
+  readonly fastOllamaModel?: string;
   /**
    * Gateway options (`AgentConfig.gateway`): access control, inbound queue, crons. Set only for a
    * gateway agent's long-lived host (`gateway-channel-host.ts`); a desk run or chat turn never starts
@@ -420,7 +422,11 @@ export async function cortexAgentBuilder(
     // No Lab · Judgment setup: an Answer-for-me agent still gets a backend with no paid key
     // (Jev, then local Ollama, then the session LLM; none falls through to the human card).
     const fallback = resolveJudgmentFallback(
-      judgmentFallbackInputs(params.toolPolicy?.tools?.posture, { provider: agentConfig.provider, model: agentConfig.model }),
+      judgmentFallbackInputs(
+        params.toolPolicy?.tools?.posture,
+        { provider: agentConfig.provider, model: agentConfig.model },
+        params.fastOllamaModel,
+      ),
     );
     if (fallback.options) b = b.withJudgment(fallback.options);
   }

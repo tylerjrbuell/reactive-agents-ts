@@ -19,9 +19,12 @@
  * {@link resolveJudgmentFallback} is pure; {@link judgmentFallbackInputs} reads the key store, the
  * environment and the Ollama endpoint, and `cortexAgentBuilder` applies the result.
  */
+import { Effect } from "effect";
 import type { JudgmentBuilderOptions } from "@reactive-agents/runtime";
+import type { CortexDb } from "../db/toolset-queries.js";
 import { typesafeEnvKeySet } from "../env-config.js";
 import { effectiveOllamaEndpoint } from "./ollama-cloud.js";
+import { getPreferences } from "./preferences.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
 import { TYPESAFE_KEY_ID } from "./cortex-judgment.js";
 
@@ -84,10 +87,15 @@ export function resolveJudgmentFallback(inputs: JudgmentFallbackInputs): Resolve
   return NONE;
 }
 
+/** Read the saved Settings `fastOllamaModel` preference (trimmed), or `undefined` when blank. */
+export function settingsFastOllamaModel(db: CortexDb): string | undefined {
+  const raw = Effect.runSync(getPreferences(db)).fastOllamaModel.trim();
+  return raw === "" ? undefined : raw;
+}
+
 /**
  * Read the live inputs for {@link resolveJudgmentFallback}: the saved TypeSafe key, the
- * environment and the effective Ollama endpoint. `fastOllamaModel` is Settings' fast/decision
- * model; Settings has no such field yet (reported), so callers pass none today.
+ * environment, the effective Ollama endpoint, and the Settings `fastOllamaModel` when passed.
  */
 export function judgmentFallbackInputs(
   posture: string | undefined,

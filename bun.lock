@@ -74,6 +74,7 @@
         "@reactive-agents/core": "0.22.0",
         "@reactive-agents/eval": "0.22.0",
         "@reactive-agents/gateway": "0.22.0",
+        "@reactive-agents/judgment": "0.22.0",
         "@reactive-agents/llm-provider": "0.22.0",
         "@reactive-agents/memory": "0.22.0",
         "@reactive-agents/observability": "0.22.0",

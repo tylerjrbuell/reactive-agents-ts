@@ -12,7 +12,10 @@ import { Effect, Layer } from "effect";
 import { JudgmentService, makeJudgmentServiceLive, type JudgmentBackend } from "@reactive-agents/judgment";
 import type { JudgmentBuilderOptions } from "@reactive-agents/runtime";
 import { evaluateAnswerForMe, type AnswerForMeHumanDecision } from "@reactive-agents/tools";
-import { resolveJudgmentFallback, type JudgmentFallbackInputs } from "../services/cortex-judgment-layer.js";
+import { resolveJudgmentFallback, settingsFastOllamaModel, type JudgmentFallbackInputs } from "../services/cortex-judgment-layer.js";
+import { Database } from "bun:sqlite";
+import { applySchema } from "../db/schema.js";
+import { patchPreferences } from "../services/preferences.js";
 import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
 import { TYPESAFE_KEY_ID } from "../services/cortex-judgment.js";
 import { installProviderKeyStore, ProviderKeyStore } from "../services/provider-key-store.js";
@@ -138,6 +141,27 @@ describe("the build funnel applies the fallback", () => {
   it("other postures stay judgment-free", async () => {
     expect(judgmentOf(await cortexAgentBuilder({ provider: "test", toolPolicy: buildToolPosturePolicy("auto") }))).toBeUndefined();
     expect(judgmentOf(await cortexAgentBuilder({ provider: "test" }))).toBeUndefined();
+  });
+
+  it("forwards fastOllamaModel from Settings preferences into resolveJudgmentFallback", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    try {
+      expect(settingsFastOllamaModel(db)).toBeUndefined();
+      await Effect.runPromise(patchPreferences(db, { fastOllamaModel: "  nimble:latest  " }));
+      const fast = settingsFastOllamaModel(db);
+      expect(fast).toBe("nimble:latest");
+
+      const b = await cortexAgentBuilder({
+        provider: "test",
+        toolPolicy: afm,
+        ...(fast !== undefined ? { fastOllamaModel: fast } : {}),
+      });
+      expect(judgmentOf(b)?.backend).toBe("ollama");
+      expect(judgmentOf(b)?.model).toBe("nimble:latest");
+    } finally {
+      db.close();
+    }
   });
 });
 

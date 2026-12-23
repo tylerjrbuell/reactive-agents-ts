@@ -37,6 +37,7 @@ import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
 import { resolveScratchDataDir, withSessionScratchWorkspace } from "./session-scratch-dir.js";
+import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
 const MAX_BUILD_ERROR_CHARS = 500;
@@ -494,15 +495,24 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       // Same agent id: the framework opens the same durable store. Continue passes the stored launch config
       // (the config hash then matches the checkpoint's); a Fork passes the origin's config with its changes
       // laid over it (a fork has no hash guard: a different config is the point).
-      buildAgent: ({ agentId, launch }: CrashedRun) =>
+      createShellLease: (crashed: CrashedRun, leaseKey: string) =>
+        deskShellLease(options, crashed.launch, leaseKey),
+      buildAgent: ({ agentId, launch }: CrashedRun, shellEnv?: Record<string, string>) =>
         Effect.gen(function* () {
           const providerRaw = launch.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";
           const mcpConfigs =
             launch.mcpServerIds && launch.mcpServerIds.length > 0
               ? yield* store.getMcpServerConfigsByIds(launch.mcpServerIds)
               : [];
+          const fastOllamaModel = options.db ? settingsFastOllamaModel(options.db) : undefined;
+          const buildParams: BuildCortexAgentParams = {
+            ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs),
+            agentId,
+            ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
+            ...(shellEnv !== undefined ? { terminalShellEnv: shellEnv } : {}),
+          };
           return yield* Effect.tryPromise({
-            try: () => buildCortexAgent({ ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs), agentId }),
+            try: () => buildCortexAgent(buildParams),
             catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
         }),
@@ -544,7 +554,11 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               ? yield* store.getMcpServerConfigsByIds(params.mcpServerIds)
               : [];
 
-          const buildParams = launchParamsToBuildParams(params, providerRaw, mcpConfigs);
+          const fastOllamaModel = options.db ? settingsFastOllamaModel(options.db) : undefined;
+          const buildParams: BuildCortexAgentParams = {
+            ...launchParamsToBuildParams(params, providerRaw, mcpConfigs),
+            ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
+          };
           const runId = generateTaskId();
           // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
           // Stored launchParamsJson stays unchanged so the run record remains honest.
