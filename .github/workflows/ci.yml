@@ -309,6 +309,8 @@ jobs:
             --exclude "^https://huggingface\.co/datasets/"
             --exclude "^https://console\.anthropic\.com"
             --exclude "^https://my\.telegram\.org/"
+            --exclude "^https://chatgpt\.com/"
+            --exclude "^https://discord\.gg/"
             --exclude "^http://localhost"
             "apps/docs/dist/**/*.html"
         env:
