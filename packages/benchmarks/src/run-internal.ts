@@ -7,7 +7,7 @@
  */
 import type { BenchmarkTask } from "./types.js";
 import { errorMessage, toolsToExpose } from "@reactive-agents/core";
-import { ReactiveAgents } from "@reactive-agents/runtime";
+import { ReactiveAgents, thinHarness } from "@reactive-agents/runtime";
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { serve } from "@reactive-agents/runtime-shim"
@@ -272,6 +272,7 @@ async function runInternal(
     if (config.fabricationGuard) builder.withFabricationGuard(config.fabricationGuard)
     if (config.stallPolicy) builder.withStallPolicy(config.stallPolicy)
     if (config.leanHarness) builder.withLeanHarness()
+    if (config.thinHarness) builder.withHarness(thinHarness())
     if (config.metaTools) builder.withMetaTools()
     if (config.verification) builder.withVerification()
 
