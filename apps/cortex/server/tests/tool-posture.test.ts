@@ -14,6 +14,7 @@ import {
   autonomicAutonomyForPosture,
 } from "../services/tool-posture.js";
 import { makeToolPolicyGate } from "@reactive-agents/tools";
+import { AUTONOMICS_TOOL_NAMES } from "../services/autonomics-chat-tools.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
 import { cortexAgentBuilder } from "../services/build-cortex-agent.js";
 import { chatPostureParams, resolveEnableTools } from "../services/chat-tool-params.js";
@@ -112,6 +113,55 @@ describe("mutation classification & ToolPolicyGate enforcement", () => {
     expect(isMutatingToolName("github__delete_issue")).toBe(true);
     expect(isMutatingToolName("write_file")).toBe(true);
     expect(isMutatingToolName("custom-safe-tool", true)).toBe(true);
+  });
+
+  it("classifies every tool in AUTONOMICS_TOOL_NAMES and preserves read-only desk tools (F3)", async () => {
+    const readOnlyAutonomics = [
+      "list_autonomics",
+      "simulate_autonomic_trigger",
+      "list_triggers",
+      "simulate_trigger",
+      "list_connector_resources",
+      "list_fleet_bots",
+      "get_bot_team",
+      "list_workers",
+      "memory_graph",
+    ] as const;
+    const readOnlySet = new Set<string>(readOnlyAutonomics);
+    const mutatingAutonomics = AUTONOMICS_TOOL_NAMES.filter((name) => !readOnlySet.has(name));
+
+    expect(mutatingAutonomics.length + readOnlyAutonomics.length).toBe(AUTONOMICS_TOOL_NAMES.length);
+
+    const policy = buildToolPosturePolicy("read-only");
+    expect(policy?.tools).toBeDefined();
+    const gate = await Effect.runPromise(makeToolPolicyGate(policy!.tools!));
+
+    for (const name of mutatingAutonomics) {
+      expect(isMutatingToolName(name)).toBe(true);
+      const res = await Effect.runPromise(
+        gate.evaluate({ toolName: name, riskLevel: undefined, requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+      );
+      expect(res.decision).toBe("deny");
+    }
+
+    for (const name of readOnlyAutonomics) {
+      expect(isMutatingToolName(name)).toBe(false);
+      const res = await Effect.runPromise(
+        gate.evaluate({ toolName: name, riskLevel: "low", requiresApproval: false, arguments: {}, agentId: "a", sessionId: "s" }),
+      );
+      expect(res.decision).toBe("allow");
+    }
+
+    for (const deskReadOnly of [
+      "list_runs",
+      "get_run_summary",
+      "list_inbox_items",
+      "list_mcp_servers",
+      "get_cortex_settings_summary",
+      "get_model_calibration",
+    ]) {
+      expect(isMutatingToolName(deskReadOnly)).toBe(false);
+    }
   });
 
   it("read-only denies mutations fail-closed with non-looping feedback via ToolPolicyGate", async () => {

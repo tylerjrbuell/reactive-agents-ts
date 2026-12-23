@@ -41,7 +41,7 @@ import {
   type McpLazyTurnState,
 } from "./mcp-lazy-loader.js";
 import type { AvailableLazyServer } from "@reactive-agents/tools";
-import { resolveToolPosture } from "./tool-posture.js";
+import { isMutatingToolName, resolveToolPosture, type ToolPosture } from "./tool-posture.js";
 import { withDeskSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
 import {
   DeskTurnState,
@@ -499,6 +499,7 @@ export function composeChatControlExtensions(params: {
   readonly sessionId: string;
   readonly agentControl: boolean;
   readonly autonomicsOnDemand?: boolean;
+  readonly posture?: ToolPosture | undefined;
   readonly turnState?: AutonomicsTurnState | undefined;
   readonly sessionControl: SessionControlPort | undefined;
   readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
@@ -528,6 +529,9 @@ export function composeChatControlExtensions(params: {
     ? params.turnState.isAutonomicsActive(params.sessionId, params.lazyMcp?.db)
     : params.autonomicsOnDemand === true;
   const agentCfg = params.lazyMcp?.agentConfig;
+  const effectivePosture: ToolPosture =
+    params.posture ?? (agentCfg ? resolveToolPosture(agentCfg) : "explicit");
+  const isReadOnly = effectivePosture === "read-only";
   const isBotHomeChat = agentCfg?.isBotHomeChat === true;
   const botRole = typeof agentCfg?.botRole === "string" ? agentCfg.botRole : undefined;
   const botId = typeof agentCfg?.botId === "string" ? agentCfg.botId : undefined;
@@ -548,23 +552,29 @@ export function composeChatControlExtensions(params: {
       ...(params.defaultModel !== undefined ? { defaultModel: params.defaultModel } : {}),
       hasDynamicSubAgents: dynamicSubAgentsEnabled,
     };
-    extraTools.push(...makeAutonomicsChatTools(mergedDeps));
-    systemLines.push(AUTONOMICS_SYSTEM_LINE);
+    const autonomicsTools = makeAutonomicsChatTools(mergedDeps);
+    if (isReadOnly) {
+      extraTools.push(...autonomicsTools.filter((t) => !isMutatingToolName(t.definition.name)));
+    } else {
+      extraTools.push(...autonomicsTools);
+      systemLines.push(AUTONOMICS_SYSTEM_LINE);
+    }
   }
   // Orchestrator Bots immediately surface worker tools without requiring explicit user keywords or discover-tools.
   const attachOrchestratorWorkers = Boolean(
     isBotHomeChat && botRole === "orchestrator" && params.autonomicsControl && !fullAutonomicsAttached,
   );
   if (attachOrchestratorWorkers && params.autonomicsControl) {
+    const workerTools = makeBotWorkersChatTools({
+      db: params.autonomicsControl.db,
+      onMutated: params.autonomicsControl.onMutated,
+      hasDynamicSubAgents: dynamicSubAgentsEnabled,
+    });
     extraTools.push(
-      ...makeBotWorkersChatTools({
-        db: params.autonomicsControl.db,
-        onMutated: params.autonomicsControl.onMutated,
-        hasDynamicSubAgents: dynamicSubAgentsEnabled,
-      }),
+      ...(isReadOnly ? workerTools.filter((t) => !isMutatingToolName(t.definition.name)) : workerTools),
     );
   }
-  if (isBotHomeChat && (botRole === "orchestrator" || dynamicSubAgentsEnabled)) {
+  if (isBotHomeChat && (botRole === "orchestrator" || dynamicSubAgentsEnabled) && !isReadOnly) {
     systemLines.push(
       ...buildBotDelegationSystemLines({
         role: botRole,
@@ -635,12 +645,15 @@ export function resolveChatOrchestrationSkills(
     readonly autonomicsOnDemand: boolean;
     readonly orchestratorHome?: boolean | undefined;
     readonly attached: boolean;
+    readonly posture?: ToolPosture | undefined;
     readonly deskPacks?: readonly DeskSkillPackName[] | undefined;
   },
 ): CortexSkillsConfig {
   let next = skills;
   const orchestrationAttached =
-    opts.attached && (opts.agentControl || opts.autonomicsOnDemand || opts.orchestratorHome === true);
+    opts.attached &&
+    opts.posture !== "read-only" &&
+    (opts.agentControl || opts.autonomicsOnDemand || opts.orchestratorHome === true);
   if (orchestrationAttached) {
     next = withCortexOrchestrationSkill(next, {
       pin: opts.autonomicsOnDemand && !opts.agentControl && opts.orchestratorHome !== true,

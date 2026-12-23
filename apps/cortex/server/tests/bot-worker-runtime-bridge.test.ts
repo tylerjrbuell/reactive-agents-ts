@@ -213,6 +213,7 @@ describe("Proactive Orchestrator & dynamicSubAgents delegation prompt + tool sur
       name: "Lead Orchestrator",
       provider: "ollama",
       model: "mimo-v2.6:latest",
+      toolPosture: "auto",
     });
     updateBotTeam(db, "lead-orch", { role: "orchestrator" });
   });

@@ -145,9 +145,10 @@ html.dark {
   /* One height for every form control (Input, Select) and the field-size button beside it. */
   --cortex-control-h: 34px;
   --cortex-r-chip: 6px; --cortex-r-ctl: 8px; --cortex-r-panel: 12px;
-  /* Layers. Tailwind: z-sticky … z-tooltip. */
+  /* Layers. Tailwind: z-sticky … z-tooltip.
+     Toasts sit below modals/confirms so approval toasts never obscure an open dialog footer. */
   --cortex-z-sticky: 10; --cortex-z-nav: 20; --cortex-z-drawer: 30;
-  --cortex-z-modal: 40;  --cortex-z-toast: 50; --cortex-z-tooltip: 60;
+  --cortex-z-toast: 35;  --cortex-z-modal: 40; --cortex-z-tooltip: 60;
   /* A confirm answers a question an open popup, drawer or modal asked, so it sits above them. */
   --cortex-z-confirm: 45;
   /* Motion. */
