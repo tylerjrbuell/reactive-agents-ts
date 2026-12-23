@@ -62,10 +62,24 @@ export const TriggerFlowControlSchema = Schema.Struct({
   debounceSeconds: Schema.optional(Schema.Number),
   rateLimitPerHour: Schema.optional(Schema.Number),
   precheckEnabled: Schema.optional(Schema.Boolean),
+  precheckCommand: Schema.optional(Schema.String),
+  precheckTimeoutMs: Schema.optional(Schema.Number),
+  precheckCwd: Schema.optional(Schema.String),
+  precheckWakeOnTimeout: Schema.optional(Schema.Boolean),
   coalesceWindowMs: Schema.optional(Schema.Number),
   maxConsecutiveFailures: Schema.optional(Schema.Number),
 });
 export type TriggerFlowControl = typeof TriggerFlowControlSchema.Type;
+
+export const TriggerCatchUpModeSchema = Schema.Literal("skip", "fire-once", "fire-all");
+export type TriggerCatchUpMode = typeof TriggerCatchUpModeSchema.Type;
+
+export const TriggerCatchUpConfigSchema = Schema.Struct({
+  mode: Schema.optional(TriggerCatchUpModeSchema),
+  graceMs: Schema.optional(Schema.Number),
+  maxFires: Schema.optional(Schema.Number),
+});
+export type TriggerCatchUpConfig = typeof TriggerCatchUpConfigSchema.Type;
 
 export const ReflexRunContextSchema = Schema.Literal("new-thread", "home-chat", "reuse-thread");
 export type ReflexRunContext = typeof ReflexRunContextSchema.Type;
@@ -98,6 +112,7 @@ export const TriggerConfigSchema = Schema.Struct({
   cron: Schema.optional(Schema.String),
   intervalSeconds: Schema.optional(Schema.Number),
   timezone: Schema.optional(Schema.String),
+  catchUp: Schema.optional(TriggerCatchUpConfigSchema),
   quietHoursStart: Schema.optional(Schema.String),
   quietHoursEnd: Schema.optional(Schema.String),
   eventName: Schema.optional(Schema.String),
@@ -428,10 +443,14 @@ export function validateTriggerRuleFields(
     ["cooldownSeconds", flowControl.cooldownSeconds],
     ["debounceSeconds", flowControl.debounceSeconds],
     ["rateLimitPerHour", flowControl.rateLimitPerHour],
+    ["precheckTimeoutMs", flowControl.precheckTimeoutMs],
   ] as const) {
     if (v !== undefined && (!Number.isFinite(v) || v < 0)) {
       return { ok: false, status: 400, code: "invalid-flow-control", error: `"${k}" must be a non-negative number.` };
     }
+  }
+  if (config.catchUp?.graceMs !== undefined && (!Number.isFinite(config.catchUp.graceMs) || config.catchUp.graceMs < 0)) {
+    return { ok: false, status: 400, code: "invalid-catchup", error: '"config.catchUp.graceMs" must be a non-negative number.' };
   }
 
   const sanitizedDeltaPoll = config.deltaPoll

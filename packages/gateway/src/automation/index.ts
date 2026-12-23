@@ -3,11 +3,13 @@ export {
   getJsonPath,
   deepEqual,
   evaluatePrecheck,
+  evaluateCommandPrecheck,
 } from "./precheck.js";
 export type {
   PrecheckResult,
   PrecheckDecision,
   PrecheckInput,
+  CommandPrecheckInput,
 } from "./precheck.js";
 
 export {

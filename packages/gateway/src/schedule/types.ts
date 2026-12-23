@@ -96,6 +96,8 @@ export interface Schedule {
   readonly priority: EventPriority;
   readonly enabled: boolean;
   readonly catchUp: CatchUpPolicy;
+  /** Per-schedule missed-run grace window in ms (overrides registry default). */
+  readonly graceMs?: number;
   readonly delivery?: ScheduleDeliveryTarget;
   /** `config` schedules come from `GatewayConfig.crons` and are re-synced on start; `api` ones are user-owned. */
   readonly source: "config" | "api";
@@ -128,6 +130,7 @@ export interface ScheduleInput {
   readonly priority?: EventPriority;
   readonly enabled?: boolean;
   readonly catchUp?: CatchUpPolicy;
+  readonly graceMs?: number;
   readonly delivery?: ScheduleDeliveryTarget;
   readonly source?: "config" | "api";
 }
@@ -136,7 +139,7 @@ export interface ScheduleInput {
 export type SchedulePatch = Partial<
   Pick<
     ScheduleInput,
-    "name" | "cron" | "runAt" | "timezone" | "instruction" | "agentId" | "priority" | "catchUp" | "delivery"
+    "name" | "cron" | "runAt" | "timezone" | "instruction" | "agentId" | "priority" | "catchUp" | "graceMs" | "delivery"
   >
 >;
 

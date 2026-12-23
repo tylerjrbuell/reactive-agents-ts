@@ -371,6 +371,30 @@ export class GatewayProcessManager {
     cortexLog("info", "gateway", `Stopped process for "${proc.name}"`, { agentId });
   }
 
+  /** Immediately trigger a gateway agent run with an explicit prompt override (used by ReflexSupervisor). */
+  async fireTrigger(
+    agentId: string,
+    promptOverride: string,
+    variableValues: Record<string, string | number> = {},
+  ): Promise<{ runId: string; agentId: string } | { error: string }> {
+    const row = getGatewayAgent(this.db, agentId);
+    if (!row) return { error: `Agent ${agentId} not found in DB` };
+    if (row.status !== "active") {
+      return { error: `Agent "${row.name}" is paused (status: ${row.status})` };
+    }
+    const config = {
+      ...(JSON.parse(row.config) as Record<string, unknown>),
+      prompt: promptOverride,
+    };
+    try {
+      const result = await this.fireAgent(agentId, row.name, config, variableValues);
+      if (!result) return { error: `Failed to start agent "${row.name}" — check server logs` };
+      return result;
+    } catch (e) {
+      return { error: String(e) };
+    }
+  }
+
   /** Immediately trigger a gateway agent run (ignores schedule). */
   async triggerNow(
     agentId: string,

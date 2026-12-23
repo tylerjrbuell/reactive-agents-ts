@@ -354,4 +354,34 @@ describe("SchedulerService over the registry", () => {
     );
     expect(Exit.isSuccess(exit)).toBe(true);
   });
+
+  test("per-schedule graceMs overrides registry default for missed-run classification", async () => {
+    const t0 = Date.UTC(2026, 0, 1, 0, 0, 0);
+    await lifetime({ graceMs: 5 * 60_000 }, t0, (reg) =>
+      Effect.gen(function* () {
+        // Schedule A: 12h grace window with catchUp: skip -> a 2h-old fire is still "onTime" (trigger: "schedule")
+        yield* reg.create({
+          id: "long-grace",
+          cron: "0 * * * *",
+          instruction: "hourly with 12h grace",
+          catchUp: { mode: "skip" },
+          graceMs: 12 * HOUR,
+        });
+        // Schedule B: default 5m grace window with catchUp: skip -> 2h-old fires are missed and skipped
+        yield* reg.create({
+          id: "default-grace",
+          cron: "0 * * * *",
+          instruction: "hourly with 5m grace",
+          catchUp: { mode: "skip" },
+        });
+        // Jump 2h10m forward (slots at 01:00 and 02:00 are >5m old, <=12h old)
+        yield* TestClock.adjust("130 minutes");
+        const fires = yield* reg.collectDue();
+        const longGraceFires = fires.filter((f) => f.scheduleId === "long-grace");
+        const defaultGraceFires = fires.filter((f) => f.scheduleId === "default-grace");
+        expect(longGraceFires.map((f) => f.trigger)).toEqual(["schedule", "schedule"]);
+        expect(defaultGraceFires).toEqual([]);
+      }),
+    );
+  });
 });
