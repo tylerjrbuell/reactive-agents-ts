@@ -257,6 +257,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       autonomicsOnDemand: autonomicsTurn.isAutonomicsActive(sessionId, db),
       orchestratorHome,
       attached: autonomicsControl !== undefined,
+      posture: posture.posture,
       deskPacks: autonomicsTurn.deskPacks(sessionId, db),
     },
   );

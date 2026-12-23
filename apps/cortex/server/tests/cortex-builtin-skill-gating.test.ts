@@ -11,6 +11,7 @@ import {
   isToolPermittedByPolicy,
   permittedBuiltinCortexSkillNames,
 } from "../services/cortex-builtin-skill-gating.js";
+import { buildToolPosturePolicy } from "../services/tool-posture.js";
 import {
   cortexBuiltinSkillsDir,
   cortexFilteredBuiltinSkillsDir,
@@ -130,6 +131,24 @@ describe("Item 251 — posture-filtered built-in cortex-* skill gating", () => {
       permittedBuiltinCortexSkillNames({
         extraTools: [fakeExtraTool("create_autonomic")],
         toolPolicy: denyCreateWildcard,
+      }),
+    ).toEqual([]);
+  });
+
+  it("withholds cortex-orchestration in read-only posture even when read-only autonomics tools are attached (F3)", () => {
+    expect(
+      permittedBuiltinCortexSkillNames({
+        extraTools: [fakeExtraTool("list_autonomics"), fakeExtraTool("list_triggers")],
+        toolPosture: "read-only",
+        explicitPins: ["cortex-orchestration"],
+      }),
+    ).toEqual([]);
+
+    expect(
+      permittedBuiltinCortexSkillNames({
+        extraTools: [fakeExtraTool("list_autonomics"), fakeExtraTool("get_bot_team")],
+        toolPolicy: buildToolPosturePolicy("read-only"),
+        explicitPins: ["cortex-orchestration"],
       }),
     ).toEqual([]);
   });

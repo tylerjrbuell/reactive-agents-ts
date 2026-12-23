@@ -11,6 +11,7 @@ import type { PolicyOptions } from "@reactive-agents/runtime";
 import { AUTONOMICS_TOOL_NAMES } from "./autonomics-chat-tools.js";
 import { DESK_SKILL_TOOL_NAMES } from "./cortex-desk-skills.js";
 import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
+import type { ToolPosture } from "./tool-posture.js";
 
 /** Legacy alias directory name excluded from runtime catalogs unless explicitly pinned. */
 export const LEGACY_SETTINGS_READONLY_SKILL = "cortex-settings-readonly";
@@ -55,6 +56,7 @@ export function permittedBuiltinCortexSkillNames(opts: {
   readonly extraTools?: readonly { readonly definition: { readonly name: string } }[] | undefined;
   readonly allowedTools?: readonly string[] | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
+  readonly toolPosture?: ToolPosture | undefined;
   readonly explicitPins?: readonly string[] | undefined;
 }): readonly string[] {
   const attached = new Set((opts.extraTools ?? []).map((t) => t.definition.name));
@@ -71,6 +73,13 @@ export function permittedBuiltinCortexSkillNames(opts: {
 
   const out: string[] = [];
   for (const [skillName, tools] of Object.entries(BUILTIN_CORTEX_SKILL_TOOLS)) {
+    if (
+      skillName === CORTEX_ORCHESTRATION_SKILL_NAME &&
+      (opts.toolPosture === "read-only" ||
+        (opts.toolPolicy !== undefined && !isToolPermittedByPolicy("create_autonomic", opts.toolPolicy)))
+    ) {
+      continue;
+    }
     const toolPermitted = tools.some((t) => permittedTools.has(t));
     const explicitlyPinnedAndAllowed =
       pinSet.has(skillName) && tools.some((t) => isToolPermittedByPolicy(t, opts.toolPolicy));

@@ -11,8 +11,10 @@ import {
   AUTONOMICS_TOOL_NAMES,
   composeChatControlExtensions,
   makeAutonomicsChatTools,
+  resolveChatOrchestrationSkills,
   type AutonomicsChatToolsDeps,
 } from "../services/autonomics-chat-tools.js";
+import { isMutatingToolName } from "../services/tool-posture.js";
 import {
   CORTEX_ORCHESTRATION_CATALOG_MAX_TOKENS,
   CORTEX_ORCHESTRATION_SKILL_NAME,
@@ -235,6 +237,32 @@ describe("progressive disclosure in composeChatControlExtensions & ChatSessionSe
     });
     expect(ext.extraTools.map((t) => t.definition.name)).toEqual([...AUTONOMICS_TOOL_NAMES]);
     expect(ext.systemLines).toEqual([AUTONOMICS_SYSTEM_LINE]);
+  });
+
+  it("read-only posture attaches zero mutating autonomics tools and suppresses AUTONOMICS_SYSTEM_LINE and cortex-orchestration (F3)", () => {
+    const ext = composeChatControlExtensions({
+      sessionId: "s-ro",
+      agentControl: true,
+      posture: "read-only",
+      sessionControl: undefined,
+      autonomicsControl: deps,
+    });
+    const names = ext.extraTools.map((t) => t.definition.name);
+    expect(names.some((n) => isMutatingToolName(n))).toBe(false);
+    expect(ext.systemLines).not.toContain(AUTONOMICS_SYSTEM_LINE);
+    expect(names).toContain("list_autonomics");
+
+    const skills = resolveChatOrchestrationSkills(
+      { paths: [] },
+      {
+        agentControl: true,
+        autonomicsOnDemand: true,
+        orchestratorHome: true,
+        attached: true,
+        posture: "read-only",
+      },
+    );
+    expect(skills.paths ?? []).not.toContain(cortexOrchestrationSkillDir());
   });
 
   it("keeps autonomics tools sticky on follow-up turns without 'autonomic' while keeping new casual chats featherweight", async () => {

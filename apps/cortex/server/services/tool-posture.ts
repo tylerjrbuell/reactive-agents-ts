@@ -103,6 +103,44 @@ export const MUTATING_TOOL_PATTERNS = [
   "*/exec*",
   "run_command*",
   "run-command*",
+  "run_autonomic*",
+  "run-autonomic*",
+  "upsert_*",
+  "upsert-*",
+  "*__upsert*",
+  "*/upsert*",
+  "toggle_*",
+  "toggle-*",
+  "*__toggle*",
+  "*/toggle*",
+  "delegate_*",
+  "delegate-*",
+  "*__delegate*",
+  "*/delegate*",
+  "spawn_*",
+  "spawn-*",
+  "*__spawn*",
+  "*/spawn*",
+  "message_*",
+  "message-*",
+  "*__message*",
+  "*/message*",
+  "stop_*",
+  "stop-*",
+  "*__stop*",
+  "*/stop*",
+  "clear_*",
+  "clear-*",
+  "*__clear*",
+  "*/clear*",
+  "pin_*",
+  "pin-*",
+  "*__pin*",
+  "*/pin*",
+  "tidy_*",
+  "tidy-*",
+  "*__tidy*",
+  "*/tidy*",
   "drop_*",
   "drop-*",
   "destroy_*",
@@ -110,7 +148,7 @@ export const MUTATING_TOOL_PATTERNS = [
 ] as const;
 
 const MUTATING_TOKEN_RE =
-  /(^|[/_:-])(delete|remove|write|edit|create|update|patch|put|post|exec|execute|destroy|drop|shell|bash|run-command|run_command)([/_:-]|$)/i;
+  /(^|[/_:-])(delete|remove|write|edit|create|update|patch|put|post|exec|execute|destroy|drop|shell|bash|run-command|run_command|run-autonomic|run_autonomic|upsert|toggle|delegate|spawn|message|stop|clear|pin|tidy)([/_:-]|$)/i;
 
 const READ_ONLY_DENY_REASON =
   "Denied by read-only tool posture: mutating tools are disabled for this session. Do not retry this tool; proceed with read/search/inspect tools or ask the user to switch posture.";
