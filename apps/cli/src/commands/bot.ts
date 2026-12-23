@@ -26,6 +26,8 @@ const MAX_INBOX_LIMIT = 200;
 const HELP_ROOT = `
   Usage: rax bot <subcommand> [options]
 
+  Autonomic / Bot (persistent agent): identity, memory, budget, workers.
+  Triggers and automations are reflexes: see 'rax reflex'.
   Inspect and manage durable WorkItems, DecisionGates, StimulusEvaluated facts,
   and declarative BotHome policy manifests.
 

@@ -16,7 +16,7 @@ related:
 `Rax` stands for **Reactive Agents Executable**.
 Think of it as the Reactive Agents equivalent of Laravel's Artisan CLI.
 
-Use it to scaffold projects, generate agents, run and stream tasks, inspect runtime state, serve agents over A2A or MCP, and deploy across local and cloud targets.
+Use it to scaffold projects, run and stream tasks, inspect runtime state, serve agents over A2A or MCP, and deploy.
 
 For workflow-first onboarding, start with [Rax CLI](/guides/cli-artisan/).
 
@@ -248,7 +248,7 @@ Default entrypoint is `src/index.ts`. Use `--entry` if your project uses a diffe
 
 ### `rax eval`
 
-Run an evaluation suite from a JSON dataset file using `@reactive-agents/eval` with frozen-judge isolation (Rule 4 — `JudgeLLMService` stays isolated from the SUT and rejects identical `judge.model === sutModel` pairings).
+Run an evaluation suite from a JSON dataset file using `@reactive-agents/eval`. `JudgeLLMService` stays isolated from the system under test and rejects identical `judge.model === sutModel` pairings.
 
 ```bash
 rax eval run --suite <path> [--provider anthropic|openai|ollama|gemini|litellm|groq|xai|test] [--agent <name>] [--output <EvalRun.json>]
@@ -295,7 +295,7 @@ Inspect local deployment/runtime signals for an `agentId`.
 rax inspect <agent-id> [--logs-tail 200] [--json]
 ```
 
-This checks Docker/Compose availability, prints compose status, and scans recent logs for lines containing the provided `agentId`.
+This checks Docker/Compose availability, prints compose status, and scans recent logs for the `agentId`.
 
 ### `rax diagnose`
 
@@ -322,9 +322,13 @@ Watch one durable run until it ends.
 rax attach <runId> [--db <path>]
 ```
 
-Without `--db` it looks for the run in the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`. It polls the RunStore once a second and prints a `status:` line and an `iteration:` line (the latest checkpoint) each time either changes. It exits when the run reaches `completed` or `failed`. `Ctrl-C` detaches and leaves the run going. If the run id is not found in any database after 10 polls (about 10 seconds) it exits with code 1; find ids with `rax ps --all`. This is a poll loop, not a push stream.
+Without `--db` it looks for the run in the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`. It polls the RunStore once a second and prints a `status:` line and an `iteration:` line (the latest checkpoint) each time either changes. It exits when the run reaches `completed` or `failed`. `Ctrl-C` detaches and leaves the run going. If the run id is not found after 10 polls (about 10 seconds) it exits with code 1; find ids with `rax ps --all`.
 
 ### `rax trigger`
+
+:::note[Terminology and aliases]
+[Glossary](/reference/glossary/) terms: **Bot** = Autonomic (`autonomic.*`, [`rax bot`](#rax-bot)); **Trigger**, **Automation** = Reflex (`reflex.*`, [`rax reflex`](#rax-reflex)). `rax autonomic` is a deprecated alias of `rax reflex`. `rax trigger` below is a separate dry-run simulator.
+:::
 
 Dry-run trigger simulation over `StimulusEvaluated` history (zero LLM calls, timers, or writes).
 

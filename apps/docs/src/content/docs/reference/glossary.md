@@ -88,5 +88,10 @@ One line per term. The full definitions and the picture that ties them together 
 
 ## Apps
 
+- **[Autonomic](/features/cortex/autonomics-and-reflexes/)** (alias: Bot): a persistent agent with its own identity, `SOUL.md`, Home Chat, four-tier memory, tool posture, budget and workers. Control-plane ops `autonomic.*`; CLI [`rax bot`](/reference/cli/#rax-bot) and `rax cortex autonomic`.
+- **[Reflex](/features/cortex/autonomics-and-reflexes/)** (aliases: Trigger, Automation): a stimulus-driven job bound to an Autonomic. A stimulus passes a zero-token gate and a combinator (dedupe, debounce), then an action prompt runs and its result is delivered or wakes the Autonomic. Control-plane ops `reflex.*`; CLI [`rax reflex`](/reference/cli/#rax-reflex) and `rax cortex reflex`. `rax autonomic` is a deprecated alias of `rax reflex`.
+- **Bot**: see **Autonomic**. Search word for a persistent agent: `autonomic.*` ops, `rax bot`, `rax cortex autonomic`.
+- **Trigger**: see **Reflex**. Search word for the WHEN of an automation: `reflex.*` ops, `rax reflex`, `rax cortex reflex`. Not the dry-run command [`rax trigger simulate`](/reference/cli/#rax-trigger).
+- **Automation**: see **Reflex**. Search word for a stimulus-driven job: `reflex.*` ops, `rax reflex`, `rax cortex reflex`.
 - **[Cortex](/concepts/how-it-fits/#cortex)**: the local studio app for building, chatting with and inspecting agents.
 - **[rax](/concepts/how-it-fits/#rax)**: the command-line tool.

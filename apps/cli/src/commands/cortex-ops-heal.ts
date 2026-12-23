@@ -32,6 +32,8 @@ const NOUN_SYNONYMS: Readonly<Record<string, CortexOpNoun>> = {
   autonomics: "autonomic",
   trigger: "reflex",
   triggers: "reflex",
+  automation: "reflex",
+  automations: "reflex",
   reflexes: "reflex",
   run: "runs",
   skill: "skills",

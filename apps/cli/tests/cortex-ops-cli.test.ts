@@ -431,6 +431,22 @@ describe("Item 267 deterministic CLI healer", () => {
     expect(typoLines[typoLines.length - 1]).toBe("next: rax cortex runs list");
   });
 
+  it("heals trigger/automation nouns to reflex and bot to autonomic", async () => {
+    requests = [];
+    for (const [noun, canonical] of [
+      ["trigger", "reflex"],
+      ["automation", "reflex"],
+      ["automations", "reflex"],
+      ["bot", "autonomic"],
+    ] as const) {
+      const res = await execCli([noun, "list"]);
+      expect(res.code).toBe(2);
+      const lines = res.err.trim().split("\n");
+      expect(lines[lines.length - 1]).toBe(`next: rax cortex ${canonical} list`);
+    }
+    expect(requests.length).toBe(0);
+  });
+
   it("heals verb synonyms and typos with <=3 lines ending in next:", async () => {
     const syn = await execCli(["runs", "ls", "--json"]);
     expect(syn.code).toBe(2);
