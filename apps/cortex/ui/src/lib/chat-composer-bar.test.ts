@@ -122,4 +122,17 @@ describe("disclosureSummary", () => {
     expect(disclosureSummary({ rawConfig: { tools: { disclosure: "all", schemaBudget: 2000 } } }).text).not.toContain("· budget");
     expect(disclosureSummary({ rawConfig: { tools: { disclosure: "index" } } }).text).toStartWith("Disclosure: auto,");
   });
+
+  test("posture-managed sessions describe their active posture instead of misleading explicit pick counts", () => {
+    const autoText = disclosureSummary({ tools: ["web-search"], toolPosture: "auto" }, "auto").text;
+    expect(autoText).toContain("managed by Auto posture — lean coding core");
+    expect(autoText).not.toContain("1 tool picked");
+
+    const roText = disclosureSummary({ tools: ["web-search"], toolPosture: "read-only" }, "auto").text;
+    expect(roText).toContain("managed by Read-only posture");
+    expect(roText).not.toContain("1 tool picked");
+
+    const explicitText = disclosureSummary({ tools: ["web-search"], toolPosture: "explicit" }, "auto").text;
+    expect(explicitText).toContain("(1 tool picked)");
+  });
 });

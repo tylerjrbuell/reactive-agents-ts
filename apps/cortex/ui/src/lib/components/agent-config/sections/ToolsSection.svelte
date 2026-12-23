@@ -8,11 +8,13 @@
   import { availableMcpServers, disabledInUse } from "$lib/mcp-servers-view.js";
   import ShellWorkspaceFields from "$lib/components/ShellWorkspaceFields.svelte";
   import ToolDisclosureField from "$lib/components/ToolDisclosureField.svelte";
+  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
   import WebSearchProvidersField from "$lib/components/WebSearchProvidersField.svelte";
   import ApprovalPolicyFields from "../ApprovalPolicyFields.svelte";
   import { mcpToolAvailable } from "$lib/tool-selection.js";
   import { disclosureChoice, unlistedTools } from "$lib/chat-quickbar.js";
   import { disclosureDefaultOf, schemaBudgetOf } from "$lib/tool-disclosure.js";
+  import { postureRuntimeSummary, postureToolsBadge, toolPostureMeta, type ToolPosture } from "$lib/tool-posture.js";
   import type { UiModelOption } from "$lib/framework-models.js";
   import type { ToolPick } from "$lib/builder-tool-picks.js";
   import type { McpCatalogRow, PanelAgentConfig } from "../types.js";
@@ -40,12 +42,14 @@
   }
   let { config = $bindable(), open, onToggle, toolsToggle, tools: AVAILABLE_TOOLS, shellPresets, mcpCatalog, loadMcpCatalog, splitShell = false, onShowSection, providerModels = [] }: Props = $props();
   const disclosureDefault = $derived(disclosureDefaultOf(providerModels, config.model.trim()));
+  const activePosture = $derived<ToolPosture | undefined>(config.toolPosture ?? (toolsToggle ? "explicit" : undefined));
+  const postureManaged = $derived(activePosture !== undefined && activePosture !== "explicit");
 
   function toggleTool(id: string) {
     const tools = config.tools.includes(id)
       ? config.tools.filter((t) => t !== id)
       : [...config.tools, id];
-    config = { ...config, tools };
+    config = postureManaged ? { ...config, tools, toolPosture: "explicit" } : { ...config, tools };
   }
 
   /** What an agent can use (enabled servers); a switched-off server is never offered here. */
@@ -87,7 +91,7 @@
 
 <ConfigSection id="tools" icon="tool" title="Tools" {open} {onToggle}>
   {#snippet head()}
-      <Badge tone={toolsToggle && !toolsToggle.enabled ? "neutral" : "io"}>{toolsToggle && !toolsToggle.enabled ? "Off" : `${toolCountForBadges} selected`}</Badge>
+      <Badge tone={toolsToggle && !toolsToggle.enabled ? "neutral" : "io"}>{toolsToggle && !toolsToggle.enabled ? "Off" : activePosture ? postureToolsBadge(activePosture, toolCountForBadges) : `${toolCountForBadges} selected`}</Badge>
       <!-- A non-default disclosure mode or a set budget shows while the section is closed; the model's default stays quiet. -->
       {#if disclosureChoice({ rawConfig: config.rawConfig }, disclosureDefault) !== (disclosureDefault ?? "auto")}<Badge tone="neutral">Disclosure: {disclosureChoice({ rawConfig: config.rawConfig }, disclosureDefault)}</Badge>{/if}
       {#if schemaBudgetOf(config.rawConfig) !== undefined}<Badge tone="neutral" data>Schema budget: {schemaBudgetOf(config.rawConfig)}</Badge>{/if}
@@ -113,15 +117,36 @@
           </label>
         {/if}
         <div class="acp-stack transition-opacity {toolsToggle && !toolsToggle.enabled ? 'pointer-events-none opacity-45' : ''}" aria-disabled={toolsToggle ? !toolsToggle.enabled : undefined}>
+        {#if activePosture}
+          <div class="acp-posture-banner" data-testid="tools-posture-banner">
+            <div class="acp-posture-head">
+              <span class="config-label mb-0">Active tool posture</span>
+              <Badge tone="io">{toolPostureMeta(activePosture).label}</Badge>
+            </div>
+            <ToolPosturePicker
+              variant="inline"
+              value={activePosture}
+              explicitCount={toolCountForBadges}
+              onchange={(next) => (config = { ...config, toolPosture: next })}
+              testId="tools-section-posture"
+            />
+            <p class="acp-posture-runtime" data-testid="tools-posture-runtime">{postureRuntimeSummary(activePosture)}</p>
+          </div>
+        {/if}
         {#if !splitShell}<ShellWorkspaceFields bind:config {shellPresets} />{/if}
-        <ToolDisclosureField bind:rawConfig={config.rawConfig} tools={config.tools} defaultMode={disclosureDefault} />
+        <ToolDisclosureField bind:rawConfig={config.rawConfig} tools={config.tools} toolPosture={activePosture} defaultMode={disclosureDefault} />
         <WebSearchProvidersField bind:rawConfig={config.rawConfig} />
         <div class="acp-field">
         <span class="config-label">Quick picks</span>
+        {#if postureManaged && activePosture}
+          <p class="acp-hint" data-testid="quick-picks-posture-note">
+            Managed by {toolPostureMeta(activePosture).label} posture{activePosture === "auto" || activePosture === "answer-for-me" ? " (lean coding core)" : ""}. Picking a tool below switches this session to Explicit tool selection.
+          </p>
+        {/if}
         <div class="acp-chips" role="group" aria-label="Built-in tools and shell toolsets">
           {#each AVAILABLE_TOOLS as tool (tool.id)}
             {@const active = config.tools.includes(tool.id)}
-            <button type="button" class="acp-toolchip" aria-pressed={active} onclick={() => toggleTool(tool.id)}>
+            <button type="button" class="acp-toolchip" aria-pressed={active} use:tooltip={tool.tooltip} onclick={() => toggleTool(tool.id)}>
               <Icon name={tool.icon} size="sm" />
               {tool.label}
             </button>

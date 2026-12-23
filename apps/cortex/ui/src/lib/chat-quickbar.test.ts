@@ -48,6 +48,9 @@ describe("chat quick bar", () => {
     });
     // inherited keys are not presets
     expect(toolsetChoice("constructor", ["x"], presets, []).tokens).toEqual(["x"]);
+    // large presets summarize cleanly instead of dumping 35+ commands inline
+    const largePresets = { coding: ["git", "ls", "cat", "grep", "find", "sed", "awk"] };
+    expect(toolsetChoice("coding", ["shell-execute"], largePresets, []).detail).toBe("git · ls · cat · grep +3 more via shell");
   });
 
   test("turning an MCP server on attaches it without naming its tools; off removes it and any named tools", () => {

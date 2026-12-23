@@ -18,18 +18,36 @@ export interface CatalogToolRow {
 export interface ToolPick {
   id: string;
   label: string;
+  /** Optional full description shown on hover (e.g. full command list for large shell presets). */
+  tooltip?: string;
   /** Kit icon (`lib/icons.ts`). */
   icon: IconName;
 }
 
+/** Max inline program names inside a shell preset chip before collapsing to a compact label + tooltip. */
+const MAX_INLINE_PRESET_PROGRAMS = 3;
+
 /**
  * Shell toolsets (`GET /api/tools/shell-presets`, framework `BUILTIN_SHELL_PRESETS`) as picks.
- * The pick id is the toolset name (`git`), which the framework resolves to a `shell-execute`
- * limited to those programs; the label names the programs so users see what they enable.
+ * The pick id is the toolset name (`git`, `coding`), which the framework resolves to a `shell-execute`
+ * limited to those programs. Small presets list their programs inline (`git (git · gh via shell)`);
+ * large presets like `coding` stay single-line (`coding (files + shell)`) with the full command list
+ * in `tooltip` so the chip never overflows its border.
  */
 export function shellPresetPicks(presets: Readonly<Record<string, readonly string[]>>): ToolPick[] {
   return Object.entries(presets)
-    .map(([alias, programs]): ToolPick => ({ id: alias, label: `${alias} (${programs.join(" · ")} via shell)`, icon: "shell" }))
+    .map(([alias, programs]): ToolPick => {
+      if (programs.length <= MAX_INLINE_PRESET_PROGRAMS) {
+        return { id: alias, label: `${alias} (${programs.join(" · ")} via shell)`, icon: "shell" };
+      }
+      const label = alias === "coding" ? "coding (files + shell)" : `${alias} (${programs.length} cmds via shell)`;
+      return {
+        id: alias,
+        label,
+        tooltip: `${alias}: ${programs.join(" · ")} via shell`,
+        icon: "shell",
+      };
+    })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 

@@ -83,10 +83,15 @@ export function toolsetChoice(
 ): ToolsetChoice {
   const programs = Object.hasOwn(shellPresets, alias) ? shellPresets[alias] : undefined;
   const tokens = programs || custom?.has(alias) ? [alias] : members;
+  const programDetail = programs
+    ? programs.length <= 4
+      ? `${programs.join(" · ")} via shell`
+      : `${programs.slice(0, 4).join(" · ")} +${programs.length - 4} more via shell`
+    : undefined;
   return {
     tokens,
     active: tokens.length > 0 && tokens.every((m) => toolNames.includes(m)),
-    detail: programs ? `${programs.join(" · ")} via shell` : members.join(", "),
+    detail: programDetail ?? members.join(", "),
   };
 }
 

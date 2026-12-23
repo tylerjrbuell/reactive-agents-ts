@@ -2,6 +2,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { TOOL_POSTURE_OPTIONS } from "../tool-posture.js";
 
 const pickerSrc = readFileSync(resolve(import.meta.dir, "ToolPosturePicker.svelte"), "utf8");
 const quickBarSrc = readFileSync(resolve(import.meta.dir, "ChatQuickBar.svelte"), "utf8");
@@ -28,5 +29,13 @@ describe("ToolPosturePicker compact popover in ChatQuickBar", () => {
     expect(settingsPageSrc).toContain("settings-default-posture");
     expect(settingsPageSrc).toContain("localSettings.defaultToolPosture");
     expect(createModalSrc).toContain("getDefaultToolPosture");
+  }, 15000);
+  it("describes Wave 3.4 shell access truthfully for Auto and Read-only postures", () => {
+    const autoOpt = TOOL_POSTURE_OPTIONS.find((o) => o.value === "auto");
+    const roOpt = TOOL_POSTURE_OPTIONS.find((o) => o.value === "read-only");
+    expect(autoOpt?.description).toContain("classified host shell");
+    expect(autoOpt?.description).toContain("Lean coding core");
+    expect(roOpt?.description).toContain("Read-only scoped shell");
+    expect(roOpt?.description).toContain("zero mutations");
   }, 15000);
 });

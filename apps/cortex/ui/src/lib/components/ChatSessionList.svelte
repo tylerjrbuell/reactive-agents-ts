@@ -19,6 +19,7 @@
   import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
   import { effectiveToolsEnabled } from "$lib/tool-selection.js";
   import { chatDefaultConfig, freshChatPayload } from "$lib/chat-defaults.js";
+  import { normalizeToolPosture } from "$lib/tool-posture.js";
 
   interface Props {
     sessions: ChatSession[];
@@ -98,7 +99,11 @@
 
   /** Seed the full panel config + the chat-specific toggles from a saved session. */
   function hydrateFormFromSessionConfig(config: Record<string, unknown>) {
-    sessionAgentConfig = hydrateAgentConfig(config);
+    const hydrated = hydrateAgentConfig(config);
+    sessionAgentConfig = {
+      ...hydrated,
+      toolPosture: normalizeToolPosture(config.toolPosture, "explicit"),
+    };
     toolsOverride = config.enableTools === false ? false : undefined;
     autoName = config.autoName !== false;
   }
@@ -110,6 +115,7 @@
     const { prompt: _prompt, ...typed } = cortexRunsPostBody("", sessionAgentConfig);
     return {
       ...typed,
+      ...(sessionAgentConfig.toolPosture ? { toolPosture: sessionAgentConfig.toolPosture } : {}),
       enableTools,
       autoName,
       // Thinking + tool calls always stream (the transcript shows them); clears the legacy flag on edit.
@@ -180,7 +186,12 @@
   /** Open the modal in create mode with a fresh default config + reset toggles/name. */
   function openCreateModal() {
     const s: CortexSettings = settings.get();
-    sessionAgentConfig = { ...chatDefaultConfig(), provider: s.defaultProvider, model: s.defaultModel };
+    sessionAgentConfig = {
+      ...chatDefaultConfig(),
+      provider: s.defaultProvider,
+      model: s.defaultModel,
+      toolPosture: normalizeToolPosture(s.defaultToolPosture, "auto"),
+    };
     newName = "";
     toolsOverride = undefined;
     autoName = true;

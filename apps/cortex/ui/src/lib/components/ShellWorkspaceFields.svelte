@@ -15,8 +15,11 @@
   } from "$lib/types/agent-config.js";
 
   import { shellCheckboxClick, shellCheckboxView, type ShellPresets } from "$lib/shell-from-picks.js";
+  import { postureShellSummary } from "$lib/tool-posture.js";
 
   let { config = $bindable(), shellPresets = {} }: { config: AgentConfig; shellPresets?: ShellPresets } = $props();
+
+  const postureShellNote = $derived(config.toolPosture ? postureShellSummary(config.toolPosture) : undefined);
 
   // A shell toolset pick (git) brings shell-execute by itself, so the box never shows
   // unchecked while one is picked; a click still flips the user's own `terminalTools`
@@ -24,7 +27,8 @@
   const shellBox = $derived(shellCheckboxView(config.terminalTools, config.tools, shellPresets));
   function onShellClick(e: Event) {
     const terminalTools = shellCheckboxClick(config.terminalTools);
-    config = { ...config, terminalTools };
+    const switchExplicit = terminalTools && config.toolPosture !== undefined && config.toolPosture !== "explicit";
+    config = switchExplicit ? { ...config, terminalTools, toolPosture: "explicit" } : { ...config, terminalTools };
     // The browser already flipped the box; set it to the new view (stays checked while a toolset is picked).
     (e.currentTarget as HTMLInputElement).checked = shellCheckboxView(terminalTools, config.tools, shellPresets).checked;
   }
@@ -59,6 +63,9 @@
     Turn it on only for trusted projects. For stronger isolation, run the Docker sandbox from your app (see the
     <a class="acp-link" href="https://docs.reactiveagents.dev/" target="_blank" rel="noreferrer">shell execution docs</a>).
   </p>
+  {#if postureShellNote}
+    <p class="acp-posture-runtime" data-testid="posture-shell-status">{postureShellNote}</p>
+  {/if}
   <label class="acp-check">
     <input
       type="checkbox"
@@ -66,7 +73,7 @@
       aria-describedby={shellBox.hint ? "acp-shell-hint" : undefined}
       onchange={onShellClick}
     />
-    <span><span class="acp-check-t">Full host shell (<code>shell-execute</code>)</span></span>
+    <span><span class="acp-check-t">{postureShellNote ? "Custom full host shell override" : "Full host shell"} (<code>shell-execute</code>)</span></span>
   </label>
   {#if shellBox.hint}
     <p id="acp-shell-hint" data-testid="shell-hint" class="acp-hint">{shellBox.hint}</p>

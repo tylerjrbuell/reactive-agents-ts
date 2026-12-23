@@ -6,6 +6,10 @@ import {
   fetchToolCatalogSummary,
   formatMcpSummaryLabel,
   normalizeToolPosture,
+  postureDisclosureNote,
+  postureRuntimeSummary,
+  postureShellSummary,
+  postureToolsBadge,
   toolPostureBadgeText,
   toolPostureEmptyStateCopy,
   toolPostureMeta,
@@ -55,8 +59,13 @@ describe("tool-posture UI helpers", () => {
     expect(toolPostureMeta("edits-only").shortLabel).toBe("Edits");
     expect(toolPostureMeta("auto").shortLabel).toBe("Auto");
     expect(toolPostureMeta("answer-for-me").shortLabel).toBe("Judge");
-    expect(toolPostureMeta("answer-for-me").tooltip).toBe("Auto + System-1 judge approvals when enabled");
+    expect(toolPostureMeta("answer-for-me").tooltip).toBe("Auto lean coding core + System-1 judge approvals when enabled");
     expect(toolPostureMeta("explicit").label).toBe("Explicit");
+    // Wave 3.4 runtime truth: Auto and Read-only both describe their shell access accurately
+    expect(toolPostureMeta("auto").description).toContain("classified host shell");
+    expect(toolPostureMeta("auto").description).toContain("Lean coding core");
+    expect(toolPostureMeta("read-only").description).toContain("Read-only scoped shell");
+    expect(toolPostureMeta("read-only").description).toContain("zero mutations");
   });
 
   it("normalizes unknown values safely", () => {
@@ -134,21 +143,31 @@ describe("tool-posture UI helpers", () => {
     expect(postureLabel(null, "auto")).toBe("Auto");
   });
 
-  it("returns accurate Chat empty-state subtitle copy for each tool posture", () => {
-    expect(toolPostureEmptyStateCopy("auto")).toBe(
-      "Safe tools, MCP servers, and skills are discovered on demand. Mutations ask for approval.",
-    );
-    expect(toolPostureEmptyStateCopy("read-only")).toBe(
-      "Read and inspect tools are discovered on demand. Mutations are blocked.",
-    );
+  it("returns accurate Chat empty-state subtitle copy and Tools-tab posture summaries for each tool posture", () => {
+    expect(toolPostureEmptyStateCopy("auto")).toContain("Lean coding core");
+    expect(toolPostureEmptyStateCopy("auto")).toContain("classified host shell");
+    expect(toolPostureEmptyStateCopy("read-only")).toContain("Read-only scoped shell");
+    expect(toolPostureEmptyStateCopy("read-only")).toContain("Mutations are blocked");
     expect(toolPostureEmptyStateCopy("require-approval")).toContain("asks for approval");
     expect(toolPostureEmptyStateCopy("edits-only")).toContain("workspace file edits");
     expect(toolPostureEmptyStateCopy("answer-for-me")).toBe(
-      "Auto + System-1 judge approvals when enabled.",
+      "Auto lean coding core + System-1 judge approvals when enabled.",
     );
     expect(toolPostureEmptyStateCopy("explicit")).toBe(
       "Only the tools selected below are enabled for this session.",
     );
+
+    expect(postureRuntimeSummary("auto")).toContain("classified host shell");
+    expect(postureRuntimeSummary("read-only")).toContain("Read-only scoped shell");
+    expect(postureShellSummary("auto")).toContain("Classified host shell is already active");
+    expect(postureShellSummary("read-only")).toContain("Read-only scoped shell");
+    expect(postureShellSummary("explicit")).toBeUndefined();
+    expect(postureToolsBadge("auto", 1)).toBe("Auto · lean core");
+    expect(postureToolsBadge("read-only", 1)).toBe("Read-only · scoped shell");
+    expect(postureToolsBadge("explicit", 3)).toBe("3 selected");
+    expect(postureDisclosureNote("auto")).toContain("managed by Auto posture");
+    expect(postureDisclosureNote("read-only")).toContain("managed by Read-only posture");
+    expect(postureDisclosureNote("explicit")).toBeUndefined();
   });
 
   it("computes fixed viewport-clamped popover coordinates above the trigger", () => {
