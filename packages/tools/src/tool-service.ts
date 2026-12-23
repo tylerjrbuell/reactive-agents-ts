@@ -427,6 +427,7 @@ export const ToolServiceLive = Layer.effect(
           sessionId: input.sessionId,
         };
         let policyRequiresApproval = false;
+        let policyExplicitAllow = false;
         if (Option.isSome(policyGateOpt)) {
           const policyDecision = yield* evaluateToolPolicyGate(
             policyGateOpt.value,
@@ -448,6 +449,8 @@ export const ToolServiceLive = Layer.effect(
           if (policyDecision.decision === "require-approval") {
             policyRequiresApproval = true;
           }
+          policyExplicitAllow =
+            policyDecision.decision === "allow" && policyDecision.explicit === true;
         }
 
         const rollbackPolicyIfPresent =
@@ -465,7 +468,8 @@ export const ToolServiceLive = Layer.effect(
         // ToolPolicyGate explicitly escalated with "require-approval" (which
         // fails closed if ToolApprovalGate is absent).
         const needsApproval =
-          definitionRequiresApproval(tool.definition) || policyRequiresApproval;
+          (definitionRequiresApproval(tool.definition) && !policyExplicitAllow) ||
+          policyRequiresApproval;
         const preApproved = needsApproval
           ? yield* consumePreApprovedToolCall(toolName, args, validatedArgs)
           : false;

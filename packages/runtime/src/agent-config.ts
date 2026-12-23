@@ -115,6 +115,13 @@ export const ShellConfigSchema = Schema.Struct({
   ),
   /** `"host"` (default) or `"docker"` (throwaway hardened container). */
   sandbox: Schema.optional(Schema.Literal("host", "docker")),
+  // `env` (extra child-shell environment variables) is code-only: it is a valid
+  // `.withTools({ terminal: { env } })` option, but secrets must never enter a
+  // recorded AgentConfig, so it is neither in this schema nor in `toConfig()`.
+  /** Refuse every command not proven read-only (fail-closed). */
+  readOnlyShell: Schema.optional(Schema.Boolean),
+  /** Command rules (`"bun test"`) classified `write` instead of `unknown`. Does not widen the allow-list. */
+  trustedCommands: Schema.optional(Schema.Array(Schema.String)),
 });
 
 /** Object form of `.withThinking(options)`. A plain boolean is the quick on/off. */

@@ -1,18 +1,27 @@
 /**
  * governance/approval-verdict.ts — pure combiner for the approval gate decision.
  *
- * `ToolPolicyGate` is the single decision authority. Tool-definition
- * `requiresApproval` and shell `approvalCommands` are INPUTS that can only
- * escalate to approval; a policy `allow` never lifts them (matches
- * `ToolService.execute`: needsApproval = definition flag || policy escalation).
+ * `ToolPolicyGate` is the single decision authority. Two kinds of input can
+ * escalate to approval:
+ *   - `inputsRequireApproval` — explicit caller gates (shell `approvalCommands`,
+ *     per-call demands). A policy `allow` NEVER lifts these.
+ *   - `definitionRequiresApproval` — the static `ToolDefinition.requiresApproval`
+ *     flag. An EXPLICIT policy allow (exact, glob or effect rule matched;
+ *     `policy.explicit === true`) lifts it; a bare `defaultAction` allow does not.
+ * Matches `ToolService.execute`.
  */
 import type { ToolEffect } from "../read-only.js";
 import type { ToolPolicyDecision } from "./tool-policy-gate.js";
 
 /** Inputs to {@link combineApprovalVerdict}. */
 export interface ApprovalVerdictInput {
-  /** True when the tool definition or shell `approvalCommands` demand approval. */
+  /** True when explicit caller gates (e.g. shell `approvalCommands`) demand approval. Never lifted. */
   readonly inputsRequireApproval: boolean;
+  /**
+   * Static `ToolDefinition.requiresApproval`. Lifted by an explicit policy allow.
+   * Omitted = false (behavior identical to before this field existed).
+   */
+  readonly definitionRequiresApproval?: boolean;
   /** Budget-neutral policy decision (from `inspectToolPolicyGate`), if a gate exists. */
   readonly policy?: ToolPolicyDecision;
 }
@@ -30,7 +39,8 @@ export interface ApprovalVerdict {
 
 /**
  * Combine the policy gate decision with tool-input approval demands.
- * Precedence: policy deny > policy require-approval > inputs require-approval > allow.
+ * Precedence: policy deny > policy require-approval > inputs require-approval >
+ * (definition requires approval, unless lifted by an explicit policy allow) > allow.
  *
  * @param input - Inputs flag and optional policy decision
  * @returns The combined {@link ApprovalVerdict}
@@ -48,7 +58,8 @@ export function combineApprovalVerdict(input: ApprovalVerdictInput): ApprovalVer
   if (policy?.decision === "require-approval") {
     return { action: "require-approval", source: "policy-gate", ...echo };
   }
-  if (inputsRequireApproval) {
+  const definitionLifted = policy?.decision === "allow" && policy.explicit === true;
+  if (inputsRequireApproval || (input.definitionRequiresApproval === true && !definitionLifted)) {
     return {
       action: "require-approval",
       source: "tool-inputs",

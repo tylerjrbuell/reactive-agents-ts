@@ -49,6 +49,13 @@ export interface ToolPolicyDecision {
    * the request carried one. Absent otherwise.
    */
   readonly effect?: ToolEffect;
+  /**
+   * `true` only when the decision is `allow` AND an exact, glob or `effects`
+   * rule matched. Absent for a bare `defaultAction` fallthrough and for every
+   * non-allow decision. An explicit allow lifts the static
+   * `ToolDefinition.requiresApproval` flag (see `combineApprovalVerdict`).
+   */
+  readonly explicit?: boolean;
   /** Structured denial kind surfaced as `ToolAuthorizationError.reason`. */
   readonly kind?: "policy-denied" | "budget-exceeded";
   /** Human-readable explanation surfaced in `ToolAuthorizationError.message`. */
@@ -289,9 +296,13 @@ function normalizePolicyDecision(raw: unknown): ToolPolicyDecision {
   const rawEffect = (raw as { effect?: unknown }).effect;
   const effect = TOOL_EFFECTS.find((e) => e === rawEffect);
 
+  const explicit =
+    decisionVal === "allow" && (raw as { explicit?: unknown }).explicit === true;
+
   return {
     decision: decisionVal,
     ...(effect !== undefined ? { effect } : {}),
+    ...(explicit ? { explicit: true } : {}),
     ...(kind !== undefined ? { kind } : {}),
     ...(reason !== undefined ? { reason } : {}),
   };
@@ -461,6 +472,8 @@ export function makeToolPolicyGate(
           readonly terminal?: undefined;
           readonly rule: ToolPolicyRule | undefined;
           readonly action: ToolPolicyAction;
+          /** A name or effect rule matched (not a bare `defaultAction`). */
+          readonly matched: boolean;
         } => {
       const matched = resolveEffectiveRule(config, req.toolName, req.effect);
       const rule = matched?.rule;
@@ -489,7 +502,7 @@ export function makeToolPolicyGate(
           },
         };
       }
-      return { rule, action };
+      return { rule, action, matched: matched !== undefined };
     };
 
     /**
@@ -506,6 +519,7 @@ export function makeToolPolicyGate(
             ? resolved.terminal
             : {
                 decision: resolved.action,
+                ...(resolved.action === "allow" && resolved.matched ? { explicit: true } : {}),
                 ...(resolved.rule?.reason !== undefined ? { reason: resolved.rule.reason } : {}),
               };
         return config.effects !== undefined && req.effect !== undefined
@@ -518,7 +532,7 @@ export function makeToolPolicyGate(
     ): Effect.Effect<ToolPolicyDecision, never> => {
       const resolved = resolveRuleAction(req);
       if (resolved.terminal !== undefined) return Effect.succeed(resolved.terminal);
-      const { rule, action } = resolved;
+      const { rule, action, matched } = resolved;
 
       const scope: ToolPolicyScope = rule?.scope ?? defaultScope;
       const key = makeBucketKey(scope, req.agentId, req.sessionId, req.toolName);
@@ -566,6 +580,7 @@ export function makeToolPolicyGate(
         return [
           {
             decision: action,
+            ...(action === "allow" && matched ? { explicit: true } : {}),
             ...(rule?.reason !== undefined ? { reason: rule.reason } : {}),
           },
           nextMap,

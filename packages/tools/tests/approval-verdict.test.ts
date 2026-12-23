@@ -188,3 +188,97 @@ describe("combineApprovalVerdict", () => {
     );
   });
 });
+
+describe("explicit policy allow lifts definition requiresApproval", () => {
+  const allowExplicit: ToolPolicyDecision = { decision: "allow", explicit: true };
+  test("explicit allow lifts definitionRequiresApproval", () => {
+    expect(
+      combineApprovalVerdict({ inputsRequireApproval: false, definitionRequiresApproval: true, policy: allowExplicit })
+        .action,
+    ).toBe("allow");
+  });
+  test("allow without explicit does not lift", () => {
+    const v = combineApprovalVerdict({
+      inputsRequireApproval: false,
+      definitionRequiresApproval: true,
+      policy: { decision: "allow" },
+    });
+    expect(v.action).toBe("require-approval");
+    expect(v.source).toBe("tool-inputs");
+  });
+  test("no policy: definition flag requires approval", () => {
+    expect(combineApprovalVerdict({ inputsRequireApproval: false, definitionRequiresApproval: true }).action).toBe(
+      "require-approval",
+    );
+  });
+  test("explicit allow never lifts inputsRequireApproval", () => {
+    expect(
+      combineApprovalVerdict({ inputsRequireApproval: true, definitionRequiresApproval: true, policy: allowExplicit })
+        .action,
+    ).toBe("require-approval");
+  });
+  test("deny and require-approval still win over explicit flag", () => {
+    expect(
+      combineApprovalVerdict({
+        inputsRequireApproval: false,
+        definitionRequiresApproval: true,
+        policy: { decision: "deny", explicit: true },
+      }).action,
+    ).toBe("deny");
+    expect(
+      combineApprovalVerdict({
+        inputsRequireApproval: false,
+        definitionRequiresApproval: false,
+        policy: { decision: "require-approval", explicit: true },
+      }).action,
+    ).toBe("require-approval");
+  });
+});
+
+describe("ToolPolicyDecision.explicit", () => {
+  test("exact, glob and effect rules mark allow explicit; defaultAction does not", async () => {
+    expect((await inspectWith({ rules: { foo: {} } }, req("foo"))).explicit).toBe(true);
+    expect((await inspectWith({ rules: { "f*": { action: "allow" } } }, req("foo"))).explicit).toBe(true);
+    expect((await inspectWith({ effects: { write: { action: "allow" } } }, req("x", "write"))).explicit).toBe(true);
+    expect((await inspectWith({ defaultAction: "allow" }, req("x"))).explicit).toBeUndefined();
+    expect((await inspectWith({}, req("x"))).explicit).toBeUndefined();
+  });
+  test("non-allow decisions never carry explicit", async () => {
+    expect((await inspectWith({ rules: { foo: { action: "deny" } } }, req("foo"))).explicit).toBeUndefined();
+    expect(
+      (await inspectWith({ rules: { foo: { action: "require-approval" } } }, req("foo"))).explicit,
+    ).toBeUndefined();
+  });
+  test("evaluate carries explicit on allow, not on budget deny or fallthrough", async () => {
+    const r = await Effect.runPromise(
+      Effect.gen(function* () {
+        const gate = yield* makeToolPolicyGate({ rules: { foo: { maxCalls: 1 } } });
+        const ok = yield* gate.evaluate(req("foo"));
+        const over = yield* gate.evaluate(req("foo"));
+        const fall = yield* gate.evaluate(req("bar"));
+        return { ok, over, fall };
+      }),
+    );
+    expect(r.ok.explicit).toBe(true);
+    expect(r.over.decision).toBe("deny");
+    expect(r.over.explicit).toBeUndefined();
+    expect(r.fall.explicit).toBeUndefined();
+  });
+  test("normalization keeps explicit only on allow === true", async () => {
+    const d = await Effect.runPromise(
+      inspectToolPolicyGate(stub({ inspect: () => Effect.succeed({ decision: "allow", explicit: true }) }), req("x")),
+    );
+    expect(d?.explicit).toBe(true);
+    const e = await Effect.runPromise(
+      inspectToolPolicyGate(
+        stub({ inspect: () => Effect.succeed({ decision: "require-approval", explicit: true }) }),
+        req("x"),
+      ),
+    );
+    expect(e?.explicit).toBeUndefined();
+    const f = await Effect.runPromise(
+      inspectToolPolicyGate(stub({ inspect: () => Effect.succeed({ decision: "allow", explicit: "yes" }) }), req("x")),
+    );
+    expect(f?.explicit).toBeUndefined();
+  });
+});

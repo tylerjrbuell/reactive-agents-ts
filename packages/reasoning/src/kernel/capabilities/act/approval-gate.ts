@@ -243,6 +243,19 @@ export function decideCallApproval(
     const def = Option.isSome(toolService)
       ? yield* toolService.value.getTool(toolName).pipe(Effect.catchAll(() => Effect.succeed(undefined)))
       : undefined;
+    // The runtime folds a tool's static `requiresApproval` flag into `policy.tools`,
+    // so set membership of a flagged tool is definition-driven, not an explicit
+    // caller gate. Only an explicit policy allow may lift the definition part;
+    // `requireFor` and shell `commands` stay explicit and are never lifted.
+    const definitionFlagged = def !== undefined && hasEffectFields(def) && def.requiresApproval === true;
+    const explicitInputs =
+      policy !== undefined &&
+      shouldGate(
+        toolName,
+        definitionFlagged ? { ...policy, tools: new Set<string>() } : policy,
+        { iteration: ctx.iteration, args },
+      );
+    const definitionInputs = inputsRequireApproval && !explicitInputs;
     const effect = def !== undefined && hasEffectFields(def) ? resolveToolEffect(def, argRecord) : undefined;
     const decision = yield* inspectToolPolicyGate(gateOpt.value, {
       toolName,
@@ -254,7 +267,8 @@ export function decideCallApproval(
       ...(effect !== undefined ? { effect } : {}),
     });
     return combineApprovalVerdict({
-      inputsRequireApproval,
+      inputsRequireApproval: explicitInputs,
+      definitionRequiresApproval: definitionInputs,
       ...(decision !== undefined ? { policy: decision } : {}),
     });
   });
