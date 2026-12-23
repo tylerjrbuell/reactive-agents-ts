@@ -54,6 +54,8 @@ import { readStoredEgress, readStoredTierProfile } from "./autonomics-policy.js"
 import { resolveBotDynamicSubAgents } from "./autonomics-config.js";
 import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import { shellLeaseForBuild, type RunShellCredentials, type ShellLease } from "./run-shell-lease.js";
+import { withSettingsVerifyCommand } from "./verify-command.js";
 
 /**
  * The `buildCortexAgent` params for a gateway / saved-agent fire. `config` is the stored
@@ -92,7 +94,9 @@ export function gatewayConfigToBuildParams(input: {
   const durableRuns = effectiveDurableRuns(config);
   const effectivePosture = input.posture?.posture ?? resolveToolPosture(config);
   const postureActive = effectivePosture !== "explicit";
-  const disclosure = input.posture?.disclosure ?? (postureActive ? "discover" : undefined);
+  // A resolved bundle's disclosure is final (Auto and Read-only leave it unset: the framework default
+  // shows their small core from iteration 0); without a bundle an active posture falls back to "discover".
+  const disclosure = input.posture ? input.posture.disclosure : postureActive ? "discover" : undefined;
   const toolPolicy = input.posture?.toolPolicy ?? buildToolPosturePolicy(effectivePosture);
   // Headless: nobody watches a gateway agent, so the default gate refuses instead of waiting.
   const approvalPolicy = input.posture
@@ -226,6 +230,8 @@ export function gatewayConfigToBuildParams(input: {
     ...(workspace ? { workspace } : {}),
     ...(additionalRoots ? { additionalRoots } : {}),
     ...(terminalShellOptions ? { terminalShellOptions } : {}),
+    // Read-only posture: the shell is the read-only preset, as in chat.
+    ...(input.posture?.shellReadOnly ? { terminalShellReadOnly: true as const } : {}),
     ...(gateway ? { gateway } : {}),
   };
 }
@@ -261,6 +267,12 @@ export class GatewayProcessManager {
   attachChannelHub(hub: { owns: (channelId: string) => boolean; agentChanged: (agentId: string) => Promise<void> }): void {
     this.channels.setHubOwnership((id) => hub.owns(id));
     this.agentHook = (agentId) => hub.agentChanged(agentId);
+  }
+
+  /** Run-token source for a fired agent's shell (`run-shell-lease.ts`); set once at startup, after the ops API exists. */
+  private shellCredentials: RunShellCredentials | undefined;
+  attachRunShellCredentials(credentials: RunShellCredentials): void {
+    this.shellCredentials = credentials;
   }
 
   /** The agent row was deleted (after the delete): the hub drops the channels and routes migrated from it. */
@@ -493,6 +505,7 @@ export class GatewayProcessManager {
     const prompt = (config.prompt as string | undefined)
       ?? "Execute your assigned task.";
 
+    let shellLease: ShellLease | undefined;
     try {
       const ingest = await Effect.runPromise(
         CortexIngestService.pipe(Effect.provide(this.ingestLayer)),
@@ -517,7 +530,16 @@ export class GatewayProcessManager {
         mcpConfigs: posture.posture === "explicit" ? mcpConfigs : posture.mcpConfigs,
         posture,
       });
-      const agent = await buildCortexAgent(buildParams);
+      // The run's shell token: minted now, revoked when the run ends (the `.finally` below) or fails to start (the `catch`).
+      shellLease = shellLeaseForBuild(this.shellCredentials, buildParams, { runKey: runId, posture: posture.posture });
+      shellLease?.begin();
+      // Settings' verify command (exit gate) applies when the agent sets none of its own.
+      const harness = withSettingsVerifyCommand(this.db, buildParams.harness);
+      const agent = await buildCortexAgent({
+        ...buildParams,
+        ...(harness ? { harness } : {}),
+        ...(shellLease ? { terminalShellEnv: shellLease.env } : {}),
+      });
       const agentId_ = agent.agentId;
 
       // Pre-create the run row so the UI can find it immediately on navigation.
@@ -578,6 +600,7 @@ export class GatewayProcessManager {
           });
         })
         .finally(() => {
+          shellLease?.end();
           unwatchLive?.();
           // Paused (awaiting-approval) runs keep their agent + subscription alive
           // for approve/deny via the shared registry; cleanup happens on resolve.
@@ -611,6 +634,7 @@ export class GatewayProcessManager {
 
       return { runId, agentId: agentId_ };
     } catch (e) {
+      shellLease?.end();
       const msg = String(e);
       cortexLog("warn", "gateway", `Failed to start agent "${name}": ${msg}`, {
         agentId,

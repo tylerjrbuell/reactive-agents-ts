@@ -52,6 +52,7 @@ import type { ApprovableAgent, ChatApprovals } from "./chat-approvals.js";
 import type { ResumableAgent } from "./chat-resume.js";
 import type { PlanRunnableAgent } from "./chat-plan-run.js";
 import { persistSessionPlan } from "./chat-session-plan.js";
+import type { ShellLease } from "./run-shell-lease.js";
 
 /**
  * True when an assistant reply is a failed tool call emitted as text (raw call JSON / dialect
@@ -122,6 +123,8 @@ export interface CachedChatSession {
   /** The same agent's durable approve/deny surface (see `chat-approvals.ts`). */
   readonly approvable?: ApprovableAgent & PlanRunnableAgent & ResumableAgent;
   readonly variableWarnings?: readonly string[]; // unresolved {{tokens}} in the prompt or persona (chat-variables.ts)
+  /** The shell's run token, minted when a turn starts and revoked when it ends (see `run-shell-lease.ts`). */
+  readonly shellLease?: ShellLease;
 }
 
 /** Dispose a cached chat agent (tears down MCP containers); never throws. */
@@ -198,9 +201,12 @@ export async function executeChatTurn(
   if (deps.approvals.hasPending(sessionId)) throw new ChatApprovalPendingError(sessionId);
 
   const release = deps.acquireTurn(sessionId);
+  let lease: ShellLease | undefined;
   try {
     const enableTools = (await deps.prepareCortexPins(sessionId, cfg)) || resolveEnableTools(cfg);
     const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
+    lease = entry.shellLease;
+    lease?.begin();
 
     /**
      * Only the user's "tools off" switch is Cortex's own call (`useTools: false`, so the turn
@@ -250,6 +256,7 @@ export async function executeChatTurn(
       turnEvents,
     };
   } finally {
+    lease?.end(); // success, error and cancellation all revoke the turn's run token
     release();
   }
 }
@@ -282,6 +289,7 @@ export async function* executeChatStream(
   let onDemand = false;
   let turnPins = rawPins;
   let enableTools = resolveEnableTools(cfg);
+  let lease: ShellLease | undefined;
   try {
     let entry: CachedChatSession;
     try {
@@ -296,6 +304,8 @@ export async function* executeChatStream(
       yield failTurn(e);
       return;
     }
+    lease = entry.shellLease;
+    lease?.begin();
     entry.ingest?.beginTurn();
     entry.strategySteps?.beginTurn();
 
@@ -504,6 +514,7 @@ export async function* executeChatStream(
       }
     }
   } finally {
+    lease?.end(); // success, error and cancellation all revoke the turn's run token
     deps.turnAttachments.delete(sessionId);
     stop.end();
     release();

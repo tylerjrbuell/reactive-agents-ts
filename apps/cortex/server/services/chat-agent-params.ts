@@ -33,6 +33,7 @@ import type { CortexOpDeps } from "../ops/types.js";
 import type { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { effectiveDurableRuns } from "./durable-default.js";
+import { withSettingsVerifyCommand } from "./verify-command.js";
 
 /**
  * Strategy names + aliases the framework registers (capability manifest), so a new strategy
@@ -307,10 +308,12 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       ? (agentConfig.outputSchema as Record<string, unknown>)
       : undefined;
 
-  const harness =
+  const harnessOwn =
     agentConfig.harness && typeof agentConfig.harness === "object" && !Array.isArray(agentConfig.harness)
       ? (agentConfig.harness as Record<string, unknown>)
       : undefined;
+  // Settings' verify command runs at the exit gate through the shell, so only a tool chat gets it.
+  const harness = enableTools ? withSettingsVerifyCommand(db, harnessOwn) : harnessOwn;
 
   const documents = parseDocumentSpecs(agentConfig.documents);
 
@@ -431,6 +434,8 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       : {}),
     // Host shell is a tool: a tools-off chat must never get shell-execute (or a tool layer).
     ...(enableTools && agentConfig.terminalTools === true ? { terminalTools: true as const } : {}),
+    // Read-only posture: its shell is the read-only preset (a command runs only when proven to read).
+    ...(enableTools && posture.shellReadOnly ? { terminalShellReadOnly: true as const } : {}),
     // Forward shell CLI config whenever tools are on and the session stored values — do not
     // gate on `shellInToolPick` alone so `buildCortexAgent` can still apply `terminalShell*`
     // when `hasShellTerminalConfig` forces `shellRequested` (see build-cortex-agent).

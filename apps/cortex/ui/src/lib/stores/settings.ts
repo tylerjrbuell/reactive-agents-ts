@@ -17,6 +17,11 @@ export interface CortexSettings {
   defaultModel: string;
   /** Default Tool Posture inherited by new chats and autonomics (`lib/tool-posture.ts`). */
   defaultToolPosture: ToolPosture;
+  /**
+   * Command the harness runs at the exit gate after a run edited workspace files (for example
+   * `bun test`). Empty = none. Only set here: the server refuses it through ops (an agent cannot choose it).
+   */
+  verifyCommand: string;
   notificationLevel: "all" | "completions" | "failures" | "none";
   notificationsEnabled: boolean;
   runRetentionDays: number;
@@ -41,6 +46,7 @@ export const DEFAULTS: CortexSettings = {
    * `default`) so it follows `PROVIDER_DEFAULT_MODELS` instead of drifting. */
   defaultModel: "",
   defaultToolPosture: "auto",
+  verifyCommand: "",
   notificationLevel: "completions",
   notificationsEnabled: false,
   runRetentionDays: 30,
@@ -80,6 +86,7 @@ export function mergeSettings(base: CortexSettings, raw: unknown): CortexSetting
       o.defaultToolPosture !== undefined
         ? normalizeToolPosture(o.defaultToolPosture, base.defaultToolPosture)
         : base.defaultToolPosture,
+    verifyCommand: typeof o.verifyCommand === "string" ? o.verifyCommand : base.verifyCommand,
     notificationLevel: notify,
     notificationsEnabled: typeof o.notificationsEnabled === "boolean" ? o.notificationsEnabled : base.notificationsEnabled,
     runRetentionDays: retention,

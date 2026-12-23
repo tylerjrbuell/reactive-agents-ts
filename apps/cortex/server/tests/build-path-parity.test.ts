@@ -47,7 +47,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   testScenario: true, streaming: true, outputSchema: true, outputSchemaOnParseFail: true,
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
   rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, builtinSkillPins: true, judgment: true,
-  gateway: true, channelAdapters: true,
+  gateway: true, channelAdapters: true, terminalShellReadOnly: true, terminalShellEnv: true,
 };
 
 /**
@@ -90,6 +90,14 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   toolPolicy: {
     paths: ["chat", "gateway"],
     why: "derived from the 4-row ToolEffect posture table (`auto` | `read-only` | `explicit`) on chat and gateway paths (even `explicit` enforces `destructive: require-approval`); ad-hoc desk runner omits posture policy",
+  },
+  terminalShellReadOnly: {
+    paths: [],
+    why: "set only by the Read-only posture (`resolveToolPostureBundle().shellReadOnly`), which the explicit-posture maximal fixture is not; chat-tool-params / gateway-process-manager.test pins cover it",
+  },
+  terminalShellEnv: {
+    paths: [],
+    why: "the run token env (`run-shell-lease.ts`) is attached at build time, after the params exist, and only when the server holds token credentials; never part of the shared config",
   },
   builtinSkillPins: {
     paths: [],

@@ -95,6 +95,25 @@ describe("ops API: scopes by token", () => {
     }
   });
 
+  test("Wave 3.4: an Auto run token cannot set verifyCommand (the command runs at later exit gates)", async () => {
+    const { server, post } = await start();
+    const { token } = server.runTokens.mint({ runId: RUN_ID, posture: "auto" });
+    const set = await post("settings.update", { patch: { verifyCommand: "rm -rf ." } }, token);
+    expect(set.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(await set.json())).toContain("operator-only");
+    const got = (await (await post("settings.get", {}, token)).json()) as { preferences?: { verifyCommand?: string } };
+    expect(got.preferences?.verifyCommand ?? "").toBe("");
+    // A harmless preference still goes through with the same token.
+    expect((await post("settings.update", { patch: { debugMode: true } }, token)).status).toBe(200);
+  });
+
+  test("Wave 3.4: a Read-only run token is minted with the read scope only (what the Read-only shell receives)", async () => {
+    const { server, post } = await start();
+    const { token, grant } = server.runTokens.mint({ runId: RUN_ID, posture: "read-only" });
+    expect(grant.scopes).toEqual(["read"]);
+    expect((await post("settings.update", { patch: { debugMode: true } }, token)).status).toBe(403);
+  });
+
   test("revoked token is 401; revokeRun drops every token of the run", async () => {
     const { server, post } = await start();
     const a = server.runTokens.mint({ runId: RUN_ID, posture: "auto" }).token;

@@ -8,10 +8,11 @@
  * - `require-approval`: `read = allow`; `write`, `destructive`, `unknown` = `require-approval`.
  * - `edits-only`: `read = allow`, exact workspace `file-edit`/`file-write` = `allow`,
  *   all other `write`, `destructive`, `unknown` = `require-approval`.
- * - `auto`: `resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: false })`
- *   (preserves Wave 1.2 approval boundary until Wave 3.4; `shell-execute` is NOT added here).
- * - `answer-for-me`: `resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: false })`
- *   (same policy gate; flags `posture: "answer-for-me"` on policy metadata for Wave 1.4b judge).
+ * - `auto`: `resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: true })`: `read` and
+ *   `write` = `allow`, `destructive` and `unknown` = `require-approval`. The surface is the lean
+ *   coding core with the classified shell (`posture-tool-surface.ts`).
+ * - `answer-for-me`: the same policy and surface as `auto`; flags `posture: "answer-for-me"` on
+ *   policy metadata for the judge.
  * - `explicit`: legacy per-session allowlist, with `destructive = require-approval`.
  */
 import { Schema } from "effect";
@@ -27,10 +28,18 @@ import {
   type ToolEffect,
   type ToolPolicyRule,
 } from "@reactive-agents/tools";
-import { effectiveApprovalPolicy, type CortexApprovalPolicy } from "./approval-policy.js";
+import { approvalPolicyOf, effectiveApprovalPolicy, type CortexApprovalPolicy } from "./approval-policy.js";
 import { buildToolCatalog } from "./tool-catalog.js";
 import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js";
 import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
+import {
+  SHELL_TOOL_NAME,
+  builtinOnSurface,
+  offersShell,
+  shellIsReadOnly,
+  surfacesToolsUpFront,
+  usesLeanCore,
+} from "./posture-tool-surface.js";
 
 /** Re-export canonical SDK ApprovalPosture union and ordered list. */
 export { APPROVAL_POSTURES, type ApprovalPosture };
@@ -146,11 +155,11 @@ export const TOOL_POSTURE_EFFECTS: Readonly<
   ),
   "edits-only": withEffectReasons(resolvePosturePolicyConfig("edits-only").effects, EDITS_ONLY_APPROVAL_REASON),
   auto: withEffectReasons(
-    resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: false }).effects,
+    resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: true }).effects,
     AUTO_APPROVAL_REASON,
   ),
   "answer-for-me": withEffectReasons(
-    resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: false }).effects,
+    resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: true }).effects,
     ANSWER_FOR_ME_APPROVAL_REASON,
   ),
   explicit: {
@@ -214,7 +223,7 @@ export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions {
     };
   }
   const postureOptions =
-    posture === "auto" || posture === "answer-for-me" ? { allowWorkspaceWrites: false } : undefined;
+    posture === "auto" || posture === "answer-for-me" ? { allowWorkspaceWrites: true } : undefined;
   const resolved = resolvePosturePolicyConfig(posture, postureOptions);
   // `session-control` only records user-reviewed proposals (never mutates directly), so avoid
   // double-gating it behind ToolApprovalGate in non-read-only canonical postures.
@@ -317,6 +326,8 @@ export interface ToolPostureBundle {
   readonly disclosure?: "discover" | "all" | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly approvalPolicy?: CortexApprovalPolicy | undefined;
+  /** True when the posture's shell is the read-only preset (`readOnlyShellConfig`). */
+  readonly shellReadOnly?: true | undefined;
 }
 
 /**
@@ -370,8 +381,14 @@ export function resolveToolPostureBundle(
     if (posture === "read-only" && entry.effect !== "read") {
       continue;
     }
+    if (entry.kind === "built-in" && !builtinOnSurface(posture, entry.name)) {
+      continue;
+    }
     names.add(entry.name);
   }
+  // The host shell is not a catalog entry (it registers only with `terminal`): name it here so the
+  // build turns the shell on. Auto gets the classified shell, Read-only the read-only preset.
+  if (offersShell(posture)) names.add(SHELL_TOOL_NAME);
   if (hasEnabledMcp && includeLazyMcpLoader) {
     names.add(LOAD_MCP_SERVER_TOOL_NAME);
   }
@@ -383,11 +400,39 @@ export function resolveToolPostureBundle(
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    disclosure: isOrchestrator ? "all" : "discover",
+    // Auto and Read-only leave the framework default, which ships their small core from iteration 0
+    // (an explicit "discover" is strict and hides all of it behind `discover-tools`). The lazy MCP
+    // flow (`load_mcp_server`, then `discover-tools` for the server's schemas) needs strict
+    // "discover", so a build with registered MCP servers keeps it. Framework gap, reported: strict
+    // discover cannot pin a core (`focusedTools` pins only under "auto").
+    ...(isOrchestrator
+      ? { disclosure: "all" as const }
+      : surfacesToolsUpFront(posture) && !(hasEnabledMcp && includeLazyMcpLoader)
+        ? {}
+        : { disclosure: "discover" as const }),
+    ...(offersShell(posture) && shellIsReadOnly(posture) ? { shellReadOnly: true as const } : {}),
     toolPolicy: buildToolPosturePolicy(posture),
-    approvalPolicy: posture !== "read-only" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+    approvalPolicy: leanCoreApproval(posture)
+      ? approvalPolicyOf(agentConfig)
+      : posture !== "read-only"
+        ? effectiveApprovalPolicy(agentConfig, { headless })
+        : undefined,
   };
 }
+
+/**
+ * Auto and Answer-for-me carry no default approval policy. Any approval policy makes the framework
+ * gate every tool that declares `requiresApproval` (`shell-execute`, `file-write`, `file-edit`;
+ * runtime `configureApprovalPolicy`), and a `ToolPolicyGate` `allow` never lifts that, so a default
+ * `{ mode }` policy would pause every workspace write the posture table allows. The `ToolPolicyGate`
+ * is the decision authority: `read` and `write` run, `destructive` and `unknown` calls are refused
+ * (fail closed, the model is told why) because no approval gate exists to ask. Only a policy the
+ * desk user set explicitly (`approvalPolicyOf`) applies, with its folding.
+ *
+ * Framework gap, reported: asking a human about `destructive` calls in Auto needs an approval
+ * policy that does not fold `requiresApproval` tools (`approval-autofeed.ts:configureApprovalPolicy`).
+ */
+const leanCoreApproval = usesLeanCore;
 
 /** SQLite handle matching `buildToolCatalog` (avoids adding new `bun:sqlite` imports). */
 export type ToolCatalogDb = Parameters<typeof buildToolCatalog>[0];

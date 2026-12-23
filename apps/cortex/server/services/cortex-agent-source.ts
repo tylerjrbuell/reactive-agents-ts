@@ -21,7 +21,7 @@
  */
 import { agentConfigToSource, type AgentConfig } from "@reactive-agents/runtime";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
-import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
+import { cortexParamsToAgentConfig, shellExecuteRequested } from "./cortex-to-agent-config.js";
 import { KEYED_PROVIDER_ENV, providerKeyForAgent } from "./provider-key-store.js";
 import { parseCortexJudgmentConfig, TYPESAFE_KEY_ID } from "./cortex-judgment.js";
 import { WEB_SEARCH_KEY_PROVIDERS } from "./web-search-keys.js";
@@ -107,6 +107,12 @@ export function cortexOnlySettings(
   if (params.testScenario && params.testScenario.length > 0) add("Scripted test turns", "withTestScenario");
   if ((params.extraTools?.length ?? 0) > 0) {
     add("Host tools", "withTools", list((params.extraTools ?? []).map((t) => t.definition.name)));
+  }
+  if (params.terminalShellReadOnly === true && shellExecuteRequested(params)) {
+    add("Read-only shell", "withTools", "Not exported. Pass terminal: readOnlyShellConfig() from @reactive-agents/tools, or the code's shell is not read-only.");
+  }
+  if (params.terminalShellEnv !== undefined && shellExecuteRequested(params)) {
+    add("Cortex run token for the shell", "withTools", "Not exported. A run token lives in memory for one run.");
   }
   if (params.tracing) add("Run traces", "withTracing", params.tracing.dir);
   if ((params.channelAdapters?.length ?? 0) > 0) {
