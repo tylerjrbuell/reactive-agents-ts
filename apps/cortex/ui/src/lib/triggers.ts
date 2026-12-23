@@ -24,7 +24,10 @@ export type TriggerPresetId =
   | "notion-delta-poll"
   | "notion-webhook"
   | "github-etag-poll"
+  | "github-pr-poll"
+  | "github-ci-failure"
   | "linear-delta-poll"
+  | "rss-changelog-poll"
   | "slack-socket"
   | "local-fs-watch";
 
@@ -68,8 +71,24 @@ export interface WebhookIngressConfig {
   readonly signaturePrefix?: string;
   readonly secretRef?: string;
   readonly challengeField?: string;
+  readonly eventTypeHeader?: string;
   readonly eventTypePath?: string;
   readonly eventName?: string;
+}
+
+export type CorrelationMode = "all" | "sequence";
+
+export interface TriggerCorrelationConfig {
+  readonly mode: CorrelationMode;
+  readonly events: readonly string[];
+  readonly windowSeconds: number;
+  readonly joinKeyPath?: string;
+}
+
+export interface TriggerEmitConfig {
+  readonly eventName: string;
+  readonly payloadMap?: Readonly<Record<string, string>>;
+  readonly stopAfterEmit?: boolean;
 }
 
 export interface LocalWatchConfig {
@@ -87,6 +106,8 @@ export interface TriggerPresetDefinition {
   readonly description: string;
   readonly defaultName: string;
   readonly defaultPromptTemplate: string;
+  readonly defaultMatchers?: TriggerMatcherGroup;
+  readonly defaultFlowControl?: TriggerFlowControl;
   readonly config: TriggerConfig;
 }
 
@@ -109,12 +130,15 @@ export type MatcherOperator =
   | "neq"
   | "contains"
   | "matches"
+  | "glob"
   | "gt"
+  | "gte"
   | "lt"
+  | "lte"
   | "in"
   | "exists";
 
-export type MatcherLogic = "and" | "or";
+export type MatcherLogic = "and" | "or" | "all" | "any" | "not";
 
 export type ConditionMetric =
   | "failure_rate"
@@ -140,6 +164,7 @@ export interface TriggerMatcherCondition {
 export interface TriggerMatcherGroup {
   readonly logic: MatcherLogic;
   readonly conditions: readonly TriggerMatcherCondition[];
+  readonly groups?: readonly TriggerMatcherGroup[];
 }
 
 export type ReflexRunContext = "new-thread" | "home-chat" | "reuse-thread";
@@ -197,6 +222,8 @@ export interface TriggerConfig {
   readonly conditionMetric?: ConditionMetric;
   readonly conditionThreshold?: number;
   readonly conditionWindowMinutes?: number;
+  readonly correlate?: TriggerCorrelationConfig;
+  readonly emit?: TriggerEmitConfig;
   readonly runContext?: ReflexRunContext;
   readonly modelOverride?: ReflexModelOverride | null;
   readonly delivery?: ReflexDeliveryConfig;
@@ -295,155 +322,18 @@ export const TRIGGER_KIND_META: readonly {
   { kind: "manual", label: "Manual", hint: "Run on demand", icon: "play" },
 ];
 
-export const DEFAULT_TRIGGER_PRESETS: readonly TriggerPresetDefinition[] = [
-  {
-    id: "notion-delta-poll",
-    label: "Notion Delta Poll",
-    transportLabel: "Delta Poll",
-    kind: "delta_poll",
-    description: "Zero-token REST delta poller tracking last_edited_time with persisted cursor.",
-    defaultName: "Notion Database Updates",
-    defaultPromptTemplate: "Review updated Notion page {{event.payload.id}} (edited {{event.payload.last_edited_time}}).",
-    config: {
-      presetId: "notion-delta-poll",
-      deltaPoll: {
-        url: "https://api.notion.com/v1/databases/{{databaseId}}/query",
-        method: "POST",
-        headers: { "Notion-Version": "2022-06-28", "Content-Type": "application/json" },
-        authSecretRef: "NOTION_TOKEN",
-        bodyJson: '{"sorts":[{"timestamp":"last_edited_time","direction":"descending"}],"page_size":20}',
-        itemsPath: "results",
-        itemIdPath: "id",
-        updatedAtPath: "last_edited_time",
-        cursorPath: "last_edited_time",
-        intervalSec: 60,
-        eventName: "notion.page.updated",
-      },
-    },
-  },
-  {
-    id: "notion-webhook",
-    label: "Notion Webhook",
-    transportLabel: "Webhook",
-    kind: "webhook",
-    description: "Signed HTTP webhook with automatic verification_token handshake.",
-    defaultName: "Notion Webhook",
-    defaultPromptTemplate: "Handle Notion event {{event.name}} for entity {{event.payload.entity.id}}.",
-    config: {
-      presetId: "notion-webhook",
-      webhook: {
-        signatureHeader: "x-notion-signature",
-        hmacAlgorithm: "sha256",
-        secretRef: "NOTION_WEBHOOK_SECRET",
-        challengeField: "verification_token",
-        eventTypePath: "type",
-        eventName: "notion.webhook",
-      },
-    },
-  },
-  {
-    id: "github-etag-poll",
-    label: "GitHub ETag 304",
-    transportLabel: "Delta Poll",
-    kind: "delta_poll",
-    description: "Conditional ETag (If-None-Match / 304 Not Modified) REST poller.",
-    defaultName: "GitHub Repo Issues",
-    defaultPromptTemplate: "Triage GitHub issue #{{event.payload.number}}: {{event.payload.title}}",
-    config: {
-      presetId: "github-etag-poll",
-      deltaPoll: {
-        url: "https://api.github.com/repos/owner/repo/issues?state=open&sort=updated",
-        method: "GET",
-        headers: { Accept: "application/vnd.github+json" },
-        authSecretRef: "GITHUB_TOKEN",
-        etagHeader: "If-None-Match",
-        itemsPath: "",
-        itemIdPath: "id",
-        updatedAtPath: "updated_at",
-        cursorPath: "updated_at",
-        intervalSec: 60,
-        eventName: "github.issue.updated",
-      },
-    },
-  },
-  {
-    id: "linear-delta-poll",
-    label: "Linear Delta Poll",
-    transportLabel: "Delta Poll",
-    kind: "delta_poll",
-    description: "Zero-token GraphQL delta poller tracking updatedAt cursor.",
-    defaultName: "Linear Issue Updates",
-    defaultPromptTemplate: "Triage Linear issue {{event.payload.identifier}}: {{event.payload.title}}",
-    config: {
-      presetId: "linear-delta-poll",
-      deltaPoll: {
-        url: "https://api.linear.app/graphql",
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        authSecretRef: "LINEAR_API_KEY",
-        authScheme: "",
-        bodyJson: '{"query":"{ issues(first: 20, orderBy: updatedAt) { nodes { id identifier title updatedAt } } }"}',
-        itemsPath: "data.issues.nodes",
-        itemIdPath: "id",
-        updatedAtPath: "updatedAt",
-        cursorPath: "updatedAt",
-        intervalSec: 60,
-        eventName: "linear.issue.updated",
-      },
-    },
-  },
-  {
-    id: "slack-socket",
-    label: "Slack Socket Mode",
-    transportLabel: "Socket",
-    kind: "socket",
-    description: "Outbound WSS listener via apps.connections.open handshake with envelope_id ack.",
-    defaultName: "Slack Socket Events",
-    defaultPromptTemplate: "Respond to Slack {{event.name}}: {{event.payload.text}}",
-    config: {
-      presetId: "slack-socket",
-      socket: {
-        mode: "ws",
-        handshakeUrl: "https://slack.com/api/apps.connections.open",
-        handshakeMethod: "POST",
-        handshakeUrlPath: "url",
-        authSecretRef: "SLACK_APP_TOKEN",
-        ackTemplate: '{"envelope_id":"{{envelope_id}}"}',
-        eventPath: "payload.event",
-        eventTypePath: "payload.event.type",
-        reconnectBaseMs: 1000,
-        reconnectMaxMs: 30000,
-        eventName: "slack.event",
-      },
-    },
-  },
-  {
-    id: "local-fs-watch",
-    label: "Local FS Watch",
-    transportLabel: "Local Watch",
-    kind: "local_watch",
-    description: "Debounced local filesystem watcher emitting unified Stimuli.",
-    defaultName: "Workspace File Watch",
-    defaultPromptTemplate: "Inspect local file change {{event.payload.filename}} ({{event.payload.eventType}}).",
-    config: {
-      presetId: "local-fs-watch",
-      localWatch: {
-        paths: ["."],
-        glob: "**/*.md",
-        debounceMs: 500,
-        eventName: "local.file.changed",
-      },
-    },
-  },
-];
+export { DEFAULT_TRIGGER_PRESETS } from "./trigger-presets.js";
 
 export const MATCHER_OPERATOR_OPTIONS: readonly { readonly value: MatcherOperator; readonly label: string }[] = [
   { value: "eq", label: "equals" },
   { value: "neq", label: "not equals" },
   { value: "contains", label: "contains" },
   { value: "matches", label: "matches regex" },
+  { value: "glob", label: "matches glob" },
   { value: "gt", label: "greater than" },
+  { value: "gte", label: "at least (>=)" },
   { value: "lt", label: "less than" },
+  { value: "lte", label: "at most (<=)" },
   { value: "in", label: "in list" },
   { value: "exists", label: "exists" },
 ];

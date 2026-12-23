@@ -381,20 +381,30 @@ export class GatewayProcessManager {
     cortexLog("info", "gateway", `Stopped process for "${proc.name}"`, { agentId });
   }
 
-  /** Immediately trigger a gateway agent run with an explicit prompt override (used by ReflexSupervisor). */
+  /** Immediately trigger a gateway agent run with an explicit prompt override and optional Reflex execution metadata. */
   async fireTrigger(
     agentId: string,
     promptOverride: string,
     variableValues: Record<string, string | number> = {},
+    reflexOptions?: {
+      readonly runContext?: string | undefined;
+      readonly modelOverride?: { readonly provider?: string | undefined; readonly model?: string | undefined } | null | undefined;
+      readonly delivery?: { readonly target: string; readonly letAutonomicReact: boolean } | undefined;
+    },
   ): Promise<{ runId: string; agentId: string } | { error: string }> {
     const row = getGatewayAgent(this.db, agentId);
     if (!row) return { error: `Agent ${agentId} not found in DB` };
     if (row.status !== "active") {
       return { error: `Agent "${row.name}" is paused (status: ${row.status})` };
     }
-    const config = {
-      ...(JSON.parse(row.config) as Record<string, unknown>),
+    const baseConfig = JSON.parse(row.config) as Record<string, unknown>;
+    const config: Record<string, unknown> = {
+      ...baseConfig,
       prompt: promptOverride,
+      ...(reflexOptions?.modelOverride?.provider ? { provider: reflexOptions.modelOverride.provider } : {}),
+      ...(reflexOptions?.modelOverride?.model ? { model: reflexOptions.modelOverride.model } : {}),
+      ...(reflexOptions?.runContext ? { reflexRunContext: reflexOptions.runContext } : {}),
+      ...(reflexOptions?.delivery ? { reflexDelivery: reflexOptions.delivery } : {}),
     };
     try {
       const result = await this.fireAgent(agentId, row.name, config, variableValues);

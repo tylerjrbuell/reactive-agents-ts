@@ -82,7 +82,7 @@ import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-workers.js";
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
-import { ReflexSupervisor } from "./services/reflex-supervisor.js";
+import { ReflexRuntimeSupervisor } from "./services/reflex-supervisor.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { opsRouter } from "./api/ops.js";
@@ -228,8 +228,8 @@ export async function startCortexServer(
   // Hydrate gateway agents — starts persistent processes for all active agents
   void runtime.gateway.hydrate();
 
-  // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks)
-  const reflexSupervisor = new ReflexSupervisor(runtime.rawDb, {
+  // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks, metrics, events)
+  const reflexSupervisor = new ReflexRuntimeSupervisor(runtime.rawDb, {
     scheduleDbPath:
       resolvedConfig.dbPath === ":memory:"
         ? ":memory:"
@@ -239,7 +239,12 @@ export async function startCortexServer(
         ? ":memory:"
         : join(dirname(resolvedConfig.dbPath), "reflex-runs.db"),
     env: env.raw,
-    fireTrigger: (autonomicId, prompt) => runtime.gateway.fireTrigger(autonomicId, prompt),
+    fireTrigger: (autonomicId, prompt, meta) =>
+      runtime.gateway.fireTrigger(autonomicId, prompt, {}, {
+        ...(meta.runContext ? { runContext: meta.runContext } : {}),
+        ...(meta.modelOverride !== undefined ? { modelOverride: meta.modelOverride } : {}),
+        ...(meta.delivery ? { delivery: meta.delivery } : {}),
+      }),
   });
   void reflexSupervisor.start();
 

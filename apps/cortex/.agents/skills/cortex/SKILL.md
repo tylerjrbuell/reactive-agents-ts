@@ -34,15 +34,21 @@ When creating a new Autonomic via `autonomic.create` (always prefer `offer: true
 - Pair the bot with a `reflex.create` offer when the user asks for scheduled, event-driven, or polled automation.
 
 When calling `reflex.create` (with `offer: true` for creation cards):
+- Compose live reflexes from orthogonal Source, Filter, Gate, and Emit primitives rather than vendor-specific trigger types, or start from a data-driven `recipeId` shorthand (`github-pr-poll`, `github-ci-failure`, `github-etag-poll`, `linear-delta-poll`, `notion-delta-poll`, `notion-webhook`, `rss-changelog-poll`, `slack-socket`, or `local-fs-watch`) and override any field.
 - Use `kind: "schedule"` (never `"cron"`) for recurring schedules, and always pass a complete `config` matching `kind`:
   - `schedule` — requires `config.cron` (5-field expression such as `0 9 * * 1-5`) or positive `config.intervalSeconds`.
-  - `event` — requires non-empty `config.eventName` (for example `github.pr.opened`, `run.failed`, or `cortex.resource.changed`).
-  - `webhook` — optional `config.webhookPath` and `config.webhookSigningHeader`.
-  - `delta_poll` — requires `config.deltaPoll.url` (and optional `intervalSec`).
-  - `mcp_poll` — requires `config.mcpPoll.serverId` and `config.mcpPoll.toolName`.
-  - `local_watch` — requires non-empty `config.localWatch.paths`.
+  - `event` — requires non-empty `config.eventName` (for example `github.pr.opened`, `run.failed`, or a derived event emitted by another reflex) or `config.correlate`.
+  - `webhook` — optional `config.webhookPath`, `config.webhook.secretRef`, `config.webhook.eventTypeHeader`, and `config.webhook.eventTypePath`.
+  - `delta_poll` (alias `http_poll`) — requires `config.deltaPoll.url` (and optional `authSecretRef`, `etagHeader`, `itemsPath`, `intervalSec`).
+  - `mcp_poll` — requires `config.mcpPoll.serverId` and `config.mcpPoll.toolName` (combined `owner/repo` args split automatically).
+  - `local_watch` (alias `file_watch`) — requires non-empty `config.localWatch.paths`.
   - `socket` — requires `config.socket.connectUrl` or `config.socket.handshakeUrl`.
-  - `condition` — requires `config.conditionMetric` and numeric `config.conditionThreshold`.
+  - `condition` (alias `metric`) — requires `config.conditionMetric` and numeric `config.conditionThreshold`.
+- Optional composable zero-token primitives on any source:
+  - `matchers` — `logic` (`all`, `any`, `not`, `and`, `or`) over payload conditions (`eq`, `neq`, `contains`, `matches`, `glob`, `gt`, `gte`, `lt`, `lte`, `in`, `exists`) and optional nested `groups`.
+  - `config.correlate` — windowed multi-event join (`mode`: `all` or `sequence`, `events` list, `windowSeconds`, optional `joinKeyPath`).
+  - `flowControl` — zero-token `cooldownSeconds`, `debounceSeconds`, `dedupeKeyTemplate`, `rateLimitPerHour`, `precheckCommand`.
+  - `config.emit` — fan out a derived named event (`eventName`, optional `payloadMap`, optional `stopAfterEmit` for 0-token normalizers) so multiple reflexes compose as a DAG.
 
 - `op: autonomic.list` — list configured Cortex bots with status, policy, and run rollups. No input required.
 - `op: autonomic.get` — inspect one bot and its policy audit log. Input fields: `botId`, optional `auditLimit`.
@@ -53,7 +59,7 @@ When calling `reflex.create` (with `offer: true` for creation cards):
 - `op: reflex.get` — inspect one trigger. Input fields: `triggerId`.
 - `op: reflex.firings` — list recent trigger firings. Optional input fields: `autonomicId`, `triggerId`, `limit`.
 - `op: reflex.simulate` — dry-run a trigger rule with zero tokens. Optional input fields: `triggerId`, `draft`, `sampleEvent`, `includeRecentStimuli`.
-- `op: reflex.create` (write, offerable) — create a trigger rule. Input fields: `autonomicId`, `name`, `kind` (`schedule`, `event`, `webhook`, `delta_poll`, `mcp_poll`, `local_watch`, `socket`, `condition`, or `manual`), `config` (required fields matching `kind`), optional `matchers`, `flowControl`, `promptTemplate`, `enabled`.
+- `op: reflex.create` (write, offerable) — create a trigger rule. Input fields: `autonomicId`, `name` (optional with `recipeId`), `kind` (`schedule`, `event`, `webhook`, `delta_poll`, `mcp_poll`, `local_watch`, `socket`, `condition`, or `manual`), optional `recipeId`, `config` (required fields matching `kind`, plus optional `correlate` and `emit`), optional `matchers`, `flowControl`, `promptTemplate`, `enabled`.
 - `op: reflex.update` (write, offerable) — update a trigger rule. Input fields: `triggerId`, `patch`.
 - `op: reflex.toggle` (write, offerable) — enable or disable a trigger. Input fields: `triggerId`, `enabled`.
 - `op: reflex.delete` (destructive, approval-gated) — delete a trigger. Input fields: `triggerId`.
