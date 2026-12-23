@@ -12,6 +12,11 @@
  */
 import { Cause, Context, Effect, Layer, Ref } from "effect";
 import type { ToolEffect } from "../read-only.js";
+import {
+  resolvePosturePolicyConfig,
+  type ApprovalPosture,
+  type PosturePolicyOptions,
+} from "./approval-posture.js";
 
 const TOOL_EFFECTS: ReadonlyArray<ToolEffect> = ["read", "write", "destructive", "unknown"];
 
@@ -87,6 +92,13 @@ export interface ToolPolicyConfig {
   readonly effects?: Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>>;
   /** Action when no rule matches a tool name or effect. Defaults to `"allow"`. */
   readonly defaultAction?: "allow" | "deny";
+  /**
+   * Approval posture preset (see {@link resolvePosturePolicyConfig}). Explicit
+   * `rules`, `effects` and `defaultAction` here override the preset.
+   */
+  readonly posture?: ApprovalPosture;
+  /** Options refining {@link ToolPolicyConfig.posture}. */
+  readonly postureOptions?: PosturePolicyOptions;
   /** Optional denial reason used when `defaultAction === "deny"`. */
   readonly defaultReason?: string;
   /** Default budget accounting scope for rules omitting `scope`. Defaults to `"session"`. */
@@ -350,6 +362,21 @@ export function inspectToolPolicyGate(
   return evaluateToolPolicyGate({ ...gate, evaluate: inspectFn }, req);
 }
 
+/**
+ * Merge a `posture` preset under the caller's explicit settings: caller
+ * `rules` keys, per-effect `effects` and `defaultAction` win over the preset.
+ */
+function applyPosture(config: ToolPolicyConfig): ToolPolicyConfig {
+  if (config.posture === undefined) return config;
+  const preset = resolvePosturePolicyConfig(config.posture, config.postureOptions);
+  return {
+    ...config,
+    rules: { ...preset.rules, ...config.rules },
+    effects: { ...preset.effects, ...config.effects },
+    defaultAction: config.defaultAction ?? preset.defaultAction,
+  };
+}
+
 /** Round accumulated cost to 12 significant digits to avoid IEEE-754 drift (e.g. 0.1 + 0.2 > 0.3). */
 function normalizeCost(value: number): number {
   if (value === 0) return 0;
@@ -404,8 +431,9 @@ function effectiveCostPerCall(rule: ToolPolicyRule | undefined): number {
  * @returns Effect producing a {@link ToolPolicyGateHandle}
  */
 export function makeToolPolicyGate(
-  config: ToolPolicyConfig = {},
+  rawConfig: ToolPolicyConfig = {},
 ): Effect.Effect<ToolPolicyGateHandle, never> {
+  const config = applyPosture(rawConfig);
   return Effect.gen(function* () {
     const usageRef = yield* Ref.make(new Map<string, StoredUsageEntry>());
     const defaultAction = config.defaultAction ?? "allow";

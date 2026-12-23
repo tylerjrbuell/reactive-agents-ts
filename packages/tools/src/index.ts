@@ -438,6 +438,13 @@ export {
   type ToolPolicyGateHandle,
 } from "./governance/tool-policy-gate.js";
 export {
+  APPROVAL_POSTURES,
+  narrowApprovalPosture,
+  resolvePosturePolicyConfig,
+  type ApprovalPosture,
+  type PosturePolicyOptions,
+} from "./governance/approval-posture.js";
+export {
   combineApprovalVerdict,
   type ApprovalVerdict,
   type ApprovalVerdictInput,
