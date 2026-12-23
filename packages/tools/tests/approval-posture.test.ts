@@ -83,7 +83,18 @@ describe("approval postures", () => {
     expect(decide({ posture: "read-only" }, "t", "write")).toBe("deny");
   });
 
-  it("unclassified calls follow the posture defaultAction", () => {
+  it("postures keep defaultAction allow|deny with an exhaustive effects table", () => {
+    for (const posture of APPROVAL_POSTURES) {
+      const cfg = resolvePosturePolicyConfig(posture);
+      expect(cfg.defaultAction).toBe("deny");
+      expect(Object.keys(cfg.effects ?? {}).sort()).toEqual([...EFFECTS].sort());
+    }
+    expect(resolvePosturePolicyConfig("require-approval").effects?.unknown?.action).toBe(
+      "require-approval",
+    );
+  });
+
+  it("unclassified calls (no effect) fail closed via defaultAction deny", () => {
     const gate = (p: ApprovalPosture) =>
       Effect.runSync(
         Effect.gen(function* () {
@@ -99,8 +110,8 @@ describe("approval postures", () => {
         }),
       );
     expect(gate("read-only")).toBe("deny");
-    expect(gate("require-approval")).toBe("require-approval");
-    expect(gate("auto")).toBe("require-approval");
+    expect(gate("require-approval")).toBe("deny");
+    expect(gate("auto")).toBe("deny");
   });
 
   it("auto with allowWorkspaceWrites=false pauses writes", () => {

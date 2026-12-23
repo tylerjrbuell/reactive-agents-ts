@@ -91,7 +91,7 @@ export interface ToolPolicyConfig {
    */
   readonly effects?: Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>>;
   /** Action when no rule matches a tool name or effect. Defaults to `"allow"`. */
-  readonly defaultAction?: ToolPolicyAction;
+  readonly defaultAction?: "allow" | "deny";
   /**
    * Approval posture preset (see {@link resolvePosturePolicyConfig}). Explicit
    * `rules`, `effects` and `defaultAction` here override the preset.

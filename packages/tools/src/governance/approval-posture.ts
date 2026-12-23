@@ -65,6 +65,10 @@ export function narrowApprovalPosture(
  * Expand a posture into a deterministic {@link ToolPolicyConfig}.
  * `answer-for-me` uses the same matrix as `auto`; it never bypasses the gate.
  *
+ * `defaultAction` is `"allow" | "deny"` only. Every posture sets an exhaustive
+ * `effects` table (read, write, destructive, unknown), so `defaultAction` is
+ * reached only by requests without an effect; those fail closed with `"deny"`.
+ *
  * @param posture - Posture to expand
  * @param options - Optional refinements
  * @returns policy config usable with `makeToolPolicyGate`
@@ -82,7 +86,7 @@ export function resolvePosturePolicyConfig(
     case "require-approval":
       return {
         effects: { read: ALLOW, write: ASK, destructive: ASK, unknown: ASK },
-        defaultAction: "require-approval",
+        defaultAction: "deny",
       };
     case "edits-only": {
       const rules: Record<string, ToolPolicyRule> = {};
@@ -93,7 +97,7 @@ export function resolvePosturePolicyConfig(
       return {
         rules,
         effects: { read: ALLOW, write: ASK, destructive: ASK, unknown: ASK },
-        defaultAction: "require-approval",
+        defaultAction: "deny",
       };
     }
     case "auto":
@@ -105,7 +109,7 @@ export function resolvePosturePolicyConfig(
           destructive: ASK,
           unknown: ASK,
         },
-        defaultAction: "require-approval",
+        defaultAction: "deny",
       };
   }
 }
