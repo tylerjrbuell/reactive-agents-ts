@@ -306,7 +306,7 @@ export function shellInputPolicyFor(config?: ShellExecuteConfig): ShellInputPoli
       ? config.blockedPatterns.map((pattern) => ({ pattern, reason: "matches custom blocklist pattern" }))
       : DEFAULT_BLOCKED_RULES,
     customBlocklist: config?.blockedPatterns !== undefined,
-    gitReadOnly: config?.gitReadOnly === true,
+    gitReadOnly: config?.gitReadOnly === true, readOnlyShell: config?.readOnlyShell === true,
     ...(config?.approvalCommands ? { approvalCommands: config.approvalCommands } : {}),
   };
 }
@@ -525,7 +525,7 @@ export function shellExecuteHandler(
           audit({ command, allowed: true, reason: "background-started" });
           return Effect.runPromise(
             startBackgroundShell(config.backgroundProcessService, {
-              command, cwd, path: executionPath, homeInCwd: config?.cwd === undefined, granted: allowedCommands,
+              command, cwd, path: executionPath, homeInCwd: config?.cwd === undefined, granted: allowedCommands, env: config?.env,
               timeoutMs: config?.timeoutMs, label: typeof args.label === "string" ? args.label : undefined, isDaemon: args.isDaemon === true ? true : undefined,
             }),
           );
@@ -540,7 +540,7 @@ export function shellExecuteHandler(
           timeoutMs,
           homeInCwd: config?.cwd === undefined,
           gitConfig: config?.inheritGitConfig === true,
-          gitReadOnly: config?.gitReadOnly === true, granted: allowedCommands, signal, // cancel kills the group
+          gitReadOnly: config?.gitReadOnly === true, granted: allowedCommands, env: config?.env, signal, // cancel kills the group
         });
 
         // ── 8. Truncation (stdout + stderr): shell-host-process.ts ──

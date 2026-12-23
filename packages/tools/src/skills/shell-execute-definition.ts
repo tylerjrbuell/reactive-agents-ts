@@ -16,6 +16,7 @@ import { sandboxDockerEnabled } from "../flags.js";
 import { shellInputPolicyFor, type ShellExecuteConfig } from "./shell-execution.js";
 import { optInCommandsNotGranted } from "./shell-command-catalog.js";
 import { checkShellInput } from "./shell-input-denial.js";
+import { classifyShellCommand } from "./shell-command-effect.js";
 import { HANDLER_TIMEOUT_GRACE_MS } from "./timeout-grace.js";
 
 /**
@@ -163,6 +164,9 @@ export function shellExecuteToolFor(
     timeoutMs: (config?.timeoutMs ?? 30_000) + SHELL_TIMEOUT_GRACE_MS,
     requiresApproval: true,
     mutatesExternalState: true,
+    // Per-call effect so a posture gate runs `ls` / `git log` without approval and
+    // stops `rm`. `trustedCommands` lifts matching unknown runners to `write`.
+    effectOf: (args) => classifyShellCommand(String(args?.command ?? ""), { trustedCommands: config?.trustedCommands }).effect,
     source: "builtin",
     // CAN write files via redirects / commands — file producer (audit 01-F1 / C2).
     produces: "file",

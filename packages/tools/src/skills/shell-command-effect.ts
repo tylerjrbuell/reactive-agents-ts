@@ -28,7 +28,7 @@
 import { posix } from "node:path";
 
 import type { ToolEffect } from "../read-only.js";
-import { segmentMatchesCommandRules } from "./shell-command-rules.js";
+import { RUNNER_PROGRAMS, segmentMatchesCommandRules } from "./shell-command-rules.js";
 import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 
@@ -90,14 +90,6 @@ const READ_PROGRAMS: ReadonlySet<string> = new Set([
 
 const WRITE_PROGRAMS: ReadonlySet<string> = new Set(["mkdir", "cp", "mv", "touch"]);
 
-/**
- * Programs that run another program given as an argument. The same set as
- * `RUNNER_PROGRAMS` in shell-command-rules.ts, which does not export it.
- */
-const WRAPPER_PROGRAMS: ReadonlySet<string> = new Set([
-  "sudo", "env", "command", "exec", "nohup", "xargs", "timeout", "nice", "time", "stdbuf", "ionice", "setsid",
-]);
-
 const SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 const PACKAGE_MANAGERS: ReadonlySet<string> = new Set(["npm", "yarn", "pnpm", "bun", "cargo", "gem", "twine"]);
 const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
@@ -121,7 +113,7 @@ const SECRET_PATHS: readonly RegExp[] = [
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`;
 const isKnownProgram = (name: string): boolean =>
-  DESTRUCTIVE_PROGRAMS.has(name) || READ_PROGRAMS.has(name) || WRITE_PROGRAMS.has(name) || WRAPPER_PROGRAMS.has(name) ||
+  DESTRUCTIVE_PROGRAMS.has(name) || READ_PROGRAMS.has(name) || WRITE_PROGRAMS.has(name) || RUNNER_PROGRAMS.has(name) ||
   SPECIAL_PROGRAMS.has(name) || SHELLS.has(name) || PACKAGE_MANAGERS.has(name);
 
 /** Split on newlines outside quotes. */
@@ -536,7 +528,7 @@ function classifyWords(words: readonly string[], ctx: Ctx): Verdict {
     result = args.some((a) => /^-[A-Za-z]*c/.test(a))
       ? verdict("destructive", `shell-dash-c:${name}`, `${name} -c runs a command string the classifier cannot see`)
       : unlisted(name);
-  } else if (WRAPPER_PROGRAMS.has(name)) {
+  } else if (RUNNER_PROGRAMS.has(name)) {
     result = wrapperVerdict(name, words, ctx);
   } else if (name === "git") {
     result = gitVerdict(args, ctx);

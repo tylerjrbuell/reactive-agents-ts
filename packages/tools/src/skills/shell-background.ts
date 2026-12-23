@@ -8,9 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackgroundProcessServiceApi } from "../execution/background-process-service.js";
 import { buildHostShellEnv } from "./shell-host-process.js";
+import type { ShellRunConfig } from "./shell-run-config.js";
 
-/** Config extension enabling non-blocking background execution on `shell-execute`. */
-export interface ShellBackgroundConfig {
+/**
+ * Config extension enabling non-blocking background execution on `shell-execute`.
+ * Also carries {@link ShellRunConfig} (child env, trusted rules, read-only mode)
+ * so `shell-execution.ts` gains no lines.
+ */
+export interface ShellBackgroundConfig extends ShellRunConfig {
   /** Optional service used when `shell-execute` is invoked with `background: true`. */
   readonly backgroundProcessService?: BackgroundProcessServiceApi;
 }
@@ -39,6 +44,8 @@ export const startBackgroundShell = (
     readonly path: string;
     readonly homeInCwd: boolean;
     readonly granted: ReadonlyArray<string>;
+    /** Extra child environment from `ShellRunConfig.env`. */
+    readonly env?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
     readonly label?: string;
     readonly isDaemon?: boolean;
@@ -48,7 +55,7 @@ export const startBackgroundShell = (
     const home = params.homeInCwd
       ? params.cwd
       : mkdtempSync(join(tmpdir(), "rax-shell-bg-home-"));
-    const env = buildHostShellEnv(params.path, home, undefined, params.granted);
+    const env = buildHostShellEnv(params.path, home, undefined, params.granted, params.env);
     return service
       .start({
         command: params.command,
