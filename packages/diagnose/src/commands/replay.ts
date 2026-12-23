@@ -6,6 +6,7 @@
 
 import { loadTrace, renderRunCost, runCost, traceStats, verdictRejected, type TraceEvent } from "@reactive-agents/trace";
 import { resolveTracePath } from "../lib/resolve.js";
+import { judgmentsFromLedgerEvent, type ApprovalJudgment } from "../lib/approval-judgments.js";
 import {
   badge, bold, cyan, dim, fmtMs, gray, green, red, truncate, yellow, indent,
 } from "../lib/format.js";
@@ -80,7 +81,15 @@ export async function replayCommand(idOrPath: string, opts: ReplayOpts = {}): Pr
   console.log("");
 }
 
-function formatEventLine(ev: TraceEvent): string {
+/** One replay line for an `approval-judged` run-ledger fact (internal, exported for tests). */
+export function formatApprovalJudgment(j: ApprovalJudgment): string {
+  const color = j.decision === "approve" ? green : j.decision === "deny" ? red : yellow;
+  const tier = j.model ? `${j.tier}/${j.model}` : j.tier;
+  const conf = j.confidence !== undefined ? ` conf=${j.confidence.toFixed(2)}` : "";
+  return `${badge("approval", color)} ${j.toolName} [${j.effect}] ${tier} ${color(j.decision)}${conf} ${fmtMs(j.latencyMs)} ${dim(truncate(j.rationale, 100))}`;
+}
+
+export function formatEventLine(ev: TraceEvent): string {
   const ts = dim(`[+${ev.seq}]`);
   switch (ev.kind) {
     case "run-started":
@@ -221,6 +230,11 @@ function formatEventLine(ev: TraceEvent): string {
       const deadline = ev.deadlineAt !== undefined ? ` deadline=${ev.deadlineAt}` : "";
       const reason = ev.reason ? ` ${dim(ev.reason)}` : "";
       return `${ts} ${badge("wait", color)} ${ev.action} wait=${ev.waitId}${target}${deadline}${reason}`;
+    }
+    case "ledger-entry": {
+      const judged = judgmentsFromLedgerEvent(ev);
+      if (judged.length === 0) return `${ts} ${dim(ev.kind)}`;
+      return judged.map((j) => `${ts} ${formatApprovalJudgment(j)}`).join("\n");
     }
     default: {
       // Exhaustiveness via cast — keeps the switch open to future kinds.
