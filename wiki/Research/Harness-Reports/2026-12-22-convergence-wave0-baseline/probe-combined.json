@@ -1,0 +1,517 @@
+{
+  "schemaVersion": 1,
+  "note": "Token fields are ceil(chars / 4) ESTIMATES, not tokenizer counts.",
+  "arms": [
+    {
+      "arm": "sdk-default",
+      "configNote": ".withTools()",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [],
+          "toolSchemaChars": 2,
+          "toolSchemaTokensEst": 1,
+          "systemPrefixChars": 235,
+          "systemPrefixTokensEst": 59,
+          "volatileTailChars": 242,
+          "volatileTailTokensEst": 61,
+          "systemHash": "2939ee78aef6",
+          "toolsHash": "4f53cda18c2b"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [],
+          "toolSchemaChars": 2,
+          "toolSchemaTokensEst": 1,
+          "systemPrefixChars": 235,
+          "systemPrefixTokensEst": 59,
+          "volatileTailChars": 475,
+          "volatileTailTokensEst": 119,
+          "systemHash": "2939ee78aef6",
+          "toolsHash": "4f53cda18c2b"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [],
+          "toolSchemaChars": 2,
+          "toolSchemaTokensEst": 1,
+          "systemPrefixChars": 235,
+          "systemPrefixTokensEst": 59,
+          "volatileTailChars": 579,
+          "volatileTailTokensEst": 145,
+          "systemHash": "2939ee78aef6",
+          "toolsHash": "4f53cda18c2b"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": true
+    },
+    {
+      "arm": "sdk-builtins-file",
+      "configNote": ".withTools({ builtins: \"file\" })",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep"
+          ],
+          "toolSchemaChars": 6540,
+          "toolSchemaTokensEst": 1635,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 242,
+          "volatileTailTokensEst": 61,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "1a987cae5624"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep"
+          ],
+          "toolSchemaChars": 6540,
+          "toolSchemaTokensEst": 1635,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 833,
+          "volatileTailTokensEst": 209,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "1a987cae5624"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep"
+          ],
+          "toolSchemaChars": 6540,
+          "toolSchemaTokensEst": 1635,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 766,
+          "volatileTailTokensEst": 192,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "1a987cae5624"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": true
+    },
+    {
+      "arm": "sdk-builtins-file-bigresult",
+      "configNote": ".withTools({ builtins: \"file\", workspace: <tmp> }), iter-0 file-read returns a 4000-char file (supplementary)",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep"
+          ],
+          "toolSchemaChars": 6540,
+          "toolSchemaTokensEst": 1635,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 242,
+          "volatileTailTokensEst": 61,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "1a987cae5624"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep",
+            "recall"
+          ],
+          "toolSchemaChars": 8105,
+          "toolSchemaTokensEst": 2027,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 3426,
+          "volatileTailTokensEst": 857,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "902607cb8245"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep",
+            "recall"
+          ],
+          "toolSchemaChars": 8105,
+          "toolSchemaTokensEst": 2027,
+          "systemPrefixChars": 403,
+          "systemPrefixTokensEst": 101,
+          "volatileTailChars": 507,
+          "volatileTailTokensEst": 127,
+          "systemHash": "fc6a8a1ffef5",
+          "toolsHash": "902607cb8245"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": false
+    },
+    {
+      "arm": "cortex-auto",
+      "configNote": "buildChatAgentParams session agentConfig={\"provider\":\"test\",\"model\":\"test-model\",\"enableTools\":true,\"workspace\":\"/tmp/ra-tests-120580-xY9loe/cortex-wave0-ws-zilHsP\",\"toolPosture\":\"auto\"}",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 2907,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 242,
+          "toolSchemaTokensEst": 727,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 61,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "a8bfd92a2809"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 767,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 192,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "645953eb3f05"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 700,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 175,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "645953eb3f05"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": false
+    },
+    {
+      "arm": "cortex-read-only",
+      "configNote": "buildChatAgentParams session agentConfig={\"provider\":\"test\",\"model\":\"test-model\",\"enableTools\":true,\"workspace\":\"/tmp/ra-tests-120580-xY9loe/cortex-wave0-ws-Amy0P1\",\"toolPosture\":\"read-only\"}",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 2907,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 242,
+          "toolSchemaTokensEst": 727,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 61,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "a8bfd92a2809"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 767,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 192,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "645953eb3f05"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 438,
+          "volatileTailChars": 700,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 110,
+          "volatileTailTokensEst": 175,
+          "systemHash": "ccab925d85bb",
+          "toolsHash": "645953eb3f05"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": false
+    },
+    {
+      "arm": "cortex-orchestrator-home",
+      "configNote": "createAutonomic role=orchestrator toolPosture=auto provider=test; ensureBotHomeSession; workspace=tmp; attachAutonomicsControl(fake gateway); sessionConfig={\"provider\":\"test\",\"model\":\"test-model\",\"toolPosture\":\"auto\",\"maxIterations\":25,\"dynamicSubAgents\":{\"enabled\":true},\"memory\":{\"working\":true,\"episodic\":true,\"semantic\":true},\"botId\":\"wave0-orchestrator\",\"botRole\":\"orchestrator\",\"isBotHomeChat\":true,\"workspace\":\"/tmp/ra-tests-120580-xY9loe/cortex-wave0-ws-3sp610\"}",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "web-search",
+            "crypto-price",
+            "http-get",
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep",
+            "code-execute",
+            "list_autonomics",
+            "create_autonomic",
+            "update_autonomic",
+            "simulate_autonomic_trigger",
+            "run_autonomic_now",
+            "delete_autonomic",
+            "list_triggers",
+            "upsert_trigger",
+            "toggle_trigger",
+            "simulate_trigger",
+            "delete_trigger",
+            "list_connector_resources",
+            "create_connector_trigger",
+            "list_fleet_bots",
+            "get_bot_team",
+            "update_bot_team",
+            "delegate_plan",
+            "spawn_worker",
+            "list_workers",
+            "message_worker",
+            "stop_worker",
+            "clear_completed_workers",
+            "pin_memory",
+            "tidy_memory",
+            "memory_graph",
+            "spawn-agent",
+            "manage-agents",
+            "brief",
+            "activate-skill",
+            "find",
+            "request_user_input"
+          ],
+          "toolSchemaChars": 40788,
+          "systemPrefixChars": 3418,
+          "volatileTailChars": 242,
+          "toolSchemaTokensEst": 10197,
+          "systemPrefixTokensEst": 855,
+          "volatileTailTokensEst": 61,
+          "systemHash": "05775fd70030",
+          "toolsHash": "b5a1481349fe"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "web-search",
+            "crypto-price",
+            "http-get",
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep",
+            "code-execute",
+            "list_autonomics",
+            "create_autonomic",
+            "update_autonomic",
+            "simulate_autonomic_trigger",
+            "run_autonomic_now",
+            "delete_autonomic",
+            "list_triggers",
+            "upsert_trigger",
+            "toggle_trigger",
+            "simulate_trigger",
+            "delete_trigger",
+            "list_connector_resources",
+            "create_connector_trigger",
+            "list_fleet_bots",
+            "get_bot_team",
+            "update_bot_team",
+            "delegate_plan",
+            "spawn_worker",
+            "list_workers",
+            "message_worker",
+            "stop_worker",
+            "clear_completed_workers",
+            "pin_memory",
+            "tidy_memory",
+            "memory_graph",
+            "spawn-agent",
+            "manage-agents",
+            "brief",
+            "activate-skill",
+            "find",
+            "request_user_input"
+          ],
+          "toolSchemaChars": 40788,
+          "systemPrefixChars": 3495,
+          "volatileTailChars": 767,
+          "toolSchemaTokensEst": 10197,
+          "systemPrefixTokensEst": 874,
+          "volatileTailTokensEst": 192,
+          "systemHash": "e4de66820402",
+          "toolsHash": "b5a1481349fe"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "web-search",
+            "crypto-price",
+            "http-get",
+            "file-read",
+            "list-directory",
+            "file-write",
+            "file-edit",
+            "grep",
+            "code-execute",
+            "list_autonomics",
+            "create_autonomic",
+            "update_autonomic",
+            "simulate_autonomic_trigger",
+            "run_autonomic_now",
+            "delete_autonomic",
+            "list_triggers",
+            "upsert_trigger",
+            "toggle_trigger",
+            "simulate_trigger",
+            "delete_trigger",
+            "list_connector_resources",
+            "create_connector_trigger",
+            "list_fleet_bots",
+            "get_bot_team",
+            "update_bot_team",
+            "delegate_plan",
+            "spawn_worker",
+            "list_workers",
+            "message_worker",
+            "stop_worker",
+            "clear_completed_workers",
+            "pin_memory",
+            "tidy_memory",
+            "memory_graph",
+            "spawn-agent",
+            "manage-agents",
+            "brief",
+            "activate-skill",
+            "find",
+            "request_user_input"
+          ],
+          "toolSchemaChars": 40788,
+          "systemPrefixChars": 3495,
+          "volatileTailChars": 700,
+          "toolSchemaTokensEst": 10197,
+          "systemPrefixTokensEst": 874,
+          "volatileTailTokensEst": 175,
+          "systemHash": "e4de66820402",
+          "toolsHash": "b5a1481349fe"
+        }
+      ],
+      "prefixStable": false,
+      "toolsStable": true
+    },
+    {
+      "arm": "cortex-agent-control",
+      "configNote": "buildChatAgentParams session agentConfig={\"provider\":\"test\",\"model\":\"test-model\",\"enableTools\":true,\"workspace\":\"/tmp/ra-tests-120580-xY9loe/cortex-wave0-ws-PZFHQE\",\"toolPosture\":\"auto\",\"agentControl\":true}; attachSessionControl(stub port)",
+      "iterations": [
+        {
+          "iter": 0,
+          "visibleToolNames": [
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 2907,
+          "systemPrefixChars": 743,
+          "volatileTailChars": 242,
+          "toolSchemaTokensEst": 727,
+          "systemPrefixTokensEst": 186,
+          "volatileTailTokensEst": 61,
+          "systemHash": "67cfa99d7e9f",
+          "toolsHash": "a8bfd92a2809"
+        },
+        {
+          "iter": 1,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 743,
+          "volatileTailChars": 767,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 186,
+          "volatileTailTokensEst": 192,
+          "systemHash": "67cfa99d7e9f",
+          "toolsHash": "645953eb3f05"
+        },
+        {
+          "iter": 2,
+          "visibleToolNames": [
+            "file-read",
+            "brief",
+            "find",
+            "discover-tools"
+          ],
+          "toolSchemaChars": 4556,
+          "systemPrefixChars": 743,
+          "volatileTailChars": 700,
+          "toolSchemaTokensEst": 1139,
+          "systemPrefixTokensEst": 186,
+          "volatileTailTokensEst": 175,
+          "systemHash": "67cfa99d7e9f",
+          "toolsHash": "645953eb3f05"
+        }
+      ],
+      "prefixStable": true,
+      "toolsStable": false
+    }
+  ]
+}
