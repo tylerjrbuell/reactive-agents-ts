@@ -205,11 +205,11 @@ describe("tool effect (read | write | unknown)", () => {
       }).pipe(Effect.provide(TestToolLayer)),
     );
 
-  it("trusted server: annotated read tool is read, unannotated is unknown, write hints are write", async () => {
+  it("trusted server: annotated read tool is read, unannotated is unknown, write hints are write, destructiveHint is destructive", async () => {
     await withStub(async (ep) => {
       expect(await effectMap(ep, { trustAnnotations: true })).toEqual({
         lookup: "read",
-        wipe: "write",
+        wipe: "destructive",
         browse: "unknown",
         plain: "unknown",
         write_it: "write",
@@ -222,7 +222,7 @@ describe("tool effect (read | write | unknown)", () => {
     await withStub(async (ep) => {
       const m = await effectMap(ep, {});
       expect(m["lookup"]).toBe("unknown");
-      expect(m["wipe"]).toBe("write");
+      expect(m["wipe"]).toBe("destructive");
       expect(m["write_it"]).toBe("write");
       expect(m["post_web"]).toBe("write");
       expect(m["plain"]).toBe("unknown");

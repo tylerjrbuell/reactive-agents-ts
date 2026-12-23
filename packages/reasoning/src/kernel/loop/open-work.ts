@@ -165,7 +165,7 @@ const retriedAdvisory = (state: KernelState, output: string, tool: string): bool
 type ToolSchemaOf =NonNullable<KernelInput["availableToolSchemas"]>[number];
 
 const declaredRead = (t: ToolSchemaOf): boolean => t.effect === "read" || t.mutatesExternalState === false;
-const declaredWrite = (t: ToolSchemaOf): boolean => t.effect === "write" || t.mutatesExternalState === true;
+const declaredWrite = (t: ToolSchemaOf): boolean => t.effect === "write" || t.effect === "destructive" || t.mutatesExternalState === true;
 
 const succeededAt = (s: ReasoningStep, tool: string): boolean =>
   s.type === "observation" &&

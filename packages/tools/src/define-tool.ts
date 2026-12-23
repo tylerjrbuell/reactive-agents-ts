@@ -74,6 +74,13 @@ export interface DefineToolOptions<A, O = unknown> {
    * NOT read-only (fail closed). This is a promise by the tool author.
    */
   mutatesExternalState?: boolean;
+  /** Mark calls as hard to undo: the tool's effect is then `"destructive"`. */
+  destructive?: boolean;
+  /**
+   * Per-call effect classifier (pure, fast): overrides the static effect for
+   * one call from its arguments. See `resolveToolEffect`.
+   */
+  effectOf?: ToolDefinition["effectOf"];
   /** Functional category for discovery. */
   category?: ToolDefinition["category"];
   /**
@@ -637,6 +644,8 @@ export function defineTool<A, O = unknown>(options: DefineToolOptions<A, O>): De
     timeoutMs = 30_000,
     requiresApproval = false,
     mutatesExternalState,
+    destructive,
+    effectOf,
     category,
     produces,
     returnType,
@@ -656,6 +665,8 @@ export function defineTool<A, O = unknown>(options: DefineToolOptions<A, O>): De
     requiresApproval,
     source: "function",
     ...(mutatesExternalState !== undefined ? { mutatesExternalState } : {}),
+    ...(destructive !== undefined ? { destructive } : {}),
+    ...(effectOf !== undefined ? { effectOf } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(produces !== undefined ? { produces } : {}),
     ...(returnType !== undefined ? { returnType } : {}),

@@ -31,7 +31,7 @@ export const PLAN_PRODUCER_POSTURE = "Role: planning agent. Never execute.";
 
 /** One tool as the planner sees it. `read` looks things up, `write` changes state outside the plan, `unknown` is treated as may-mutate. */
 export interface PlanCatalogTool extends CatalogToolView {
-  readonly effect: "read" | "write" | "unknown";
+  readonly effect: "read" | "write" | "destructive" | "unknown";
 }
 
 /** The planner's context. See the module header. */
@@ -69,7 +69,7 @@ export interface CatalogToolView {
   readonly signature: string;
   readonly description?: string;
   readonly params?: readonly ToolParamSchema[];
-  readonly effect?: "read" | "write" | "unknown";
+  readonly effect?: "read" | "write" | "destructive" | "unknown";
   /** The executables a command-running tool may run; rendered as one `commands` line. */
   readonly commandPolicy?: ShellCommandPolicy;
 }
@@ -113,7 +113,7 @@ export function renderCatalog(tools: readonly CatalogToolView[]): string {
       const notes = (params ?? []).filter((p) => p.description !== undefined && SHOWS_HOW.test(p.description)).map((p) => `\n    ${p.name}: ${p.description}`);
       const commands = shellCommandsText(t.commandPolicy);
       const commandsNote = commands !== undefined ? `\n    ${commands}` : "";
-      return `- ${t.name}${signature}${t.effect === "read" ? " [r]" : t.effect === "write" ? " [w]" : ""}${blurb !== undefined ? `: ${blurb}` : ""}${notes.join("")}${commandsNote}`;
+      return `- ${t.name}${signature}${t.effect === "read" ? " [r]" : t.effect === "write" || t.effect === "destructive" ? " [w]" : ""}${blurb !== undefined ? `: ${blurb}` : ""}${notes.join("")}${commandsNote}`;
     })
     .join("\n");
 }

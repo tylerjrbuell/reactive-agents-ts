@@ -39,6 +39,11 @@ export interface MCPReadOnlyDeclaration {
  * 3. Read-only: operator `readOnly` (all or listed) or a trusted
  *    `readOnlyHint: true` → `false` (read).
  * 4. Otherwise `undefined` (unknown).
+ *
+ * `destructiveHint: true` still returns `true` here (mutating, so never
+ * read-only). `ToolService.registerMCPServer` additionally sets the
+ * definition's `destructive` marker for it, so the call's effect is
+ * `"destructive"` rather than `"write"`.
  */
 export const classifyMCPToolMutation = (
   declaration: MCPReadOnlyDeclaration,

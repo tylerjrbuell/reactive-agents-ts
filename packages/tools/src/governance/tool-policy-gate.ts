@@ -11,6 +11,9 @@
  *     timeout, or malformed decision.
  */
 import { Cause, Context, Effect, Layer, Ref } from "effect";
+import type { ToolEffect } from "../read-only.js";
+
+const TOOL_EFFECTS: ReadonlyArray<ToolEffect> = ["read", "write", "destructive", "unknown"];
 
 /** Action a tool policy rule or gate evaluation can return. */
 export type ToolPolicyAction = "allow" | "deny" | "require-approval";
@@ -26,11 +29,21 @@ export interface ToolPolicyRequest {
   readonly arguments: Record<string, unknown>;
   readonly agentId: string;
   readonly sessionId: string;
+  /**
+   * Effect of THIS call (`resolveToolEffect`), resolved by `ToolService.execute`.
+   * Consulted by {@link ToolPolicyConfig.effects}.
+   */
+  readonly effect?: ToolEffect;
 }
 
 /** Decision returned by {@link ToolPolicyGate.evaluate}. */
 export interface ToolPolicyDecision {
   readonly decision: ToolPolicyAction;
+  /**
+   * The call's effect, echoed when the gate has `effects` rules configured and
+   * the request carried one. Absent otherwise.
+   */
+  readonly effect?: ToolEffect;
   /** Structured denial kind surfaced as `ToolAuthorizationError.reason`. */
   readonly kind?: "policy-denied" | "budget-exceeded";
   /** Human-readable explanation surfaced in `ToolAuthorizationError.message`. */
@@ -66,7 +79,13 @@ export interface ToolPolicyConfig {
    * pattern length) wins deterministically.
    */
   readonly rules?: Readonly<Record<string, ToolPolicyRule>>;
-  /** Action when no rule matches a tool name. Defaults to `"allow"`. */
+  /**
+   * Rules keyed by the call's {@link ToolEffect}. Precedence: exact name rule >
+   * most specific glob rule > `effects[effect]` > `defaultAction`. Budgets on an
+   * effect rule are counted per tool name, like any rule.
+   */
+  readonly effects?: Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>>;
+  /** Action when no rule matches a tool name or effect. Defaults to `"allow"`. */
   readonly defaultAction?: "allow" | "deny";
   /** Optional denial reason used when `defaultAction === "deny"`. */
   readonly defaultReason?: string;
@@ -87,6 +106,8 @@ export interface ToolUsageKey {
   readonly toolName: string;
   readonly agentId: string;
   readonly sessionId: string;
+  /** Effect of the calls being inspected; selects the same `effects` rule `evaluate` used. */
+  readonly effect?: ToolEffect;
 }
 
 /** Filter for {@link ToolPolicyGateHandle.reset}. Omit all fields to reset all usage. */
@@ -200,6 +221,21 @@ function resolvePolicyRule(
   return best;
 }
 
+/**
+ * Name rules first (exact > glob), then the `effects` rule for the call's
+ * effect. The synthetic pattern `effect:<effect>` names it in denial reasons.
+ */
+function resolveEffectiveRule(
+  config: ToolPolicyConfig,
+  toolName: string,
+  effect: ToolEffect | undefined,
+): MatchedRule | undefined {
+  const byName = resolvePolicyRule(config.rules, toolName);
+  if (byName !== undefined || effect === undefined) return byName;
+  const rule = config.effects?.[effect];
+  return rule === undefined ? undefined : { pattern: `effect:${effect}`, rule };
+}
+
 /** Validate and normalize a raw policy decision at runtime (fail-closed on malformed shape). */
 function normalizePolicyDecision(raw: unknown): ToolPolicyDecision {
   if (typeof raw !== "object" || raw === null) {
@@ -229,8 +265,12 @@ function normalizePolicyDecision(raw: unknown): ToolPolicyDecision {
   const rawReason = (raw as { reason?: unknown }).reason;
   const reason = typeof rawReason === "string" ? rawReason : undefined;
 
+  const rawEffect = (raw as { effect?: unknown }).effect;
+  const effect = TOOL_EFFECTS.find((e) => e === rawEffect);
+
   return {
     decision: decisionVal,
+    ...(effect !== undefined ? { effect } : {}),
     ...(kind !== undefined ? { kind } : {}),
     ...(reason !== undefined ? { reason } : {}),
   };
@@ -346,7 +386,17 @@ export function makeToolPolicyGate(
     const evaluate = (
       req: ToolPolicyRequest,
     ): Effect.Effect<ToolPolicyDecision, never> => {
-      const matched = resolvePolicyRule(config.rules, req.toolName);
+      const effect = req.effect;
+      if (config.effects === undefined || effect === undefined) return evaluateRule(req);
+      return evaluateRule(req).pipe(
+        Effect.map((d): ToolPolicyDecision => ({ ...d, effect })),
+      );
+    };
+
+    const evaluateRule = (
+      req: ToolPolicyRequest,
+    ): Effect.Effect<ToolPolicyDecision, never> => {
+      const matched = resolveEffectiveRule(config, req.toolName, req.effect);
       const rule = matched?.rule;
       const action: ToolPolicyAction = rule?.action ?? (matched ? "allow" : defaultAction);
 
@@ -430,7 +480,7 @@ export function makeToolPolicyGate(
     };
 
     const rollback = (req: ToolPolicyRequest): Effect.Effect<void, never> => {
-      const matched = resolvePolicyRule(config.rules, req.toolName);
+      const matched = resolveEffectiveRule(config, req.toolName, req.effect);
       const rule = matched?.rule;
       const scope: ToolPolicyScope = rule?.scope ?? defaultScope;
       const key = makeBucketKey(scope, req.agentId, req.sessionId, req.toolName);
@@ -485,7 +535,7 @@ export function makeToolPolicyGate(
     const getUsage = (
       usageKey: ToolUsageKey,
     ): Effect.Effect<ToolUsageRecord, never> => {
-      const matched = resolvePolicyRule(config.rules, usageKey.toolName);
+      const matched = resolveEffectiveRule(config, usageKey.toolName, usageKey.effect);
       const scope: ToolPolicyScope = matched?.rule.scope ?? defaultScope;
       const key = makeBucketKey(
         scope,

@@ -40,6 +40,7 @@ import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
 import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
+import { resolveToolEffect } from "./read-only.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
 
@@ -416,6 +417,7 @@ export const ToolServiceLive = Layer.effect(
         // call/cost budgets before approval or handler execution.
         const policyGateOpt = yield* Effect.serviceOption(ToolPolicyGate);
         const policyRequest = {
+          effect: resolveToolEffect(tool.definition, validatedArgs),
           toolName,
           riskLevel: tool.definition.riskLevel,
           requiresApproval: definitionRequiresApproval(tool.definition),
@@ -670,6 +672,8 @@ export const ToolServiceLive = Layer.effect(
               produces: "data",
               // Operator-declared only; undefined = unclassified (not read-only).
               ...(mutates === undefined ? {} : { mutatesExternalState: mutates }),
+              // destructiveHint beats every read declaration: effect "destructive".
+              ...(schema?.annotations?.destructiveHint === true ? { destructive: true } : {}),
               // Server-declared outputSchema as a compact type (code-action `Returns:`).
               ...(returnType === undefined ? {} : { returnType }),
             },

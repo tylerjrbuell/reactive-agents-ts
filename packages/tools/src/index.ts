@@ -530,7 +530,7 @@ export type { BuiltTool, ToolBuilderHandler } from "./tool-builder.js";
 
 // ─── Schema-Inferred Tool Factory ───
 export { defineTool } from "./define-tool.js";
-export { isReadOnlyTool, readOnlyTools, toolEffect } from "./read-only.js";
+export { isReadOnlyTool, readOnlyTools, toolEffect, resolveToolEffect } from "./read-only.js";
 export type { ToolEffect } from "./read-only.js";
 export type {
   DefineToolOptions,
