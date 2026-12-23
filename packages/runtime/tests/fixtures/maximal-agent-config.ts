@@ -136,6 +136,10 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       additionalCommands: ["gh"],
       commandAccess: { capabilities: ["github"], commands: ["jq"] },
       sandbox: "docker",
+      // `terminal.env` is not here: every `env` map is treated as secret and
+      // exported as an env reference (builder/secrets.ts), so it cannot round-trip by value.
+      readOnlyShell: true,
+      trustedCommands: ["bun test"],
     },
     builtins: true,
     disclosure: "discover",

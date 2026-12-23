@@ -115,6 +115,15 @@ export const ShellConfigSchema = Schema.Struct({
   ),
   /** `"host"` (default) or `"docker"` (throwaway hardened container). */
   sandbox: Schema.optional(Schema.Literal("host", "docker")),
+  /**
+   * Extra environment variables for the child shell, merged onto the minimal
+   * host environment. Loader, PATH and shell-startup keys are dropped.
+   */
+  env: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.String })),
+  /** Refuse every command not proven read-only (fail-closed). */
+  readOnlyShell: Schema.optional(Schema.Boolean),
+  /** Command rules (`"bun test"`) classified `write` instead of `unknown`. Does not widen the allow-list. */
+  trustedCommands: Schema.optional(Schema.Array(Schema.String)),
 });
 
 /** Object form of `.withThinking(options)`. A plain boolean is the quick on/off. */
