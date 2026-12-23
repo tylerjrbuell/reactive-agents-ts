@@ -176,7 +176,7 @@ export function classifyComplexity(
   toolCallCount: number,
   terminatedBy: string,
 ): "trivial" | "moderate" | "complex" {
-  const stoppedUnfinished = terminatedBy === "max_iterations" || terminatedBy === "guard_stop";
+  const stoppedUnfinished = terminatedBy === "max_iterations" || terminatedBy === "guard_stop" || terminatedBy === "budget_exceeded";
   if (iteration <= 1 && toolCallCount === 0 && !stoppedUnfinished) return "trivial";
   if (toolCallCount <= 2 && iteration <= 3 && (entropy ? entropy.composite < 0.4 : true)) return "moderate";
   return "complex";
@@ -272,7 +272,7 @@ export function deriveRunOutcome(
   // a failure; this is the two lanes agreeing.
   if (terminatedBy === "llm_error") return "failure";
 
-  if (terminatedBy === "max_iterations" || terminatedBy === "guard_stop") return "partial";
+  if (terminatedBy === "max_iterations" || terminatedBy === "guard_stop" || terminatedBy === "budget_exceeded") return "partial";
 
   // Errors occurred during the loop. An explicit finish (`final_answer` /
   // `final_answer_tool`) means the agent recovered and delivered — "partial",

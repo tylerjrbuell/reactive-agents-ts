@@ -298,7 +298,7 @@ describe("a run that ended failed is resumable", () => {
     await withTempDir(async (dir) => {
       const { result, row } = await stopOfLoopingRun(dir, (b) => b.withBudget({ tokenLimit: 1 }));
       expect(result.success).toBe(false);
-      expect(result.terminatedBy).toBe("max_iterations");
+      expect(result.terminatedBy).toBe("budget_exceeded");
       expect(result.stop).toMatchObject({ kind: "budget", reason: "budget_exceeded" });
       expect(row?.stop).toMatchObject({ kind: "budget", reason: "budget_exceeded" });
       expect(row?.status).toBe("failed");

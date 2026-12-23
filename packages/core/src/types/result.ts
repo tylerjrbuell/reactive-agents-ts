@@ -141,6 +141,12 @@ export const TerminatedBy = Schema.Literal(
    * reason is on `rawTerminatedBy` / `terminationReason`.
    */
   "guard_stop",
+  /**
+   * A budget limit (`costLimit` / `tokenLimit`) stopped the run, including the
+   * strict pre-call refusal when nothing fits the remaining budget. The raw
+   * reason is on `rawTerminatedBy` / `terminationReason`.
+   */
+  "budget_exceeded",
 );
 export type TerminatedBy = typeof TerminatedBy.Type;
 

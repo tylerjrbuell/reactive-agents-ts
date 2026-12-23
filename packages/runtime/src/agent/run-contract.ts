@@ -37,6 +37,9 @@
  * detection, stall, low progress, strategy-switch exhaustion) stopped
  * before the cap. Those runs were reported as `max_iterations` and threw
  * on a bare builder; listing it keeps that contract unchanged.
+ *
+ * `budget_exceeded` is the same kind of split: a strict pre-call budget
+ * refusal used to be reported as `max_iterations` and threw on a bare builder.
  */
 import {
     ExecutionError,

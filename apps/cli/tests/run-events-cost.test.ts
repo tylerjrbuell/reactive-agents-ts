@@ -80,4 +80,15 @@ describe("rax run --events jsonl: RunCostFinalized", () => {
     expect(typeof cost[0]?.["totalCostUsd"]).toBe("number");
     expect(typeof cost[0]?.["costComplete"]).toBe("boolean");
   }, TEST_TIMEOUT_MS);
+
+  it("a strict-budget-refused run ends budget_exceeded, not max_iterations (#527)", async () => {
+    const r = await runEvents(budgetAgent);
+    const done = r.lines.find((l) => l["_tag"] === "StreamCompleted");
+    expect(done).toBeDefined();
+    expect(done?.["terminatedBy"]).toBe("budget_exceeded");
+    const receipt = done?.["receipt"] as Record<string, unknown> | undefined;
+    expect(receipt?.["terminatedBy"]).toBe("budget_exceeded");
+    const verdict = r.lines.find((l) => l["_tag"] === "LedgerEntry" && (l["entry"] as Record<string, unknown>)["kind"] === "verdict");
+    expect((verdict?.["entry"] as Record<string, unknown> | undefined)?.["terminatedBy"]).toBe("budget_exceeded");
+  }, TEST_TIMEOUT_MS);
 });
