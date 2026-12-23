@@ -14,6 +14,7 @@ import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } fr
 import { isRedirectAmpersand, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
 import type { AllowedRoot } from "./path-policy.js";
 import { checkShellPaths } from "./shell-path-guard.js";
+import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 
 // The run's additional roots, for the handler (shell-execution.ts) to pass in.
 export { getAdditionalRoots } from "./path-policy.js";
@@ -31,13 +32,16 @@ const MAX_COMMAND_LENGTH = 4096;
  */
 export function sanitizeCommand(raw: string): string {
   if (raw.length > MAX_COMMAND_LENGTH) return "";
-  return raw
+  const cleaned = raw
     .replace(/\x00/g, " ")
     // eslint-disable-next-line no-control-regex
     .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "")
-    // Strip newlines and carriage returns — prevents CWE-78 newline injection
-    .replace(/[\r\n]+/g, " ")
     .trim();
+  // A single trailing heredoc keeps its newlines (they are data); see ./shell-heredoc.ts.
+  const unixLines = cleaned.replace(/\r\n/g, "\n");
+  if (!unixLines.includes("\r") && parseHeredoc(unixLines) !== null) return unixLines;
+  // Strip newlines and carriage returns — prevents CWE-78 newline injection
+  return cleaned.replace(/[\r\n]+/g, " ").trim();
 }
 
 /**
@@ -309,7 +313,13 @@ export function checkShellInput(
   }
 
   // ── 3b. Shell expansion / substitution check ──
-  const expansionIssue = detectShellExpansion(command);
+  // A heredoc body is data to `sh`, so the quote-aware scan covers the command line only;
+  // an unquoted body is scanned for the expansions `sh` performs there.
+  const heredoc = command.includes("\n") ? parseHeredoc(command) : null;
+  const expansionIssue =
+    heredoc === null
+      ? detectShellExpansion(command)
+      : detectShellExpansion(heredoc.head) ?? (heredoc.quoted ? null : heredocBodyExpansion(heredoc.body));
   if (expansionIssue !== null) {
     return refuse("shell-expansion", `Command blocked by security policy: ${expansionIssue}`);
   }
