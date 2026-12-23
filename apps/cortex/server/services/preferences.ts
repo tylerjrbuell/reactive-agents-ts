@@ -25,6 +25,8 @@ export const CortexPreferencesSchema = Schema.Struct({
   defaultModel: Schema.String.pipe(Schema.maxLength(256)),
   defaultToolPosture: ToolPostureSchema,
   ollamaEndpoint: Schema.String.pipe(Schema.maxLength(2048)),
+  /** Command the harness runs at the exit gate after workspace edits (`verify-command.ts`); empty = none. */
+  verifyCommand: Schema.String.pipe(Schema.maxLength(500)),
   // Notifications
   notificationLevel: Schema.Literal("all", "completions", "failures", "none"),
   notificationsEnabled: Schema.Boolean,
@@ -71,6 +73,7 @@ export const DEFAULT_CORTEX_PREFERENCES: CortexPreferences = {
   defaultModel: "",
   defaultToolPosture: "auto",
   ollamaEndpoint: "",
+  verifyCommand: "",
   notificationLevel: "completions",
   notificationsEnabled: false,
   runRetentionDays: 30,

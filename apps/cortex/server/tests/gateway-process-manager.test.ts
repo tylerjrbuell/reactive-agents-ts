@@ -479,25 +479,28 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
 
     expect(params.tools).toContain("discover-tools");
     expect(params.tools).toContain("activate-skill");
-    expect(params.tools).toContain("crypto-price");
+    // Wave 3.4 lean core: the classified shell is in, crypto-price / http-get / code-execute are out.
+    expect(params.tools).toContain("shell-execute");
     expect(params.tools).toContain("web-search");
-    expect(params.tools).toContain("http-get");
+    for (const dropped of ["crypto-price", "http-get", "code-execute"]) expect(params.tools).not.toContain(dropped);
     // Headless gateway runs have no chat-session lazy MCP host tool.
     expect(params.tools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(params.mcpConfigs).toEqual([]);
     expect(params.toolPolicy?.tools?.posture).toBe("auto");
     expect(params.toolPolicy?.tools?.effects?.read?.action).toBe("allow");
-    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("allow");
     expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("require-approval");
+    expect(params.approvalPolicy).toBeUndefined();
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
-    expect(params.approvalPolicy?.mode).toBe("block");
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
+    // Headless: no lazy MCP loader, so Auto leaves the framework default disclosure (core from iteration 0).
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
 
     const agentCfg = cortexParamsToAgentConfig(params);
     expect(agentCfg.userInteraction).toBe(false);
-    expect(agentCfg.tools?.disclosure).toBe("discover");
+    expect(agentCfg.tools?.disclosure).toBeUndefined();
     expect(agentCfg.tools?.allowedTools).toContain("discover-tools");
-    expect(agentCfg.tools?.allowedTools).toContain("crypto-price");
+    expect(agentCfg.tools?.allowedTools).toContain("shell-execute");
+    expect(agentCfg.tools?.allowedTools).not.toContain("crypto-price");
   });
 
   it("offers only safe read tools and denies mutations fail-closed for toolPosture: read-only", () => {
@@ -544,7 +547,9 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("deny");
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("deny");
     expect(params.approvalPolicy).toBeUndefined();
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("discover");
+    expect(params.terminalShellReadOnly).toBe(true); // Read-only's shell is the read-only preset
+    expect(params.tools).toContain("shell-execute");
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
   });
 
   it("still applies fail-closed toolPolicy and disclosure: discover when gatewayConfigToBuildParams is called without a posture bundle", () => {
@@ -560,7 +565,7 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     });
 
     expect(params.toolPolicy?.tools?.posture).toBe("auto");
-    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("require-approval");
+    expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("allow");
     expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("require-approval");
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
     expect(params.approvalPolicy?.mode).toBe("block");

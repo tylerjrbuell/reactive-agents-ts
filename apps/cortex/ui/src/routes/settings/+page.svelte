@@ -330,6 +330,20 @@
               />
             {/snippet}
           </SettingsRow>
+          <SettingsRow label="Verify command">
+            {#snippet help()}
+              Runs at the exit gate after a run edits workspace files. A non-zero exit keeps the run from reporting success. Leave empty for none.
+            {/snippet}
+            {#snippet control()}
+              <Input
+                id="settings-verify-command"
+                mono
+                placeholder="e.g. bun test or tsc --noEmit"
+                maxlength={500}
+                bind:value={localSettings.verifyCommand}
+              />
+            {/snippet}
+          </SettingsRow>
         </SettingsGroup>
 
         <SettingsGroup id="providers" title="Providers" icon="key" description="API keys for cloud providers: from the server's environment, or saved here.">

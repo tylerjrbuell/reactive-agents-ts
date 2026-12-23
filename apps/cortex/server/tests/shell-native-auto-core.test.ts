@@ -1,0 +1,335 @@
+// Run: bun run repo test apps/cortex/server/tests/shell-native-auto-core.test.ts
+/**
+ * Convergence Wave 3.4: the classified shell and workspace writes in Auto, the read-only shell in
+ * Read-only, the run token the shell receives, and the Settings verify command. Built agents run a
+ * scripted model (`provider: "test"`), so no live model is called.
+ *
+ * Decision rule (fixed before measuring): a call "ran" when its side effect is on disk (a created
+ * file) or its output is in the observations; it was "held" when the side effect is absent and the
+ * run either paused for approval or the observation says the call was refused. Surface counts are
+ * the tools the model sees at iteration 0 (the first `think` request's `tools`).
+ */
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { Effect } from "effect";
+import type { TestTurn } from "@reactive-agents/llm-provider";
+import { applySchema } from "../db/schema.js";
+import { insertMcpServer, replaceMcpCachedTools } from "../db/mcp-queries.js";
+import { getChatSession } from "../db/chat-queries.js";
+import { ChatSessionService } from "../services/chat-session-service.js";
+import { cortexAgentBuilder, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
+import { chatPostureParams } from "../services/chat-tool-params.js";
+import { createRunTokenService } from "../services/run-tokens.js";
+import { shellOverlayOption } from "../services/cortex-shell-overlay.js";
+import { openShellLease, shellLeaseForBuild } from "../services/run-shell-lease.js";
+import { patchPreferences } from "../services/preferences.js";
+import { withSettingsVerifyCommand } from "../services/verify-command.js";
+import { SETTINGS_OPS } from "../ops/settings-ops.js";
+import { LEAN_CORE_BUILTINS } from "../services/posture-tool-surface.js";
+
+let db: Database;
+let svc: ChatSessionService;
+let ws: string;
+
+beforeEach(() => {
+  db = new Database(":memory:");
+  applySchema(db);
+  svc = new ChatSessionService(db);
+  ws = mkdtempSync(join(tmpdir(), "cortex-w34-ws-"));
+  writeFileSync(join(ws, "a.txt"), "hello");
+});
+afterEach(async () => {
+  await svc.disposeAll();
+  db.close();
+  rmSync(ws, { recursive: true, force: true });
+});
+
+const baseCfg = (posture: string) => ({ provider: "test", model: "test-model", enableTools: true, workspace: ws, toolPosture: posture });
+
+const paramsOf = (sessionId: string): BuildCortexAgentParams => {
+  const row = getChatSession(db, sessionId)!;
+  return (
+    svc as unknown as {
+      buildChatAgentParams: (id: string, cfg: Record<string, unknown>, stable: string | undefined) => BuildCortexAgentParams;
+    }
+  ).buildChatAgentParams(sessionId, row.agentConfig, row.stableAgentId);
+};
+
+/** Run a scripted turn on the agent the chat path would build for `posture`. */
+async function runScript(posture: string, scenario: TestTurn[], extra: Partial<BuildCortexAgentParams> = {}) {
+  const sid = await svc.createSession({ agentConfig: baseCfg(posture) });
+  const builder = await cortexAgentBuilder({ ...paramsOf(sid), ...extra, testScenario: scenario });
+  const agent = await builder.build();
+  try {
+    return await agent.run("go");
+  } finally {
+    await agent.dispose();
+  }
+}
+
+const observationsOf = (r: Awaited<ReturnType<typeof runScript>>): string =>
+  (r.metadata.reasoningSteps ?? [])
+    .filter((s: { type: string }) => s.type === "observation")
+    .map((s: { content: string }) => s.content)
+    .join("\n");
+
+describe("posture tool surface", () => {
+  const surfaceOf = (cfg: Record<string, unknown>) => chatPostureParams({ provider: "test", ...cfg }, db);
+
+  it("Auto and Answer-for-me offer the lean coding core with the shell, from iteration 0", () => {
+    for (const toolPosture of ["auto", "answer-for-me"]) {
+      const p = surfaceOf({ toolPosture });
+      expect(p.mergedTools).toEqual(
+        expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+      );
+      for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(p.mergedTools).not.toContain(dropped);
+      expect(p.disclosure).toBeUndefined(); // framework default: the small core ships from iteration 0
+      expect(p.shellReadOnly).toBeUndefined();
+      expect(p.approvalPolicy).toBeUndefined(); // see leanCoreApproval in tool-posture.ts
+    }
+  });
+
+  it("a registered MCP server keeps strict discover so the lazy load_mcp_server flow works", () => {
+    insertMcpServer(db, "srv-x", { name: "x", transport: "stdio", command: "echo", args: [] });
+    replaceMcpCachedTools(db, "srv-x", [{ toolName: "x/search", description: "Search" }]);
+    expect(surfaceOf({ toolPosture: "auto" }).disclosure).toBe("discover");
+    expect(surfaceOf({ toolPosture: "read-only" }).disclosure).toBe("discover");
+  });
+
+  it("http-get is not in the lean core", () => {
+    expect(LEAN_CORE_BUILTINS.has("http-get")).toBe(false);
+  });
+
+  it("Read-only offers the shell as the read-only preset and no write tool", () => {
+    const p = surfaceOf({ toolPosture: "read-only" });
+    expect(p.mergedTools).toContain("shell-execute");
+    expect(p.shellReadOnly).toBe(true);
+    for (const w of ["file-write", "file-edit", "code-execute"]) expect(p.mergedTools).not.toContain(w);
+    expect(p.approvalPolicy).toBeUndefined();
+  });
+
+  it("require-approval and edits-only keep the default approval policy and no shell", () => {
+    for (const toolPosture of ["require-approval", "edits-only"]) {
+      const p = surfaceOf({ toolPosture });
+      expect(p.approvalPolicy).toEqual({ mode: "detach" });
+      expect(p.mergedTools).not.toContain("shell-execute");
+    }
+  });
+
+  it("the chat build forwards the read-only shell flag only for Read-only", async () => {
+    const ro = await svc.createSession({ agentConfig: baseCfg("read-only") });
+    const auto = await svc.createSession({ agentConfig: baseCfg("auto") });
+    expect(paramsOf(ro).terminalShellReadOnly).toBe(true);
+    expect(paramsOf(auto).terminalShellReadOnly).toBeUndefined();
+  });
+});
+
+describe("built agent behavior (scripted, zero tokens)", () => {
+  it("Auto runs a classified shell write and a workspace file-write with no approval", async () => {
+    const r = await runScript("auto", [
+      { toolCall: { name: "shell-execute", args: { command: "ls" } } },
+      { toolCall: { name: "shell-execute", args: { command: "touch made-by-shell.txt" } } },
+      { toolCall: { name: "file-write", args: { path: join(ws, "out.txt"), content: "x" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(String(r.output)).not.toContain("awaiting human approval");
+    expect(observationsOf(r)).toContain("a.txt"); // `ls` ran
+    expect(existsSync(join(ws, "made-by-shell.txt"))).toBe(true);
+    expect(existsSync(join(ws, "out.txt"))).toBe(true);
+  });
+
+  it("Auto refuses a destructive shell command (fail closed, the file stays)", async () => {
+    await runScript("auto", [
+      { toolCall: { name: "shell-execute", args: { command: "rm a.txt" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(existsSync(join(ws, "a.txt"))).toBe(true);
+  });
+
+  it("Read-only runs ls and refuses rm, a redirect and a write", async () => {
+    const r = await runScript("read-only", [
+      { toolCall: { name: "shell-execute", args: { command: "ls" } } },
+      { toolCall: { name: "shell-execute", args: { command: "rm a.txt" } } },
+      { toolCall: { name: "shell-execute", args: { command: "echo hi > b.txt" } } },
+      { toolCall: { name: "shell-execute", args: { command: "touch c.txt" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(observationsOf(r)).toContain("a.txt");
+    expect(existsSync(join(ws, "a.txt"))).toBe(true);
+    expect(existsSync(join(ws, "b.txt"))).toBe(false);
+    expect(existsSync(join(ws, "c.txt"))).toBe(false);
+  });
+
+  it("require-approval still pauses a workspace write", async () => {
+    const r = await runScript("require-approval", [
+      { toolCall: { name: "file-write", args: { path: join(ws, "held.txt"), content: "x" } } },
+      { text: "FINAL ANSWER: done." },
+    ]);
+    expect(String(r.output)).toContain("awaiting human approval");
+    expect(existsSync(join(ws, "held.txt"))).toBe(false);
+  });
+});
+
+describe("run token for the shell", () => {
+  const creds = () => {
+    const tokens = createRunTokenService({ onFact: () => undefined });
+    return { tokens, credentials: { tokens, cortexUrl: () => "http://127.0.0.1:4321" } };
+  };
+
+  it("a lease mints a posture-scoped token, exposes the env, and revokes on end", () => {
+    const { tokens, credentials } = creds();
+    const ro = openShellLease(credentials, { runKey: "run-ro", posture: "read-only" });
+    ro.begin();
+    expect(ro.env.CORTEX_URL).toBe("http://127.0.0.1:4321");
+    expect(tokens.authenticate(ro.env.CORTEX_RUN_TOKEN!)?.scopes).toEqual(["read"]);
+    const token = ro.env.CORTEX_RUN_TOKEN!;
+    ro.end();
+    expect(tokens.authenticate(token)).toBeUndefined();
+    expect(ro.env.CORTEX_RUN_TOKEN).toBeUndefined();
+
+    const auto = openShellLease(credentials, { runKey: "run-auto", posture: "auto" });
+    auto.begin();
+    expect(tokens.authenticate(auto.env.CORTEX_RUN_TOKEN!)?.scopes).toEqual(["read", "write"]);
+    auto.end();
+    auto.end(); // twice is safe
+  });
+
+  it("begin again replaces the previous token (one live token per lease)", () => {
+    const { tokens, credentials } = creds();
+    const lease = openShellLease(credentials, { runKey: "run-x", posture: "auto" });
+    lease.begin();
+    const first = lease.env.CORTEX_RUN_TOKEN!;
+    lease.begin();
+    expect(lease.env.CORTEX_RUN_TOKEN).not.toBe(first);
+    expect(tokens.authenticate(first)).toBeUndefined();
+    expect(tokens.authenticate(lease.env.CORTEX_RUN_TOKEN!)).toBeDefined();
+  });
+
+  it("no lease without credentials or without a shell", () => {
+    const { credentials } = creds();
+    const withShell = { terminalTools: true };
+    expect(shellLeaseForBuild(undefined, withShell, { runKey: "k", posture: "auto" })).toBeUndefined();
+    expect(shellLeaseForBuild(credentials, {}, { runKey: "k", posture: "auto" })).toBeUndefined();
+    expect(shellLeaseForBuild(credentials, withShell, { runKey: "k", posture: "auto" })).toBeDefined();
+  });
+
+  it("the token reaches the built shell and is revoked after each of two turns", async () => {
+    const { tokens, credentials } = creds();
+    svc.attachRunShellCredentials(credentials);
+    // The shell writes what it sees into the workspace; the file is the proof the env reached it.
+    const dump = (n: number) => ({
+      toolCall: { name: "shell-execute", args: { command: `printenv CORTEX_RUN_TOKEN CORTEX_URL > env-${n}.txt` } },
+    });
+    const sid = await svc.createSession({
+      agentConfig: {
+        provider: "test",
+        model: "test-model",
+        enableTools: true,
+        workspace: ws,
+        toolPosture: "explicit",
+        askBeforeRiskyTools: false,
+        terminalTools: true,
+        terminalShellAdditionalCommands: "printenv",
+        testScenario: [dump(1), { text: "FINAL ANSWER: one." }, dump(2), { text: "FINAL ANSWER: two." }],
+      },
+    });
+    const seen: string[] = [];
+    for (const [i, message] of ["first", "second"].entries()) {
+      await svc.chat(sid, message);
+      const file = join(ws, `env-${i + 1}.txt`);
+      expect(existsSync(file)).toBe(true);
+      const [token, url] = readFileSync(file, "utf8").trim().split("\n");
+      expect(token).toMatch(/^cortex_run_/); // the shell saw CORTEX_RUN_TOKEN
+      expect(url).toBe("http://127.0.0.1:4321");
+      seen.push(token!);
+      expect(tokens.authenticate(token!)).toBeUndefined(); // revoked in the turn's finally
+    }
+    expect(seen[0]).not.toBe(seen[1]); // a fresh token per turn on the one cached agent
+    const minted = tokens.recent().filter((f) => f.kind === "token_minted");
+    expect(minted.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("the token never enters the AgentConfig the build records", async () => {
+    const { credentials } = creds();
+    const lease = openShellLease(credentials, { runKey: "k", posture: "auto" });
+    lease.begin();
+    const builder = await cortexAgentBuilder({
+      provider: "test",
+      testScenario: [{ text: "ok" }],
+      tools: ["shell-execute"],
+      terminalTools: true,
+      workspace: ws,
+      terminalShellEnv: lease.env,
+    });
+    expect(JSON.stringify(builder.toConfig())).not.toContain(lease.env.CORTEX_RUN_TOKEN!);
+    lease.end();
+  });
+});
+
+describe("verify command", () => {
+  it("overlay trusts exactly the verify command and keeps the rest classified", () => {
+    const o = shellOverlayOption({ harness: { verifyCommand: "bun test" } }, true);
+    expect(o?.trustedCommands).toEqual(["bun test"]);
+    expect(o?.additionalCommands).toEqual(["bun"]);
+    expect(shellOverlayOption({}, true)).toBeUndefined();
+  });
+
+  it("Read-only drops trusted commands and sets the read-only shell", () => {
+    const o = shellOverlayOption({ terminalShellReadOnly: true, harness: { verifyCommand: "bun test" } }, true);
+    expect(o?.readOnlyShell).toBe(true);
+    expect(o?.trustedCommands).toBeUndefined();
+  });
+
+  it("Settings value persists, fills the harness, and a per-agent value wins", async () => {
+    expect(withSettingsVerifyCommand(db, undefined)).toBeUndefined();
+    await Effect.runPromise(patchPreferences(db, { verifyCommand: "  bun test  " }));
+    expect(withSettingsVerifyCommand(db, undefined)).toEqual({ verifyCommand: "bun test" });
+    expect(withSettingsVerifyCommand(db, { actionGrounding: true })).toEqual({ actionGrounding: true, verifyCommand: "bun test" });
+    expect(withSettingsVerifyCommand(db, { verifyCommand: "tsc --noEmit" })).toEqual({ verifyCommand: "tsc --noEmit" });
+  });
+
+  it("reaches the built chat agent's harness config and the exit gate", async () => {
+    await Effect.runPromise(patchPreferences(db, { verifyCommand: "echo verified" }));
+    const sid = await svc.createSession({ agentConfig: baseCfg("auto") });
+    const p = paramsOf(sid);
+    expect(p.harness?.verifyCommand).toBe("echo verified");
+    const builder = await cortexAgentBuilder({ ...p, testScenario: [{ text: "ok" }] });
+    expect(JSON.stringify(builder.toConfig())).toContain("echo verified");
+  });
+
+  it("the exit gate runs it after a workspace edit: a failing command keeps the run from succeeding", async () => {
+    const script: TestTurn[] = [
+      { toolCall: { name: "shell-execute", args: { command: "touch made.txt" } } },
+      { text: "FINAL ANSWER: done." },
+    ];
+    const ok = await runScript("auto", script, { harness: { verifyCommand: "ls made.txt" } });
+    const bad = await runScript("auto", script, { harness: { verifyCommand: "ls no-such-file.txt" } });
+    expect(ok.success).toBe(true);
+    expect(bad.success).toBe(false);
+    expect(String(bad.error ?? bad.output)).toContain("no-such-file");
+  });
+
+  it("a tools-off chat gets no verify command", async () => {
+    await Effect.runPromise(patchPreferences(db, { verifyCommand: "echo verified" }));
+    const sid = await svc.createSession({ agentConfig: { provider: "test", toolPosture: "explicit", enableTools: false } });
+    expect(paramsOf(sid).harness?.verifyCommand).toBeUndefined();
+  });
+
+  it("settings.update refuses verifyCommand (operator-only) and settings.get returns it", async () => {
+    await Effect.runPromise(patchPreferences(db, { verifyCommand: "bun test" }));
+    const update = SETTINGS_OPS.find((o) => o.id === "settings.update")!;
+    const get = SETTINGS_OPS.find((o) => o.id === "settings.get")!;
+    const deps = { db, ollamaEndpoint: { get: () => undefined }, providerKeys: { list: () => ({ ok: true, value: [] }) }, notify: () => undefined } as never;
+    const refused = await Effect.runPromise(
+      Effect.either((update as unknown as { run: (d: never, i: unknown) => Effect.Effect<unknown, { code: string }> }).run(deps, { patch: { verifyCommand: "rm -rf x" } })),
+    );
+    expect(refused._tag).toBe("Left");
+    if (refused._tag === "Left") expect(refused.left.code).toBe("operator-only");
+    const got = (await Effect.runPromise((get as unknown as { run: (d: never, i: unknown) => Effect.Effect<{ preferences: { verifyCommand: string } }> }).run(deps, {}))) as { preferences: { verifyCommand: string } };
+    expect(got.preferences.verifyCommand).toBe("bun test");
+    expect(readFileSync(join(ws, "a.txt"), "utf8")).toBe("hello");
+  });
+});

@@ -99,14 +99,41 @@
   background: var(--cortex-surface-2);
 }
 
+.agent-config-panel .acp-posture-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--cortex-line-strong);
+  border-radius: var(--cortex-r-ctl);
+  background: var(--cortex-surface-2);
+}
+.agent-config-panel .acp-posture-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.agent-config-panel .acp-posture-runtime {
+  margin: 0;
+  font-family: var(--cortex-font-ui);
+  font-size: var(--cortex-t-xs);
+  line-height: var(--cortex-lh-ui);
+  color: var(--cortex-text-2);
+}
+
 /* Selectable tool chips (cyan = tools and data, spec principle 2). */
 .agent-config-panel .acp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-config-panel .acp-toolchip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
+  min-height: 26px;
+  height: auto;
+  padding: 3px 10px;
+  line-height: 1.3;
+  max-width: 100%;
   border-radius: var(--cortex-r-chip);
   border: 1px solid var(--cortex-line-strong);
   background: var(--cortex-surface-1);

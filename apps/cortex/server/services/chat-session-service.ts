@@ -36,7 +36,8 @@ import { buildCortexAgent, type BuildCortexAgentParams } from "./build-cortex-ag
 import { waitsLive, durableApprovals } from "./durable-approvals.js";
 import { attachChatIngest, type ChatIngestSink } from "./chat-ingest.js";
 import { CortexIngestService } from "./ingest-service.js";
-import { applyDefaultChatPosture, templateChatParams } from "./chat-tool-params.js";
+import { applyDefaultChatPosture, resolveToolPosture, templateChatParams } from "./chat-tool-params.js";
+import { shellLeaseForBuild, type RunShellCredentials } from "./run-shell-lease.js";
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { CortexTurnPinState } from "./cortex-chat-extensions.js";
@@ -139,6 +140,7 @@ export class ChatSessionService {
   /** Proposal port behind the `session-control` tool; set once at startup (the proposal service needs this service, so it cannot be a constructor arg). */
   private sessionControl: SessionControlPort | undefined;
   private cortexOps: CortexOpDeps | undefined;
+  private shellCredentials: RunShellCredentials | undefined;
   private readonly cortexTurnPins = new CortexTurnPinState();
   private readonly mcpLazy = new McpLazyTurnState();
 
@@ -240,6 +242,8 @@ export class ChatSessionService {
 
   attachSessionControl(port: SessionControlPort): void { this.sessionControl = port; }
   attachCortexOps(deps: CortexOpDeps): void { this.cortexOps = deps; }
+  /** Run-token source for the chat shell (`run-shell-lease.ts`); set once at startup, after the ops API exists. */
+  attachRunShellCredentials(credentials: RunShellCredentials): void { this.shellCredentials = credentials; }
   connectedMcpSummary(): { readonly servers: number; readonly tools: number } { return this.mcpLazy.connectedSummary(this.db); }
 
   private prepareCortexPins(id: string, cfg: Record<string, unknown>, pins?: readonly string[]): Promise<boolean> {
@@ -564,7 +568,12 @@ export class ChatSessionService {
     const resolved = built.documents ? await this.documents.resolve(sessionId, built.documents) : undefined;
     const { documents: _unresolved, ...rest } = built;
     const params = resolved && resolved.length > 0 ? { ...rest, documents: resolved } : rest;
-    const agent = await buildCortexAgent(params);
+    // The shell's run token: minted per turn (chat-turn-executor), revoked when the turn ends or the session is disposed.
+    const shellLease = shellLeaseForBuild(this.shellCredentials, params, {
+      runKey: `chat:${sessionId}`,
+      posture: resolveToolPosture(agentConfig),
+    });
+    const agent = await buildCortexAgent(shellLease ? { ...params, terminalShellEnv: shellLease.env } : params);
     hydrateRef.current = async (serverId) => {
       const res = await hydrateMcpServerLive(this.db, serverId, (eff) =>
         agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
@@ -605,6 +614,7 @@ export class ChatSessionService {
       ? durableApprovals.watchLive({ agentId: stableAgentId ?? sessionId, agent, chatSessionId: sessionId })
       : undefined;
     const unsubscribe = () => {
+      shellLease?.end();
       unLive?.();
       ingest?.detach();
       unRecorders();
@@ -624,7 +634,7 @@ export class ChatSessionService {
         ).catch(() => {});
       }
     };
-    return { session, agent, unsubscribe, ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
+    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {
