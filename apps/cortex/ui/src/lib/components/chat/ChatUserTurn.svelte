@@ -9,6 +9,8 @@
   import { endingBadge } from "$lib/turn-ending.js";
   import { userTurnView } from "$lib/chat-edit-restore.js";
   import { parseWorkerWakeTurn } from "$lib/bot-worker-wakeup.js";
+  import { parsePeerMessageTurn } from "$lib/peer-message-turn.js";
+  import PeerMessageCard from "$lib/components/chat/PeerMessageCard.svelte";
   import { fade } from "svelte/transition";
 
   interface BotSubAgentNavigator {
@@ -33,6 +35,7 @@
   // Tags show as chips; an attached-file block in the text never renders (chat-edit-restore.ts).
   const view = $derived(userTurnView(turn));
   const workerWake = $derived(parseWorkerWakeTurn(turn.content));
+  const peerMessage = $derived(parsePeerMessageTurn(turn.content));
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
 </script>
 
@@ -68,7 +71,11 @@
     </button>
   {/if}
   {#if view.attachments.length > 0}<ChatSentAttachments attachments={view.attachments} />{/if}
-  <div class="bubble">{workerWake ? workerWake.summary : view.text}</div>
+  {#if peerMessage}
+    <PeerMessageCard info={peerMessage} />
+  {:else}
+    <div class="bubble">{workerWake ? workerWake.summary : view.text}</div>
+  {/if}
   <ChatTurnActions
     {turn}
     showActions={!turn.streaming && idle}

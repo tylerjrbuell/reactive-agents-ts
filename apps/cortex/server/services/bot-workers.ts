@@ -655,13 +655,15 @@ export function resumeBotWorker(
 
 /**
  * Append a directive message into a worker's dedicated chat session so the
- * user or parent Bot can steer it directly. Refuses stopped workers.
+ * user or parent Bot can steer it directly. Refuses stopped workers. The `worker.message` op then starts
+ * a real turn (`startWorkerMessageTurn`) and passes `skipTranscript` so the directive is stored once.
  */
 export function messageBotWorker(
   db: BotWorkersDb,
   parentBotId: string,
   workerId: string,
   message: string,
+  opts?: { readonly skipTranscript?: boolean },
 ): MessageBotWorkerResult {
   const trimmed = message.trim();
   if (!trimmed) {
@@ -683,13 +685,16 @@ export function messageBotWorker(
     };
   }
 
-  appendChatTurn(db, {
-    sessionId: existing.worker.sessionId,
-    role: "user",
-    content: trimmed,
-    tokensUsed: 0,
-  });
-  updateSessionLastUsed(db, existing.worker.sessionId);
+  // `skipTranscript`: the caller runs a real turn that stores the directive itself (`bot-worker-message-turn.ts`).
+  if (opts?.skipTranscript !== true) {
+    appendChatTurn(db, {
+      sessionId: existing.worker.sessionId,
+      role: "user",
+      content: trimmed,
+      tokensUsed: 0,
+    });
+    updateSessionLastUsed(db, existing.worker.sessionId);
+  }
 
   const now = Date.now();
   const nextStatus: BotWorkerStatus =

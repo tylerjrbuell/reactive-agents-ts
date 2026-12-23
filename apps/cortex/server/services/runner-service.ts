@@ -371,10 +371,10 @@ const defaultCortexHttpUrl = (): string =>
 export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) => {
   const stopGraceMs = options.stopGraceMs ?? 5_000;
   const settleTimeoutMs = options.settleTimeoutMs ?? 5_000;
-  const scratchDataDir = resolveScratchDataDir(options.db as { readonly filename?: string } | undefined, options.dataDir);
   return Layer.effect(
   CortexRunnerService,
   Effect.gen(function* () {
+    const scratchDataDir = resolveScratchDataDir(options.db as { readonly filename?: string } | undefined, options.dataDir); // layer build, not module load: avoids an import-cycle TDZ in cortex-data-dir
     // Services captured here during Layer composition — NOT inside method bodies.
     // Effect-TS Layer context is only available during build time; method closures
     // must reference captured values, not yield from the service context.

@@ -56,6 +56,8 @@ import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { shellLeaseForBuild, type RunShellCredentials, type ShellLease } from "./run-shell-lease.js";
 import { withSettingsVerifyCommand } from "./verify-command.js";
+import { buildGatewayFleetTool, withCortexToolName, type GatewayFleetTool } from "./gateway-fleet-tool.js";
+import type { CortexOpDeps } from "../ops/types.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 
 /**
@@ -74,6 +76,8 @@ export function gatewayConfigToBuildParams(input: {
   readonly mcpConfigs: readonly MCPServerConfig[];
   /** Shared Tool Posture bundle resolved via `resolveToolPostureBundle(config, db, { headless: true })`. */
   readonly posture?: ToolPostureBundle;
+  /** The posture-filtered `cortex` tool for an orchestrator / peer Bot's autonomous run (`gateway-fleet-tool.ts`). */
+  readonly fleetTool?: GatewayFleetTool;
 }): BuildCortexAgentParams {
   const { agentId, name, config } = input;
   const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
@@ -138,11 +142,13 @@ export function gatewayConfigToBuildParams(input: {
     const concrete = allow.filter((t): t is string => typeof t === "string" && t.trim() !== "" && !t.includes("*"));
     return concrete.length > 0 ? concrete : undefined;
   })();
-  const resolvedTools = postureActive && input.posture
+  const baseTools = postureActive && input.posture
     ? input.posture.mergedTools
     : explicitTools && explicitTools.length > 0
       ? explicitTools
       : autonomicManifestAllow ?? explicitTools;
+  // An allowlist must name the fleet `cortex` tool, or the framework filters it out.
+  const resolvedTools = input.fleetTool ? withCortexToolName(baseTools) : baseTools;
   const taskContext = coerceTaskContextRecord(config.taskContext);
   const skills = parseCortexSkillsConfig(config.skills);
   const documents = parseDocumentSpecs(config.documents);
@@ -171,10 +177,12 @@ export function gatewayConfigToBuildParams(input: {
     role: str(config.role),
     dynamicSubAgents: dynamicSubAgents?.enabled === true,
     botId: agentId,
+    hasWorkerTools: input.fleetTool !== undefined,
   });
+  const promptLines = [...delegationLines, ...(input.fleetTool?.systemLines ?? [])];
   const systemPrompt =
-    delegationLines.length > 0
-      ? [baseSystemPrompt, ...delegationLines].filter(Boolean).join("\n\n")
+    promptLines.length > 0
+      ? [baseSystemPrompt, ...promptLines].filter(Boolean).join("\n\n")
       : baseSystemPrompt;
 
   return {
@@ -197,6 +205,7 @@ export function gatewayConfigToBuildParams(input: {
     ...(skills ? { skills } : {}),
     mcpConfigs: [...input.mcpConfigs],
     ...(resolvedTools !== undefined ? { tools: resolvedTools } : {}),
+    ...(input.fleetTool ? { extraTools: [input.fleetTool.tool] } : {}),
     ...(additionalToolNames ? { additionalToolNames } : {}),
     ...(Array.isArray(config.agentTools) ? { agentTools: config.agentTools as CortexAgentToolEntry[] } : {}),
     ...(dynamicSubAgents ? { dynamicSubAgents } : {}),
@@ -284,6 +293,12 @@ export class GatewayProcessManager {
   private shellCredentials: RunShellCredentials | undefined;
   attachRunShellCredentials(credentials: RunShellCredentials): void {
     this.shellCredentials = credentials;
+  }
+
+  /** Op deps for the fleet `cortex` tool an orchestrator / peer Bot's autonomous run gets; set once at startup. */
+  private cortexOps: CortexOpDeps | undefined;
+  attachCortexOps(deps: CortexOpDeps): void {
+    this.cortexOps = deps;
   }
 
   /** The agent row was deleted (after the delete): the hub drops the channels and routes migrated from it. */
@@ -570,6 +585,8 @@ export class GatewayProcessManager {
         config,
       });
 
+      // An orchestrator / peer Bot's autonomous run gets the posture-filtered `cortex` tool (fleet ops), like its Home Chat.
+      const fleetTool = buildGatewayFleetTool(this.cortexOps, config, posture.posture);
       // A cron fire is a one-shot `agent.run()`: it never starts the gateway loop, so it builds
       // without the gateway block (access control and queue belong to the channel host's agent).
       const { gateway: _gatewayLoopOnly, ...buildParams } = gatewayConfigToBuildParams({
@@ -578,6 +595,7 @@ export class GatewayProcessManager {
         config,
         mcpConfigs: posture.posture === "explicit" ? mcpConfigs : posture.mcpConfigs,
         posture,
+        ...(fleetTool ? { fleetTool } : {}),
       });
       // The run's shell token: minted now, revoked when the run ends (the `.finally` below) or fails to start (the `catch`).
       shellLease = shellLeaseForBuild(this.shellCredentials, buildParams, { runKey: runId, posture: posture.posture });

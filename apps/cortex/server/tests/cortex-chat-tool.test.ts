@@ -39,15 +39,15 @@ function fixture(overrides?: Parameters<typeof makeTestCortexOpDeps>[0]) {
 }
 
 describe("Wave 2.4 — single registry-projected cortex tool", () => {
-  it("projects all 53 CortexOps with exact per-call effectOf classification", () => {
-    expect(CORTEX_OPS.length).toBe(53);
+  it("projects all 56 CortexOps with exact per-call effectOf classification", () => {
+    expect(CORTEX_OPS.length).toBe(56);
     const { deps } = fixture();
     const tool = makeCortexChatTool(deps, { posture: "auto" });
 
     expect(tool.definition.name).toBe(CORTEX_TOOL_NAME);
     expect(toolEffect(tool.definition)).toBe("write");
     const opParam = tool.definition.parameters.find((p) => p.name === "op");
-    expect(opParam?.enum?.length).toBe(53);
+    expect(opParam?.enum?.length).toBe(56);
 
     for (const op of CORTEX_OPS) {
       expect(opParam?.enum).toContain(op.id);

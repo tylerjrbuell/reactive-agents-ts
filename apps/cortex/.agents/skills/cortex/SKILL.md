@@ -71,16 +71,19 @@ When calling `reflex.create` (with `offer: true` for creation cards):
 
 ## Bot Inbox, Fleet Teams, and Workers
 
-- `op: inbox.list` — list durable work items, decision gates, waits, and stimuli. Optional input fields: `botId`, `status`, `gateStatus`, `limit`.
+- `op: inbox.list` — list durable work items, decision gates, waits, and stimuli. Optional input fields: `agentId` (bot ID filter), `status`, `gateStatus`, `outcome`, `limit`.
 - `op: inbox.get` — inspect one work item and its gates/waits. Input fields: `workItemId`.
-- `op: inbox.answer` (write) — answer a pending decision gate. Input fields: `gateId`, `decision` (`approve`, `deny`, or `answer`), optional `note`, `answer`.
+- `op: inbox.answer` (write) — answer a pending decision gate. Input fields: `gateId`, optional `decision` (`approved` or `denied`), optional `answer` (text answer for a question gate), `note`.
 - `op: team.list` — list fleet bots with role, posture, model, and peer count. No input required.
 - `op: team.get` — inspect a bot role, teamwork pattern, and peer delegation contracts. Input fields: `botId`.
-- `op: team.update` (write) — update a bot role, teamwork pattern, or peer list. Input fields: `botId`, optional `role`, `teamworkPattern`, `peers`.
+- `op: team.update` (write) — update a bot role, teamwork pattern, or peer list. Input fields: `botId`, optional `role` (`specialist` or `orchestrator`), `pattern` (`router`, `fanout-synthesis`, or `maker-checker`), `maxParallelLegs`, `peers`.
+- `op: team.delegate` (write) — an orchestrator bot hands one task to its peer bots under governed budgets. Child tool posture never exceeds the parent. Input fields: `botId` (the orchestrator), `task`, optional `pattern` (`parallel`, `sequential`, `router`, `fanout-synthesis`, or `maker-checker`; defaults to the bot's stored pattern), `maxParallelLegs` (1 to 8), `peerAssignments` (per-peer overrides, each with `peerBotId` plus optional `objective`, `verb`, `maxCostUsd`, `maxTokens`, `maxIterations`, `toolPosture`). Results show as a delegation card in the bot's Home Chat.
+- `op: peer.send` (write) — send an audited message to a peer bot's Home Chat. Input fields: `fromBotId`, `toBotId`, `kind` (`question`, `handoff`, or `status`), `message`, optional `awaitReply` (defaults to true for a question, false otherwise), `timeoutMs` (reply wait, default one hour). The result holds a `messageId`; the recipient needs it to answer.
+- `op: peer.reply` (write) — answer a peer message once. Input fields: `messageId` (from the `peer.send` result), `fromBotId` (must be the original recipient), `message`. The reply wakes the sender's Home Chat.
 - `op: worker.list` — list persistent workers under a parent bot. Input fields: `parentBotId`.
-- `op: worker.spawn` (write) — spawn a persistent worker under a parent bot. Input fields: `parentBotId`, `name`, `task`, optional `provider`, `model`, `toolPosture`.
-- `op: worker.message` (write) — send a directive message to a worker. Input fields: `workerId`, `message`.
-- `op: worker.stop` (write) — stop a running worker. Input fields: `workerId`.
+- `op: worker.spawn` (write, offerable) — spawn a persistent worker under a parent bot. Input fields: `parentBotId`, `name`, optional `slug`, `provider`, `model`, `toolPosture`, `budgetCapUsd`, `systemPrompt`, `wakeParentOnDone` (default true). Give the worker its work with `worker.message` after it exists.
+- `op: worker.message` (write) — send a directive message to a worker. Input fields: `parentBotId`, `workerId` (ID or slug), `message`.
+- `op: worker.stop` (write) — stop a running worker. Input fields: `parentBotId`, `workerId` (ID or slug).
 - `op: worker.clear` (destructive, approval-gated) — archive and clear completed workers. Input fields: `parentBotId`.
 
 ## Memory, MCP, Skills, Lab, Evals, and Settings
@@ -93,7 +96,7 @@ When calling `reflex.create` (with `offer: true` for creation cards):
 - `op: mcp.toggle` (write) — enable or disable an MCP server. Input fields: `name`, `enabled`.
 - `op: mcp.delete` (destructive, approval-gated) — delete a saved MCP server. Input fields: `name`.
 - `op: skills.list` — list library and filesystem skills. Optional input fields: `root`.
-- `op: skills.setMode` (write) — set a living agent skill evolution mode (`auto`, `suggest`, `locked`). Input fields: `agentId`, `name`, `mode`.
+- `op: skills.setMode` (write) — set a living agent skill evolution mode (`auto`, `suggest`, `locked`). Input fields: `agentId`, `skillName`, `mode`.
 - `op: skills.delete` (destructive, approval-gated) — delete a SQLite library skill. Input fields: `id`.
 - `op: lab.list` — list saved Lab and Gateway agents. No input required.
 - `op: lab.save` (write) — create or update a saved Lab agent. Input fields: `name`, optional `id`, `description`, `config`.

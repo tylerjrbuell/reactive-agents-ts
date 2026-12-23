@@ -105,6 +105,8 @@ import {
   installBotWorkerWakeupService,
   makeBotWorkerWakeupService,
 } from "./services/bot-worker-wakeup.js";
+import { installBotWorkerTurnRunner } from "./services/bot-worker-message-turn.js";
+import { installPeerTurnRunner } from "./services/peer-message-wakeup.js";
 import { makeDetachedRunner } from "./services/chat-detached-run.js";
 import { ChatProposalService } from "./services/chat-proposal-service.js";
 import { createProposalHost } from "./services/proposal-host.js";
@@ -273,12 +275,18 @@ export async function startCortexServer(
   void reflexSupervisor.start();
 
   // Reactive Bot Worker suspend & wake via WaitService.deliverEvent + WakeupBoundary (Item 212).
-  installBotWorkerWakeupService(
-    makeBotWorkerWakeupService({
-      db: runtime.rawDb,
-      runHomeChatTurn: (sessionId, message) => runDetached(sessionId, message),
-    }),
-  );
+  const workerWakeup = makeBotWorkerWakeupService({
+    db: runtime.rawDb,
+    runHomeChatTurn: (sessionId, message) => runDetached(sessionId, message),
+  });
+  installBotWorkerWakeupService(workerWakeup);
+  // `peer.send` / `peer.reply` wakes and `worker.message` directives run a real chat turn through the same detached runner.
+  installPeerTurnRunner((sessionId, message) => runDetached(sessionId, message));
+  installBotWorkerTurnRunner((sessionId, message) => runDetached(sessionId, message));
+  // Wakes queued before a restart (paused or busy recipients) go out now.
+  void workerWakeup.drainAllQueuedWakes().catch((err) => {
+    cortexLog("warn", "server", "startup drain of queued wakes failed", { error: String(err) });
+  });
 
   const chatGoalService = new ChatGoalService(runtime.rawDb, runDetached);
   chatGoalService.recoverOnBoot();
@@ -396,6 +404,7 @@ export async function startCortexServer(
     },
   };
   chatSessionService.attachCortexOps(opDeps);
+  runtime.gateway.attachCortexOps(opDeps);
   // Ops API credentials: run tokens (minted per run, memory only), the 0600 user token file, CORTEX_TOKEN.
   const userTokenFile = ensureUserTokenFile(storage.placement.dir);
   if (!userTokenFile.ok) cortexLog("warn", "ops-token", `user token file not usable, only CORTEX_TOKEN and run tokens are accepted: ${userTokenFile.reason}`);
@@ -687,6 +696,8 @@ export async function startCortexServer(
       await runtime.hub.stop();
       await app.stop(true);
       installBotWorkerWakeupService(null);
+      installPeerTurnRunner(null);
+      installBotWorkerTurnRunner(null);
       installOllamaEndpointStore(null); // restores the env the server started with
     },
   };
