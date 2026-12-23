@@ -493,12 +493,13 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     // Headless: nobody answers a prompt, so the gate refuses the calls Auto holds (block mode).
     expect(params.approvalPolicy).toEqual({ mode: "block" });
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
-    // Headless: no lazy MCP loader, so Auto leaves the framework default disclosure (core from iteration 0).
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
+    // Auto posture defaults to `"auto"` disclosure (pins lean coding core on iteration 0 via focusedTools).
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
 
     const agentCfg = cortexParamsToAgentConfig(params);
     expect(agentCfg.userInteraction).toBe(false);
-    expect(agentCfg.tools?.disclosure).toBeUndefined();
+    expect(agentCfg.tools?.disclosure).toBe("auto");
+    expect(agentCfg.tools?.focusedTools).toContain("shell-execute");
     expect(agentCfg.tools?.allowedTools).toContain("discover-tools");
     expect(agentCfg.tools?.allowedTools).toContain("shell-execute");
     expect(agentCfg.tools?.allowedTools).not.toContain("crypto-price");
@@ -550,7 +551,7 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(params.approvalPolicy).toBeUndefined();
     expect(params.terminalShellReadOnly).toBe(true); // Read-only's shell is the read-only preset
     expect(params.tools).toContain("shell-execute");
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
   });
 
   it("still applies fail-closed toolPolicy and disclosure: discover when gatewayConfigToBuildParams is called without a posture bundle", () => {

@@ -146,6 +146,43 @@ export function formatCortexOpError(
   return base;
 }
 
+const CORTEX_ENVELOPE_KEYS: ReadonlySet<string> = new Set(["op", "input", "offer"]);
+
+/**
+ * Deterministically fold stray top-level operation fields into `input` when a model
+ * passes flat args (e.g. `{"op":"autonomic.get","botId":"x"}`) without `input`.
+ * If `args.input` is already present alongside stray top-level keys, returns an
+ * explicit error hint so the model fixes the call shape.
+ */
+export function foldCortexToolArgs(
+  rawArgs: Record<string, unknown>,
+): { readonly ok: true; readonly args: Record<string, unknown> } | { readonly ok: false; readonly error: string } {
+  const stray: Record<string, unknown> = {};
+  let hasStray = false;
+  for (const [k, v] of Object.entries(rawArgs)) {
+    if (CORTEX_ENVELOPE_KEYS.has(k) || v === undefined) continue;
+    stray[k] = v;
+    hasStray = true;
+  }
+  if (!hasStray) {
+    return { ok: true, args: rawArgs };
+  }
+  if (rawArgs.input !== undefined) {
+    return {
+      ok: false,
+      error: 'Wrap operation fields inside "input": { ... }',
+    };
+  }
+  return {
+    ok: true,
+    args: {
+      ...(rawArgs.op !== undefined ? { op: rawArgs.op } : {}),
+      ...(rawArgs.offer !== undefined ? { offer: rawArgs.offer } : {}),
+      input: stray,
+    },
+  };
+}
+
 /** Build a concise, brace-free description listing the permitted `op` IDs for this posture. */
 function buildToolDescription(isReadOnly: boolean, opIds: readonly string[]): string {
   const header = isReadOnly
@@ -219,6 +256,15 @@ export function makeCortexChatTool(
             }),
           );
         }
+        const validationError = op.validate?.(decoded.right);
+        if (validationError) {
+          return Effect.fail(
+            new ToolExecutionError({
+              message: stripBraces(validationError),
+              toolName: CORTEX_TOOL_NAME,
+            }),
+          );
+        }
         const validated =
           typeof decoded.right === "object" && decoded.right !== null && !Array.isArray(decoded.right)
             ? (decoded.right as Record<string, unknown>)
@@ -262,6 +308,15 @@ export function makeCortexChatTool(
           }),
         );
       }
+      const validationError = op.validate?.(decoded.right);
+      if (validationError) {
+        return Effect.fail(
+          new ToolExecutionError({
+            message: stripBraces(validationError),
+            toolName: CORTEX_TOOL_NAME,
+          }),
+        );
+      }
 
       return op.run(deps, decoded.right).pipe(
         Effect.mapError(
@@ -278,8 +333,22 @@ export function makeCortexChatTool(
 
   // Advertise the posture-filtered closed op enum on the wire schema while allowing
   // unknown strings to reach the handler for deterministic Levenshtein healing.
+  // Wrap `tool.handler` to fold flat top-level keys into `input` before `defineTool`'s
+  // `Schema.Struct` decoder strips excess properties.
   return {
     ...tool,
+    handler: (rawArgs: Record<string, unknown>) => {
+      const folded = foldCortexToolArgs(rawArgs);
+      if (!folded.ok) {
+        return Effect.fail(
+          new ToolExecutionError({
+            message: folded.error,
+            toolName: CORTEX_TOOL_NAME,
+          }),
+        );
+      }
+      return tool.handler(folded.args);
+    },
     definition: {
       ...tool.definition,
       parameters: tool.definition.parameters.map((p) =>

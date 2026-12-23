@@ -87,8 +87,12 @@ export interface CortexOpOfferStore {
   }) => readonly CortexOpOffer[];
   /** Look up one offer by ID. */
   readonly get: (offerId: string) => CortexOpOffer | undefined;
-  /** Execute a pending offer's validated op on behalf of the operator. */
-  readonly accept: (offerId: string, deps: CortexOpDeps) => Promise<AcceptOfferResult>;
+  /** Execute a pending offer's validated op on behalf of the operator, optionally overriding `input`. */
+  readonly accept: (
+    offerId: string,
+    deps: CortexOpDeps,
+    inputOverride?: Readonly<Record<string, unknown>>,
+  ) => Promise<AcceptOfferResult>;
   /** Dismiss a pending offer without executing it. */
   readonly dismiss: (offerId: string) => DismissOfferResult;
 }
@@ -163,6 +167,10 @@ function formatDecodeError(err: ParseResult.ParseError): string {
   return path === "" ? issue.message : `${path}: ${issue.message}`;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Create an in-memory {@link CortexOpOfferStore} with optional live WebSocket event broadcasting. */
 export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}): CortexOpOfferStore {
   const now = options.now ?? Date.now;
@@ -221,7 +229,7 @@ export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}
       return offers.get(offerId);
     },
 
-    async accept(offerId, deps) {
+    async accept(offerId, deps, inputOverride) {
       const existing = offers.get(offerId);
       if (!existing) {
         return { ok: false, status: 404, code: "not-found", message: `Offer "${offerId}" not found.` };
@@ -246,7 +254,8 @@ export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}
         };
       }
 
-      const decoded = Schema.decodeUnknownEither(op.input)(existing.input);
+      const candidateInput = inputOverride !== undefined ? inputOverride : existing.input;
+      const decoded = Schema.decodeUnknownEither(op.input)(candidateInput);
       if (Either.isLeft(decoded)) {
         const message = formatDecodeError(decoded.left);
         const updated: CortexOpOffer = { ...existing, error: message };
@@ -254,12 +263,29 @@ export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}
         emit(CORTEX_OFFER_UPDATED_TYPE, updated);
         return { ok: false, status: 400, code: "invalid_input", message, offer: updated };
       }
+      const validationError = op.validate?.(decoded.right);
+      if (validationError) {
+        const updated: CortexOpOffer = { ...existing, error: validationError };
+        offers.set(offerId, updated);
+        emit(CORTEX_OFFER_UPDATED_TYPE, updated);
+        return { ok: false, status: 400, code: "invalid_input", message: validationError, offer: updated };
+      }
+
+      const validatedInput = isPlainRecord(decoded.right) ? decoded.right : candidateInput;
+      const withInput: CortexOpOffer =
+        inputOverride !== undefined
+          ? {
+              ...existing,
+              input: { ...validatedInput },
+              summary: buildOfferSummary(op, validatedInput),
+            }
+          : existing;
 
       inFlight.add(offerId);
       try {
         const outcome = await Effect.runPromise(Effect.either(op.run(deps, decoded.right)));
         if (Either.isRight(outcome)) {
-          const { error: _clearedError, ...base } = existing;
+          const { error: _clearedError, ...base } = withInput;
           const accepted: CortexOpOffer = {
             ...base,
             status: "accepted",
@@ -270,7 +296,7 @@ export function createCortexOpOfferStore(options: CortexOpOfferStoreOptions = {}
           return { ok: true, offer: accepted, result: outcome.right ?? null };
         }
         const err = outcome.left;
-        const failed: CortexOpOffer = { ...existing, error: err.message };
+        const failed: CortexOpOffer = { ...withInput, error: err.message };
         offers.set(offerId, failed);
         emit(CORTEX_OFFER_UPDATED_TYPE, failed);
         return {

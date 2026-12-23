@@ -28,18 +28,34 @@ When proposing a new autonomic bot, reflex trigger, MCP setup, worker spawn, tea
 
 ## Autonomics (Bots) and Reflexes (Triggers)
 
+When creating a new Autonomic via `autonomic.create` (always prefer `offer: true` for user review), build a **fully functional** bot rather than a bare initial prompt:
+- Include a complete `soul` covering mission and role, operating rules, autonomy boundaries (what runs autonomously vs what requires approval or escalation), and verification plus output format.
+- Choose an appropriate `toolPosture` (`read-only`, `require-approval`, `edits-only`, `auto`, or `answer-for-me`), `provider`, and `model` matching the workload.
+- Pair the bot with a `reflex.create` offer when the user asks for scheduled, event-driven, or polled automation.
+
+When calling `reflex.create` (with `offer: true` for creation cards):
+- Use `kind: "schedule"` (never `"cron"`) for recurring schedules, and always pass a complete `config` matching `kind`:
+  - `schedule` — requires `config.cron` (5-field expression such as `0 9 * * 1-5`) or positive `config.intervalSeconds`.
+  - `event` — requires non-empty `config.eventName` (for example `github.pr.opened`, `run.failed`, or `cortex.resource.changed`).
+  - `webhook` — optional `config.webhookPath` and `config.webhookSigningHeader`.
+  - `delta_poll` — requires `config.deltaPoll.url` (and optional `intervalSec`).
+  - `mcp_poll` — requires `config.mcpPoll.serverId` and `config.mcpPoll.toolName`.
+  - `local_watch` — requires non-empty `config.localWatch.paths`.
+  - `socket` — requires `config.socket.connectUrl` or `config.socket.handshakeUrl`.
+  - `condition` — requires `config.conditionMetric` and numeric `config.conditionThreshold`.
+
 - `op: autonomic.list` — list configured Cortex bots with status, policy, and run rollups. No input required.
 - `op: autonomic.get` — inspect one bot and its policy audit log. Input fields: `botId`, optional `auditLimit`.
-- `op: autonomic.create` (write) — create a bot manifest. Input fields: `id`, `name`, optional `description`, `systemPrompt`, `prompt`, `provider`, `model`, `toolPosture`, `enabled`, `maxIterations`.
-- `op: autonomic.update` (write) — update a bot by ID. Input fields: `botId`, `patch`.
+- `op: autonomic.create` (write, offerable) — create a bot manifest. Input fields: `id`, `name`, `soul` (complete SOUL instructions), optional `description`, `systemPrompt`, `prompt`, `provider`, `model`, `toolPosture`, `enabled`, `maxIterations`.
+- `op: autonomic.update` (write, offerable) — update a bot by ID. Input fields: `botId`, `patch`.
 - `op: autonomic.delete` (destructive, approval-gated) — delete a bot. Input fields: `botId`.
-- `op: reflex.list` — list triggers and event catalog. Optional input fields: `botId`.
+- `op: reflex.list` — list triggers and event catalog. Optional input fields: `autonomicId`.
 - `op: reflex.get` — inspect one trigger. Input fields: `triggerId`.
-- `op: reflex.firings` — list recent trigger firings. Optional input fields: `botId`, `triggerId`, `limit`.
-- `op: reflex.simulate` — dry-run a trigger rule with zero tokens. Input fields: `botId`, optional `triggerId`, `event`, `payload`.
-- `op: reflex.create` (write) — create a trigger rule. Input fields: `botId`, `name`, `kind`, optional `schedule`, `event`, `presetId`, `authSecretRef`, `enabled`.
-- `op: reflex.update` (write) — update a trigger rule. Input fields: `triggerId`, `patch`.
-- `op: reflex.toggle` (write) — enable or disable a trigger. Input fields: `triggerId`, `enabled`.
+- `op: reflex.firings` — list recent trigger firings. Optional input fields: `autonomicId`, `triggerId`, `limit`.
+- `op: reflex.simulate` — dry-run a trigger rule with zero tokens. Optional input fields: `triggerId`, `draft`, `sampleEvent`, `includeRecentStimuli`.
+- `op: reflex.create` (write, offerable) — create a trigger rule. Input fields: `autonomicId`, `name`, `kind` (`schedule`, `event`, `webhook`, `delta_poll`, `mcp_poll`, `local_watch`, `socket`, `condition`, or `manual`), `config` (required fields matching `kind`), optional `matchers`, `flowControl`, `promptTemplate`, `enabled`.
+- `op: reflex.update` (write, offerable) — update a trigger rule. Input fields: `triggerId`, `patch`.
+- `op: reflex.toggle` (write, offerable) — enable or disable a trigger. Input fields: `triggerId`, `enabled`.
 - `op: reflex.delete` (destructive, approval-gated) — delete a trigger. Input fields: `triggerId`.
 
 ## Bot Inbox, Fleet Teams, and Workers

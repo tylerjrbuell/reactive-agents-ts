@@ -409,18 +409,34 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     // A chat is interactive: the agent may ask a question mid-turn and the turn waits for the
     // answer inline (live `request_user_input`). Cortex default; `rawConfig.userInteraction: false`
     // (Lab Execution · "Ask me questions") turns it off, `{ timeoutMs }` bounds the wait.
-    rawConfig: {
-      userInteraction: true,
-      ...rawConfig,
-      ...(posture.disclosure
-        ? {
-            tools: {
-              ...(rawConfig?.tools && typeof rawConfig.tools === "object" ? (rawConfig.tools as Record<string, unknown>) : {}),
-              disclosure: posture.disclosure,
-            },
-          }
-        : {}),
-    },
+    // An explicit user/session `rawConfig.tools.disclosure` or `rawConfig.tools.focusedTools`
+    // overrides the posture default instead of being overwritten unconditionally.
+    rawConfig: (() => {
+      const rawTools =
+        rawConfig?.tools && typeof rawConfig.tools === "object" && !Array.isArray(rawConfig.tools)
+          ? (rawConfig.tools as Record<string, unknown>)
+          : undefined;
+      const explicitDisclosure =
+        typeof rawTools?.disclosure === "string" && rawTools.disclosure.trim().length > 0
+          ? rawTools.disclosure
+          : undefined;
+      const effectiveDisclosure = explicitDisclosure ?? posture.disclosure;
+      const effectiveFocusedTools =
+        rawTools?.focusedTools !== undefined ? rawTools.focusedTools : posture.focusedTools;
+      return {
+        userInteraction: true,
+        ...rawConfig,
+        ...(effectiveDisclosure || effectiveFocusedTools
+          ? {
+              tools: {
+                ...(rawTools ?? {}),
+                ...(effectiveDisclosure ? { disclosure: effectiveDisclosure } : {}),
+                ...(effectiveFocusedTools ? { focusedTools: effectiveFocusedTools } : {}),
+              },
+            }
+          : {}),
+      };
+    })(),
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
     ...(toolPolicy ? { toolPolicy } : {}),

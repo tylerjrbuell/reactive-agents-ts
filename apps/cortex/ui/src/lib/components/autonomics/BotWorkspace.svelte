@@ -150,6 +150,7 @@
         inspectedAutonomousRun.set(null);
         inspectedDelegation.set(null);
         requestedBotRightTab.set(urlRightTab ?? "home");
+        if (urlRightTab) botInboxStore.setInspectorOpen(true);
       } else if (urlRightTab) {
         requestedBotRightTab.set(urlRightTab);
         botInboxStore.setInspectorOpen(true);

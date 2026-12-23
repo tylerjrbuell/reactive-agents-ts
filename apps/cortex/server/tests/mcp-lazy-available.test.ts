@@ -83,6 +83,7 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
       agentConfig: {
         provider: "test",
         toolPosture: "auto",
+        rawConfig: { tools: { disclosure: "discover" } },
         traceRuns: false,
         durableRuns: { enabled: false },
         testScenario,

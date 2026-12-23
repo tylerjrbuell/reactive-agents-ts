@@ -323,7 +323,9 @@ export interface ToolPostureBundle {
   readonly posture: ToolPosture;
   readonly mergedTools: string[];
   readonly mcpConfigs: MCPServerConfig[];
-  readonly disclosure?: "discover" | "all" | undefined;
+  readonly disclosure?: "auto" | "discover" | "all" | undefined;
+  /** Lean coding core (or read-only core) pinned on Iteration 0 under both `auto` and explicit `discover`. */
+  readonly focusedTools?: readonly string[] | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly approvalPolicy?: CortexApprovalPolicy | undefined;
   /** True when the posture's shell is the read-only preset (`readOnlyShellConfig`). */
@@ -368,9 +370,11 @@ export function resolveToolPostureBundle(
   const mcpConfigs =
     activeMcpSet.size > 0 ? getEnabledMcpConfigsByIds(db, [...activeMcpSet]) : [];
 
+  const enabledMcpServers = listMcpServers(db).filter((s) => s.enabled !== 0);
   const catalog = buildToolCatalog(db).filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
   const names = new Set<string>(["discover-tools", "activate-skill"]);
-  let hasEnabledMcp = false;
+  const focused = new Set<string>();
+  let hasEnabledMcp = enabledMcpServers.length > 0;
   for (const entry of catalog) {
     if (entry.kind === "mcp") {
       hasEnabledMcp = true;
@@ -385,12 +389,27 @@ export function resolveToolPostureBundle(
       continue;
     }
     names.add(entry.name);
+    if (entry.kind === "built-in" && surfacesToolsUpFront(posture)) {
+      focused.add(entry.name);
+    }
   }
   // The host shell is not a catalog entry (it registers only with `terminal`): name it here so the
   // build turns the shell on. Auto gets the classified shell, Read-only the read-only preset.
-  if (offersShell(posture)) names.add(SHELL_TOOL_NAME);
+  if (offersShell(posture)) {
+    names.add(SHELL_TOOL_NAME);
+    if (surfacesToolsUpFront(posture)) focused.add(SHELL_TOOL_NAME);
+  }
   if (hasEnabledMcp && includeLazyMcpLoader) {
     names.add(LOAD_MCP_SERVER_TOOL_NAME);
+    // Represent enabled lazy MCP servers via `<server>/*` in `allowedTools` under postures that
+    // allow MCP usage so tools from `load_mcp_server` / `discover-tools` are never blocked as
+    // "not in allowedTools". Read-only keeps strict per-effect filtering (never widened).
+    if (posture !== "read-only") {
+      for (const srv of enabledMcpServers) {
+        const srvName = srv.name.trim();
+        if (srvName.length > 0) names.add(`${srvName}/*`);
+      }
+    }
   }
 
   const isOrchestrator =
@@ -400,16 +419,17 @@ export function resolveToolPostureBundle(
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    // Auto and Read-only leave the framework default, which ships their small core from iteration 0
-    // (an explicit "discover" is strict and hides all of it behind `discover-tools`). The lazy MCP
-    // flow (`load_mcp_server`, then `discover-tools` for the server's schemas) needs strict
-    // "discover", so a build with registered MCP servers keeps it. Framework gap, reported: strict
-    // discover cannot pin a core (`focusedTools` pins only under "auto").
+    // Up-front postures (`auto`, `answer-for-me`, `read-only`) default to `"auto"` so
+    // `tool-schema-allocator` pins builtins/coding core on Iteration 0 while budgeting third-party
+    // MCP tools into compact/index lines — even when lazy MCP servers are enabled. Passing
+    // `focusedTools` also ensures an explicit user override to `disclosure: "discover"` keeps the
+    // lean coding core visible on Iteration 0 (Kernel PR #565).
     ...(isOrchestrator
       ? { disclosure: "all" as const }
-      : surfacesToolsUpFront(posture) && !(hasEnabledMcp && includeLazyMcpLoader)
-        ? {}
+      : surfacesToolsUpFront(posture)
+        ? { disclosure: "auto" as const }
         : { disclosure: "discover" as const }),
+    ...(focused.size > 0 ? { focusedTools: [...focused] } : {}),
     ...(offersShell(posture) && shellIsReadOnly(posture) ? { shellReadOnly: true as const } : {}),
     toolPolicy: buildToolPosturePolicy(posture),
     // Every posture but Read-only (which denies, never asks) runs with the approval gate, Auto and

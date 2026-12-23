@@ -8,6 +8,7 @@ import {
   deleteAutonomic,
   listAutonomics,
   updateAutonomic,
+  validateAutonomicId,
   type CreateAutonomicInput,
   type UpdateAutonomicInput,
 } from "../services/autonomics.js";
@@ -38,7 +39,10 @@ const CreateBotInput = Schema.Struct({
   description: optStr("Optional bot description."),
   provider: optStr("Optional LLM provider."),
   model: optStr("Optional model name."),
-  systemPrompt: optStr("Optional system prompt."),
+  soul: optStr(
+    "Complete SOUL instructions (SOUL.md content) defining mission/role, operating rules, autonomy boundaries, and verification/output format.",
+  ),
+  systemPrompt: optStr("Optional system prompt alias for soul."),
   prompt: optStr("Optional default task prompt."),
   toolPosture: Schema.optional(
     Schema.Literal("read-only", "require-approval", "edits-only", "auto", "answer-for-me", "explicit").annotations({
@@ -116,6 +120,14 @@ export const AUTONOMIC_OPS: readonly AnyCortexOp[] = [
     offerable: true,
     input: CreateBotInput,
     output: UnknownRecordSchema,
+    validate: (input) => {
+      const idRes = validateAutonomicId(input.id);
+      if (!idRes.ok) return idRes.error;
+      if (typeof input.name !== "string" || input.name.trim() === "") {
+        return 'Field "name" must be a non-empty string.';
+      }
+      return undefined;
+    },
     run: (deps, input) =>
       Effect.gen(function* () {
         const id = yield* requireTrimmed(input.id, "id");

@@ -2,9 +2,12 @@
  * `reflex.*` Cortex operations (Reflex = zero-token stimulus-driven trigger bound to an Autonomic).
  * Delegates directly to `services/triggers.ts`.
  */
-import { Effect, Schema } from "effect";
+import { Effect, Either, ParseResult, Schema } from "effect";
 import {
   EVENT_CATALOG,
+  TriggerConfigSchema,
+  TriggerFlowControlSchema,
+  TriggerKindSchema,
   createTrigger,
   deleteTrigger,
   getTrigger,
@@ -13,6 +16,10 @@ import {
   simulateTrigger,
   toggleTrigger,
   updateTrigger,
+  validateTriggerRuleFields,
+  type TriggerConfig,
+  type TriggerFlowControl,
+  type TriggerKind,
 } from "../services/triggers.js";
 import {
   CortexOpError,
@@ -46,14 +53,88 @@ const CreateTriggerInput = Schema.Struct({
   autonomicId: Schema.String.annotations({ description: "Target bot ID." }),
   name: Schema.String.annotations({ description: "Trigger name." }),
   kind: Schema.String.annotations({
-    description: "Trigger kind: manual, cron, event, webhook, delta_poll, or mcp_poll.",
+    description:
+      "Trigger kind: schedule, event, webhook, delta_poll, mcp_poll, local_watch, socket, condition, or manual (use schedule, not cron).",
   }),
   enabled: optBool("Whether enabled (default true)."),
-  config: optObj("Kind-specific trigger configuration."),
+  config: optObj(
+    "Kind-specific trigger configuration: schedule needs cron (5-field) or intervalSeconds; event needs eventName; webhook optional webhookPath; delta_poll needs deltaPoll.url; mcp_poll needs mcpPoll.serverId and mcpPoll.toolName; local_watch needs localWatch.paths; socket needs socket.connectUrl or socket.handshakeUrl; condition needs conditionMetric and conditionThreshold.",
+  ),
+  eventName: optStr("Shorthand for config.eventName on event triggers (folded into config)."),
+  cron: optStr("Shorthand for config.cron on schedule triggers (folded into config)."),
+  intervalSeconds: optNum("Shorthand for config.intervalSeconds on schedule triggers (folded into config)."),
   matchers: optObj("Optional matcher group."),
   flowControl: optObj("Optional flow control settings."),
   promptTemplate: optStr("Optional prompt template."),
 });
+
+type CreateTriggerOpInput = Schema.Schema.Type<typeof CreateTriggerInput>;
+
+/** Fold top-level `eventName`, `cron`, and `intervalSeconds` shorthands into `config`. */
+function normalizeReflexCreateInput(input: CreateTriggerOpInput): Record<string, unknown> {
+  const baseConfig: Record<string, unknown> =
+    input.config && typeof input.config === "object" && !Array.isArray(input.config)
+      ? { ...input.config }
+      : {};
+  if (typeof input.eventName === "string" && input.eventName.trim() !== "" && baseConfig.eventName === undefined) {
+    baseConfig.eventName = input.eventName.trim();
+  }
+  if (typeof input.cron === "string" && input.cron.trim() !== "" && baseConfig.cron === undefined) {
+    baseConfig.cron = input.cron.trim();
+  }
+  if (typeof input.intervalSeconds === "number" && baseConfig.intervalSeconds === undefined) {
+    baseConfig.intervalSeconds = input.intervalSeconds;
+  }
+  const { eventName: _e, cron: _c, intervalSeconds: _i, ...rest } = input;
+  return {
+    ...rest,
+    config: baseConfig,
+  };
+}
+
+/** Semantic validator for `reflex.create` invoked at both `offer: true` and execute time. */
+function validateReflexCreateInput(input: CreateTriggerOpInput): string | undefined {
+  if (typeof input.autonomicId !== "string" || input.autonomicId.trim() === "") {
+    return 'Missing or invalid "autonomicId" (expected non-empty bot ID).';
+  }
+  if (typeof input.name !== "string" || input.name.trim() === "") {
+    return 'Missing or invalid "name" (expected non-empty trigger name).';
+  }
+  const rawKind = typeof input.kind === "string" ? input.kind.trim() : "";
+  if (rawKind === "cron") {
+    return 'Invalid trigger kind "cron". Use kind "schedule" with config.cron (5-field expression) or config.intervalSeconds.';
+  }
+  const kindDecoded = Schema.decodeUnknownEither(TriggerKindSchema)(rawKind);
+  if (Either.isLeft(kindDecoded)) {
+    return `Invalid trigger kind "${rawKind}". Valid kinds: schedule, event, webhook, delta_poll, mcp_poll, local_watch, socket, condition, manual.`;
+  }
+  const kind: TriggerKind = kindDecoded.right;
+  const normalized = normalizeReflexCreateInput(input);
+  const configDecoded = Schema.decodeUnknownEither(TriggerConfigSchema)(normalized.config ?? {});
+  if (Either.isLeft(configDecoded)) {
+    const issue = ParseResult.ArrayFormatter.formatErrorSync(configDecoded.left)[0];
+    const path = issue ? issue.path.map(String).join(".") : "";
+    return path ? `Invalid config.${path}: ${issue?.message ?? "invalid value"}` : `Invalid config: ${issue?.message ?? "invalid value"}`;
+  }
+  const config: TriggerConfig = configDecoded.right;
+  const flowDecoded: Either.Either<TriggerFlowControl, ParseResult.ParseError> =
+    input.flowControl !== undefined
+      ? Schema.decodeUnknownEither(TriggerFlowControlSchema)(input.flowControl)
+      : Either.right({});
+  if (Either.isLeft(flowDecoded)) {
+    const issue = ParseResult.ArrayFormatter.formatErrorSync(flowDecoded.left)[0];
+    const path = issue ? issue.path.map(String).join(".") : "";
+    return path ? `Invalid flowControl.${path}: ${issue?.message ?? "invalid value"}` : "Invalid flowControl object.";
+  }
+  if (kind === "webhook" && config.webhookPath !== undefined && config.webhookPath.trim() === "") {
+    return 'Webhook trigger "config.webhookPath" must be non-empty when provided.';
+  }
+  const check = validateTriggerRuleFields(kind, config, flowDecoded.right, "preview");
+  if (!check.ok) {
+    return check.error;
+  }
+  return undefined;
+}
 
 const UpdateTriggerInput = Schema.Struct({
   triggerId: Schema.String.annotations({ description: "Trigger ID." }),
@@ -146,9 +227,10 @@ export const REFLEX_OPS: readonly AnyCortexOp[] = [
     offerable: true,
     input: CreateTriggerInput,
     output: UnknownRecordSchema,
+    validate: validateReflexCreateInput,
     run: (deps, input) =>
       Effect.gen(function* () {
-        const res = yield* createTrigger(deps.db, input);
+        const res = yield* createTrigger(deps.db, normalizeReflexCreateInput(input));
         if (!res.ok) {
           return yield* Effect.fail(
             new CortexOpError({ message: res.error, code: res.code }),

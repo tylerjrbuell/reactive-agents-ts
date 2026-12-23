@@ -18,22 +18,22 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import AutonomicsSidebarWorkers from "$lib/components/autonomics/AutonomicsSidebarWorkers.svelte";
   import { AUTONOMICS_LABEL } from "$lib/activity-rail.js";
   import { summarizeLeftRail } from "$lib/bot-inbox.js";
   import {
     archiveBotWorkerApi,
     clearCompletedWorkersApi,
-    compactModelBadge,
     DEFAULT_VISIBLE_COMPLETED_WORKERS,
     formatWorkerElapsed,
     isWorkerClearable,
     partitionVisibleWorkers,
     reconcileWorkerTreeCollapse,
-    workerStatusLabel,
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { requestedBotRightTab } from "$lib/stores/inspector-host.js";
   import { toast } from "$lib/stores/toast-store.js";
 
   interface Props {
@@ -145,6 +145,15 @@
       ...collapsedByBot,
       [botId]: !isCollapsed(botId),
     };
+  }
+
+  function openBotSettings(event: MouseEvent, botId: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    requestedBotRightTab.set("settings");
+    botInboxStore.setInspectorOpen(true);
+    onSelect?.(botId, null);
+    void goto(`/autonomics?agentId=${encodeURIComponent(botId)}&tab=settings`);
   }
 
   function toggleShowOlder(event: MouseEvent, botId: string): void {
@@ -296,37 +305,52 @@
           {@const collapsed = isCollapsed(bot.id)}
           {@const elapsed = formatWorkerElapsed(bot.lastTs)}
           <li class="bot-tree-group" data-testid="sidebar-bot-group-{bot.id}">
-            <a
-              class="daemon-row"
+            <div
+              class="daemon-row-wrap"
               class:active={isHomeActive && !bot.configured}
               class:paused={bot.status === "paused"}
-              href="/autonomics?agentId={encodeURIComponent(bot.id)}"
-              use:tooltip={bot.name !== bot.id ? `${bot.name} (${bot.id})` : bot.id}
-              onclick={() => onSelect?.(bot.id, null)}
             >
-              <span class="bot-avatar" aria-hidden="true">
-                {initialsOf(bot.name)}
-                <span
-                  class="avatar-dot"
-                  class:dot-warn={bot.attentionCount > 0}
-                  class:dot-running={bot.attentionCount === 0 && (bot.processRunning || bot.activeCount > 0)}
-                  class:dot-active={bot.attentionCount === 0 && !bot.processRunning && bot.activeCount === 0 && bot.status === "active"}
-                ></span>
-              </span>
-              <span class="daemon-name">{bot.name || bot.id}</span>
-              {#if bot.role === "orchestrator"}
-                <span class="orch-tag" use:tooltip={"Fleet Orchestrator"}>
-                  <Icon name="agents" size="sm" />
+              <a
+                class="daemon-row"
+                href="/autonomics?agentId={encodeURIComponent(bot.id)}&tab=settings"
+                data-testid="sidebar-bot-row-{bot.id}"
+                use:tooltip={bot.name !== bot.id ? `${bot.name} (${bot.id})` : bot.id}
+                onclick={(e) => openBotSettings(e, bot.id)}
+              >
+                <span class="bot-avatar" aria-hidden="true">
+                  {initialsOf(bot.name)}
+                  <span
+                    class="avatar-dot"
+                    class:dot-warn={bot.attentionCount > 0}
+                    class:dot-running={bot.attentionCount === 0 && (bot.processRunning || bot.activeCount > 0)}
+                    class:dot-active={bot.attentionCount === 0 && !bot.processRunning && bot.activeCount === 0 && bot.status === "active"}
+                  ></span>
                 </span>
-              {/if}
-              {#if bot.attentionCount > 0}
-                <Badge tone="warn">{bot.attentionCount}</Badge>
-              {:else if bot.status === "paused"}
-                <span class="daemon-meta">paused</span>
-              {:else if elapsed}
-                <span class="daemon-meta">{elapsed}</span>
-              {/if}
-            </a>
+                <span class="daemon-name">{bot.name || bot.id}</span>
+                {#if bot.role === "orchestrator"}
+                  <span class="orch-tag" use:tooltip={"Fleet Orchestrator"}>
+                    <Icon name="agents" size="sm" />
+                  </span>
+                {/if}
+                {#if bot.attentionCount > 0}
+                  <Badge tone="warn">{bot.attentionCount}</Badge>
+                {:else if bot.status === "paused"}
+                  <span class="daemon-meta">paused</span>
+                {:else if elapsed}
+                  <span class="daemon-meta">{elapsed}</span>
+                {/if}
+              </a>
+              <button
+                type="button"
+                class="daemon-settings-btn"
+                aria-label="Open settings for {bot.name || bot.id}"
+                data-testid="sidebar-bot-settings-{bot.id}"
+                use:tooltip={"Settings"}
+                onclick={(e) => openBotSettings(e, bot.id)}
+              >
+                <Icon name="settings" size="sm" />
+              </button>
+            </div>
 
             {#if bot.configured}
               <div class="tree-children">
@@ -386,66 +410,19 @@
                 </div>
 
                 {#if hasWorkers && !collapsed}
-                  <ul class="worker-list" data-testid="sidebar-worker-list-{bot.id}">
-                    {#each partitioned.visible as worker (worker.id)}
-                      {@const workerActive = isSelectedBot && (selectedWorkerId === worker.id || selectedWorkerId === worker.slug)}
-                      {@const badge = compactModelBadge(worker.provider, worker.model)}
-                      {@const canArchive = isWorkerClearable(worker)}
-                      <li class="worker-item">
-                        <a
-                          class="worker-row"
-                          class:active={workerActive}
-                          href="/autonomics?agentId={encodeURIComponent(bot.id)}&workerId={encodeURIComponent(worker.id)}"
-                          data-testid="sidebar-worker-row-{worker.slug}"
-                          use:tooltip={`${worker.name} (${worker.slug}) · ${workerStatusLabel(worker.status)} · ${worker.provider}${worker.model ? `/${worker.model}` : ""}`}
-                          onclick={() => onSelect?.(bot.id, worker.id)}
-                        >
-                          <span
-                            class="worker-dot"
-                            class:w-running={worker.status === "running"}
-                            class:w-waiting={worker.status === "waiting"}
-                            class:w-completed={worker.status === "completed"}
-                            class:w-failed={worker.status === "failed"}
-                            aria-hidden="true"
-                          ></span>
-                          <span class="worker-slug">{worker.name || worker.slug}</span>
-                          <span class="worker-model">{badge}</span>
-                        </a>
-                        {#if canArchive}
-                          <button
-                            type="button"
-                            class="worker-dismiss-btn"
-                            disabled={busyWorkerId === worker.id}
-                            aria-label={`Archive worker ${worker.name || worker.slug}`}
-                            data-testid="sidebar-archive-worker-{worker.slug}"
-                            use:tooltip={"Archive worker"}
-                            onclick={(e) => void handleArchiveWorker(e, bot.id, worker)}
-                          >
-                            <Icon name="x" size="sm" />
-                          </button>
-                        {/if}
-                      </li>
-                    {/each}
-                  </ul>
-                  {#if partitioned.hiddenCount > 0}
-                    <button
-                      type="button"
-                      class="show-older-btn"
-                      data-testid="sidebar-show-older-{bot.id}"
-                      onclick={(e) => toggleShowOlder(e, bot.id)}
-                    >
-                      Show {partitioned.hiddenCount} older
-                    </button>
-                  {:else if showAllOlder && partitioned.completedCount > DEFAULT_VISIBLE_COMPLETED_WORKERS}
-                    <button
-                      type="button"
-                      class="show-older-btn"
-                      data-testid="sidebar-show-fewer-{bot.id}"
-                      onclick={(e) => toggleShowOlder(e, bot.id)}
-                    >
-                      Show fewer
-                    </button>
-                  {/if}
+                  <AutonomicsSidebarWorkers
+                    botId={bot.id}
+                    {isSelectedBot}
+                    {selectedWorkerId}
+                    visibleWorkers={partitioned.visible}
+                    hiddenCount={partitioned.hiddenCount}
+                    completedCount={partitioned.completedCount}
+                    {showAllOlder}
+                    {busyWorkerId}
+                    onSelectWorker={(bId, wId) => onSelect?.(bId, wId)}
+                    onArchiveWorker={(e, bId, w) => void handleArchiveWorker(e, bId, w)}
+                    onToggleShowOlder={toggleShowOlder}
+                  />
                 {/if}
               </div>
             {/if}
@@ -462,31 +439,60 @@
     flex-direction: column;
     gap: 1px;
   }
+  .daemon-row-wrap {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: var(--cortex-r-ctl);
+    transition: background var(--cortex-d-fast) ease;
+  }
+  .daemon-row-wrap.paused {
+    opacity: 0.72;
+  }
+  .daemon-row-wrap:hover {
+    background: var(--cortex-surface-2);
+  }
+  .daemon-row-wrap.active {
+    background: var(--cortex-accent-tint);
+    box-shadow: inset 2px 0 0 var(--cortex-accent);
+  }
   .daemon-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 8px;
+    flex: 1;
+    min-width: 0;
+    padding: 5px 4px 5px 8px;
     border-radius: var(--cortex-r-ctl);
     color: var(--cortex-text);
     text-decoration: none;
     font-size: var(--cortex-t-xs);
     font-weight: 500;
+    transition: color var(--cortex-d-fast) ease;
+  }
+  .daemon-settings-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 3px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cortex-r-ctl);
+    background: transparent;
+    color: var(--cortex-text-3);
+    cursor: pointer;
+    flex-shrink: 0;
     transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
   }
-  .daemon-row.paused {
-    opacity: 0.72;
-  }
-  .daemon-row:hover {
-    background: var(--cortex-surface-2);
-  }
-  .daemon-row.active {
-    background: var(--cortex-accent-tint);
-    box-shadow: inset 2px 0 0 var(--cortex-accent);
+  .daemon-settings-btn:hover {
+    background: var(--cortex-surface-3, var(--cortex-line));
+    color: var(--cortex-text);
   }
   .daemon-row:focus-visible,
+  .daemon-settings-btn:focus-visible,
   .home-chat-link:focus-visible,
-  .worker-row:focus-visible,
   .tree-chevron:focus-visible {
     outline: 2px solid var(--cortex-focus);
     outline-offset: -2px;
@@ -631,15 +637,6 @@
     background: var(--cortex-accent-tint);
     color: var(--cortex-accent);
   }
-  .worker-list {
-    list-style: none;
-    margin: 1px 0 2px 10px;
-    padding: 0 0 0 10px;
-    border-left: 1px solid var(--cortex-line);
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
   .clear-completed-btn {
     flex-shrink: 0;
     margin-right: 4px;
@@ -657,83 +654,9 @@
     background: var(--cortex-surface-2);
     color: var(--cortex-text);
   }
-  .clear-completed-btn:focus-visible,
-  .worker-dismiss-btn:focus-visible,
-  .show-older-btn:focus-visible {
+  .clear-completed-btn:focus-visible {
     outline: 2px solid var(--cortex-focus);
     outline-offset: -2px;
-  }
-  .worker-item {
-    position: relative;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-  }
-  .worker-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-    padding: 4px 8px;
-    border-radius: var(--cortex-r-ctl);
-    color: var(--cortex-text-2);
-    text-decoration: none;
-    font-size: var(--cortex-t-xs);
-    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
-  }
-  .worker-dismiss-btn {
-    position: absolute;
-    right: 3px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--cortex-r-ctl);
-    background: var(--cortex-surface-2);
-    color: var(--cortex-text-3);
-    cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
-  }
-  .worker-item:hover .worker-dismiss-btn,
-  .worker-item:focus-within .worker-dismiss-btn {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .worker-dismiss-btn:hover:not(:disabled) {
-    color: var(--cortex-text);
-    background: var(--cortex-surface-3, var(--cortex-line));
-  }
-  .show-older-btn {
-    align-self: flex-start;
-    margin: 2px 0 2px 20px;
-    padding: 2px 6px;
-    border: 0;
-    border-radius: var(--cortex-r-ctl);
-    background: transparent;
-    color: var(--cortex-text-3);
-    font-size: 11px;
-    cursor: pointer;
-    transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease;
-  }
-  .show-older-btn:hover {
-    background: var(--cortex-surface-2);
-    color: var(--cortex-text-2);
-  }
-  .worker-row:hover {
-    background: var(--cortex-surface-2);
-    color: var(--cortex-text);
-  }
-  .worker-row.active {
-    background: var(--cortex-accent-tint);
-    color: var(--cortex-text);
-    font-weight: 500;
-    box-shadow: inset 2px 0 0 var(--cortex-accent);
   }
   .worker-dot {
     width: 6px;
@@ -751,37 +674,11 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.55; transform: scale(0.86); }
   }
-  .worker-dot.w-waiting {
-    background: var(--cortex-warn);
-  }
-  .worker-dot.w-completed {
-    background: var(--cortex-ok);
-  }
-  .worker-dot.w-failed {
-    background: var(--cortex-bad);
-  }
-  .worker-slug {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .worker-model {
-    flex-shrink: 0;
-    font-family: var(--cortex-font-data);
-    font-size: var(--cortex-t-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--cortex-text-3);
-    max-width: 78px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   @media (prefers-reduced-motion: reduce) {
+    .daemon-row-wrap,
     .daemon-row,
-    .home-row-wrap,
-    .worker-row {
+    .daemon-settings-btn,
+    .home-row-wrap {
       transition: none;
     }
     .worker-dot.w-running {

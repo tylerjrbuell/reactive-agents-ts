@@ -4,7 +4,7 @@
  * We pre-generate that task id, register `cortex_runs` before `run()`, and return **`{ agentId, runId }`**
  * so the UI can navigate immediately without polling for the first EventBus event.
  */
-import { Effect, Context, Layer, Ref } from "effect";
+import { Effect, Context, Layer, ParseResult, Ref } from "effect";
 import { emitErrorSwallowed, errorTag, generateTaskId } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { RunId } from "../types.js";
@@ -37,6 +37,41 @@ import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
+
+const MAX_BUILD_ERROR_CHARS = 500;
+
+/**
+ * Format an agent-build failure cleanly into a single bounded line (<= 500 chars).
+ * Formats `ParseResult.ParseError` via `ArrayFormatter.formatErrorSync(e)[0]` instead
+ * of dumping multi-kilobyte Effect Schema ASTs.
+ */
+export function formatBuildAgentError(e: unknown): string {
+  const parseErr = ParseResult.isParseError(e)
+    ? e
+    : typeof e === "object" && e !== null && "cause" in e && ParseResult.isParseError((e as { readonly cause?: unknown }).cause)
+      ? (e as { readonly cause: ParseResult.ParseError }).cause
+      : undefined;
+  let detail: string;
+  if (parseErr) {
+    const issue = ParseResult.ArrayFormatter.formatErrorSync(parseErr)[0];
+    if (issue) {
+      const path = issue.path.map(String).join(".");
+      detail = path ? `${path}: ${issue.message}` : issue.message;
+    } else {
+      detail = "invalid agent configuration";
+    }
+  } else if (typeof e === "object" && e !== null && "message" in e && typeof (e as { readonly message?: unknown }).message === "string") {
+    detail = (e as { readonly message: string }).message;
+  } else {
+    detail = String(e);
+  }
+  const singleLine = detail.replace(/\s+/g, " ").trim();
+  const capped =
+    singleLine.length > MAX_BUILD_ERROR_CHARS
+      ? `${singleLine.slice(0, MAX_BUILD_ERROR_CHARS - 1).trimEnd()}…`
+      : singleLine;
+  return `Failed to build agent: ${capped}`;
+}
 
 export interface LaunchParams {
   readonly prompt: string;
@@ -464,7 +499,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               : [];
           return yield* Effect.tryPromise({
             try: () => buildCortexAgent({ ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs), agentId }),
-            catch: (e) => new CortexError({ message: `Failed to build agent: ${String(e)}`, cause: e }),
+            catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
         }),
     };
@@ -512,7 +547,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           const shellLease = deskShellLease(options, params, runId);
           const agent = yield* Effect.tryPromise({
             try: () => buildCortexAgent(shellLease ? { ...buildParams, terminalShellEnv: shellLease.env } : buildParams),
-            catch: (e) => new CortexError({ message: `Failed to build agent: ${String(e)}`, cause: e }),
+            catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
 
           const agentId = agent.agentId;
