@@ -33,13 +33,16 @@ import {
 } from "./fleet-delegations.js";
 import {
   getBotTeam,
-  isPostureNarrowerOrEqual,
   type DelegationVerb,
   type FleetTeamDb,
   type PeerDelegationContract,
   type TeamworkPattern,
 } from "./fleet-team.js";
-import { createLivePeerBotExecutor, postureFromDelegationPolicy } from "./fleet-peer-executor.js";
+import {
+  createLivePeerBotExecutor,
+  narrowPosture,
+  postureFromDelegationPolicy,
+} from "./fleet-peer-executor.js";
 import { emitResourceChanged } from "./resource-events.js";
 import type { RunEventSink } from "./structured-output-event.js";
 import { parseToolPosture, type ToolPosture } from "./tool-posture.js";
@@ -106,14 +109,19 @@ const DEFAULT_PARENT_BUDGET: DelegationBudget = {
 const VALID_VERBS = new Set<string>(["ask_bot", "delegate_to_bot", "run_team_fanout"]);
 
 /**
- * Translate Cortex's 3-step `ToolPosture` (`read-only` ⊆ `explicit` ⊆ `auto`)
- * into a runtime {@link DelegationToolPolicy} so `executeGovernedDelegationPlan`'s
- * `checkPolicyEscalation` / `narrowDelegationPolicy` enforces monotonic narrowing.
+ * Translate a Cortex `ToolPosture` into a runtime {@link DelegationToolPolicy} so
+ * `executeGovernedDelegationPlan`'s `checkPolicyEscalation` / `narrowDelegationPolicy` enforces
+ * monotonic narrowing. Every canonical posture rides in `policy.posture` (the runtime narrows it with
+ * `narrowApprovalPosture`), so `require-approval`, `edits-only` and `answer-for-me` survive the round
+ * trip instead of collapsing to a coarser posture. The egress flags stay a coarse ceiling (network,
+ * file write, shell); the posture gate decides which writes need approval. The legacy `explicit`
+ * posture has no policy field: it is a policy with no `posture` (read back as `explicit`).
  */
 export function toolPostureToDelegationPolicy(posture: ToolPosture): DelegationToolPolicy {
   if (posture === "read-only") {
     return {
       access: "read-only",
+      posture,
       egress: {
         allowNetwork: false,
         allowFileWrite: false,
@@ -121,9 +129,10 @@ export function toolPostureToDelegationPolicy(posture: ToolPosture): DelegationT
       },
     };
   }
-  if (posture === "explicit") {
+  if (posture === "explicit" || posture === "require-approval" || posture === "edits-only") {
     return {
       access: "inherit",
+      ...(posture === "explicit" ? {} : { posture }),
       egress: {
         allowNetwork: true,
         allowFileWrite: false,
@@ -133,6 +142,7 @@ export function toolPostureToDelegationPolicy(posture: ToolPosture): DelegationT
   }
   return {
     access: "inherit",
+    posture,
     egress: {
       allowNetwork: true,
       allowFileWrite: true,
@@ -190,7 +200,7 @@ function toRuntimePeerContract(
   peer: PeerDelegationContract,
   parentPosture: ToolPosture,
 ): FleetPeerContract {
-  const effectivePosture = peer.toolPosture ?? parentPosture;
+  const effectivePosture = narrowPosture(parentPosture, peer.toolPosture ?? parentPosture);
   const policy = toolPostureToDelegationPolicy(effectivePosture);
   return {
     peerBotId: peer.peerBotId,
@@ -330,7 +340,7 @@ export async function runGovernedDelegationPlan(
     }
 
     const childPosture: ToolPosture = requestedPosture ?? contract.toolPosture ?? parentPosture;
-    if (!isPostureNarrowerOrEqual(parentPosture, childPosture)) {
+    if (narrowPosture(parentPosture, childPosture) !== childPosture) {
       return {
         ok: false,
         status: 400,
@@ -434,7 +444,7 @@ export async function runGovernedDelegationPlan(
   emitResourceChanged("autonomics", "update", parentBotId);
   emitResourceChanged("runs", "update", parentRunId);
 
-  const executor = input.executeLeg ?? createLivePeerBotExecutor(db, input.ingest);
+  const executor = input.executeLeg ?? createLivePeerBotExecutor(db, input.ingest, parentPosture);
 
   const exit = await Effect.runPromiseExit(
     executeGovernedDelegationPlan({
@@ -535,7 +545,7 @@ export async function runGovernedDelegationPlan(
       tokensUsed: leg.tokensUsed,
       toolCount,
       parentPosture,
-      childPosture: meta?.childPosture ?? postureFromDelegationPolicy(leg.brief.policy),
+      childPosture: meta?.childPosture ?? postureFromDelegationPolicy(leg.brief.policy, parentPosture),
       receiptVerified: verified,
       receiptStatus,
       brief: leg.brief.objective,

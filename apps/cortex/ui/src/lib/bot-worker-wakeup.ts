@@ -41,23 +41,32 @@ function unescapeAttr(val: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** Attributes and body of one `WakeupBoundary` `<agent_message ...>` fence. */
+export interface AgentMessageFence {
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly body: string;
+}
+
+/** Parse a fenced `<agent_message ...>` user turn. Returns `null` for ordinary user messages. */
+export function parseAgentMessageFence(content: string): AgentMessageFence | null {
+  const match = AGENT_MESSAGE_RE.exec(content.trim());
+  if (!match) return null;
+  const attrs: Record<string, string> = {};
+  for (const m of (match[1] ?? "").matchAll(ATTR_RE)) {
+    const key = m[1];
+    if (key) attrs[key] = unescapeAttr(m[2] ?? "");
+  }
+  return { attrs, body: (match[2] ?? "").trim() };
+}
+
 /**
  * Parse a `WakeupBoundary`-fenced worker report or question turn into badge
  * metadata and clean summary text. Returns `null` for ordinary user messages.
  */
 export function parseWorkerWakeTurn(content: string): WorkerWakeBadgeInfo | null {
-  const trimmed = content.trim();
-  const match = AGENT_MESSAGE_RE.exec(trimmed);
-  if (!match) return null;
-
-  const attrStr = match[1] ?? "";
-  const body = (match[2] ?? "").trim();
-  const attrs: Record<string, string> = {};
-  for (const m of attrStr.matchAll(ATTR_RE)) {
-    const key = m[1];
-    const val = m[2];
-    if (key) attrs[key] = unescapeAttr(val ?? "");
-  }
+  const fence = parseAgentMessageFence(content);
+  if (!fence) return null;
+  const { attrs, body } = fence;
 
   const origin = attrs.origin ?? "";
   if (!origin.startsWith("cortex:bot-worker:")) return null;

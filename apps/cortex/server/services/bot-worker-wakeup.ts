@@ -29,13 +29,27 @@ import {
 import type { DatabaseLike, StatementLike } from "@reactive-agents/runtime-shim";
 import { appendChatTurn, updateSessionLastUsed } from "../db/chat-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
+import {
+  enqueueQueuedWake,
+  listBotsWithQueuedWakes,
+  listQueuedWakes,
+  removeQueuedWake,
+  type QueuedWakeRecord,
+} from "../db/queued-wake-queries.js";
 import { cortexLog } from "../cortex-log.js";
 import { ensureBotHomeSession } from "./bot-home-chat.js";
+import { isChatBusyRefusal } from "./chat-busy-refusal.js";
 import { getBotWorker, listAllBotWorkersByParent, type BotWorkersDb } from "./bot-workers.js";
 import { emitResourceChanged } from "./resource-events.js";
 
 /** Default wait timeout (24 hours) for persistent background workers. */
 export const DEFAULT_WORKER_WAIT_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
+/** Default delay between retries of a queued wake whose Home Chat is busy. */
+export const DEFAULT_BUSY_RETRY_MS = 5_000;
+
+/** Retries before a busy Home Chat stops being polled (about an hour at the default delay); a restart or resume drains again. */
+const MAX_BUSY_RETRIES = 720;
 
 /** Active registered WaitService entry projected for UI indicators. */
 export interface ActiveWorkerWait {
@@ -95,6 +109,12 @@ export interface BotWorkerWakeupDeps {
   /** Optional detached turn runner (wired to `runDetached` in `server/index.ts`). */
   readonly runHomeChatTurn?: (sessionId: string, message: string) => Promise<unknown>;
   readonly defaultTimeoutMs?: number;
+  /**
+   * Delay before a queued wake is retried while the Home Chat is busy (default 5000 ms). The retry is the
+   * "next boundary" for a turn Cortex does not observe end (a user turn); `0` disables it, so only a
+   * finished wake turn, a resume or a startup drain dispatches the queue.
+   */
+  readonly busyRetryMs?: number;
 }
 
 /** Shared Cortex worker-wakeup coordinator backed by {@link WaitServiceApi}. */
@@ -110,10 +130,20 @@ export interface BotWorkerWakeupService {
   readonly listActiveWorkerWaits: (parentBotId: string) => Promise<readonly ActiveWorkerWait[]>;
   /** Synchronously list active pending worker waits grouped by parent Bot for `listAutonomics`. */
   readonly listActiveWorkerWaitsByParentSync: () => ReadonlyMap<string, readonly ActiveWorkerWait[]>;
-  /** Inspect queued wake events held while a Bot is paused. */
+  /** Inspect queued worker wake events (persisted in SQLite) held while a Bot is paused or busy. */
   readonly getQueuedWakes: (parentBotId: string) => readonly QueuedWorkerWake[];
-  /** Drain and dispatch any queued wake events once a paused Bot resumes. */
+  /**
+   * Dispatch every queued wake (worker reports and peer messages) for a Bot, oldest first, once it is not
+   * paused and its Home Chat is free. A wake leaves the queue only after it was dispatched.
+   */
   readonly drainQueuedWakes: (parentBotId: string) => Promise<number>;
+  /** Drain every Bot that has queued wakes: called once at startup so a restart loses no wake. */
+  readonly drainAllQueuedWakes: () => Promise<number>;
+  /**
+   * Drain a Bot's queue soon (next tick), e.g. after a detached wake turn ended; never throws.
+   * With `busy: true` the drain waits the busy-retry delay instead (the Home Chat refused a turn).
+   */
+  readonly requestDrain: (botId: string, opts?: { readonly busy?: boolean }) => void;
 }
 
 /** Dedup key for worker completion/failure waits. */
@@ -183,13 +213,34 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
   const store = makeDurableWaitStore(dbLike);
   const waitService = makeWaitService(store);
 
-  const queuedWakesByBot = new Map<string, QueuedWorkerWake[]>();
+  const busyRetryMs = deps.busyRetryMs ?? DEFAULT_BUSY_RETRY_MS;
   const inFlightSessions = new Set<string>();
+  const draining = new Set<string>();
+  const drainTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const busyAttempts = new Map<string, number>();
 
+  // The queue is SQLite-backed (`cortex_queued_wakes`), so a restart keeps every held wake.
   const enqueueWake = (wake: QueuedWorkerWake): void => {
-    const list = queuedWakesByBot.get(wake.parentBotId) ?? [];
-    list.push(wake);
-    queuedWakesByBot.set(wake.parentBotId, list);
+    enqueueQueuedWake(db, {
+      wakeId: wake.wakeupId,
+      botId: wake.parentBotId,
+      source: "worker",
+      content: wake.content,
+      meta: { workerId: wake.workerId, workerName: wake.workerName, workerSlug: wake.workerSlug, kind: wake.kind },
+      queuedAt: wake.queuedAt,
+    });
+  };
+
+  const scheduleDrain = (botId: string, delayMs: number): void => {
+    if (drainTimers.has(botId)) return;
+    const timer = setTimeout(() => {
+      drainTimers.delete(botId);
+      drainQueuedWakes(botId).catch((err) => {
+        cortexLog("warn", "bot-worker-wakeup", "queued wake drain failed", { botId, error: String(err) });
+      });
+    }, delayMs);
+    if (typeof timer === "object" && "unref" in timer) timer.unref();
+    drainTimers.set(botId, timer);
   };
 
   const dispatchWakeToHomeChat = async (
@@ -210,7 +261,9 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
         try {
           await runHomeChatTurn(homeSessionId, content);
         } catch (err) {
-          // If the session is busy or detached runner rejects, never lose the worker report.
+          // A busy session keeps the wake queued for the next boundary; it is never dropped into the transcript.
+          if (isChatBusyRefusal(err)) return { ok: false, reason: "reentrant" };
+          // Any other runner failure: never lose the worker report.
           cortexLog("warn", "bot-worker-wakeup", "home chat wake turn fell back to appendChatTurn", {
             parentBotId,
             homeSessionId,
@@ -235,6 +288,8 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
       }
       emitResourceChanged("bot-workers", "woken", parentBotId);
       emitResourceChanged("chat", "worker-wake", homeSessionId);
+      // The wake turn ended: that is a boundary, so anything queued behind it goes next.
+      if (listQueuedWakes(db, parentBotId).length > 0) scheduleDrain(parentBotId, 0);
       return { ok: true, homeSessionId };
     } finally {
       inFlightSessions.delete(homeSessionId);
@@ -397,6 +452,8 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
           content: wakeContent,
           queuedAt: Date.now(),
         });
+        emitResourceChanged("bot-workers", "wake-queued", input.parentBotId);
+        if (busyRetryMs > 0) scheduleDrain(input.parentBotId, busyRetryMs);
         return {
           woken: false,
           queued: true,
@@ -501,31 +558,68 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
     return result;
   };
 
+  const toQueuedWorkerWake = (r: QueuedWakeRecord): QueuedWorkerWake => {
+    const str = (v: unknown, fallback: string): string => (typeof v === "string" ? v : fallback);
+    const kind = r.meta.kind === "failed" || r.meta.kind === "question" ? r.meta.kind : "completed";
+    return {
+      wakeupId: r.wakeId,
+      parentBotId: r.botId,
+      workerId: str(r.meta.workerId, ""),
+      workerName: str(r.meta.workerName, ""),
+      workerSlug: str(r.meta.workerSlug, ""),
+      kind,
+      content: r.content,
+      queuedAt: r.queuedAt,
+    };
+  };
+
   const getQueuedWakes = (parentBotId: string): readonly QueuedWorkerWake[] =>
-    queuedWakesByBot.get(parentBotId) ?? [];
+    listQueuedWakes(db, parentBotId, "worker").map(toQueuedWorkerWake);
 
   const drainQueuedWakes = async (parentBotId: string): Promise<number> => {
+    if (draining.has(parentBotId)) return 0;
     if (isParentBotPaused(db, parentBotId)) return 0;
-    const queued = queuedWakesByBot.get(parentBotId);
-    if (!queued || queued.length === 0) return 0;
-    queuedWakesByBot.delete(parentBotId);
+    draining.add(parentBotId);
     let dispatchedCount = 0;
-    for (let i = 0; i < queued.length; i += 1) {
-      const item = queued[i]!;
-      if (isParentBotPaused(db, parentBotId)) {
-        // Bot paused again mid-drain: preserve remaining wakes.
-        queuedWakesByBot.set(parentBotId, queued.slice(i));
-        break;
+    try {
+      for (const item of listQueuedWakes(db, parentBotId)) {
+        // Bot paused again mid-drain: the remaining wakes stay queued.
+        if (isParentBotPaused(db, parentBotId)) break;
+        const res = await dispatchWakeToHomeChat(parentBotId, item.content);
+        if (res.ok) {
+          removeQueuedWake(db, item.wakeId);
+          dispatchedCount += 1;
+          busyAttempts.delete(parentBotId);
+        } else if (res.reason === "reentrant") {
+          // Home Chat still busy: keep the rest (in order) and try again at the next boundary.
+          const attempts = (busyAttempts.get(parentBotId) ?? 0) + 1;
+          busyAttempts.set(parentBotId, attempts);
+          if (busyRetryMs > 0 && attempts <= MAX_BUSY_RETRIES) scheduleDrain(parentBotId, busyRetryMs);
+          break;
+        } else {
+          // No home session / boundary rejected: this wake can never be delivered, so it must not block the queue.
+          removeQueuedWake(db, item.wakeId);
+        }
       }
-      const res = await dispatchWakeToHomeChat(parentBotId, item.content);
-      if (res.ok) {
-        dispatchedCount += 1;
-      } else if (res.reason === "reentrant") {
-        queuedWakesByBot.set(parentBotId, queued.slice(i));
-        break;
-      }
+    } finally {
+      draining.delete(parentBotId);
     }
+    if (dispatchedCount > 0) emitResourceChanged("bot-workers", "wake-drained", parentBotId);
     return dispatchedCount;
+  };
+
+  const drainAllQueuedWakes = async (): Promise<number> => {
+    let total = 0;
+    for (const botId of listBotsWithQueuedWakes(db)) total += await drainQueuedWakes(botId);
+    return total;
+  };
+
+  const requestDrain = (botId: string, opts?: { readonly busy?: boolean }): void => {
+    if (opts?.busy === true) {
+      if (busyRetryMs > 0) scheduleDrain(botId, busyRetryMs);
+      return;
+    }
+    scheduleDrain(botId, 0);
   };
 
   return {
@@ -537,6 +631,8 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
     listActiveWorkerWaitsByParentSync,
     getQueuedWakes,
     drainQueuedWakes,
+    drainAllQueuedWakes,
+    requestDrain,
   };
 }
 

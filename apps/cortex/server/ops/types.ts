@@ -43,6 +43,7 @@ export const CORTEX_OP_NOUNS = [
   "reflex",
   "worker",
   "team",
+  "peer",
   "memory",
   "mcp",
   "skills",

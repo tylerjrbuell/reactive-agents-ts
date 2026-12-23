@@ -21,6 +21,20 @@
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { pendingReflexChatDraft } from "$lib/reflexes.js";
+  import BotHomeDelegations from "$lib/components/autonomics/BotHomeDelegations.svelte";
+  import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import {
+    inspectedAutonomousRun,
+    inspectedDelegation,
+    requestedBotRightTab,
+  } from "$lib/stores/inspector-host.js";
+
+  function inspectDelegation(batch: FleetDelegationBatch, legId: string | null): void {
+    inspectedAutonomousRun.set(null);
+    inspectedDelegation.set({ batch, selectedLegId: legId });
+    requestedBotRightTab.set("inspector");
+    botInboxStore.setInspectorOpen(true);
+  }
 
   interface Props {
     entry: AutonomicEntry;
@@ -50,6 +64,7 @@
   let loadError = $state("");
   let homeSessionId = $state<string | null>(null);
   let loadedBotId = $state<string | null>(null);
+  let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
   let loadSeq = 0;
   let selectTargetSeq = 0;
 
@@ -72,6 +87,7 @@
     }
     loadedBotId = botId;
     homeSessionId = res.data.homeSessionId;
+    delegationBatches = res.data.delegationBatches ?? [];
     onHomeChatLoaded?.({
       homeSessionId: res.data.homeSessionId,
       autonomousRuns: res.data.autonomousRuns,
@@ -106,6 +122,7 @@
         // Clear stale homeSessionId from previous bot immediately so targetSessionId never points at it.
         homeSessionId = null;
         loadedBotId = null;
+        delegationBatches = [];
       }
       void loadHomeChat(botId, !switchedBot && homeSessionId !== null);
     });
@@ -194,6 +211,9 @@
         </p>
       </div>
     {:else}
+      {#if !activeWorker}
+        <BotHomeDelegations batches={delegationBatches} onInspectLeg={inspectDelegation} />
+      {/if}
       {#key targetSessionId}
         <ChatPanel
           embedded={true}

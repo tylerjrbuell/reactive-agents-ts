@@ -1,5 +1,5 @@
 /**
- * `worker.*` and `team.*` Cortex operations.
+ * `worker.*`, `team.*` and `peer.*` Cortex operations (`team.delegate` and `peer.*` come from `services/fleet-ops.ts`).
  * Delegates directly to `services/bot-workers.ts` and `services/fleet-team.ts`.
  */
 import { Effect, Schema } from "effect";
@@ -11,6 +11,8 @@ import {
   stopBotWorker,
 } from "../services/bot-workers.js";
 import { getBotWorkerWakeupService } from "../services/bot-worker-wakeup.js";
+import { startWorkerMessageTurn } from "../services/bot-worker-message-turn.js";
+import { FLEET_PEER_OPS } from "../services/fleet-ops.js";
 import {
   getBotTeam,
   listFleetBots,
@@ -160,12 +162,17 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
         const parentBotId = yield* requireTrimmed(input.parentBotId, "parentBotId");
         const workerId = yield* requireTrimmed(input.workerId, "workerId");
         const message = yield* requireTrimmed(input.message, "message");
-        const res = yield* Effect.sync(() => messageBotWorker(deps.db, parentBotId, workerId, message));
+        // The delivery below stores the directive exactly once (as the turn's user message, or appended durably).
+        const res = yield* Effect.sync(() =>
+          messageBotWorker(deps.db, parentBotId, workerId, message, { skipTranscript: true }),
+        );
         if (!res.ok) {
           return yield* Effect.fail(new CortexOpError({ message: res.error, code: res.code }));
         }
+        // Run a real turn on the worker session (or append durably when no runner is installed / it is busy).
+        const delivery = yield* Effect.promise(() => startWorkerMessageTurn(deps.db, res.worker, res.message));
         notifyMutated(deps, "bot-workers", "message", res.worker.id);
-        return { worker: res.worker, sessionId: res.sessionId, message: res.message };
+        return { worker: res.worker, sessionId: res.sessionId, message: res.message, delivery };
       }),
   }),
 
@@ -287,4 +294,7 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
         };
       }),
   }),
+
+  // `team.delegate`, `peer.send`, `peer.reply` (services/fleet-ops.ts).
+  ...FLEET_PEER_OPS,
 ];

@@ -31,7 +31,7 @@ import type { FleetTeamDb } from "./fleet-team.js";
 import { gatewayConfigToBuildParams } from "./gateway-process-manager.js";
 import { receiptOfResult, storeRunReceipt } from "./run-receipt.js";
 import type { RunEventSink } from "./structured-output-event.js";
-import { resolveToolPostureBundle, type ToolPosture } from "./tool-posture.js";
+import { APPROVAL_POSTURES, narrowToolPosture, resolveToolPostureBundle, type ToolPosture } from "./tool-posture.js";
 
 function parseConfigJson(raw: string): Record<string, unknown> {
   try {
@@ -42,11 +42,70 @@ function parseConfigJson(raw: string): Record<string, unknown> {
   }
 }
 
-/** Derive Cortex's 3-step `ToolPosture` from a narrowed runtime `DelegationToolPolicy`. */
-export function postureFromDelegationPolicy(policy: DelegationToolPolicy): ToolPosture {
-  if (policy.access === "read-only") return "read-only";
-  if (policy.egress?.allowFileWrite || policy.egress?.allowShell) return "auto";
-  return "explicit";
+/**
+ * The one delegation narrowing rule: the posture a child may actually run with, never more permissive
+ * than `parent`. Canonical postures follow the ordered ladder (`narrowToolPosture`). The legacy
+ * `explicit` posture is not on that ladder: it allows `write` and `unknown` tools without approval, which
+ * every canonical posture except `explicit` itself holds for a person, so a child cannot be granted
+ * `explicit` unless the parent already is `explicit` (the parent posture is returned instead).
+ * Under an `explicit` parent a child may take any canonical posture up to `edits-only`.
+ */
+export function narrowPosture(parent: ToolPosture, requested: ToolPosture): ToolPosture {
+  if (requested === parent) return parent;
+  if (requested === "explicit") return parent;
+  if (parent === "explicit") {
+    return APPROVAL_POSTURES.indexOf(requested) <= APPROVAL_POSTURES.indexOf("edits-only")
+      ? requested
+      : "explicit";
+  }
+  return narrowToolPosture(parent, requested);
+}
+
+/**
+ * Cap a posture carried in a runtime policy by the narrowed egress flags. The runtime narrows `posture`
+ * and `egress` independently (`parent.posture ?? child.posture`), so an `auto` posture can arrive with
+ * egress that has lost write and shell (a legacy `explicit` side narrowed it): that is `explicit`.
+ */
+function capPostureByEgress(posture: ToolPosture, egress: DelegationToolPolicy["egress"]): ToolPosture {
+  if (!egress) return posture;
+  if ((posture === "auto" || posture === "answer-for-me") && !egress.allowShell && !egress.allowFileWrite) {
+    return "explicit";
+  }
+  return posture;
+}
+
+/**
+ * Derive the Cortex `ToolPosture` a delegated child runs with from a narrowed runtime
+ * `DelegationToolPolicy`. A canonical posture rides in `policy.posture`; a policy without one is the
+ * legacy `explicit` posture (fail closed). When `parentPosture` is known the result is capped by it, so
+ * delegation can never grant more than the parent holds.
+ */
+export function postureFromDelegationPolicy(
+  policy: DelegationToolPolicy,
+  parentPosture?: ToolPosture,
+): ToolPosture {
+  const derived: ToolPosture =
+    policy.access === "read-only"
+      ? "read-only"
+      : capPostureByEgress(policy.posture ?? "explicit", policy.egress);
+  return parentPosture === undefined ? derived : narrowPosture(parentPosture, derived);
+}
+
+/**
+ * Posture a delegated leg runs with. The runtime narrows `policy.posture` against the parent only: its
+ * contract/request merge (`mergePolicyRequests` in `@reactive-agents/runtime`) drops the leg's requested
+ * posture, so `brief.policy` carries the parent posture, not the narrower one the leg asked for. The
+ * requested posture on the leg input is therefore applied here as one more narrowing step.
+ */
+export function resolveLegPosture(
+  briefPolicy: DelegationToolPolicy,
+  requestedPolicy: DelegationToolPolicy | undefined,
+  parentPosture?: ToolPosture,
+): ToolPosture {
+  const fromBrief = postureFromDelegationPolicy(briefPolicy, parentPosture);
+  return requestedPolicy === undefined
+    ? fromBrief
+    : narrowPosture(fromBrief, postureFromDelegationPolicy(requestedPolicy, parentPosture));
 }
 
 function normalizeReceiptVerdict(raw: unknown, success: boolean): RunAssessmentVerdict {
@@ -130,6 +189,7 @@ function buildChildAssessment(input: {
 export function createLivePeerBotExecutor(
   db: FleetTeamDb,
   ingest?: RunEventSink,
+  parentPosture?: ToolPosture,
 ): FleetLegExecutor {
   return (brief: DelegationBrief, leg: FleetDelegationLegInput) => {
     const peerRow = getGatewayAgent(db, leg.peerBotId);
@@ -146,7 +206,7 @@ export function createLivePeerBotExecutor(
     return Effect.tryPromise({
       try: async (): Promise<FleetLegExecutionOutcome> => {
         const rawConfig = normalizeCortexAgentConfig(parseConfigJson(peerRow.config));
-        const narrowedPosture = postureFromDelegationPolicy(brief.policy);
+        const narrowedPosture = resolveLegPosture(brief.policy, leg.requestedPolicy, parentPosture);
         const existingBudget = isRecord(rawConfig.budget) ? rawConfig.budget : {};
         const childBudget: Record<string, unknown> = {
           ...existingBudget,
