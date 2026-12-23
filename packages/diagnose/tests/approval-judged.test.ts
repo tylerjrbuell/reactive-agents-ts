@@ -1,4 +1,4 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import type { TraceEvent } from "@reactive-agents/trace";
 import { extractApprovalJudgments } from "../src/lib/approval-judgments.js";
 import { foldDebrief } from "../src/debrief/build.js";
@@ -53,6 +53,17 @@ const startEvent: TraceEvent = {
   provider: "test",
   config: {},
 };
+
+// Assertions compare plain text; force NO_COLOR so a TTY stdout cannot inject ANSI.
+let originalNoColor: string | undefined;
+beforeEach(() => {
+  originalNoColor = process.env.NO_COLOR;
+  process.env.NO_COLOR = "1";
+});
+afterEach(() => {
+  if (originalNoColor === undefined) delete process.env.NO_COLOR;
+  else process.env.NO_COLOR = originalNoColor;
+});
 
 describe("extractApprovalJudgments", () => {
   it("extracts system1 and redline entries with optional fields", () => {

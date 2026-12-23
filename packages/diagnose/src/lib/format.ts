@@ -9,8 +9,15 @@ const isTTY = (): boolean => {
   }
 };
 
+// https://no-color.org: a non-empty NO_COLOR disables ANSI. Read per call.
+const colorEnabled = (): boolean => {
+  const noColor = process.env.NO_COLOR;
+  if (noColor !== undefined && noColor !== "") return false;
+  return isTTY();
+};
+
 const wrap = (code: string) => (text: string): string =>
-  isTTY() ? `\x1b[${code}m${text}\x1b[0m` : text;
+  colorEnabled() ? `\x1b[${code}m${text}\x1b[0m` : text;
 
 export const dim = wrap("2");
 export const bold = wrap("1");
