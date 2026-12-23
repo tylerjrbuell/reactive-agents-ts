@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect";
+import { dirname } from "node:path";
 import type { Database } from "bun:sqlite";
 import { openDatabase } from "./db/schema.js";
 import { CortexIngestServiceLive, CortexIngestService } from "./services/ingest-service.js";
@@ -57,7 +58,15 @@ export function createCortexRuntime(config: CortexConfig): CortexRuntime {
   const runnerService = Effect.runSync(
     CortexRunnerService.pipe(
       Effect.provide(
-        makeCortexRunnerServiceLive({ db, credentials: () => shellCredentials }).pipe(
+        makeCortexRunnerServiceLive({
+          db,
+          ...(config.dataDir !== undefined
+            ? { dataDir: config.dataDir }
+            : config.dbPath !== ":memory:"
+              ? { dataDir: dirname(config.dbPath) }
+              : {}),
+          credentials: () => shellCredentials,
+        }).pipe(
           Layer.provide(Layer.merge(storeLayer, ingestLayer)),
         ),
       ),

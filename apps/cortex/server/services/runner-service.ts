@@ -35,7 +35,10 @@ import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
+import type { ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
+import { resolveScratchDataDir, withSessionScratchWorkspace } from "./session-scratch-dir.js";
+import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
 const MAX_BUILD_ERROR_CHARS = 500;
@@ -174,6 +177,11 @@ export interface LaunchParams {
    */
   readonly approvalPolicy?: CortexApprovalPolicy;
   /**
+   * Tool Posture the desk run asks for (`POST /api/runs` `toolPosture`). Decides the scopes of the
+   * run's shell token (`deskShellLease`); absent means the legacy `explicit` scopes.
+   */
+  readonly toolPosture?: ToolPosture;
+  /**
    * Test-only: scripted `test`-provider turns (`.withTestScenario`). Not exposed
    * on any HTTP route schema — for driving the real `start()` path deterministically
    * from tests (e.g. the durable interaction-rail e2e), never from the desk UI.
@@ -288,6 +296,8 @@ export interface CortexRunnerOptions extends DeskShellOptions {
   readonly stopGraceMs?: number;
   /** How long Terminate waits for `agent.run()` to settle before disposing the agent anyway. Default 5s. */
   readonly settleTimeoutMs?: number;
+  /** Optional Cortex data dir holding per-run scratch workspaces (`<dataDir>/scratch/<safeId>`). */
+  readonly dataDir?: string;
 }
 
 export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
@@ -364,6 +374,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
   return Layer.effect(
   CortexRunnerService,
   Effect.gen(function* () {
+    const scratchDataDir = resolveScratchDataDir(options.db as { readonly filename?: string } | undefined, options.dataDir); // layer build, not module load: avoids an import-cycle TDZ in cortex-data-dir
     // Services captured here during Layer composition — NOT inside method bodies.
     // Effect-TS Layer context is only available during build time; method closures
     // must reference captured values, not yield from the service context.
@@ -490,15 +501,24 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       // Same agent id: the framework opens the same durable store. Continue passes the stored launch config
       // (the config hash then matches the checkpoint's); a Fork passes the origin's config with its changes
       // laid over it (a fork has no hash guard: a different config is the point).
-      buildAgent: ({ agentId, launch }: CrashedRun) =>
+      createShellLease: (crashed: CrashedRun, leaseKey: string) =>
+        deskShellLease(options, crashed.launch, leaseKey),
+      buildAgent: ({ agentId, launch }: CrashedRun, shellEnv?: Record<string, string>) =>
         Effect.gen(function* () {
           const providerRaw = launch.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";
           const mcpConfigs =
             launch.mcpServerIds && launch.mcpServerIds.length > 0
               ? yield* store.getMcpServerConfigsByIds(launch.mcpServerIds)
               : [];
+          const fastOllamaModel = options.db ? settingsFastOllamaModel(options.db) : undefined;
+          const buildParams: BuildCortexAgentParams = {
+            ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs),
+            agentId,
+            ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
+            ...(shellEnv !== undefined ? { terminalShellEnv: shellEnv } : {}),
+          };
           return yield* Effect.tryPromise({
-            try: () => buildCortexAgent({ ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs), agentId }),
+            try: () => buildCortexAgent(buildParams),
             catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
         }),
@@ -540,13 +560,20 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               ? yield* store.getMcpServerConfigsByIds(params.mcpServerIds)
               : [];
 
-          const buildParams = launchParamsToBuildParams(params, providerRaw, mcpConfigs);
+          const fastOllamaModel = options.db ? settingsFastOllamaModel(options.db) : undefined;
+          const buildParams: BuildCortexAgentParams = {
+            ...launchParamsToBuildParams(params, providerRaw, mcpConfigs),
+            ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
+          };
           const runId = generateTaskId();
+          // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
+          // Stored launchParamsJson stays unchanged so the run record remains honest.
+          const { params: scopedBuildParams } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);
           // The run's shell token: its env is handed to the build, the token is minted just before
           // `agent.run` and revoked when the run settles or is terminated (`desk-run-shell.ts`).
           const shellLease = deskShellLease(options, params, runId);
           const agent = yield* Effect.tryPromise({
-            try: () => buildCortexAgent(shellLease ? { ...buildParams, terminalShellEnv: shellLease.env } : buildParams),
+            try: () => buildCortexAgent(shellLease ? { ...scopedBuildParams, terminalShellEnv: shellLease.env } : scopedBuildParams),
             catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
           });
 

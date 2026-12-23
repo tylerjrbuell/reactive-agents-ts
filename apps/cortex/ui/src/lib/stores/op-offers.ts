@@ -343,7 +343,8 @@ export function createOpOffersStore(
       }
       const errMsg = body.message ?? body.error ?? `Request failed (${res.status})`;
       if (body.offer) {
-        upsert(body.offer);
+        // Keep the card and always show a banner: the server omits `error` on 404/409 offers.
+        upsert(body.offer.error === undefined ? { ...body.offer, error: errMsg } : body.offer);
       } else {
         store.update((s) => ({
           ...s,

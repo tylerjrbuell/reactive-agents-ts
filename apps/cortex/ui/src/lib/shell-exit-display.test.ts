@@ -33,6 +33,22 @@ describe("shell-exit-display", () => {
     expect(parsed?.badgeLabel).toBe("exit 1");
   });
 
+  it("parses the kernel `[exit code N]` tag and its `:`/`=` variants", () => {
+    const tail = (tag: string) => `line one\nline two\n\n${tag}`;
+    expect(parseShellResult("shell-execute", tail("[exit code 1]"))?.exitCode).toBe(1);
+    expect(parseShellResult("shell-execute", tail("[exit code 1]"))?.badgeLabel).toBe("exit 1");
+    expect(parseShellResult("shell-execute", tail("[exit code: 1]"))?.exitCode).toBe(1);
+    expect(parseShellResult("shell-execute", tail("[exit code=1]"))?.exitCode).toBe(1);
+    const zero = parseShellResult("shell-execute", tail("[exit code 0]"));
+    expect(zero?.exitCode).toBe(0);
+    expect(zero?.nonZero).toBe(false);
+    expect(parseShellResult("shell-execute", tail("[exit code 127]"))?.nonZero).toBe(true);
+  });
+
+  it("does not treat bare `exit 1` prose without a separator as an exit code", () => {
+    expect(parseShellResult("shell-execute", "script said exit 1 somewhere")).toBeNull();
+  });
+
   it("returns null for non-shell tools", () => {
     expect(parseShellResult("file-read", JSON.stringify({ exitCode: 1, stderr: "x" }))).toBeNull();
     expect(parseShellResult("shell-execute", undefined)).toBeNull();

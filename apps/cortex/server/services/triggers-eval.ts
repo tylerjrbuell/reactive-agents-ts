@@ -223,6 +223,9 @@ export const TriggerRecordSchema = Schema.Struct({
   nextRunAt: Schema.optional(Schema.NullOr(Schema.Number)),
   lastVerdict: Schema.optional(Schema.NullOr(TriggerOutcomeSchema)),
   lastCostUsd: Schema.optional(Schema.NullOr(Schema.Number)),
+  totalTokensUsed: Schema.optional(Schema.Number),
+  totalCostUsd: Schema.optional(Schema.Number),
+  spend24hUsd: Schema.optional(Schema.Number),
   dedicatedSessionId: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
@@ -240,6 +243,11 @@ export const TriggerFiringRecordSchema = Schema.Struct({
   dedupeKey: Schema.NullOr(Schema.String),
   renderedPrompt: Schema.NullOr(Schema.String),
   runId: Schema.NullOr(Schema.String),
+  runStatus: Schema.optional(Schema.NullOr(Schema.String)),
+  durationMs: Schema.optional(Schema.NullOr(Schema.Number)),
+  tokensUsed: Schema.optional(Schema.NullOr(Schema.Number)),
+  costUsd: Schema.optional(Schema.NullOr(Schema.Number)),
+  errorMessage: Schema.optional(Schema.NullOr(Schema.String)),
   simulated: Schema.Boolean,
   createdAt: Schema.Number,
 });
@@ -720,6 +728,8 @@ export function renderTriggerPromptTemplate(
   const rendered = template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, token: string) => {
     if (token === "now") return nowIso;
     if (token === "event.name") return ctx.eventName;
+    // The whole payload is an object: serialize it, never let it stringify to "[object Object]".
+    if (token === "event.payload") return JSON.stringify(ctx.payload);
     if (token === "trigger.name") return ctx.trigger.name;
     if (token === "trigger.id") return ctx.trigger.id;
     if (token === "trigger.kind") return ctx.trigger.kind;

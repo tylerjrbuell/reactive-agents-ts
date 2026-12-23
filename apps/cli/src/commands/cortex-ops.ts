@@ -180,6 +180,30 @@ function buildHeaders(token: string | undefined, withJsonBody = false): Record<s
 }
 
 /**
+ * Probe `POST /api/ops/<opId>` with an empty body for an op absent from the filtered catalog.
+ * Returns the refusal status and code on 401/403; `undefined` on any other outcome.
+ */
+async function probeHiddenOp(
+  fetchFn: typeof fetch,
+  baseUrl: string,
+  opId: string,
+  token: string | undefined,
+): Promise<{ readonly status: number; readonly code: string } | undefined> {
+  try {
+    const res = await fetchFn(`${baseUrl}/api/ops/${encodeURIComponent(opId)}`, {
+      method: "POST",
+      headers: buildHeaders(token, true),
+      body: "{}",
+    });
+    if (res.status !== 401 && res.status !== 403) return undefined;
+    const fields = extractErrorFields(await safeJson(res));
+    return { status: res.status, code: fields.error ?? (res.status === 401 ? "unauthorized" : "forbidden") };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Execute a `rax cortex <noun> [verb] [flags...]` command against `/api/ops`.
  * Returns the process exit code (`0`, `1`, `2`, or `3`).
  */
@@ -280,6 +304,18 @@ export async function runCortexOps(
 
   const op = nounOps.find((item) => item.id === `${noun}.${effectiveVerb}`);
   if (op === undefined) {
+    // The catalog is token-filtered: a verb hidden from it may still exist but need approval.
+    const hiddenStatus = await probeHiddenOp(fetchFn, baseUrl, `${noun}.${effectiveVerb}`, token);
+    if (hiddenStatus !== undefined) {
+      stderr(
+        formatHealError(
+          `Requires approval (${hiddenStatus.status} ${hiddenStatus.code}) — ask the human or re-run with operator token.`,
+          "Destructive operations require operator approval or an operator token.",
+          `rax cortex ${noun} --help`,
+        ),
+      );
+      return 3;
+    }
     const availableVerbs = nounOps.map((o) => o.id.split(".")[1] ?? "").filter(Boolean);
     const { suggestion } = suggestVerb(effectiveVerb, availableVerbs);
     if (suggestion !== undefined) {

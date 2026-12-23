@@ -16,6 +16,7 @@ import type { RunId } from "../types.js";
 import { readRunTraceFile } from "../services/run-trace-file.js";
 import { readTraceOnlyRun } from "../services/trace-only-run.js";
 import { makeRunCauseReader, type RunCauseReader } from "../services/run-cause.js";
+import { parseToolPosture } from "../services/tool-posture.js";
 import { checkWorkspaceDir } from "../services/workspace-dir.js";
 import { parseCortexAdditionalRoots } from "../services/cortex-additional-roots.js";
 import { checkInteractionAnswer, questionsOfPending } from "../services/interaction-answers.js";
@@ -74,6 +75,7 @@ export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace
   const tierModels = pickTierModels(b.modelRouting?.tierModels);
   const approvalPolicy = effectiveApprovalPolicy(b);
   const durableRuns = effectiveDurableRuns(b);
+  const toolPosture = parseToolPosture(b.toolPosture);
   return {
     prompt: b.prompt,
     ...(b.provider         ? { provider:         b.provider }         : {}),
@@ -148,6 +150,8 @@ export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace
     ...(b.rawConfig && typeof b.rawConfig === "object" && Object.keys(b.rawConfig).length > 0 ? { rawConfig: b.rawConfig } : {}),
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
+    // The body schema only admits the six posture literals; parse again so a stray value never reaches a lease.
+    ...(toolPosture ? { toolPosture } : {}),
     ...(workspace ? { workspace } : {}),
     ...(additionalRoots ? { additionalRoots } : {}),
     ...(shellOptions ? { terminalShellOptions: shellOptions } : {}),

@@ -9,7 +9,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Ref } from "effect";
+import { listDurableRuns, RunStoreLive, RunStoreService } from "@reactive-agents/runtime";
+import type { ReactiveAgent } from "@reactive-agents/runtime";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { applySchema } from "../db/schema.js";
 import { CortexStoreServiceLive } from "../services/store-service.js";
@@ -18,6 +20,7 @@ import { CortexRunnerService, makeCortexRunnerServiceLive, type LaunchParams } f
 import { createRunTokenService } from "../services/run-tokens.js";
 import { patchPreferences } from "../services/preferences.js";
 import { withDeskVerifyCommand } from "../services/desk-run-shell.js";
+import { makeDeskDerived } from "../services/desk-continue.js";
 
 let db: Database;
 let ws: string;
@@ -119,6 +122,150 @@ describe("desk run shell token", () => {
       ]),
     );
     expect(readFileSync(join(ws, "env.txt"), "utf8")).not.toContain("CORTEX_RUN_TOKEN");
+  });
+
+  it("desk continue and fork mint, inject, and revoke scoped run tokens", async () => {
+    const durableDir = join(ws, "durable");
+    const layer = runner(true);
+    const parentId = await startAndSettle(
+      layer,
+      {
+        ...base([{ text: "FINAL ANSWER: parent." }]),
+        durableRuns: { enabled: true, dir: durableDir, checkpointEvery: 1 },
+      },
+    );
+    const dbFile = join(durableDir, "runs.db");
+    const [record] = await Effect.runPromise(listDurableRuns({ dbPath: dbFile }));
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* (yield* RunStoreService).setLoopStop(record!.runId, {
+          reason: "loop_detected:repeat",
+          toolsDone: [],
+          unfinished: ["finish"],
+          iteration: 1,
+        });
+      }).pipe(Effect.provide(RunStoreLive(dbFile))),
+    );
+    const parentRow = db
+      .prepare("SELECT agent_id, started_at, launch_params_json FROM cortex_runs WHERE run_id = ?")
+      .get(parentId) as { agent_id: string; started_at: number; launch_params_json: string };
+    const parentLaunch = JSON.parse(parentRow.launch_params_json) as LaunchParams;
+
+    // 1. Continue path mints, injects CORTEX_RUN_TOKEN + CORTEX_URL, and revokes on settle
+    const mintedBeforeCont = tokens.recent().filter((f) => f.kind === "token_minted").length;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* CortexRunnerService;
+        const cont = yield* svc.resumeCrashed(
+          {
+            runId: parentId,
+            agentId: parentRow.agent_id,
+            name: null,
+            startedAt: parentRow.started_at,
+            durableRunId: record!.runId,
+            checkpointIteration: 0,
+            updatedAt: 0,
+            launch: {
+              ...parentLaunch,
+              testScenario: [
+                { toolCall: { name: "shell-execute", args: { command: "printenv CORTEX_RUN_TOKEN CORTEX_URL > env-cont.txt" } } },
+                { text: "FINAL ANSWER: cont done." },
+              ],
+            },
+          },
+          { note: "continue with token" },
+        );
+        const end = Date.now() + 15_000;
+        while ((yield* svc.getActive()).has(cont.runId) && Date.now() < end) yield* Effect.sleep("25 millis");
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(tokens.recent().filter((f) => f.kind === "token_minted").length).toBe(mintedBeforeCont + 1);
+    const [contToken, contUrl] = readFileSync(join(ws, "env-cont.txt"), "utf8").trim().split("\n");
+    expect(contToken).toMatch(/^cortex_run_/);
+    expect(contUrl).toBe("http://127.0.0.1:4321");
+    expect(tokens.authenticate(contToken!)).toBeUndefined();
+
+    // 2. Fork path mints, injects CORTEX_RUN_TOKEN + CORTEX_URL, and revokes on settle
+    const mintedBeforeFork = tokens.recent().filter((f) => f.kind === "token_minted").length;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* CortexRunnerService;
+        const forked = yield* svc.forkRun!(
+          {
+            runId: parentId,
+            agentId: parentRow.agent_id,
+            name: null,
+            startedAt: parentRow.started_at,
+            durableRunId: record!.runId,
+            checkpointIteration: 0,
+            updatedAt: 0,
+            launch: {
+              ...parentLaunch,
+              testScenario: [
+                { toolCall: { name: "shell-execute", args: { command: "printenv CORTEX_RUN_TOKEN CORTEX_URL > env-fork.txt" } } },
+                { text: "FINAL ANSWER: fork done." },
+              ],
+            },
+          },
+          { at: 0, lineage: { kind: "fork", of: parentId, atIteration: 0, changes: {} } },
+        );
+        const end = Date.now() + 15_000;
+        while ((yield* svc.getActive()).has(forked.runId) && Date.now() < end) yield* Effect.sleep("25 millis");
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(tokens.recent().filter((f) => f.kind === "token_minted").length).toBe(mintedBeforeFork + 1);
+    const [forkToken, forkUrl] = readFileSync(join(ws, "env-fork.txt"), "utf8").trim().split("\n");
+    expect(forkToken).toMatch(/^cortex_run_/);
+    expect(forkUrl).toBe("http://127.0.0.1:4321");
+    expect(tokens.authenticate(forkToken!)).toBeUndefined();
+  }, 30_000);
+
+  it("makeDeskDerived revokes the shell lease if subscribe fails", async () => {
+    const activeRef = await Effect.runPromise(Ref.make(new Map()));
+    const calls: string[] = [];
+    const fakeAgent = {
+      agentId: "a1",
+      subscribe: async () => {
+        throw new Error("subscribe boom");
+      },
+      dispose: async () => {
+        calls.push("dispose");
+      },
+    } as unknown as ReactiveAgent;
+
+    const exit = await Effect.runPromiseExit(
+      makeDeskDerived({
+        store: {} as never,
+        ingest: { handleEvent: () => Effect.void, getSubscriberCount: () => Effect.succeed(0) },
+        activeRef,
+        finalizeRun: () => Effect.void,
+        createShellLease: () => ({
+          env: { CORTEX_RUN_TOKEN: "tok", CORTEX_URL: "http://127.0.0.1:4321" },
+          begin: () => calls.push("begin"),
+          end: () => calls.push("end"),
+        }),
+        buildAgent: (_crashed, env) => {
+          expect(env).toEqual({ CORTEX_RUN_TOKEN: "tok", CORTEX_URL: "http://127.0.0.1:4321" });
+          return Effect.succeed(fakeAgent);
+        },
+      })(
+        {
+          runId: "p1",
+          agentId: "a1",
+          name: null,
+          startedAt: 1,
+          durableRunId: "p1",
+          checkpointIteration: 0,
+          updatedAt: 1,
+          launch: { prompt: "x" },
+        },
+        { suffix: "cont", invoke: async () => ({ runId: "p1-cont-01234567" }), rowOpts: () => ({}), label: "test" },
+      ),
+    );
+    expect(exit._tag).toBe("Failure");
+    expect(calls).toContain("end");
+    expect(calls).toContain("dispose");
+    expect(calls).not.toContain("begin");
   });
 });
 

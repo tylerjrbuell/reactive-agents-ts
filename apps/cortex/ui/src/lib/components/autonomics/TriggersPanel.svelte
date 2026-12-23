@@ -9,9 +9,11 @@
   import { formatInboxTimestamp } from "$lib/bot-inbox.js";
   import {
     buildEditReflexInChatPrompt,
+    formatFiringDuration,
     formatLastVerdict,
     formatNextRunAt,
     formatReflexCost,
+    formatReflexSpendSummary,
     pendingReflexChatDraft,
   } from "$lib/reflexes.js";
   import {
@@ -244,9 +246,9 @@
                         <Badge tone={verdict.tone}>{verdict.label}</Badge>
                         <span class="tp-sep">·</span>
                         <span>{t.suppressedCount} suppressed · 0 tok</span>
-                        {#if t.lastCostUsd !== null && t.lastCostUsd !== undefined}
+                        {#if formatReflexSpendSummary(t)}
                           <span class="tp-sep">·</span>
-                          <span class="tp-mono-dim">{formatReflexCost(t.lastCostUsd)}</span>
+                          <span class="tp-mono-dim">{formatReflexSpendSummary(t)}</span>
                         {/if}
                         {#if t.lastFiredAt}
                           <span class="tp-sep">·</span>
@@ -355,6 +357,15 @@
             <span class="tp-log-reason">{f.reason}</span>
             {#if f.runId}
               <a class="tp-run-link" href="/run/{encodeURIComponent(f.runId)}">{f.runId}</a>
+            {/if}
+            {#if f.runStatus}
+              <span class="tp-mono-dim">{f.runStatus}</span>
+            {/if}
+            {#if formatFiringDuration(f.durationMs)}
+              <span class="tp-mono-dim">{formatFiringDuration(f.durationMs)}</span>
+            {/if}
+            {#if typeof f.costUsd === "number" && Number.isFinite(f.costUsd)}
+              <span class="tp-mono-dim">{formatReflexCost(f.costUsd)}</span>
             {/if}
             <span class="tp-log-time">{formatInboxTimestamp(f.createdAt)}</span>
           </li>

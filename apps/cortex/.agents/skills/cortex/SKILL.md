@@ -28,6 +28,9 @@ When proposing a new autonomic bot, reflex trigger, MCP setup, worker spawn, tea
 
 ## Autonomics (Bots) and Reflexes (Triggers)
 
+Ontology aliases: Autonomic = Bot (a persistent agent with a soul, posture, and policy).
+Ontology aliases: Reflex = Trigger/Automation (a rule that fires runs on schedules, events, polls, watches, or webhooks).
+
 When creating a new Autonomic via `autonomic.create` (always prefer `offer: true` for user review), build a **fully functional** bot rather than a bare initial prompt:
 - Include a complete `soul` covering mission and role, operating rules, autonomy boundaries (what runs autonomously vs what requires approval or escalation), and verification plus output format.
 - Choose an appropriate `toolPosture` (`read-only`, `require-approval`, `edits-only`, `auto`, or `answer-for-me`), `provider`, and `model` matching the workload.

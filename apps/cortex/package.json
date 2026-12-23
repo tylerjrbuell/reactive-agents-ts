@@ -66,6 +66,7 @@
     "effect": "^3.15.0",
     "@reactive-agents/core": "0.22.0",
     "@reactive-agents/eval": "0.22.0",
+    "@reactive-agents/judgment": "0.22.0",
     "@reactive-agents/memory": "0.22.0",
     "@reactive-agents/runtime": "0.22.0",
     "@reactive-agents/ui-core": "0.22.0",

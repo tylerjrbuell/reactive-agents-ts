@@ -10,6 +10,7 @@ import {
   deleteTrigger,
   evaluateMatchers,
   evaluateTriggerWithStimulusPipeline,
+  getTrigger,
   listTriggerFirings,
   listTriggers,
   recordTriggerFiring,
@@ -653,6 +654,70 @@ describe("triggers service (shared multi-trigger backend)", () => {
         expect(passed.result.outcome).toBe("matched");
         expect(passed.result.tokensUsed).toBe(0);
       }
+    });
+
+    it("computes per-trigger cumulative/24h token & spend rollups and joins run telemetry in listTriggerFirings", async () => {
+      const created = await Effect.runPromise(
+        createTrigger(db, {
+          id: "spend-trig",
+          autonomicId: "pr-bot",
+          name: "Spend Tracker",
+          kind: "manual",
+          promptTemplate: "Run",
+        }),
+      );
+      expect(created.ok).toBe(true);
+
+      const now = Date.now();
+      const twoDaysAgo = now - 2 * 86_400_000;
+      db.prepare(
+        `INSERT INTO cortex_runs (run_id, agent_id, status, started_at, completed_at, tokens_used, cost_usd, error_message)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("run-old", "pr-bot", "failed", twoDaysAgo, twoDaysAgo + 2500, 800, 0.008, "timeout");
+      db.prepare(
+        `INSERT INTO cortex_runs (run_id, agent_id, status, started_at, completed_at, tokens_used, cost_usd, error_message)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("run-new", "pr-bot", "completed", now - 5_000, now - 3_500, 1200, 0.012, null);
+
+      await Effect.runPromise(
+        recordTriggerFiring(db, {
+          triggerId: "spend-trig",
+          autonomicId: "pr-bot",
+          outcome: "matched",
+          reason: "old run",
+          runId: "run-old",
+          createdAt: twoDaysAgo,
+        }),
+      );
+      await Effect.runPromise(
+        recordTriggerFiring(db, {
+          triggerId: "spend-trig",
+          autonomicId: "pr-bot",
+          outcome: "matched",
+          reason: "new run",
+          runId: "run-new",
+          createdAt: now - 5_000,
+        }),
+      );
+
+      const loaded = await Effect.runPromise(getTrigger(db, "spend-trig"));
+      expect(loaded?.totalTokensUsed).toBe(2000);
+      expect(loaded?.totalCostUsd).toBeCloseTo(0.02, 6);
+      expect(loaded?.spend24hUsd).toBeCloseTo(0.012, 6);
+      expect(loaded?.lastCostUsd).toBeCloseTo(0.012, 6);
+
+      const firings = await Effect.runPromise(listTriggerFirings(db, { triggerId: "spend-trig" }));
+      expect(firings).toHaveLength(2);
+      expect(firings[0]!.runId).toBe("run-new");
+      expect(firings[0]!.runStatus).toBe("completed");
+      expect(firings[0]!.durationMs).toBe(1500);
+      expect(firings[0]!.tokensUsed).toBe(1200);
+      expect(firings[0]!.costUsd).toBeCloseTo(0.012, 6);
+
+      expect(firings[1]!.runId).toBe("run-old");
+      expect(firings[1]!.runStatus).toBe("failed");
+      expect(firings[1]!.durationMs).toBe(2500);
+      expect(firings[1]!.errorMessage).toBe("timeout");
     });
   });
 });

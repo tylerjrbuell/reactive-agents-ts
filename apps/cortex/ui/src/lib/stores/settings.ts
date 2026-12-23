@@ -30,6 +30,8 @@ export interface CortexSettings {
   theme: ThemeSetting;
   /** Override Ollama endpoint (empty = server default localhost:11434) */
   ollamaEndpoint: string;
+  /** Fast/decision local Ollama model for Answer-for-me judgment fallback (empty = none). */
+  fastOllamaModel: string;
   /** When false, hover/focus tooltips are suppressed app-wide (Tooltip component). */
   tooltipsEnabled: boolean;
   /** Settings · Motion: follow the OS setting, or reduce motion regardless (`lib/motion.ts`). */
@@ -53,6 +55,7 @@ export const DEFAULTS: CortexSettings = {
   debugMode: false,
   theme: "dark",
   ollamaEndpoint: "",
+  fastOllamaModel: "",
   tooltipsEnabled: true,
   motion: "system",
   seenOnboarding: false,
@@ -93,6 +96,7 @@ export function mergeSettings(base: CortexSettings, raw: unknown): CortexSetting
     debugMode: typeof o.debugMode === "boolean" ? o.debugMode : base.debugMode,
     theme: o.theme !== undefined ? parseTheme(o.theme) : base.theme,
     ollamaEndpoint: typeof o.ollamaEndpoint === "string" ? o.ollamaEndpoint : base.ollamaEndpoint,
+    fastOllamaModel: typeof o.fastOllamaModel === "string" ? o.fastOllamaModel : base.fastOllamaModel,
     tooltipsEnabled: typeof o.tooltipsEnabled === "boolean" ? o.tooltipsEnabled : base.tooltipsEnabled,
     motion: o.motion !== undefined ? parseMotion(o.motion) : base.motion,
     seenOnboarding: typeof o.seenOnboarding === "boolean" ? o.seenOnboarding : base.seenOnboarding,

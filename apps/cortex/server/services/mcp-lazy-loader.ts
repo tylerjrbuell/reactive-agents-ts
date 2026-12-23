@@ -276,6 +276,10 @@ export function makeLoadMcpServerTool(params: {
   readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
   readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly liveHydration?: boolean | undefined;
+  /** Tool names attached to the running agent for a server by live hydration, when known. */
+  readonly attachedTools?: ((serverId: string) => readonly string[] | undefined) | undefined;
+  /** Called with the tool names a live hydration attached, so later calls can report them. */
+  readonly onAttached?: ((serverId: string, tools: readonly string[]) => void) | undefined;
 }): DefinedTool {
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
   return defineTool({
@@ -318,23 +322,32 @@ export function makeLoadMcpServerTool(params: {
           error: `MCP server "${row.name}" is disabled. Enable and connect it to use its tools.`,
         });
       }
-      const alreadyConnected = params.loadedServerIds?.has(row.server_id) === true;
+      const attachedNow = params.attachedTools?.(row.server_id);
+      const alreadyConnected =
+        params.loadedServerIds?.has(row.server_id) === true ||
+        (attachedNow !== undefined && attachedNow.length > 0);
       const cached = listCachedToolsForServer(params.db, row.server_id);
       const cachedSampleTools = normalizeMcpToolNames(
         row.name,
         cached.map((t) => t.tool_name),
       );
-      if (alreadyConnected) {
-        return JSON.stringify({
+      // Prefer the tool names actually attached by live hydration over the
+      // discovery cache, which can be empty or stale for a connected server.
+      const alreadyBody = (): Record<string, unknown> => {
+        const names = attachedNow !== undefined && attachedNow.length > 0 ? attachedNow : undefined;
+        const count = names ? names.length : cached.length;
+        const sample = names ? normalizeMcpToolNames(row.name, names) : cachedSampleTools;
+        return {
           loaded: true,
           alreadyLoaded: true,
           serverId: row.server_id,
           name: row.name,
-          toolCount: cached.length,
-          ...(cachedSampleTools.length > 0 ? { sampleTools: cachedSampleTools } : {}),
-          message: formatMcpNextStepGuidance(row.name, cachedSampleTools, cached.length, "already-loaded"),
-        });
-      }
+          toolCount: count,
+          ...(sample.length > 0 ? { sampleTools: sample } : {}),
+          message: formatMcpNextStepGuidance(row.name, sample, count, "already-loaded"),
+        };
+      };
+      if (alreadyConnected) return JSON.stringify(alreadyBody());
       if (params.hydrateServer) {
         params.onHydrationStatus?.(row.server_id, "pending");
         const res = await params.hydrateServer(row.server_id);
@@ -353,6 +366,7 @@ export function makeLoadMcpServerTool(params: {
           });
         }
         params.onLoad(row.server_id);
+        params.onAttached?.(row.server_id, res.tools);
         params.onHydrationStatus?.(row.server_id, "mounted");
         const toolCount = res.tools.length > 0 ? res.tools.length : cached.length;
         const sampleTools =
@@ -370,17 +384,7 @@ export function makeLoadMcpServerTool(params: {
         });
       }
       const loadResult = params.onLoad(row.server_id);
-      if (loadResult === false) {
-        return JSON.stringify({
-          loaded: true,
-          alreadyLoaded: true,
-          serverId: row.server_id,
-          name: row.name,
-          toolCount: cached.length,
-          ...(cachedSampleTools.length > 0 ? { sampleTools: cachedSampleTools } : {}),
-          message: formatMcpNextStepGuidance(row.name, cachedSampleTools, cached.length, "already-loaded"),
-        });
-      }
+      if (loadResult === false) return JSON.stringify(alreadyBody());
       return JSON.stringify({
         loaded: true,
         serverId: row.server_id,
@@ -449,6 +453,7 @@ export function persistedLoadedMcpServerIds(
 export class McpLazyTurnState {
   private readonly loaded = new Map<string, Set<string>>();
   private readonly hydrated = new Set<string>();
+  private readonly attached = new Map<string, Map<string, readonly string[]>>();
 
   /** Return all loaded MCP server IDs for `sessionId`, rehydrating once when `db` is supplied. */
   loadedIds(sessionId: string, db?: LazyMcpDb): string[] {
@@ -473,8 +478,22 @@ export class McpLazyTurnState {
     return isNew;
   }
 
+  /** Record the tool names live hydration attached for `serverId` in `sessionId`. */
+  recordAttached(sessionId: string, serverId: string, tools: readonly string[]): void {
+    if (tools.length === 0) return;
+    const byServer = this.attached.get(sessionId) ?? new Map<string, readonly string[]>();
+    byServer.set(serverId, [...tools]);
+    this.attached.set(sessionId, byServer);
+  }
+
+  /** Tool names live hydration attached for `serverId`, or `undefined` when none were recorded. */
+  attachedTools(sessionId: string, serverId: string): readonly string[] | undefined {
+    return this.attached.get(sessionId)?.get(serverId);
+  }
+
   /** Clear in-memory state for a session. */
   forget(sessionId: string): void {
+    this.attached.delete(sessionId);
     this.loaded.delete(sessionId);
     this.hydrated.delete(sessionId);
   }
@@ -530,6 +549,8 @@ export function composeLazyMcpExtensions(params: {
         ...(params.hydrateServer ? { hydrateServer: params.hydrateServer } : {}),
         ...(params.onHydrationStatus ? { onHydrationStatus: params.onHydrationStatus } : {}),
         ...(live ? { liveHydration: true } : {}),
+        attachedTools: (serverId) => params.state.attachedTools(params.sessionId, serverId),
+        onAttached: (serverId, tools) => params.state.recordAttached(params.sessionId, serverId, tools),
       }),
     ],
     systemLines: systemLine ? [systemLine] : [],

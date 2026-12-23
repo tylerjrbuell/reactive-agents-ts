@@ -38,6 +38,9 @@ export function todoGuidanceOption(
   return { todoGuidance: { reminder: g.reminder === true, systemLine: g.systemLine === true } };
 }
 
+/** Command rules a classified (Auto, Answer-for-me) shell trusts as `write` so they run without approval. */
+export const AUTO_TRUSTED_SHELL_COMMANDS: readonly string[] = ["bun test"];
+
 /** The harness verify command, trimmed, or `undefined`. */
 const verifyCommandOf = (harness: Record<string, unknown> | undefined): string | undefined => {
   const v = harness?.verifyCommand;
@@ -73,10 +76,15 @@ export function shellTerminalOption(
   const addl = [...new Set([...splitCortexListInput(params.terminalShellAdditionalCommands), ...(verifyProgram ? [verifyProgram] : [])])];
   const o = params.terminalShellOptions;
   const classified = shellUsesClassifier(params.toolPolicy?.tools?.posture) && allowOnly.length === 0;
+  // Under the classifier `bun test` (and `bun test <path>`) runs without a pause: the framework
+  // classifies every code runner `unknown`, and a test run is the routine check an Auto agent
+  // makes after an edit. The rule matches whole words per segment (`bun test`, never `bun run`,
+  // `bun x` or `bun testfoo`), and a chained `rm` or other segment still gates the whole call.
+  const trusted = [...new Set([...(classified ? AUTO_TRUSTED_SHELL_COMMANDS : []), ...(verify ? [verify] : [])])];
   const cfg: ShellExecuteConfig = {
     ...(allowOnly.length > 0 ? { allowedCommands: allowOnly } : {}),
     ...(addl.length > 0 ? { additionalCommands: addl } : {}),
-    ...(verify ? { trustedCommands: [verify] } : {}),
+    ...(trusted.length > 0 ? { trustedCommands: trusted } : {}),
     ...(classified ? { allowlistMode: "classifier" as const } : {}),
     ...(o?.cwd ? { cwd: o.cwd } : {}),
     ...(o?.allowUnsafeCwd === true ? { allowUnsafeCwd: true } : {}),

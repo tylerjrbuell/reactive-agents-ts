@@ -46,7 +46,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   auditRationale: true, memory: true, contextSynthesis: true, guardrails: true, persona: true,
   testScenario: true, streaming: true, outputSchema: true, outputSchemaOnParseFail: true,
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
-  rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, builtinSkillPins: true, judgment: true,
+  rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, builtinSkillPins: true, judgment: true, fastOllamaModel: true,
   gateway: true, channelAdapters: true, terminalShellReadOnly: true, terminalShellEnv: true,
 };
 
@@ -98,6 +98,10 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   terminalShellEnv: {
     paths: [],
     why: "the run token env (`run-shell-lease.ts`) is attached at build time, after the params exist, and only when the server holds token credentials; never part of the shared config",
+  },
+  fastOllamaModel: {
+    paths: [],
+    why: "read from Settings preferences (`settingsFastOllamaModel(db)`) on runner, chat, and gateway build paths when configured; unset on the maximal fixture",
   },
   builtinSkillPins: {
     paths: [],

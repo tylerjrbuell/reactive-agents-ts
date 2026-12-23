@@ -250,6 +250,9 @@ export interface TriggerRecord {
   readonly nextRunAt?: number | null;
   readonly lastVerdict?: TriggerOutcome | null;
   readonly lastCostUsd?: number | null;
+  readonly totalTokensUsed?: number;
+  readonly totalCostUsd?: number;
+  readonly spend24hUsd?: number;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -265,6 +268,11 @@ export interface TriggerFiringRecord {
   readonly dedupeKey: string | null;
   readonly renderedPrompt: string | null;
   readonly runId: string | null;
+  readonly runStatus?: string | null;
+  readonly durationMs?: number | null;
+  readonly tokensUsed?: number | null;
+  readonly costUsd?: number | null;
+  readonly errorMessage?: string | null;
   readonly simulated: boolean;
   readonly createdAt: number;
 }

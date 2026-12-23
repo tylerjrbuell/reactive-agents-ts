@@ -32,7 +32,9 @@ describe("cortex preferences service & API", () => {
     expect(prefs.tooltipsEnabled).toBe(true);
     expect(prefs.seenOnboarding).toBe(false);
     expect(prefs.lastSeenVersion).toBeNull();
+    expect(prefs.fastOllamaModel).toBe("");
     expect(PREFERENCE_KEYS).toContain("theme");
+    expect(PREFERENCE_KEYS).toContain("fastOllamaModel");
     expect(PREFERENCE_KEYS).toContain("voiceRate");
     expect(PREFERENCE_KEYS).toContain("seenOnboarding");
     expect(PREFERENCE_KEYS).toContain("lastSeenVersion");
@@ -46,6 +48,7 @@ describe("cortex preferences service & API", () => {
         motion: "reduce",
         defaultProvider: "ollama",
         defaultModel: "qwen3:4b",
+        fastOllamaModel: "nimble:latest",
         notificationLevel: "failures",
         notificationsEnabled: true,
         runRetentionDays: 14,
@@ -61,6 +64,7 @@ describe("cortex preferences service & API", () => {
     expect(updated.motion).toBe("reduce");
     expect(updated.defaultProvider).toBe("ollama");
     expect(updated.defaultModel).toBe("qwen3:4b");
+    expect(updated.fastOllamaModel).toBe("nimble:latest");
     expect(updated.notificationLevel).toBe("failures");
     expect(updated.notificationsEnabled).toBe(true);
     expect(updated.runRetentionDays).toBe(14);

@@ -28,6 +28,7 @@ import { errorText } from "./loop-stop-resume.js";
 import { cortexLog, cortexLogRunnerExecution, formatErrorDetails } from "../cortex-log.js";
 import type { ActiveEntry } from "./runner-service.js";
 import { storeRunReceipt } from "./run-receipt.js";
+import type { ShellLease } from "./run-shell-lease.js";
 
 /** A desk run's stop request: set by stop()/terminate(), read when the run settles. */
 export type StopControl = {
@@ -112,7 +113,9 @@ export interface DeskContinueDeps {
   readonly activeRef: Ref.Ref<Map<string, ActiveEntry>>;
   readonly finalizeRun: (runId: string, unsubscribe?: () => void, agent?: ReactiveAgent) => Effect.Effect<void>;
   /** Rebuild the run's agent from its stored launch config under the same agent id. */
-  readonly buildAgent: (crashed: CrashedRun) => Effect.Effect<ReactiveAgent, CortexError>;
+  readonly buildAgent: (crashed: CrashedRun, shellEnv?: Record<string, string>) => Effect.Effect<ReactiveAgent, CortexError>;
+  /** Optional factory producing a scoped run-token lease for Continue/Fork (`deskShellLease`). */
+  readonly createShellLease?: (crashed: CrashedRun, leaseKey: string) => ShellLease | undefined;
 }
 
 type Ready = { readonly ok: true; readonly runId: string } | { readonly ok: false; readonly error: unknown };
@@ -132,7 +135,9 @@ export const makeDeskDerived =
       if ((yield* Ref.get(deps.activeRef)).has(parentRunId)) {
         return yield* Effect.fail(new CortexError({ message: `Run ${parentRunId} is already running` }));
       }
-      const agent = yield* deps.buildAgent(crashed);
+      const leaseKey = `${parentRunId}-${kind.suffix}-${crypto.randomUUID().slice(0, 8)}`;
+      const shellLease = deps.createShellLease?.(crashed, leaseKey);
+      const agent = yield* deps.buildAgent(crashed, shellLease?.env);
       const startedAt = Date.now();
       const control: StopControl = { sawStopEvent: false };
 
@@ -171,7 +176,14 @@ export const makeDeskDerived =
             .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/desk-continue.ts:row", tag: errorTag(err) }))),
         );
         if (kind.onAttach) Effect.runSync(kind.onAttach(id));
-        Effect.runSync(Ref.update(deps.activeRef, (m) => new Map(m).set(id, { agentId, runId: id, agent, startedAt, unsubscribe, settled, control })));
+        Effect.runSync(
+          Ref.update(deps.activeRef, (m) =>
+            new Map(m).set(id, {
+              agentId, runId: id, agent, startedAt, unsubscribe, settled, control,
+              ...(shellLease ? { endShellLease: shellLease.end } : {}),
+            }),
+          ),
+        );
         for (const e of held.splice(0)) forward(id, e);
         markReady({ ok: true, runId: id });
       };
@@ -190,9 +202,15 @@ export const makeDeskDerived =
             forward(id, event);
           }),
         catch: (e) => new CortexError({ message: `Failed to subscribe runner to agent events: ${String(e)}`, cause: e }),
-      }).pipe(Effect.tapError(() => Effect.promise(() => agent.dispose()).pipe(Effect.ignore)));
+      }).pipe(
+        Effect.tapError(() => {
+          shellLease?.end();
+          return Effect.promise(() => agent.dispose()).pipe(Effect.ignore);
+        }),
+      );
 
       cortexLog("info", "runner", kind.label, { agentId, runId: parentRunId, durableRunId });
+      shellLease?.begin();
       void kind
         .invoke(agent, durableRunId)
         .then((result) => {
@@ -208,6 +226,7 @@ export const makeDeskDerived =
           else Effect.runFork(ingestRunFailure(deps.ingest, agentId, childId, startedAt, err));
         })
         .finally(() => {
+          shellLease?.end();
           markSettled();
           if (childId !== undefined) void Effect.runPromise(deps.finalizeRun(childId, unsubscribe, agent));
           else {

@@ -34,6 +34,7 @@ import type { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { effectiveDurableRuns } from "./durable-default.js";
 import { withSettingsVerifyCommand } from "./verify-command.js";
+import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 
 /**
  * Strategy names + aliases the framework registers (capability manifest), so a new strategy
@@ -314,6 +315,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       : undefined;
   // Settings' verify command runs at the exit gate through the shell, so only a tool chat gets it.
   const harness = enableTools ? withSettingsVerifyCommand(db, harnessOwn) : harnessOwn;
+  const fastOllamaModel = settingsFastOllamaModel(db);
 
   const documents = parseDocumentSpecs(agentConfig.documents);
 
@@ -438,6 +440,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       };
     })(),
     ...(durableRuns ? { durableRuns } : {}),
+    ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
     ...(toolPolicy ? { toolPolicy } : {}),
     ...toolLayer,

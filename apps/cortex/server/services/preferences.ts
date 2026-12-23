@@ -25,6 +25,8 @@ export const CortexPreferencesSchema = Schema.Struct({
   defaultModel: Schema.String.pipe(Schema.maxLength(256)),
   defaultToolPosture: ToolPostureSchema,
   ollamaEndpoint: Schema.String.pipe(Schema.maxLength(2048)),
+  /** Fast/decision local Ollama model used by Answer-for-me judgment fallback; empty = none. */
+  fastOllamaModel: Schema.String.pipe(Schema.maxLength(256)),
   /** Command the harness runs at the exit gate after workspace edits (`verify-command.ts`); empty = none. */
   verifyCommand: Schema.String.pipe(Schema.maxLength(500)),
   // Notifications
@@ -73,6 +75,7 @@ export const DEFAULT_CORTEX_PREFERENCES: CortexPreferences = {
   defaultModel: "",
   defaultToolPosture: "auto",
   ollamaEndpoint: "",
+  fastOllamaModel: "",
   verifyCommand: "",
   notificationLevel: "completions",
   notificationsEnabled: false,
