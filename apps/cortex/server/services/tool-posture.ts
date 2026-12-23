@@ -55,6 +55,8 @@ export const MUTATING_BUILTIN_TOOLS = [
   "http-put",
   "http-patch",
   "http-delete",
+  "spawn-agent",
+  "spawn-agents",
 ] as const;
 
 /** Wildcard patterns for mutating MCP/custom/plugin tools (matched by `ToolPolicyGate`). */

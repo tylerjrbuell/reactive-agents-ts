@@ -121,6 +121,18 @@ export function withCortexOrchestrationSkill(
   };
 }
 
+/**
+ * Strip any pre-existing `cortex-orchestration` pin from `skills.activate` so
+ * `run-started.config.skills.pinned` stays truthful under Read-only posture.
+ */
+export function withoutCortexOrchestrationSkillPin(skills: CortexSkillsConfig): CortexSkillsConfig {
+  if (!skills.activate?.length) return skills;
+  const filtered = skills.activate.filter((s) => s.toLowerCase() !== CORTEX_ORCHESTRATION_SKILL_NAME);
+  if (filtered.length === skills.activate.length) return skills;
+  const { activate: _dropped, ...rest } = skills;
+  return filtered.length > 0 ? { ...rest, activate: filtered } : rest;
+}
+
 /** Append `cortex-orchestration` (and any active desk skill packs) to per-turn skill pins. */
 export function composeAutonomicsTurnSkills(
   turnPins: readonly string[],
