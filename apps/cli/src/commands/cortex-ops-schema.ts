@@ -33,6 +33,7 @@ export interface CortexOpCatalogItem {
   readonly id: string;
   readonly summary: string;
   readonly effect: "read" | "write" | "destructive";
+  readonly offerable?: boolean;
   readonly jsonSchema: JsonSchemaObject;
 }
 
@@ -163,13 +164,24 @@ export function renderOpHelp(op: CortexOpCatalogItem): string {
     }
   }
 
-  lines.push("", "Common flags: --json, --input @file|-, --url <url>, --help");
+  if (op.offerable === true) {
+    lines.push(
+      "",
+      "Offer mode: pass --offer to propose a 1-click creation card in Cortex UI without mutating state.",
+      "Common flags: --offer, --json, --input @file|-, --url <url>, --help",
+    );
+  } else {
+    lines.push("", "Common flags: --json, --input @file|-, --url <url>, --help");
+  }
   const primaryId = findPrimaryIdField(op.jsonSchema);
   const exampleTarget =
     primaryId !== undefined && required.has(primaryId)
       ? ` --${camelToKebab(primaryId)} VALUE`
       : "";
   lines.push(`Example: rax cortex ${noun} ${verb}${exampleTarget} --json`);
+  if (op.offerable === true) {
+    lines.push(`Offer example: rax cortex ${noun} ${verb} --offer${exampleTarget}`);
+  }
   return lines.join("\n");
 }
 

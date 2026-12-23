@@ -236,7 +236,12 @@ export function composeChatControlExtensions(params: {
   });
 
   if (cortexToolAttached && params.cortexOps) {
-    extraTools.push(makeCortexChatTool(params.cortexOps, { posture: effectivePosture }));
+    extraTools.push(
+      makeCortexChatTool(params.cortexOps, {
+        posture: effectivePosture,
+        sessionId: params.sessionId,
+      }),
+    );
     systemLines.push(isReadOnly ? CORTEX_READ_ONLY_SYSTEM_LINE : CORTEX_SYSTEM_LINE);
   }
 

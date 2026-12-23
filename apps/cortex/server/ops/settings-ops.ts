@@ -96,6 +96,7 @@ export const SETTINGS_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Update Cortex Settings",
     summary: "Update non-secret Cortex preferences while rejecting any secret or key fields.",
     effect: "write",
+    offerable: true,
     input: UpdateSettingsInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -155,6 +156,7 @@ export const SETTINGS_OPS: readonly AnyCortexOp[] = [
     id: "settings.setBudget",
     summary: "Create or update a Cortex spend budget limit for global, agent, or model scope.",
     effect: "write",
+    offerable: true,
     input: SetBudgetInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>

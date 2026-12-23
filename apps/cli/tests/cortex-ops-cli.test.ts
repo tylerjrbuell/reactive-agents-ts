@@ -25,6 +25,7 @@ const MOCK_CATALOG: readonly CortexOpCatalogItem[] = [
     id: "runs.list",
     summary: "List recent agent runs.",
     effect: "read",
+    offerable: false,
     jsonSchema: {
       type: "object",
       properties: {
@@ -75,6 +76,7 @@ const MOCK_CATALOG: readonly CortexOpCatalogItem[] = [
     id: "autonomic.create",
     summary: "Create a new autonomic agent.",
     effect: "write",
+    offerable: true,
     jsonSchema: {
       type: "object",
       properties: {
@@ -133,14 +135,38 @@ beforeAll(async () => {
       return;
     }
 
-    if (method === "GET" && url === "/api/ops") {
+    const parsedUrl = new URL(url, "http://127.0.0.1");
+    const pathname = parsedUrl.pathname;
+    const isOfferQuery = parsedUrl.searchParams.get("offer") === "true";
+
+    if (method === "GET" && pathname === "/api/ops") {
       sendJson(res, 200, { ops: MOCK_CATALOG });
       return;
     }
 
-    if (method === "POST" && url.startsWith("/api/ops/")) {
-      const opId = decodeURIComponent(url.slice("/api/ops/".length));
+    if (method === "POST" && pathname.startsWith("/api/ops/")) {
+      const opId = decodeURIComponent(pathname.slice("/api/ops/".length));
       const body = (parsedBody ?? {}) as Record<string, unknown>;
+
+      if (isOfferQuery) {
+        const entry = MOCK_CATALOG.find((item) => item.id === opId);
+        if (!entry) {
+          sendJson(res, 404, { error: `Unknown op "${opId}".` });
+          return;
+        }
+        if (entry.offerable !== true) {
+          sendJson(res, 400, { error: "not_offerable", message: `"${opId}" is not offerable.` });
+          return;
+        }
+        sendJson(res, 200, {
+          offered: true,
+          offerId: "offer_cli_001",
+          opId,
+          summary: `Create a new autonomic agent (${String(body.name ?? "unnamed")})`,
+          message: "Offered creation card in Cortex UI for user confirmation.",
+        });
+        return;
+      }
 
       if (opId === "status.get") {
         sendJson(res, 200, { ok: true, status: "running", version: "0.22.0" });
@@ -417,6 +443,50 @@ describe("Item 267 deterministic CLI healer", () => {
     const typoLines = typo.err.trim().split("\n");
     expect(typoLines.length).toBeLessThanOrEqual(3);
     expect(typoLines[typoLines.length - 1]).toBe("next: rax cortex runs list");
+  });
+});
+
+describe("Wave 3.4c --offer creation-card support", () => {
+  it("sends ?offer=true with --json and prints pure JSON offer payload", async () => {
+    requests = [];
+    const res = await execCli(["autonomic", "create", "--offer", "--name", "Daily Digest", "--json"]);
+    expect(res.code).toBe(0);
+    expect(res.err).toBe("");
+    const parsed = JSON.parse(res.out) as { offered: boolean; offerId: string; opId: string };
+    expect(parsed.offered).toBe(true);
+    expect(parsed.offerId).toBe("offer_cli_001");
+    expect(parsed.opId).toBe("autonomic.create");
+
+    const catalogReq = requests.find((r) => r.method === "GET");
+    expect(catalogReq?.path).toBe("/api/ops?offer=true");
+    const postReq = requests.find((r) => r.method === "POST");
+    expect(postReq?.path).toBe("/api/ops/autonomic.create?offer=true");
+    expect(postReq?.body).toEqual({ name: "Daily Digest" });
+  });
+
+  it("prints human-readable confirmation when --offer is used without --json", async () => {
+    const res = await execCli(["autonomic", "create", "--offer", "--name", "Daily Digest"]);
+    expect(res.code).toBe(0);
+    expect(res.out.trim()).toBe("Offered creation card for autonomic.create (offerId: offer_cli_001)");
+  });
+
+  it("heals --offer on a non-offerable read op with a crisp 2-line hint", async () => {
+    requests = [];
+    const res = await execCli(["runs", "list", "--offer"]);
+    expect(res.code).toBe(2);
+    const lines = res.err.trim().split("\n");
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toContain("creation and configuration ops");
+    expect(lines[1]).toBe("next: rax cortex runs list --json");
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
+
+  it("documents --offer in brace-free --help for offerable ops", async () => {
+    const res = await execCli(["autonomic", "create", "--help"]);
+    expect(res.code).toBe(0);
+    expect(res.out).toContain("--offer");
+    expect(res.out).not.toContain("{");
+    expect(res.out).not.toContain("}");
   });
 });
 

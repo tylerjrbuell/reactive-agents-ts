@@ -212,6 +212,7 @@ export const RUNS_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Start Cortex Run",
     summary: "Start a new Cortex agent run while preserving budget gates and approval policies.",
     effect: "write",
+    offerable: true,
     input: StartRunInput,
     output: Schema.Unknown,
     run: (deps, input) =>

@@ -20,6 +20,7 @@ import {
   type CortexOpError,
 } from "./types.js";
 import { getCortexOp, listCortexOps } from "./registry.js";
+import { buildOfferRecord } from "./offer-store.js";
 import type { ToolPosture } from "../services/tool-posture.js";
 
 export { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME };
@@ -37,6 +38,7 @@ export const CORTEX_READ_ONLY_SYSTEM_LINE =
 /** Options for {@link makeCortexChatTool}. */
 export interface CortexChatToolOptions {
   readonly posture?: ToolPosture | undefined;
+  readonly sessionId?: string | undefined;
 }
 
 const CortexToolInput = Schema.Struct({
@@ -47,6 +49,12 @@ const CortexToolInput = Schema.Struct({
   input: Schema.optional(
     Schema.Record({ key: Schema.String, value: Schema.Unknown }).annotations({
       description: "Optional operation parameters as key-value fields.",
+    }),
+  ),
+  offer: Schema.optional(
+    Schema.Boolean.annotations({
+      description:
+        "When true on an offerable creation or config op, validate input and emit a 1-click Offer Card in Cortex UI without mutating state.",
     }),
   ),
 });
@@ -169,7 +177,12 @@ export function makeCortexChatTool(
     input: CortexToolInput,
     riskLevel: isReadOnly ? "low" : "medium",
     mutatesExternalState: !isReadOnly,
-    effectOf: (args) => getCortexOp(String(args?.op ?? "").trim())?.effect ?? "unknown",
+    effectOf: (args) => {
+      const op = getCortexOp(String(args?.op ?? "").trim());
+      if (!op) return "unknown";
+      if (args?.offer === true && op.offerable === true) return "read";
+      return op.effect;
+    },
     handler: (args): Effect.Effect<unknown, ToolExecutionError> => {
       const opId = args.op.trim();
       const op = getCortexOp(opId);
@@ -185,6 +198,49 @@ export function makeCortexChatTool(
             toolName: CORTEX_TOOL_NAME,
           }),
         );
+      }
+
+      if (args.offer === true) {
+        if (op.offerable !== true) {
+          return Effect.fail(
+            new ToolExecutionError({
+              message: `Op "${op.id}" is not offerable. Pass offer: true only for creation and configuration ops (such as autonomic.create, reflex.create, lab.save, or settings.update).`,
+              toolName: CORTEX_TOOL_NAME,
+            }),
+          );
+        }
+        const rawInput = args.input ?? {};
+        const decoded = Schema.decodeUnknownEither(op.input)(rawInput);
+        if (Either.isLeft(decoded)) {
+          return Effect.fail(
+            new ToolExecutionError({
+              message: formatCortexSchemaError(op.id, decoded.left),
+              toolName: CORTEX_TOOL_NAME,
+            }),
+          );
+        }
+        const validated =
+          typeof decoded.right === "object" && decoded.right !== null && !Array.isArray(decoded.right)
+            ? (decoded.right as Record<string, unknown>)
+            : {};
+        const offer = deps.offerStore
+          ? deps.offerStore.propose({
+              op,
+              input: validated,
+              ...(opts?.sessionId ? { sessionId: opts.sessionId } : {}),
+            })
+          : buildOfferRecord({
+              op,
+              input: validated,
+              ...(opts?.sessionId ? { sessionId: opts.sessionId } : {}),
+            });
+        return Effect.succeed({
+          offered: true,
+          offerId: offer.offerId,
+          opId: offer.opId,
+          summary: offer.summary,
+          message: "Offered creation card in Cortex UI for user confirmation.",
+        });
       }
 
       if (isReadOnly && op.effect !== "read") {

@@ -113,6 +113,7 @@ export const AUTONOMIC_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Create Cortex Bot",
     summary: "Create a new Cortex bot (autonomic) manifest.",
     effect: "write",
+    offerable: true,
     input: CreateBotInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -144,6 +145,7 @@ export const AUTONOMIC_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Update Cortex Bot",
     summary: "Update an existing Cortex bot by ID.",
     effect: "write",
+    offerable: true,
     input: UpdateBotInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>

@@ -143,6 +143,7 @@ export const REFLEX_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Create Cortex Trigger",
     summary: "Create a new trigger rule for a Cortex bot.",
     effect: "write",
+    offerable: true,
     input: CreateTriggerInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -164,6 +165,7 @@ export const REFLEX_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Update Cortex Trigger",
     summary: "Update an existing trigger rule by ID.",
     effect: "write",
+    offerable: true,
     input: UpdateTriggerInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -195,6 +197,7 @@ export const REFLEX_OPS: readonly AnyCortexOp[] = [
     mcpTitle: "Toggle Cortex Trigger",
     summary: "Enable or disable a trigger by ID.",
     effect: "write",
+    offerable: true,
     input: ToggleTriggerInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>

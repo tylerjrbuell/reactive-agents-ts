@@ -113,6 +113,7 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
     id: "worker.spawn",
     summary: "Spawn a persistent subagent worker under a parent Cortex bot with narrowed tool posture.",
     effect: "write",
+    offerable: true,
     input: SpawnWorkerInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>
@@ -243,6 +244,7 @@ export const FLEET_OPS: readonly AnyCortexOp[] = [
     id: "team.update",
     summary: "Update a bot fleet role, teamwork pattern, and peer delegation contracts.",
     effect: "write",
+    offerable: true,
     input: UpdateTeamInput,
     output: UnknownRecordSchema,
     run: (deps, input) =>

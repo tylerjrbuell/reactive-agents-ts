@@ -26,6 +26,7 @@ import type { RunCauseReader } from "../services/run-cause.js";
 import type { RunFactsReader } from "../services/run-facts-reader.js";
 import type { CortexRunnerService } from "../services/runner-service.js";
 import type { CortexStoreService } from "../services/store-service.js";
+import type { CortexOpOfferStore } from "./offer-store.js";
 
 /** Canonical tool name exposed to chat models for the unified `cortex` tool. */
 export const CORTEX_TOOL_NAME = "cortex";
@@ -116,6 +117,8 @@ export interface CortexOpDeps {
   ) => Promise<{ readonly ok: true; readonly batchId: string } | { readonly ok: false; readonly error: string }>;
   /** Optional model calibration reader for `settings.calibration`. */
   readonly calibrationReader?: ModelCalibrationReader;
+  /** Optional interactive Offer Card store shared across HTTP `/api/ops` and in-chat `cortex` tool. */
+  readonly offerStore?: CortexOpOfferStore;
 }
 
 /** Single typed Cortex control-plane operation definition. */
@@ -134,6 +137,8 @@ export interface CortexOp<I, O> {
   readonly mcpName?: string;
   /** Optional display title for MCP tool projections. */
   readonly mcpTitle?: string;
+  /** When true, this op may be proposed as an interactive Offer Card via `--offer` / `offer: true`. */
+  readonly offerable?: boolean;
   /** Pure Effect handler delegating to shared Cortex services. */
   readonly run: (deps: CortexOpDeps, input: I) => Effect.Effect<O, CortexOpError>;
 }
@@ -151,6 +156,7 @@ export function defineCortexOp<I, O>(op: CortexOp<I, O>): AnyCortexOp {
     output: op.output as Schema.Schema<unknown>,
     ...(op.mcpName !== undefined ? { mcpName: op.mcpName } : {}),
     ...(op.mcpTitle !== undefined ? { mcpTitle: op.mcpTitle } : {}),
+    ...(op.offerable === true ? { offerable: true } : {}),
     run: (deps, rawInput) => op.run(deps, rawInput as I),
   };
 }
