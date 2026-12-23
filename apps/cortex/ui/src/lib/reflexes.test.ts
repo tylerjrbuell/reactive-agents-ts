@@ -11,6 +11,8 @@ import {
   formatLastVerdict,
   formatNextRunAt,
   formatReflexCost,
+  formatReflexSpendSummary,
+  formatFiringDuration,
   stimulusModeForKind,
 } from "./reflexes.js";
 import { buildTriggerPayload, createTriggerDraft } from "./trigger-builder-draft.js";
@@ -129,5 +131,13 @@ describe("reflexes pure helpers & Starter Archetypes", () => {
     expect(formatLastVerdict("matched")).toEqual({ label: "Fired", tone: "ok" });
     expect(formatReflexCost(0.0042)).toBe("$0.0042");
     expect(formatReflexCost(null)).toBe("—");
+    expect(
+      formatReflexSpendSummary({ totalCostUsd: 0.025, totalTokensUsed: 2400, spend24hUsd: 0.01 }),
+    ).toBe("$0.025 ($0.010 24h) · 2.4k tok");
+    expect(formatReflexSpendSummary({ totalCostUsd: 0, totalTokensUsed: 0, lastCostUsd: null })).toBeNull();
+    expect(formatFiringDuration(450)).toBe("450ms");
+    expect(formatFiringDuration(2350)).toBe("2.4s");
+    expect(formatFiringDuration(95_000)).toBe("1m 35s");
+    expect(formatFiringDuration(null)).toBeNull();
   });
 });

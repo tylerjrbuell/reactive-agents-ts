@@ -283,6 +283,41 @@ export function formatReflexCost(costUsd: number | null | undefined): string {
   return `$${costUsd.toFixed(3)}`;
 }
 
+/** Format cumulative spend & token telemetry for a Reflex card. */
+export function formatReflexSpendSummary(input: {
+  readonly totalCostUsd?: number | undefined;
+  readonly totalTokensUsed?: number | undefined;
+  readonly spend24hUsd?: number | undefined;
+  readonly lastCostUsd?: number | null | undefined;
+}): string | null {
+  const totalCost = input.totalCostUsd ?? 0;
+  const totalTokens = input.totalTokensUsed ?? 0;
+  const spend24h = input.spend24hUsd ?? 0;
+  if (totalTokens > 0 || totalCost > 0) {
+    const tokLabel =
+      totalTokens >= 1000 ? `${(totalTokens / 1000).toFixed(1)}k tok` : `${totalTokens} tok`;
+    const costLabel = formatReflexCost(totalCost);
+    return spend24h > 0 && spend24h < totalCost
+      ? `${costLabel} (${formatReflexCost(spend24h)} 24h) · ${tokLabel}`
+      : `${costLabel} · ${tokLabel}`;
+  }
+  if (typeof input.lastCostUsd === "number" && Number.isFinite(input.lastCostUsd)) {
+    return formatReflexCost(input.lastCostUsd);
+  }
+  return null;
+}
+
+/** Format a firing's run duration in ms as compact human text. */
+export function formatFiringDuration(durationMs: number | null | undefined): string | null {
+  if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) return null;
+  if (durationMs < 1000) return `${Math.round(durationMs)}ms`;
+  const sec = durationMs / 1000;
+  if (sec < 60) return `${sec.toFixed(1)}s`;
+  const mins = Math.floor(sec / 60);
+  const remSec = Math.round(sec % 60);
+  return `${mins}m ${remSec}s`;
+}
+
 /** Pending Home Chat draft handoff used by `Edit in chat` on a Reflex. */
 export const pendingReflexChatDraft = writable<{
   readonly autonomicId: string;
