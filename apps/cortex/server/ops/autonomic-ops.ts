@@ -3,6 +3,7 @@
  * Delegates directly to `services/autonomics.ts` and `services/policy-audit.ts`.
  */
 import { Effect, Schema } from "effect";
+import { BOT_BLUEPRINT_IDS, type BotBlueprintId, type BuildBotScaffoldOverrides } from "@reactive-agents/runtime";
 import {
   createAutonomic,
   deleteAutonomic,
@@ -12,6 +13,10 @@ import {
   type CreateAutonomicInput,
   type UpdateAutonomicInput,
 } from "../services/autonomics.js";
+import {
+  scaffoldAutomationBot,
+  validateAutomationReadiness,
+} from "../services/automation-scaffold.js";
 import { projectPolicyAuditLog } from "../services/policy-audit.js";
 import {
   CortexOpError,
@@ -60,6 +65,19 @@ const UpdateBotInput = Schema.Struct({
 
 const DeleteBotInput = Schema.Struct({
   botId: Schema.String.annotations({ description: "Bot ID to delete." }),
+});
+
+const ScaffoldBotInput = Schema.Struct({
+  blueprintId: Schema.String.annotations({
+    description: `Blueprint ID (${BOT_BLUEPRINT_IDS.join(", ")}).`,
+  }),
+  overrides: Schema.optional(UnknownRecordSchema.annotations({ description: "Optional overrides for bot and trigger fields." })),
+  reuseExistingBot: optBool("If true, attach scaffolded triggers to an existing bot with the same ID."),
+  dryRun: optBool("Whether to run a 0-token simulateTrigger check after scaffolding (default true)."),
+});
+
+const ValidateReadinessInput = Schema.Struct({
+  botId: Schema.String.annotations({ description: "Bot (autonomic) ID to validate against the 7 automation standards." }),
 });
 
 /** All `autonomic.*` operations in canonical order. */
@@ -203,6 +221,86 @@ export const AUTONOMIC_OPS: readonly AnyCortexOp[] = [
         }
         notifyMutated(deps, "autonomics", "delete", botId);
         return { deleted: true, botId };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "autonomic.scaffold",
+    mcpName: "cortex_scaffold_automation_bot",
+    mcpTitle: "Scaffold Automation Bot",
+    summary: "Scaffold a 7-standard Autonomic bot and Reflex trigger from a blueprint with readiness check and 0-token dry-run.",
+    effect: "write",
+    offerable: true,
+    input: ScaffoldBotInput,
+    output: UnknownRecordSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const bpId = yield* requireTrimmed(input.blueprintId, "blueprintId");
+        if (!BOT_BLUEPRINT_IDS.includes(bpId as BotBlueprintId)) {
+          return yield* Effect.fail(
+            new CortexOpError({
+              message: `Unknown blueprintId "${bpId}". Expected one of: ${BOT_BLUEPRINT_IDS.join(", ")}.`,
+              code: "invalid-params",
+              protocolInvalidParams: true,
+            }),
+          );
+        }
+        const res = yield* Effect.tryPromise({
+          try: () =>
+            scaffoldAutomationBot(
+              deps.db,
+              deps.gateway,
+              {
+                blueprintId: bpId as BotBlueprintId,
+                ...(input.overrides ? { overrides: input.overrides as BuildBotScaffoldOverrides } : {}),
+                ...(input.reuseExistingBot !== undefined ? { reuseExistingBot: input.reuseExistingBot } : {}),
+                ...(input.dryRun !== undefined ? { dryRun: input.dryRun } : {}),
+              },
+              deps.inboxOpts,
+            ),
+          catch: (err) => new CortexOpError({ message: opErrorMessage(err), code: "tool-error" }),
+        });
+        if (!res.ok) {
+          return yield* Effect.fail(new CortexOpError({ message: res.error, code: res.code }));
+        }
+        notifyMutated(deps, "autonomics", "scaffold", res.botId);
+        return {
+          ok: res.ok,
+          blueprintId: res.blueprintId,
+          botId: res.botId,
+          triggers: res.triggers,
+          readiness: res.readiness,
+          ...(res.dryRun ? { dryRun: res.dryRun } : {}),
+        };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "autonomic.validate",
+    mcpName: "cortex_validate_automation_readiness",
+    mcpTitle: "Validate Automation Readiness",
+    summary: "Validate an Autonomic bot and its Reflex triggers against all 7 automation parity standards.",
+    effect: "read",
+    input: ValidateReadinessInput,
+    output: UnknownRecordSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const botId = yield* requireTrimmed(input.botId, "botId");
+        const res = yield* Effect.tryPromise({
+          try: () => validateAutomationReadiness(deps.db, deps.gateway, botId, deps.inboxOpts),
+          catch: (err) => new CortexOpError({ message: opErrorMessage(err), code: "tool-error" }),
+        });
+        if (!res.ok) {
+          return yield* Effect.fail(new CortexOpError({ message: res.error, code: res.code }));
+        }
+        return {
+          ok: res.ok,
+          botId: res.botId,
+          triggerCount: res.triggerCount,
+          ready: res.ready,
+          errors: res.errors,
+          warnings: res.warnings,
+        };
       }),
   }),
 ];

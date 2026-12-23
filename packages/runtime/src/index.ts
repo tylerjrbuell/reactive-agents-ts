@@ -706,6 +706,34 @@ export type {
   BotRuntimeServices,
 } from "./services/bot-runtime.js";
 
+export {
+  BOT_BLUEPRINT_IDS,
+  BotBlueprintIdSchema,
+  ScaffoldTriggerKindSchema,
+  ScaffoldRunContextSchema,
+  ScaffoldDeliveryTargetSchema,
+  ScaffoldCatchUpModeSchema,
+  ScaffoldEffortSchema,
+  ScaffoldToolPostureSchema,
+  buildBotScaffold,
+  validateBotScaffoldReadiness,
+} from "./services/bot-scaffold.js";
+export type {
+  BotBlueprintId,
+  ScaffoldTriggerKind,
+  ScaffoldRunContext,
+  ScaffoldDeliveryTarget,
+  ScaffoldCatchUpMode,
+  ScaffoldEffort,
+  ScaffoldToolPosture,
+  BotScaffoldBotSpec,
+  BotScaffoldTriggerSpec,
+  BotScaffoldManifest,
+  BuildBotScaffoldOverrides,
+  AutomationReadinessIssue,
+  AutomationReadinessReport,
+} from "./services/bot-scaffold.js";
+
 export { withQuotaExhaustedHook } from "./runtime-llm-fallback.js";
 
 // ─── Persistent Bot Mode: Agent Tools (Train 4.2D) ───

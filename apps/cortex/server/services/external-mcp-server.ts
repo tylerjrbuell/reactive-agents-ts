@@ -47,12 +47,14 @@ export const CORTEX_MCP_READ_TOOLS = [
   "cortex_list_inbox",
   "cortex_get_inbox_work_item",
   "cortex_get_settings",
+  "cortex_validate_automation_readiness",
 ] as const;
 
 /** Write MCP tool names exposed only when `"write"` scope is explicitly enabled. */
 export const CORTEX_MCP_WRITE_TOOLS = [
   "cortex_create_bot",
   "cortex_update_bot",
+  "cortex_scaffold_automation_bot",
   "cortex_create_trigger",
   "cortex_update_trigger",
   "cortex_toggle_trigger",

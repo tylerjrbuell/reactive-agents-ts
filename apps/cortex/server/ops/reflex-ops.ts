@@ -69,6 +69,14 @@ const CreateTriggerInput = Schema.Struct({
   intervalSeconds: optNum("Shorthand for config.intervalSeconds on schedule triggers (folded into config)."),
   correlate: optObj("Shorthand for config.correlate windowed join rule (folded into config)."),
   emit: optObj("Shorthand for config.emit derived event fan-out rule (folded into config)."),
+  catchUp: optObj("Shorthand for config.catchUp missed-run policy (mode, graceMs, maxFires)."),
+  runContext: optStr("Shorthand for config.runContext (new-thread, home-chat, or reuse-thread)."),
+  modelOverride: optObj("Shorthand for config.modelOverride (provider, model)."),
+  effortOverride: optStr("Shorthand for config.effortOverride (low, medium, high, max)."),
+  workspaceOverride: optStr("Shorthand for config.workspaceOverride path."),
+  delivery: optObj("Shorthand for config.delivery (target, letAutonomicReact, targetBotId)."),
+  precheckCommand: optStr("Shorthand for flowControl.precheckCommand (zero-token shell gate)."),
+  precheckTimeoutMs: optNum("Shorthand for flowControl.precheckTimeoutMs in milliseconds."),
   matchers: optObj("Optional composable matcher group (logic: all|any|not|and|or, conditions, optional nested groups)."),
   flowControl: optObj("Optional zero-token flow control settings (cooldownSeconds, dedupeKeyTemplate, debounceSeconds, rateLimitPerHour, precheckCommand)."),
   promptTemplate: optStr("Optional prompt template."),
@@ -135,6 +143,24 @@ function normalizeReflexCreateInput(input: CreateTriggerOpInput): Record<string,
   if (input.emit && typeof input.emit === "object" && !Array.isArray(input.emit) && mergedConfig.emit === undefined) {
     mergedConfig.emit = input.emit;
   }
+  if (input.catchUp && typeof input.catchUp === "object" && !Array.isArray(input.catchUp) && mergedConfig.catchUp === undefined) {
+    mergedConfig.catchUp = input.catchUp;
+  }
+  if (typeof input.runContext === "string" && input.runContext.trim() !== "" && mergedConfig.runContext === undefined) {
+    mergedConfig.runContext = input.runContext.trim();
+  }
+  if (input.modelOverride && typeof input.modelOverride === "object" && !Array.isArray(input.modelOverride) && mergedConfig.modelOverride === undefined) {
+    mergedConfig.modelOverride = input.modelOverride;
+  }
+  if (typeof input.effortOverride === "string" && input.effortOverride.trim() !== "" && mergedConfig.effortOverride === undefined) {
+    mergedConfig.effortOverride = input.effortOverride.trim();
+  }
+  if (typeof input.workspaceOverride === "string" && input.workspaceOverride.trim() !== "" && mergedConfig.workspaceOverride === undefined) {
+    mergedConfig.workspaceOverride = input.workspaceOverride.trim();
+  }
+  if (input.delivery && typeof input.delivery === "object" && !Array.isArray(input.delivery) && mergedConfig.delivery === undefined) {
+    mergedConfig.delivery = input.delivery;
+  }
 
   const normalizedKind = normalizeKindAlias(input.kind) || recipe?.kind || "";
   const normalizedName =
@@ -143,13 +169,20 @@ function normalizeReflexCreateInput(input: CreateTriggerOpInput): Record<string,
       : (recipe?.name ?? "");
 
   const mergedMatchers = input.matchers ?? recipe?.matchers;
+  const hasPrecheckShorthand =
+    (typeof input.precheckCommand === "string" && input.precheckCommand.trim() !== "") ||
+    typeof input.precheckTimeoutMs === "number";
   const mergedFlowControl =
-    recipe?.flowControl || input.flowControl
+    recipe?.flowControl || input.flowControl || hasPrecheckShorthand
       ? {
           ...(recipe?.flowControl ?? {}),
           ...(input.flowControl && typeof input.flowControl === "object" && !Array.isArray(input.flowControl)
             ? input.flowControl
             : {}),
+          ...(typeof input.precheckCommand === "string" && input.precheckCommand.trim() !== ""
+            ? { precheckEnabled: true, precheckCommand: input.precheckCommand.trim() }
+            : {}),
+          ...(typeof input.precheckTimeoutMs === "number" ? { precheckTimeoutMs: input.precheckTimeoutMs } : {}),
         }
       : undefined;
   const normalizedPrompt =
@@ -161,6 +194,14 @@ function normalizeReflexCreateInput(input: CreateTriggerOpInput): Record<string,
     intervalSeconds: _i,
     correlate: _corr,
     emit: _em,
+    catchUp: _cu,
+    runContext: _rc,
+    modelOverride: _mo,
+    effortOverride: _eo,
+    workspaceOverride: _wo,
+    delivery: _dl,
+    precheckCommand: _pc,
+    precheckTimeoutMs: _pt,
     recipeId: _r,
     ...rest
   } = input;
