@@ -3,6 +3,7 @@
 import { banner, fail, info, kv, section } from "../ui.js";
 import { ensureBunRuntime } from "../runtime.js";
 import { resolve } from "node:path";
+import { isOpsInvocation, runCortexOps } from "./cortex-ops.js";
 
 const DEFAULT_PORT = 4321;
 
@@ -30,6 +31,12 @@ ${section("rax cortex — Companion studio")}
 
 ${section("Usage")}
   rax cortex [options]
+  rax cortex <noun> [verb] [flags...] [--json] [--input @file|-] [--url <url>]
+
+${section("Control-Plane Client")}
+  rax cortex status [--json]            Shorthand for status.get
+  rax cortex <noun> --help              List operations for a noun (runs, inbox, autonomic, reflex, ...)
+  rax cortex <noun> <verb> --help       Inspect live flags for an operation
 
 ${section("Options")}
   --port <n>     API listen port (default: ${DEFAULT_PORT}, or env CORTEX_PORT)
@@ -58,6 +65,8 @@ ${section("Environment")}
   CORTEX_PORT       Server port (default ${DEFAULT_PORT})
   CORTEX_HOST       Listen address (default 127.0.0.1)
   CORTEX_TOKEN      Access token; required when --host is not loopback
+  CORTEX_RUN_TOKEN  Scoped run token for control-plane ops (takes precedence over CORTEX_TOKEN)
+  CORTEX_DATA_DIR   Data directory checked for the 0600 operator token file
   CORTEX_NO_OPEN    Set to 1 to skip opening the browser
   CORTEX_URL        Base URL agents use to reach ingest
   CORTEX_MCP_ENABLED  Set to 1 or true to enable the External MCP Server at /mcp
@@ -176,6 +185,12 @@ export function parseCortexArgv(
 }
 
 export async function runCortexCli(argv: readonly string[]): Promise<void> {
+  if (isOpsInvocation(argv)) {
+    const code = await runCortexOps(argv);
+    if (code !== 0) process.exit(code);
+    return;
+  }
+
   let parsed: ReturnType<typeof parseCortexArgv>;
   try {
     parsed = parseCortexArgv(argv);
