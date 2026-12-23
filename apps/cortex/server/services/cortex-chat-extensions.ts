@@ -172,7 +172,7 @@ export function shouldAttachCortexTool(opts: {
 }): boolean {
   if (!opts.cortexOps) return false;
   if (opts.agentControl || opts.orchestratorHome || opts.hasCortexPin) return true;
-  if (opts.posture === "auto" || opts.posture === "read-only") return true;
+  if (opts.posture !== "explicit") return true;
   const tools = opts.agentConfig?.tools;
   return Array.isArray(tools) && tools.includes(CORTEX_TOOL_NAME);
 }

@@ -20,6 +20,14 @@ describe("CortexSettings", () => {
     expect(DEFAULTS.tooltipsEnabled).toBe(true);
   });
 
+  it("DEFAULTS includes defaultToolPosture and mergeSettings validates all 5 canonical postures", () => {
+    expect(DEFAULTS.defaultToolPosture).toBe("auto");
+    for (const p of ["read-only", "require-approval", "edits-only", "auto", "answer-for-me", "explicit"] as const) {
+      expect(mergeSettings(DEFAULTS, { defaultToolPosture: p }).defaultToolPosture).toBe(p);
+    }
+    expect(mergeSettings(DEFAULTS, { defaultToolPosture: "bogus" }).defaultToolPosture).toBe("auto");
+  });
+
   it("DEFAULTS marks onboarding unseen and lastSeenVersion null", () => {
     expect(DEFAULTS.seenOnboarding).toBe(false);
     expect(DEFAULTS.lastSeenVersion).toBeNull();

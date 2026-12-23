@@ -41,8 +41,9 @@ const SpawnWorkerInput = Schema.Struct({
   provider: optStr("Optional LLM provider ID; inherits parent Bot provider when omitted."),
   model: optStr("Optional model ID; inherits parent Bot model when omitted."),
   toolPosture: Schema.optional(
-    Schema.Literal("read-only", "explicit", "auto").annotations({
-      description: "Tool posture narrowed to child <= parent: read-only, explicit, or auto.",
+    Schema.Literal("read-only", "require-approval", "edits-only", "auto", "answer-for-me", "explicit").annotations({
+      description:
+        "Tool posture narrowed to child <= parent: read-only, require-approval, edits-only, auto, answer-for-me, or explicit.",
     }),
   ),
   budgetCapUsd: optNum("Optional per-worker spend cap in USD."),

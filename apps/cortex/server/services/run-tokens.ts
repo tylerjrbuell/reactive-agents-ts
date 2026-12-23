@@ -35,8 +35,10 @@ export const RUN_TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 export const scopeForEffect = (effect: CortexOpEffect): OpScope => effect;
 
 /**
- * Scopes a run's token holds, from its tool posture: `read-only` reads only; `auto` and
- * `explicit` may also write. Never `destructive`.
+ * Scopes a run's token holds, from its tool posture: `read-only` is strictly
+ * `["read"]`; `require-approval`, `edits-only`, `auto`, `answer-for-me`, and
+ * `explicit` hold `["read", "write"]` (with approval gating where required).
+ * Never `destructive`.
  */
 export function scopesForPosture(posture: ToolPosture): readonly OpScope[] {
   return posture === "read-only" ? ["read"] : ["read", "write"];

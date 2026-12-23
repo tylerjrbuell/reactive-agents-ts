@@ -12,6 +12,7 @@ import type { LiveApproval } from "../chat-live-approval.js";
 import type { LiveInteraction } from "../chat-live-interaction.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
 import type { AutonomicCreateProposal, ConnectorOfferProposal } from "../chat-inline-cards.js";
+import type { ToolPosture } from "../tool-posture.js";
 
 /**
  * Re-exported for backward compat. The real, single-source-of-truth union
@@ -230,7 +231,7 @@ export type ChatSessionConfigInput = {
   temperature?: number;
   maxTokens?: number;
   tools?: string[];
-  toolPosture?: "auto" | "read-only" | "explicit";
+  toolPosture?: ToolPosture;
   runId?: string;
   enableTools?: boolean;
   streamReasoningSteps?: boolean;

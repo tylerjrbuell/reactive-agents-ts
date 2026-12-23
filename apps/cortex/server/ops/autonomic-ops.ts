@@ -41,8 +41,8 @@ const CreateBotInput = Schema.Struct({
   systemPrompt: optStr("Optional system prompt."),
   prompt: optStr("Optional default task prompt."),
   toolPosture: Schema.optional(
-    Schema.Literal("auto", "read-only", "explicit").annotations({
-      description: "Optional tool posture: auto, read-only, or explicit.",
+    Schema.Literal("read-only", "require-approval", "edits-only", "auto", "answer-for-me", "explicit").annotations({
+      description: "Optional tool posture: read-only, require-approval, edits-only, auto, answer-for-me, or explicit.",
     }),
   ),
   enabled: optBool("Optional enabled state (default true)."),

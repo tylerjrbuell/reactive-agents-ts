@@ -92,7 +92,10 @@ export function permittedBuiltinCortexSkillNames(opts: {
     }
     const toolPermitted = tools.some((t) => permittedTools.has(t));
     const explicitlyPinnedAndAllowed =
-      pinSet.has(skillName) && tools.some((t) => isToolPermittedByPolicy(t, opts.toolPolicy));
+      pinSet.has(skillName) &&
+      tools.some((t) =>
+        isToolPermittedByPolicy(t, opts.toolPolicy, t === CORTEX_TOOL_NAME ? "write" : undefined),
+      );
     if (toolPermitted || explicitlyPinnedAndAllowed) {
       out.push(skillName);
     }

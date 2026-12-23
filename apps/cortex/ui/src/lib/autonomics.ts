@@ -278,13 +278,22 @@ export function slugifyAutonomicId(name: string): string {
     .slice(0, 64);
 }
 
-/** Map a unified 3-mode {@link ToolPosture} to a `BotHomeAutonomy` block. */
+/** Map a unified {@link ToolPosture} to a `BotHomeAutonomy` block. */
 export function postureToAutonomy(posture: AutonomicPosture): AutonomicAutonomyConfig {
-  if (posture === "auto") {
+  if (posture === "auto" || posture === "answer-for-me" || posture === "require-approval") {
     return {
       defaultAction: "allow",
       tools: {
         requireApproval: [...STRICT_APPROVAL_TOOLS],
+      },
+    };
+  }
+  if (posture === "edits-only") {
+    return {
+      defaultAction: "allow",
+      tools: {
+        allow: [...READ_ONLY_TOOLS, "file-edit", "file-write"],
+        requireApproval: STRICT_APPROVAL_TOOLS.filter((t) => t !== "file-edit" && t !== "file-write"),
       },
     };
   }
@@ -305,7 +314,7 @@ export function postureToAutonomy(posture: AutonomicPosture): AutonomicAutonomyC
   };
 }
 
-/** Infer the unified 3-mode posture from a stored `AutonomicPolicySummary` (backwards compat). */
+/** Infer the unified posture from a stored `AutonomicPolicySummary` (backwards compat). */
 export function policySummaryToPosture(summary: AutonomicPolicySummary | null): AutonomicPosture {
   if (!summary) return "explicit";
   if (summary.defaultAction === "allow" && summary.requireApprovalTools.length > 0) return "auto";
@@ -318,9 +327,8 @@ export function policySummaryToPosture(summary: AutonomicPolicySummary | null): 
 export function postureLabel(summary: AutonomicPolicySummary | null, explicitPosture?: ToolPosture): string {
   if (!summary && !explicitPosture) return "External ledger";
   const posture = explicitPosture ?? policySummaryToPosture(summary);
-  if (posture === "auto") return "Auto";
-  if (posture === "read-only") return "Read-only";
-  return "Explicit";
+  const opt = TOOL_POSTURE_OPTIONS.find((o) => o.value === posture);
+  return opt ? opt.label : "Explicit";
 }
 
 /**

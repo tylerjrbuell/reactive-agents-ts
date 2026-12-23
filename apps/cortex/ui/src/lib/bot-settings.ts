@@ -223,6 +223,9 @@ export function summarizeBotTools(
   if (approvalCount > 0) parts.push(`${approvalCount} approval`);
   if (parts.length > 0) return { allowCount, denyCount, approvalCount, label: parts.join(" · ") };
   if (posture === "auto") return { allowCount, denyCount, approvalCount, label: "All safe tools (discover)" };
+  if (posture === "answer-for-me") return { allowCount, denyCount, approvalCount, label: "Auto + System-1 judge" };
+  if (posture === "edits-only") return { allowCount, denyCount, approvalCount, label: "Reads + workspace edits" };
+  if (posture === "require-approval") return { allowCount, denyCount, approvalCount, label: "Ask before writes" };
   if (posture === "read-only") return { allowCount, denyCount, approvalCount, label: "Read-only tools" };
   return { allowCount, denyCount, approvalCount, label: "Explicit rules" };
 }

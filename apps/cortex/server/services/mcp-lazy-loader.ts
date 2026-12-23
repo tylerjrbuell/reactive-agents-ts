@@ -17,6 +17,7 @@ import {
   type DefinedTool,
 } from "@reactive-agents/tools";
 import { errorMessage } from "@reactive-agents/core";
+import type { ToolPosture } from "./tool-posture.js";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import {
   getMcpServer,
@@ -464,7 +465,7 @@ export function composeLazyMcpExtensions(params: {
   readonly sessionId: string;
   readonly db: LazyMcpDb;
   readonly state: McpLazyTurnState;
-  readonly posture: "auto" | "read-only" | "explicit";
+  readonly posture: ToolPosture;
   readonly connectedServerIds?: ReadonlySet<string> | readonly string[] | undefined;
   readonly onLoaded?: (() => void) | undefined;
   readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;

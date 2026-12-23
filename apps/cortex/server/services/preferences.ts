@@ -11,6 +11,7 @@
  */
 import { Context, Data, Effect, Either, Layer, Schema } from "effect";
 import type { CortexDb } from "../db/toolset-queries.js";
+import { ToolPostureSchema } from "./tool-posture.js";
 
 const BCP47_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
 
@@ -22,6 +23,7 @@ export const CortexPreferencesSchema = Schema.Struct({
   // Defaults
   defaultProvider: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
   defaultModel: Schema.String.pipe(Schema.maxLength(256)),
+  defaultToolPosture: ToolPostureSchema,
   ollamaEndpoint: Schema.String.pipe(Schema.maxLength(2048)),
   // Notifications
   notificationLevel: Schema.Literal("all", "completions", "failures", "none"),
@@ -67,6 +69,7 @@ export const DEFAULT_CORTEX_PREFERENCES: CortexPreferences = {
   motion: "system",
   defaultProvider: "anthropic",
   defaultModel: "",
+  defaultToolPosture: "auto",
   ollamaEndpoint: "",
   notificationLevel: "completions",
   notificationsEnabled: false,

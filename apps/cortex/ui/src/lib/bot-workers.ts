@@ -48,12 +48,28 @@ export type BotWorkerApiResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly status: number; readonly error: string; readonly code?: string };
 
-const POSTURE_ORDER: readonly ToolPosture[] = ["read-only", "explicit", "auto"];
+const POSTURE_RANK: Readonly<Record<ToolPosture, number>> = {
+  "read-only": 0,
+  "require-approval": 1,
+  "edits-only": 2,
+  explicit: 2,
+  auto: 3,
+  "answer-for-me": 4,
+};
+
+const ALL_POSTURES: readonly ToolPosture[] = [
+  "read-only",
+  "require-approval",
+  "edits-only",
+  "explicit",
+  "auto",
+  "answer-for-me",
+];
 
 /** Allowed child postures under monotonic `child ⊆ parent` narrowing. */
 export function allowedChildPostures(parentPosture: ToolPosture): readonly ToolPosture[] {
-  const idx = POSTURE_ORDER.indexOf(parentPosture);
-  return POSTURE_ORDER.slice(0, idx < 0 ? 1 : idx + 1);
+  const parentRank = POSTURE_RANK[parentPosture] ?? 0;
+  return ALL_POSTURES.filter((p) => POSTURE_RANK[p] <= parentRank);
 }
 
 /** Slugify a human-readable worker name into a lowercase URL-safe slug. */

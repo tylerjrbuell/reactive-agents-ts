@@ -5,6 +5,7 @@ import { fetchModelsForProvider, type FetchModelsResult } from "./framework-mode
 import { loadProviders, type ProviderOption } from "./providers.js";
 import { loadProviderBlocks, type ProviderBlocks } from "./chat-provider-pick.js";
 import type { CortexSettings } from "./stores/settings.js";
+import { normalizeToolPosture } from "./tool-posture.js";
 
 /** Optional dependency overrides for {@link freshChatPayload} (used in unit tests). */
 export interface FreshChatDeps {
@@ -34,7 +35,8 @@ export const chatDefaultConfig = (): AgentConfig => ({
  * calls streamed, auto-naming on. Same shape as the modal's payload.
  */
 export async function freshChatPayload(
-  s: Pick<CortexSettings, "defaultProvider" | "defaultModel" | "ollamaEndpoint">,
+  s: Pick<CortexSettings, "defaultProvider" | "defaultModel" | "ollamaEndpoint"> &
+    Partial<Pick<CortexSettings, "defaultToolPosture">>,
   deps: FreshChatDeps = {},
 ): Promise<Record<string, unknown>> {
   const getBlocks = deps.loadBlocks ?? (() => loadProviderBlocks());
@@ -62,7 +64,7 @@ export async function freshChatPayload(
   const { prompt: _prompt, ...typed } = cortexRunsPostBody("", cfg);
   return {
     ...typed,
-    toolPosture: "auto",
+    toolPosture: normalizeToolPosture(s.defaultToolPosture, "auto"),
     enableTools: effectiveToolsEnabled(cfg, undefined),
     autoName: true,
     streamReasoningSteps: false,

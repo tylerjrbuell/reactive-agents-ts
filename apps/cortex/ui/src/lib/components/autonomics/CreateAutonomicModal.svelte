@@ -30,7 +30,7 @@
   import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
-  import { getDefaultModel, getDefaultProvider } from "$lib/stores/settings.js";
+  import { getDefaultModel, getDefaultProvider, getDefaultToolPosture } from "$lib/stores/settings.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -65,7 +65,7 @@
 
   let provider = $state(getDefaultProvider() || "anthropic");
   let model = $state(getDefaultModel());
-  let posture = $state<AutonomicPosture>("read-only");
+  let posture = $state<AutonomicPosture>(getDefaultToolPosture());
   let memoryEnabled = $state(true);
   let memoryPinnedCore = $state(true);
   let memoryAutoTidy = $state(true);
@@ -190,7 +190,7 @@
         provider = initialProvider;
         model = defaultModel;
         hasExistingModel = Boolean(defaultModel);
-        posture = "read-only";
+        posture = getDefaultToolPosture();
         role = "specialist";
         memoryEnabled = true;
         memoryPinnedCore = true;

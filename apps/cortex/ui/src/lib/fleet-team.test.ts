@@ -31,10 +31,22 @@ describe("fleet-team UI pure helpers", () => {
     expect(isPostureNarrowerOrEqual("auto", "read-only")).toBe(true);
     expect(isPostureNarrowerOrEqual("auto", "explicit")).toBe(true);
     expect(isPostureNarrowerOrEqual("auto", "auto")).toBe(true);
+    expect(isPostureNarrowerOrEqual("auto", "answer-for-me")).toBe(false);
+    expect(isPostureNarrowerOrEqual("answer-for-me", "auto")).toBe(true);
 
     expect(allowedChildPostures("read-only")).toEqual(["read-only"]);
-    expect(allowedChildPostures("explicit")).toEqual(["read-only", "explicit"]);
-    expect(allowedChildPostures("auto")).toEqual(["read-only", "explicit", "auto"]);
+    expect(allowedChildPostures("require-approval")).toEqual(["read-only", "require-approval"]);
+    expect(allowedChildPostures("edits-only")).toEqual(["read-only", "require-approval", "edits-only", "explicit"]);
+    expect(allowedChildPostures("explicit")).toEqual(["read-only", "require-approval", "edits-only", "explicit"]);
+    expect(allowedChildPostures("auto")).toEqual(["read-only", "require-approval", "edits-only", "explicit", "auto"]);
+    expect(allowedChildPostures("answer-for-me")).toEqual([
+      "read-only",
+      "require-approval",
+      "edits-only",
+      "explicit",
+      "auto",
+      "answer-for-me",
+    ]);
   });
 
   it("formats narrowing guard badges and validates drafts", () => {
