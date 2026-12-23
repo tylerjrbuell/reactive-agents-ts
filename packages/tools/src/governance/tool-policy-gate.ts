@@ -132,6 +132,15 @@ export class ToolPolicyGate extends Context.Tag("ToolPolicyGate")<
       req: ToolPolicyRequest,
     ) => Effect.Effect<ToolPolicyDecision, never>;
     /**
+     * Optional side-effect-free decision. Resolves rules and `effects` exactly
+     * like `evaluate` but never consumes or reads budgets, so the kernel
+     * approval gate can ask for a decision without double-counting. A rule with
+     * budgets and action `allow` inspects as `allow`; budgets bind at execute.
+     */
+    readonly inspect?: (
+      req: ToolPolicyRequest,
+    ) => Effect.Effect<ToolPolicyDecision, never>;
+    /**
      * Optional rollback hook invoked by `ToolService.execute` when a policy
      * allowed or escalated a call (`"allow"` / `"require-approval"`), reserving
      * budget, and `ToolApprovalGate` subsequently denied or was absent.
@@ -322,6 +331,25 @@ export function evaluateToolPolicyGate(
   );
 }
 
+/**
+ * Ask a {@link ToolPolicyGate} for a budget-neutral decision, fail-closed like
+ * {@link evaluateToolPolicyGate}: throw, defect, failure, `timeoutMs` expiry or
+ * malformed decision resolves to `deny` / `policy-denied`. Interruption is
+ * preserved.
+ *
+ * @param gate - The resolved ToolPolicyGate service implementation
+ * @param req - The tool policy request to inspect
+ * @returns the decision, or `undefined` when the gate has no `inspect`
+ */
+export function inspectToolPolicyGate(
+  gate: Context.Tag.Service<typeof ToolPolicyGate>,
+  req: ToolPolicyRequest,
+): Effect.Effect<ToolPolicyDecision | undefined, never> {
+  const inspectFn = gate.inspect;
+  if (inspectFn === undefined) return Effect.succeed(undefined);
+  return evaluateToolPolicyGate({ ...gate, evaluate: inspectFn }, req);
+}
+
 /** Round accumulated cost to 12 significant digits to avoid IEEE-754 drift (e.g. 0.1 + 0.2 > 0.3). */
 function normalizeCost(value: number): number {
   if (value === 0) return 0;
@@ -393,9 +421,19 @@ export function makeToolPolicyGate(
       );
     };
 
-    const evaluateRule = (
+    /**
+     * Budget-free rule resolution shared by `evaluate` and `inspect`: a terminal
+     * deny, or the matched rule and its action when budgets still need checking.
+     */
+    const resolveRuleAction = (
       req: ToolPolicyRequest,
-    ): Effect.Effect<ToolPolicyDecision, never> => {
+    ):
+      | { readonly terminal: ToolPolicyDecision }
+      | {
+          readonly terminal?: undefined;
+          readonly rule: ToolPolicyRule | undefined;
+          readonly action: ToolPolicyAction;
+        } => {
       const matched = resolveEffectiveRule(config, req.toolName, req.effect);
       const rule = matched?.rule;
       const action: ToolPolicyAction = rule?.action ?? (matched ? "allow" : defaultAction);
@@ -407,11 +445,7 @@ export function makeToolPolicyGate(
             ? `Tool "${req.toolName}" denied by policy rule "${matched.pattern}".`
             : config.defaultReason ??
               `Tool "${req.toolName}" denied by default tool policy.`);
-        return Effect.succeed<ToolPolicyDecision>({
-          decision: "deny",
-          kind: "policy-denied",
-          reason,
-        });
+        return { terminal: { decision: "deny", kind: "policy-denied", reason } };
       }
 
       if (
@@ -419,12 +453,44 @@ export function makeToolPolicyGate(
         isInvalidNonNegativeLimit(rule?.maxCost) ||
         isInvalidNonNegativeLimit(rule?.costPerCall)
       ) {
-        return Effect.succeed<ToolPolicyDecision>({
-          decision: "deny",
-          kind: "policy-denied",
-          reason: `Tool "${req.toolName}" has an invalid policy budget limit — denied (fail-closed).`,
-        });
+        return {
+          terminal: {
+            decision: "deny",
+            kind: "policy-denied",
+            reason: `Tool "${req.toolName}" has an invalid policy budget limit — denied (fail-closed).`,
+          },
+        };
       }
+      return { rule, action };
+    };
+
+    /**
+     * Side-effect-free decision: same rule resolution as `evaluate`, but never
+     * reads or writes usage counters. Budgets are only checked at execute.
+     */
+    const inspect = (
+      req: ToolPolicyRequest,
+    ): Effect.Effect<ToolPolicyDecision, never> =>
+      Effect.sync((): ToolPolicyDecision => {
+        const resolved = resolveRuleAction(req);
+        const base: ToolPolicyDecision =
+          resolved.terminal !== undefined
+            ? resolved.terminal
+            : {
+                decision: resolved.action,
+                ...(resolved.rule?.reason !== undefined ? { reason: resolved.rule.reason } : {}),
+              };
+        return config.effects !== undefined && req.effect !== undefined
+          ? { ...base, effect: req.effect }
+          : base;
+      });
+
+    const evaluateRule = (
+      req: ToolPolicyRequest,
+    ): Effect.Effect<ToolPolicyDecision, never> => {
+      const resolved = resolveRuleAction(req);
+      if (resolved.terminal !== undefined) return Effect.succeed(resolved.terminal);
+      const { rule, action } = resolved;
 
       const scope: ToolPolicyScope = rule?.scope ?? defaultScope;
       const key = makeBucketKey(scope, req.agentId, req.sessionId, req.toolName);
@@ -555,6 +621,7 @@ export function makeToolPolicyGate(
 
     return {
       evaluate,
+      inspect,
       rollback,
       ...(config.timeoutMs !== undefined ? { timeoutMs: config.timeoutMs } : {}),
       reset,

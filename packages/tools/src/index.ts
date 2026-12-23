@@ -412,6 +412,7 @@ export {
 export {
   ToolPolicyGate,
   evaluateToolPolicyGate,
+  inspectToolPolicyGate,
   makeToolPolicyGate,
   makeToolPolicyGateLayer,
   matchToolPolicyPattern,
@@ -426,6 +427,11 @@ export {
   type ToolPolicyResetFilter,
   type ToolPolicyGateHandle,
 } from "./governance/tool-policy-gate.js";
+export {
+  combineApprovalVerdict,
+  type ApprovalVerdict,
+  type ApprovalVerdictInput,
+} from "./governance/approval-verdict.js";
 export {
   PostToolVerifyGate,
   createPostToolVerifier,

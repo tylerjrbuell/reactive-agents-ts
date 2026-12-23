@@ -25,8 +25,8 @@ import {
 import { getRunSlot, recoveredToolEffectsSlot } from "@reactive-agents/core/internal/run-scope";
 import type { ToolCallSpec } from "@reactive-agents/tools";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
-import { shouldGate } from "../decide/tool-gating.js";
 import {
+  decideCallApproval,
   preflightGatedCall,
   resolveBlockApproval,
   type BlockApprovalOutcome,
@@ -80,18 +80,24 @@ export function resolveBatchBlockApprovals(
       const recoveredKey = toolEffectIdentityKey(call.toolName, canonicalToolArgsJson(call.args));
       if (recoveredEffects?.get(recoveredKey)?.status === "succeeded") continue;
 
-      if (!shouldGate(call.toolName, policy, { iteration: ctx.iteration, args: call.args })) {
-        continue;
-      }
-
-      const preflightRefusal = yield* preflightGatedCall(
+      const verdict = yield* decideCallApproval(call.toolName, call.args, policy, {
+        iteration: ctx.iteration,
         toolService,
-        call.toolName,
-        call.args,
-        policy,
-        ctx.iteration,
-      );
-      if (preflightRefusal !== undefined) continue;
+      });
+      if (verdict.action === "allow") continue;
+
+      // A policy deny enters Step 2 as a denial (atomic abort); only calls that
+      // would be put to a human are preflighted.
+      if (verdict.action === "require-approval") {
+        const preflightRefusal = yield* preflightGatedCall(
+          toolService,
+          call.toolName,
+          call.args,
+          policy,
+          ctx.iteration,
+        );
+        if (preflightRefusal !== undefined) continue;
+      }
 
       gatedCalls.push(call);
     }
@@ -107,6 +113,7 @@ export function resolveBatchBlockApprovals(
     for (const gated of gatedCalls) {
       const outcome = yield* resolveBlockApproval(gated.toolName, gated.args, policy, {
         iteration: ctx.iteration,
+        toolService,
       });
       outcomes.set(gated.callId, outcome);
       if (outcome.gated && !outcome.approved) {

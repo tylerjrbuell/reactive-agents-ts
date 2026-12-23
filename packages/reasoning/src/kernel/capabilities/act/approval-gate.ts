@@ -26,7 +26,16 @@
  * (code-action) cannot honour per-call approval and refuse the run outright.
  */
 import { Cause, Effect, Option } from "effect";
-import { preflightToolCall, type ToolDefinition } from "@reactive-agents/tools";
+import {
+  ToolPolicyGate,
+  combineApprovalVerdict,
+  inspectToolPolicyGate,
+  preflightToolCall,
+  resolveToolEffect,
+  type ApprovalVerdict,
+  type ToolDefinition,
+  type ToolEffect,
+} from "@reactive-agents/tools";
 import { shouldGate, type ApprovalGateConfig } from "../decide/tool-gating.js";
 import type { ToolServiceInstance } from "../../state/kernel-state.js";
 
@@ -132,8 +141,103 @@ export type AuthoredApprovalPolicy = Partial<ConfiguredApprovalPolicy>;
  */
 export type BlockApprovalOutcome =
   | { readonly gated: false }
-  | { readonly gated: true; readonly approved: true }
-  | { readonly gated: true; readonly approved: false; readonly message: string };
+  | { readonly gated: true; readonly approved: true; readonly verdict?: ApprovalVerdictSummary }
+  | {
+      readonly gated: true;
+      readonly approved: false;
+      readonly message: string;
+      readonly verdict?: ApprovalVerdictSummary;
+    };
+
+/**
+ * Why the ToolPolicyGate (not the tool inputs alone) decided a call: carried on
+ * a {@link BlockApprovalOutcome} ONLY when the policy gate escalated or denied,
+ * so a policy denial is distinguishable from a human denial or a missing decider
+ * (no `verdict` and a decider-shaped message).
+ */
+export interface ApprovalVerdictSummary {
+  readonly action: ApprovalVerdict["action"];
+  readonly source: ApprovalVerdict["source"];
+  readonly effect?: ToolEffect;
+  readonly kind?: ApprovalVerdict["kind"];
+  readonly reason?: string;
+}
+
+const summarize = (v: ApprovalVerdict): ApprovalVerdictSummary | undefined =>
+  v.source === "policy-gate" && v.action !== "allow"
+    ? {
+        action: v.action,
+        source: v.source,
+        ...(v.effect !== undefined ? { effect: v.effect } : {}),
+        ...(v.kind !== undefined ? { kind: v.kind } : {}),
+        ...(v.reason !== undefined ? { reason: v.reason } : {}),
+      }
+    : undefined;
+
+/** Optional context for {@link decideCallApproval}. */
+export interface CallApprovalContext {
+  readonly iteration: number;
+  /** Tool service used to resolve the call's effect for the policy gate. */
+  readonly toolService?: Option.Option<ToolServiceInstance>;
+  readonly agentId?: string;
+  readonly sessionId?: string;
+}
+
+type EffectFields = Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive" | "effectOf">;
+
+const hasEffectFields = (def: object): def is EffectFields =>
+  "requiresApproval" in def && typeof def.requiresApproval === "boolean";
+
+/**
+ * THE approval decision for one call. Tool inputs (`policy.tools`, `requireFor`,
+ * shell `commands`, folded `requiresApproval`) become `inputsRequireApproval`;
+ * the ToolPolicyGate, when present, is consulted budget-neutrally through
+ * `inspect` (never `evaluate`, which consumes budgets and runs only in
+ * `ToolService.execute`); `combineApprovalVerdict` yields allow, deny or
+ * require-approval. With no gate (or one without `inspect`) the verdict is the
+ * old `shouldGate` boolean, byte for byte. The pause/resume flow only EXECUTES it.
+ */
+export function decideCallApproval(
+  toolName: string,
+  args: unknown,
+  policy: ApprovalGateConfig | undefined,
+  ctx: CallApprovalContext,
+): Effect.Effect<ApprovalVerdict, never> {
+  return Effect.gen(function* () {
+    const argRecord: Record<string, unknown> =
+      typeof args === "object" && args !== null && !Array.isArray(args)
+        ? Object.fromEntries(Object.entries(args))
+        : {};
+    const inputsRequireApproval =
+      policy !== undefined && shouldGate(toolName, policy, { iteration: ctx.iteration, args });
+    const gateOpt = yield* Effect.serviceOption(ToolPolicyGate);
+    if (Option.isNone(gateOpt) || gateOpt.value.inspect === undefined) {
+      return combineApprovalVerdict({ inputsRequireApproval });
+    }
+    const toolService = ctx.toolService ?? Option.none<ToolServiceInstance>();
+    const def = Option.isSome(toolService)
+      ? yield* toolService.value.getTool(toolName).pipe(Effect.catchAll(() => Effect.succeed(undefined)))
+      : undefined;
+    const effect = def !== undefined && hasEffectFields(def) ? resolveToolEffect(def, argRecord) : undefined;
+    const decision = yield* inspectToolPolicyGate(gateOpt.value, {
+      toolName,
+      riskLevel: def !== undefined && "riskLevel" in def && typeof def.riskLevel === "string" ? def.riskLevel : undefined,
+      requiresApproval: inputsRequireApproval,
+      arguments: argRecord,
+      agentId: ctx.agentId ?? "kernel",
+      sessionId: ctx.sessionId ?? "kernel",
+      ...(effect !== undefined ? { effect } : {}),
+    });
+    return combineApprovalVerdict({
+      inputsRequireApproval,
+      ...(decision !== undefined ? { policy: decision } : {}),
+    });
+  });
+}
+
+const POLICY_DENIED_MESSAGE = (toolName: string, reason: string | undefined): string =>
+  `[Tool "${toolName}" was denied by tool policy.${reason ? ` Reason: ${reason}` : ""} ` +
+  `Blocked — the call did not run.]`;
 
 const NO_DECIDER_MESSAGE = (toolName: string): string =>
   `[Tool "${toolName}" requires approval, but no approval handler is configured. ` +
@@ -155,15 +259,27 @@ export function resolveBlockApproval(
   toolName: string,
   args: unknown,
   policy: ResolvedApprovalPolicy | undefined,
-  ctx: { readonly iteration: number },
+  ctx: CallApprovalContext,
 ): Effect.Effect<BlockApprovalOutcome, never> {
   return Effect.gen(function* () {
     if (policy?.mode !== "block") return { gated: false };
-    if (!shouldGate(toolName, policy, { iteration: ctx.iteration, args })) return { gated: false };
+    const verdict = yield* decideCallApproval(toolName, args, policy, ctx);
+    if (verdict.action === "allow") return { gated: false };
+    const summary = summarize(verdict);
+    const withVerdict = summary !== undefined ? { verdict: summary } : {};
+    // A policy deny refuses BEFORE any decider call or approval pause.
+    if (verdict.action === "deny") {
+      return {
+        gated: true,
+        approved: false,
+        message: POLICY_DENIED_MESSAGE(toolName, verdict.reason),
+        ...withVerdict,
+      };
+    }
 
     // DENY-BY-DEFAULT: a gated call with no decider is refused, not executed.
     if (!policy.decide) {
-      return { gated: true, approved: false, message: NO_DECIDER_MESSAGE(toolName) };
+      return { gated: true, approved: false, message: NO_DECIDER_MESSAGE(toolName), ...withVerdict };
     }
 
     const pendingReq: PendingApproval = {
@@ -196,12 +312,13 @@ export function resolveBlockApproval(
             }),
       ),
     );
-    if (decision.approve) return { gated: true, approved: true };
+    if (decision.approve) return { gated: true, approved: true, ...withVerdict };
     const reasonSuffix = decision.reason ? ` Reason: ${decision.reason}` : "";
     return {
       gated: true,
       approved: false,
       message: `[Tool "${toolName}" was denied by the approval handler.${reasonSuffix} Blocked — the call did not run.]`,
+      ...withVerdict,
     };
   });
 }
@@ -226,12 +343,18 @@ export function preflightGatedCall(
   iteration: number,
 ): Effect.Effect<string | undefined, never> {
   if (policy === undefined || Option.isNone(toolService)) return Effect.succeed(undefined);
-  if (!shouldGate(toolName, policy, { iteration, args })) return Effect.succeed(undefined);
-  return toolService.value.getTool(toolName).pipe(
-    // `getTool` is typed narrowly; the real definition may carry `preflight`.
-    Effect.map((def) => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
-    Effect.catchAll(() => Effect.succeed(undefined)),
-  );
+  const service = toolService.value;
+  return Effect.gen(function* () {
+    // Only a call that would be PUT to approval is preflighted; a policy deny
+    // refuses on its own, an allow never reaches a human.
+    const verdict = yield* decideCallApproval(toolName, args, policy, { iteration, toolService });
+    if (verdict.action !== "require-approval") return undefined;
+    return yield* service.getTool(toolName).pipe(
+      // `getTool` is typed narrowly; the real definition may carry `preflight`.
+      Effect.map((def) => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
+      Effect.catchAll(() => Effect.succeed(undefined)),
+    );
+  });
 }
 
 /**
@@ -248,7 +371,9 @@ export function firstDetachGatedCall<C extends { readonly name: string; readonly
 ): Effect.Effect<C | undefined, never> {
   return Effect.gen(function* () {
     for (const c of calls) {
-      if (!shouldGate(c.name, policy, { iteration, args: c.arguments })) continue;
+      // deny refuses (dispatch returns the refusal); only require-approval pauses.
+      const verdict = yield* decideCallApproval(c.name, c.arguments, policy, { iteration, toolService });
+      if (verdict.action !== "require-approval") continue;
       if ((yield* preflightGatedCall(toolService, c.name, c.arguments, policy, iteration)) === undefined) return c;
     }
     return undefined;
