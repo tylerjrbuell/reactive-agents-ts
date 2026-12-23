@@ -36,7 +36,7 @@ import { tokenizeToolName } from "@reactive-agents/tools";
 /** The fields of a tool schema this module reads. */
 export interface ToolEffectFacts {
   readonly name: string;
-  readonly effect?: "read" | "write" | "unknown";
+  readonly effect?: "read" | "write" | "destructive" | "unknown";
   readonly mutatesExternalState?: boolean;
   /** The tool's parameters; their keys (nested JSON Schema keys included) say which records it targets. */
   readonly parameters?: readonly {
@@ -99,7 +99,7 @@ function nameParts(name: string): ToolNameParts {
 /** The tool's effect: its declaration, else the verb in its name. */
 export function toolEffectClass(ts: ToolEffectFacts): ToolEffectClass {
   if (ts.effect === "read" || ts.mutatesExternalState === false) return "read";
-  if (ts.effect === "write" || ts.mutatesExternalState === true) return "write";
+  if (ts.effect === "write" || ts.effect === "destructive" || ts.mutatesExternalState === true) return "write";
   const { verb } = nameParts(ts.name);
   if (verb === undefined) return "unknown";
   return READ_VERBS.has(verb) ? "read" : "write";

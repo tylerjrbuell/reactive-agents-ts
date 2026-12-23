@@ -94,7 +94,7 @@ export interface ToolSchema {
    * a tool plan-recon eligible (`policy/plan-recon.ts`); `"write"`, `"unknown"`
    * and absent never are.
    */
-  readonly effect?: "read" | "write" | "unknown";
+  readonly effect?: "read" | "write" | "destructive" | "unknown";
   /**
    * The executables a command-running tool may run (`ToolDefinition.commandPolicy`,
    * tools package). Plan producers render it next to the tool so a planner never

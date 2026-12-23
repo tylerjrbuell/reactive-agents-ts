@@ -32,7 +32,7 @@ export const isExecutionTool = (name: string): boolean => WORKSPACE_MUTATING_TOO
  */
 export function declaresWrite(input: KernelInput, name: string): boolean {
   const schema = (input.allToolSchemas ?? input.availableToolSchemas ?? []).find((t) => t.name === name);
-  return schema !== undefined && (schema.effect === "write" || schema.mutatesExternalState === true);
+  return schema !== undefined && (schema.effect === "write" || schema.effect === "destructive" || schema.mutatesExternalState === true);
 }
 
 /**

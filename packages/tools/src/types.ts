@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import type { MCPAuthConfig, MCPTokenStore } from "./mcp/auth/types.js";
 import { ToolFailureKindSchema } from "./tool-failure.js";
+import { effectOfSchema } from "./read-only.js";
 
 // ─── Tool Definition ───
 
@@ -245,6 +246,10 @@ export const ToolDefinitionSchema = Schema.Struct({
    * @default undefined
    */
   mutatesExternalState: Schema.optional(Schema.Boolean),
+  /** `true` = static effect `"destructive"` (see `toolEffect`). */
+  destructive: Schema.optional(Schema.Boolean),
+  /** Pure per-call effect classifier; resolve via `resolveToolEffect`. */
+  effectOf: Schema.optional(effectOfSchema),
   /**
    * Sprint 3.4 (Synthesis Scaffold 1) — Call-vs-result cardinality declaration.
    *
@@ -964,35 +969,6 @@ export const FunctionCallingToolSchema = Schema.Struct({
  */
 export type FunctionCallingTool = typeof FunctionCallingToolSchema.Type;
 
-// ─── Result Compression Config ───
+// ─── Result Compression Config (moved to ./result-compression-config.ts) ───
 
-/**
- * Configuration for tool result compression behavior.
- *
- * Controls how large tool outputs are truncated, previewed, and stored
- * to keep the agent context window manageable.
- *
- * @example
- * ```typescript
- * const agent = await ReactiveAgents.create()
- *   .withTools({
- *     resultCompression: {
- *       budget: 2000,
- *       previewItems: 8,
- *       autoStore: true,
- *       codeTransform: true,
- *     }
- *   })
- *   .build();
- * ```
- */
-export interface ResultCompressionConfig {
-  /** Chars before overflow triggers. Default: 800 */
-  readonly budget?: number;
-  /** Array items shown in preview. Default: 3 */
-  readonly previewItems?: number;
-  /** Auto-store overflow in scratchpad. Default: true */
-  readonly autoStore?: boolean;
-  /** Enable | transform: pipe syntax. Default: true */
-  readonly codeTransform?: boolean;
-}
+export type { ResultCompressionConfig } from "./result-compression-config.js";

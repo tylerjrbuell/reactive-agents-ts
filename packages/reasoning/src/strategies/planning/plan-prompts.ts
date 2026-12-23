@@ -34,7 +34,7 @@ export interface ToolSummary {
     description?: string;
   }>;
   /** `read` / `write` marks what the tool does to the world (planner context); absent or `unknown` shows no mark. */
-  effect?: "read" | "write" | "unknown";
+  effect?: "read" | "write" | "destructive" | "unknown";
   /** A command-running tool's allowed executables; `renderCatalog` shows them as one `commands` line. */
   commandPolicy?: ShellCommandPolicy;
 }
