@@ -8,6 +8,7 @@ import { cronForPreset, schedulePresetForCron, type SchedulePresetId } from "./a
 import { cronProblem } from "./gateway-schedules.js";
 import type {
   ConditionMetric,
+  CorrelationMode,
   EventCatalogItem,
   MatcherLogic,
   MatcherOperator,
@@ -75,6 +76,7 @@ export interface TriggerBuilderDraft {
   webhookSignatureHeader: string;
   webhookHmacAlgorithm: "sha256" | "sha1" | "sha512";
   webhookChallengeField: string;
+  webhookEventTypeHeader: string;
   webhookEventTypePath: string;
   watchPathsText: string;
   watchGlob: string;
@@ -82,9 +84,17 @@ export interface TriggerBuilderDraft {
   conditionMetric: ConditionMetric;
   conditionThreshold: string;
   conditionWindowMinutes: string;
+  correlateEnabled: boolean;
+  correlateMode: CorrelationMode;
+  correlateEventsText: string;
+  correlateWindowSeconds: string;
+  correlateJoinKeyPath: string;
+  emitEventName: string;
+  emitStopAfterEmit: boolean;
   matcherLogic: MatcherLogic;
   conditions: DraftCondition[];
   cooldownSeconds: string;
+  debounceSeconds: string;
   rateLimitPerHour: string;
   dedupeKeyTemplate: string;
   precheckEnabled: boolean;
@@ -162,6 +172,7 @@ export function createTriggerDraft(params: {
       webhookSignatureHeader: t.config.webhook?.signatureHeader ?? t.config.webhookSigningHeader ?? "x-cortex-signature-256",
       webhookHmacAlgorithm: t.config.webhook?.hmacAlgorithm ?? "sha256",
       webhookChallengeField: t.config.webhook?.challengeField ?? "",
+      webhookEventTypeHeader: t.config.webhook?.eventTypeHeader ?? "",
       webhookEventTypePath: t.config.webhook?.eventTypePath ?? "",
       watchPathsText: (t.config.localWatch?.paths ?? ["."]).join(", "),
       watchGlob: t.config.localWatch?.glob ?? "**/*.md",
@@ -169,6 +180,13 @@ export function createTriggerDraft(params: {
       conditionMetric: t.config.conditionMetric ?? "consecutive_failures",
       conditionThreshold: t.config.conditionThreshold !== undefined ? String(t.config.conditionThreshold) : "3",
       conditionWindowMinutes: t.config.conditionWindowMinutes !== undefined ? String(t.config.conditionWindowMinutes) : "60",
+      correlateEnabled: Boolean(t.config.correlate && t.config.correlate.events.length >= 2),
+      correlateMode: t.config.correlate?.mode ?? "all",
+      correlateEventsText: (t.config.correlate?.events ?? []).join(", "),
+      correlateWindowSeconds: t.config.correlate?.windowSeconds !== undefined ? String(t.config.correlate.windowSeconds) : "300",
+      correlateJoinKeyPath: t.config.correlate?.joinKeyPath ?? "",
+      emitEventName: t.config.emit?.eventName ?? "",
+      emitStopAfterEmit: t.config.emit?.stopAfterEmit === true,
       matcherLogic: t.matchers.logic,
       conditions: t.matchers.conditions.map((c) => ({
         field: c.field,
@@ -176,6 +194,7 @@ export function createTriggerDraft(params: {
         valueText: c.value === undefined ? "" : Array.isArray(c.value) ? c.value.join(", ") : String(c.value),
       })),
       cooldownSeconds: t.flowControl.cooldownSeconds !== undefined ? String(t.flowControl.cooldownSeconds) : "",
+      debounceSeconds: t.flowControl.debounceSeconds !== undefined ? String(t.flowControl.debounceSeconds) : "",
       rateLimitPerHour: t.flowControl.rateLimitPerHour !== undefined ? String(t.flowControl.rateLimitPerHour) : "",
       dedupeKeyTemplate: t.flowControl.dedupeKeyTemplate ?? "",
       precheckEnabled: t.flowControl.precheckEnabled !== false,
@@ -254,6 +273,7 @@ export function createTriggerDraft(params: {
     webhookSignatureHeader: "x-cortex-signature-256",
     webhookHmacAlgorithm: "sha256",
     webhookChallengeField: "",
+    webhookEventTypeHeader: "",
     webhookEventTypePath: "",
     watchPathsText: ".",
     watchGlob: "**/*.md",
@@ -261,9 +281,17 @@ export function createTriggerDraft(params: {
     conditionMetric: "consecutive_failures",
     conditionThreshold: "3",
     conditionWindowMinutes: "60",
+    correlateEnabled: false,
+    correlateMode: "all",
+    correlateEventsText: "",
+    correlateWindowSeconds: "300",
+    correlateJoinKeyPath: "",
+    emitEventName: "",
+    emitStopAfterEmit: false,
     matcherLogic: "and",
     conditions: [],
     cooldownSeconds: "",
+    debounceSeconds: "",
     rateLimitPerHour: "",
     dedupeKeyTemplate: "",
     precheckEnabled: true,
@@ -295,6 +323,21 @@ export function applyPresetToDraft(
     draft.name = preset.defaultName;
   }
   draft.promptTemplate = preset.defaultPromptTemplate;
+
+  if (preset.defaultMatchers) {
+    draft.matcherLogic = preset.defaultMatchers.logic;
+    draft.conditions = preset.defaultMatchers.conditions.map((c) => ({
+      field: c.field,
+      op: c.op,
+      valueText: c.value === undefined ? "" : Array.isArray(c.value) ? c.value.join(", ") : String(c.value),
+    }));
+  }
+  if (preset.defaultFlowControl?.dedupeKeyTemplate) {
+    draft.dedupeKeyTemplate = preset.defaultFlowControl.dedupeKeyTemplate;
+  }
+  if (preset.defaultFlowControl?.cooldownSeconds !== undefined) {
+    draft.cooldownSeconds = String(preset.defaultFlowControl.cooldownSeconds);
+  }
 
   if (preset.kind === "delta_poll" && preset.config.deltaPoll) {
     const dp = preset.config.deltaPoll;
@@ -339,7 +382,7 @@ function parseConditionValue(op: MatcherOperator, raw: string): unknown {
   if (op === "exists") return undefined;
   const trimmed = raw.trim();
   if (op === "in") return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
-  if (op === "gt" || op === "lt") {
+  if (op === "gt" || op === "gte" || op === "lt" || op === "lte") {
     const n = Number(trimmed);
     return Number.isFinite(n) ? n : trimmed;
   }
@@ -358,8 +401,23 @@ export function validateTriggerDraft(draft: TriggerBuilderDraft): string | null 
     const err = cronProblem(draft.customCron);
     if (err) return err;
   }
-  if (draft.kind === "event" && !draft.eventName.trim()) {
-    return "Event trigger requires an event name or wildcard.";
+  if (draft.kind === "event") {
+    const corrEvents = draft.correlateEnabled
+      ? draft.correlateEventsText.split(",").map((e) => e.trim()).filter(Boolean)
+      : [];
+    if (!draft.eventName.trim() && corrEvents.length < 2) {
+      return "Event trigger requires an event name or wildcard (or a correlation rule with 2+ events).";
+    }
+  }
+  if (draft.correlateEnabled) {
+    const corrEvents = draft.correlateEventsText.split(",").map((e) => e.trim()).filter(Boolean);
+    if (corrEvents.length < 2) {
+      return "Correlation requires at least 2 comma-separated event names.";
+    }
+    const win = Number(draft.correlateWindowSeconds);
+    if (!Number.isFinite(win) || win <= 0) {
+      return "Correlation window must be a positive number of seconds.";
+    }
   }
   if (draft.kind === "mcp_poll") {
     if (!draft.mcpServerId.trim()) return "Select an enabled MCP connector.";
@@ -476,6 +534,7 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
                       hmacAlgorithm: draft.webhookHmacAlgorithm,
                       ...(draft.webhookSecretRef.trim() ? { secretRef: draft.webhookSecretRef.trim() } : {}),
                       ...(draft.webhookChallengeField.trim() ? { challengeField: draft.webhookChallengeField.trim() } : {}),
+                      ...(draft.webhookEventTypeHeader.trim() ? { eventTypeHeader: draft.webhookEventTypeHeader.trim() } : {}),
                       ...(draft.webhookEventTypePath.trim() ? { eventTypePath: draft.webhookEventTypePath.trim() } : {}),
                     },
                   }
@@ -487,7 +546,33 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
                     }
                   : {};
 
+  const correlateEvents = draft.correlateEnabled
+    ? draft.correlateEventsText.split(",").map((e) => e.trim()).filter(Boolean)
+    : [];
+  const correlateConfig: Partial<TriggerConfig> =
+    draft.correlateEnabled && correlateEvents.length >= 2
+      ? {
+          correlate: {
+            mode: draft.correlateMode,
+            events: correlateEvents,
+            windowSeconds: Number(draft.correlateWindowSeconds) > 0 ? Number(draft.correlateWindowSeconds) : 300,
+            ...(draft.correlateJoinKeyPath.trim() ? { joinKeyPath: draft.correlateJoinKeyPath.trim() } : {}),
+          },
+        }
+      : {};
+
+  const emitConfig: Partial<TriggerConfig> = draft.emitEventName.trim()
+    ? {
+        emit: {
+          eventName: draft.emitEventName.trim(),
+          ...(draft.emitStopAfterEmit ? { stopAfterEmit: true } : {}),
+        },
+      }
+    : {};
+
   const reflexExecConfig: Partial<TriggerConfig> = {
+    ...correlateConfig,
+    ...emitConfig,
     runContext: draft.runContext,
     modelOverride:
       draft.modelOverrideMode === "override" && (draft.overrideProvider.trim() || draft.overrideModel.trim())
@@ -505,6 +590,9 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
   const flowControl: TriggerFlowControl = {
     ...(draft.cooldownSeconds.trim() !== "" && Number.isFinite(Number(draft.cooldownSeconds))
       ? { cooldownSeconds: Number(draft.cooldownSeconds) }
+      : {}),
+    ...(draft.debounceSeconds.trim() !== "" && Number.isFinite(Number(draft.debounceSeconds))
+      ? { debounceSeconds: Number(draft.debounceSeconds) }
       : {}),
     ...(draft.rateLimitPerHour.trim() !== "" && Number.isFinite(Number(draft.rateLimitPerHour))
       ? { rateLimitPerHour: Number(draft.rateLimitPerHour) }
@@ -541,4 +629,89 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
     flowControl,
     promptTemplate: draft.promptTemplate,
   };
+}
+
+const BUILTIN_RUNTIME_EVENT_PATTERNS = [
+  "run.*",
+  "gate.*",
+  "cortex.*",
+  "schedule.*",
+  "metric.*",
+] as const;
+
+function wildcardMatchEvent(pattern: string, candidate: string): boolean {
+  const pat = pattern.trim();
+  const cand = candidate.trim();
+  if (!pat || !cand) return false;
+  if (pat === "*" || pat === cand) return true;
+  if (!pat.includes("*")) return false;
+  const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}$`).test(cand);
+}
+
+/**
+ * Collect all event names emitted by built-in runtime prefixes, catalog entries,
+ * or configured reflexes (via `config.emit.eventName` or transport `eventName`).
+ */
+export function collectKnownEmittedEvents(
+  existingTriggers: readonly TriggerRecord[],
+  catalog: readonly EventCatalogItem[],
+  excludeTriggerId?: string,
+): readonly string[] {
+  const names = new Set<string>();
+  for (const item of catalog) {
+    if (item.name.trim()) names.add(item.name.trim());
+  }
+  for (const t of existingTriggers) {
+    if (excludeTriggerId && t.id === excludeTriggerId) continue;
+    if (!t.enabled) continue;
+    const candidates = [
+      t.config.emit?.eventName,
+      t.config.deltaPoll?.eventName,
+      t.config.mcpPoll?.eventName,
+      t.config.webhook?.eventName,
+      t.config.localWatch?.eventName,
+      t.config.socket?.eventName,
+    ];
+    for (const c of candidates) {
+      if (typeof c === "string" && c.trim()) {
+        names.add(c.trim());
+      }
+    }
+  }
+  return [...names];
+}
+
+/**
+ * Detect orphan `event` listeners that do not match any built-in runtime event,
+ * curated catalog event, or another enabled reflex's emitted event.
+ * Returns a human-readable warning string, or `null` when an emitter exists.
+ */
+export function findOrphanEventWarning(params: {
+  readonly eventName: string;
+  readonly existingTriggers: readonly TriggerRecord[];
+  readonly catalog: readonly EventCatalogItem[];
+  readonly excludeTriggerId?: string;
+}): string | null {
+  const listener = params.eventName.trim();
+  if (!listener) return null;
+
+  for (const builtin of BUILTIN_RUNTIME_EVENT_PATTERNS) {
+    if (wildcardMatchEvent(builtin, listener) || wildcardMatchEvent(listener, builtin.replace("*", "sample"))) {
+      return null;
+    }
+  }
+
+  const emitted = collectKnownEmittedEvents(
+    params.existingTriggers,
+    params.catalog,
+    params.excludeTriggerId,
+  );
+  for (const em of emitted) {
+    if (wildcardMatchEvent(listener, em) || wildcardMatchEvent(em, listener)) {
+      return null;
+    }
+  }
+
+  return `No live source or reflex currently emits "${listener}". Pick a Recipe or add a source reflex with Emit event "${listener}" so this listener can fire.`;
 }

@@ -73,9 +73,9 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       expect(schedules).toHaveLength(1);
       expect(schedules[0]!.graceMs).toBe(12 * 60 * 60_000);
 
-      // Advance 65 minutes past creation so the next hourly slot is due
-      const futureMs = Date.now() + 65 * 60_000;
-      const results = await supervisor.tickSchedules(futureMs);
+      // Advance to 1 minute past the next hourly :00 boundary so exactly one slot is due regardless of wall-clock minute
+      const nextHourSlotMs = Math.floor(Date.now() / 3_600_000) * 3_600_000 + 3_600_000 + 60_000;
+      const results = await supervisor.tickSchedules(nextHourSlotMs);
       expect(results.length).toBeGreaterThanOrEqual(1);
       expect(results[0]!.fired).toBe(true);
       expect(results[0]!.runId).toBe("run-1");

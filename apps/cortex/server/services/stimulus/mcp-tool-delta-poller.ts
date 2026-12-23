@@ -126,6 +126,44 @@ function hashFingerprints(fps: readonly string[]): string {
   return crypto.createHash("sha256").update(fps.join("\n")).digest("hex").slice(0, 24);
 }
 
+const OWNER_REPO_RE = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/;
+
+/**
+ * Normalize MCP tool arguments before invocation.
+ * Automatically splits `"owner/repo"` strings into `{ owner, repo }` when a tool
+ * config provides a combined slug in `repo`, `repository`, or `resourceId` without
+ * an explicit `owner` key.
+ */
+export function normalizeMcpToolArgs(
+  rawArgs: Readonly<Record<string, unknown>> | undefined,
+  resourceId?: string,
+): Record<string, unknown> {
+  const args: Record<string, unknown> = { ...(rawArgs ?? {}) };
+  const hasOwner = typeof args.owner === "string" && args.owner.trim().length > 0;
+  if (!hasOwner) {
+    for (const key of ["repo", "repository"] as const) {
+      const val = args[key];
+      if (typeof val === "string") {
+        const match = OWNER_REPO_RE.exec(val.trim());
+        if (match) {
+          args.owner = match[1]!;
+          args.repo = match[2]!;
+          if (key === "repository") delete args.repository;
+          return args;
+        }
+      }
+    }
+    if (typeof resourceId === "string" && args.repo === undefined) {
+      const match = OWNER_REPO_RE.exec(resourceId.trim());
+      if (match) {
+        args.owner = match[1]!;
+        args.repo = match[2]!;
+      }
+    }
+  }
+  return args;
+}
+
 /** Default live MCP tool invoker using `@reactive-agents/tools` `makeMCPClient`. */
 export const defaultMcpToolInvoker: McpToolInvoker = async (
   config: MCPServerConfig,
@@ -367,7 +405,7 @@ export class McpToolDeltaPoller {
       }
 
       const prev = readTriggerCursor(self.db, trigger.id);
-      const toolArgs: Record<string, unknown> = { ...(cfg.toolArgs ?? {}) };
+      const toolArgs: Record<string, unknown> = normalizeMcpToolArgs(cfg.toolArgs, cfg.resourceId);
 
       const invokeOutcome = yield* Effect.promise(async () => {
         try {

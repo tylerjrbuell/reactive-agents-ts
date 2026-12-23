@@ -14,6 +14,25 @@ import {
   WebhookIngressConfigSchema,
   sanitizeHeadersForStorage,
 } from "./stimulus/types.js";
+import {
+  TriggerCorrelationConfigSchema,
+  TriggerEmitConfigSchema,
+  matchGlobPattern,
+  type TriggerCorrelationConfig,
+  type TriggerEmitConfig,
+} from "./stimulus/combinators.js";
+export {
+  CorrelationModeSchema,
+  CorrelationWindowStore,
+  TriggerCorrelationConfigSchema,
+  TriggerEmitConfigSchema,
+  buildDerivedEvent,
+  matchGlobPattern,
+  type CorrelationEvaluationResult,
+  type CorrelationMode,
+  type TriggerCorrelationConfig,
+  type TriggerEmitConfig,
+} from "./stimulus/combinators.js";
 
 export const TriggerKindSchema = Schema.Literal(
   "mcp_poll",
@@ -33,14 +52,17 @@ export const MatcherOperatorSchema = Schema.Literal(
   "neq",
   "contains",
   "matches",
+  "glob",
   "gt",
+  "gte",
   "lt",
+  "lte",
   "in",
   "exists",
 );
 export type MatcherOperator = typeof MatcherOperatorSchema.Type;
 
-export const MatcherLogicSchema = Schema.Literal("and", "or");
+export const MatcherLogicSchema = Schema.Literal("and", "or", "all", "any", "not");
 export type MatcherLogic = typeof MatcherLogicSchema.Type;
 
 export const TriggerMatcherConditionSchema = Schema.Struct({
@@ -50,11 +72,17 @@ export const TriggerMatcherConditionSchema = Schema.Struct({
 });
 export type TriggerMatcherCondition = typeof TriggerMatcherConditionSchema.Type;
 
-export const TriggerMatcherGroupSchema = Schema.Struct({
+export interface TriggerMatcherGroup {
+  readonly logic: MatcherLogic;
+  readonly conditions: readonly TriggerMatcherCondition[];
+  readonly groups?: readonly TriggerMatcherGroup[] | undefined;
+}
+
+export const TriggerMatcherGroupSchema: Schema.Schema<TriggerMatcherGroup> = Schema.Struct({
   logic: MatcherLogicSchema,
   conditions: Schema.Array(TriggerMatcherConditionSchema),
+  groups: Schema.optional(Schema.Array(Schema.suspend(() => TriggerMatcherGroupSchema))),
 });
-export type TriggerMatcherGroup = typeof TriggerMatcherGroupSchema.Type;
 
 export const TriggerFlowControlSchema = Schema.Struct({
   cooldownSeconds: Schema.optional(Schema.Number),
@@ -128,6 +156,8 @@ export const TriggerConfigSchema = Schema.Struct({
   conditionMetric: Schema.optional(ConditionMetricSchema),
   conditionThreshold: Schema.optional(Schema.Number),
   conditionWindowMinutes: Schema.optional(Schema.Number),
+  correlate: Schema.optional(TriggerCorrelationConfigSchema),
+  emit: Schema.optional(TriggerEmitConfigSchema),
   runContext: Schema.optional(ReflexRunContextSchema),
   modelOverride: Schema.optional(Schema.NullOr(ReflexModelOverrideSchema)),
   delivery: Schema.optional(ReflexDeliveryConfigSchema),
@@ -355,12 +385,13 @@ export function validateTriggerRuleFields(
       return { ok: false, status: 400, code: "invalid-quiet-hours", error: 'quietHoursEnd must be "HH:MM" (24h).' };
     }
   } else if (kind === "event") {
-    if (!config.eventName?.trim()) {
+    const hasCorrelateEvents = (config.correlate?.events ?? []).map((e) => e.trim()).filter(Boolean).length >= 2;
+    if (!config.eventName?.trim() && !hasCorrelateEvents) {
       return {
         ok: false,
         status: 400,
         code: "invalid-event",
-        error: 'Event trigger requires a non-empty "config.eventName" (e.g. "github.pr.opened").',
+        error: 'Event trigger requires a non-empty "config.eventName" (e.g. "github.pr.opened") or a "config.correlate" rule with 2+ events.',
       };
     }
   } else if (kind === "mcp_poll") {
@@ -451,6 +482,33 @@ export function validateTriggerRuleFields(
   }
   if (config.catchUp?.graceMs !== undefined && (!Number.isFinite(config.catchUp.graceMs) || config.catchUp.graceMs < 0)) {
     return { ok: false, status: 400, code: "invalid-catchup", error: '"config.catchUp.graceMs" must be a non-negative number.' };
+  }
+  if (config.correlate) {
+    const events = config.correlate.events.map((e) => e.trim()).filter(Boolean);
+    if (events.length < 2) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-correlate",
+        error: '"config.correlate.events" must contain at least 2 event names or patterns.',
+      };
+    }
+    if (!Number.isFinite(config.correlate.windowSeconds) || config.correlate.windowSeconds <= 0) {
+      return {
+        ok: false,
+        status: 400,
+        code: "invalid-correlate",
+        error: '"config.correlate.windowSeconds" must be a positive number.',
+      };
+    }
+  }
+  if (config.emit && !config.emit.eventName.trim()) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid-emit",
+      error: '"config.emit.eventName" must be non-empty when emit is configured.',
+    };
   }
 
   const sanitizedDeltaPoll = config.deltaPoll
@@ -554,17 +612,36 @@ function evaluateSingleCondition(
         return { ok: false, detail: `${cond.field} has invalid regex /${expected}/` };
       }
     }
+    case "glob": {
+      if (typeof actual !== "string" || typeof expected !== "string") {
+        return { ok: false, detail: `${cond.field} glob "${String(expected)}" (non-string value)` };
+      }
+      const ok = matchGlobPattern(expected, actual);
+      return { ok, detail: `${cond.field} glob "${expected}" (got ${JSON.stringify(actual)})` };
+    }
     case "gt": {
       const a = Number(actual);
       const b = Number(expected);
       const ok = Number.isFinite(a) && Number.isFinite(b) && a > b;
       return { ok, detail: `${cond.field} > ${String(expected)} (got ${JSON.stringify(actual)})` };
     }
+    case "gte": {
+      const a = Number(actual);
+      const b = Number(expected);
+      const ok = Number.isFinite(a) && Number.isFinite(b) && a >= b;
+      return { ok, detail: `${cond.field} >= ${String(expected)} (got ${JSON.stringify(actual)})` };
+    }
     case "lt": {
       const a = Number(actual);
       const b = Number(expected);
       const ok = Number.isFinite(a) && Number.isFinite(b) && a < b;
       return { ok, detail: `${cond.field} < ${String(expected)} (got ${JSON.stringify(actual)})` };
+    }
+    case "lte": {
+      const a = Number(actual);
+      const b = Number(expected);
+      const ok = Number.isFinite(a) && Number.isFinite(b) && a <= b;
+      return { ok, detail: `${cond.field} <= ${String(expected)} (got ${JSON.stringify(actual)})` };
     }
     case "in": {
       const list = Array.isArray(expected)
@@ -578,19 +655,42 @@ function evaluateSingleCondition(
   }
 }
 
-/** Evaluate a composable AND/OR matcher group against a sample/event payload. */
+/** Evaluate a composable AND/ALL, OR/ANY, or NOT matcher tree against a sample/event payload. */
 export function evaluateMatchers(
   group: TriggerMatcherGroup | undefined,
   payload: Record<string, unknown>,
 ): { readonly matched: boolean; readonly failedConditions: readonly string[] } {
-  if (!group || group.conditions.length === 0) {
+  if (!group) {
     return { matched: true, failedConditions: [] };
   }
-  const results = group.conditions.map((c) => evaluateSingleCondition(c, payload));
-  const failed = results.filter((r) => !r.ok).map((r) => r.detail);
-  if (group.logic === "or") {
-    const anyPassed = results.some((r) => r.ok);
+  const hasConds = group.conditions.length > 0;
+  const subGroups = group.groups ?? [];
+  if (!hasConds && subGroups.length === 0) {
+    return { matched: true, failedConditions: [] };
+  }
+  const condResults = group.conditions.map((c) => evaluateSingleCondition(c, payload));
+  const groupResults = subGroups.map((sub) => {
+    const r = evaluateMatchers(sub, payload);
+    return {
+      ok: r.matched,
+      detail: r.matched ? `${sub.logic.toUpperCase()} group passed` : `(${sub.logic.toUpperCase()}: ${r.failedConditions.join("; ")})`,
+    };
+  });
+  const allResults = [...condResults, ...groupResults];
+  const failed = allResults.filter((r) => !r.ok).map((r) => r.detail);
+
+  if (group.logic === "or" || group.logic === "any") {
+    const anyPassed = allResults.some((r) => r.ok);
     return { matched: anyPassed, failedConditions: anyPassed ? [] : failed };
+  }
+  if (group.logic === "not") {
+    const innerMatched = failed.length === 0;
+    return {
+      matched: !innerMatched,
+      failedConditions: innerMatched
+        ? [`NOT(${allResults.map((r) => r.detail).join(" AND ")})`]
+        : [],
+    };
   }
   return { matched: failed.length === 0, failedConditions: failed };
 }

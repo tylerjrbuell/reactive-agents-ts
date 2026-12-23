@@ -141,15 +141,20 @@ export function handleWebhookIngress(
       }
     }
 
-    // 3) Extract event type, evaluate matchers/flow-control, log firing, emit Stimulus
+    // 3) Extract event type (header -> JSON dot-path -> default eventName), evaluate matchers/flow-control, log firing, emit Stimulus
     const now = Date.now();
+    const headerEventType = whCfg?.eventTypeHeader?.trim()
+      ? headers.get(whCfg.eventTypeHeader.trim())?.trim()
+      : undefined;
     const rawEventType = whCfg?.eventTypePath?.trim()
       ? resolveDotPath(payload, whCfg.eventTypePath.trim())
       : undefined;
     const eventName =
-      typeof rawEventType === "string" && rawEventType.trim()
-        ? rawEventType.trim()
-        : whCfg?.eventName?.trim() || "webhook.received";
+      headerEventType && headerEventType.length > 0
+        ? headerEventType
+        : typeof rawEventType === "string" && rawEventType.trim()
+          ? rawEventType.trim()
+          : whCfg?.eventName?.trim() || "webhook.received";
 
     const cleanPayload = scrubStimulusOutput(payload);
     const promptEval = renderTriggerPromptTemplate(trigger.promptTemplate, {
@@ -205,6 +210,7 @@ export function handleWebhookIngress(
       autonomicId: trigger.autonomicId,
       transport: "webhook",
       eventName,
+      existingFiringId: firing.id,
       payload: cleanPayload,
       receivedAt: now,
       tokensUsed: 0,

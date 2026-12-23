@@ -51,10 +51,19 @@ export type ResourceChangeEmitter = (
 ) => void;
 
 let installedEmitter: ResourceChangeEmitter | null = null;
+const listeners = new Set<ResourceChangeEmitter>();
 
 /** Install (or clear with `null`) the process-wide `cortex.resource.changed` emitter. */
 export function installResourceEventEmitter(emitter: ResourceChangeEmitter | null): void {
   installedEmitter = emitter;
+}
+
+/** Subscribe a secondary in-process listener (e.g. `ReflexRuntimeSupervisor`) to resource mutations. */
+export function addResourceChangeListener(listener: ResourceChangeEmitter): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /**
@@ -66,11 +75,19 @@ export function emitResourceChanged(
   action?: string,
   id?: string,
 ): void {
-  if (!installedEmitter) return;
-  try {
-    installedEmitter(resource, action, id);
-  } catch {
-    /* WS fan-out must never fail a committed mutation */
+  if (installedEmitter) {
+    try {
+      installedEmitter(resource, action, id);
+    } catch {
+      /* WS fan-out must never fail a committed mutation */
+    }
+  }
+  for (const listener of listeners) {
+    try {
+      listener(resource, action, id);
+    } catch {
+      /* secondary listener errors must never fail a committed mutation */
+    }
   }
 }
 

@@ -8,6 +8,7 @@ import {
   TriggerConfigSchema,
   TriggerFlowControlSchema,
   TriggerKindSchema,
+  TriggerMatcherGroupSchema,
   createTrigger,
   deleteTrigger,
   getTrigger,
@@ -21,6 +22,7 @@ import {
   type TriggerFlowControl,
   type TriggerKind,
 } from "../services/triggers.js";
+import { TRIGGER_PRESET_IDS, expandReflexRecipe } from "../services/stimulus/presets.js";
 import {
   CortexOpError,
   UnknownRecordSchema,
@@ -51,44 +53,126 @@ const ListTriggerFiringsInput = Schema.Struct({
 
 const CreateTriggerInput = Schema.Struct({
   autonomicId: Schema.String.annotations({ description: "Target bot ID." }),
-  name: Schema.String.annotations({ description: "Trigger name." }),
-  kind: Schema.String.annotations({
-    description:
-      "Trigger kind: schedule, event, webhook, delta_poll, mcp_poll, local_watch, socket, condition, or manual (use schedule, not cron).",
-  }),
+  name: optStr("Trigger name (required unless recipeId supplies a default name)."),
+  kind: optStr(
+    "Trigger kind: schedule, event, webhook, delta_poll (or http_poll), mcp_poll, local_watch (or file_watch), socket, condition (or metric), or manual (use schedule, not cron). Optional when recipeId is provided.",
+  ),
+  recipeId: optStr(
+    `Optional data-driven recipe ID (${TRIGGER_PRESET_IDS.join(", ")}) that expands into editable generic Source + Filter + Gate primitives.`,
+  ),
   enabled: optBool("Whether enabled (default true)."),
   config: optObj(
-    "Kind-specific trigger configuration: schedule needs cron (5-field) or intervalSeconds; event needs eventName; webhook optional webhookPath; delta_poll needs deltaPoll.url; mcp_poll needs mcpPoll.serverId and mcpPoll.toolName; local_watch needs localWatch.paths; socket needs socket.connectUrl or socket.handshakeUrl; condition needs conditionMetric and conditionThreshold.",
+    "Kind-specific and composable trigger configuration: schedule needs cron (5-field) or intervalSeconds; event needs eventName or correlate; webhook optional webhookPath/webhook; delta_poll needs deltaPoll.url; mcp_poll needs mcpPoll.serverId and mcpPoll.toolName; local_watch needs localWatch.paths; socket needs socket.connectUrl or socket.handshakeUrl; condition needs conditionMetric and conditionThreshold; optional correlate (mode, events, windowSeconds, joinKeyPath) and emit (eventName, payloadMap, stopAfterEmit).",
   ),
   eventName: optStr("Shorthand for config.eventName on event triggers (folded into config)."),
   cron: optStr("Shorthand for config.cron on schedule triggers (folded into config)."),
   intervalSeconds: optNum("Shorthand for config.intervalSeconds on schedule triggers (folded into config)."),
-  matchers: optObj("Optional matcher group."),
-  flowControl: optObj("Optional flow control settings."),
+  correlate: optObj("Shorthand for config.correlate windowed join rule (folded into config)."),
+  emit: optObj("Shorthand for config.emit derived event fan-out rule (folded into config)."),
+  matchers: optObj("Optional composable matcher group (logic: all|any|not|and|or, conditions, optional nested groups)."),
+  flowControl: optObj("Optional zero-token flow control settings (cooldownSeconds, dedupeKeyTemplate, debounceSeconds, rateLimitPerHour, precheckCommand)."),
   promptTemplate: optStr("Optional prompt template."),
 });
 
 type CreateTriggerOpInput = Schema.Schema.Type<typeof CreateTriggerInput>;
 
-/** Fold top-level `eventName`, `cron`, and `intervalSeconds` shorthands into `config`. */
+const KIND_ALIASES: Readonly<Record<string, TriggerKind>> = {
+  http_poll: "delta_poll",
+  file_watch: "local_watch",
+  metric: "condition",
+};
+
+function normalizeKindAlias(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  return KIND_ALIASES[trimmed] ?? trimmed;
+}
+
+/** Expand optional `recipeId` and fold top-level shorthands into `config` / `kind` / `name`. */
 function normalizeReflexCreateInput(input: CreateTriggerOpInput): Record<string, unknown> {
-  const baseConfig: Record<string, unknown> =
+  const recipe =
+    typeof input.recipeId === "string" && input.recipeId.trim() !== ""
+      ? expandReflexRecipe(input.recipeId.trim())
+      : null;
+
+  const recipeConfig: Record<string, unknown> = recipe ? { ...recipe.config } : {};
+  const callerConfig: Record<string, unknown> =
     input.config && typeof input.config === "object" && !Array.isArray(input.config)
       ? { ...input.config }
       : {};
-  if (typeof input.eventName === "string" && input.eventName.trim() !== "" && baseConfig.eventName === undefined) {
-    baseConfig.eventName = input.eventName.trim();
+
+  // Deep-merge transport sub-objects when overriding a recipe
+  const mergedConfig: Record<string, unknown> = { ...recipeConfig, ...callerConfig };
+  for (const transportKey of ["deltaPoll", "webhook", "socket", "localWatch"] as const) {
+    const rVal = recipeConfig[transportKey];
+    const cVal = callerConfig[transportKey];
+    if (
+      rVal &&
+      cVal &&
+      typeof rVal === "object" &&
+      typeof cVal === "object" &&
+      !Array.isArray(rVal) &&
+      !Array.isArray(cVal)
+    ) {
+      mergedConfig[transportKey] = {
+        ...(rVal as Record<string, unknown>),
+        ...(cVal as Record<string, unknown>),
+      };
+    }
   }
-  if (typeof input.cron === "string" && input.cron.trim() !== "" && baseConfig.cron === undefined) {
-    baseConfig.cron = input.cron.trim();
+
+  if (typeof input.eventName === "string" && input.eventName.trim() !== "" && mergedConfig.eventName === undefined) {
+    mergedConfig.eventName = input.eventName.trim();
   }
-  if (typeof input.intervalSeconds === "number" && baseConfig.intervalSeconds === undefined) {
-    baseConfig.intervalSeconds = input.intervalSeconds;
+  if (typeof input.cron === "string" && input.cron.trim() !== "" && mergedConfig.cron === undefined) {
+    mergedConfig.cron = input.cron.trim();
   }
-  const { eventName: _e, cron: _c, intervalSeconds: _i, ...rest } = input;
+  if (typeof input.intervalSeconds === "number" && mergedConfig.intervalSeconds === undefined) {
+    mergedConfig.intervalSeconds = input.intervalSeconds;
+  }
+  if (input.correlate && typeof input.correlate === "object" && !Array.isArray(input.correlate) && mergedConfig.correlate === undefined) {
+    mergedConfig.correlate = input.correlate;
+  }
+  if (input.emit && typeof input.emit === "object" && !Array.isArray(input.emit) && mergedConfig.emit === undefined) {
+    mergedConfig.emit = input.emit;
+  }
+
+  const normalizedKind = normalizeKindAlias(input.kind) || recipe?.kind || "";
+  const normalizedName =
+    typeof input.name === "string" && input.name.trim() !== ""
+      ? input.name.trim()
+      : (recipe?.name ?? "");
+
+  const mergedMatchers = input.matchers ?? recipe?.matchers;
+  const mergedFlowControl =
+    recipe?.flowControl || input.flowControl
+      ? {
+          ...(recipe?.flowControl ?? {}),
+          ...(input.flowControl && typeof input.flowControl === "object" && !Array.isArray(input.flowControl)
+            ? input.flowControl
+            : {}),
+        }
+      : undefined;
+  const normalizedPrompt =
+    typeof input.promptTemplate === "string" ? input.promptTemplate : (recipe?.promptTemplate ?? undefined);
+
+  const {
+    eventName: _e,
+    cron: _c,
+    intervalSeconds: _i,
+    correlate: _corr,
+    emit: _em,
+    recipeId: _r,
+    ...rest
+  } = input;
+
   return {
     ...rest,
-    config: baseConfig,
+    name: normalizedName,
+    kind: normalizedKind,
+    config: mergedConfig,
+    ...(mergedMatchers !== undefined ? { matchers: mergedMatchers } : {}),
+    ...(mergedFlowControl !== undefined ? { flowControl: mergedFlowControl } : {}),
+    ...(normalizedPrompt !== undefined ? { promptTemplate: normalizedPrompt } : {}),
   };
 }
 
@@ -97,19 +181,26 @@ function validateReflexCreateInput(input: CreateTriggerOpInput): string | undefi
   if (typeof input.autonomicId !== "string" || input.autonomicId.trim() === "") {
     return 'Missing or invalid "autonomicId" (expected non-empty bot ID).';
   }
-  if (typeof input.name !== "string" || input.name.trim() === "") {
+  if (typeof input.recipeId === "string" && input.recipeId.trim() !== "") {
+    if (!expandReflexRecipe(input.recipeId.trim())) {
+      return `Unknown recipeId "${input.recipeId.trim()}". Valid recipes: ${TRIGGER_PRESET_IDS.join(", ")}.`;
+    }
+  }
+  const normalized = normalizeReflexCreateInput(input);
+  const name = typeof normalized.name === "string" ? normalized.name.trim() : "";
+  if (!name) {
     return 'Missing or invalid "name" (expected non-empty trigger name).';
   }
   const rawKind = typeof input.kind === "string" ? input.kind.trim() : "";
   if (rawKind === "cron") {
     return 'Invalid trigger kind "cron". Use kind "schedule" with config.cron (5-field expression) or config.intervalSeconds.';
   }
-  const kindDecoded = Schema.decodeUnknownEither(TriggerKindSchema)(rawKind);
+  const effectiveKind = typeof normalized.kind === "string" ? normalized.kind : "";
+  const kindDecoded = Schema.decodeUnknownEither(TriggerKindSchema)(effectiveKind);
   if (Either.isLeft(kindDecoded)) {
-    return `Invalid trigger kind "${rawKind}". Valid kinds: schedule, event, webhook, delta_poll, mcp_poll, local_watch, socket, condition, manual.`;
+    return `Invalid trigger kind "${rawKind || effectiveKind}". Valid kinds: schedule, event, webhook, delta_poll (http_poll), mcp_poll, local_watch (file_watch), socket, condition (metric), manual.`;
   }
   const kind: TriggerKind = kindDecoded.right;
-  const normalized = normalizeReflexCreateInput(input);
   const configDecoded = Schema.decodeUnknownEither(TriggerConfigSchema)(normalized.config ?? {});
   if (Either.isLeft(configDecoded)) {
     const issue = ParseResult.ArrayFormatter.formatErrorSync(configDecoded.left)[0];
@@ -117,9 +208,17 @@ function validateReflexCreateInput(input: CreateTriggerOpInput): string | undefi
     return path ? `Invalid config.${path}: ${issue?.message ?? "invalid value"}` : `Invalid config: ${issue?.message ?? "invalid value"}`;
   }
   const config: TriggerConfig = configDecoded.right;
+  if (normalized.matchers !== undefined) {
+    const matcherDecoded = Schema.decodeUnknownEither(TriggerMatcherGroupSchema)(normalized.matchers);
+    if (Either.isLeft(matcherDecoded)) {
+      const issue = ParseResult.ArrayFormatter.formatErrorSync(matcherDecoded.left)[0];
+      const path = issue ? issue.path.map(String).join(".") : "";
+      return path ? `Invalid matchers.${path}: ${issue?.message ?? "invalid value"}` : "Invalid matchers object.";
+    }
+  }
   const flowDecoded: Either.Either<TriggerFlowControl, ParseResult.ParseError> =
-    input.flowControl !== undefined
-      ? Schema.decodeUnknownEither(TriggerFlowControlSchema)(input.flowControl)
+    normalized.flowControl !== undefined
+      ? Schema.decodeUnknownEither(TriggerFlowControlSchema)(normalized.flowControl)
       : Either.right({});
   if (Either.isLeft(flowDecoded)) {
     const issue = ParseResult.ArrayFormatter.formatErrorSync(flowDecoded.left)[0];

@@ -220,18 +220,26 @@
               <button
                 type="button"
                 class="seg-btn"
-                class:active={draft.matcherLogic === "and"}
-                onclick={() => { draft.matcherLogic = "and"; }}
+                class:active={draft.matcherLogic === "and" || draft.matcherLogic === "all"}
+                onclick={() => { draft.matcherLogic = "all"; }}
               >
-                Match all (AND)
+                All
               </button>
               <button
                 type="button"
                 class="seg-btn"
-                class:active={draft.matcherLogic === "or"}
-                onclick={() => { draft.matcherLogic = "or"; }}
+                class:active={draft.matcherLogic === "or" || draft.matcherLogic === "any"}
+                onclick={() => { draft.matcherLogic = "any"; }}
               >
-                Match any (OR)
+                Any
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={draft.matcherLogic === "not"}
+                onclick={() => { draft.matcherLogic = "not"; }}
+              >
+                Not
               </button>
             </div>
             <Button size="sm" variant="ghost" icon="plus" onclick={addCondition} data-testid="tb-add-matcher-btn">
@@ -278,12 +286,60 @@
           <Field id="tb-cooldown" label="Cooldown (s)">
             <Input id="tb-cooldown" bind:value={draft.cooldownSeconds} mono placeholder="60" />
           </Field>
+          <Field id="tb-debounce" label="Debounce (s)">
+            <Input id="tb-debounce" bind:value={draft.debounceSeconds} mono placeholder="10" />
+          </Field>
           <Field id="tb-ratelimit" label="Rate limit (/hr)">
             <Input id="tb-ratelimit" bind:value={draft.rateLimitPerHour} mono placeholder="20" />
           </Field>
-          <Field id="tb-dedupe" label="Dedupe key">
-            <Input id="tb-dedupe" bind:value={draft.dedupeKeyTemplate} mono placeholder="pr-&#123;&#123;event.payload.number&#125;&#125;" />
+        </div>
+        <Field id="tb-dedupe" label="Dedupe key">
+          <Input id="tb-dedupe" bind:value={draft.dedupeKeyTemplate} mono placeholder="pr-&#123;&#123;event.payload.number&#125;&#125;" />
+        </Field>
+      </section>
+
+      <section class="tb-sec" data-testid="tb-combinators-section">
+        <span class="tb-sec-label">Correlate &amp; Fan-out (DAG)</span>
+        <Switch
+          id="tb-correlate-enabled"
+          bind:checked={draft.correlateEnabled}
+          label="Require multiple correlated events within window"
+        />
+        {#if draft.correlateEnabled}
+          <div class="three-col">
+            <Field id="tb-corr-mode" label="Join mode">
+              <Select
+                id="tb-corr-mode"
+                value={draft.correlateMode}
+                options={[
+                  { value: "all", label: "All (A and B)" },
+                  { value: "sequence", label: "Sequence (A then B)" },
+                ]}
+                onchange={(v) => { draft.correlateMode = v as "all" | "sequence"; }}
+              />
+            </Field>
+            <Field id="tb-corr-window" label="Window (s)">
+              <Input id="tb-corr-window" type="number" bind:value={draft.correlateWindowSeconds} mono placeholder="300" />
+            </Field>
+            <Field id="tb-corr-join" label="Join key path">
+              <Input id="tb-corr-join" bind:value={draft.correlateJoinKeyPath} mono placeholder="sha" />
+            </Field>
+          </div>
+          <Field id="tb-corr-events" label="Events (comma-separated)">
+            <Input id="tb-corr-events" bind:value={draft.correlateEventsText} mono placeholder="github.pr.opened, github.ci.failed" />
           </Field>
+        {/if}
+        <div class="two-col">
+          <Field id="tb-emit-event" label="Emit derived event (fan-out)">
+            <Input id="tb-emit-event" bind:value={draft.emitEventName} mono placeholder="repo.pr.ready" />
+          </Field>
+          {#if draft.emitEventName.trim()}
+            <Switch
+              id="tb-emit-stop"
+              bind:checked={draft.emitStopAfterEmit}
+              label="0-token router only (skip LLM wake)"
+            />
+          {/if}
         </div>
       </section>
 

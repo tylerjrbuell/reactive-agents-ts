@@ -75,6 +75,7 @@
     defaultConnectorId = "",
     autonomics,
     catalog,
+    presets,
     onclose,
     onsaved,
     oneditinchat,
@@ -424,6 +425,9 @@
             {draft}
             {defaultConnectorId}
             {catalog}
+            {presets}
+            existingTriggers={$triggersStore.items}
+            editingTriggerId={editing?.id}
             {webhookPreviewPath}
             onToolsChange={(tools, opts) => {
               discoveredTools = tools;

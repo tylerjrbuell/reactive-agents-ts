@@ -70,6 +70,7 @@ export const WebhookIngressConfigSchema = Schema.Struct({
   signaturePrefix: Schema.optional(Schema.String),
   secretRef: Schema.optional(Schema.String),
   challengeField: Schema.optional(Schema.String),
+  eventTypeHeader: Schema.optional(Schema.String),
   eventTypePath: Schema.optional(Schema.String),
   eventName: Schema.optional(Schema.String),
 });
@@ -106,7 +107,7 @@ export const McpPollConfigSchema = Schema.Struct({
 });
 export type McpPollConfig = typeof McpPollConfigSchema.Type;
 
-/** Unified Stimulus envelope emitted by all 4 generic transport engines. */
+/** Unified Stimulus envelope emitted by all generic transport engines. */
 export interface Stimulus {
   readonly id: string;
   readonly triggerId: string;
@@ -114,6 +115,8 @@ export interface Stimulus {
   readonly transport: StimulusTransport;
   readonly eventName: string;
   readonly itemId?: string;
+  /** Optional already-recorded firing ID (e.g. from synchronous webhook response) to avoid duplicate rows. */
+  readonly existingFiringId?: string;
   readonly payload: Readonly<Record<string, unknown>>;
   readonly receivedAt: number;
   readonly tokensUsed: 0;
@@ -132,20 +135,31 @@ export function mintStimulusId(prefix = "stim"): string {
   return `${prefix}-${crypto.randomBytes(6).toString("hex")}`;
 }
 
+/** Optional CLI token resolver for `cli:<tool>` secret references (e.g. `cli:gh`). */
+export type CliTokenResolver = (tool: string) => string | undefined;
+
 /**
  * Default secret resolver: checks installed Cortex `ProviderKeyStore` under
- * `trigger:<ref>` then `<ref>`, and finally an explicitly provided `env` map.
+ * `trigger:<ref>` then `<ref>`, then an explicitly provided `env` map, and
+ * finally an optional `cliTokenResolver` for `cli:<tool>` references.
  * Registers any resolved value with `secret-scrub.ts` so it can never leak.
  */
 export function makeDefaultSecretResolver(
   env: Readonly<Record<string, string | undefined>> = {},
+  opts: { readonly cliTokenResolver?: CliTokenResolver } = {},
 ): SecretResolver {
   return (secretRef: string): string | undefined => {
     const key = secretRef.trim();
     if (!key) return undefined;
     const store = installedProviderKeyStore();
     const fromStore = store?.getSecret(`trigger:${key}`) ?? store?.getSecret(key);
-    const val = fromStore ?? env[key];
+    let val = fromStore ?? env[key];
+    if (!val && key.startsWith("cli:") && opts.cliTokenResolver) {
+      const tool = key.slice("cli:".length).trim();
+      if (tool) {
+        val = opts.cliTokenResolver(tool);
+      }
+    }
     if (val && val.length > 0) {
       registerRevealedSecrets([val]);
       return val;
