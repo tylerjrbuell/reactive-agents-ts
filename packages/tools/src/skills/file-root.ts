@@ -113,7 +113,26 @@ export function isSecretPath(root: string, target: string): boolean {
   const rel = path.relative(root, target);
   const shown = isWithinRoot(root, target) ? rel : target;
   const segments = shown.split(/[\\/]+/);
-  return segments.some(isSecretSegment) || hasCortexTokenSegments(segments);
+  return segments.some(isSecretSegment) || hasCortexTokenSegments(segments) || hasCliCredentialStore(segments);
+}
+
+/**
+ * True when `segments` contain `.config` then `gh` or `gws`: the stored login
+ * of the GitHub / Google Workspace CLIs. `gh` alone is too common a name to be
+ * a secret segment, so only the pair counts.
+ */
+function hasCliCredentialStore(segments: ReadonlyArray<string>): boolean {
+  return segments.some((s, i) => s === ".config" && (segments[i + 1] === "gh" || segments[i + 1] === "gws"));
+}
+
+/**
+ * True when the absolute or relative `target` names a gh / gws credential
+ * store (`.config/gh`, `.config/gws`). Lexical and ignores
+ * {@link withSecretPathAccess}: shell-execute reaches these through the CLI's
+ * own environment, never by path.
+ */
+export function isCliCredentialStorePath(target: string): boolean {
+  return hasCliCredentialStore(target.split(/[\\/]+/));
 }
 
 /**

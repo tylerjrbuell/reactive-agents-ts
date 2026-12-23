@@ -2,14 +2,14 @@ import { Effect } from "effect";
 import { mkdirSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
-import { spawnSync } from "node:child_process";
 
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { makeDockerSandbox, runSandboxEffect } from "../execution/docker-sandbox.js";
 import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sandbox.js";
 import { sandboxDockerEnabled } from "../flags.js";
 import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-process.js";
-import { startBackgroundShell, type ShellBackgroundConfig } from "./shell-background.js";
+import { grantedForRun, pathForRun, resolveCommandDirectories } from "./shell-host-programs.js";
+import { startBackgroundShell,type ShellBackgroundConfig } from "./shell-background.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
@@ -179,39 +179,6 @@ export interface ShellAuditEntry {
   readonly reason?: string;
   readonly exitCode?: number;
   readonly timestamp: number;
-}
-
-/**
- * Resolve host PATH directories for explicitly opted-in commands.
- *
- * This keeps the default shell PATH strict while allowing developers to opt
- * in specific CLIs that are installed in user-local global bin directories
- * (for example, ~/.bun/bin or npm global bin paths).
- */
-function resolveCommandDirectories(commands: ReadonlyArray<string>): ReadonlyArray<string> {
-  const hostPath = process.env.PATH;
-  if (!hostPath || commands.length === 0) return [];
-
-  const safeCommandName = /^[A-Za-z0-9._-]+$/;
-  const dirs = new Set<string>();
-
-  for (const commandName of commands) {
-    if (!safeCommandName.test(commandName)) continue;
-    const lookup = spawnSync("sh", ["-c", "command -v \"$1\"", "sh", commandName], {
-      encoding: "utf8",
-      env: { PATH: hostPath },
-    });
-
-    if (lookup.status !== 0) continue;
-    const binaryPath = lookup.stdout.trim().split("\n")[0]?.trim();
-    if (!binaryPath || !binaryPath.startsWith("/")) continue;
-
-    const lastSlash = binaryPath.lastIndexOf("/");
-    if (lastSlash <= 0) continue;
-    dirs.add(binaryPath.slice(0, lastSlash));
-  }
-
-  return [...dirs];
 }
 
 /** Configuration for the shell-execute handler factory. */
@@ -521,11 +488,14 @@ export function shellExecuteHandler(
 
         if (!existsSync(cwd)) mkdirSync(cwd, { recursive: true, mode: 0o700 });
 
+        // Classifier mode only: PATH and gh/gws credentials follow the programs this command runs.
+        const runPath = pathForRun(command, executionPath, inputPolicy.allowlistMode);
+        const granted = grantedForRun(command, allowedCommands, inputPolicy.allowlistMode);
         if (args.background === true && config?.backgroundProcessService) {
           audit({ command, allowed: true, reason: "background-started" });
           return Effect.runPromise(
             startBackgroundShell(config.backgroundProcessService, {
-              command, cwd, path: executionPath, homeInCwd: config?.cwd === undefined, granted: allowedCommands, env: config?.env,
+              command, cwd, path: runPath, homeInCwd: config?.cwd === undefined, granted, env: config?.env,
               timeoutMs: config?.timeoutMs, label: typeof args.label === "string" ? args.label : undefined, isDaemon: args.isDaemon === true ? true : undefined,
             }),
           );
@@ -536,11 +506,11 @@ export function shellExecuteHandler(
         const { stdout: fullOutput, stderr: fullStderr, exitCode, timedOut } = await runHostShell({
           command,
           cwd,
-          path: executionPath,
+          path: runPath,
           timeoutMs,
           homeInCwd: config?.cwd === undefined,
           gitConfig: config?.inheritGitConfig === true,
-          gitReadOnly: config?.gitReadOnly === true, granted: allowedCommands, env: config?.env, signal, // cancel kills the group
+          gitReadOnly: config?.gitReadOnly === true, granted, env: config?.env, signal, // cancel kills the group
         });
 
         // ── 8. Truncation (stdout + stderr): shell-host-process.ts ──
