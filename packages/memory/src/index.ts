@@ -17,6 +17,7 @@ export type {
   SearchOptions,
   MemoryBootstrapResult,
   EvictionPolicy,
+  MarkdownSyncConfig,
   MemoryConfig,
   MemoryLLM,
 } from "./types.js";
@@ -41,6 +42,7 @@ export {
   SearchOptionsSchema,
   MemoryBootstrapResultSchema,
   EvictionPolicy as EvictionPolicySchema,
+  MarkdownSyncConfigSchema,
   MemoryConfigSchema,
   defaultMemoryConfig,
   defaultUserMemoryPath,
@@ -126,6 +128,22 @@ export {
   MemoryFileSystem,
   MemoryFileSystemLive,
 } from "./fs/memory-file-system.js";
+export {
+  SYNC_FILE_NAME,
+  writeAtomicIfChanged,
+  resolveSyncFilePath,
+  formatSyncMarkdown,
+  parseSyncMarkdown,
+  syncMarkdownOnBootstrap,
+  syncMarkdownOnFlush,
+} from "./fs/markdown-sync.js";
+export type {
+  ParsedSyncSemanticEntry,
+  ParseSyncMarkdownResult,
+  FormatSyncMarkdownInput,
+  SyncBootstrapResult,
+  SyncFlushResult,
+} from "./fs/markdown-sync.js";
 
 // ─── Compaction ───
 export {

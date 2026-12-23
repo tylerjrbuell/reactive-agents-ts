@@ -4,9 +4,9 @@ import * as path from "node:path";
 import { MemoryError } from "../errors.js";
 import {
   MEMORY_DIR_MODE,
-  MEMORY_FILE_MODE,
   safeAgentPathSegment,
 } from "../path-safety.js";
+import { writeAtomicIfChanged } from "./markdown-sync.js";
 
 // ─── Service Tag ───
 
@@ -40,12 +40,12 @@ export const MemoryFileSystemLive = Layer.succeed(MemoryFileSystem, {
   writeMarkdown: (agentId, content, basePath) =>
     Effect.tryPromise({
       try: async () => {
-        const dir = path.join(basePath, safeAgentPathSegment(agentId));
-        await fs.mkdir(dir, { recursive: true, mode: MEMORY_DIR_MODE });
-        await fs.writeFile(path.join(dir, "memory.md"), content, {
-          encoding: "utf8",
-          mode: MEMORY_FILE_MODE,
-        });
+        const filePath = path.join(
+          basePath,
+          safeAgentPathSegment(agentId),
+          "memory.md",
+        );
+        await writeAtomicIfChanged(filePath, content);
       },
       catch: (e) =>
         new MemoryError({
