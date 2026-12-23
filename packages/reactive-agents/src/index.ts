@@ -409,6 +409,35 @@ export type {
   WaitServiceApi,
 } from "@reactive-agents/runtime";
 
+// ─── Automation Bot & Reflex Scaffolding (7-capability standard) ───
+export {
+  BOT_BLUEPRINT_IDS,
+  BotBlueprintIdSchema,
+  ScaffoldTriggerKindSchema,
+  ScaffoldRunContextSchema,
+  ScaffoldDeliveryTargetSchema,
+  ScaffoldCatchUpModeSchema,
+  ScaffoldEffortSchema,
+  ScaffoldToolPostureSchema,
+  buildBotScaffold,
+  validateBotScaffoldReadiness,
+} from "@reactive-agents/runtime";
+export type {
+  BotBlueprintId,
+  ScaffoldTriggerKind,
+  ScaffoldRunContext,
+  ScaffoldDeliveryTarget,
+  ScaffoldCatchUpMode,
+  ScaffoldEffort,
+  ScaffoldToolPosture,
+  BotScaffoldBotSpec,
+  BotScaffoldTriggerSpec,
+  BotScaffoldManifest,
+  BuildBotScaffoldOverrides,
+  AutomationReadinessIssue,
+  AutomationReadinessReport,
+} from "@reactive-agents/runtime";
+
 // ─── Trust receipt signing (`.withReceiptSigning()`, `result.receipt`) ───
 // A signature certifies "this receipt, this run, untampered"; it never
 // certifies that the answer is correct. `verifyReceipt` checks the receipt
