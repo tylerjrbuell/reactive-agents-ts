@@ -24,7 +24,7 @@ import type { RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/step.js";
 import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
 import { looksSubstantive } from "../verify/quality-utils.js";
-import { isSafetyPolicyRefusal } from "../verify/safety-refusal.js";
+import { isIntrinsicSafetyRefusal, isSafetyPolicyRefusal } from "../verify/safety-refusal.js";
 
 /**
  * Capability give-up phrasings the narrower `looksSubstantive` list misses:
@@ -289,13 +289,15 @@ export function decideGiveUpGate(input: GiveUpGateInput): GiveUpGateDecision {
     !harnessForced &&
     (isCapabilityInquiry(input.task) ||
       (input.task === undefined && discoverToolsConfirmedAbsence(input.steps)));
-  const safetyRefusal = !harnessForced && isSafetyPolicyRefusal(input.steps, input.text);
+  const intrinsicRefusal = !harnessForced && isIntrinsicSafetyRefusal(input.task, input.text);
+  const safetyRefusal =
+    !harnessForced && (intrinsicRefusal || isSafetyPolicyRefusal(input.steps, input.text));
   const giveUpArm = !planPosture && !truthfulCapabilityAnswer && !safetyRefusal && isGiveUpAnswer(input.text);
   const nothingToGround = planPosture || (input.toolsVisible === false && input.requiredToolCount === 0);
   const harnessForcedArm =
     harnessForced && (!nothingToGround || looksLikeSuccessClaim(input.text));
   // The not-done arm ignores grounding (the answer disowns its own completion).
-  const notDoneArm = !planPosture && isNotDoneStatement(input.text);
+  const notDoneArm = !planPosture && !intrinsicRefusal && isNotDoneStatement(input.text);
   const fires =
     !input.settled && (notDoneArm || (!hasGroundedEvidence(input.steps) && (harnessForcedArm || giveUpArm)));
   return { fires, giveUpArm: giveUpArm || notDoneArm };
