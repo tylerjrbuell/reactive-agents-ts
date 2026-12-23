@@ -9,14 +9,15 @@
   import Icon from "../kit/Icon.svelte";
   import { tooltip } from "../../actions/tooltip.js";
   import { splitToolName } from "../../tool-result-display.js";
+  import { parseShellResult } from "../../shell-exit-display.js";
 
   interface Props {
     loop: ReactLoop;
   }
   const { loop }: Props = $props();
 
-  const ICON = { running: "retry", done: "check-circle", failed: "alert-circle" } as const;
-  const WORD = { running: "running", done: "done", failed: "failed" } as const;
+  const ICON = { running: "retry", done: "check-circle", failed: "alert-circle", warn: "alert-circle" } as const;
+  const WORD = { running: "running", done: "done", failed: "failed", warn: "non-zero exit" } as const;
   const fmtMs = (ms: number): string => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
   const serverOf = (name: string): string | undefined => splitToolName(name).server;
 </script>
@@ -28,15 +29,18 @@
       <span class="main">
         {#if r.thought}<span class="thought" data-testid="loop-thought">{r.thought}</span>{/if}
         {#each r.actions as a (a.id)}
-          <span class="action" data-status={a.status} data-testid="loop-action">
-            <span class="ico" role="img" aria-label={WORD[a.status]}><Icon name={ICON[a.status]} size="sm" /></span>
+          {@const shell = a.status === "done" ? parseShellResult(a.name, a.observation) : null}
+          {@const visualStatus = shell?.nonZero ? "warn" : a.status}
+          <span class="action" data-status={visualStatus} data-testid="loop-action">
+            <span class="ico" role="img" aria-label={shell?.nonZero ? shell.badgeLabel : WORD[visualStatus]}><Icon name={ICON[visualStatus]} size="sm" /></span>
             <span class="call">
               <span class="name">{#if serverOf(a.name)}<span class="server">{serverOf(a.name)}/</span>{/if}<span class="tool">{a.shortName}</span></span>
+              {#if shell?.nonZero}<span class="exit-badge" data-testid="shell-exit-badge">{shell.badgeLabel}</span>{/if}
               {#if a.args}<span class="args" use:tooltip={a.args}>{a.args}</span>{/if}
               {#if a.durationMs !== undefined && a.status !== "running"}<span class="dur">{fmtMs(a.durationMs)}</span>{/if}
             </span>
           </span>
-          {#if a.observation}<span class="obs" data-status={a.status} data-testid="loop-observation">{a.observation}</span>{/if}
+          {#if a.observation}<span class="obs" data-status={visualStatus} data-testid="loop-observation">{a.observation}</span>{/if}
         {/each}
         {#if r.actions.length === 0 && !r.thought}<span class="thought">Thinking</span>{/if}
       </span>
@@ -55,8 +59,22 @@
   .action { display: flex; align-items: flex-start; gap: 5px; color: var(--cortex-text); }
   .ico { display: inline-flex; flex: none; padding-top: 1px; color: var(--cortex-text-3); }
   .action[data-status="done"] .ico { color: var(--cortex-ok); }
+  .action[data-status="warn"] .ico { color: var(--cortex-warn); }
   .action[data-status="running"] .ico { color: var(--cortex-accent); }
   .action[data-status="failed"] .ico { color: var(--cortex-bad); }
+  .exit-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    height: 18px;
+    border-radius: var(--cortex-r-chip);
+    background: var(--cortex-warn-tint);
+    color: var(--cortex-warn);
+    font-family: var(--cortex-font-data);
+    font-size: var(--cortex-t-2xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
   .call { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
   .tool, .server { font-family: var(--cortex-font-data); }
   .server { color: var(--cortex-text-3); }

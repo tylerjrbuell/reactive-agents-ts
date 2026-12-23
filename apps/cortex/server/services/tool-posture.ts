@@ -123,19 +123,27 @@ const AUTO_APPROVAL_REASON =
 const ANSWER_FOR_ME_APPROVAL_REASON =
   "Approval required by answer-for-me tool posture before executing a non-read or unannotated tool.";
 
+const UNANNOTATED_MCP_APPROVAL_REASON =
+  "Unannotated MCP tool — approve or enable 'Trust read-only hints' on the MCP server.";
+
 const EXPLICIT_DESTRUCTIVE_REASON =
   "Approval required before executing a destructive tool.";
 
 function withEffectReasons(
   effects: Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>> | undefined,
   reason: string,
+  unknownReason?: string,
 ): Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>> {
   const out: Partial<Record<ToolEffect, ToolPolicyRule>> = {};
   if (!effects) return out;
   for (const effect of ["read", "write", "destructive", "unknown"] as const) {
     const rule = effects[effect];
     if (!rule) continue;
-    out[effect] = rule.action === "allow" ? rule : { ...rule, reason };
+    if (rule.action === "allow") {
+      out[effect] = rule;
+    } else {
+      out[effect] = { ...rule, reason: effect === "unknown" && unknownReason ? unknownReason : reason };
+    }
   }
   return out;
 }
@@ -152,15 +160,22 @@ export const TOOL_POSTURE_EFFECTS: Readonly<
   "require-approval": withEffectReasons(
     resolvePosturePolicyConfig("require-approval").effects,
     REQUIRE_APPROVAL_REASON,
+    UNANNOTATED_MCP_APPROVAL_REASON,
   ),
-  "edits-only": withEffectReasons(resolvePosturePolicyConfig("edits-only").effects, EDITS_ONLY_APPROVAL_REASON),
+  "edits-only": withEffectReasons(
+    resolvePosturePolicyConfig("edits-only").effects,
+    EDITS_ONLY_APPROVAL_REASON,
+    UNANNOTATED_MCP_APPROVAL_REASON,
+  ),
   auto: withEffectReasons(
     resolvePosturePolicyConfig("auto", { allowWorkspaceWrites: true }).effects,
     AUTO_APPROVAL_REASON,
+    UNANNOTATED_MCP_APPROVAL_REASON,
   ),
   "answer-for-me": withEffectReasons(
     resolvePosturePolicyConfig("answer-for-me", { allowWorkspaceWrites: true }).effects,
     ANSWER_FOR_ME_APPROVAL_REASON,
+    UNANNOTATED_MCP_APPROVAL_REASON,
   ),
   explicit: {
     destructive: { action: "require-approval", reason: EXPLICIT_DESTRUCTIVE_REASON },

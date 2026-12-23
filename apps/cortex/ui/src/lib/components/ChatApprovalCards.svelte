@@ -14,6 +14,7 @@
   import { hiddenApprovalCards, hideApprovalCard } from "$lib/chat-live-approval.js";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
   import { redactSecrets } from "$lib/run-error.js";
+  import { approvalLabelsForTool } from "$lib/mcp-approval-copy.js";
 
   interface Props {
     sessionId: string;
@@ -77,7 +78,7 @@
           busyText={busyText(busy[p.runId])}
           error={errors[p.runId]}
           mask={redactSecrets}
-          labels={{ detail: "The run is paused until you decide; approve to continue.", note: "Nothing runs until you approve. New messages wait until you decide." }}
+          labels={approvalLabelsForTool(p.toolName, { detail: "The run is paused until you decide; approve to continue.", note: "Nothing runs until you approve. New messages wait until you decide." })}
           onApprove={() => void decide(p, "approve")}
           onDeny={(reason) => void decide(p, "deny", reason)}
           onHide={() => hideApprovalCard(p)}

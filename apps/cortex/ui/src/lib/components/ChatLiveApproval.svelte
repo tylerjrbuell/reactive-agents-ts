@@ -10,6 +10,7 @@
   import { decideLiveApproval, hiddenApprovalCards, hideApprovalCard, type LiveApproval } from "$lib/chat-live-approval.js";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
   import { redactSecrets } from "$lib/run-error.js";
+  import { approvalLabelsForTool } from "$lib/mcp-approval-copy.js";
 
   interface Props {
     approval: LiveApproval;
@@ -45,6 +46,7 @@
     busyText={busy === "approve" ? `Running ${approval.toolName}…` : undefined}
     {error}
     mask={redactSecrets}
+    labels={approvalLabelsForTool(approval.toolName)}
     onApprove={() => void decide("approve")}
     onDeny={(reason) => void decide("deny", reason)}
     onHide={() => hideApprovalCard(approval)}

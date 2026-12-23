@@ -16,6 +16,7 @@
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
   import { planCardModel } from "$lib/checklist-view.js";
   import { loopArgs, withCleanResults } from "$lib/tool-result-display.js";
+  import { nonZeroShellExitOf } from "$lib/shell-exit-display.js";
   import { runningToolLabel } from "$lib/tool-call-label.js";
   import ChatRunEndingNote from "$lib/components/ChatRunEndingNote.svelte";
   import RunNotes from "$lib/components/run/RunNotes.svelte";
@@ -151,6 +152,7 @@
 {#snippet toolGroup(g: TranscriptTools<ChatToolCall>)}
   {@const isOpen = open[g.key] ?? false}
   {@const b = toolBadgesOf(g.steps)}
+  {@const shellWarn = !g.running && b.unfixed === 0 ? nonZeroShellExitOf(g.calls) : null}
   <!-- What the running call was called with, before it completes (never raw JSON). -->
   {@const runningCall = g.running ? g.calls.findLast((c) => c.status === "running") : undefined}
   {@const runningArgs = runningCall ? runningToolLabel(runningCall.name, runningCall.args) : ""}
@@ -161,12 +163,14 @@
       class="toolrow"
       onclick={() => (open = { ...open, [g.key]: !isOpen })}
       aria-expanded={isOpen}
-      aria-label="{g.running ? 'Running tools' : `${g.calls.length} tool call${g.calls.length === 1 ? '' : 's'}`}{b.unfixed > 0 ? `, ${b.unfixed} failed` : ''}. {isOpen ? 'Hide' : 'Show'} steps"
+      aria-label="{g.running ? 'Running tools' : `${g.calls.length} tool call${g.calls.length === 1 ? '' : 's'}`}{b.unfixed > 0 ? `, ${b.unfixed} failed` : shellWarn ? `, ${shellWarn.badgeLabel}` : ''}. {isOpen ? 'Hide' : 'Show'} steps"
     >
       {#if g.running}
         <Status tone="running" label="Running" dotOnly />
       {:else if b.unfixed > 0}
         <span class="bad"><Icon name="alert" size="sm" /></span>
+      {:else if shellWarn}
+        <span class="warn"><Icon name="alert" size="sm" /></span>
       {:else}
         <Icon name="tool" size="sm" />
       {/if}
@@ -177,6 +181,7 @@
           {#if badge.tone === "failed"}<Icon name="x" size="sm" />{:else if badge.tone === "fixed"}<Icon name="check" size="sm" />{/if}{badge.name}{#if badge.count > 1}&nbsp;×{badge.count}{/if}
         </span>
       {/each}
+      {#if shellWarn}<span class="t" data-tone="warn" data-testid="shell-exit-badge">{shellWarn.badgeLabel}</span>{/if}
       {#if b.overflow > 0}<span class="t" use:tooltip={b.overflowNames.join(", ")}>+{b.overflow}</span>{/if}
       {#if runningArgs !== ""}<span class="args" data-testid="running-tool-args">{runningArgs}</span>{/if}
       {#if b.unfixed > 0}<span class="bad">{b.unfixed} failed</span>{/if}
@@ -449,9 +454,11 @@
     text-overflow: ellipsis;
   }
   .t[data-tone="failed"] { color: var(--cortex-bad); background: var(--cortex-bad-tint); }
+  .t[data-tone="warn"] { color: var(--cortex-warn); background: var(--cortex-warn-tint); }
   .t[data-tone="fixed"] { color: var(--cortex-ok); background: var(--cortex-ok-tint); }
   .t[data-tone="running"] { color: var(--cortex-accent); background: var(--cortex-accent-tint); }
   .bad { display: inline-flex; color: var(--cortex-bad); }
+  .warn { display: inline-flex; color: var(--cortex-warn); }
   .dur { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .args {
     max-width: 28rem;
