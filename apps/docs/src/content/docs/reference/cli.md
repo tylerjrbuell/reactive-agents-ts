@@ -152,46 +152,39 @@ See the [Examples Catalog](/guides/examples/) for the runnable examples and demo
 
 ### Cortex (companion studio)
 
-Cortex is available as a public npm package and from source. `rax cortex` needs Bun (see [Runtime](#runtime)).
-
-**From npm (recommended for users):**
-```bash
-bun add @reactive-agents/cortex
-rax cortex
-# Opens http://127.0.0.1:4321 in your browser
-```
-
-**From source (for contributors with hot reload):**
-```bash
-git clone https://github.com/tylerjrbuell/reactive-agents-ts
-cd reactive-agents-ts
-bun install
-bun cortex
-# API on http://localhost:4321 — UI on http://localhost:5173 (hot reload)
-```
-
-Then in another terminal:
+The Cortex server (`rax cortex`) requires Bun (see [Runtime](#runtime)); control-plane client subcommands (`rax cortex <noun> [verb]`) work on both Bun and Node 22.5+.
 
 ```bash
+bun add @reactive-agents/cortex && rax cortex    # Starts UI + API on http://127.0.0.1:4321
+rax cortex [--port <n>] [--host <addr>] [--no-open] [--data-dir <dir>] [--migrate] [--mcp] [--mcp-scopes read,write]
 rax run "Research topic" --cortex --provider anthropic
 ```
 
+**Control-plane operations (`/api/ops`):**
+
 ```bash
-rax cortex [--port <n>] [--host <addr>] [--no-open] [--data-dir <dir>] [--migrate]
+rax cortex status --json                           # Shorthand for status.get
+rax cortex runs list --limit 10 --json             # Auto-normalizes kebab-case to camelCase
+rax cortex autonomic get bot_123 --json            # Positional ID recovery
+rax cortex autonomic create --input @agent.json    # JSON payload from @file or stdin (-)
+rax cortex runs list --help                        # Live plain-prose schema help
 ```
 
-Each option matches a variable below: `--port` is `CORTEX_PORT`, `--host` is `CORTEX_HOST`, `--no-open` is `CORTEX_NO_OPEN=1`, `--data-dir <dir>` is `REACTIVE_AGENTS_CORTEX_DIR` and `--migrate` is `REACTIVE_AGENTS_CORTEX_MIGRATE=1`.
+- **URL / token precedence:** `--url` -> `CORTEX_URL` -> `http://127.0.0.1:4321`; `CORTEX_RUN_TOKEN` -> `CORTEX_TOKEN` -> trimmed `0600` file at `<CORTEX_DATA_DIR || ~/.reactive-agents/cortex>/token` (`Authorization: Bearer <token>`).
+- **Healing & exit codes:** Placeholders (`<id>`), typos, and synonyms return at most 3 lines ending in `next: rax cortex ...`. Exit codes: `0` success, `2` usage/healer/validation (`400`), `3` auth/scope/`approval_required` (`401`/`403`), `1` network/not-found (`404`)/server error.
 
 | Variable | Purpose |
 |----------|---------|
-| `CORTEX_PORT` | API listen port (default `4321`) |
-| `CORTEX_HOST` | Listen address (default `127.0.0.1`; same as `rax cortex --host <addr>`). Cortex can run code and read files, so any non-loopback address requires `CORTEX_TOKEN`: without it, Cortex refuses to start |
-| `CORTEX_TOKEN` | Access token for `/api/*` and `/ws/*`. Required for a non-loopback `CORTEX_HOST`. Clients send `Authorization: Bearer <token>`; in a browser, open `/?token=<token>` once to store it in a cookie |
-| `CORTEX_ALLOWED_HOSTS` | Comma-separated extra host names Cortex accepts in `Host`/`Origin` (for a public URL or reverse proxy). Requests naming any other host get 403 |
-| `CORTEX_NO_OPEN` | Set to `1` to skip opening a browser |
-| `CORTEX_URL` | Base URL the agent uses to reach Cortex ingest |
-| `REACTIVE_AGENTS_CORTEX_DIR` | Cortex data folder (default `~/.reactive-agents/cortex`, per user; an older `./.cortex` is still used until migrated). See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data) |
-| `REACTIVE_AGENTS_CORTEX_MIGRATE` | Set to `1` to copy an older `./.cortex` (data and saved keys) into the per-user folders on this start; the old folder is never changed |
+| `CORTEX_PORT` | Listen port (default `4321`; `--port`) |
+| `CORTEX_HOST` | Listen address (default `127.0.0.1`; `--host`). Non-loopback binds require `CORTEX_TOKEN` |
+| `CORTEX_TOKEN` | Bearer token for `/api/*`, `/ws/*`, and `/api/ops` (cookie via `/?token=<token>`) |
+| `CORTEX_RUN_TOKEN` | Scoped run token for `/api/ops` (overrides `CORTEX_TOKEN` and token file; destructive ops return `403 approval_required`) |
+| `CORTEX_DATA_DIR` | Directory checked for the `0600` operator `token` file (falls back to `REACTIVE_AGENTS_CORTEX_DIR`, then `~/.reactive-agents/cortex`) |
+| `CORTEX_ALLOWED_HOSTS` | Extra comma-separated `Host`/`Origin` names allowed |
+| `CORTEX_NO_OPEN` | Set to `1` to skip opening a browser (`--no-open`) |
+| `CORTEX_URL` | Base URL for agent ingest and `rax cortex <noun> <verb>` |
+| `REACTIVE_AGENTS_CORTEX_DIR` | Data folder (`--data-dir`; default `~/.reactive-agents/cortex`). See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data) |
+| `REACTIVE_AGENTS_CORTEX_MIGRATE` | Set to `1` to copy legacy `./.cortex` into the per-user folder (`--migrate`) |
 
 ### `rax serve`
 
