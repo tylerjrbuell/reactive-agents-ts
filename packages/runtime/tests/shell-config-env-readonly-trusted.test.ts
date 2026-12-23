@@ -20,15 +20,21 @@ import { ReactiveAgents } from "../src/builder.js";
 const exactDecode = (input: unknown): AgentConfig =>
   Schema.decodeUnknownSync(AgentConfigSchema)(input, { errors: "all", onExcessProperty: "error" });
 
-const terminal = { env: { A: "1" }, readOnlyShell: true, trustedCommands: ["bun test"] };
+const terminal = { readOnlyShell: true, trustedCommands: ["bun test"] };
 
-const registrationFor = (t: NonNullable<AgentConfig["tools"]>["terminal"]) =>
+const registrationFor = (t: Parameters<typeof resolveShellRegistration>[0]) =>
   resolveShellRegistration(t, [], scopedShellToolFor, shellExecuteToolFor);
 
-describe("AgentConfig tools.terminal env / readOnlyShell / trustedCommands", () => {
-  it("the exact decode accepts the three fields", () => {
+describe("AgentConfig tools.terminal readOnlyShell / trustedCommands (env is code-only)", () => {
+  it("the exact decode accepts the two serialized fields", () => {
     const decoded = exactDecode({ name: "shell-knobs", provider: "test", tools: { terminal } });
     expect(decoded.tools?.terminal).toEqual(terminal);
+  });
+
+  it("the exact decode rejects `env` (excess property): secrets never enter a config", () => {
+    expect(() =>
+      exactDecode({ name: "k", provider: "test", tools: { terminal: { env: { A: "1" } } } }),
+    ).toThrow();
   });
 
   it("round-trips through the builder and back to config", async () => {
@@ -36,24 +42,19 @@ describe("AgentConfig tools.terminal env / readOnlyShell / trustedCommands", () 
     expect(back.tools?.terminal).toEqual(terminal);
   });
 
-  it("withTools({ terminal }) records the fields in toConfig()", () => {
-    const cfg = ReactiveAgents.create().withProvider("test").withTools({ terminal }).toConfig();
+  it("withTools({ terminal }) records readOnlyShell/trustedCommands but never env or its values", () => {
+    const cfg = ReactiveAgents.create()
+      .withProvider("test")
+      .withTools({ terminal: { env: { CORTEX_RUN_TOKEN: "secret" }, ...terminal } })
+      .toConfig();
     expect(cfg.tools?.terminal).toEqual(terminal);
+    const json = JSON.stringify(cfg);
+    expect(json).not.toContain("secret");
+    expect(json).not.toContain("CORTEX_RUN_TOKEN");
   });
 
-  it("exports env values as environment references, never by value", () => {
-    const source = agentConfigToSource({
-      name: "shell-knobs",
-      provider: "test",
-      tools: { terminal: { env: { RUN_TOKEN: "s3cret-run-token" } } },
-    });
-    expect(source).not.toContain("s3cret-run-token");
-    expect(source).toContain("process.env.RUN_TOKEN");
-  });
-
-  it("the registration config carries the three fields from a decoded config", async () => {
-    const builder = await agentConfigToBuilder({ name: "k", provider: "test", tools: { terminal } });
-    const reg = registrationFor(builder.toConfig().tools?.terminal);
+  it("the registration config carries env (in memory) plus the two fields", () => {
+    const reg = registrationFor({ ...terminal, env: { A: "1" } });
     expect(reg?.config?.env).toEqual({ A: "1" });
     expect(reg?.config?.readOnlyShell).toBe(true);
     expect(reg?.config?.trustedCommands).toEqual(["bun test"]);

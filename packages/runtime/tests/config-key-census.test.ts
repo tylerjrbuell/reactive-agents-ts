@@ -211,7 +211,6 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "tools.terminal.commandAccess.capabilities": wired("packages/tools/src/skills/shell-command-catalog.ts"),
   "tools.terminal.commandAccess.commands": wired("packages/tools/src/skills/shell-command-catalog.ts"),
   "tools.terminal.sandbox": wired("packages/tools/src/skills/scoped-shell.ts"),
-  "tools.terminal.env": wired("packages/tools/src/skills/shell-run-config.ts"),
   "tools.terminal.readOnlyShell": wired("packages/tools/src/skills/shell-input-denial.ts"),
   "tools.terminal.trustedCommands": wired("packages/tools/src/skills/shell-execute-definition.ts"),
   "tools.builtins": wired(`${R}/builder/builtins-option.ts`),
