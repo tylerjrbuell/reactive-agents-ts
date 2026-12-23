@@ -18,6 +18,7 @@ import {
 } from "../../kernel/state/kernel-state.js";
 import { findUnconsumedStoredKeys } from "../../kernel/capabilities/verify/unconsumed-evidence.js";
 import { looksSubstantive } from "../../kernel/capabilities/verify/quality-utils.js";
+import { isSafetyPolicyRefusal } from "../../kernel/capabilities/verify/safety-refusal.js";
 import { judgmentGroundingFabricationShadowFromState } from "../../kernel/capabilities/verify/grounding-fabrication-judgment-shadow.js";
 import { carriedProtocolStrikes, chooseFallbackThought, UNRESOLVED_CAUSE, UNRESOLVED_DELIVERABLE } from "../../kernel/capabilities/reason/unresolved-tool-call.js";
 import { terminate } from "./terminate.js";
@@ -162,7 +163,8 @@ export function applyNonFinalAnswerDeliverable(args: {
       state.status === "done" &&
       typeof state.meta.terminatedBy === "string" &&
       nonFinalAnswerTerminations.has(state.meta.terminatedBy) &&
-      !looksSubstantive(state.output ?? "")
+      !looksSubstantive(state.output ?? "") &&
+      !isSafetyPolicyRefusal(state.steps, state.output ?? "")
     ) {
       const artifactCount = countDeliverableCandidates(state);
       if (artifactCount > 0) {

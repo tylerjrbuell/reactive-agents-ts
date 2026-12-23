@@ -196,6 +196,9 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // trace event. See tool-surface.ts for the invariants.
     const PRUNE_MIN_TOOLS = 15;
     const classifiedRequired = input.requiredTools ?? [];
+    const goalRequiredTools = (state.meta.runContract?.requirements ?? []).flatMap((r) =>
+      r.spec.condition?.kind === "ToolCalled" ? [r.spec.condition.tool] : [],
+    );
     const classifiedRelevant = input.relevantTools ?? [];
     const hasClassification = classifiedRequired.length > 0 || classifiedRelevant.length > 0;
     const discovered = yield* Ref.get(yield* currentDiscoveredToolsStore);
@@ -221,6 +224,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       pressureCritical,
       hasClassification,
       requiredTools: classifiedRequired,
+      ...(goalRequiredTools.length > 0 ? { goalRequiredTools } : {}),
       relevantTools: classifiedRelevant,
       allowedTools: dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps) ?? [],
       forbiddenTools: deniedToolNames,

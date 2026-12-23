@@ -28,7 +28,7 @@
 //   - Just: did the action achieve its purpose? Pass/fail with reasons.
 
 import { Effect } from "effect";
-import { META_TOOLS } from "@reactive-agents/core";
+import { META_TOOLS, requestedChange, type RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/index.js";
 import type { ObservationResult } from "../../../types/observation.js";
 import { isSatisfied, detectContinuationIntent } from "./quality-utils.js";
@@ -48,6 +48,14 @@ import { emitVerifierVerdict } from "../../utils/diagnostics.js";
 import { judgmentCompletionShadow } from "./completion-judgment-shadow.js";
 import { sanitizeForJudgment } from "./judgment-text-budget.js";
 import { looksLikeHarnessInternalText } from "./harness-internal-text.js";
+import { isCapabilityInquiry } from "../sense/give-up-answer.js";
+import { resolveCurrentTurn } from "../../contract/current-turn.js";
+import { isSafetyPolicyRefusal } from "./safety-refusal.js";
+
+const FILE_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch)$/;
+const ANY_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch|shell-execute|code-execute|terminal|bash)$/;
+const REQUESTED_FILE_PATH_RE =
+  /(?:[\w.-]+\/[\w./-]+)|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|php|c|h|cpp|hpp|cs|swift|kt|md|json|ya?ml|toml|txt|csv|html|css|sh|sql)\b/i;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -129,6 +137,10 @@ export interface VerificationContext {
   readonly unverifiedExecutionClaimOff?: boolean;
   /** Scratchpad for resolving storedKey→full tool data in the grounding corpus. */
   readonly scratchpad?: ReadonlyMap<string, string>;
+  /** Run posture (e.g. "plan"), used to avoid requiring edits in plan posture. */
+  readonly posture?: RunPosture;
+  /** Delivery scope ("step" = plan-execute sub-kernel; parent owns file writes). */
+  readonly deliveryScope?: "step";
 }
 
 /**
@@ -301,6 +313,7 @@ const CHECK_NAME_EXPLANATIONS: Readonly<Record<string, string>> = {
   "output-is-model-authored":
     "the model didn't produce a final answer itself — the framework assembled one from raw tool results instead",
   "agent-took-action": "the agent answered without using a tool it was required to use",
+  "mutating-task-took-action": "the task asked to modify a file, but no file-editing or mutating tool was attempted",
   "output-not-harness-parrot": "the output echoed an internal framework message instead of answering",
   "output-not-shallow-giveup": "the agent gave up without trying tools that were still available",
   "output-not-continuation-intent": "the output looked like a mid-thought, not a finished answer",
@@ -408,7 +421,9 @@ export const defaultVerifier: Verifier = {
       // Severity: `escalate`. The model failed to synthesize entirely;
       // the right Loop Controller response is to switch strategy or hand
       // off to a different mechanism, not to retry the same path. GH #121.
-      if (ctx.terminatedBy === "harness_deliverable") {
+      const taskText = typeof ctx.task === "string" ? resolveCurrentTurn(ctx.task).text : "";
+      const safetyRefusal = isSafetyPolicyRefusal(ctx.priorSteps, ctx.content);
+      if (ctx.terminatedBy === "harness_deliverable" && !safetyRefusal) {
         checks.push({
           name: "output-is-model-authored",
           passed: false,
@@ -458,6 +473,29 @@ export const defaultVerifier: Verifier = {
             ? undefined
             : `agent shipped output without calling any required data tool (required: ${requiredDataTools.join(", ")})`,
         });
+      }
+
+      // Check 3b': mutating-task-took-action (P1 #7).
+      // Reject prose-only replies on tasks explicitly asking to fix/edit/modify
+      // a concrete file when file-mutating tools are available and ZERO mutating
+      // actions were attempted. Plan posture and safety refusals are exempt.
+      if (ctx.posture !== "plan" && ctx.deliveryScope !== "step" && !safetyRefusal) {
+        const fileMutatingAvailable = (ctx.availableUserTools ?? []).filter((t) => FILE_MUTATING_TOOL_RE.test(t));
+        if (fileMutatingAvailable.length > 0) {
+          const changeReq = requestedChange(taskText, fileMutatingAvailable);
+          if (changeReq !== undefined && REQUESTED_FILE_PATH_RE.test(changeReq)) {
+            const attempted = new Set([...attemptedToolNames(ctx.priorSteps), ...(ctx.toolsUsed ?? [])]);
+            const attemptedMutating = [...attempted].some((t) => ANY_MUTATING_TOOL_RE.test(t));
+            if (!attemptedMutating) {
+              checks.push({
+                name: "mutating-task-took-action",
+                passed: false,
+                severity: "reject",
+                reason: `task requested file modification ("${changeReq}") but zero mutating tools were attempted`,
+              });
+            }
+          }
+        }
       }
 
       // Check 3c: output-not-harness-parrot
@@ -581,7 +619,8 @@ export const defaultVerifier: Verifier = {
       const unusedUserTools = availableUserToolsList.filter(
         (t) => !META_TOOLS.has(t) && !toolsUsed.has(t),
       );
-      if (giveUpMatch && unusedUserTools.length > 0) {
+      const capabilityInquiry = isCapabilityInquiry(taskText);
+      if (giveUpMatch && unusedUserTools.length > 0 && !capabilityInquiry && !safetyRefusal) {
         checks.push({
           name: "output-not-shallow-giveup",
           passed: false,

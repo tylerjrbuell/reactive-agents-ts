@@ -346,6 +346,8 @@ export interface ToolSurfaceInputs {
   readonly pressureCritical: boolean;
   readonly hasClassification: boolean;
   readonly requiredTools: readonly string[];
+  /** Tools required by active RunContract goals (`ToolCalled` requirements); visible even under strict discover, bounded by allowedTools/forbiddenTools. */
+  readonly goalRequiredTools?: readonly string[];
   readonly relevantTools: readonly string[];
   readonly allowedTools: readonly string[];
   readonly toolsUsed: Iterable<string>;
@@ -507,7 +509,7 @@ function visibleReason(
   entry?: ToolAllocationEntry,
   namedSet: ReadonlySet<string> = new Set(),
 ): string {
-  if (inputs.requiredTools.includes(name)) return "required";
+  if (inputs.requiredTools.includes(name) || (inputs.goalRequiredTools ?? []).includes(name)) return "required";
   if (META_TOOL_SET.has(name)) return "meta-floor";
   // Under strict discover these lists bound permission, not visibility, so
   // they are never the reason a tool shows (a discovered tool said
@@ -624,8 +626,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       : [];
   const heuristicSet = new Set(heuristicRelevant);
   const calledOk = [...(settings.calledOk ?? usedSet)];
+  const goalRequiredSet = new Set(
+    (inputs.goalRequiredTools ?? []).filter(
+      (n) => !denied.has(n) && (inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools)),
+    ),
+  );
   const need = (tools: readonly ToolSchema[], called: readonly string[] = calledOk): ReadonlySet<string> => toolNeedSignals(tools, {
-    required: inputs.requiredTools,
+    required: [...inputs.requiredTools, ...goalRequiredSet],
     focused: settings.focused ?? [],
     calledOk: called,
     discovered: discoveredSet,
@@ -679,7 +686,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     lazyMode: inputs.lazyMode,
     pressureCritical,
     hasClassification: inputs.hasClassification,
-    classifiedRequired: inputs.requiredTools,
+    classifiedRequired: [...inputs.requiredTools, ...goalRequiredSet],
     classifiedRelevant: strictDiscover ? [] : inputs.relevantTools,
     allowedTools: strictDiscover ? [] : inputs.allowedTools,
     toolsUsed: usedSet,
@@ -700,10 +707,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const owedAdded: readonly ToolSchema[] = pressureArm
     ? []
     : permittedDomain.filter((ts) => owedSet.has(ts.name) && !prunedNames.has(ts.name));
+  const goalAdded: readonly ToolSchema[] = pressureArm
+    ? []
+    : permittedDomain.filter((ts) => goalRequiredSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name));
   const focusedAdded: readonly ToolSchema[] = pressureArm
     ? []
-    : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name));
-  const budgeted = owedAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...owedAdded, ...focusedAdded] : pruned;
+    : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name) && !goalRequiredSet.has(ts.name));
+  const budgeted = owedAdded.length > 0 || goalAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...owedAdded, ...goalAdded, ...focusedAdded] : pruned;
   // Never-zero floor: a surface with no domain tool while some tool is
   // permitted gets the floor's picks (the pressure arm's final-answer-only
   // narrowing is deliberate and stays). A task-named pin alone does not count

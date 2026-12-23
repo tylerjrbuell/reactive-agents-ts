@@ -146,6 +146,8 @@ export function runTerminalVerifierGate(args: {
         fabricationGuard: effectiveInput.fabricationGuard,
         unverifiedExecutionClaimOff: guardDisabled(effectiveInput.harness, "unverified_execution_claim"),
         scratchpad: state.scratchpad,
+        posture: effectiveInput.posture,
+        deliveryScope: effectiveInput.deliveryScope,
         // H5 (2026-07-08 sweep, audit 02-#4, trace 01KWZ811 seq 1920-1926):
         // without terminatedBy, the authoritative terminal verify cannot see
         // harness authorship — the stall path's own verdict correctly failed
