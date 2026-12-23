@@ -28,16 +28,16 @@ export function buildBotDelegationSystemLines(
   if (isOrchestrator) {
     const disambiguation =
       opts.hasWorkerTools && hasDynamic
-        ? " Ephemeral in-run subagents use spawn-agent/spawn-agents/manage-agents; persistent sidebar Bot workers use spawn_worker/list_workers/message_worker/stop_worker."
+        ? " Ephemeral in-run subagents use spawn-agent/spawn-agents/manage-agents; persistent sidebar Bot workers use cortex ops worker.spawn, worker.list, worker.message, and worker.stop."
         : "";
     const workerNote = opts.hasWorkerTools
-      ? ` You also have governed fleet & worker tools (delegate_plan, spawn_worker, list_workers, message_worker, stop_worker, clear_completed_workers)${botRef}.${disambiguation}`
+      ? ` You also have governed fleet & worker operations via the cortex tool (team.list, team.get, team.update, worker.spawn, worker.list, worker.message, worker.stop, worker.clear)${botRef}.${disambiguation}`
       : "";
     return [
       "Orchestrator Operating Rule (MANDATORY): You are a Coordinator by default. " +
         "When a user request involves 2 or more independent topics, entities, or parallelizable research/analysis subtasks, " +
         "DO NOT run per-topic research or lookup tools inline yourself. " +
-        "1) On your VERY FIRST tool call, immediately fan out in parallel using spawn-agents or spawn-agent (one focused subagent per topic/subtask, e.g. research-topic-a, research-topic-b) — or spawn_worker for persistent workers. " +
+        "1) On your VERY FIRST tool call, immediately fan out in parallel using spawn-agents or spawn-agent (one focused subagent per topic/subtask, e.g. research-topic-a, research-topic-b) — or cortex op worker.spawn for persistent workers. " +
         "2) Wait for the subagents to return, then synthesize their findings concisely. " +
         "3) Only answer directly without spawning for trivial single-step questions (e.g. a greeting or single fact). " +
         "Every spawned subagent appears live under this Bot in the sidebar so the user can inspect its transcript and follow up with it directly." +
@@ -49,7 +49,7 @@ export function buildBotDelegationSystemLines(
     return [
       "Subagent Delegation: Whenever a task splits into 2 or more independent parallel lookups or research subtasks, " +
         "you can spin up parallel subagents with spawn-agent / spawn-agents" +
-        (opts.hasWorkerTools ? ` or spawn_worker${botRef}` : "") +
+        (opts.hasWorkerTools ? ` or cortex op worker.spawn${botRef}` : "") +
         " and synthesize their results. Spawned workers appear under this Bot in the sidebar for inspection and direct follow-up.",
     ];
   }

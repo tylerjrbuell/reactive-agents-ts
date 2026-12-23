@@ -39,8 +39,8 @@ import { CortexIngestService } from "./ingest-service.js";
 import { applyDefaultChatPosture, templateChatParams } from "./chat-tool-params.js";
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
-import { AutonomicsTurnState, type AutonomicsChatToolsDeps } from "./autonomics-chat-tools.js";
-import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
+import { CortexTurnPinState } from "./cortex-chat-extensions.js";
+import type { CortexOpDeps } from "../ops/types.js";
 import {
   McpLazyTurnState,
   hydrateMcpServerLive,
@@ -138,8 +138,8 @@ export class ChatSessionService {
   private goalSource: ((sessionId: string) => { status: string; objective?: string } | null) | undefined;
   /** Proposal port behind the `session-control` tool; set once at startup (the proposal service needs this service, so it cannot be a constructor arg). */
   private sessionControl: SessionControlPort | undefined;
-  private autonomicsControl: AutonomicsChatToolsDeps | undefined;
-  private readonly autonomicsTurn = new AutonomicsTurnState();
+  private cortexOps: CortexOpDeps | undefined;
+  private readonly cortexTurnPins = new CortexTurnPinState();
   private readonly mcpLazy = new McpLazyTurnState();
 
   constructor(
@@ -239,14 +239,13 @@ export class ChatSessionService {
   }
 
   attachSessionControl(port: SessionControlPort): void { this.sessionControl = port; }
-  attachAutonomicsControl(deps: AutonomicsChatToolsDeps): void { this.autonomicsControl = deps; }
+  attachCortexOps(deps: CortexOpDeps): void { this.cortexOps = deps; }
   connectedMcpSummary(): { readonly servers: number; readonly tools: number } { return this.mcpLazy.connectedSummary(this.db); }
 
-  private prepareAutonomics(id: string, cfg: Record<string, unknown>, msg: string, pins?: readonly string[]): Promise<boolean> {
-    return this.autonomicsTurn.prepare(id, cfg, msg, {
+  private prepareCortexPins(id: string, cfg: Record<string, unknown>, pins?: readonly string[]): Promise<boolean> {
+    return this.cortexTurnPins.prepare(id, cfg, {
       pins,
-      attached: this.autonomicsControl !== undefined,
-      db: this.db,
+      attached: this.cortexOps !== undefined,
       evict: () => this.evictSession(id),
     });
   }
@@ -433,10 +432,9 @@ export class ChatSessionService {
       db: this.db,
       approvals: this.approvals,
       turnStops: this.turnStops,
-      autonomicsTurn: this.autonomicsTurn,
       turnAttachments: this.turnAttachments,
       acquireTurn: (id) => this.acquireTurn(id),
-      prepareAutonomics: (id, cfg, msg, pins) => this.prepareAutonomics(id, cfg, msg, pins),
+      prepareCortexPins: (id, cfg, pins) => this.prepareCortexPins(id, cfg, pins),
       getOrBuildSession: (id, cfg, stable) => this.getOrBuildSession(id, cfg, stable),
       persistTurn: (...args) => this.persistTurn(...args),
     };
@@ -479,7 +477,7 @@ export class ChatSessionService {
     }
     this.documents.clear(sessionId);
     this.env.forget(sessionId);
-    this.autonomicsTurn.forget(sessionId);
+    this.cortexTurnPins.forget(sessionId);
     return deleteChatSession(this.db, sessionId);
   }
 
@@ -600,13 +598,7 @@ export class ChatSessionService {
     const ingest = sink
       ? await attachChatIngest(agent, sink, { sessionId, ...(stableAgentId ? { stableAgentId } : {}) })
       : undefined;
-    const { logs, unsubscribe: unRecorders } = await attachTurnRecorders(agent, {
-      onSkillActivated: (skillName) => {
-        if (skillName.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME && this.autonomicsTurn.markAutonomicsActive(sessionId)) {
-          this.evictAfterTurn.add(sessionId);
-        }
-      },
-    });
+    const { logs, unsubscribe: unRecorders } = await attachTurnRecorders(agent);
     // A `detach` gate or a `request_user_input` question without durable runs waits live
     // mid-turn: list and answer it (durable-approvals.ts).
     const unLive = waitsLive(params)
@@ -665,10 +657,10 @@ export class ChatSessionService {
       sessionId,
       agentConfig,
       stableAgentId,
-      autonomicsTurn: this.autonomicsTurn,
+      cortexTurnPins: this.cortexTurnPins,
       mcpLazy: this.mcpLazy,
       sessionControl: this.sessionControl,
-      autonomicsControl: this.autonomicsControl,
+      cortexOps: this.cortexOps,
       onLazyMcpLoaded: () => { this.evictAfterTurn.add(sessionId); },
       ...(liveMcp ?? {}),
     });

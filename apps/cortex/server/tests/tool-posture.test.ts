@@ -21,9 +21,8 @@ import {
   postureFromAutonomicPolicy,
   resolveToolPosture,
 } from "../services/tool-posture.js";
-import { makeAutonomicsChatTools } from "../services/autonomics-chat-tools.js";
-import { makeDeskChatTools } from "../services/cortex-desk-chat-tools.js";
-import { DESK_SKILL_PACK_NAMES } from "../services/cortex-desk-skills.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { makeLoadMcpServerTool, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState, buildMcpServerCatalog, composeLazyMcpExtensions } from "../services/mcp-lazy-loader.js";
 import { makeSessionControlTool } from "../services/session-control-tool.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
@@ -268,14 +267,10 @@ describe("Cortex-owned tool metadata classification (zero unknown, zero name-gue
   it("classifies every Cortex-owned tool deterministically via declared metadata", () => {
     const db = makeDb();
     const gw = makeGateway();
+    const opFixture = makeTestCortexOpDeps({ db, gateway: gw });
 
-    const autonomicsTools = makeAutonomicsChatTools({ db, gateway: gw });
-    const deskTools = makeDeskChatTools([...DESK_SKILL_PACK_NAMES], {
-      db,
-      cancelRun: async () => ({ ok: false, error: "noop" }),
-      rerunRun: async () => ({ ok: false, error: "noop" }),
-      diagnoseRun: async () => ({ available: false, reason: "no-trace" as const }),
-    });
+    const cortexTool = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+    const cortexRoTool = makeCortexChatTool(opFixture.deps, { posture: "read-only" });
     const loadMcpTool = makeLoadMcpServerTool({ db, onLoad: () => {} });
     const sessionPort: SessionControlPort = {
       status: () => "ok",
@@ -285,8 +280,7 @@ describe("Cortex-owned tool metadata classification (zero unknown, zero name-gue
     };
     const sessionControlTool = makeSessionControlTool("s-1", sessionPort);
 
-    const allTools = [...autonomicsTools, ...deskTools, loadMcpTool, sessionControlTool];
-    expect(allTools.length).toBeGreaterThan(25);
+    const allTools = [cortexTool, cortexRoTool, loadMcpTool, sessionControlTool];
 
     // Every single Cortex-owned tool MUST declare an explicit static effect (never "unknown").
     for (const tool of allTools) {
@@ -294,45 +288,29 @@ describe("Cortex-owned tool metadata classification (zero unknown, zero name-gue
       expect(eff).not.toBe("unknown");
     }
 
-    const byName = new Map(allTools.map((t) => [t.definition.name, t.definition]));
+    expect(toolEffect(cortexTool.definition)).toBe("write");
+    expect(toolEffect(cortexRoTool.definition)).toBe("read");
+    expect(toolEffect(loadMcpTool.definition)).toBe("read");
 
-    // Spot-check read, write, destructive, and per-call effectOf classifications.
-    expect(toolEffect(byName.get("list_autonomics")!)).toBe("read");
-    expect(toolEffect(byName.get("list_workers")!)).toBe("read");
-    expect(toolEffect(byName.get("list_runs")!)).toBe("read");
-    expect(toolEffect(byName.get("list_mcp_servers")!)).toBe("read");
-    expect(toolEffect(byName.get("get_cortex_settings_summary")!)).toBe("read");
-    expect(toolEffect(byName.get("update_cortex_preference")!)).toBe("read");
-    expect(toolEffect(byName.get(LOAD_MCP_SERVER_TOOL_NAME)!)).toBe("read");
-
-    expect(toolEffect(byName.get("create_autonomic")!)).toBe("write");
-    expect(toolEffect(byName.get("cancel_run")!)).toBe("write");
-    expect(toolEffect(byName.get("update_budget_limit")!)).toBe("write");
-    expect(toolEffect(byName.get("update_bot_team")!)).toBe("write");
-
-    for (const destName of [
-      "delete_autonomic",
-      "delete_trigger",
-      "delete_run",
-      "delete_mcp_server",
-      "delete_lab_agent",
-      "delete_skill",
-    ]) {
-      expect(toolEffect(byName.get(destName)!)).toBe("destructive");
-    }
+    // Per-call effectOf: cortex tool maps every op to its registered effect.
+    expect(resolveToolEffect(cortexTool.definition, { op: "autonomic.list" })).toBe("read");
+    expect(resolveToolEffect(cortexTool.definition, { op: "runs.list" })).toBe("read");
+    expect(resolveToolEffect(cortexTool.definition, { op: "settings.get" })).toBe("read");
+    expect(resolveToolEffect(cortexTool.definition, { op: "autonomic.create" })).toBe("write");
+    expect(resolveToolEffect(cortexTool.definition, { op: "runs.stop" })).toBe("write");
+    expect(resolveToolEffect(cortexTool.definition, { op: "autonomic.delete" })).toBe("destructive");
+    expect(resolveToolEffect(cortexTool.definition, { op: "runs.delete" })).toBe("destructive");
+    expect(resolveToolEffect(cortexTool.definition, { op: "mcp.delete" })).toBe("destructive");
+    expect(resolveToolEffect(cortexTool.definition, { op: "lab.delete" })).toBe("destructive");
+    expect(resolveToolEffect(cortexTool.definition, { op: "skills.delete" })).toBe("destructive");
+    expect(resolveToolEffect(cortexTool.definition, { op: "unknown.op" })).toBe("unknown");
 
     // Per-call effectOf: session-control read vs propose actions.
     expect(resolveToolEffect(sessionControlTool.definition, { action: "status" })).toBe("read");
     expect(resolveToolEffect(sessionControlTool.definition, { action: "describe-session" })).toBe("read");
     expect(resolveToolEffect(sessionControlTool.definition, { action: "list-schedules" })).toBe("read");
     expect(resolveToolEffect(sessionControlTool.definition, { action: "set-model", value: "gpt-4o" })).toBe("write");
-
-    // Per-call effectOf: tidy_memory dryRun vs live.
-    const tidyDef = byName.get("tidy_memory");
-    if (tidyDef) {
-      expect(resolveToolEffect(tidyDef, { dryRun: true })).toBe("read");
-      expect(resolveToolEffect(tidyDef, { dryRun: false })).toBe("write");
-    }
+    opFixture.close();
   });
 });
 
@@ -623,8 +601,9 @@ describe("autonomics toolPosture integration", () => {
     expect(autoToolParams.dynamicSubAgents).toEqual({ enabled: true });
 
     const db = makeDb();
+    const opFixture = makeTestCortexOpDeps({ db, gateway: makeGateway() });
     const svc = new ChatSessionService(db);
-    svc.attachAutonomicsControl({ db, gateway: makeGateway() });
+    svc.attachCortexOps(opFixture.deps);
     try {
       const sid = await svc.createSession({
         agentConfig: {

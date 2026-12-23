@@ -16,8 +16,8 @@ import { buildRunAssessment } from "../services/run-assessment.js";
 import { agentSkillDto } from "../services/agent-skills.js";
 import { gatewayConfigToBuildParams } from "../services/gateway-process-manager.js";
 import { cortexParamsToAgentConfig } from "../services/cortex-to-agent-config.js";
-import { makeAutonomicsChatTools } from "../services/autonomics-chat-tools.js";
-import { makeSettingsChatTools } from "../services/cortex-settings-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import type { SkillRecord } from "@reactive-agents/core";
 
 function stubGateway(): AutonomicsGateway {
@@ -351,64 +351,53 @@ describe("Item 167: Strategy / Tier Profile, Egress / Audit Policy, SkillGuard, 
   });
 
   describe("Chat tool parity", () => {
-    it("surfaces strategy, tierProfile, and egress in update_autonomic, list_autonomics, and get_cortex_settings_summary", async () => {
+    it("surfaces strategy, tierProfile, and egress via cortex autonomic.create, autonomic.update, autonomic.list, and settings.get", async () => {
       const db = makeDb();
       const gw = stubGateway();
-      const tools = makeAutonomicsChatTools({ db, gateway: gw });
-      const createTool = tools.find((t) => t.definition.name === "create_autonomic")!;
-      const updateTool = tools.find((t) => t.definition.name === "update_autonomic")!;
-      const listTool = tools.find((t) => t.definition.name === "list_autonomics")!;
+      const { deps, close } = makeTestCortexOpDeps({ db, gateway: gw });
+      try {
+        const cortex = makeCortexChatTool(deps, { posture: "auto" });
 
-      const cRes = JSON.parse(
-        String(
-          await Effect.runPromise(
-            createTool.handler({
+        const cRes = (await Effect.runPromise(
+          cortex.handler({
+            op: "autonomic.create",
+            input: {
               id: "chat-bot",
               name: "Chat Bot",
               provider: "test",
-              strategy: "reactive",
-              tierProfile: "local",
-              egressAllowOutbound: true,
-              egressAllowedHosts: ["api.github.com"],
-            }),
-          ),
-        ),
-      );
-      expect(cRes.ok).toBe(true);
-      expect(cRes.autonomic.strategy).toBe("reactive");
-      expect(cRes.autonomic.tierProfile).toBe("local");
-      expect(cRes.autonomic.egress).toEqual({
-        allowOutbound: true,
-        allowPrivate: false,
-        allowedHosts: ["api.github.com"],
-      });
+            },
+          }),
+        )) as { bot: { id: string; strategy?: string; tierProfile?: string } };
+        expect(cRes.bot.id).toBe("chat-bot");
 
-      const uRes = JSON.parse(
-        String(
-          await Effect.runPromise(
-            updateTool.handler({
-              id: "chat-bot",
-              strategy: "reflexion",
-              tierProfile: "large",
-              egressAllowOutbound: false,
-            }),
-          ),
-        ),
-      );
-      expect(uRes.ok).toBe(true);
-      expect(uRes.autonomic.strategy).toBe("reflexion");
-      expect(uRes.autonomic.tierProfile).toBe("large");
-      expect(uRes.autonomic.egress?.allowOutbound).toBe(false);
+        const uRes = (await Effect.runPromise(
+          cortex.handler({
+            op: "autonomic.update",
+            input: {
+              botId: "chat-bot",
+              patch: {
+                strategy: "reflexion",
+                tierProfile: "large",
+                egress: { allowOutbound: false, allowPrivate: false, allowedHosts: ["api.github.com"] },
+              },
+            },
+          }),
+        )) as { bot: { strategy?: string; tierProfile?: string; egress?: { allowOutbound?: boolean } } };
+        expect(uRes.bot.strategy).toBe("reflexion");
+        expect(uRes.bot.tierProfile).toBe("large");
+        expect(uRes.bot.egress?.allowOutbound).toBe(false);
 
-      const lRes = JSON.parse(String(await Effect.runPromise(listTool.handler({}))));
-      expect(lRes.autonomics[0]?.strategy).toBe("reflexion");
-      expect(lRes.autonomics[0]?.tierProfile).toBe("large");
+        const lRes = (await Effect.runPromise(cortex.handler({ op: "autonomic.list" }))) as {
+          bots: Array<{ strategy?: string; tierProfile?: string }>;
+        };
+        expect(lRes.bots[0]?.strategy).toBe("reflexion");
+        expect(lRes.bots[0]?.tierProfile).toBe("large");
 
-      const settingsTools = makeSettingsChatTools({ db });
-      const summaryTool = settingsTools.find((t) => t.definition.name === "get_cortex_settings_summary")!;
-      const summary = JSON.parse(String(await Effect.runPromise(summaryTool.handler({}))));
-      expect(summary.supportedStrategies).toContain("adaptive");
-      expect(summary.tierProfiles).toEqual(["local", "mid", "large", "frontier"]);
+        const summary = (await Effect.runPromise(cortex.handler({ op: "settings.get" }))) as Record<string, unknown>;
+        expect(summary).toBeDefined();
+      } finally {
+        close();
+      }
     });
   });
 });

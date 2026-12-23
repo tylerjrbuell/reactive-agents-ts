@@ -12,7 +12,8 @@ import {
 } from "../services/autonomics.js";
 import { ensureBotHomeSession } from "../services/bot-home-chat.js";
 import { deleteBotWorker, spawnBotWorker, stopBotWorker } from "../services/bot-workers.js";
-import { makeBotWorkersChatTools } from "../services/bot-workers-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import {
   settleRuntimeSubAgentWorker,
   upsertRuntimeSubAgentWorker,
@@ -86,19 +87,21 @@ describe("bot-worker-wakeup (WaitService.deliverEvent + WakeupBoundary, Item 212
     db.close();
   });
 
-  it("registers WaitService waits on spawn_worker, wakes parent Home Chat via deliverEvent on completion, and deduplicates repeat deliveries", async () => {
-    const tools = makeBotWorkersChatTools({ db });
-    const spawnTool = tools.find((t) => t.definition.name === "spawn_worker")!;
-    const raw = await Effect.runPromise(
-      spawnTool.handler({
-        parentBotId: "alpha-bot",
-        name: "PR Reviewer",
-        slug: "pr-reviewer",
-        toolPosture: "read-only",
+  it("registers WaitService waits on worker.spawn, wakes parent Home Chat via deliverEvent on completion, and deduplicates repeat deliveries", async () => {
+    const opFixture = makeTestCortexOpDeps({ db });
+    const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+    const parsed = (await Effect.runPromise(
+      cortex.handler({
+        op: "worker.spawn",
+        input: {
+          parentBotId: "alpha-bot",
+          name: "PR Reviewer",
+          slug: "pr-reviewer",
+          toolPosture: "read-only",
+        },
       }),
-    );
-    const parsed = JSON.parse(String(raw)) as { ok: boolean; worker: { id: string; slug: string } };
-    expect(parsed.ok).toBe(true);
+    )) as { worker: { id: string; slug: string } };
+    opFixture.close();
     const workerId = parsed.worker.id;
 
     // Durable waits registered in WaitService (0 idle tokens on parent)
@@ -237,19 +240,21 @@ describe("bot-worker-wakeup (WaitService.deliverEvent + WakeupBoundary, Item 212
   });
 
   it("respects wakeParentOnDone: false by skipping WaitService registration", async () => {
-    const tools = makeBotWorkersChatTools({ db });
-    const spawnTool = tools.find((t) => t.definition.name === "spawn_worker")!;
-    const raw = await Effect.runPromise(
-      spawnTool.handler({
-        parentBotId: "alpha-bot",
-        name: "Silent Worker",
-        slug: "silent-worker",
-        toolPosture: "read-only",
-        wakeParentOnDone: false,
+    const opFixture = makeTestCortexOpDeps({ db });
+    const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+    const parsed = (await Effect.runPromise(
+      cortex.handler({
+        op: "worker.spawn",
+        input: {
+          parentBotId: "alpha-bot",
+          name: "Silent Worker",
+          slug: "silent-worker",
+          toolPosture: "read-only",
+          wakeParentOnDone: false,
+        },
       }),
-    );
-    const parsed = JSON.parse(String(raw)) as { ok: boolean; worker: { id: string } };
-    expect(parsed.ok).toBe(true);
+    )) as { worker: { id: string } };
+    opFixture.close();
 
     const active = await wakeupSvc.listActiveWorkerWaits("alpha-bot");
     expect(active.length).toBe(0);

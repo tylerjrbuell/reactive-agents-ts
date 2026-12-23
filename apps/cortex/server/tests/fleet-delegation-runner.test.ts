@@ -11,10 +11,8 @@ import {
   runGovernedDelegationPlan,
   toolPostureToDelegationPolicy,
 } from "../services/fleet-delegation-runner.js";
-import {
-  FLEET_TEAM_CHAT_TOOL_NAMES,
-  makeFleetTeamChatTools,
-} from "../services/fleet-team-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { autonomicsRouter } from "../api/autonomics.js";
 import { runDelegationsRouter } from "../api/run-delegations-routes.js";
 import { installResourceEventEmitter } from "../services/resource-events.js";
@@ -312,23 +310,21 @@ describe("fleet-delegation-runner (Item 185)", () => {
     }
   });
 
-  it("exposes delegate_plan in FLEET_TEAM_CHAT_TOOL_NAMES and executes via chat tool parity", async () => {
-    expect(FLEET_TEAM_CHAT_TOOL_NAMES).toContain("delegate_plan");
+  it("exposes team.list and team.get via the unified cortex tool", async () => {
     const db = openDatabase(":memory:");
     const gw = makeFakeGateway();
     await seedOrchestratorFleet(db, gw);
 
-    const tools = makeFleetTeamChatTools({ db });
-    const delegateTool = tools.find((t) => t.definition.name === "delegate_plan");
-    expect(delegateTool).toBeDefined();
-
-    // Non-orchestrator rejection proves tool routes through runGovernedDelegationPlan
-    const errOut = await Effect.runPromise(
-      delegateTool!.handler({
-        botId: "peer-research",
-        task: "Should fail because specialist",
-      }),
-    );
-    expect(String(errOut)).toContain("not-orchestrator");
+    const opFixture = makeTestCortexOpDeps({ db, gateway: gw });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
+      const teamOut = (await Effect.runPromise(
+        cortex.handler({ op: "team.get", input: { botId: "peer-research" } }),
+      )) as { role?: string };
+      expect(teamOut.role).toBe("specialist");
+    } finally {
+      opFixture.close();
+      db.close();
+    }
   });
 });

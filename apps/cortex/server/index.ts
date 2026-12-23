@@ -119,7 +119,6 @@ import {
   createBridgeResourceEmitter,
   emitResourceChanged,
   installResourceEventEmitter,
-  packToResource,
 } from "./services/resource-events.js";
 import type { CortexConfig, CortexMcpConfig } from "./types.js";
 import { defaultCortexConfig } from "./types.js";
@@ -323,109 +322,7 @@ export async function startCortexServer(
     cortexLog("info", "mcp", `external MCP facade enabled at POST /mcp (scopes: ${resolvedScopes.join(",")})`);
   }
   const mcpServerTester = makeMcpServerTester(runtime.rawDb, defaultMcpProbeDeps);
-  chatSessionService.attachAutonomicsControl({
-    db: runtime.rawDb,
-    gateway: runtime.gateway,
-    inboxOpts: { db: runtime.rawDb, env: env.raw },
-    memoryInspector,
-    onMutated: (ev) => {
-      emitResourceChanged("autonomics", ev.action, ev.id);
-    },
-    desk: {
-      db: runtime.rawDb,
-      inboxOpts: { db: runtime.rawDb, env: env.raw },
-      onMutated: (pack, action, id) => {
-        emitResourceChanged(packToResource(pack), action, id);
-      },
-      onResourceMutated: (resource, action, id) => {
-        emitResourceChanged(resource, action, id);
-      },
-      stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),
-      agentRemoved: (agentId) => runtime.gateway.agentRemoved(agentId),
-      setAgentSkillMode: async (agentId, skillName, mode) => {
-        const res = await agentSkillsService.setMode(agentId, skillName, mode);
-        if (!res.ok) return { ok: false as const, error: res.error };
-        return { ok: true as const, agentId, name: skillName, mode };
-      },
-      runEvalCase: async (caseId, overrides) => {
-        const evalCase = getCase(runtime.rawDb, caseId);
-        if (!evalCase) return { ok: false as const, error: `eval case "${caseId}" not found.` };
-        const started = evalRunService.startBatch({
-          kind: "case",
-          setId: evalCase.setId,
-          caseIds: [caseId],
-          changes: {
-            ...(overrides?.provider ? { provider: overrides.provider } : {}),
-            ...(overrides?.model ? { model: overrides.model } : {}),
-            ...(overrides?.strategy ? { strategy: overrides.strategy } : {}),
-            ...(overrides?.maxIterations !== undefined ? { maxIterations: overrides.maxIterations } : {}),
-          },
-          concurrency: 1,
-        });
-        return { ok: true as const, batchId: started.batchId };
-      },
-      diagnoseRun: (runId) => Effect.runPromise(runCauseReader.causeOf(runId)),
-      cancelRun: async (runId) => {
-        try {
-          const outcome = await Effect.runPromise(
-            CortexRunnerService.pipe(
-              Effect.flatMap((runner) => runner.stop(runId as RunId)),
-              Effect.provide(runtime.runnerLayer),
-            ),
-          );
-          return { ok: true, outcome };
-        } catch (err) {
-          return { ok: false, error: typeof err === "object" && err !== null && "message" in err ? String((err as { message?: unknown }).message) : String(err) };
-        }
-      },
-      rerunRun: async (runId, changes) => {
-        try {
-          const res = await Effect.runPromise(
-            Effect.gen(function* () {
-              const store = yield* CortexStoreService;
-              const runner = yield* CortexRunnerService;
-              const launch = launchOf(yield* store.getLaunchParams(runId));
-              if (!launch) return { ok: false as const, error: `run "${runId}" has no saved launch config.` };
-              const nextLaunch = applyRunChanges(launch, {
-                ...(changes?.provider ? { provider: changes.provider } : {}),
-                ...(changes?.model ? { model: changes.model } : {}),
-                ...(changes?.strategy ? { strategy: changes.strategy } : {}),
-                ...(changes?.maxIterations !== undefined ? { maxIterations: changes.maxIterations } : {}),
-              });
-              const started = yield* runner.start(nextLaunch);
-              yield* store.setRunLineage(started.runId, {
-                kind: "rerun",
-                of: runId,
-                changes: {
-                  ...(changes?.provider ? { provider: changes.provider } : {}),
-                  ...(changes?.model ? { model: changes.model } : {}),
-                  ...(changes?.strategy ? { strategy: changes.strategy } : {}),
-                  ...(changes?.maxIterations !== undefined ? { maxIterations: changes.maxIterations } : {}),
-                },
-              });
-              return { ok: true as const, runId: started.runId, agentId: started.agentId };
-            }).pipe(Effect.provide(runtime.storeLayer), Effect.provide(runtime.runnerLayer)),
-          );
-          return res;
-        } catch (err) {
-          return { ok: false, error: typeof err === "object" && err !== null && "message" in err ? String((err as { message?: unknown }).message) : String(err) };
-        }
-      },
-      testMcpServer: mcpServerTester,
-      keyStore: providerKeys,
-      voiceEnabled: () => {
-        const vs = voiceSettings.get();
-        return { stt: vs.stt.baseUrl.trim().length > 0, tts: vs.tts.baseUrl.trim().length > 0 };
-      },
-      webSearchEnabled: () =>
-        WEB_SEARCH_KEY_IDS.some((id) => {
-          const st = providerKeys.status(id);
-          return st.ok && st.value.source !== "none";
-        }),
-      env: env.raw,
-    },
-  });
-  // One CortexOpDeps for both op transports: the external MCP facade (POST /mcp) and the ops HTTP API (/api/ops).
+  // One CortexOpDeps shared across all op surfaces: in-chat `cortex` tool, External MCP (`POST /mcp`), and `/api/ops`.
   const opDeps: ExternalMcpDeps = {
     db: runtime.rawDb,
     gateway: runtime.gateway,
@@ -436,7 +333,34 @@ export async function startCortexServer(
     inboxOpts: { db: runtime.rawDb, env: env.raw },
     providerKeys,
     ollamaEndpoint,
+    memoryInspector,
+    testMcpServer: mcpServerTester,
+    stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),
+    agentRemoved: (agentId) => runtime.gateway.agentRemoved(agentId),
+    setAgentSkillMode: async (agentId, skillName, mode) => {
+      const res = await agentSkillsService.setMode(agentId, skillName, mode);
+      if (!res.ok) return { ok: false as const, error: res.error };
+      return { ok: true as const, agentId, name: skillName, mode };
+    },
+    runEvalCase: async (caseId, overrides) => {
+      const evalCase = getCase(runtime.rawDb, caseId);
+      if (!evalCase) return { ok: false as const, error: `eval case "${caseId}" not found.` };
+      const started = evalRunService.startBatch({
+        kind: "case",
+        setId: evalCase.setId,
+        caseIds: [caseId],
+        changes: {
+          ...(overrides?.provider ? { provider: overrides.provider } : {}),
+          ...(overrides?.model ? { model: overrides.model } : {}),
+          ...(overrides?.strategy ? { strategy: overrides.strategy } : {}),
+          ...(overrides?.maxIterations !== undefined ? { maxIterations: overrides.maxIterations } : {}),
+        },
+        concurrency: 1,
+      });
+      return { ok: true as const, batchId: started.batchId };
+    },
   };
+  chatSessionService.attachCortexOps(opDeps);
   // Ops API credentials: run tokens (minted per run, memory only), the 0600 user token file, CORTEX_TOKEN.
   const userTokenFile = ensureUserTokenFile(storage.placement.dir);
   if (!userTokenFile.ok) cortexLog("warn", "ops-token", `user token file not usable, only CORTEX_TOKEN and run tokens are accepted: ${userTokenFile.reason}`);

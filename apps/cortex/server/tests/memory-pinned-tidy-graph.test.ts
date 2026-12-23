@@ -24,7 +24,8 @@ import {
 import { applySchema } from "../db/schema.js";
 import { memoryRouter } from "../api/memory.js";
 import { MemoryInspector } from "../services/memory-inspector.js";
-import { makeMemoryChatTools } from "../services/memory-chat-tools.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import {
   installResourceEventEmitter,
   type CortexResourceName,
@@ -249,33 +250,30 @@ describe("Wave 2.2b: Memory Pinned Core, Tidy, Zettelkasten Graph & Chat Parity"
     expect(emitted).toContainEqual({ resource: "memory", action: "unlink", id: AGENT });
   });
 
-  it("exposes Chat parity tools (pin_memory, tidy_memory, memory_graph) backed by MemoryInspector", async () => {
-    const tools = makeMemoryChatTools({ inspector, db: cortexDb });
-    expect(tools.map((t) => t.definition.name)).toEqual([
-      "pin_memory",
-      "tidy_memory",
-      "memory_graph",
-    ]);
+  it("exposes memory.pin, memory.tidy, and memory.graph via the unified cortex tool backed by MemoryInspector", async () => {
+    const opFixture = makeTestCortexOpDeps({ db: cortexDb, memoryInspector: inspector });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "auto" });
 
-    const pinTool = tools.find((t) => t.definition.name === "pin_memory")!;
-    const pinOut = (await Effect.runPromise(
-      pinTool.handler({ agentId: AGENT, entryId: "sem-dup-a", pinned: true }),
-    )) as { id: string; pinned: boolean };
-    expect(pinOut.id).toBe("sem-dup-a");
-    expect(pinOut.pinned).toBe(true);
+      const pinOut = (await Effect.runPromise(
+        cortex.handler({ op: "memory.pin", input: { agentId: AGENT, entryId: "sem-dup-a", pinned: true } }),
+      )) as { id: string; pinned: boolean };
+      expect(pinOut.id).toBe("sem-dup-a");
+      expect(pinOut.pinned).toBe(true);
 
-    const tidyTool = tools.find((t) => t.definition.name === "tidy_memory")!;
-    const tidyOut = (await Effect.runPromise(
-      tidyTool.handler({ agentId: AGENT, dryRun: true }),
-    )) as { keptPinned: number; dryRun: boolean };
-    expect(tidyOut.dryRun).toBe(true);
-    expect(tidyOut.keptPinned).toBe(2);
+      const tidyOut = (await Effect.runPromise(
+        cortex.handler({ op: "memory.tidy", input: { agentId: AGENT, dryRun: true } }),
+      )) as { keptPinned: number; dryRun: boolean };
+      expect(tidyOut.dryRun).toBe(true);
+      expect(tidyOut.keptPinned).toBe(2);
 
-    const graphTool = tools.find((t) => t.definition.name === "memory_graph")!;
-    const graphOut = (await Effect.runPromise(
-      graphTool.handler({ agentId: AGENT }),
-    )) as { nodes: unknown[] };
-    expect(graphOut.nodes.length).toBe(2);
+      const graphOut = (await Effect.runPromise(
+        cortex.handler({ op: "memory.graph", input: { agentId: AGENT } }),
+      )) as { nodes: unknown[] };
+      expect(graphOut.nodes.length).toBe(2);
+    } finally {
+      opFixture.close();
+    }
   });
 });
 

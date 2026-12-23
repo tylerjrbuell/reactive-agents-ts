@@ -27,6 +27,12 @@ import type { RunFactsReader } from "../services/run-facts-reader.js";
 import type { CortexRunnerService } from "../services/runner-service.js";
 import type { CortexStoreService } from "../services/store-service.js";
 
+/** Canonical tool name exposed to chat models for the unified `cortex` tool. */
+export const CORTEX_TOOL_NAME = "cortex";
+
+/** Canonical bundled skill name documenting the unified `cortex` tool. */
+export const CORTEX_SKILL_NAME = "cortex";
+
 /** Canonical control-plane nouns for `CortexOp` IDs (`${Noun}.${Verb}`). */
 export const CORTEX_OP_NOUNS = [
   "status",

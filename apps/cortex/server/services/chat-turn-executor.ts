@@ -47,11 +47,7 @@ import {
 import type { ChatTurnStops } from "./chat-turn-stop.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 import { syncChatSubAgentStreamEvent } from "./bot-worker-runtime-bridge.js";
-import {
-  CORTEX_ORCHESTRATION_SKILL_NAME,
-  composeAutonomicsTurnSkills,
-} from "./cortex-orchestration-skill.js";
-import type { AutonomicsTurnState } from "./autonomics-chat-tools.js";
+import { CORTEX_SKILL_NAME } from "../ops/cortex-chat-tool.js";
 import type { ApprovableAgent, ChatApprovals } from "./chat-approvals.js";
 import type { ResumableAgent } from "./chat-resume.js";
 import type { PlanRunnableAgent } from "./chat-plan-run.js";
@@ -175,13 +171,11 @@ export interface ChatTurnExecutorDeps {
   readonly db: CortexDb;
   readonly approvals: ChatApprovals;
   readonly turnStops: ChatTurnStops;
-  readonly autonomicsTurn: AutonomicsTurnState;
   readonly turnAttachments: Map<string, readonly AttachmentMeta[]>;
   readonly acquireTurn: (sessionId: string) => () => void;
-  readonly prepareAutonomics: (
+  readonly prepareCortexPins: (
     sessionId: string,
     cfg: Record<string, unknown>,
-    message: string,
     pins?: readonly string[],
   ) => Promise<boolean>;
   readonly getOrBuildSession: (
@@ -205,7 +199,7 @@ export async function executeChatTurn(
 
   const release = deps.acquireTurn(sessionId);
   try {
-    const enableTools = (await deps.prepareAutonomics(sessionId, cfg, message)) || resolveEnableTools(cfg);
+    const enableTools = (await deps.prepareCortexPins(sessionId, cfg)) || resolveEnableTools(cfg);
     const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
 
     /**
@@ -291,15 +285,11 @@ export async function* executeChatStream(
   try {
     let entry: CachedChatSession;
     try {
-      onDemand = await deps.prepareAutonomics(sessionId, cfg, message, rawPins);
+      onDemand = await deps.prepareCortexPins(sessionId, cfg, rawPins);
       const isReadOnly = resolveToolPosture(cfg) === "read-only";
-      turnPins = composeAutonomicsTurnSkills(
-        isReadOnly
-          ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_ORCHESTRATION_SKILL_NAME)
-          : rawPins,
-        !isReadOnly && deps.autonomicsTurn.isAutonomicsActive(sessionId, deps.db),
-        deps.autonomicsTurn.deskPacks(sessionId, deps.db),
-      );
+      turnPins = isReadOnly
+        ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_SKILL_NAME)
+        : rawPins;
       enableTools = onDemand || enableTools;
       entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
     } catch (e) {

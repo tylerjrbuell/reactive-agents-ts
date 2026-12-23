@@ -23,13 +23,13 @@ import { buildRunTaskContext } from "./chat-run-context.js";
 import { chatPostureParams, chatToolParams, resolveEnableTools } from "./chat-tool-params.js";
 import { chatMetaTools } from "./chat-meta-tools.js";
 import {
-  type AutonomicsTurnState,
+  type CortexTurnPinState,
   composeChatControlExtensions,
   isOrchestratorHomeChat,
-  resolveChatOrchestrationSkills,
-  type AutonomicsChatToolsDeps,
-} from "./autonomics-chat-tools.js";
-import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
+  resolveChatCortexSkills,
+} from "./cortex-chat-extensions.js";
+import { CORTEX_SKILL_NAME } from "../ops/cortex-chat-tool.js";
+import type { CortexOpDeps } from "../ops/types.js";
 import type { McpLazyTurnState } from "./mcp-lazy-loader.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { effectiveDurableRuns } from "./durable-default.js";
@@ -61,10 +61,10 @@ export interface BuildChatAgentParamsContext {
   readonly sessionId: string;
   readonly agentConfig: Record<string, unknown>;
   readonly stableAgentId: string | undefined;
-  readonly autonomicsTurn: AutonomicsTurnState;
+  readonly cortexTurnPins: CortexTurnPinState;
   readonly mcpLazy: McpLazyTurnState;
   readonly sessionControl: SessionControlPort | undefined;
-  readonly autonomicsControl: AutonomicsChatToolsDeps | undefined;
+  readonly cortexOps: CortexOpDeps | undefined;
   readonly onLazyMcpLoaded: () => void;
   readonly hydrateMcpServer?: ((serverId: string) => Promise<import("./mcp-lazy-loader.js").HydrateMcpServerResult>) | undefined;
   readonly onMcpHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
@@ -81,10 +81,10 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     sessionId,
     agentConfig,
     stableAgentId,
-    autonomicsTurn,
+    cortexTurnPins,
     mcpLazy,
     sessionControl,
-    autonomicsControl,
+    cortexOps,
     onLazyMcpLoaded,
     hydrateMcpServer,
     onMcpHydrationStatus,
@@ -92,20 +92,13 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
   } = ctx;
 
   const provider = (agentConfig.provider as string | undefined) ?? "test";
-  const autonomicsOnDemand = autonomicsTurn.has(sessionId, db);
+  const hasCortexPin = cortexTurnPins.hasCortexPin(sessionId);
   const control = composeChatControlExtensions({
     sessionId,
     agentControl: agentConfig.agentControl === true,
-    autonomicsOnDemand,
-    turnState: autonomicsTurn,
+    pinState: cortexTurnPins,
     sessionControl,
-    autonomicsControl,
-    ...(typeof agentConfig.provider === "string" && agentConfig.provider.trim()
-      ? { defaultProvider: agentConfig.provider.trim() }
-      : {}),
-    ...(typeof agentConfig.model === "string" && agentConfig.model.trim()
-      ? { defaultModel: agentConfig.model.trim() }
-      : {}),
+    cortexOps,
     lazyMcp: {
       db,
       state: mcpLazy,
@@ -118,7 +111,9 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
   });
   const orchestratorHome = isOrchestratorHomeChat(agentConfig);
   const enableTools =
-    autonomicsOnDemand || (orchestratorHome && autonomicsControl !== undefined) || resolveEnableTools(agentConfig);
+    (hasCortexPin && cortexOps !== undefined) ||
+    (orchestratorHome && cortexOps !== undefined) ||
+    resolveEnableTools(agentConfig);
 
   const rawStrategy = typeof agentConfig.strategy === "string" ? agentConfig.strategy.trim() : "";
   const configuredStrategy =
@@ -251,15 +246,12 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       ? agentConfig.observabilityVerbosity
       : undefined;
 
-  const skills = resolveChatOrchestrationSkills(
+  const skills = resolveChatCortexSkills(
     migrateChatSkillsConfig(parseCortexSkillsConfig(agentConfig.skills), { root: skillRootOf(agentConfig) }),
     {
-      agentControl: agentConfig.agentControl === true,
-      autonomicsOnDemand: autonomicsTurn.isAutonomicsActive(sessionId, db),
-      orchestratorHome,
-      attached: autonomicsControl !== undefined,
+      cortexToolAttached: control.cortexToolAttached,
       posture: posture.posture,
-      deskPacks: autonomicsTurn.deskPacks(sessionId, db),
+      pinCortex: hasCortexPin,
     },
   );
 
@@ -392,10 +384,10 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
     ...(observabilityVerbosity ? { observabilityVerbosity } : {}),
     skills,
     ...(() => {
-      const rawPins = autonomicsTurn.builtinPins(sessionId);
+      const rawPins = cortexTurnPins.builtinPins(sessionId);
       const filteredPins =
         posture.posture === "read-only"
-          ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_ORCHESTRATION_SKILL_NAME)
+          ? rawPins.filter((s) => s.toLowerCase() !== CORTEX_SKILL_NAME)
           : rawPins;
       return filteredPins.length > 0 ? { builtinSkillPins: filteredPins } : {};
     })(),

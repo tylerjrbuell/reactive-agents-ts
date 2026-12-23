@@ -23,11 +23,8 @@ import { createAutonomic, type AutonomicsGateway } from "../services/autonomics.
 import { buildBotHomeChatConfig, ensureBotHomeSession } from "../services/bot-home-chat.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { cortexAgentBuilder, type BuildCortexAgentParams } from "../services/build-cortex-agent.js";
-import {
-  AutonomicsTurnState,
-  type AutonomicsChatToolsDeps,
-} from "../services/autonomics-chat-tools.js";
-import { CORTEX_ORCHESTRATION_SKILL_NAME } from "../services/cortex-orchestration-skill.js";
+import { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME } from "../ops/types.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 import { recordSkillActivity } from "../services/chat-turn-skills.js";
 import type { AgentEvent } from "@reactive-agents/core";
 
@@ -65,21 +62,23 @@ describe("Root Cause R3 — Orchestrator role, turn-1 tools, offer truthfulness 
   let db: Database;
   let svc: ChatSessionService;
   let gateway: AutonomicsGateway;
-  let deps: AutonomicsChatToolsDeps;
+  let closeOps: () => void;
   let emptyWs: string;
 
   beforeEach(() => {
     db = new Database(":memory:");
     applySchema(db);
     gateway = createFakeGateway();
-    deps = { db, gateway, inboxOpts: { db, env: {} } };
+    const opFixture = makeTestCortexOpDeps({ db, gateway, inboxOpts: { db, env: {} } });
+    closeOps = opFixture.close;
     svc = new ChatSessionService(db);
-    svc.attachAutonomicsControl(deps);
+    svc.attachCortexOps(opFixture.deps);
     emptyWs = mkdtempSync(join(tmpdir(), "cortex-r3-ws-"));
   });
 
   afterEach(async () => {
     await svc.disposeAll();
+    closeOps();
     db.close();
     rmSync(emptyWs, { recursive: true, force: true });
   });
@@ -180,15 +179,13 @@ describe("Root Cause R3 — Orchestrator role, turn-1 tools, offer truthfulness 
 
     const params = paramsOf(ensured.homeSessionId);
     const extraToolNames = (params.extraTools ?? []).map((t) => t.definition.name);
-    expect(extraToolNames).toContain("create_autonomic");
-    expect(extraToolNames).toContain("upsert_trigger");
-    expect(extraToolNames).toContain("spawn_worker");
+    expect(extraToolNames).toContain(CORTEX_TOOL_NAME);
 
     const offeredSkills = await offeredSkillNamesFor(params);
-    expect(offeredSkills).toContain(CORTEX_ORCHESTRATION_SKILL_NAME);
+    expect(offeredSkills).toContain(CORTEX_SKILL_NAME);
   });
 
-  it("Offer-Truthfulness Invariant: plain specialist Home Chat without orchestration tools does NOT offer cortex-orchestration", async () => {
+  it("Offer-Truthfulness Invariant: read-only specialist Home Chat does NOT offer cortex skill", async () => {
     const created = await createAutonomic(db, gateway, {
       id: "docs-specialist",
       name: "Docs Specialist",
@@ -207,35 +204,8 @@ describe("Root Cause R3 — Orchestrator role, turn-1 tools, offer truthfulness 
     await svc.updateSessionConfig(ensured.homeSessionId, { workspace: emptyWs });
 
     const params = paramsOf(ensured.homeSessionId);
-    const extraToolNames = (params.extraTools ?? []).map((t) => t.definition.name);
-    expect(extraToolNames).not.toContain("create_autonomic");
-
     const offeredSkills = await offeredSkillNamesFor(params);
-    expect(offeredSkills).not.toContain(CORTEX_ORCHESTRATION_SKILL_NAME);
-  });
-
-  it("live SkillActivated for cortex-orchestration sets AutonomicsTurnState.active immediately in memory without restart", async () => {
-    const turnState = new AutonomicsTurnState();
-    const sessionId = await svc.createSession({
-      agentConfig: { provider: "test", model: "test-model", enableTools: true, workspace: emptyWs },
-    });
-
-    // Turn 1 hydrates from empty DB (marks session as hydrated = true, active = false)
-    expect(turnState.isAutonomicsActive(sessionId, db)).toBe(false);
-
-    // Live SkillActivated arrives during Turn 1
-    expect(turnState.markAutonomicsActive(sessionId)).toBe(true);
-    expect(turnState.isAutonomicsActive(sessionId, db)).toBe(true);
-
-    // Turn 2 with a non-keyword follow-up ("Yes go with option A") stays active without restart
-    let evicted = false;
-    const active = await turnState.prepare(sessionId, {}, "Yes go with option A", {
-      attached: true,
-      db,
-      evict: async () => { evicted = true; },
-    });
-    expect(active).toBe(true);
-    expect(evicted).toBe(false);
+    expect(offeredSkills).not.toContain(CORTEX_SKILL_NAME);
   });
 
   it("recordSkillActivity notifies onSkillActivated immediately when SkillActivated fires", async () => {
@@ -246,29 +216,23 @@ describe("Root Cause R3 — Orchestrator role, turn-1 tools, offer truthfulness 
         return () => { listener = undefined; };
       },
     };
-    const turnState = new AutonomicsTurnState();
-    const sessionId = "live-session-r3";
-    const evictAfterTurn = new Set<string>();
+    const seen: string[] = [];
 
     const { unsubscribe } = await recordSkillActivity(fakeAgent, {
       onSkillActivated: (skillName) => {
-        if (skillName.toLowerCase() === CORTEX_ORCHESTRATION_SKILL_NAME && turnState.markAutonomicsActive(sessionId)) {
-          evictAfterTurn.add(sessionId);
-        }
+        seen.push(skillName);
       },
     });
     try {
-      expect(turnState.isAutonomicsActive(sessionId, db)).toBe(false);
       listener?.({
         _tag: "SkillActivated",
-        skillName: CORTEX_ORCHESTRATION_SKILL_NAME,
+        skillName: CORTEX_SKILL_NAME,
         version: 1,
         trigger: "model",
         iteration: 1,
         confidence: "high",
       });
-      expect(turnState.isAutonomicsActive(sessionId, db)).toBe(true);
-      expect(evictAfterTurn.has(sessionId)).toBe(true);
+      expect(seen).toEqual([CORTEX_SKILL_NAME]);
     } finally {
       unsubscribe();
     }

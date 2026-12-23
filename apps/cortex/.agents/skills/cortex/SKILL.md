@@ -1,0 +1,73 @@
+---
+name: cortex
+description: Inspect and manage Cortex bots, triggers, runs, inbox gates, fleet teams, workers, memory, MCP servers, skills, Lab agents, evals, and settings via the cortex tool.
+---
+
+# Cortex Control Plane
+
+Call the `cortex` tool with `op` set to a `noun.verb` operation ID and optional `input` fields.
+Always call a `*.list` or `*.get` op first to inspect existing IDs before updating, deleting, or resolving resources.
+Never invent shell commands unless `shell-execute` is explicitly available in your tool list.
+
+## Status and Runs
+
+- `op: status.get` — server health and resource counts. No input required.
+- `op: runs.list` — list recent runs. Optional input fields: `limit`, `status`.
+- `op: runs.get` — inspect one run, bounded events, and cause diagnosis. Input fields: `runId`, optional `eventLimit`.
+- `op: runs.assess` — failure cause assessment for a run or recent fleet facts. Optional input fields: `runId`, `limit`.
+- `op: runs.start` (write) — launch a new agent run. Input fields: `prompt`, optional `provider`, `model`, `strategy`, `maxIterations`, `agentName`, `workspace`.
+- `op: runs.stop` (write) — stop an active run. Input fields: `runId`.
+- `op: runs.delete` (destructive, approval-gated) — permanently delete a run. Input fields: `runId`.
+
+## Autonomics (Bots) and Reflexes (Triggers)
+
+- `op: autonomic.list` — list configured Cortex bots with status, policy, and run rollups. No input required.
+- `op: autonomic.get` — inspect one bot and its policy audit log. Input fields: `botId`, optional `auditLimit`.
+- `op: autonomic.create` (write) — create a bot manifest. Input fields: `id`, `name`, optional `description`, `systemPrompt`, `prompt`, `provider`, `model`, `toolPosture`, `enabled`, `maxIterations`.
+- `op: autonomic.update` (write) — update a bot by ID. Input fields: `botId`, `patch`.
+- `op: autonomic.delete` (destructive, approval-gated) — delete a bot. Input fields: `botId`.
+- `op: reflex.list` — list triggers and event catalog. Optional input fields: `botId`.
+- `op: reflex.get` — inspect one trigger. Input fields: `triggerId`.
+- `op: reflex.firings` — list recent trigger firings. Optional input fields: `botId`, `triggerId`, `limit`.
+- `op: reflex.simulate` — dry-run a trigger rule with zero tokens. Input fields: `botId`, optional `triggerId`, `event`, `payload`.
+- `op: reflex.create` (write) — create a trigger rule. Input fields: `botId`, `name`, `kind`, optional `schedule`, `event`, `presetId`, `authSecretRef`, `enabled`.
+- `op: reflex.update` (write) — update a trigger rule. Input fields: `triggerId`, `patch`.
+- `op: reflex.toggle` (write) — enable or disable a trigger. Input fields: `triggerId`, `enabled`.
+- `op: reflex.delete` (destructive, approval-gated) — delete a trigger. Input fields: `triggerId`.
+
+## Bot Inbox, Fleet Teams, and Workers
+
+- `op: inbox.list` — list durable work items, decision gates, waits, and stimuli. Optional input fields: `botId`, `status`, `gateStatus`, `limit`.
+- `op: inbox.get` — inspect one work item and its gates/waits. Input fields: `workItemId`.
+- `op: inbox.answer` (write) — answer a pending decision gate. Input fields: `gateId`, `decision` (`approve`, `deny`, or `answer`), optional `note`, `answer`.
+- `op: team.list` — list fleet bots with role, posture, model, and peer count. No input required.
+- `op: team.get` — inspect a bot role, teamwork pattern, and peer delegation contracts. Input fields: `botId`.
+- `op: team.update` (write) — update a bot role, teamwork pattern, or peer list. Input fields: `botId`, optional `role`, `teamworkPattern`, `peers`.
+- `op: worker.list` — list persistent workers under a parent bot. Input fields: `parentBotId`.
+- `op: worker.spawn` (write) — spawn a persistent worker under a parent bot. Input fields: `parentBotId`, `name`, `task`, optional `provider`, `model`, `toolPosture`.
+- `op: worker.message` (write) — send a directive message to a worker. Input fields: `workerId`, `message`.
+- `op: worker.stop` (write) — stop a running worker. Input fields: `workerId`.
+- `op: worker.clear` (destructive, approval-gated) — archive and clear completed workers. Input fields: `parentBotId`.
+
+## Memory, MCP, Skills, Lab, Evals, and Settings
+
+- `op: memory.graph` — inspect an agent semantic memory graph. Input fields: `agentId`, optional `limit`.
+- `op: memory.pin` (write) — pin or unpin a semantic memory entry. Input fields: `agentId`, `entryId`, `pinned`.
+- `op: memory.tidy` (write) — run zero-token Tier-0 memory maintenance. Input fields: `agentId`, optional `dryRun`.
+- `op: mcp.list` — list configured MCP servers and cached tool counts. No input required.
+- `op: mcp.test` — test connectivity and discovered tools for an MCP server. Input fields: `name`.
+- `op: mcp.toggle` (write) — enable or disable an MCP server. Input fields: `name`, `enabled`.
+- `op: mcp.delete` (destructive, approval-gated) — delete a saved MCP server. Input fields: `name`.
+- `op: skills.list` — list library and filesystem skills. Optional input fields: `root`.
+- `op: skills.setMode` (write) — set a living agent skill evolution mode (`auto`, `suggest`, `locked`). Input fields: `agentId`, `name`, `mode`.
+- `op: skills.delete` (destructive, approval-gated) — delete a SQLite library skill. Input fields: `id`.
+- `op: lab.list` — list saved Lab and Gateway agents. No input required.
+- `op: lab.save` (write) — create or update a saved Lab agent. Input fields: `name`, optional `id`, `description`, `config`.
+- `op: lab.delete` (destructive, approval-gated) — delete a saved Lab agent. Input fields: `agentId`.
+- `op: eval.list` — list saved eval sets and cases. Optional input fields: `setId`.
+- `op: eval.gate` — run the regression gate on an eval set. Input fields: `setId`.
+- `op: eval.run` (write) — launch a graded run for an eval case. Input fields: `caseId`, optional `provider`, `model`, `strategy`, `maxIterations`.
+- `op: settings.get` — read non-secret preferences, Ollama status, and masked provider key status. No input required.
+- `op: settings.calibration` — inspect local model calibration profile and metrics. Input fields: `modelId`.
+- `op: settings.update` (write) — update non-secret Cortex preferences. Input fields: `patch`.
+- `op: settings.setBudget` (write) — create or update a spend budget limit. Input fields: `scope`, `period`, `limitUsd`, optional `budgetId`, `target`, `enabled`.

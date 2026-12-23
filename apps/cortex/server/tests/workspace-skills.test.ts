@@ -56,7 +56,7 @@ describe("listWorkspaceSkills (framework discovery)", () => {
       ["claude-only", "claude"],
       ["release-notes", "workspace"],
     ]);
-    expect(l.skills.find((s) => s.name === "cortex-orchestration")?.source).toBe("builtin");
+    expect(l.skills.find((s) => s.name === "cortex")?.source).toBe("builtin");
     expect(l.skills.find((s) => s.name === "release-notes")?.description).toBe("Write release notes the repo way");
     expect(l.scanned.some((d) => d.path.startsWith(home))).toBe(false);
   });
@@ -67,7 +67,7 @@ describe("listWorkspaceSkills (framework discovery)", () => {
   it("workspace: false skips default workspace dirs while keeping built-in Cortex skills, explicit paths, and global dirs", () => {
     const off = listWorkspaceSkills({ root: ws, agentId: "agent-7", workspace: false });
     expect(off.skills.every((s) => s.source === "builtin")).toBe(true);
-    expect(off.skills.some((s) => s.name === "cortex-orchestration")).toBe(true);
+    expect(off.skills.some((s) => s.name === "cortex")).toBe(true);
     expect(off.scanned.map((d) => d.path)).toEqual([cortexBuiltinSkillsDir()]);
 
     // A default dir listed explicitly is still scanned; the other two stay out.
@@ -206,8 +206,8 @@ describe("built-in Cortex skills across workspace switches (Item 238)", () => {
     overrideWs = mkdtempSync(join(tmpdir(), "cortex-override-ws-"));
     skill(
       join(overrideWs, ".agents", "skills"),
-      "cortex-orchestration",
-      "Workspace-local override for cortex-orchestration",
+      "cortex",
+      "Workspace-local override for cortex",
     );
     db = new Database(":memory:");
     applySchema(db);
@@ -224,13 +224,8 @@ describe("built-in Cortex skills across workspace switches (Item 238)", () => {
   it("exposes built-in Cortex skills in a brand-new external workspace with no .agents/skills folder", async () => {
     const listing = listWorkspaceSkills({ root: emptyWs });
     const names = listing.skills.map((s) => s.name);
-    expect(names).toContain("cortex-orchestration");
-    expect(names).toContain("cortex-runs");
-    expect(names).toContain("cortex-inbox");
-    expect(names).toContain("cortex-mcp");
-    expect(names).toContain("cortex-settings");
-    expect(names).toContain("cortex-lab");
-    expect(listing.skills.find((s) => s.name === "cortex-orchestration")?.source).toBe("builtin");
+    expect(names).toContain("cortex");
+    expect(listing.skills.find((s) => s.name === "cortex")?.source).toBe("builtin");
 
     // Chat session rooted at the empty external workspace lists built-in Cortex skills too.
     const id = await svc.createSession({
@@ -240,7 +235,7 @@ describe("built-in Cortex skills across workspace switches (Item 238)", () => {
     const res = await app.handle(new Request(`http://localhost/api/skills/session/${id}`));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { skills: { name: string; source: string; filePath: string }[] };
-    const orch = body.skills.find((s) => s.name === "cortex-orchestration");
+    const orch = body.skills.find((s) => s.name === "cortex");
     expect(orch?.source).toBe("builtin");
 
     // Detail endpoint can read the built-in SKILL.md for the external workspace scope.
@@ -250,24 +245,22 @@ describe("built-in Cortex skills across workspace switches (Item 238)", () => {
       ),
     );
     expect(detailRes.status).toBe(200);
-    expect(((await detailRes.json()) as { name: string }).name).toBe("cortex-orchestration");
+    expect(((await detailRes.json()) as { name: string }).name).toBe("cortex");
   });
 
   it("deduplicates cleanly when workspace has a same-named skill and lets workspace override win", () => {
     const listing = listWorkspaceSkills({ root: overrideWs });
-    const matches = listing.skills.filter((s) => s.name === "cortex-orchestration");
+    const matches = listing.skills.filter((s) => s.name === "cortex");
     expect(matches).toHaveLength(1);
     expect(matches[0]?.source).toBe("workspace");
-    expect(matches[0]?.description).toBe("Workspace-local override for cortex-orchestration");
-    expect(listing.collisions.some((c) => c.name === "cortex-orchestration")).toBe(true);
-    // Other built-in Cortex skills remain available alongside the override.
-    expect(listing.skills.find((s) => s.name === "cortex-runs")?.source).toBe("builtin");
+    expect(matches[0]?.description).toBe("Workspace-local override for cortex");
+    expect(listing.collisions.some((c) => c.name === "cortex")).toBe(true);
   });
 
   it("deduplicates cleanly when workspace is the Cortex package root itself (no duplicate entries)", () => {
     const cortexRoot = join(import.meta.dir, "..", "..");
     const listing = listWorkspaceSkills({ root: cortexRoot });
-    const orchMatches = listing.skills.filter((s) => s.name === "cortex-orchestration");
+    const orchMatches = listing.skills.filter((s) => s.name === "cortex");
     expect(orchMatches).toHaveLength(1);
     expect(listing.collisions).toEqual([]);
   });

@@ -1,31 +1,20 @@
 /**
- * Single source of truth for gating built-in `cortex-*` skills against a run's
+ * Single source of truth for gating the built-in `cortex` skill against a run's
  * posture-filtered permitted tool set (Offer-Truthfulness Invariant).
  *
- * A built-in `cortex-*` skill is only offered in `<available_skills>` when at
- * least one of its host tools is both attached to the build (`extraTools`) AND
- * permitted by the run's `allowedTools` and `toolPolicy`. The legacy
- * `cortex-settings-readonly` alias is normalized to `cortex-settings` by
- * `DESK_SKILL_PACK_ALIASES` and is never emitted as a separate built-in skill.
+ * The built-in `cortex` skill is only offered in `<available_skills>` when the
+ * `cortex` host tool is attached (`extraTools`), permitted by `allowedTools`
+ * and `toolPolicy`, and the run is NOT in `read-only` posture (so write and
+ * destructive op instructions are never advertised under `read-only`).
  */
 import type { PolicyOptions } from "@reactive-agents/runtime";
 import { toolEffect, type ToolDefinition, type ToolEffect } from "@reactive-agents/tools";
-import { AUTONOMICS_TOOL_NAMES } from "./autonomics-chat-tools.js";
-import { DESK_SKILL_TOOL_NAMES } from "./cortex-desk-skills.js";
-import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
+import { CORTEX_SKILL_NAME, CORTEX_TOOL_NAME } from "../ops/types.js";
 import type { ToolPosture } from "./tool-posture.js";
 
-/** Legacy alias directory name excluded from runtime catalogs unless explicitly pinned. */
-export const LEGACY_SETTINGS_READONLY_SKILL = "cortex-settings-readonly";
-
-/** Map of every bundled `cortex-*` skill to the host tool names it documents. */
+/** Map of every bundled Cortex skill to the host tool names it documents. */
 export const BUILTIN_CORTEX_SKILL_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  [CORTEX_ORCHESTRATION_SKILL_NAME]: AUTONOMICS_TOOL_NAMES,
-  "cortex-runs": DESK_SKILL_TOOL_NAMES["cortex-runs"],
-  "cortex-inbox": DESK_SKILL_TOOL_NAMES["cortex-inbox"],
-  "cortex-mcp": DESK_SKILL_TOOL_NAMES["cortex-mcp"],
-  "cortex-settings": DESK_SKILL_TOOL_NAMES["cortex-settings"],
-  "cortex-lab": DESK_SKILL_TOOL_NAMES["cortex-lab"],
+  [CORTEX_SKILL_NAME]: [CORTEX_TOOL_NAME],
 };
 
 /** Evaluate whether a tool is permitted (not denied) by a `ToolPolicyGate` policy. */
@@ -95,9 +84,9 @@ export function permittedBuiltinCortexSkillNames(opts: {
   const out: string[] = [];
   for (const [skillName, tools] of Object.entries(BUILTIN_CORTEX_SKILL_TOOLS)) {
     if (
-      skillName === CORTEX_ORCHESTRATION_SKILL_NAME &&
+      skillName === CORTEX_SKILL_NAME &&
       (opts.toolPosture === "read-only" ||
-        (opts.toolPolicy !== undefined && !isToolPermittedByPolicy("create_autonomic", opts.toolPolicy, "write")))
+        (opts.toolPolicy !== undefined && !isToolPermittedByPolicy(CORTEX_TOOL_NAME, opts.toolPolicy, "write")))
     ) {
       continue;
     }
@@ -108,9 +97,6 @@ export function permittedBuiltinCortexSkillNames(opts: {
       out.push(skillName);
     }
   }
-
-  // Legacy `cortex-settings-readonly` alias is normalized to `cortex-settings` by
-  // `DESK_SKILL_PACK_ALIASES` and has no on-disk SKILL.md directory, so it is never emitted.
 
   return out.sort((a, b) => a.localeCompare(b));
 }

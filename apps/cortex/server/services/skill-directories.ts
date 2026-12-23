@@ -50,15 +50,12 @@ export function getCortexAppRoot(): string {
 
 /**
  * Absolute path to Cortex's bundled built-in skills directory (`<cortexAppRoot>/.agents/skills`).
- * Contains built-in skills (`cortex-orchestration`, `cortex-runs`, `cortex-inbox`, `cortex-mcp`,
- * `cortex-settings`, `cortex-lab`) that remain available across every workspace.
+ * Contains the built-in `cortex` skill that remains available across every workspace.
  */
 export function cortexBuiltinSkillsDir(): string {
   return normalize(join(getCortexAppRoot(), ".agents", "skills"));
 }
 
-const ORCHESTRATION_SKILL_DIR_NAME = "cortex-orchestration";
-let cachedNonOrchestrationDir: { readonly source: string; readonly view: string } | undefined;
 const cachedFilteredViews = new Map<string, string>();
 
 /**
@@ -117,44 +114,6 @@ export function isCortexBuiltinSkillsViewDir(dir: string): boolean {
   if (norm === cortexBuiltinSkillsDir()) return true;
   const tmpPrefix = normalize(join(tmpdir(), "cortex-builtin-"));
   return norm.startsWith(tmpPrefix);
-}
-
-/**
- * Filtered view of {@link cortexBuiltinSkillsDir} omitting `cortex-orchestration`.
- * Kept for backwards compatibility; prefer {@link cortexFilteredBuiltinSkillsDir}.
- */
-export function cortexNonOrchestrationBuiltinSkillsDir(): string {
-  const source = cortexBuiltinSkillsDir();
-  if (cachedNonOrchestrationDir?.source === source && hasDir(cachedNonOrchestrationDir.view)) {
-    return cachedNonOrchestrationDir.view;
-  }
-  const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
-  const view = normalize(join(tmpdir(), `cortex-builtin-general-${hash}`));
-  mkdirSync(view, { recursive: true });
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = readdirSync(source, { withFileTypes: true });
-  } catch {
-    return view;
-  }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const dstDir = join(view, entry.name);
-    if (entry.name === ORCHESTRATION_SKILL_DIR_NAME) {
-      rmSync(dstDir, { recursive: true, force: true });
-      continue;
-    }
-    const srcSkillMd = join(source, entry.name, "SKILL.md");
-    if (!existsSync(srcSkillMd)) continue;
-    try {
-      mkdirSync(dstDir, { recursive: true });
-      copyFileSync(srcSkillMd, join(dstDir, "SKILL.md"));
-    } catch {
-      /* best-effort concurrent sync */
-    }
-  }
-  cachedNonOrchestrationDir = { source, view };
-  return view;
 }
 
 /**

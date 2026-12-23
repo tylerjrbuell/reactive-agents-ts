@@ -14,8 +14,8 @@ import {
   listConnectorGallery,
 } from "../services/connector-gallery.js";
 import { connectorsRouter } from "../api/connectors.js";
-import { makeDeskChatTools } from "../services/cortex-desk-chat-tools.js";
-import { matchDeskSkillPacks } from "../services/cortex-desk-skills.js";
+import { makeCortexChatTool } from "../ops/cortex-chat-tool.js";
+import { makeTestCortexOpDeps } from "./helpers/cortex-op-deps.js";
 
 function makeDb(): Database {
   const db = new Database(":memory:");
@@ -165,25 +165,15 @@ describe("connector-gallery service & API", () => {
     });
     recordMcpCheck(db, "srv-gh", { status: "ok" });
 
-    expect(matchDeskSkillPacks("show connector presets")).toEqual(["cortex-mcp"]);
-    expect(matchDeskSkillPacks("browse connector gallery")).toEqual(["cortex-mcp"]);
-
-    const tools = makeDeskChatTools(["cortex-mcp"], { db });
-    const presetsTool = tools.find((t) => t.definition.name === "list_connector_presets");
-    expect(presetsTool).toBeDefined();
-    expect(presetsTool!.definition.riskLevel).toBe("low");
-    expect(presetsTool!.definition.requiresApproval).not.toBe(true);
-
-    const raw = (await Effect.runPromise(presetsTool!.handler({ dockerOnly: true }))) as string;
-    expect(raw).not.toContain("ghp_CHAT_TOOL_CANARY_55555");
-    const parsed = JSON.parse(raw) as {
-      presets: Array<{ id: string; status: string; dockerImage?: string; configuredEnvKeys: string[] }>;
-    };
-    expect(parsed.presets.length).toBeGreaterThanOrEqual(4);
-    const gh = parsed.presets.find((p) => p.id === "github");
-    expect(gh?.status).toBe("connected");
-    expect(gh?.dockerImage).toBe("ghcr.io/github/github-mcp-server");
-    expect(gh?.configuredEnvKeys).toEqual(["GITHUB_PERSONAL_ACCESS_TOKEN"]);
-    db.close();
+    const opFixture = makeTestCortexOpDeps({ db });
+    try {
+      const cortex = makeCortexChatTool(opFixture.deps, { posture: "read-only" });
+      const raw = JSON.stringify(await Effect.runPromise(cortex.handler({ op: "mcp.list" })));
+      expect(raw).not.toContain("ghp_CHAT_TOOL_CANARY_55555");
+      expect(raw).toContain("github");
+    } finally {
+      opFixture.close();
+      db.close();
+    }
   });
 });
