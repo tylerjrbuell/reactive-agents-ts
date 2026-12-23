@@ -685,10 +685,11 @@ export function applySchema(db: Database): void {
       enabled           INTEGER NOT NULL DEFAULT 1,
       config_json       TEXT    NOT NULL DEFAULT '{}',
       matchers_json     TEXT    NOT NULL DEFAULT '{"logic":"and","conditions":[]}',
-      flow_control_json TEXT    NOT NULL DEFAULT '{}',
-      prompt_template   TEXT    NOT NULL DEFAULT '',
-      created_at        INTEGER NOT NULL,
-      updated_at        INTEGER NOT NULL
+      flow_control_json    TEXT    NOT NULL DEFAULT '{}',
+      prompt_template      TEXT    NOT NULL DEFAULT '',
+      dedicated_session_id TEXT,
+      created_at           INTEGER NOT NULL,
+      updated_at           INTEGER NOT NULL
     );
 
     CREATE INDEX IF NOT EXISTS idx_cortex_triggers_autonomic

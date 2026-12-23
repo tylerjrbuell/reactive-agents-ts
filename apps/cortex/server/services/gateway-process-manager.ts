@@ -389,6 +389,8 @@ export class GatewayProcessManager {
     reflexOptions?: {
       readonly runContext?: string | undefined;
       readonly modelOverride?: { readonly provider?: string | undefined; readonly model?: string | undefined } | null | undefined;
+      readonly effortOverride?: string | undefined;
+      readonly workspaceOverride?: string | undefined;
       readonly delivery?: { readonly target: string; readonly letAutonomicReact: boolean } | undefined;
     },
   ): Promise<{ runId: string; agentId: string } | { error: string }> {
@@ -403,6 +405,8 @@ export class GatewayProcessManager {
       prompt: promptOverride,
       ...(reflexOptions?.modelOverride?.provider ? { provider: reflexOptions.modelOverride.provider } : {}),
       ...(reflexOptions?.modelOverride?.model ? { model: reflexOptions.modelOverride.model } : {}),
+      ...(reflexOptions?.effortOverride ? { effort: reflexOptions.effortOverride } : {}),
+      ...(reflexOptions?.workspaceOverride?.trim() ? { workspace: reflexOptions.workspaceOverride.trim() } : {}),
       ...(reflexOptions?.runContext ? { reflexRunContext: reflexOptions.runContext } : {}),
       ...(reflexOptions?.delivery ? { reflexDelivery: reflexOptions.delivery } : {}),
     };

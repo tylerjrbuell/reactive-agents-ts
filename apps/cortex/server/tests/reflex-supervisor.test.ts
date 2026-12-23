@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { Database } from "bun:sqlite";
 import { openDatabase } from "../db/schema.js";
+import { getChatTurns } from "../db/chat-queries.js";
 import { createGatewayAgent } from "../db/queries.js";
+import { ensureBotHomeSession } from "../services/bot-home-chat.js";
 import { triggersRouter } from "../api/triggers.js";
-import { createTrigger, listTriggerFirings } from "../services/triggers.js";
-import { ReflexSupervisor } from "../services/reflex-supervisor.js";
+import { createTrigger, getTrigger, listTriggerFirings } from "../services/triggers.js";
+import { ReflexSupervisor, type TriggerFireOverrides } from "../services/reflex-supervisor.js";
 
 function makeDb(): Database {
   const db = openDatabase(":memory:");
@@ -17,7 +19,18 @@ function makeDb(): Database {
     db,
     "ci-bot",
     "CI Bot",
-    JSON.stringify({ provider: "anthropic", model: "claude-sonnet-4-20250514" }),
+    JSON.stringify({
+      provider: "anthropic",
+      model: "claude-sonnet-4-20250514",
+      autonomic: {
+        manifest: {
+          schemaVersion: "1",
+          id: "ci-bot",
+          name: "CI Bot",
+          autonomy: { defaultAction: "deny" },
+        },
+      },
+    }),
     null,
     "gateway",
   );
@@ -247,6 +260,209 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       // Wait briefly for async handleStimulus spawned by onStimulus
       await new Promise((r) => setTimeout(r, 50));
       expect(fired).toEqual(["Webhook workflow_run.failed for reactive-agents-ts"]);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
+  test("routes runContext (home-chat vs reuse-thread) and forwards target overrides", async () => {
+    const newThreadCalls: Array<{ prompt: string; overrides?: TriggerFireOverrides | undefined }> = [];
+    const sessionCalls: Array<{ sessionId: string; message: string }> = [];
+    let seq = 0;
+
+    const supervisor = new ReflexSupervisor(db, {
+      scheduleDbPath: join(tmpDir, "sched.db"),
+      runStorePath: join(tmpDir, "runs.db"),
+      fireTrigger: async (autonomicId, prompt, meta) => {
+        newThreadCalls.push({
+          prompt,
+          ...(meta.overrides !== undefined ? { overrides: meta.overrides } : {}),
+        });
+        seq += 1;
+        return { runId: `run-${seq}`, agentId: autonomicId };
+      },
+      runSessionTurn: async (sessionId, message) => {
+        sessionCalls.push({ sessionId, message });
+        seq += 1;
+        return { runId: `sess-run-${seq}` };
+      },
+    });
+
+    try {
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "t-override",
+          autonomicId: "ci-bot",
+          name: "Override Reflex",
+          kind: "event",
+          config: {
+            eventName: "override.test",
+            runContext: "new-thread",
+            modelOverride: { provider: "openai", model: "gpt-4o-mini" },
+            effortOverride: "high",
+            workspaceOverride: "/tmp/ws-a",
+          },
+          promptTemplate: "Run with overrides",
+        }),
+      );
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "t-home",
+          autonomicId: "ci-bot",
+          name: "Home Chat Reflex",
+          kind: "event",
+          config: { eventName: "home.test", runContext: "home-chat" },
+          promptTemplate: "Run in home chat",
+        }),
+      );
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "t-reuse",
+          autonomicId: "ci-bot",
+          name: "Reuse Thread Reflex",
+          kind: "event",
+          config: { eventName: "reuse.test", runContext: "reuse-thread" },
+          promptTemplate: "Run in dedicated thread",
+        }),
+      );
+
+      await supervisor.dispatchEvent("override.test", {});
+      expect(newThreadCalls).toHaveLength(1);
+      expect(newThreadCalls[0]!.overrides).toEqual({
+        modelOverride: { provider: "openai", model: "gpt-4o-mini" },
+        effortOverride: "high",
+        workspaceOverride: "/tmp/ws-a",
+      });
+
+      const home = ensureBotHomeSession(db, "ci-bot");
+      expect(home.ok).toBe(true);
+      await supervisor.dispatchEvent("home.test", {});
+      expect(sessionCalls).toHaveLength(1);
+      expect(sessionCalls[0]!.sessionId).toBe(home.ok ? home.homeSessionId : "");
+      expect(sessionCalls[0]!.message).toBe("Run in home chat");
+
+      await supervisor.dispatchEvent("reuse.test", {}, 10_000);
+      await supervisor.dispatchEvent("reuse.test", {}, 20_000);
+      expect(sessionCalls).toHaveLength(3);
+      const dedicated1 = sessionCalls[1]!.sessionId;
+      const dedicated2 = sessionCalls[2]!.sessionId;
+      expect(dedicated1).toBe(dedicated2);
+      expect(dedicated1).not.toBe(home.ok ? home.homeSessionId : "");
+
+      const reloaded = await Effect.runPromise(getTrigger(db, "t-reuse"));
+      expect(reloaded?.dedicatedSessionId).toBe(dedicated1);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
+  test("routes delivery targets (home-chat passive vs react, silent-unless-alert, inbox)", async () => {
+    const sessionReactCalls: Array<{ sessionId: string; message: string }> = [];
+    const inboxAlerts: Array<{ summary: string; isAlert: boolean }> = [];
+    let shouldFail = false;
+
+    const supervisor = new ReflexSupervisor(db, {
+      scheduleDbPath: join(tmpDir, "sched.db"),
+      runStorePath: join(tmpDir, "runs.db"),
+      fireTrigger: async (autonomicId) =>
+        shouldFail ? { error: "boom" } : { runId: "run-deliv-1", agentId: autonomicId },
+      runSessionTurn: async (sessionId, message) => {
+        sessionReactCalls.push({ sessionId, message });
+      },
+      onInboxDelivery: (entry) => {
+        inboxAlerts.push({ summary: entry.summary, isAlert: entry.isAlert });
+      },
+    });
+
+    try {
+      const home = ensureBotHomeSession(db, "ci-bot");
+      expect(home.ok).toBe(true);
+      const homeId = home.ok ? home.homeSessionId : "";
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "d-passive",
+          autonomicId: "ci-bot",
+          name: "Passive Delivery",
+          kind: "event",
+          config: {
+            eventName: "deliv.passive",
+            delivery: { target: "home-chat", letAutonomicReact: false },
+          },
+          promptTemplate: "Check status",
+        }),
+      );
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "d-react",
+          autonomicId: "ci-bot",
+          name: "React Delivery",
+          kind: "event",
+          config: {
+            eventName: "deliv.react",
+            delivery: { target: "home-chat", letAutonomicReact: true },
+          },
+          promptTemplate: "Check status",
+        }),
+      );
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "d-silent",
+          autonomicId: "ci-bot",
+          name: "Silent Delivery",
+          kind: "event",
+          config: {
+            eventName: "deliv.silent",
+            delivery: { target: "silent-unless-alert", letAutonomicReact: false },
+          },
+          promptTemplate: "Quiet check",
+        }),
+      );
+
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "d-inbox",
+          autonomicId: "ci-bot",
+          name: "Inbox Delivery",
+          kind: "event",
+          config: {
+            eventName: "deliv.inbox",
+            delivery: { target: "inbox", letAutonomicReact: false },
+          },
+          promptTemplate: "Inbox check",
+        }),
+      );
+
+      // 1) Passive delivery appends 0-token turn without waking runSessionTurn
+      await supervisor.dispatchEvent("deliv.passive", {});
+      expect(sessionReactCalls).toHaveLength(0);
+      expect(getChatTurns(db, homeId).some((t) => t.content.includes("Passive Delivery"))).toBe(true);
+
+      // 2) React delivery wakes runSessionTurn on Home Chat
+      await supervisor.dispatchEvent("deliv.react", {});
+      expect(sessionReactCalls).toHaveLength(1);
+      expect(sessionReactCalls[0]!.sessionId).toBe(homeId);
+      expect(sessionReactCalls[0]!.message).toContain("React Delivery");
+
+      // 3) Silent-unless-alert suppresses on success, delivers on failure
+      const turnsBefore = getChatTurns(db, homeId).length;
+      await supervisor.dispatchEvent("deliv.silent", {}, 10_000);
+      expect(getChatTurns(db, homeId).length).toBe(turnsBefore);
+
+      shouldFail = true;
+      await supervisor.dispatchEvent("deliv.silent", {}, 20_000);
+      expect(getChatTurns(db, homeId).length).toBe(turnsBefore + 1);
+      expect(getChatTurns(db, homeId).at(-1)?.content).toContain("Alert:");
+
+      // 4) Inbox delivery invokes onInboxDelivery
+      shouldFail = false;
+      await supervisor.dispatchEvent("deliv.inbox", {});
+      expect(inboxAlerts).toHaveLength(1);
+      expect(inboxAlerts[0]!.isAlert).toBe(false);
     } finally {
       await supervisor.stop();
     }
