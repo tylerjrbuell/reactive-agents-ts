@@ -74,6 +74,8 @@ export function buildThinkProviderRequest(
    * volatileTailStage as the tail's last line. Absent ⇒ byte-identical request.
    */
   resourceMeter?: string,
+  /** Run id + base directory for `observationMasking.spillover`; absent ⇒ previews carry no path. */
+  spillover?: { readonly runId: string; readonly baseDir: string },
 ): Projection {
   // A withheld call offers no tools, so the prompt shows none either: the
   // text-parse tool reference ("Required tools (call these)") would otherwise
@@ -85,6 +87,7 @@ export function buildThinkProviderRequest(
   }));
   const tools = { schemas: displaySchemas, ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}) };
   const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
-  const input = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
+  const metered = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
+  const input = spillover !== undefined ? { ...metered, spillover } : metered;
   return project(toolsWithheld ? { ...input, toolsWithheld: true } : input);
 }

@@ -80,6 +80,13 @@ export interface AssemblyInput {
    */
   readonly pendingApproval?: boolean;
   /**
+   * Where `observationMasking.spillover` writes aged tool results
+   * (`<baseDir>/.rax/runs/<runId>/obs/<seq>.txt`). Filled by think.ts only when
+   * the harness spillover is enabled and a run id exists; absent ⇒ the stage
+   * renders a preview with no path claim.
+   */
+  readonly spillover?: { readonly runId: string; readonly baseDir: string };
+  /**
    * Pre-rendered skill XML. Skills are procedural instructions (SKILL.md
    * files), distinct from tools (callable functions). Rendered by
    * systemPromptStage in a labeled section separate from the tool reference.

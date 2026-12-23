@@ -194,7 +194,22 @@ describe("run-started.config harness drift", () => {
       } as Partial<ReactiveAgentsConfig>),
       provider: "test", model: "m", lean: false, env: {},
     });
-    expect(on.mechanisms.observationMasking).toEqual({ enabled: true, keepRecentToolResults: 2, minCharsToMask: 400 });
+    expect(on.mechanisms.observationMasking).toEqual({
+      enabled: true,
+      keepRecentToolResults: 2,
+      minCharsToMask: 400,
+      cadence: "immediate",
+      batchStride: 4,
+    });
+    const spill = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({
+        reasoningOptions: { harness: { observationMasking: { enabled: true, spillover: { enabled: true } } } },
+      } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    expect(spill.mechanisms.observationMasking).toMatchObject({
+      spillover: { enabled: true, minChars: 2000, previewChars: 300 },
+    });
   });
 
   // parallelToolHint is default ON (calibration-gated) since v0.19.0; the

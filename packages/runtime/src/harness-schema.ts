@@ -172,13 +172,25 @@ export const HarnessConfigSchema = Schema.Struct({
    * `keepRecentToolResults` (default 4) and longer than `minCharsToMask`
    * (default 400) is replaced by a one-line pointer (tool, size, ref). Control
    * and meta tools, failed or refused calls and media results are never
-   * masked. Config only, default OFF pending an ablation.
+   * masked. `cadence: "batched"` grows the masked set every `batchStride`
+   * results so the message prefix stays cache-stable. `spillover` writes an
+   * aged result to `.rax/runs/<runId>/obs/<seq>.txt` and keeps a head+tail
+   * preview inline (restorable). All opt-in, default OFF pending an ablation.
    */
   observationMasking: Schema.optional(
     Schema.Struct({
       enabled: Schema.Boolean,
       keepRecentToolResults: Schema.optional(Schema.Number),
       minCharsToMask: Schema.optional(Schema.Number),
+      cadence: Schema.optional(Schema.Literal("immediate", "batched")),
+      batchStride: Schema.optional(Schema.Number),
+      spillover: Schema.optional(
+        Schema.Struct({
+          enabled: Schema.Boolean,
+          minChars: Schema.optional(Schema.Number),
+          previewChars: Schema.optional(Schema.Number),
+        }),
+      ),
     }),
   ),
   /**

@@ -4,7 +4,7 @@ import type { ResolvedCapability } from "./capability.js";
 export interface MessageTrace {
   readonly role: string;
   readonly chars: number;
-  /** `masked`: an older result replaced by a one-line pointer (`observationMasking`). */
+  /** `masked`: an older result replaced by a one-line pointer or a head+tail preview (`observationMasking`). */
   readonly projection?: "full" | "preview+ref" | "cleared" | "masked";
   /** R4: tool name for a tool_result message (drives the compression report). */
   readonly tool?: string;
@@ -77,8 +77,23 @@ export interface ContextPartTrace {
   readonly items?: number;
 }
 
+/** One aged observation written to disk by `observationMasking.spillover`. Recorded only when the file exists. */
+export interface ObservationSpillTrace {
+  /** Zero-based index among executed tool results in thread order. */
+  readonly obsSeq: number;
+  readonly toolName: string;
+  /** Run-relative path: `.rax/runs/<runId>/obs/<obsSeq>.txt`. */
+  readonly path: string;
+  readonly bytes: number;
+  readonly chars: number;
+  /** Code points kept at each end of the inline preview. */
+  readonly previewChars: number;
+}
+
 export interface AssemblyTrace {
   readonly capability: ResolvedCapability;
+  /** Observations spilled to disk this projection (`observationMasking.spillover`). Absent when none. */
+  readonly spills?: readonly ObservationSpillTrace[];
   /** System-prompt and standing-frame parts, in build order. Absent when no stage recorded one. */
   readonly contextParts?: readonly ContextPartTrace[];
   readonly stages: ReadonlyArray<{ name: string; note: string }>;

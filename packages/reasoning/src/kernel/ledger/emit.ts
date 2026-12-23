@@ -173,6 +173,45 @@ export function recordResultTruncation(
   });
 }
 
+/** One spilled observation, as the assembly trace recorded it (`AssemblyTrace.spills`). */
+export interface ObservationSpillFact {
+  readonly obsSeq: number;
+  readonly toolName: string;
+  readonly path: string;
+  readonly bytes: number;
+  readonly chars: number;
+  readonly previewChars: number;
+}
+
+/**
+ * Record observations `observationMasking.spillover` wrote to disk. De-duped by
+ * path: the projector re-renders a spilled result every pass, but each file is
+ * one fact. No-op when nothing new was spilled.
+ */
+export function recordObservationSpillover(
+  ledger: RunLedger | undefined,
+  spills: readonly ObservationSpillFact[],
+  iteration: number,
+): RunLedger {
+  const base = ledger ?? [];
+  const known = new Set(entriesOfKind(base, "observation-spillover").map((e) => e.path));
+  const fresh = spills.filter((s, i) => !known.has(s.path) && spills.findIndex((o) => o.path === s.path) === i);
+  if (fresh.length === 0) return base;
+  return appendEntries(
+    base,
+    fresh.map((s) => ({
+      kind: "observation-spillover" as const,
+      iteration,
+      obsSeq: s.obsSeq,
+      toolName: s.toolName,
+      path: s.path,
+      bytes: s.bytes,
+      chars: s.chars,
+      previewChars: s.previewChars,
+    })),
+  );
+}
+
 /**
  * Record a compaction that ran but could NOT shrink the window — everything in
  * the thread was a protected class (C4 shrink self-check). A `harness-signal`

@@ -136,6 +136,7 @@ const KIND_PRODUCERS: Readonly<Record<string, string>> = {
   "plan-finding": "packages/reasoning/src/kernel/ledger/emit.ts (recordPlanFindings)",
   "user-steering": "packages/reasoning/src/kernel/ledger/emit.ts (recordUserSteering)",
   "approval-judged": "packages/reasoning/src/kernel/ledger/emit.ts (recordApprovalJudged)",
+  "observation-spillover": "packages/reasoning/src/kernel/ledger/emit.ts (recordObservationSpillover)",
 };
 
 describe("config-field census (6.4)", () => {
