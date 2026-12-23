@@ -5,7 +5,7 @@
  * `list` goes to Cortex `/api/ops` when it is reachable with a token; every
  * other subcommand, and every fallback, runs the existing local file/RunStore path.
  */
-import { runAutonomic } from "./autonomic.js";
+import { runAutonomic, type StimulusCommandName } from "./autonomic.js";
 import { runBot } from "./bot.js";
 import { box } from "../ui.js";
 import { splitRouteFlags, tryCortexOp } from "./cortex-route.js";
@@ -33,6 +33,7 @@ function takeBotFlag(args: readonly string[]): { readonly botId?: string; readon
 export const HELP_REFLEX = `
   Usage: rax reflex <subcommand> [options]
 
+  Reflex (also called: trigger, automation): a stimulus rule that wakes a bot.
   Manage reflex (stimulus rule) definitions and inspect StimulusPipeline /
   WaitService run history on the C1 RunStore.
 
@@ -54,7 +55,11 @@ export const HELP_REFLEX = `
 `.trimEnd();
 
 /** Entry point for `rax reflex`: Cortex-routed `list`, local everything else. */
-export async function runReflex(args: string[], io: CortexOpsIo = {}): Promise<void> {
+export async function runReflex(
+  args: string[],
+  io: CortexOpsIo = {},
+  cmd: StimulusCommandName = "reflex",
+): Promise<void> {
   const { rest } = splitRouteFlags(args);
   if (rest.length === 0 || rest[0] === "--help" || rest[0] === "-h" || rest[0] === "help") {
     box(HELP_REFLEX, { title: " rax reflex " });
@@ -67,10 +72,10 @@ export async function runReflex(args: string[], io: CortexOpsIo = {}): Promise<v
       process.exitCode = code;
       return;
     }
-    await runAutonomic(["list", ...localRest]);
+    await runAutonomic(["list", ...localRest], cmd);
     return;
   }
-  await runAutonomic(rest);
+  await runAutonomic(rest, cmd);
 }
 
 /** `rax autonomic`: deprecated alias of `rax reflex`. The notice goes to stderr only. */
@@ -78,7 +83,7 @@ export async function runAutonomicAlias(args: string[], io: CortexOpsIo = {}): P
   console.error(
     "rax autonomic is deprecated: use 'rax reflex' for stimulus rules, or 'rax bot' / 'rax cortex autonomic' for persistent bots.",
   );
-  await runReflex(args, io);
+  await runReflex(args, io, "autonomic");
 }
 
 /** `rax bot`: Cortex-routed `list` (autonomic.list), local everything else. */

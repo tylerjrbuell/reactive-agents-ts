@@ -142,6 +142,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** Command name shown in help: `rax reflex` (canonical) or `rax autonomic` (deprecated alias). */
+export type StimulusCommandName = "reflex" | "autonomic";
+
+/** Print a help box, rewriting the `rax autonomic` prefix to the invoked command name. */
+function printHelp(text: string, cmd: StimulusCommandName, sub?: string): void {
+  const title = sub === undefined ? ` rax ${cmd} ` : ` rax ${cmd} ${sub} `;
+  box(text.replaceAll("rax autonomic", `rax ${cmd}`), { title });
+}
+
 function hasHelpFlag(args: readonly string[]): boolean {
   return args.includes("--help") || args.includes("-h");
 }
@@ -265,9 +274,9 @@ export function buildAutonomicTriggerOptions() {
   };
 }
 
-async function runTriggerOptions(args: readonly string[]): Promise<void> {
+async function runTriggerOptions(args: readonly string[], cmd: StimulusCommandName): Promise<void> {
   if (hasHelpFlag(args)) {
-    box(HELP_OPTIONS, { title: " rax autonomic trigger-options " });
+    printHelp(HELP_OPTIONS, cmd, "trigger-options");
     return;
   }
 
@@ -302,9 +311,9 @@ async function runTriggerOptions(args: readonly string[]): Promise<void> {
 
 // ─── Subcommand: create ───
 
-async function runCreate(args: readonly string[]): Promise<void> {
+async function runCreate(args: readonly string[], cmd: StimulusCommandName): Promise<void> {
   if (hasHelpFlag(args)) {
-    box(HELP_CREATE, { title: " rax autonomic create " });
+    printHelp(HELP_CREATE, cmd, "create");
     return;
   }
 
@@ -653,9 +662,9 @@ interface TriggerListEntry {
   readonly error?: string;
 }
 
-async function runList(args: readonly string[]): Promise<void> {
+async function runList(args: readonly string[], cmd: StimulusCommandName): Promise<void> {
   if (hasHelpFlag(args)) {
-    box(HELP_LIST, { title: " rax autonomic list " });
+    printHelp(HELP_LIST, cmd, "list");
     return;
   }
 
@@ -741,9 +750,9 @@ async function runList(args: readonly string[]): Promise<void> {
 
 // ─── Subcommand: runs ───
 
-async function runRuns(args: readonly string[]): Promise<void> {
+async function runRuns(args: readonly string[], cmd: StimulusCommandName): Promise<void> {
   if (hasHelpFlag(args)) {
-    box(HELP_RUNS, { title: " rax autonomic runs " });
+    printHelp(HELP_RUNS, cmd, "runs");
     return;
   }
 
@@ -946,12 +955,13 @@ async function runRuns(args: readonly string[]): Promise<void> {
 // ─── Entry Point ───
 
 /**
- * Entry point for `rax autonomic`.
- * Implements `trigger-options`, `create`, `list`, and `runs`.
+ * Entry point for `rax reflex` and its deprecated alias `rax autonomic`.
+ * Implements `trigger-options`, `create`, `list`, and `runs`. `cmd` is the
+ * invoked command name, used only in help and usage text.
  */
-export async function runAutonomic(args: string[]): Promise<void> {
+export async function runAutonomic(args: string[], cmd: StimulusCommandName = "autonomic"): Promise<void> {
   if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
-    box(HELP_ROOT, { title: " rax autonomic " });
+    printHelp(HELP_ROOT, cmd);
     return;
   }
 
@@ -960,20 +970,20 @@ export async function runAutonomic(args: string[]): Promise<void> {
 
   switch (subcommand) {
     case "trigger-options":
-      await runTriggerOptions(rest);
+      await runTriggerOptions(rest, cmd);
       return;
     case "create":
-      await runCreate(rest);
+      await runCreate(rest, cmd);
       return;
     case "list":
-      await runList(rest);
+      await runList(rest, cmd);
       return;
     case "runs":
-      await runRuns(rest);
+      await runRuns(rest, cmd);
       return;
     default:
-      console.error(fail(`Unknown autonomic subcommand: ${subcommand}`));
-      console.error(muted("Usage: rax autonomic <trigger-options|create|list|runs> [options]"));
+      console.error(fail(`Unknown ${cmd} subcommand: ${subcommand}`));
+      console.error(muted(`Usage: rax ${cmd} <trigger-options|create|list|runs> [options]`));
       process.exitCode = 1;
   }
 }

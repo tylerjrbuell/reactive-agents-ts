@@ -37,6 +37,7 @@ ${section("Control-Plane Client")}
   rax cortex status [--json]            Shorthand for status.get
   rax cortex <noun> --help              List operations for a noun (runs, inbox, autonomic, reflex, ...)
   rax cortex <noun> <verb> --help       Inspect live flags for an operation
+  Terms: bot -> autonomic.* (persistent agent); trigger, automation -> reflex.* (stimulus rule)
 
 ${section("Options")}
   --port <n>     API listen port (default: ${DEFAULT_PORT}, or env CORTEX_PORT)
