@@ -207,6 +207,30 @@ function replaceFlagInArgv(argv: readonly string[], badRawName: string, suggeste
   return `rax cortex ${replaced.join(" ")}`;
 }
 
+const ID_ALIAS_NAMES: ReadonlySet<string> = new Set(["id", "botid", "autonomicid", "triggerid", "reflexid"]);
+
+function normaliseIdName(name: string): string {
+  return name.replace(/-/g, "").toLowerCase();
+}
+
+/**
+ * Map an id-style flag (`--id`, `--bot-id`, `--autonomic-id`, `--trigger-id`,
+ * `--reflex-id`) to the single id-style property the op schema declares.
+ * Returns `undefined` when the flag is not an id alias, or when zero or several
+ * candidates exist, or the only candidate was already supplied explicitly.
+ */
+export function resolveIdAlias(
+  rawFlag: string,
+  schema: { readonly properties?: Readonly<Record<string, unknown>> },
+  supplied: ReadonlySet<string>,
+): string | undefined {
+  if (!ID_ALIAS_NAMES.has(normaliseIdName(rawFlag))) return undefined;
+  const candidates = Object.keys(schema.properties ?? {}).filter((key) => ID_ALIAS_NAMES.has(normaliseIdName(key)));
+  if (candidates.length !== 1) return undefined;
+  const [only] = candidates;
+  return only !== undefined && !supplied.has(only) ? only : undefined;
+}
+
 /** Assemble a validated request payload from `--input`, positional-arg recovery, and flags. */
 export async function assembleOpPayload(params: {
   readonly op: CortexOpCatalogItem;
@@ -261,8 +285,15 @@ export async function assembleOpPayload(params: {
   }
 
   const props = op.jsonSchema.properties ?? {};
+  const suppliedProps = new Set<string>(Object.keys(payload));
   for (const flag of flags) {
-    let matchedProp = matchSchemaProperty(flag.rawName, op.jsonSchema);
+    const direct = matchSchemaProperty(flag.rawName, op.jsonSchema);
+    if (direct !== undefined) suppliedProps.add(direct);
+  }
+  for (const flag of flags) {
+    let matchedProp =
+      matchSchemaProperty(flag.rawName, op.jsonSchema) ??
+      resolveIdAlias(flag.rawName, op.jsonSchema, suppliedProps);
     let flagValue: string | boolean = flag.value;
 
     if (matchedProp === undefined && flag.rawName.startsWith("no-") && flag.value === true) {
