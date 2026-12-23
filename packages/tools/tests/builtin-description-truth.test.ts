@@ -74,6 +74,14 @@ describe("file tools: path docs match confinement", () => {
       expect(doc).toMatch(/do not strip the leading '\/'/i);
     }
   });
+
+  it("file-read description references file-edit's actual oldText parameter, not old_string", () => {
+    const editParamNames = fileEditTool.parameters.map((p) => p.name);
+    expect(editParamNames).toContain("oldText");
+    expect(editParamNames).not.toContain("old_string");
+    expect(fileReadTool.description).toContain("oldText");
+    expect(fileReadTool.description).not.toContain("old_string");
+  });
 });
 
 // ─── code-execute: host-mode facts measured on the real handler ────────────

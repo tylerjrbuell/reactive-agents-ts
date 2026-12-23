@@ -103,7 +103,7 @@ export const fileReadTool: ToolDefinition = {
   description:
     "Read a file and return its text, one numbered line per line (line number, tab, text). " +
     "Use this to read existing files or to verify what was written, and cite these line numbers when you refer to a line. " +
-    "The numbers are display only: they are not part of the file, so never include them in file-edit's old_string or in file-write content. " +
+    "The numbers are display only: they are not part of the file, so never include them in file-edit's oldText or in file-write content. " +
     "Pass offset (first line, counted from 1) and limit (how many lines) to read one range of a large file; " +
     "a range result reports startLine, endLine, totalLines, and nextOffset when the file continues. " +
     "Pass lineNumbers: false for the raw text. " +

@@ -5,7 +5,8 @@
  * A built-in `cortex-*` skill is only offered in `<available_skills>` when at
  * least one of its host tools is both attached to the build (`extraTools`) AND
  * permitted by the run's `allowedTools` and `toolPolicy`. The legacy
- * `cortex-settings-readonly` alias is never auto-offered unless explicitly pinned.
+ * `cortex-settings-readonly` alias is normalized to `cortex-settings` by
+ * `DESK_SKILL_PACK_ALIASES` and is never emitted as a separate built-in skill.
  */
 import type { PolicyOptions } from "@reactive-agents/runtime";
 import { AUTONOMICS_TOOL_NAMES } from "./autonomics-chat-tools.js";
@@ -88,14 +89,8 @@ export function permittedBuiltinCortexSkillNames(opts: {
     }
   }
 
-  // Legacy alias is only surfaced if explicitly pinned AND `cortex-settings` tools are permitted.
-  if (
-    out.includes("cortex-settings") &&
-    attached.size > 0 &&
-    pinSet.has(LEGACY_SETTINGS_READONLY_SKILL)
-  ) {
-    out.push(LEGACY_SETTINGS_READONLY_SKILL);
-  }
+  // Legacy `cortex-settings-readonly` alias is normalized to `cortex-settings` by
+  // `DESK_SKILL_PACK_ALIASES` and has no on-disk SKILL.md directory, so it is never emitted.
 
   return out.sort((a, b) => a.localeCompare(b));
 }

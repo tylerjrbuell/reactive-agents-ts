@@ -98,7 +98,7 @@ describe("Item 251 — posture-filtered built-in cortex-* skill gating", () => {
     expect(names).toEqual(["cortex-settings"]);
   });
 
-  it("includes legacy cortex-settings-readonly ONLY when explicitly pinned AND cortex-settings tools are permitted", () => {
+  it("never emits removed legacy cortex-settings-readonly even when explicitly pinned (resolves to cortex-settings when tools are permitted)", () => {
     const extraTools = [fakeExtraTool("get_cortex_settings_summary")];
     expect(permittedBuiltinCortexSkillNames({ extraTools })).toEqual(["cortex-settings"]);
     expect(
@@ -106,7 +106,7 @@ describe("Item 251 — posture-filtered built-in cortex-* skill gating", () => {
         extraTools,
         explicitPins: ["cortex-settings-readonly"],
       }),
-    ).toEqual(["cortex-settings", "cortex-settings-readonly"]);
+    ).toEqual(["cortex-settings"]);
     expect(
       permittedBuiltinCortexSkillNames({
         extraTools: [],
