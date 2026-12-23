@@ -103,6 +103,7 @@ const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
 
 const SECRET_PATHS: readonly RegExp[] = [
   /(^|\/)\.(ssh|aws|gnupg|kube|docker|azure)(\/|$)/,
+  /(^|\/)\.config\/(gh|gws)(\/|$)/,
   /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/,
   /(^|\/)\.(netrc|npmrc|pgpass|git-credentials|pypirc|bash_history|zsh_history)$/,
   /(^|\/)\.env(\.[\w.-]+)?$/,

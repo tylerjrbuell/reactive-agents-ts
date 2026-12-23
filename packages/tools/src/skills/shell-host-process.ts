@@ -4,7 +4,7 @@
  * `shell-execution.ts`; this module only spawns an already-allowed command.
  */
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcessGroup } from "./process-group.js";
 import { prepareGitShellFiles, readOnlyGitEnv } from "./shell-git-env.js";
@@ -88,6 +88,14 @@ export interface HostShellResult {
   readonly timedOut: boolean;
 }
 
+/** Forward the D-Bus session address and runtime dir (non-empty only) for keyring-backed CLI logins. */
+function forwardKeyringBus(env: Record<string, string>): void {
+  for (const key of ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] as const) {
+    const val = process.env[key];
+    if (val) env[key] = val;
+  }
+}
+
 /**
  * Build the minimal environment. HOME is always `home` (never the real home
  * directory), so shell expansion and `~` cannot reach real user files. Only
@@ -123,19 +131,22 @@ export function buildHostShellEnv(
   // `awk ENVIRON`) can print the environment, so an ungranted token stays out.
   for (const key of grantsGh ? (["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST"] as const) : []) {
     const val = process.env[key];
-    if (val !== undefined) inheritedEnv[key] = val;
+    if (val) inheritedEnv[key] = val;
   }
 
+  const realHome = process.env.HOME || homedir();
+
   // Resolve the real gh config dir and inject it as GH_CONFIG_DIR so the
-  // CLI can read stored credentials while HOME stays confined.
+  // CLI can read stored credentials while HOME stays confined. With no token,
+  // gh may read its login from the Secret Service keyring over D-Bus, so the
+  // session bus address and runtime dir are forwarded too (granted gh only).
   if (grantsGh && !process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) {
     const realGhConfigDir =
       process.env.GH_CONFIG_DIR ??
       (process.env.XDG_CONFIG_HOME ? `${process.env.XDG_CONFIG_HOME}/gh` : null) ??
-      (process.env.HOME ? `${process.env.HOME}/.config/gh` : null);
-    if (realGhConfigDir) {
-      inheritedEnv["GH_CONFIG_DIR"] = realGhConfigDir;
-    }
+      `${realHome}/.config/gh`;
+    inheritedEnv["GH_CONFIG_DIR"] = realGhConfigDir;
+    forwardKeyringBus(inheritedEnv);
   }
 
   // Google Workspace CLI (gws): same pattern. Its store defaults to
@@ -154,8 +165,11 @@ export function buildHostShellEnv(
   const realGwsConfigDir =
     process.env.GOOGLE_WORKSPACE_CLI_CONFIG_DIR ??
     (process.env.XDG_CONFIG_HOME ? `${process.env.XDG_CONFIG_HOME}/gws` : null) ??
-    (process.env.HOME ? `${process.env.HOME}/.config/gws` : null);
-  if (grantsGws && realGwsConfigDir) inheritedEnv["GOOGLE_WORKSPACE_CLI_CONFIG_DIR"] = realGwsConfigDir;
+    `${realHome}/.config/gws`;
+  if (grantsGws) {
+    inheritedEnv["GOOGLE_WORKSPACE_CLI_CONFIG_DIR"] = realGwsConfigDir;
+    if (!process.env.GOOGLE_WORKSPACE_CLI_TOKEN) forwardKeyringBus(inheritedEnv);
+  }
 
   // git (only when inherited): the per-call minimal global config, explicit
   // commit identity variables and, for the read-only preset, hooks/fsmonitor off.

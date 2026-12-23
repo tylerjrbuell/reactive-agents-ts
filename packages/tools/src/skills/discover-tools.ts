@@ -9,6 +9,7 @@ import { pulseTool } from "./pulse.js";
 import { todoTool } from "./todo.js";
 import { checkpointTool } from "./checkpoint.js";
 import { relateTool } from "./relate.js";
+import { expandServerGlobs } from "./discover-tools-glob.js";
 
 /**
  * Minimal tool descriptor needed by the discovery listing. Lets the kernel
@@ -637,8 +638,9 @@ function parseRequestedNames(raw: unknown): readonly string[] {
 /** Resolve requested tool names against the catalog using separator/prefix normalization. */
 function resolveByNames(
   tools: readonly DiscoverableTool[],
-  requested: readonly string[],
+  rawRequested: readonly string[],
 ): { readonly matched: readonly DiscoverableTool[]; readonly unmatched: readonly string[] } {
+  const { requested, emptyGlobs } = expandServerGlobs(tools, rawRequested);
   const byKey = new Map<string, DiscoverableTool>();
   for (const t of tools) {
     for (const key of toolMatchKeys(t.name)) {
@@ -647,7 +649,7 @@ function resolveByNames(
   }
   const matched: DiscoverableTool[] = [];
   const seen = new Set<string>();
-  const unmatched: string[] = [];
+  const unmatched: string[] = [...emptyGlobs];
   for (const req of requested) {
     let found: DiscoverableTool | undefined;
     for (const key of tokenMatchKeys(req)) {
