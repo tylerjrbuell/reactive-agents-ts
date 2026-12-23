@@ -222,7 +222,7 @@ export function buildOutcomeCtx(
 }
 
 /** `terminatedBy` values a bare builder (no explicit `.withReasoning()`) re-throws. */
-export const BARE_BUILDER_THROWS_ON: ReadonlySet<string> = new Set(['llm_error', 'max_iterations', 'guard_stop'])
+export const BARE_BUILDER_THROWS_ON: ReadonlySet<string> = new Set(['llm_error', 'max_iterations', 'guard_stop', 'budget_exceeded'])
 
 /** What `run()` does with a terminal result: resolve it, or reject with `error`. */
 export type RunDisposition =

@@ -32,6 +32,15 @@ describe("terminate-reason leaf", () => {
     expect(derived.rawTerminatedBy).toBe("awaiting-approval");
   });
 
+  it("narrows a not-done budget_exceeded stop to budget_exceeded, not max_iterations (#527)", () => {
+    const derived = deriveTerminatedBy({
+      meta: { terminatedBy: "budget_exceeded" },
+      status: "failed",
+    });
+    expect(derived.terminatedBy).toBe("budget_exceeded");
+    expect(derived.rawTerminatedBy).toBe("budget_exceeded");
+  });
+
   it("keeps the existing whitelist behaviour for model answers", () => {
     expect(
       deriveTerminatedBy({ meta: { terminatedBy: "final_answer" }, status: "done" }).terminatedBy,

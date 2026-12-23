@@ -178,13 +178,19 @@ describe("deriveTerminatedBy() — rawTerminatedBy parallel open-string channel"
       });
     }
 
-    const capReasons = ["max_iterations", "budget-limit:tokens:1/0", "budget_exceeded", "kernel_error"];
+    const capReasons = ["max_iterations", "budget-limit:tokens:1/0", "kernel_error"];
     for (const reason of capReasons) {
       it(`'${reason}' (status=failed) → max_iterations (true cap/budget exit, unchanged)`, () => {
         const result = deriveTerminatedBy(syntheticState({ terminatedBy: reason, status: "failed" }));
         expect(result.terminatedBy).toBe("max_iterations");
       });
     }
+
+    it("'budget_exceeded' (status=failed) → budget_exceeded, raw preserved (#527)", () => {
+      const result = deriveTerminatedBy(syntheticState({ terminatedBy: "budget_exceeded", status: "failed" }));
+      expect(result.terminatedBy).toBe("budget_exceeded");
+      expect(result.rawTerminatedBy).toBe("budget_exceeded");
+    });
 
     it("absent raw reason (status=failed) → max_iterations (unchanged)", () => {
       expect(deriveTerminatedBy(syntheticState({ status: "failed" })).terminatedBy).toBe("max_iterations");

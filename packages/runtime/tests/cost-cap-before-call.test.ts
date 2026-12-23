@@ -140,11 +140,10 @@ async function cappedRun(opts: {
 }
 
 /**
- * The public stop reason for a budget stop. The closed core `TerminatedBy` set
- * has no budget value, so it narrows to the iteration-cap outcome class. If
- * core gains `budget_exceeded`, change this constant (owner decision pending).
+ * The public stop reason for a budget stop: core `TerminatedBy` carries
+ * `budget_exceeded` since #527.
  */
-const PUBLIC_BUDGET_TERMINATED_BY = "max_iterations";
+const PUBLIC_BUDGET_TERMINATED_BY = "budget_exceeded";
 
 describe("per-run budgets are checked before each model call", () => {
   for (const stream of [false, true]) {

@@ -243,6 +243,7 @@ export function deriveGoalAchieved(terminatedBy: TerminatedBy | undefined): bool
       return true;
     case "max_iterations":
     case "guard_stop":
+    case "budget_exceeded":
     case "llm_error":
     case "abstained":
       return false;

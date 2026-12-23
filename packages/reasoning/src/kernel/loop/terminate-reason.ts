@@ -137,7 +137,8 @@ export type NarrowedTerminatedBy =
   | "end_turn"
   | "llm_error"
   | "abstained"
-  | "guard_stop";
+  | "guard_stop"
+  | "budget_exceeded";
 
 /**
  * Raw reasons that name a HARNESS GUARD stopping the run before the iteration
@@ -145,6 +146,7 @@ export type NarrowedTerminatedBy =
  * exhaustion, controller vetoes, unresolvable tool-call text. On a not-done
  * (failed) state these narrow to `"guard_stop"` instead of `"max_iterations"`
  * so a loop stop at iteration 3 of 10 never tells the user it hit the cap.
+ * Raw `budget_exceeded` is not a guard stop: it has its own label.
  *
  * WHITELIST, deliberately (same error-asymmetry as the `final_answer`
  * whitelist below): a miss falls through to the pre-existing `max_iterations`
@@ -244,8 +246,10 @@ export function isGuardStopReason(raw: string | undefined): boolean {
  *
  * A NOT-done state (failed) whose raw reason is a whitelisted harness guard
  * (`isGuardStopReason`) narrows to `"guard_stop"`; every other not-done state
- * keeps the `"max_iterations"` fallback. Same outcome class (goal not
- * achieved); only the label stops claiming an iteration-cap exit.
+ * keeps the `"max_iterations"` fallback, except raw `"budget_exceeded"`, which
+ * narrows to `"budget_exceeded"`. Same outcome class (goal not achieved); only
+ * the label stops claiming an iteration-cap exit. The killswitch `budget-limit:`
+ * family keeps `"max_iterations"` (not changed here).
  *
  * Pure / synchronous / no Effect — exported for unit testability.
  */
@@ -273,9 +277,11 @@ export function deriveTerminatedBy(state: { meta: { terminatedBy?: unknown }; st
               ? "final_answer"
               : state.status === "done"
                 ? "end_turn"
-                : isGuardStopReason(rawTerminatedBy)
-                  ? "guard_stop"
-                  : "max_iterations";
+                : rawTerminatedBy === "budget_exceeded"
+                  ? "budget_exceeded"
+                  : isGuardStopReason(rawTerminatedBy)
+                    ? "guard_stop"
+                    : "max_iterations";
   return rawTerminatedBy !== undefined
     ? { terminatedBy, rawTerminatedBy }
     : { terminatedBy };
