@@ -124,8 +124,13 @@ export type ReflexDeliveryTarget = typeof ReflexDeliveryTargetSchema.Type;
 export const ReflexDeliveryConfigSchema = Schema.Struct({
   target: ReflexDeliveryTargetSchema,
   letAutonomicReact: Schema.Boolean,
+  targetBotId: Schema.optional(Schema.String),
+  channelId: Schema.optional(Schema.String),
 });
 export type ReflexDeliveryConfig = typeof ReflexDeliveryConfigSchema.Type;
+
+export const ReflexEffortOverrideSchema = Schema.Literal("low", "medium", "high", "max");
+export type ReflexEffortOverride = typeof ReflexEffortOverrideSchema.Type;
 
 export const ConditionMetricSchema = Schema.Literal(
   "failure_rate",
@@ -160,6 +165,8 @@ export const TriggerConfigSchema = Schema.Struct({
   emit: Schema.optional(TriggerEmitConfigSchema),
   runContext: Schema.optional(ReflexRunContextSchema),
   modelOverride: Schema.optional(Schema.NullOr(ReflexModelOverrideSchema)),
+  effortOverride: Schema.optional(ReflexEffortOverrideSchema),
+  workspaceOverride: Schema.optional(Schema.String),
   delivery: Schema.optional(ReflexDeliveryConfigSchema),
 });
 export type TriggerConfig = typeof TriggerConfigSchema.Type;
@@ -216,6 +223,7 @@ export const TriggerRecordSchema = Schema.Struct({
   nextRunAt: Schema.optional(Schema.NullOr(Schema.Number)),
   lastVerdict: Schema.optional(Schema.NullOr(TriggerOutcomeSchema)),
   lastCostUsd: Schema.optional(Schema.NullOr(Schema.Number)),
+  dedicatedSessionId: Schema.optional(Schema.NullOr(Schema.String)),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
 });

@@ -23,6 +23,14 @@ import {
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 import type { AutonomicsDb } from "./autonomics.js";
 import {
+  executeReflexTarget,
+  mapPipelineOutcome,
+  routeReflexDelivery,
+  type DispatchStimulusOptions,
+  type HandleStimulusResult,
+  type ReflexSupervisorOptions,
+} from "./reflex-delivery.js";
+import {
   triggerToStimulusRuleConfig,
 } from "./cortex-bot-runtime.js";
 import {
@@ -71,69 +79,16 @@ export const DEFAULT_REFLEX_GRACE_MS = 12 * 60 * 60 * 1000;
 /** Maximum recursive DAG fan-out depth for `config.emit` derived events. */
 const MAX_FANOUT_DEPTH = 4;
 
-export interface TriggerFireMeta {
-  readonly triggerId: string;
-  readonly firingId: string;
-  readonly stimulusId: string;
-  readonly runContext?: ReflexRunContext;
-  readonly modelOverride?: ReflexModelOverride | null;
-  readonly delivery?: ReflexDeliveryConfig;
-}
-
-export type TriggerFireFn = (
-  autonomicId: string,
-  prompt: string,
-  meta: TriggerFireMeta,
-) => Promise<{ readonly runId: string; readonly agentId: string } | { readonly error: string }>;
-
-export interface ReflexSupervisorOptions {
-  /** SQLite path for durable `ScheduleRegistry` (defaults to `":memory:"`). */
-  readonly scheduleDbPath?: string;
-  /** SQLite path for persistent `RunStoreLive` (defaults to `":memory:"`). */
-  readonly runStorePath?: string;
-  /** Callback invoked when a stimulus clears all gates and should wake an Autonomic. */
-  readonly fireTrigger: TriggerFireFn;
-  /** Optional schedule tick interval in ms (defaults to 60_000). */
-  readonly scheduleTickMs?: number;
-  /** Optional poller tick interval in ms (defaults to 15_000). */
-  readonly pollTickMs?: number;
-  /** Optional default grace window in ms (defaults to 12 hours). */
-  readonly defaultGraceMs?: number;
-  /** Optional overrides for ingress transports (testing / env). */
-  readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly secretResolver?: SecretResolver;
-  readonly fetchFn?: FetchFn;
-  readonly invokeMcpTool?: McpToolInvoker;
-}
-
-export interface HandleStimulusResult {
-  readonly firingId: string;
-  readonly outcome: TriggerOutcome;
-  readonly fired: boolean;
-  readonly reason: string;
-  readonly runId: string | null;
-  readonly emittedEventName?: string;
-}
-
-export interface DispatchStimulusOptions {
-  readonly depth?: number;
-  readonly visitedTriggerIds?: ReadonlySet<string>;
-}
-
-function mapPipelineOutcome(outcome: string): TriggerOutcome {
-  switch (outcome) {
-    case "fired":
-      return "matched";
-    case "deduped":
-      return "deduped";
-    case "edge_suppressed":
-      return "cooldown";
-    case "quiet_hours_deferred":
-      return "quiet_hours";
-    default:
-      return "suppressed";
-  }
-}
+export type {
+  DispatchStimulusOptions,
+  HandleStimulusResult,
+  InboxDeliveryHandler,
+  ReflexSupervisorOptions,
+  SessionTurnRunner,
+  TriggerFireFn,
+  TriggerFireMeta,
+  TriggerFireOverrides,
+} from "./reflex-delivery.js";
 
 /**
  * Supervises all enabled Cortex Reflexes: schedules (cron + interval), pollers,
@@ -164,6 +119,12 @@ export class ReflexRuntimeSupervisor {
   constructor(db: AutonomicsDb, opts: ReflexSupervisorOptions) {
     this.db = db;
     this.opts = opts;
+    try {
+      const cols = (db.prepare("PRAGMA table_info(cortex_triggers)").all() as Array<{ name: string }>).map((c) => c.name);
+      if (cols.length > 0 && !cols.includes("dedicated_session_id")) {
+        db.exec("ALTER TABLE cortex_triggers ADD COLUMN dedicated_session_id TEXT");
+      }
+    } catch { /* ignore */ }
     this.scopedRegistry = createScopedScheduleRegistry({
       ...(opts.scheduleDbPath !== undefined ? { path: opts.scheduleDbPath } : {}),
       graceMs: opts.defaultGraceMs ?? DEFAULT_REFLEX_GRACE_MS,
@@ -703,13 +664,14 @@ export class ReflexRuntimeSupervisor {
       }
     }
 
-    const fireRes = await this.opts.fireTrigger(trigger.autonomicId, prompt, {
-      triggerId: trigger.id,
+    const fireRes = await executeReflexTarget({
+      db: this.db,
+      trigger,
+      prompt,
       firingId,
       stimulusId: stimulus.id,
-      ...(trigger.config.runContext ? { runContext: trigger.config.runContext } : {}),
-      ...(trigger.config.modelOverride !== undefined ? { modelOverride: trigger.config.modelOverride } : {}),
-      ...(trigger.config.delivery ? { delivery: trigger.config.delivery } : {}),
+      fireTrigger: this.opts.fireTrigger,
+      runSessionTurn: this.opts.runSessionTurn,
     });
 
     if ("error" in fireRes) {
@@ -720,6 +682,17 @@ export class ReflexRuntimeSupervisor {
         triggerId: trigger.id,
         autonomicId: trigger.autonomicId,
         error: fireRes.error,
+      });
+      await routeReflexDelivery({
+        db: this.db,
+        trigger,
+        stimulus,
+        firingId,
+        runId: null,
+        errorText: fireRes.error,
+        runSessionTurn: this.opts.runSessionTurn,
+        appendSessionNote: this.opts.appendSessionNote,
+        onInboxDelivery: this.opts.onInboxDelivery,
       });
       return {
         firingId,
@@ -734,11 +707,25 @@ export class ReflexRuntimeSupervisor {
     if (breaker) {
       await Effect.runPromise(breaker.recordSuccess(0, stimulus.receivedAt));
     }
-    try {
-      this.db
-        .prepare("UPDATE cortex_trigger_firings SET run_id = ? WHERE firing_id = ?")
-        .run(fireRes.runId, firingId);
-    } catch { /* ignore */ }
+    const runId = fireRes.runId ?? null;
+    if (runId) {
+      try {
+        this.db
+          .prepare("UPDATE cortex_trigger_firings SET run_id = ? WHERE firing_id = ?")
+          .run(runId, firingId);
+      } catch { /* ignore */ }
+    }
+    await routeReflexDelivery({
+      db: this.db,
+      trigger,
+      stimulus,
+      firingId,
+      runId,
+      errorText: null,
+      runSessionTurn: this.opts.runSessionTurn,
+      appendSessionNote: this.opts.appendSessionNote,
+      onInboxDelivery: this.opts.onInboxDelivery,
+    });
     emitResourceChanged("autonomics", "update", trigger.autonomicId);
 
     return {
@@ -746,7 +733,7 @@ export class ReflexRuntimeSupervisor {
       outcome: "matched",
       fired: true,
       reason,
-      runId: fireRes.runId,
+      runId,
       ...(emittedEventName ? { emittedEventName } : {}),
     };
   }

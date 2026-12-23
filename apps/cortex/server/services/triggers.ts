@@ -59,6 +59,7 @@ interface TriggerDbRow {
   readonly matchers_json: string;
   readonly flow_control_json: string;
   readonly prompt_template: string;
+  readonly dedicated_session_id?: string | null;
   readonly created_at: number;
   readonly updated_at: number;
 }
@@ -215,6 +216,7 @@ function hydrateTriggerRow(row: TriggerDbRow, stats?: FiringStatsRow): TriggerRe
     nextRunAt: computeNextRunAt(kind, enabled, config, lastFiredAt),
     lastVerdict: lastOutcome,
     lastCostUsd: typeof stats?.last_cost_usd === "number" && Number.isFinite(stats.last_cost_usd) ? stats.last_cost_usd : null,
+    dedicatedSessionId: row.dedicated_session_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

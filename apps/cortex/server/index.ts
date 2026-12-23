@@ -228,25 +228,8 @@ export async function startCortexServer(
   // Hydrate gateway agents — starts persistent processes for all active agents
   void runtime.gateway.hydrate();
 
-  // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks, metrics, events)
-  const reflexSupervisor = new ReflexRuntimeSupervisor(runtime.rawDb, {
-    scheduleDbPath:
-      resolvedConfig.dbPath === ":memory:"
-        ? ":memory:"
-        : join(dirname(resolvedConfig.dbPath), "reflex-schedules.db"),
-    runStorePath:
-      resolvedConfig.dbPath === ":memory:"
-        ? ":memory:"
-        : join(dirname(resolvedConfig.dbPath), "reflex-runs.db"),
-    env: env.raw,
-    fireTrigger: (autonomicId, prompt, meta) =>
-      runtime.gateway.fireTrigger(autonomicId, prompt, {}, {
-        ...(meta.runContext ? { runContext: meta.runContext } : {}),
-        ...(meta.modelOverride !== undefined ? { modelOverride: meta.modelOverride } : {}),
-        ...(meta.delivery ? { delivery: meta.delivery } : {}),
-      }),
-  });
-  void reflexSupervisor.start();
+  // Hydrate gateway agents — starts persistent processes for all active agents
+  void runtime.gateway.hydrate();
 
   // Chat runs run in this process: any still `live` from before a restart can never end (B3).
   const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now()) + closePhantomChatRun(runtime.rawDb, Date.now());
@@ -262,6 +245,29 @@ export async function startCortexServer(
   installBotWorkerDetachedTurns(detachedTurns);
   installBotWorkerStreamBroadcaster(createBridgeWorkerStreamBroadcaster(bridgeSvc));
   const runDetached = makeDetachedRunner(chatSessionService, detachedTurns);
+
+  // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks, metrics, events)
+  const reflexSupervisor = new ReflexRuntimeSupervisor(runtime.rawDb, {
+    scheduleDbPath:
+      resolvedConfig.dbPath === ":memory:"
+        ? ":memory:"
+        : join(dirname(resolvedConfig.dbPath), "reflex-schedules.db"),
+    runStorePath:
+      resolvedConfig.dbPath === ":memory:"
+        ? ":memory:"
+        : join(dirname(resolvedConfig.dbPath), "reflex-runs.db"),
+    env: env.raw,
+    fireTrigger: (autonomicId, prompt, meta) =>
+      runtime.gateway.fireTrigger(autonomicId, prompt, {}, {
+        ...(meta.runContext ? { runContext: meta.runContext } : {}),
+        ...(meta.modelOverride !== undefined ? { modelOverride: meta.modelOverride } : {}),
+        ...(meta.effortOverride !== undefined ? { effortOverride: meta.effortOverride } : {}),
+        ...(meta.workspaceOverride !== undefined ? { workspaceOverride: meta.workspaceOverride } : {}),
+        ...(meta.delivery ? { delivery: meta.delivery } : {}),
+      }),
+    runSessionTurn: (sessionId, message) => runDetached(sessionId, message),
+  });
+  void reflexSupervisor.start();
 
   // Reactive Bot Worker suspend & wake via WaitService.deliverEvent + WakeupBoundary (Item 212).
   installBotWorkerWakeupService(

@@ -179,6 +179,8 @@ export type ReflexDeliveryTarget = "home-chat" | "inbox" | "silent-unless-alert"
 export interface ReflexDeliveryConfig {
   readonly target: ReflexDeliveryTarget;
   readonly letAutonomicReact: boolean;
+  readonly targetBotId?: string;
+  readonly channelId?: string;
 }
 
 export interface TriggerFlowControl {
@@ -226,6 +228,8 @@ export interface TriggerConfig {
   readonly emit?: TriggerEmitConfig;
   readonly runContext?: ReflexRunContext;
   readonly modelOverride?: ReflexModelOverride | null;
+  readonly effortOverride?: "low" | "medium" | "high" | "max";
+  readonly workspaceOverride?: string;
   readonly delivery?: ReflexDeliveryConfig;
 }
 
