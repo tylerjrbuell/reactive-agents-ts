@@ -5,7 +5,7 @@
  * so the UI can navigate immediately without polling for the first EventBus event.
  */
 import { Effect, Context, Layer, Ref } from "effect";
-import { emitErrorSwallowed, errorTag, generateTaskId, type InteractionQuestion } from "@reactive-agents/core";
+import { emitErrorSwallowed, errorTag, generateTaskId } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { RunId } from "../types.js";
 import { CortexError } from "../errors.js";
@@ -35,6 +35,8 @@ import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
+import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
+import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
 export interface LaunchParams {
   readonly prompt: string;
@@ -235,10 +237,12 @@ export type ActiveEntry = {
   readonly control?: StopControl;
   /** Ingest the user's stop as the run's terminal event, unless the run already published one. */
   readonly endAsStopped?: () => Effect.Effect<void>;
+  /** Revoke the run's shell token (idempotent); Terminate calls it so a run that never settles holds no live token. */
+  readonly endShellLease?: () => void;
 };
 
-/** Timing knobs for the desk Stop / Terminate paths (tests shorten them). */
-export interface CortexRunnerOptions {
+/** Timing knobs for the desk Stop / Terminate paths (tests shorten them), and the run's shell inputs. */
+export interface CortexRunnerOptions extends DeskShellOptions {
   /**
    * How long Stop waits for the run to stop gracefully before ending it like
    * Terminate. `agent.stop()` is honoured only at the next execution-engine
@@ -304,23 +308,7 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
     // ── Durable interaction rail (Agentic-UI) — `request_user_input` pauses,
     // clone of the approval rail above. ──
     /** Pending durable `request_user_input` pauses across all paused runs in this process. */
-    readonly listPendingInteractions: () => Effect.Effect<
-      readonly {
-        runId: string;
-        interactionId: string;
-        kind: string;
-        prompt: string;
-        schema: unknown;
-        /** Typed questions of a structured ask; absent for a legacy `kind` + `schema` one. Answer with an id-keyed map. */
-        questions?: readonly InteractionQuestion[];
-        task: string;
-        updatedAt: number;
-        /** Set on a live question (no durable runs): the agent asking and, for a chat, its session. */
-        agentId?: string;
-        chatSessionId?: string;
-      }[],
-      never
-    >;
+    readonly listPendingInteractions: () => Effect.Effect<readonly PendingInteractionRow[], never>;
     /** Record a human's response to a paused interaction; the run resumes durably. */
     readonly respondToInteraction: (
       runId: RunId,
@@ -396,6 +384,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
         yield* Effect.promise(() => entry.agent.terminate("Cortex UI terminate")).pipe(
           Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:terminate", tag: errorTag(err) })),
         );
+        entry.endShellLease?.();
         const settledInTime = yield* settledWithin(entry.settled, settleTimeoutMs);
         if (!settledInTime) {
           cortexLog("warn", "runner", "terminate: run did not settle; disposing it", { runId: entry.runId, settleTimeoutMs });
@@ -498,7 +487,9 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
       start: (rawParams) =>
         Effect.gen(function* () {
-          const { value: params, unresolved } = resolveLaunch(rawParams);
+          const { value: resolved, unresolved } = resolveLaunch(rawParams);
+          // Settings' verify command (exit gate), resolved once so the build and the launch snapshot agree.
+          const params = withDeskVerifyCommand(options, resolved);
           if (unresolved.length > 0) {
             return yield* Effect.fail(
               new CortexError({
@@ -515,13 +506,16 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               : [];
 
           const buildParams = launchParamsToBuildParams(params, providerRaw, mcpConfigs);
+          const runId = generateTaskId();
+          // The run's shell token: its env is handed to the build, the token is minted just before
+          // `agent.run` and revoked when the run settles or is terminated (`desk-run-shell.ts`).
+          const shellLease = deskShellLease(options, params, runId);
           const agent = yield* Effect.tryPromise({
-            try: () => buildCortexAgent(buildParams),
+            try: () => buildCortexAgent(shellLease ? { ...buildParams, terminalShellEnv: shellLease.env } : buildParams),
             catch: (e) => new CortexError({ message: `Failed to build agent: ${String(e)}`, cause: e }),
           });
 
           const agentId = agent.agentId;
-          const runId = generateTaskId();
           const startedAt = Date.now();
 
           yield* store.ensureRunRow(agentId, runId, {
@@ -562,7 +556,10 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           // Register as active now that the event subscription exists, so
           // terminate()/finalizeRun can tear the subscription down too.
           yield* Ref.update(activeRef, (m) =>
-            new Map(m).set(runId, { agentId, runId, agent, startedAt, unsubscribe, settled, control, endAsStopped }),
+            new Map(m).set(runId, {
+              agentId, runId, agent, startedAt, unsubscribe, settled, control, endAsStopped,
+              ...(shellLease ? { endShellLease: shellLease.end } : {}),
+            }),
           );
 
           const cortexHttp = defaultCortexHttpUrl();
@@ -592,6 +589,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           // none). The same writer is registered with a paused run, so the resumed run's receipt is kept too.
           const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId, runId }, res);
 
+          shellLease?.begin();
           void agent
             .run(params.prompt, { taskId: runId })
             .then((result) => {
@@ -647,6 +645,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               Effect.runFork(endAsStopped().pipe(Effect.zipRight(ingestFailure(agentId, runId, startedAt, err))));
             })
             .finally(() => {
+              shellLease?.end();
               unwatchLive?.();
               markSettled();
               // Paused (awaiting-approval) durable runs keep their agent + event
@@ -702,68 +701,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
       // Reads the SHARED registry, same mechanism as listPendingApprovals —
       // both approval + interaction pauses register their agent handle there.
-      listPendingInteractions: () =>
-        Effect.gen(function* () {
-          const out: {
-            runId: string;
-            interactionId: string;
-            kind: string;
-            prompt: string;
-            schema: unknown;
-            questions?: readonly InteractionQuestion[];
-            task: string;
-            updatedAt: number;
-            agentId?: string;
-            chatSessionId?: string;
-          }[] = [];
-          for (const entry of durableApprovals.list()) {
-            // Chat-owned entries pause on approval gates only (no interaction rail in chat yet).
-            const agent = entry.agent;
-            if (!agent) continue;
-            const pendings = yield* Effect.promise(() => agent.listPendingInteractions()).pipe(
-              Effect.catchAll(() => Effect.succeed([] as readonly unknown[])),
-            );
-            for (const p of pendings as readonly {
-              runId?: string;
-              interactionId?: string;
-              kind?: string;
-              prompt?: string;
-              schema?: unknown;
-              questions?: readonly InteractionQuestion[];
-              task?: string;
-              updatedAt?: number;
-            }[]) {
-              out.push({
-                runId: p.runId ?? entry.durableRunId,
-                interactionId: p.interactionId ?? "",
-                kind: p.kind ?? "",
-                prompt: p.prompt ?? "",
-                schema: p.schema ?? null,
-                ...(p.questions !== undefined ? { questions: p.questions } : {}),
-                task: p.task ?? "",
-                updatedAt: p.updatedAt ?? entry.startedAt,
-              });
-            }
-          }
-          // Questions agents are waiting on live (no durable runs): desk runs and chats.
-          const live = yield* Effect.promise(() => durableApprovals.listLiveInteractions());
-          for (const r of live) {
-            if (out.some((o) => o.runId === r.runId && o.interactionId === r.interactionId)) continue;
-            out.push({
-              runId: r.runId,
-              interactionId: r.interactionId,
-              kind: r.kind,
-              prompt: r.prompt,
-              schema: r.schema,
-              ...(r.questions !== undefined ? { questions: r.questions } : {}),
-              task: "",
-              updatedAt: Date.now(),
-              ...(r.chatSessionId !== undefined ? { chatSessionId: r.chatSessionId } : {}),
-              agentId: r.agentId,
-            });
-          }
-          return out;
-        }),
+      listPendingInteractions: listPendingInteractionRows,
 
       respondToInteraction: (runId, interactionId, value) =>
         Effect.gen(function* () {

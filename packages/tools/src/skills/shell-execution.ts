@@ -13,7 +13,7 @@ import { startBackgroundShell, type ShellBackgroundConfig } from "./shell-backgr
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
-import { blockedRuleMessage, checkShellInput, findDisallowedCommand, getAdditionalRoots, type BlockedCommandRule, type ShellInputPolicy } from "./shell-input-denial.js";
+import { blockedRuleMessage, checkShellInput, findDisallowedCommand, getAdditionalRoots, type BlockedCommandRule, type ShellAllowlistConfig, type ShellInputPolicy } from "./shell-input-denial.js";
 import {
   DEFAULT_ALLOWED_COMMANDS,
   resolveCommandAccess,
@@ -215,7 +215,7 @@ function resolveCommandDirectories(commands: ReadonlyArray<string>): ReadonlyArr
 }
 
 /** Configuration for the shell-execute handler factory. */
-export interface ShellExecuteConfig extends ShellGitReadOnlyConfig, ShellBackgroundConfig {
+export interface ShellExecuteConfig extends ShellGitReadOnlyConfig, ShellBackgroundConfig, ShellAllowlistConfig {
   /** Working directory. Must be under /tmp unless `allowUnsafeCwd` is true. */
   readonly cwd?: string;
   /** Maximum characters to return in output (default: 4000). */
@@ -306,7 +306,7 @@ export function shellInputPolicyFor(config?: ShellExecuteConfig): ShellInputPoli
       ? config.blockedPatterns.map((pattern) => ({ pattern, reason: "matches custom blocklist pattern" }))
       : DEFAULT_BLOCKED_RULES,
     customBlocklist: config?.blockedPatterns !== undefined,
-    gitReadOnly: config?.gitReadOnly === true, readOnlyShell: config?.readOnlyShell === true,
+    gitReadOnly: config?.gitReadOnly === true, readOnlyShell: config?.readOnlyShell === true, allowlistMode: config?.readOnlyShell === true ? "strict" : config?.allowlistMode,
     ...(config?.approvalCommands ? { approvalCommands: config.approvalCommands } : {}),
   };
 }

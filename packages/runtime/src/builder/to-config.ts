@@ -151,6 +151,7 @@ const shellData = (t: ShellConfig): Record<string, unknown> =>
     sandbox: t.sandbox,
     readOnlyShell: t.readOnlyShell,
     trustedCommands: t.trustedCommands ? [...t.trustedCommands] : undefined,
+    allowlistMode: t.allowlistMode,
   });
 
 /** One sub-agent tool as config data; `agent.parameters` is stored as a JSON Schema object. */

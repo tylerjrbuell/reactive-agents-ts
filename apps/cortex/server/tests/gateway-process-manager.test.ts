@@ -490,7 +490,8 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(params.toolPolicy?.tools?.effects?.read?.action).toBe("allow");
     expect(params.toolPolicy?.tools?.effects?.write?.action).toBe("allow");
     expect(params.toolPolicy?.tools?.effects?.destructive?.action).toBe("require-approval");
-    expect(params.approvalPolicy).toBeUndefined();
+    // Headless: nobody answers a prompt, so the gate refuses the calls Auto holds (block mode).
+    expect(params.approvalPolicy).toEqual({ mode: "block" });
     expect(params.toolPolicy?.tools?.effects?.unknown?.action).toBe("require-approval");
     // Headless: no lazy MCP loader, so Auto leaves the framework default disclosure (core from iteration 0).
     expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();

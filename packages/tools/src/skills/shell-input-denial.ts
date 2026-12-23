@@ -172,8 +172,22 @@ export function blockedRuleMessage(
     : `${rule.reason} — ${alt.fallback} (${alt.command} is not enabled; a developer grants it via additionalCommands)`;
 }
 
+/** How the static program-name allow-list is applied. */
+export interface ShellAllowlistConfig {
+  /**
+   * `"strict"` (default): a program must be on the allow-list. `"classifier"`:
+   * the static program-name check is skipped so an unfamiliar dev command
+   * (`bun`, `python3`, `cargo`) reaches `classifyShellCommand` and the tool
+   * policy gate (allow, require approval, or deny) instead of a hard refusal.
+   * Only that one check is skipped: the block-list, shell-expansion, script
+   * escape, secret-path and workspace-root checks still run, and `readOnlyShell`
+   * still refuses anything not proven read. `readOnlyShellConfig` forces `"strict"`.
+   */
+  readonly allowlistMode?: "strict" | "classifier";
+}
+
 /** The resolved policy {@link checkShellInput} enforces. */
-export interface ShellInputPolicy {
+export interface ShellInputPolicy extends ShellAllowlistConfig {
   /** Every executable the tool may run (base list plus grants). */
   readonly allowedCommands: ReadonlyArray<string>;
   /** Labelled block-list rules (default table, or the caller's patterns). */
@@ -255,7 +269,7 @@ export function checkShellInput(
   }
 
   // ── 2. Allow-list check ──
-  const disallowed = findDisallowedCommand(command, policy.allowedCommands);
+  const disallowed = policy.allowlistMode === "classifier" ? null : findDisallowedCommand(command, policy.allowedCommands);
   if (disallowed !== null) {
     const firstWord = command.split(/\s+/)[0] ?? "";
     const offender = disallowed || firstWord;

@@ -177,6 +177,7 @@ export function readOnlyShellConfig(base?: ShellExecuteConfig): ShellExecuteConf
     ...base,
     additionalCommands: [...new Set([...(base?.additionalCommands ?? []), "rg"])],
     readOnlyShell: true,
+    allowlistMode: "strict",
     gitReadOnly: true,
     inheritGitConfig: base?.inheritGitConfig ?? true,
     approvalCommands: undefined,

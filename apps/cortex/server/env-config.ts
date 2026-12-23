@@ -66,6 +66,14 @@ export function cortexEnv(env: Readonly<Record<string, string | undefined>> = pr
 }
 
 /**
+ * True when `TYPESAFE_API_KEY` (the Jev judgment backend's key, read by the framework itself) is
+ * set and not blank. The Answer-for-me judgment fallback uses it to choose Jev (`cortex-judgment-layer.ts`).
+ */
+export function typesafeEnvKeySet(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return trimmed(env.TYPESAFE_API_KEY) !== undefined;
+}
+
+/**
  * Process-wide defaults Cortex sets once at startup (`env` is `process.env` in production).
  *
  * `REACTIVE_AGENTS_NO_AUTO_SHADOW=1`: without it the framework's `build()` probes the local
