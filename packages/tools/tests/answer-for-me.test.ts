@@ -432,4 +432,158 @@ describe("answer-for-me 3-tier approval cascade", () => {
       );
     });
   });
+
+  describe("allowedEffects and system1Only guards (Auto Stage-2)", () => {
+    const makeNamedBackendLayer = (
+      name: string | undefined,
+      onAsk: () => void,
+    ): Layer.Layer<JudgmentService> => {
+      if (name === undefined) {
+        return Layer.succeed(JudgmentService, {
+          ask: () => {
+            onAsk();
+            return Effect.succeed({
+              verdict: {
+                kind: "choice",
+                value: "approve",
+                probabilities: { approve: 0.99 },
+                confidence: 0.99,
+                calibrated: true,
+              },
+            } as never);
+          },
+          listModels: () => Effect.succeed([]),
+        });
+      }
+      return makeJudgmentServiceLive({
+        name,
+        evaluate: () => {
+          onAsk();
+          return Effect.succeed({
+            verdict: {
+              kind: "choice",
+              value: "approve",
+              probabilities: { approve: 0.99 },
+              confidence: 0.99,
+              calibrated: true,
+            },
+          });
+        },
+        capabilities: {
+          supportedKinds: ["noul", "choice", "score"],
+          distributions: true,
+          calibrated: true,
+          images: false,
+          modelCatalog: false,
+        },
+      });
+    };
+
+    it("allowedEffects: ['unknown'] bypasses JudgmentService for destructive and write effects", async () => {
+      let judgeCalls = 0;
+      let humanCalls = 0;
+      const layer = makeNamedBackendLayer("jev", () => {
+        judgeCalls++;
+      });
+
+      const destructive = await Effect.runPromise(
+        evaluateAnswerForMe(
+          {
+            toolName: "shell-execute",
+            arguments: { command: "rm -rf dist" },
+            resolvedEffect: "destructive",
+            workspaceRoots: ["/workspace/app"],
+          },
+          {
+            allowedEffects: ["unknown"],
+            system1Only: true,
+            allowRedLineAutoApprove: true,
+            humanFallback: () => {
+              humanCalls++;
+              return Effect.succeed({ approve: false, reason: "human pause" });
+            },
+          },
+        ).pipe(Effect.provide(layer)),
+      );
+      expect(destructive.approve).toBe(false);
+      expect(destructive.judgment.decision).toBe("escalate-to-human");
+      expect(judgeCalls).toBe(0);
+      expect(humanCalls).toBe(1);
+
+      const unknown = await Effect.runPromise(
+        evaluateAnswerForMe(
+          {
+            toolName: "shell-execute",
+            arguments: { command: "bun test" },
+            resolvedEffect: "unknown",
+            workspaceRoots: ["/workspace/app"],
+          },
+          {
+            allowedEffects: ["unknown"],
+            system1Only: true,
+            humanFallback: () => {
+              humanCalls++;
+              return Effect.succeed({ approve: false });
+            },
+          },
+        ).pipe(Effect.provide(layer)),
+      );
+      expect(unknown.approve).toBe(true);
+      expect(judgeCalls).toBe(1);
+      expect(humanCalls).toBe(1);
+    });
+
+    it("system1Only allows only jev and ollama backends; rejects llm, undefined, and unknown backends", async () => {
+      for (const backend of ["jev", "ollama"] as const) {
+        let judgeCalls = 0;
+        let humanCalls = 0;
+        const out = await Effect.runPromise(
+          evaluateAnswerForMe(
+            {
+              toolName: "shell-execute",
+              arguments: { command: "bun test" },
+              resolvedEffect: "unknown",
+              workspaceRoots: ["/workspace/app"],
+            },
+            {
+              system1Only: true,
+              humanFallback: () => {
+                humanCalls++;
+                return Effect.succeed({ approve: false });
+              },
+            },
+          ).pipe(Effect.provide(makeNamedBackendLayer(backend, () => judgeCalls++))),
+        );
+        expect(out.approve).toBe(true);
+        expect(judgeCalls).toBe(1);
+        expect(humanCalls).toBe(0);
+      }
+
+      for (const backend of ["llm", undefined, "custom-judge"] as const) {
+        let judgeCalls = 0;
+        let humanCalls = 0;
+        const out = await Effect.runPromise(
+          evaluateAnswerForMe(
+            {
+              toolName: "shell-execute",
+              arguments: { command: "bun test" },
+              resolvedEffect: "unknown",
+              workspaceRoots: ["/workspace/app"],
+            },
+            {
+              system1Only: true,
+              humanFallback: () => {
+                humanCalls++;
+                return Effect.succeed({ approve: false, reason: "human required" });
+              },
+            },
+          ).pipe(Effect.provide(makeNamedBackendLayer(backend, () => judgeCalls++))),
+        );
+        expect(out.approve).toBe(false);
+        expect(out.judgment.decision).toBe("escalate-to-human");
+        expect(judgeCalls).toBe(0);
+        expect(humanCalls).toBe(1);
+      }
+    });
+  });
 });

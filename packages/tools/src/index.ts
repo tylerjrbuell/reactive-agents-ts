@@ -431,6 +431,7 @@ export {
   type ToolApprovalDecision,
 } from "./governance/tool-approval-gate.js";
 export {
+  SYSTEM1_JUDGMENT_BACKENDS,
   checkApprovalRedLine,
   evaluateAnswerForMe,
   type AnswerForMeDecision,
