@@ -55,6 +55,8 @@ When calling `reflex.create` (with `offer: true` for creation cards):
 - `op: autonomic.create` (write, offerable) — create a bot manifest. Input fields: `id`, `name`, `soul` (complete SOUL instructions), optional `description`, `systemPrompt`, `prompt`, `provider`, `model`, `toolPosture`, `enabled`, `maxIterations`.
 - `op: autonomic.update` (write, offerable) — update a bot by ID. Input fields: `botId`, `patch`.
 - `op: autonomic.delete` (destructive, approval-gated) — delete a bot. Input fields: `botId`.
+- `op: autonomic.scaffold` (write, offerable) — scaffold a 7-standard bot and reflex from a blueprint (`ci-failure-responder`, `pr-review-triage`, `connector-delta-watcher`, `scheduled-digest-monitor`, `webhook-incident-router`) with readiness validation and 0-token dry-run. Input fields: `blueprintId`, optional `overrides`, `reuseExistingBot`, `dryRun`.
+- `op: autonomic.validate` — validate an existing bot and its triggers against the 7 automation standards. Input fields: `botId`.
 - `op: reflex.list` — list triggers and event catalog. Optional input fields: `autonomicId`.
 - `op: reflex.get` — inspect one trigger. Input fields: `triggerId`.
 - `op: reflex.firings` — list recent trigger firings. Optional input fields: `autonomicId`, `triggerId`, `limit`.

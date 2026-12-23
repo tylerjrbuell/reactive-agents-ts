@@ -16,6 +16,7 @@ import {
 import { discoverDbPaths, NO_DB_LOCATIONS } from "./ps.js";
 import { loadRuleConfig, parseDurationMs, parseRuleConfig, parseSinceWindow } from "./trigger.js";
 import { box, fail, kv, muted, section, success } from "../ui.js";
+import { runAutonomicScaffold, runAutonomicValidate } from "./autonomic-scaffold.js";
 
 /** Default directory where `rax autonomic create` writes and `rax autonomic list` scans definitions. */
 export const DEFAULT_AUTONOMIC_DIR = ".reactive-agents/autonomics";
@@ -981,9 +982,15 @@ export async function runAutonomic(args: string[], cmd: StimulusCommandName = "a
     case "runs":
       await runRuns(rest, cmd);
       return;
+    case "scaffold":
+      await runAutonomicScaffold(rest);
+      return;
+    case "validate":
+      await runAutonomicValidate(rest);
+      return;
     default:
       console.error(fail(`Unknown ${cmd} subcommand: ${subcommand}`));
-      console.error(muted(`Usage: rax ${cmd} <trigger-options|create|list|runs> [options]`));
+      console.error(muted(`Usage: rax ${cmd} <trigger-options|create|list|runs|scaffold|validate> [options]`));
       process.exitCode = 1;
   }
 }
