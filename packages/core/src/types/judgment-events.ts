@@ -74,3 +74,30 @@ export type JudgmentShadow = {
    */
   readonly confidence: number | null;
 };
+
+/**
+ * Typed audit event emitted on every `answer-for-me` approval judgment
+ * (Tier-1 System-1 model verdict or Tier-2 deterministic red-line floor).
+ * Carries the tool name, resolved effect, tier, optional model and confidence,
+ * decision, rationale, and latency so `rax diagnose` and Cortex have complete
+ * glass-box auditability.
+ */
+export type ApprovalJudged = {
+  readonly _tag: "ApprovalJudged";
+  /** Name of the tool call being evaluated. */
+  readonly toolName: string;
+  /** Resolved {@link ToolEffect} of the call (`"read" | "write" | "destructive" | "unknown"`). */
+  readonly effect: "read" | "write" | "destructive" | "unknown";
+  /** Which tier produced this verdict: `"system1"` (JudgmentService) or `"redline"` (deterministic floor). */
+  readonly tier: "system1" | "redline";
+  /** Model or backend identifier when judged by System-1; absent on deterministic red-line hits. */
+  readonly model?: string;
+  /** Structured verdict from the approval judge. */
+  readonly decision: "approve" | "deny" | "escalate-to-human";
+  /** Calibrated or estimated confidence in `[0, 1]` when produced by System-1; absent on red-line hits. */
+  readonly confidence?: number;
+  /** Human-readable explanation of why this verdict was reached. */
+  readonly rationale: string;
+  /** Wall-clock latency of the judgment evaluation in milliseconds. */
+  readonly latencyMs: number;
+};

@@ -27,6 +27,7 @@ import type {
   AgentDisconnected,
 } from "../cortex-events.js";
 import type {
+  ApprovalJudged,
   JudgmentEvaluated,
   JudgmentFailed,
   JudgmentShadow,
@@ -59,6 +60,7 @@ export type ExtensionAgentEvent =
   | AgentConnected
   | AgentDisconnected
   // ─── Judgment primitive events (@reactive-agents/judgment) ───
+  | ApprovalJudged
   | JudgmentEvaluated
   | JudgmentFailed
   | JudgmentShadow

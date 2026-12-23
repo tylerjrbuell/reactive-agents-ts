@@ -682,17 +682,33 @@ export const buildBaseRuntimeAndEngine = (
       // always; the terminal/shell tool only when enabled; custom tools as
       // provided). `commands` rides along: the same list reaches every shell
       // via `approvalCommandsOf` (tool-mcp-registrations).
-      approvalPolicy: state._approvalPolicy
-        ? configureApprovalPolicy(
-            state._approvalPolicy,
-            state._approvalPolicy.mode ?? (state._durableRuns ? "detach" : "block"),
-            [
-              ...builtinTools.map((t) => t.definition),
-              ...(state._toolsOptions?.terminal ? [shellExecuteTool] : []),
-              ...(state._toolsOptions?.tools ?? []).map((t) => t.definition),
-            ],
-          )
-        : undefined,
+      approvalPolicy: (() => {
+        const postureIsAnswerForMe = state._policy?.tools?.posture === "answer-for-me";
+        if (!state._approvalPolicy && !postureIsAnswerForMe) return undefined;
+        const model =
+          state._approvalPolicy?.answerForMe?.model ??
+          state._policy?.tools?.answerForMe?.model ??
+          state._judgmentOptions?.model;
+        const mergedAnswerForMe =
+          postureIsAnswerForMe || state._approvalPolicy?.answerForMe !== undefined
+            ? {
+                ...(state._policy?.tools?.answerForMe ?? {}),
+                ...(state._approvalPolicy?.answerForMe ?? {}),
+                ...(model !== undefined ? { model } : {}),
+              }
+            : undefined;
+        const authored = {
+          ...(state._approvalPolicy ?? {}),
+          ...(mergedAnswerForMe !== undefined ? { answerForMe: mergedAnswerForMe } : {}),
+        };
+        const mode =
+          state._approvalPolicy?.mode ?? (state._durableRuns && !postureIsAnswerForMe ? "detach" : "block");
+        return configureApprovalPolicy(authored, mode, [
+          ...builtinTools.map((t) => t.definition),
+          ...(state._toolsOptions?.terminal ? [shellExecuteTool] : []),
+          ...(state._toolsOptions?.tools ?? []).map((t) => t.definition),
+        ]);
+      })(),
       harnessPipeline,
     });
 

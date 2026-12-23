@@ -592,7 +592,12 @@ export type {
   AgentDisconnected,
 } from "./types/cortex-events.js";
 
-export type { JudgmentEvaluated, JudgmentFailed, JudgmentShadow } from "./types/judgment-events.js";
+export type {
+  ApprovalJudged,
+  JudgmentEvaluated,
+  JudgmentFailed,
+  JudgmentShadow,
+} from "./types/judgment-events.js";
 
 export {
   TotNodeStepDataSchema,

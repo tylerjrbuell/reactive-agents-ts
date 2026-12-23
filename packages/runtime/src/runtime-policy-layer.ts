@@ -14,6 +14,7 @@ import {
   ToolPolicyGate,
   makeToolPolicyGate,
   matchToolPolicyPattern,
+  type AnswerForMeOptions,
   type ToolApprovalDecision,
   type ToolApprovalRequest,
   type ToolPolicyConfig,
@@ -142,6 +143,11 @@ export interface RuntimeToolPolicyOptions extends ToolPolicyConfig {
    * never disrupted.
    */
   readonly onEscalate?: OnEscalateHook;
+  /**
+   * Opt-in System-1 approval judge options used when `posture === "answer-for-me"`.
+   * Reuses `@reactive-agents/judgment` (`JudgmentService`); never default-on.
+   */
+  readonly answerForMe?: Omit<AnswerForMeOptions, "humanFallback">;
 }
 
 /**
@@ -498,6 +504,7 @@ export function buildToolPolicyLayer(
 
       const evaluateRaw = (
         req: ToolPolicyRequest,
+        budgetNeutral = false,
       ): Effect.Effect<
         { readonly decision: ToolPolicyDecision; readonly rule?: string },
         never
@@ -644,12 +651,20 @@ export function buildToolPolicyLayer(
 
           // 3. Base per-tool policy rules and atomic call/cost budgets
           const matchedRule = resolvePolicyRule(options.rules, req.toolName);
-          const baseDecision = yield* baseGate.evaluate(req);
+          const baseDecision =
+            budgetNeutral && baseGate.inspect !== undefined
+              ? yield* baseGate.inspect(req)
+              : yield* baseGate.evaluate(req);
           return {
             rule: matchedRule?.pattern ?? "default",
             decision: baseDecision,
           };
         });
+
+      const inspect = (
+        req: ToolPolicyRequest,
+      ): Effect.Effect<ToolPolicyDecision, never> =>
+        evaluateRaw(req, true).pipe(Effect.map(({ decision }) => decision));
 
       const evaluate = (
         req: ToolPolicyRequest,
@@ -694,6 +709,7 @@ export function buildToolPolicyLayer(
 
       return {
         evaluate,
+        inspect,
         rollback: baseGate.rollback,
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       };

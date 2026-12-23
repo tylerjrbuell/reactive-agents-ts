@@ -504,3 +504,35 @@ export function seedRoundFacts(
 ): RunLedger | undefined {
   return inputs.length > 0 ? appendEntries(ledger, inputs) : ledger;
 }
+
+/**
+ * Record one `answer-for-me` approval judgment (System-1 or red-line floor)
+ * onto the append-only RunLedger. Pure — returns a NEW ledger.
+ */
+export function recordApprovalJudged(
+  ledger: RunLedger | undefined,
+  fact: {
+    readonly toolName: string;
+    readonly effect: "read" | "write" | "destructive" | "unknown";
+    readonly tier: "system1" | "redline";
+    readonly model?: string;
+    readonly decision: "approve" | "deny" | "escalate-to-human";
+    readonly confidence?: number;
+    readonly rationale: string;
+    readonly latencyMs: number;
+  },
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, {
+    kind: "approval-judged",
+    iteration,
+    toolName: fact.toolName,
+    effect: fact.effect,
+    tier: fact.tier,
+    ...(fact.model !== undefined ? { model: fact.model } : {}),
+    decision: fact.decision,
+    ...(fact.confidence !== undefined ? { confidence: fact.confidence } : {}),
+    rationale: fact.rationale,
+    latencyMs: fact.latencyMs,
+  });
+}

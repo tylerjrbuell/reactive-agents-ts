@@ -423,11 +423,24 @@ export {
 // ─── Caching ───
 export {
   ToolApprovalGate,
+  consumePreApprovedToolCall,
   definitionRequiresApproval,
   evaluateToolApprovalGate,
+  withPreApprovedToolCall,
   type ToolApprovalRequest,
   type ToolApprovalDecision,
 } from "./governance/tool-approval-gate.js";
+export {
+  checkApprovalRedLine,
+  evaluateAnswerForMe,
+  type AnswerForMeDecision,
+  type AnswerForMeHumanDecision,
+  type AnswerForMeOptions,
+  type AnswerForMeOutcome,
+  type AnswerForMeRequest,
+  type ApprovalJudgedFact,
+  type RedLineCheckResult,
+} from "./governance/answer-for-me.js";
 export {
   ToolPolicyGate,
   evaluateToolPolicyGate,

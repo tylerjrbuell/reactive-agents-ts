@@ -5,6 +5,7 @@
 // ledger ≡ projection(steps); wiki/Decisions/2026-07-22-c1-equivalence-invariant.md).
 // Pure: no Effect, no state, no I/O.
 
+import type { ApprovalJudgedFact } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../types/index.js";
 import { evidenceFromStep } from "../../assembly/evidence-entry.js";
 import { GUARD_OBSERVATION_TAG, TOOL_GATE_ACTOR } from "../state/kernel-constants.js";
@@ -80,6 +81,7 @@ export function stepToEntries(step: ReasoningStep, iteration: number): LedgerEnt
         toolUsed?: string;
         verification?: unknown;
         subAgentLedger?: RunLedger;
+        approvalJudged?: ApprovalJudgedFact;
       }
     | undefined;
 
@@ -168,6 +170,22 @@ export function stepToEntries(step: ReasoningStep, iteration: number): LedgerEnt
       // (via projectStepsToLedger / the ledgerSink) re-bases their seq into the
       // parent's dense index; the `pass` stamp — innermost-wins for a grandchild
       // — rides through untouched because it lives on the entry, not the seq.
+      if (meta?.approvalJudged !== undefined) {
+        const j = meta.approvalJudged;
+        entries.push({
+          kind: "approval-judged",
+          iteration,
+          toolName: j.toolName,
+          effect: j.effect,
+          tier: j.tier,
+          ...(j.model !== undefined ? { model: j.model } : {}),
+          decision: j.decision,
+          ...(j.confidence !== undefined ? { confidence: j.confidence } : {}),
+          rationale: j.rationale,
+          latencyMs: j.latencyMs,
+          stepId: step.id,
+        });
+      }
       if (meta?.subAgentLedger && meta.subAgentLedger.length > 0) {
         for (const { seq: _childSeq, ...rest } of meta.subAgentLedger) {
           entries.push(rest as LedgerEntryInput);

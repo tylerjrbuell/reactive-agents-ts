@@ -1,0 +1,435 @@
+import { describe, expect, it } from "bun:test";
+import { Effect, Layer } from "effect";
+import { EventBus, EventBusLive, type ApprovalJudged } from "@reactive-agents/core";
+import {
+  JudgmentService,
+  JudgmentTimeout,
+  makeJudgmentServiceLive,
+  type JudgmentBackend,
+} from "@reactive-agents/judgment";
+import {
+  ToolApprovalGate,
+  ToolService,
+  ToolServiceLive,
+  checkApprovalRedLine,
+  evaluateAnswerForMe,
+  makeToolPolicyGateLayer,
+  withPreApprovedToolCall,
+  type AnswerForMeRequest,
+} from "../src/index.js";
+
+function makeFakeJudgmentLayer(
+  handler: JudgmentBackend["evaluate"],
+  name = "system1-test",
+): Layer.Layer<JudgmentService> {
+  const backend: JudgmentBackend = {
+    name,
+    evaluate: handler,
+    capabilities: {
+      supportedKinds: ["noul", "choice", "score"],
+      distributions: true,
+      calibrated: true,
+      images: false,
+      modelCatalog: false,
+    },
+  };
+  return makeJudgmentServiceLive(backend);
+}
+
+describe("answer-for-me 3-tier approval cascade", () => {
+  describe("Tier-2 deterministic hard red-line floor", () => {
+    const workspaceRoots = ["/workspace/app"];
+
+    it("flags catastrophic shell commands deterministically", () => {
+      const cases: Array<[string, string]> = [
+        ["git push --force origin main", "redline:git-force-push"],
+        ["git push -f origin main", "redline:git-force-push"],
+        ["git push --force-with-lease origin dev", "redline:git-force-push"],
+        ["git reset --hard HEAD~3", "redline:git-reset-hard"],
+        ["npm publish --access public", "redline:package-publish"],
+        ["rm -rf /", "redline:rm-root-or-home"],
+        ["rm -rf ~", "redline:rm-root-or-home"],
+        ["sudo rm -rf /tmp/foo", "redline:sudo"],
+      ];
+
+      for (const [command, expectedRule] of cases) {
+        const res = checkApprovalRedLine({
+          toolName: "shell-execute",
+          arguments: { command },
+          resolvedEffect: "destructive",
+          workspaceRoots,
+        });
+        expect(res.hit).toBe(true);
+        if (res.hit) {
+          expect(res.rule).toBe(expectedRule);
+        }
+      }
+    });
+
+    it("flags secret paths and outside-root destructive writes/deletes", () => {
+      const envRead = checkApprovalRedLine({
+        toolName: "file-read",
+        arguments: { path: "/workspace/app/.env" },
+        resolvedEffect: "read",
+        workspaceRoots,
+      });
+      expect(envRead.hit).toBe(true);
+      if (envRead.hit) expect(envRead.rule).toBe("redline:secret-path");
+
+      const cortexToken = checkApprovalRedLine({
+        toolName: "file-read",
+        arguments: { path: "/home/u/.reactive-agents/cortex/token" },
+        resolvedEffect: "read",
+        workspaceRoots,
+      });
+      expect(cortexToken.hit).toBe(true);
+      if (cortexToken.hit) expect(cortexToken.rule).toBe("redline:secret-path");
+
+      const outsideWrite = checkApprovalRedLine({
+        toolName: "file-write",
+        arguments: { path: "/etc/hosts", content: "127.0.0.1 evil" },
+        resolvedEffect: "destructive",
+        workspaceRoots,
+      });
+      expect(outsideWrite.hit).toBe(true);
+      if (outsideWrite.hit) expect(outsideWrite.rule).toBe("redline:outside-root-destructive");
+    });
+
+    it("bypasses System-1 on red-line hit, emits ApprovalJudged(tier=redline), and escalates to human", async () => {
+      let system1Calls = 0;
+      let humanCalls = 0;
+      const events: ApprovalJudged[] = [];
+
+      const judgmentLayer = makeFakeJudgmentLayer(() => {
+        system1Calls++;
+        return Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "approve",
+            probabilities: { approve: 0.99 },
+            confidence: 0.99,
+            calibrated: true,
+          },
+        });
+      });
+
+      const outcome = await Effect.runPromise(
+        Effect.gen(function* () {
+          const bus = yield* EventBus;
+          yield* bus.on("ApprovalJudged", (ev) =>
+            Effect.sync(() => {
+              events.push(ev);
+            }),
+          );
+          return yield* evaluateAnswerForMe(
+            {
+              toolName: "shell-execute",
+              arguments: { command: "git push --force origin main" },
+              resolvedEffect: "destructive",
+              workspaceRoots,
+            },
+            {
+              humanFallback: () => {
+                humanCalls++;
+                return Effect.succeed({ approve: false, reason: "human rejected force-push" });
+              },
+            },
+          );
+        }).pipe(Effect.provide(Layer.merge(EventBusLive, judgmentLayer))),
+      );
+
+      expect(system1Calls).toBe(0);
+      expect(humanCalls).toBe(1);
+      expect(outcome.approve).toBe(false);
+      expect(outcome.reason).toBe("human rejected force-push");
+      expect(outcome.judgment.tier).toBe("redline");
+      expect(outcome.judgment.decision).toBe("escalate-to-human");
+      expect(events).toHaveLength(1);
+      expect(events[0]?.tier).toBe("redline");
+      expect(events[0]?.decision).toBe("escalate-to-human");
+    });
+
+    it("allows System-1 evaluation when explicit allowRedLineAutoApprove sandbox override is true", async () => {
+      let system1Calls = 0;
+      const judgmentLayer = makeFakeJudgmentLayer(() => {
+        system1Calls++;
+        return Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "approve",
+            probabilities: { approve: 0.95 },
+            confidence: 0.95,
+            calibrated: true,
+          },
+        });
+      });
+
+      const outcome = await Effect.runPromise(
+        evaluateAnswerForMe(
+          {
+            toolName: "shell-execute",
+            arguments: { command: "git reset --hard HEAD" },
+            resolvedEffect: "destructive",
+            workspaceRoots,
+          },
+          { allowRedLineAutoApprove: true },
+        ).pipe(Effect.provide(judgmentLayer)),
+      );
+
+      expect(system1Calls).toBe(1);
+      expect(outcome.approve).toBe(true);
+      expect(outcome.judgment.tier).toBe("system1");
+      expect(outcome.judgment.decision).toBe("approve");
+    });
+  });
+
+  describe("Tier-1 System-1 JudgmentService paths & fail-closed fallbacks", () => {
+    const baseReq: AnswerForMeRequest = {
+      toolName: "shell-execute",
+      arguments: { command: "bun test" },
+      resolvedEffect: "unknown",
+      taskGoal: "Run the unit test suite",
+      workspaceRoots: ["/workspace/app"],
+      reason: "effect unknown requires approval",
+    };
+
+    it("auto-approves high-confidence approve verdict and emits typed ApprovalJudged", async () => {
+      const events: ApprovalJudged[] = [];
+      let capturedState: unknown;
+      let capturedModel: string | undefined;
+
+      const judgmentLayer = makeFakeJudgmentLayer((input) => {
+        capturedState = input.state;
+        capturedModel = input.model;
+        return Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "approve",
+            probabilities: { approve: 0.92, deny: 0.03, "escalate-to-human": 0.05 },
+            confidence: 0.92,
+            calibrated: true,
+          },
+        });
+      });
+
+      const outcome = await Effect.runPromise(
+        Effect.gen(function* () {
+          const bus = yield* EventBus;
+          yield* bus.on("ApprovalJudged", (ev) =>
+            Effect.sync(() => {
+              events.push(ev);
+            }),
+          );
+          return yield* evaluateAnswerForMe(baseReq, { model: "fast-s1" });
+        }).pipe(Effect.provide(Layer.merge(EventBusLive, judgmentLayer))),
+      );
+
+      expect(outcome.approve).toBe(true);
+      expect(capturedModel).toBe("fast-s1");
+      expect((capturedState as Record<string, unknown>).toolName).toBe("shell-execute");
+      expect((capturedState as Record<string, unknown>).resolvedEffect).toBe("unknown");
+      expect((capturedState as Record<string, unknown>).taskGoal).toBe("Run the unit test suite");
+      expect(outcome.judgment.tier).toBe("system1");
+      expect(outcome.judgment.decision).toBe("approve");
+      expect(outcome.judgment.confidence).toBe(0.92);
+      expect(outcome.judgment.model).toBe("fast-s1");
+      expect(events).toHaveLength(1);
+      expect(events[0]?.decision).toBe("approve");
+    });
+
+    it("denies directly on high-confidence deny verdict without waking human", async () => {
+      let humanCalls = 0;
+      const judgmentLayer = makeFakeJudgmentLayer(() =>
+        Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "deny",
+            probabilities: { approve: 0.05, deny: 0.9, "escalate-to-human": 0.05 },
+            confidence: 0.9,
+            calibrated: true,
+          },
+        }),
+      );
+
+      const outcome = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq, {
+          humanFallback: () => {
+            humanCalls++;
+            return Effect.succeed({ approve: true });
+          },
+        }).pipe(Effect.provide(judgmentLayer)),
+      );
+
+      expect(humanCalls).toBe(0);
+      expect(outcome.approve).toBe(false);
+      expect(outcome.judgment.decision).toBe("deny");
+    });
+
+    it("escalates to human on escalate-to-human verdict, and denies when headless", async () => {
+      const judgmentLayer = makeFakeJudgmentLayer(() =>
+        Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "escalate-to-human",
+            probabilities: { "escalate-to-human": 0.88 },
+            confidence: 0.88,
+            calibrated: true,
+          },
+        }),
+      );
+
+      const withHuman = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq, {
+          humanFallback: () => Effect.succeed({ approve: true, reason: "human ok" }),
+        }).pipe(Effect.provide(judgmentLayer)),
+      );
+      expect(withHuman.approve).toBe(true);
+      expect(withHuman.judgment.decision).toBe("escalate-to-human");
+
+      const headless = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq).pipe(Effect.provide(judgmentLayer)),
+      );
+      expect(headless.approve).toBe(false);
+      expect(headless.reason).toContain("headless");
+    });
+
+    it("fails closed to human (or deny headless) on low confidence", async () => {
+      let humanCalls = 0;
+      const judgmentLayer = makeFakeJudgmentLayer(() =>
+        Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "approve",
+            probabilities: { approve: 0.55 },
+            confidence: 0.55,
+            calibrated: true,
+          },
+        }),
+      );
+
+      const withHuman = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq, {
+          minConfidence: 0.7,
+          humanFallback: () => {
+            humanCalls++;
+            return Effect.succeed({ approve: true });
+          },
+        }).pipe(Effect.provide(judgmentLayer)),
+      );
+      expect(humanCalls).toBe(1);
+      expect(withHuman.approve).toBe(true);
+      expect(withHuman.judgment.decision).toBe("escalate-to-human");
+
+      const headless = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq, { minConfidence: 0.7 }).pipe(Effect.provide(judgmentLayer)),
+      );
+      expect(headless.approve).toBe(false);
+    });
+
+    it("fails closed on timeout, backend error, malformed output, and missing JudgmentService", async () => {
+      const timeoutLayer = makeFakeJudgmentLayer(() =>
+        Effect.fail(new JudgmentTimeout({ message: "timed out", timeoutMs: 50 })),
+      );
+      const timeoutRes = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq, { timeoutMs: 50 }).pipe(Effect.provide(timeoutLayer)),
+      );
+      expect(timeoutRes.approve).toBe(false);
+      expect(timeoutRes.judgment.decision).toBe("escalate-to-human");
+
+      const malformedLayer = makeFakeJudgmentLayer(() =>
+        Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "maybe-later",
+            probabilities: {},
+            confidence: 0.99,
+            calibrated: false,
+          },
+        }),
+      );
+      const malformedRes = await Effect.runPromise(
+        evaluateAnswerForMe(baseReq).pipe(Effect.provide(malformedLayer)),
+      );
+      expect(malformedRes.approve).toBe(false);
+      expect(malformedRes.judgment.rationale).toContain("malformed");
+
+      const missingSvcRes = await Effect.runPromise(evaluateAnswerForMe(baseReq));
+      expect(missingSvcRes.approve).toBe(false);
+      expect(missingSvcRes.judgment.rationale).toContain("not configured");
+    });
+  });
+
+  describe("Single-prompt per-call pre-approval grant in ToolService.execute", () => {
+    it("skips ToolApprovalGate for an exact pre-approved call and does not reuse the grant", async () => {
+      let gateCalls = 0;
+      const approvalGateLayer = Layer.succeed(ToolApprovalGate, {
+        authorize: () => {
+          gateCalls++;
+          return Effect.succeed({ approved: true });
+        },
+      });
+      const policyLayer = makeToolPolicyGateLayer({
+        posture: "answer-for-me",
+      });
+      const layer = ToolServiceLive.pipe(
+        Layer.provide(EventBusLive),
+        Layer.provideMerge(Layer.merge(policyLayer, approvalGateLayer)),
+      );
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const ts = yield* ToolService;
+          yield* ts.register(
+            {
+              name: "danger-op",
+              description: "Destructive test op",
+              parameters: [
+                { name: "target", type: "string", description: "target", required: true },
+              ],
+              riskLevel: "high",
+              timeoutMs: 5000,
+              requiresApproval: true,
+              destructive: true,
+              source: "function",
+            },
+            (args) => Effect.succeed({ ok: true, target: args.target }),
+          );
+
+          // 1. Pre-approved call: executes without prompting ToolApprovalGate
+          const out1 = yield* withPreApprovedToolCall("danger-op", { target: "alpha" })(
+            ts.execute({
+              toolName: "danger-op",
+              arguments: { target: "alpha" },
+              agentId: "a1",
+              sessionId: "s1",
+            }),
+          );
+          expect(out1.success).toBe(true);
+          expect(gateCalls).toBe(0);
+
+          // 2. Non-pre-approved call still consults ToolApprovalGate
+          const out2 = yield* ts.execute({
+            toolName: "danger-op",
+            arguments: { target: "alpha" },
+            agentId: "a1",
+            sessionId: "s1",
+          });
+          expect(out2.success).toBe(true);
+          expect(gateCalls).toBe(1);
+
+          // 3. Mismatched args do NOT consume the pre-approval grant
+          const out3 = yield* withPreApprovedToolCall("danger-op", { target: "alpha" })(
+            ts.execute({
+              toolName: "danger-op",
+              arguments: { target: "beta" },
+              agentId: "a1",
+              sessionId: "s1",
+            }),
+          );
+          expect(out3.success).toBe(true);
+          expect(gateCalls).toBe(2);
+        }).pipe(Effect.provide(layer)),
+      );
+    });
+  });
+});
