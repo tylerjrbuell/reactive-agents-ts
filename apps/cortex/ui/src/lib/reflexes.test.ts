@@ -85,6 +85,8 @@ describe("reflexes pure helpers & Starter Archetypes", () => {
     draft.overrideModel = "gpt-4o-mini";
     draft.deliveryTarget = "silent-unless-alert";
     draft.letAutonomicReact = true;
+    draft.precheckCommand = "git status --porcelain";
+    draft.precheckTimeoutMs = "5000";
     draft.coalesceWindowMs = "30000";
     draft.maxConsecutiveFailures = "4";
 
@@ -102,6 +104,8 @@ describe("reflexes pure helpers & Starter Archetypes", () => {
       letAutonomicReact: true,
     });
     expect(payload.flowControl?.precheckEnabled).toBe(true);
+    expect(payload.flowControl?.precheckCommand).toBe("git status --porcelain");
+    expect(payload.flowControl?.precheckTimeoutMs).toBe(5000);
     expect(payload.flowControl?.coalesceWindowMs).toBe(30000);
     expect(payload.flowControl?.maxConsecutiveFailures).toBe(4);
   });

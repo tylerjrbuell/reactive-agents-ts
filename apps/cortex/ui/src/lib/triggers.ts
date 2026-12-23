@@ -162,8 +162,18 @@ export interface TriggerFlowControl {
   readonly debounceSeconds?: number;
   readonly rateLimitPerHour?: number;
   readonly precheckEnabled?: boolean;
+  readonly precheckCommand?: string;
+  readonly precheckTimeoutMs?: number;
+  readonly precheckCwd?: string;
+  readonly precheckWakeOnTimeout?: boolean;
   readonly coalesceWindowMs?: number;
   readonly maxConsecutiveFailures?: number;
+}
+
+export interface TriggerCatchUpConfig {
+  readonly mode?: "skip" | "fire-once" | "fire-all";
+  readonly graceMs?: number;
+  readonly maxFires?: number;
 }
 
 export interface TriggerConfig {
@@ -171,6 +181,7 @@ export interface TriggerConfig {
   readonly cron?: string;
   readonly intervalSeconds?: number;
   readonly timezone?: string;
+  readonly catchUp?: TriggerCatchUpConfig;
   readonly quietHoursStart?: string;
   readonly quietHoursEnd?: string;
   readonly eventName?: string;

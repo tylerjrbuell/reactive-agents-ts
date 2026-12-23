@@ -8,7 +8,7 @@
  */
 import * as crypto from "node:crypto";
 import { Effect, Either, Schema } from "effect";
-import { parseCron } from "@reactive-agents/gateway";
+import { evaluateCommandPrecheck, parseCron } from "@reactive-agents/gateway";
 import { getGatewayAgent, getGatewayAgents } from "../db/queries.js";
 import type { AutonomicsDb } from "./autonomics.js";
 import type { BotInboxOptions } from "./bot-inbox.js";
@@ -716,6 +716,27 @@ export const simulateTrigger = (
             `Rate limit reached (${lastHourCount}/${rule.flowControl.rateLimitPerHour} runs in the last hour).`,
           );
         }
+      }
+    }
+
+    const precheckCmd = rule.flowControl.precheckCommand?.trim();
+    if (rule.flowControl.precheckEnabled !== false && precheckCmd) {
+      const precheckRes = yield* evaluateCommandPrecheck({
+        command: precheckCmd,
+        ...(rule.flowControl.precheckCwd?.trim() ? { cwd: rule.flowControl.precheckCwd.trim() } : {}),
+        ...(rule.flowControl.precheckTimeoutMs !== undefined
+          ? { timeoutMs: rule.flowControl.precheckTimeoutMs }
+          : {}),
+        ...(rule.flowControl.precheckWakeOnTimeout !== undefined
+          ? { wakeOnTimeout: rule.flowControl.precheckWakeOnTimeout }
+          : {}),
+      });
+      if (!precheckRes.wake) {
+        return finish(
+          false,
+          "suppressed",
+          `Precheck command suppressed (${precheckRes.reason ?? "failed"}).`,
+        );
       }
     }
 

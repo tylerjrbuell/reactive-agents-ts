@@ -597,5 +597,62 @@ describe("triggers service (shared multi-trigger backend)", () => {
       expect(atEnd.outcome).toBe("fired");
       expect(atEnd.triggerOutcome).toBe("matched");
     });
+
+    it("simulateTrigger enforces zero-token shell precheckCommand and timeout", async () => {
+      const suppressed = await Effect.runPromise(
+        simulateTrigger(db, {
+          draft: {
+            autonomicId: "pr-bot",
+            name: "Precheck Fail",
+            kind: "manual",
+            flowControl: { precheckEnabled: true, precheckCommand: "exit 1", precheckTimeoutMs: 2_000 },
+            promptTemplate: "Run task",
+          },
+        }),
+      );
+      expect(suppressed.ok).toBe(true);
+      if (suppressed.ok) {
+        expect(suppressed.result.matched).toBe(false);
+        expect(suppressed.result.outcome).toBe("suppressed");
+        expect(suppressed.result.reason).toContain("Precheck command suppressed");
+        expect(suppressed.result.tokensUsed).toBe(0);
+      }
+
+      const timedOut = await Effect.runPromise(
+        simulateTrigger(db, {
+          draft: {
+            autonomicId: "pr-bot",
+            name: "Precheck Timeout",
+            kind: "manual",
+            flowControl: { precheckEnabled: true, precheckCommand: "sleep 2", precheckTimeoutMs: 50 },
+            promptTemplate: "Run task",
+          },
+        }),
+      );
+      expect(timedOut.ok).toBe(true);
+      if (timedOut.ok) {
+        expect(timedOut.result.matched).toBe(false);
+        expect(timedOut.result.outcome).toBe("suppressed");
+        expect(timedOut.result.reason).toContain("precheck-timeout");
+      }
+
+      const passed = await Effect.runPromise(
+        simulateTrigger(db, {
+          draft: {
+            autonomicId: "pr-bot",
+            name: "Precheck Pass",
+            kind: "manual",
+            flowControl: { precheckEnabled: true, precheckCommand: "printf ok", precheckTimeoutMs: 2_000 },
+            promptTemplate: "Run task",
+          },
+        }),
+      );
+      expect(passed.ok).toBe(true);
+      if (passed.ok) {
+        expect(passed.result.matched).toBe(true);
+        expect(passed.result.outcome).toBe("matched");
+        expect(passed.result.tokensUsed).toBe(0);
+      }
+    });
   });
 });
