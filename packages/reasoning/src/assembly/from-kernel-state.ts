@@ -302,11 +302,17 @@ export function fromKernelState(
       ? resolveTierProfile(capability.tier).contextEconomy.compactionTriggerRatio
       : undefined;
 
+  // No model reply yet, but the harness already ran a tool (input prefetch):
+  // the thread ends on a tool result, and the tail must not stand alone there.
+  const actions = state.steps.filter((s) => s.type === "action");
+  const harnessActedFirst = actions.length > 0 && actions.every((s) => s.metadata?.initiator === "harness");
+
   return {
     log,
     capability,
     store,
     persona: personaWithEnv,
+    ...(harnessActedFirst ? { restateTask: true } : {}),
     ...(state.skillsContext ? { skillsContext: state.skillsContext } : {}),
     tools: toolsWithPolicy,
     ...(priorContext?.trim() ? { priorContext } : {}),

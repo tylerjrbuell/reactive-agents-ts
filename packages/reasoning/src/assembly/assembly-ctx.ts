@@ -66,6 +66,14 @@ export interface AssemblyInput {
    */
   readonly resourceMeter?: string;
   /**
+   * Every tool call so far was the harness's own (input prefetch), so the thread
+   * ends on a tool result with no model turn yet. volatileTailStage then carries
+   * the harness-status tail in a user turn that restates the task first, so the
+   * tail never stands alone as the model's only visible user turn. Absent ⇒
+   * byte-identical to before.
+   */
+  readonly restateTask?: boolean;
+  /**
    * True when the run is suspended awaiting human tool approval (GH #327).
    * `compactHistoryStage` defers compaction until the approval resolves so
    * pending tool-call IDs and rationale are never summarized away mid-gate.
