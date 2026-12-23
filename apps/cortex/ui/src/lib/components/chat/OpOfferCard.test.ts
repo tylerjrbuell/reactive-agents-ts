@@ -150,5 +150,11 @@ describe("OpOfferCard", () => {
     expect(errored).toContain('role="alert"');
     expect(errored).toContain("Bot ID already exists.");
     expect(errored).toContain("Retry");
+    expect(errored).toContain('data-status="pending"');
+    expect(errored).toContain('data-testid="op-offer-dismiss-btn"');
+    // Fields stay editable after a failed accept.
+    const idInput = /<input[^>]*data-testid="op-offer-input-id"[^>]*>/.exec(errored)?.[0] ?? "";
+    expect(idInput).not.toBe("");
+    expect(idInput).not.toContain("disabled");
   });
 });

@@ -35,6 +35,7 @@ import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
+import type { ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
 import { resolveScratchDataDir, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
@@ -174,6 +175,11 @@ export interface LaunchParams {
    * approved or denied from the desk.
    */
   readonly approvalPolicy?: CortexApprovalPolicy;
+  /**
+   * Tool Posture the desk run asks for (`POST /api/runs` `toolPosture`). Decides the scopes of the
+   * run's shell token (`deskShellLease`); absent means the legacy `explicit` scopes.
+   */
+  readonly toolPosture?: ToolPosture;
   /**
    * Test-only: scripted `test`-provider turns (`.withTestScenario`). Not exposed
    * on any HTTP route schema — for driving the real `start()` path deterministically

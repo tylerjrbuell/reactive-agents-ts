@@ -728,6 +728,8 @@ export function renderTriggerPromptTemplate(
   const rendered = template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, token: string) => {
     if (token === "now") return nowIso;
     if (token === "event.name") return ctx.eventName;
+    // The whole payload is an object: serialize it, never let it stringify to "[object Object]".
+    if (token === "event.payload") return JSON.stringify(ctx.payload);
     if (token === "trigger.name") return ctx.trigger.name;
     if (token === "trigger.id") return ctx.trigger.id;
     if (token === "trigger.kind") return ctx.trigger.kind;

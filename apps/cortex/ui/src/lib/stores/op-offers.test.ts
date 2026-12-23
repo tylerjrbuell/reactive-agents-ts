@@ -171,4 +171,90 @@ describe("op-offers store & helpers", () => {
     expect(store.snapshot().offers[0]?.error).toContain("must be lowercase");
     expect(store.snapshot().settledIds).not.toContain("offer_abc123");
   });
+
+  test("422 accept failure keeps the card pending, shows the error, then a retry succeeds", async () => {
+    const storage = makeMemoryStorage();
+    let attempts = 0;
+    const fetchMock = async (url: string): Promise<Response> => {
+      if (url.includes("/offers?sessionId=")) {
+        return new Response(JSON.stringify({ offers: [sampleOffer] }), { status: 200 });
+      }
+      if (url.endsWith("/accept")) {
+        attempts += 1;
+        if (attempts === 1) {
+          // Op run failure: server answers 422 with the failed (still pending) offer.
+          return new Response(
+            JSON.stringify({
+              error: "op-failed",
+              message: "Bot already exists.",
+              offer: { ...sampleOffer, error: "Bot already exists." },
+            }),
+            { status: 422 },
+          );
+        }
+        if (attempts === 2) {
+          // 422 without an offer body and a non-JSON payload.
+          return new Response("Unprocessable", { status: 422 });
+        }
+        return new Response(
+          JSON.stringify({ ok: true, offer: { ...sampleOffer, status: "accepted" } }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const store = createOpOffersStore(fetchMock, { storage });
+    await store.load("sess-1");
+
+    const first = await store.accept("offer_abc123", { id: "daily-digest" });
+    expect(first.ok).toBe(false);
+    expect(store.snapshot().offers.map((o) => o.offerId)).toEqual(["offer_abc123"]);
+    expect(store.snapshot().offers[0]?.error).toBe("Bot already exists.");
+    expect(store.snapshot().offers[0]?.status).toBe("pending");
+    expect(store.snapshot().settledIds).not.toContain("offer_abc123");
+    expect(store.snapshot().busy).toEqual([]);
+
+    const second = await store.accept("offer_abc123", { id: "daily-digest" });
+    expect(second.ok).toBe(false);
+    expect(store.snapshot().offers.length).toBe(1);
+    expect(store.snapshot().offers[0]?.error).toBe("Request failed (422)");
+
+    const third = await store.accept("offer_abc123", { id: "daily-digest-2" });
+    expect(third.ok).toBe(true);
+    expect(store.snapshot().offers).toEqual([]);
+    expect(store.snapshot().settledIds).toContain("offer_abc123");
+  });
+
+  test("404/409 accept failure whose offer has no error field still surfaces the message", async () => {
+    const fetchMock = async (url: string): Promise<Response> => {
+      if (url.includes("/offers?sessionId=")) {
+        return new Response(JSON.stringify({ offers: [sampleOffer] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({ error: "conflict", message: "Offer is being executed.", offer: sampleOffer }),
+        { status: 409 },
+      );
+    };
+    const store = createOpOffersStore(fetchMock, { storage: makeMemoryStorage() });
+    await store.load("sess-1");
+    const res = await store.accept("offer_abc123", { id: "x" });
+    expect(res.ok).toBe(false);
+    expect(store.snapshot().offers.length).toBe(1);
+    expect(store.snapshot().offers[0]?.error).toBe("Offer is being executed.");
+  });
+
+  test("a network error on accept keeps the card with an inline error", async () => {
+    const fetchMock = async (url: string): Promise<Response> => {
+      if (url.includes("/offers?sessionId=")) {
+        return new Response(JSON.stringify({ offers: [sampleOffer] }), { status: 200 });
+      }
+      throw new Error("network down");
+    };
+    const store = createOpOffersStore(fetchMock, { storage: makeMemoryStorage() });
+    await store.load("sess-1");
+    const res = await store.accept("offer_abc123", { id: "x" });
+    expect(res.ok).toBe(false);
+    expect(store.snapshot().offers[0]?.error).toBe("network down");
+  });
 });

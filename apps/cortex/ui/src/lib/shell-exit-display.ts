@@ -15,7 +15,9 @@ export interface ShellResultView {
 }
 
 const EXIT_CODE_JSON_RE = /"exitCode"\s*:\s*(-?\d+)/;
-const EXIT_CODE_TEXT_RE = /\bexit(?:\s+code|Code)?\s*[:=]\s*(-?\d+)/i;
+/** Kernel tool-execution tag appended to shell output: `\n\n[exit code N]` (no separator). */
+const EXIT_CODE_BRACKET_RE = /\[exit\s+code\s*[:=]?\s*(-?\d+)\s*\]/i;
+const EXIT_CODE_TEXT_RE =/\bexit(?:\s+code|Code)?\s*[:=]\s*(-?\d+)/i;
 
 function isShellExecuteTool(toolName: string): boolean {
   return splitToolName(toolName).tool === "shell-execute";
@@ -56,7 +58,7 @@ export function parseShellResult(toolName: string, result: string | undefined): 
       badgeLabel: `exit ${exitCode}`,
     };
   }
-  const match = EXIT_CODE_JSON_RE.exec(clean) ?? EXIT_CODE_TEXT_RE.exec(clean);
+  const match = EXIT_CODE_JSON_RE.exec(clean) ?? EXIT_CODE_BRACKET_RE.exec(clean) ?? EXIT_CODE_TEXT_RE.exec(clean);
   if (!match) return null;
   const exitCode = Number.parseInt(match[1] ?? "", 10);
   if (!Number.isFinite(exitCode)) return null;
