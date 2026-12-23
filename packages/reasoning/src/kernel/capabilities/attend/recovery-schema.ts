@@ -39,6 +39,13 @@ const RECOVERY_PATHS_MAX = 2;
 const RECOVERY_SCHEMA_MAX_DEPTH = 2;
 /** Depth bound for a full error-path render (a guard, not a budget). */
 const RECOVERY_FULL_DEPTH = 8;
+/** Maximum enum values shown verbatim before collapsing to `(+N more)`. */
+const RECOVERY_ENUM_MAX_ITEMS = 5;
+
+function formatEnumValues(values: readonly (string | number)[]): string {
+  if (values.length <= RECOVERY_ENUM_MAX_ITEMS) return values.join("|");
+  return `${values.slice(0, RECOVERY_ENUM_MAX_ITEMS).join("|")} (+${values.length - RECOVERY_ENUM_MAX_ITEMS} more)`;
+}
 
 type SchemaNode = Readonly<Record<string, unknown>>;
 
@@ -72,7 +79,7 @@ function renderSchemaNode(node: SchemaNode, depth: number, maxDepth: number): st
         : "any";
   const rawValues = Array.isArray(node.enum) ? node.enum : node.const !== undefined ? [node.const] : [];
   const values = rawValues.filter((v): v is string | number => typeof v === "string" || typeof v === "number");
-  const head = values.length > 0 ? `${type} (one of: ${values.join("|")})` : type;
+  const head = values.length > 0 ? `${type} (one of: ${formatEnumValues(values)})` : type;
   if (depth >= maxDepth) return head;
   if (isRecord(node.items)) return `${head} of ${renderSchemaNode(node.items, depth + 1, maxDepth)}`;
   const required = new Set(Array.isArray(node.required) ? node.required.filter((r): r is string => typeof r === "string") : []);
@@ -112,7 +119,7 @@ function renderParameter(p: ToolParamSchema): string {
   // A verbatim JSON Schema (MCP registration) is the whole truth when present.
   const verbatim: unknown = "jsonSchema" in p ? p.jsonSchema : undefined;
   if (isRecord(verbatim)) return `${p.name} (${renderSchemaNode(verbatim, 0, RECOVERY_SCHEMA_MAX_DEPTH)}${required})`;
-  const values = p.enum !== undefined && p.enum.length > 0 ? `, one of: ${p.enum.join("|")}` : "";
+  const values = p.enum !== undefined && p.enum.length > 0 ? `, one of: ${formatEnumValues(p.enum)}` : "";
   const nested = p.items !== undefined ? ` of ${renderSchemaNode(p.items, 1, RECOVERY_SCHEMA_MAX_DEPTH)}` : "";
   return `${p.name} (${p.type}${required}${values})${nested}`;
 }
@@ -373,12 +380,14 @@ export function formatToolParametersForRecovery(tool: ToolSchema, keep: Readonly
   let dropped = false;
   // Siblings first: drop un-named parameters from the end until the list
   // (with its "; …" marker once anything is gone) fits.
-  while (prefix.length + join(kept).length + (dropped ? 3 : 0) > RECOVERY_SCHEMA_MAX_CHARS) {
+  while (kept.length > 1 && prefix.length + join(kept).length + (dropped ? 3 : 0) > RECOVERY_SCHEMA_MAX_CHARS) {
     const last = kept.map((e) => keep.has(e.name)).lastIndexOf(false);
     if (last < 0) break;
     kept = kept.filter((_, i) => i !== last);
     dropped = true;
   }
-  const text = `${prefix}${join(kept)}${dropped ? "; …" : ""}`;
+  const body = join(kept);
+  const suffix = dropped ? (body.length > 0 ? "; …" : "…") : "";
+  const text = `${prefix}${body}${suffix}`;
   return boundText(text, RECOVERY_SCHEMA_MAX_CHARS);
 }

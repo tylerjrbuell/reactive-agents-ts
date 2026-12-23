@@ -1,42 +1,9 @@
 /**
  * Tool Surface Resolver — ONE place computes what the model can see and call
- * each iteration (Adaptive Harness Overhaul Phase 2, pillar 6 seed,
- * 2026-07-07).
- *
- * Born from the 2026-07-07 rw-7/8/9 100%→0 regression: visibility was decided
- * by four sequential filter sites across two packages, with `requiredTools`
- * acting as an implicit visibility floor in three of them. When a task
- * declared a minimal requiredTools list, the other floors silently vanished
- * and an explicitly-requested tool (file-write) became invisible under lazy
- * disclosure. Diagnosing it took a debug tap because NO site could say WHY a
- * tool was hidden.
- *
- * This module unifies the kernel's per-iteration stages behind one call:
- *   1. context-pressure narrowing  (final-answer-only, non-lazy arm)
- *   2. lazy disclosure / classification pruning  (computePromptSchemas —
- *      moved here verbatim from think.ts, its unit pins unchanged)
- *   3. required-tools gate narrowing  (previously buildToolSchemas in
- *      context-utils.ts)
- * Under disclosure "auto" (the local and mid tier default) stage 2 is the tool
- * schema allocator (tool-schema-allocator.ts): each permitted tool ships
- * full, compact or as an index line within the tools-array budget, and the
- * result's `allocation` carries that presentation for the wire and the trace.
- * It returns a per-tool REASON map so the next rw-9-class diagnosis is one
- * trace line (`tool-surface-resolved`), not a debug tap.
- *
- * Two invariants the resolver enforces BY CONSTRUCTION (property-tested in
- * tool-surface.test.ts):
- *   - FLOOR: explicit `allowedTools` and META tools always survive pruning.
- *   - NEVER-PRUNE-TO-META-ONLY: a prune that strands the model with zero
- *     domain tools falls back to the unpruned set.
- *
- * Still outside the resolver (documented, deliberate):
- *   - The recall overflow gate (think.ts) — it needs the assembled
- *     conversation window, which is built AFTER the prompt schemas. Its
- *     verdict is appended to the trace event's reason map by the caller.
- *   - The runtime's build-time 5-stage prep (tool-schemas.ts) — produces the
- *     run-level `availableToolSchemas` this resolver consumes per iteration.
- *     Merging it is the follow-up wave of Phase 2.
+ * each iteration (Adaptive Harness Overhaul Phase 2). Unifies pressure
+ * narrowing, lazy disclosure / classification pruning (or the "auto" tool
+ * schema allocator), and required-tools gate narrowing, returning a per-tool
+ * reason map for `tool-surface-resolved`.
  */
 
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
@@ -55,6 +22,7 @@ import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
 import { requestedChange } from "@reactive-agents/core";
 import { lookupTools, rankForRequestedChange, requestedWriteTools, toolEffectClass } from "../comprehend/requested-write.js";
+import { matchesAllowedTool } from "../act/allowed-tools-match.js";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.
@@ -144,7 +112,7 @@ export function computePromptSchemas(opts: {
       ...allowedTools,
     ]);
     promptSchemas = effectiveSchemas.filter(
-      (ts) => allowed.has(ts.name) || META_TOOL_SET.has(ts.name),
+      (ts) => allowed.has(ts.name) || matchesAllowedTool(ts.name, allowedTools) || META_TOOL_SET.has(ts.name),
     );
   } else {
     promptSchemas =
@@ -153,7 +121,7 @@ export function computePromptSchemas(opts: {
             (ts) =>
               classifiedRequired.includes(ts.name) ||
               classifiedRelevant.includes(ts.name) ||
-              allowedTools.includes(ts.name) ||
+              matchesAllowedTool(ts.name, allowedTools) ||
               META_TOOL_SET.has(ts.name),
           )
         : effectiveSchemas;
@@ -186,7 +154,7 @@ export function delegationCompanion(
   requiredTools: readonly string[] = [],
 ): readonly ToolSchema[] {
   if (!onSurface.some((ts) => isDelegationTool(ts.name)) || onSurface.some((ts) => ts.name === DELEGATION_COMPANION)) return [];
-  const permitted = allowedTools.length === 0 || allowedTools.includes(DELEGATION_COMPANION) || requiredTools.includes(DELEGATION_COMPANION);
+  const permitted = allowedTools.length === 0 || matchesAllowedTool(DELEGATION_COMPANION, allowedTools) || requiredTools.includes(DELEGATION_COMPANION);
   return permitted ? candidates.filter((ts) => ts.name === DELEGATION_COMPANION).slice(0, 1) : [];
 }
 
@@ -545,7 +513,7 @@ function visibleReason(
   // they are never the reason a tool shows (a discovered tool said
   // "allowed-floor" before 2026-11-10). Under the allocator ("auto") the
   // allowlist bounds permission too.
-  if (!strictDiscover && !autoMode && inputs.allowedTools.includes(name)) return "allowed-floor";
+  if (!strictDiscover && !autoMode && matchesAllowedTool(name, inputs.allowedTools)) return "allowed-floor";
   if (!strictDiscover && inputs.relevantTools.includes(name)) return "relevant";
   if (!strictDiscover && (inputs.floorTools ?? []).includes(name)) return "builtins-floor";
   // Ranked below `relevant` so a classified run never reports this reason.
@@ -599,8 +567,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // the contract deny-list beats discovery by construction; the pressure arm
   // below still replaces the whole set, so discovery never re-widens it.
   const augmentedNames = new Set(inputs.augmented.map((ts) => ts.name));
+  const allowedByWhitelist = (n: string): boolean =>
+    inputs.allowedTools.length === 0 || META_TOOL_SET.has(n) || inputs.requiredTools.includes(n) || matchesAllowedTool(n, inputs.allowedTools);
   const discoveredFromCatalog: readonly ToolSchema[] = (inputs.catalog ?? []).filter(
-    (ts) => discoveredSet.has(ts.name) && !augmentedNames.has(ts.name),
+    (ts) => discoveredSet.has(ts.name) && !augmentedNames.has(ts.name) && allowedByWhitelist(ts.name),
   );
 
   const augmented = permitted([...inputs.augmented, ...discoveredFromCatalog]);
@@ -672,7 +642,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     .filter((ts) => !META_TOOL_SET.has(ts.name));
   const namedSet = new Set(toolsNamedInTask(inputs.taskText, permittedDomain));
   const owedSet = new Set(
-    [...(inputs.owedTools ?? []), ...namedSet].filter((n) => inputs.allowedTools.length === 0 || inputs.allowedTools.includes(n) || inputs.requiredTools.includes(n)),
+    [...(inputs.owedTools ?? []), ...namedSet].filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
+  );
+  const focusedSet = new Set(
+    (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
   const essential = new Set([...(change?.essential ?? []), ...owedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
@@ -727,7 +700,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const owedAdded: readonly ToolSchema[] = pressureArm
     ? []
     : permittedDomain.filter((ts) => owedSet.has(ts.name) && !prunedNames.has(ts.name));
-  const budgeted = owedAdded.length > 0 ? [...pruned, ...owedAdded] : pruned;
+  const focusedAdded: readonly ToolSchema[] = pressureArm
+    ? []
+    : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name));
+  const budgeted = owedAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...owedAdded, ...focusedAdded] : pruned;
   // Never-zero floor: a surface with no domain tool while some tool is
   // permitted gets the floor's picks (the pressure arm's final-answer-only
   // narrowing is deliberate and stays). A task-named pin alone does not count

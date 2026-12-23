@@ -158,11 +158,30 @@ export function resolveTurnBlockApprovals(args: {
   readonly isBlockedByPolicy: (toolName: string) => boolean;
   readonly isHandledInline: (toolName: string) => boolean;
 }): Effect.Effect<ReadonlyMap<string, BlockApprovalOutcome> | undefined, never> {
-  if (args.calls.length <= 1) return Effect.succeed(undefined);
-
   return Effect.gen(function* () {
     const envelopeOpt = yield* Effect.serviceOption(RunEnvelope);
     const policy = Option.getOrUndefined(envelopeOpt)?.rails.approvalPolicy ?? args.input.approvalPolicy;
+
+    // Detach-mode approval resume (Item 289 / B1): `runner-resume-reentry.ts`
+    // sets `approvalBypass: true` exclusively for the human-approved call(s)
+    // being re-executed on resume, then clears it immediately after `handleActing`.
+    // Pass `{ gated: true, approved: true }` via `preResolvedApprovals` so
+    // `executeToolAndObserve` wraps the execution with a one-shot
+    // `PreApprovedToolCallGrant` (`withPreApprovedToolCall`), preventing
+    // `ToolService.execute` from failing closed when no `ToolApprovalGate` is
+    // attached. Unapproved / denied / policy-blocked calls never reach here.
+    if (args.state.meta.approvalBypass === true && (policy === undefined || policy.mode === "detach")) {
+      const resumedApproved = new Map<string, BlockApprovalOutcome>();
+      for (const raw of args.calls) {
+        const healed = args.healCall(raw);
+        const tc = healed.succeeded ? healed.call : raw;
+        if (args.isBlockedByPolicy(tc.name) || args.isHandledInline(tc.name)) continue;
+        resumedApproved.set(tc.id, { gated: true, approved: true });
+      }
+      return resumedApproved.size > 0 ? resumedApproved : undefined;
+    }
+
+    if (args.calls.length <= 1) return undefined;
     if (policy?.mode !== "block") return undefined;
 
     const batchCalls: BatchApprovalCall[] = [];

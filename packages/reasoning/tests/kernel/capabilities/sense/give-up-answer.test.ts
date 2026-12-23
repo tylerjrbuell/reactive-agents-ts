@@ -228,3 +228,55 @@ describe("isNotDoneStatement (issue #314 invariant 3)", () => {
     expect(decideGiveUpGate({ ...input, text: "All work is complete." }).fires).toBe(false);
   });
 });
+
+// Item 289 / B4: direct capability/availability inquiries answered truthfully
+// stay completed, while real task-execution give-ups remain caught.
+describe("direct capability inquiries & discover-tools absence (Item 289 / B4)", () => {
+  const base = {
+    settled: false,
+    rawTerminal: "end_turn",
+    steps: [step("thought")],
+    toolsVisible: true,
+    requiredToolCount: 0,
+    posture: undefined,
+  } as const;
+
+  it("does NOT flip truthful negative answers to direct capability questions", () => {
+    expect(
+      decideGiveUpGate({ ...base, task: "Do you have access to the gh cli?", text: "No — I don't have access to the gh CLI." }),
+    ).toEqual({ fires: false, giveUpArm: false });
+    expect(
+      decideGiveUpGate({
+        ...base,
+        task: "Can you access a shell?",
+        text: "Based on the tool execution I just attempted, I don't have direct shell/terminal access.",
+      }),
+    ).toEqual({ fires: false, giveUpArm: false });
+    expect(
+      decideGiveUpGate({ ...base, task: "Is the gh CLI available?", text: "No, none of the available tools provide gh CLI access." }),
+    ).toEqual({ fires: false, giveUpArm: false });
+  });
+
+  it("does NOT flip when discover-tools ran and confirmed absence (task omitted)", () => {
+    const discoverMiss = {
+      ...step("observation", obs("discover-tools", true)),
+      content: 'No catalog tool matched "gh". Call discover-tools with no query to list every catalog tool.',
+    };
+    expect(
+      decideGiveUpGate({ ...base, steps: [discoverMiss], text: "No — I don't have access to the gh CLI." }),
+    ).toEqual({ fires: false, giveUpArm: false });
+  });
+
+  it("STILL catches real task-execution give-ups", () => {
+    expect(
+      decideGiveUpGate({ ...base, task: "Run git status", text: "I don't have access to a shell tool, so I cannot run git status." }),
+    ).toEqual({ fires: true, giveUpArm: true });
+    expect(
+      decideGiveUpGate({
+        ...base,
+        task: "Fetch the last 25 commits using the gh cli",
+        text: "I don't have a tool that runs gh, so I cannot complete this task.",
+      }),
+    ).toEqual({ fires: true, giveUpArm: true });
+  });
+});

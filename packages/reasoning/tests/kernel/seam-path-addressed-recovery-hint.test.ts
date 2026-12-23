@@ -260,3 +260,66 @@ describe("a simple subschema at the failing path carries one example value", () 
     expect(resolveErrorPaths(CREATE_SCHEMA, "pages.0.properties: Invalid input").map((r) => r.example)).toEqual([undefined]);
   });
 });
+
+// Item 289 / B3b: truncate long enum lists and guard empty join against "; …".
+describe("long enum truncation & empty-join guard (Item 289 / B3b)", () => {
+  const ops51 = Array.from({ length: 51 }, (_, i) => `domain.operation_${i}`);
+
+  it("truncates a 51-value param enum so op, input, and offer all fit cleanly", () => {
+    const cortexTool: ToolSchema = {
+      name: "cortex",
+      description: "Cortex control plane",
+      parameters: [
+        { name: "op", type: "string", required: true, enum: ops51 },
+        { name: "input", type: "object", required: false },
+        { name: "offer", type: "boolean", required: false },
+      ],
+    };
+    const text = formatToolParametersForRecovery(cortexTool);
+    expect(text).not.toBe("cortex parameters: ; …");
+    expect(text).not.toContain("parameters: ;");
+    expect(text.length).toBeLessThanOrEqual(600);
+    expect(text).toContain("op (string, required, one of: domain.operation_0|domain.operation_1|domain.operation_2|domain.operation_3|domain.operation_4 (+46 more))");
+    expect(text).toContain("input (object)");
+    expect(text).toContain("offer (boolean)");
+  });
+
+  it("truncates a 51-value jsonSchema enum too", () => {
+    const cortexTool: ToolSchema = {
+      name: "cortex",
+      description: "Cortex control plane",
+      parameters: [
+        { name: "op", type: "string", required: true, jsonSchema: { type: "string", enum: ops51 } },
+        { name: "input", type: "object", required: false },
+      ],
+    };
+    const text = formatToolParametersForRecovery(cortexTool);
+    expect(text).not.toContain("parameters: ;");
+    expect(text).toContain("(+46 more)");
+    expect(text).toContain("input (object)");
+  });
+
+  it("never produces a stray leading '; ' even when the only parameter exceeds max chars", () => {
+    const hugeSingle: ToolSchema = {
+      name: "giant",
+      description: "",
+      parameters: [
+        {
+          name: "payload",
+          type: "object",
+          required: true,
+          jsonSchema: {
+            type: "object",
+            properties: Object.fromEntries(
+              Array.from({ length: 40 }, (_, i) => [`very_long_property_name_${i}`, { type: "string" }]),
+            ),
+          },
+        },
+      ],
+    };
+    const text = formatToolParametersForRecovery(hugeSingle);
+    expect(text).not.toContain("parameters: ;");
+    expect(text).toContain("payload (");
+    expect(text.length).toBeLessThanOrEqual(600);
+  });
+});

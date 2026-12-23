@@ -8,10 +8,12 @@
  * already-approved call execute without re-pausing.
  */
 import { describe, it, expect } from "bun:test";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
+import { EventBusLive } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
-import { TextParseDriver } from "@reactive-agents/tools";
+import { runApprovalResumeReentry } from "../../../src/kernel/loop/runner-resume-reentry.js";
+import { TextParseDriver, ToolService, ToolServiceLive, makeToolPolicyGateLayer } from "@reactive-agents/tools";
 import {
   initialKernelState,
   noopHooks,
@@ -202,5 +204,170 @@ describe("block-mode approval — shell command rules (handleActing)", () => {
     const executed: string[] = [];
     await runBlock(pending, { mode: "block", tools: new Set<string>(), commands: ["git push"] }, executed);
     expect(executed).toEqual(["risky-tool"]);
+  });
+});
+
+// Item 289 / B1: Detach-mode approval resume must grant PreApprovedToolCallGrant
+// so ToolService.execute with ToolPolicyGate and zero ToolApprovalGate succeeds.
+describe("detach-mode approval resume — PreApprovedToolCallGrant (Item 289 / B1)", () => {
+  const makeRealToolsLayer = () =>
+    ToolServiceLive.pipe(
+      Layer.provide(EventBusLive),
+      Layer.provideMerge(makeToolPolicyGateLayer({ posture: "require-approval" })),
+    );
+
+  const toKernelToolService = (ts: Effect.Effect.Success<typeof ToolService>): ToolServiceInstance => ({
+    execute: (req) => ts.execute(req),
+    getTool: (name) => ts.getTool(name),
+    listTools: (filter) => ts.listTools(filter),
+  });
+
+  const buildDetachCtx = (
+    ts: Effect.Effect.Success<typeof ToolService>,
+    policy: KernelContext["input"]["approvalPolicy"],
+  ): KernelContext => ({
+    input: {
+      task: "run the policy-gated tool",
+      availableToolSchemas: [
+        {
+          name: "code-execute",
+          description: "Execute code",
+          parameters: [{ name: "code", type: "string", description: "code", required: true }],
+        },
+      ],
+      approvalPolicy: policy,
+    } as KernelContext["input"],
+    profile: CONTEXT_PROFILES["mid"],
+    compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
+    toolService: Option.some(toKernelToolService(ts)),
+    hooks: noopHooks,
+    toolCallingDriver: new TextParseDriver(),
+  });
+
+  it("detach pause -> approve -> resume executes a policy-gated tool with ToolService.execute and zero ToolApprovalGate", async () => {
+    const executedArgs: unknown[] = [];
+    const detachPolicy = { mode: "detach" as const, tools: new Set(["code-execute"]) };
+
+    const resumed = await Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        yield* ts.register(
+          {
+            name: "code-execute",
+            description: "Execute code",
+            parameters: [{ name: "code", type: "string", description: "code", required: true }],
+            riskLevel: "high",
+            timeoutMs: 5000,
+            requiresApproval: true,
+            source: "function",
+          },
+          (args) => Effect.sync(() => { executedArgs.push(args); return { stdout: "42" }; }),
+        );
+        const ctx = buildDetachCtx(ts, detachPolicy);
+        const paused = yield* handleActing(
+          baseState([{ id: "call-1", name: "code-execute", arguments: { code: "console.log(42)" } }]),
+          ctx,
+        );
+        expect(paused.meta.terminatedBy).toBe("awaiting-approval");
+        expect(executedArgs).toHaveLength(0);
+        return yield* runApprovalResumeReentry({
+          state: paused,
+          effectiveInput: {
+            ...ctx.input,
+            approvalDecision: { gateId: paused.meta.awaitingApprovalFor!.gateId, status: "approved" },
+          },
+          currentContext: ctx,
+        });
+      }).pipe(
+        Effect.provide(makeRealToolsLayer()),
+        Effect.provideService(RunEnvelope, buildRunEnvelope({ approvalPolicy: detachPolicy })),
+        Effect.provide(TestLLMServiceLayer()),
+      ),
+    );
+
+    expect(executedArgs).toEqual([{ code: "console.log(42)" }]);
+    const obs = resumed.steps.find((s) => s.type === "observation");
+    expect(obs?.metadata?.observationResult?.success).toBe(true);
+    expect(obs?.content).toContain("42");
+    expect(resumed.meta.approvalBypass).toBeUndefined();
+  });
+
+  it("denied resume does NOT execute the tool or grant pre-approval", async () => {
+    const executedArgs: unknown[] = [];
+    const detachPolicy = { mode: "detach" as const, tools: new Set(["code-execute"]) };
+
+    const resumed = await Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        yield* ts.register(
+          {
+            name: "code-execute",
+            description: "Execute code",
+            parameters: [{ name: "code", type: "string", description: "code", required: true }],
+            riskLevel: "high",
+            timeoutMs: 5000,
+            requiresApproval: true,
+            source: "function",
+          },
+          (args) => Effect.sync(() => { executedArgs.push(args); return { stdout: "nope" }; }),
+        );
+        const ctx = buildDetachCtx(ts, detachPolicy);
+        const paused = yield* handleActing(
+          baseState([{ id: "call-1", name: "code-execute", arguments: { code: "rm -rf" } }]),
+          ctx,
+        );
+        return yield* runApprovalResumeReentry({
+          state: paused,
+          effectiveInput: {
+            ...ctx.input,
+            approvalDecision: { gateId: paused.meta.awaitingApprovalFor!.gateId, status: "denied", reason: "user denied" },
+          },
+          currentContext: ctx,
+        });
+      }).pipe(
+        Effect.provide(makeRealToolsLayer()),
+        Effect.provideService(RunEnvelope, buildRunEnvelope({ approvalPolicy: detachPolicy })),
+        Effect.provide(TestLLMServiceLayer()),
+      ),
+    );
+
+    expect(executedArgs).toHaveLength(0);
+    const obs = resumed.steps.find((s) => s.type === "observation");
+    expect(obs?.content).toContain("denied");
+  });
+
+  it("unapproved call (no approvalBypass) still fails closed without ToolApprovalGate", async () => {
+    const executedArgs: unknown[] = [];
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        yield* ts.register(
+          {
+            name: "code-execute",
+            description: "Execute code",
+            parameters: [{ name: "code", type: "string", description: "code", required: true }],
+            riskLevel: "high",
+            timeoutMs: 5000,
+            requiresApproval: true,
+            source: "function",
+          },
+          (args) => Effect.sync(() => { executedArgs.push(args); return { stdout: "nope" }; }),
+        );
+        return yield* handleActing(
+          baseState([{ id: "call-1", name: "code-execute", arguments: { code: "1+1" } }]),
+          buildDetachCtx(ts, undefined),
+        );
+      }).pipe(
+        Effect.provide(makeRealToolsLayer()),
+        Effect.provideService(RunEnvelope, buildRunEnvelope({})),
+        Effect.provide(TestLLMServiceLayer()),
+      ),
+    );
+
+    expect(executedArgs).toHaveLength(0);
+    const obs = result.steps.find((s) => s.type === "observation");
+    expect(obs?.metadata?.observationResult?.success).toBe(false);
+    expect(obs?.content).toContain("no ToolApprovalGate is provided");
   });
 });

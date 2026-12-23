@@ -438,3 +438,97 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
     }
   }
 });
+
+// Item 289 / B2 + B6: strictDiscover honors focusedTools within permissions,
+// and allowedTools supports <server>/* prefix globs without advertising blocked tools.
+describe("strictDiscover focusedTools & allowedTools prefix matching (Item 289 / B2 + B6)", () => {
+  const schema = (name: string, scope?: "domain" | "harness"): ToolSchema => ({
+    name,
+    description: `${name} tool`,
+    parameters: [],
+    ...(scope ? { scope } : {}),
+  });
+
+  const catalog: readonly ToolSchema[] = [
+    schema("discover-tools", "harness"),
+    schema("todo", "harness"),
+    schema("shell-execute", "domain"),
+    schema("file-read", "domain"),
+    schema("file-edit", "domain"),
+    schema("cortex", "domain"),
+    schema("github/list-issues", "domain"),
+    schema("playwright/click", "domain"),
+  ];
+
+  it("B2: keeps focusedTools visible on Iteration 0 under strictDiscover while hiding MCP tools", () => {
+    const surface = resolveToolSurface({
+      ...base,
+      augmented: catalog,
+      catalog,
+      harness: resolveHarnessConfig(fromDisclosureMode("discover")),
+      allowedTools: ["shell-execute", "file-read", "file-edit", "cortex", "github/list-issues", "playwright/click"],
+      forbiddenTools: [],
+      pruneMinTools: 6,
+      taskText: "Do you have shell access?",
+      allocator: {
+        focused: ["shell-execute", "file-read", "cortex"],
+        budget: 4000,
+        tier: "mid",
+        cost: COST,
+      },
+    });
+    const visibleNames = names(surface.visible);
+    expect(visibleNames).toContain("shell-execute");
+    expect(visibleNames).toContain("file-read");
+    expect(visibleNames).toContain("cortex");
+    expect(visibleNames).toContain("discover-tools");
+    expect(visibleNames).not.toContain("github/list-issues");
+    expect(visibleNames).not.toContain("playwright/click");
+  });
+
+  it("B2: intersects focusedTools with allowedTools and forbiddenTools (never widens permissions)", () => {
+    const surface = resolveToolSurface({
+      ...base,
+      augmented: catalog,
+      catalog,
+      harness: resolveHarnessConfig(fromDisclosureMode("discover")),
+      allowedTools: ["file-read", "cortex"],
+      forbiddenTools: ["cortex"],
+      pruneMinTools: 6,
+      taskText: "Inspect workspace",
+      allocator: {
+        focused: ["shell-execute", "file-read", "cortex"],
+        budget: 4000,
+        tier: "mid",
+        cost: COST,
+      },
+    });
+    const visibleNames = names(surface.visible);
+    expect(visibleNames).toContain("file-read");
+    expect(visibleNames).not.toContain("shell-execute");
+    expect(visibleNames).not.toContain("cortex");
+  });
+
+  it("B6: honors <server>/* prefix and never advertises a discovered tool blocked by allowedTools", () => {
+    const mcpCatalog: readonly ToolSchema[] = [
+      schema("discover-tools", "harness"),
+      schema("demo-mcp/search", "domain"),
+      schema("other-mcp/delete", "domain"),
+    ];
+    const surface = resolveToolSurface({
+      ...base,
+      augmented: [schema("discover-tools", "harness")],
+      catalog: mcpCatalog,
+      harness: resolveHarnessConfig(fromDisclosureMode("discover")),
+      allowedTools: ["demo-mcp/*"],
+      forbiddenTools: [],
+      discovered: ["demo-mcp/search", "other-mcp/delete"],
+      pruneMinTools: 6,
+      taskText: "search demo docs",
+    });
+    expect(names(surface.visible)).toContain("demo-mcp/search");
+    expect(names(surface.callable)).toContain("demo-mcp/search");
+    expect(names(surface.visible)).not.toContain("other-mcp/delete");
+    expect(names(surface.callable)).not.toContain("other-mcp/delete");
+  });
+});

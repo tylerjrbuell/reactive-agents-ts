@@ -559,6 +559,68 @@ describe("extractObservationFacts", () => {
     );
     expect(result).toBeUndefined();
   });
+
+  // Item 289 / B5: reject <think>-only monologue and reasoning preambles.
+  it("returns undefined when visible content is empty and only provider thinking is present (B5)", async () => {
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: () =>
+        Effect.succeed({
+          content: "",
+          thinking: "The user wants me to extract key data points from this tool result. Let me look at what's here.",
+        }),
+    } as any);
+    const result = await Effect.runPromise(
+      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
+        Effect.provide(mockLLMLayer),
+      ),
+    );
+    expect(result).toBeUndefined();
+  });
+
+  it("returns undefined when response.content contains only a <think> block (B5)", async () => {
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: () =>
+        Effect.succeed({
+          content: "<think>The user wants me to extract key data points. Let me read the JSON.</think>",
+        }),
+    } as any);
+    const result = await Effect.runPromise(
+      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
+        Effect.provide(mockLLMLayer),
+      ),
+    );
+    expect(result).toBeUndefined();
+  });
+
+  it("returns undefined when visible content is an un-tagged reasoning preamble (B5)", async () => {
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: () =>
+        Effect.succeed({
+          content: "The user wants me to extract key data points from this tool result. Let me look at what's here.",
+        }),
+    } as any);
+    const result = await Effect.runPromise(
+      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
+        Effect.provide(mockLLMLayer),
+      ),
+    );
+    expect(result).toBeUndefined();
+  });
+
+  it("returns clean visible bullet facts when <think> precedes real visible output (B5)", async () => {
+    const mockLLMLayer = Layer.succeed(LLMService, {
+      complete: () =>
+        Effect.succeed({
+          content: "<think>Let me pull the key fields.</think>\n- status: ok\n- items: 1, 2, 3",
+        }),
+    } as any);
+    const result = await Effect.runPromise(
+      extractObservationFacts("cortex", "status: ok; " + "x".repeat(1200), { op: "runs.list" }, 200).pipe(
+        Effect.provide(mockLLMLayer),
+      ),
+    );
+    expect(result).toBe("- status: ok\n- items: 1, 2, 3");
+  });
 });
 
 // ── #58: a tool result that fails JSON.stringify fails loudly, at the point

@@ -37,7 +37,7 @@ import { evaluateTransform } from "../../utils/tool-parsing.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
 import { compressToolResult, nextToolResultKey, toolResultBudget, type ToolSchema } from "../attend/tool-formatting.js";
 import { gatewayComplete } from "../../llm-gateway.js";
-import { extractThinkingSafeContent } from "../../utils/stream-parser.js";
+import { extractDeliverableContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
 import type { ToolCallSpec } from "@reactive-agents/tools";
 import { EXTRACTION_SKIP_META_TOOLS, emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
@@ -932,6 +932,10 @@ export function extractFactDeterministic(
 
 const EXTRACTION_INPUT_LIMIT = 2000;
 
+/** Reasoning-preamble phrases that indicate leaked monologue rather than extracted facts (Item 289 / B5). */
+const EXTRACTION_PREAMBLE_RE =
+  /^(?:(?:okay|alright|sure|well)[,.\s]+)?(?:the user wants me to|let me (?:look at|check|examine|extract|read|analyze|review|see)|i need to extract|i'll extract|here(?:'s| is) my (?:thought|reasoning|analysis))\b/i;
+
 /**
  * Run a lightweight LLM pass to extract key facts from a raw tool result.
  * Returns the extracted bullet-list string, or undefined if extraction fails
@@ -972,12 +976,13 @@ export function extractObservationFacts(
       ...(traceContext ? { traceContext } : {}),
     });
 
-    // Not a deliverable: a fact digest the model reads as tool context, so a
-    // list rescued from <think> is still useful here (deliverables use extractDeliverableContent).
-    const safe = extractThinkingSafeContent(response);
-    const extracted = safe.content.trim();
+    // Never rescue <think> monologue into observations (Item 289 / B5): if
+    // visible content is empty or starts with reasoning preamble, return
+    // undefined so the caller falls back to the deterministic compressed preview.
+    const extracted = extractDeliverableContent(response);
+    if (extracted.length === 0 || EXTRACTION_PREAMBLE_RE.test(extracted)) return undefined;
 
-    return extracted.length > 0 ? extracted : undefined;
+    return extracted;
   }).pipe(
     Effect.catchAll(() => Effect.succeed(undefined)),
   );
