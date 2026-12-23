@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as crypto from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,11 +34,16 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
   });
 
   afterEach(() => {
+    setSystemTime();
     db.close();
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
   test("syncs schedule triggers with 12h graceMs, fires on tickSchedules, and records run_id", async () => {
+    // Pin clock to :05 past the hour so +65m crosses exactly one hourly boundary (19:00Z)
+    const baseNow = Date.UTC(2026, 11, 23, 18, 5, 0);
+    setSystemTime(new Date(baseNow));
+
     const fired: Array<{ autonomicId: string; prompt: string }> = [];
     let runSeq = 0;
     const supervisor = new ReflexSupervisor(db, {
@@ -73,9 +78,9 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       expect(schedules).toHaveLength(1);
       expect(schedules[0]!.graceMs).toBe(12 * 60 * 60_000);
 
-      // Advance to 1 minute past the next hourly :00 boundary so exactly one slot is due regardless of wall-clock minute
-      const nextHourSlotMs = Math.floor(Date.now() / 3_600_000) * 3_600_000 + 3_600_000 + 60_000;
-      const results = await supervisor.tickSchedules(nextHourSlotMs);
+      // Advance 65 minutes past pinned creation (:05 -> :10 next hour) so exactly one hourly slot is due
+      const futureMs = baseNow + 65 * 60_000;
+      const results = await supervisor.tickSchedules(futureMs);
       expect(results.length).toBeGreaterThanOrEqual(1);
       expect(results[0]!.fired).toBe(true);
       expect(results[0]!.runId).toBe("run-1");
