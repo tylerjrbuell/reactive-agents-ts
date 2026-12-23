@@ -14,6 +14,7 @@ import type { AutonomicsDb } from "./autonomics.js";
 import type { BotInboxOptions } from "./bot-inbox.js";
 import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
 import { sanitizeHeadersForStorage, scrubStimulusOutput } from "./stimulus/types.js";
+import { loadTriggerStatsMap, queryTriggerFirings, type FiringStatsRow } from "./triggers-stats.js";
 import {
   CreateTriggerInputSchema,
   DEFAULT_MATCHERS,
@@ -62,31 +63,6 @@ interface TriggerDbRow {
   readonly dedicated_session_id?: string | null;
   readonly created_at: number;
   readonly updated_at: number;
-}
-
-interface FiringDbRow {
-  readonly firing_id: string;
-  readonly trigger_id: string;
-  readonly autonomic_id: string;
-  readonly trigger_name?: string | null;
-  readonly outcome: string;
-  readonly reason: string;
-  readonly event_name: string | null;
-  readonly dedupe_key: string | null;
-  readonly rendered_prompt: string | null;
-  readonly run_id: string | null;
-  readonly simulated: number;
-  readonly created_at: number;
-}
-
-interface FiringStatsRow {
-  readonly trigger_id: string;
-  readonly fired_count: number;
-  readonly suppressed_count: number;
-  readonly last_fired_at: number | null;
-  readonly last_outcome: string | null;
-  readonly last_run_id: string | null;
-  readonly last_cost_usd?: number | null;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -216,51 +192,13 @@ function hydrateTriggerRow(row: TriggerDbRow, stats?: FiringStatsRow): TriggerRe
     nextRunAt: computeNextRunAt(kind, enabled, config, lastFiredAt),
     lastVerdict: lastOutcome,
     lastCostUsd: typeof stats?.last_cost_usd === "number" && Number.isFinite(stats.last_cost_usd) ? stats.last_cost_usd : null,
+    totalTokensUsed: stats?.total_tokens_used ?? 0,
+    totalCostUsd: stats?.total_cost_usd ?? 0,
+    spend24hUsd: stats?.spend_24h_usd ?? 0,
     dedicatedSessionId: row.dedicated_session_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-function loadStatsMap(db: AutonomicsDb, autonomicId?: string): Map<string, FiringStatsRow> {
-  const sql = autonomicId
-    ? `SELECT trigger_id,
-         SUM(CASE WHEN outcome = 'matched' THEN 1 ELSE 0 END) as fired_count,
-         SUM(CASE WHEN outcome != 'matched' THEN 1 ELSE 0 END) as suppressed_count,
-         MAX(created_at) as last_fired_at,
-         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome,
-         (SELECT run_id FROM cortex_trigger_firings f3 WHERE f3.trigger_id = f1.trigger_id AND f3.run_id IS NOT NULL ORDER BY created_at DESC LIMIT 1) as last_run_id
-       FROM cortex_trigger_firings f1
-       WHERE autonomic_id = ? AND simulated = 0
-       GROUP BY trigger_id`
-    : `SELECT trigger_id,
-         SUM(CASE WHEN outcome = 'matched' THEN 1 ELSE 0 END) as fired_count,
-         SUM(CASE WHEN outcome != 'matched' THEN 1 ELSE 0 END) as suppressed_count,
-         MAX(created_at) as last_fired_at,
-         (SELECT outcome FROM cortex_trigger_firings f2 WHERE f2.trigger_id = f1.trigger_id ORDER BY created_at DESC LIMIT 1) as last_outcome,
-         (SELECT run_id FROM cortex_trigger_firings f3 WHERE f3.trigger_id = f1.trigger_id AND f3.run_id IS NOT NULL ORDER BY created_at DESC LIMIT 1) as last_run_id
-       FROM cortex_trigger_firings f1
-       WHERE simulated = 0
-       GROUP BY trigger_id`;
-  const rows = (autonomicId ? db.prepare(sql).all(autonomicId) : db.prepare(sql).all()) as FiringStatsRow[];
-  const out = new Map<string, FiringStatsRow>();
-  for (const r of rows) {
-    let lastCostUsd: number | null = null;
-    if (r.last_run_id) {
-      try {
-        const runRow = db
-          .prepare("SELECT cost_usd FROM cortex_runs WHERE run_id = ?")
-          .get(r.last_run_id) as { cost_usd: number | null } | null;
-        if (runRow && typeof runRow.cost_usd === "number" && Number.isFinite(runRow.cost_usd)) {
-          lastCostUsd = runRow.cost_usd;
-        }
-      } catch {
-        lastCostUsd = null;
-      }
-    }
-    out.set(r.trigger_id, { ...r, last_cost_usd: lastCostUsd });
-  }
-  return out;
 }
 
 /** List triggers (optionally scoped to one autonomic), with firing stats and legacy backfill. */
@@ -270,7 +208,7 @@ export const listTriggers = (
 ): Effect.Effect<readonly TriggerRecord[], never> =>
   Effect.sync(() => {
     syncLegacyTriggersIfNeeded(db, filter.autonomicId);
-    const stats = loadStatsMap(db, filter.autonomicId);
+    const stats = loadTriggerStatsMap(db, filter.autonomicId);
     const rows = (
       filter.autonomicId
         ? db.prepare("SELECT * FROM cortex_triggers WHERE autonomic_id = ? ORDER BY created_at ASC").all(filter.autonomicId)
@@ -287,7 +225,7 @@ export const getTrigger = (
   Effect.sync(() => {
     const row = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(triggerId) as TriggerDbRow | null;
     if (!row) return null;
-    const stats = loadStatsMap(db, row.autonomic_id);
+    const stats = loadTriggerStatsMap(db, row.autonomic_id);
     return hydrateTriggerRow(row, stats.get(row.trigger_id));
   });
 
@@ -396,7 +334,7 @@ export const updateTrigger = (
     );
 
     const row = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(triggerId) as TriggerDbRow;
-    const stats = loadStatsMap(db, row.autonomic_id);
+    const stats = loadTriggerStatsMap(db, row.autonomic_id);
     return { ok: true, trigger: hydrateTriggerRow(row, stats.get(row.trigger_id)) };
   });
 
@@ -480,45 +418,7 @@ export const listTriggerFirings = (
   db: AutonomicsDb,
   filter: { readonly autonomicId?: string; readonly triggerId?: string; readonly limit?: number } = {},
 ): Effect.Effect<readonly TriggerFiringRecord[], never> =>
-  Effect.sync(() => {
-    const limit = Math.min(200, Math.max(1, Math.floor(filter.limit ?? 50)));
-    const clauses: string[] = [];
-    const params: Array<string | number> = [];
-    if (filter.autonomicId) {
-      clauses.push("f.autonomic_id = ?");
-      params.push(filter.autonomicId);
-    }
-    if (filter.triggerId) {
-      clauses.push("f.trigger_id = ?");
-      params.push(filter.triggerId);
-    }
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = db
-      .prepare(
-        `SELECT f.*, t.name as trigger_name
-         FROM cortex_trigger_firings f
-         LEFT JOIN cortex_triggers t ON t.trigger_id = f.trigger_id
-         ${where}
-         ORDER BY f.created_at DESC
-         LIMIT ?`,
-      )
-      .all(...params, limit) as FiringDbRow[];
-
-    return rows.map((r) => ({
-      id: r.firing_id,
-      triggerId: r.trigger_id,
-      autonomicId: r.autonomic_id,
-      ...(r.trigger_name ? { triggerName: r.trigger_name } : {}),
-      outcome: r.outcome as TriggerOutcome,
-      reason: r.reason,
-      eventName: r.event_name,
-      dedupeKey: r.dedupe_key,
-      renderedPrompt: r.rendered_prompt,
-      runId: r.run_id,
-      simulated: r.simulated === 1,
-      createdAt: r.created_at,
-    }));
-  });
+  Effect.sync(() => queryTriggerFirings(db, filter));
 
 /**
  * 0-token Test-Fire / Simulate: evaluates full trigger rule config (saved or draft)
