@@ -16,7 +16,8 @@
  */
 import type { ProviderTimings, ResolvedParams } from '../provider-transparency.js'
 import type { TokenLogprob, TokenUsage } from '../types.js'
-import { LOCAL_COST_FIELDS } from '../price-book/price-usage.js'
+import type { PricingRegistry } from '../price-book/schema.js'
+import { LOCAL_COST_FIELDS, costFields, openAICompatBillableUsage } from '../price-book/price-usage.js'
 
 // The loaded-context shortfall check rides on the same per-call `num_ctx` binding (./ollama-ctx-preflight.ts).
 export { watchOllamaLoadedCtx } from './ollama-ctx-preflight.js'
@@ -34,16 +35,33 @@ export type OllamaCallFacts = {
 /**
  * Token usage of one Ollama call. An absent count stays `undefined`
  * (unknown), never a measured 0; `totalTokens` sums what was reported.
- * Local models are free ($0, price-book).
+ * Explicit user pricing (`registry`) wins when configured for `model`;
+ * otherwise local models default to $0 (`price-book`).
  */
-export function ollamaUsage(response: OllamaCallFacts): TokenUsage {
+export function ollamaUsage(
+    response: OllamaCallFacts,
+    model?: string,
+    registry?: PricingRegistry,
+): TokenUsage {
     const inputTokens = response.prompt_eval_count
     const outputTokens = response.eval_count
+    const cost =
+        model !== undefined && registry !== undefined
+            ? costFields(
+                  'ollama',
+                  model,
+                  openAICompatBillableUsage({
+                      prompt_tokens: inputTokens,
+                      completion_tokens: outputTokens,
+                  }),
+                  registry,
+              )
+            : LOCAL_COST_FIELDS
     return {
         inputTokens,
         outputTokens,
         totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
-        ...LOCAL_COST_FIELDS,
+        ...cost,
     }
 }
 

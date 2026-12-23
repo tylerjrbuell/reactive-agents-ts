@@ -100,7 +100,7 @@ import type { AgentDebrief } from './debrief.js'
 import { Health } from '@reactive-agents/health'
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { streamObjectFrom } from './engine/stream-object.js'
-import { runTurnWithSchema, type OutputSchemaRunOption } from './agent/turn-schema.js'
+import { runTurnWithSchema, type OutputSchemaRunOption, type StreamSchemaContext } from './agent/turn-schema.js'
 import type { DeepPartial } from './builder/types.js'
 import type { ChannelsConfig } from "./channels-config.js";
 import type {
@@ -1132,7 +1132,7 @@ export class ReactiveAgent<TOut = unknown> {
             }
         }
         const controller = new RunController(internalAbort);
-        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history) }, controller), options?.outputSchemaOptions);
+        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput, schemaCtx) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history), ...(schemaCtx !== undefined ? { outputSchemaContract: schemaCtx.contract, outputSchemaOptions: schemaCtx.schemaOptions } : {}) }, controller), options?.outputSchemaOptions);
         return makeRunHandle(gen, controller);
     }
 
@@ -1143,7 +1143,7 @@ export class ReactiveAgent<TOut = unknown> {
             signal?: AbortSignal; taskId?: string
             history?: readonly ChatMessage[]
             onRunId?: (runId: string) => void
-            identity?: { userId: string; orgId?: string }
+            identity?: { userId: string; orgId?: string }; outputSchemaContract?: StreamSchemaContext['contract']; outputSchemaOptions?: StreamSchemaContext['schemaOptions']
         } & TurnCarryOption & WorkspaceOption,
         controller: RunController
     ): AsyncGenerator<AgentStreamEvent> {
@@ -1186,7 +1186,7 @@ export class ReactiveAgent<TOut = unknown> {
                 runController: controller,
                 ...(options?.onRunId !== undefined ? { onRunId: options.onRunId } : {}),
                 ...(this._durableResume?.activeRuns !== undefined ? { activeRuns: this._durableResume.activeRuns } : {}), steerableRuns: this._steerable,
-                ...(options?.identity !== undefined ? { identity: options.identity } : {}), ...workspaceCarry(options?.workspace), ...discoveredToolsCarry(options),
+                ...(options?.identity !== undefined ? { identity: options.identity } : {}), ...(options?.outputSchemaContract !== undefined ? { outputSchemaContract: options.outputSchemaContract } : {}), ...(options?.outputSchemaOptions !== undefined ? { outputSchemaOptions: options.outputSchemaOptions } : {}), ...workspaceCarry(options?.workspace), ...discoveredToolsCarry(options),
             })
         )
         if (signal?.aborted) {

@@ -8,6 +8,7 @@
  * local provider too.
  */
 import { reportedStopReason } from '../params/stop-reason.js'
+import type { PricingRegistry } from '../price-book/schema.js'
 import type { StructuredAttemptResult } from '../structured-parse-retry.js'
 import { ollamaUsage } from './ollama-call-facts.js'
 import { splitLeadingReasoning } from '../thinking/leaked-reasoning.js'
@@ -34,7 +35,9 @@ export type OllamaStructuredResponse = {
  */
 export function ollamaStructuredAttempt(
     response: OllamaStructuredResponse,
-    think?: boolean
+    think?: boolean,
+    model?: string,
+    registry?: PricingRegistry,
 ): StructuredAttemptResult {
     const stopReason = reportedStopReason(response.done_reason, 'ollama')
     const raw = response.message?.content ?? ''
@@ -43,7 +46,7 @@ export function ollamaStructuredAttempt(
     return {
         content: leaked?.answer ?? raw,
         // Same usage shaping as complete() and stream() (./ollama-call-facts.ts).
-        usage: ollamaUsage(response),
+        usage: ollamaUsage(response, model, registry),
         ...(stopReason !== undefined ? { stopReason } : {}),
         ...(typeof thinking === 'string' && thinking.length > 0
             ? { thinkingChars: thinking.length }

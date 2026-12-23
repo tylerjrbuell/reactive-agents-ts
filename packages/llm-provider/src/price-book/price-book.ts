@@ -33,6 +33,7 @@ const PREFIX_ALIASES: Readonly<Record<string, readonly string[]>> = {
   groq: ["groq/"],
   xai: ["xai/", "x-ai/"],
   mistral: ["mistral/", "mistralai/"],
+  ollama: ["ollama/"],
 };
 
 /** LiteLLM route prefix -> price-book provider (`ollama` = local, $0). */

@@ -492,7 +492,7 @@ export const LocalProviderLive = Layer.effect(
                         // mean tool_use, then the done_reason table.
                         stopReason,
                         // Usage + load/prefill/decode timings: ./ollama-call-facts.ts.
-                        usage: ollamaUsage(response),
+                        usage: ollamaUsage(response, model, config.pricingRegistry),
                         ...withOllamaTimings(response),
                         model: response.model ?? model,
                         toolCalls: markCutOffToolCalls(toolCalls, stopReason),
@@ -826,7 +826,7 @@ export const LocalProviderLive = Layer.effect(
                                         emit.single({
                                             type: 'usage',
                                             // The done chunk carries the final counts and *_duration fields.
-                                            usage: ollamaUsage(chunk),
+                                            usage: ollamaUsage(chunk, model, config.pricingRegistry),
                                             ...withOllamaTimings(chunk),
                                             // Provider transparency: exact context window used this call.
                                             // F7: reuses the single numCtx binding from stream setup.
@@ -975,7 +975,7 @@ export const LocalProviderLive = Layer.effect(
                             catch: (error) => ollamaError(error, model),
                         })
                         yield* logStructuredThinkingSuppressed(model, want, think, numPredict)
-                        return ollamaStructuredAttempt(response, think)
+                        return ollamaStructuredAttempt(response, think, model, config.pricingRegistry)
                             }),
                     })
                 }),
