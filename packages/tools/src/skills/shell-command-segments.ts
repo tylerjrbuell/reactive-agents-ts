@@ -4,57 +4,116 @@
  * (skills/shell-git-readonly.ts). Leaf module: imports nothing.
  */
 
+const HEREDOC_OP_RE = /^<<(-?)[ \t]*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|([A-Za-z_]\w*))/;
+
 /**
  * Split a (potentially chained) command pipeline into segments on `&&`,
- * `||`, `;`, `|` and `|&` — but only outside quoted strings so jq filters like
- * `'.[] | .field'` are preserved. The `|` of a `>|` redirect does not split.
+ * `||`, `;`, `|`, `|&`, and unquoted newlines — but only outside quoted
+ * strings, backslash line continuations, and heredoc bodies so jq filters like
+ * `'.[] | .field'` and multiline heredocs are preserved. The `|` of a `>|`
+ * redirect does not split.
  */
 export function splitCommandSegments(trimmed: string): string[] {
   const segments: string[] = [];
   let current = "";
   let inSingleQuote = false;
   let inDoubleQuote = false;
+  const pendingHeredocs: { dash: boolean; delimiter: string }[] = [];
 
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i]!;
     const next = i + 1 < trimmed.length ? trimmed[i + 1] : "";
 
-    if (ch === "'" && !inDoubleQuote) {
-      inSingleQuote = !inSingleQuote;
+    if (inSingleQuote) {
+      if (ch === "'") inSingleQuote = false;
       current += ch;
       continue;
     }
-    if (ch === '"' && !inSingleQuote) {
-      inDoubleQuote = !inDoubleQuote;
+    if (inDoubleQuote) {
+      if (ch === "\\" && i + 1 < trimmed.length) {
+        current += ch + trimmed[++i]!;
+        continue;
+      }
+      if (ch === '"') inDoubleQuote = false;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < trimmed.length) {
+      current += ch + trimmed[++i]!;
+      continue;
+    }
+    if (ch === "'") {
+      inSingleQuote = true;
+      current += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inDoubleQuote = true;
       current += ch;
       continue;
     }
 
-    const outsideQuotes = !inSingleQuote && !inDoubleQuote;
+    // Track unquoted heredoc operators (`<<` / `<<-`, not here-string `<<<`).
+    if (ch === "<" && next === "<" && trimmed[i + 2] !== "<") {
+      const match = HEREDOC_OP_RE.exec(trimmed.slice(i));
+      if (match !== null) {
+        pendingHeredocs.push({ dash: match[1] === "-", delimiter: match[2] ?? match[3] ?? match[4]! });
+        current += match[0];
+        i += match[0].length - 1;
+        continue;
+      }
+    }
+
+    if (ch === "\n") {
+      if (pendingHeredocs.length > 0) {
+        // Consume every pending heredoc body before resuming statement splitting.
+        while (pendingHeredocs.length > 0 && i < trimmed.length) {
+          const hd = pendingHeredocs.shift()!;
+          while (i < trimmed.length && trimmed[i] === "\n") {
+            const lineStart = i + 1;
+            let lineEnd = trimmed.indexOf("\n", lineStart);
+            if (lineEnd === -1) lineEnd = trimmed.length;
+            const line = trimmed.slice(lineStart, lineEnd);
+            current += "\n" + line;
+            i = lineEnd;
+            const candidate = hd.dash ? line.replace(/^\t+/, "") : line;
+            if (candidate === hd.delimiter) break;
+          }
+        }
+        // If there is another newline right after the terminator, split there.
+        if (i < trimmed.length && trimmed[i] === "\n") {
+          segments.push(current.trim());
+          current = "";
+        }
+        continue;
+      }
+      segments.push(current.trim());
+      current = "";
+      continue;
+    }
+
     // `>|` overrides noclobber: a redirect operator, so its `|` is no pipe.
-    if (outsideQuotes && ch === "|" && trimmed[i - 1] === ">") {
+    if (ch === "|" && trimmed[i - 1] === ">") {
       current += ch;
       continue;
     }
-    if (outsideQuotes) {
-      // `|&` pipes stdout and stderr: a pipe, so the next word starts a segment.
-      if (ch === "|" && next === "&") {
-        segments.push(current.trim());
-        current = "";
-        i += 1;
-        continue;
-      }
-      if (ch === ";" || ch === "|") {
-        segments.push(current.trim());
-        current = "";
-        continue;
-      }
-      if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
-        segments.push(current.trim());
-        current = "";
-        i += 1; // consume second operator char
-        continue;
-      }
+    // `|&` pipes stdout and stderr: a pipe, so the next word starts a segment.
+    if (ch === "|" && next === "&") {
+      segments.push(current.trim());
+      current = "";
+      i += 1;
+      continue;
+    }
+    if (ch === ";" || ch === "|") {
+      segments.push(current.trim());
+      current = "";
+      continue;
+    }
+    if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
+      segments.push(current.trim());
+      current = "";
+      i += 1; // consume second operator char
+      continue;
     }
 
     current += ch;

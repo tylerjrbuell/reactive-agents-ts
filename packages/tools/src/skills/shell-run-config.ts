@@ -26,6 +26,17 @@ export interface ShellRunConfig {
    */
   readonly trustedCommands?: readonly string[];
   /**
+   * Absolute directories a write may touch in effect classification. Relative
+   * paths that stay under the working directory are always inside.
+   */
+  readonly workspaceRoots?: readonly string[];
+  /**
+   * Command rules known to only read: an otherwise unknown command that
+   * matches is classified `"read"` instead of `"unknown"` by the tool's
+   * `effectOf`. Does not widen the allow-list.
+   */
+  readonly readSafeCommands?: readonly string[];
+  /**
    * Refuse, before execution, every command `classifyShellCommand` does not
    * prove `"read"`: a write, a destructive command, an unknown one or an
    * unparsable one. Fail-closed. Set by {@link readOnlyShellConfig}.

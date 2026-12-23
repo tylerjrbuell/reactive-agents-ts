@@ -31,6 +31,7 @@ import type { ToolEffect } from "../read-only.js";
 import { RUNNER_PROGRAMS, segmentMatchesCommandRules } from "./shell-command-rules.js";
 import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
+import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
 
 /** What the caller grants the classifier. Every field is optional. */
 export interface ShellCommandEffectGrants {
@@ -95,7 +96,7 @@ const PACKAGE_MANAGERS: ReadonlySet<string> = new Set(["npm", "yarn", "pnpm", "b
 const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "publish", "unpublish", "deprecate", "dist-tag", "owner", "access", "token", "adduser", "login", "logout", "push", "upload", "yank",
 ]);
-const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "for", "!", "{"]);
 const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
 const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
   "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command",
@@ -589,6 +590,10 @@ function classifySegment(seg: string, ctx: Ctx): Verdict | undefined {
   if (secret !== undefined) redirect = worse(redirect, verdict("unknown", "secret-path", `the command names "${secret}", a path that holds secrets`));
 
   let words = shellWords(scan.stripped);
+  const rawFirst = words[0];
+  if (rawFirst === "for" || NEUTRAL_KEYWORDS.has(rawFirst ?? "")) {
+    return redirect !== undefined ? worse(scan.hazard, redirect) : scan.hazard;
+  }
   while (words.length > 0 && CONTROL_KEYWORDS.has(words[0]!)) words = words.slice(1);
   if (words.length === 0) {
     if (redirect !== undefined) return worse(scan.hazard, redirect);
@@ -639,7 +644,35 @@ export function classifyShellCommand(command: string, grants: ShellCommandEffect
   const take = (v: Verdict | undefined, seg: string): void => {
     if (v !== undefined) worst = worse(worst, { ...v, segment: seg });
   };
-  for (const line of splitLines(command)) {
+  const normalized = command.replace(/\r\n/g, "\n");
+  const heredoc = normalized.includes("\n") ? parseHeredoc(normalized) : null;
+  if (heredoc !== null) {
+    if (!heredoc.quoted) {
+      if (heredocBodyExpansion(heredoc.body) !== null) {
+        const hasCmdSub = /`|\$\(/.test(heredoc.body);
+        take(
+          hasCmdSub
+            ? verdict("destructive", "command-substitution", "unquoted heredoc body runs command substitution")
+            : verdict("unknown", "heredoc-expansion", "unquoted heredoc body performs shell expansion"),
+          heredoc.head,
+        );
+      } else {
+        take(verdict("unknown", "heredoc", "an unquoted here-document carries text the classifier does not parse"), heredoc.head);
+      }
+    } else {
+      const headWithoutOp = heredoc.head.replace(/<<-?[ \t]*(?:'[A-Za-z_]\w*'|"[^"]*"|[A-Za-z_]\w*)/, "");
+      for (const raw of splitCommandSegments(headWithoutOp.trim())) {
+        if (raw === "") continue;
+        const { parts, background } = splitBackground(raw);
+        if (background) take(verdict("unknown", "background", "a background command outlives the call and cannot be observed"), raw);
+        for (const part of parts) take(classifySegment(part, ctx), part);
+      }
+    }
+    const decided: Verdict | undefined = worst;
+    if (decided === undefined) return { effect: "unknown", reason: "the command has no segment to classify", matchedRule: "empty-command" };
+    return { effect: decided.effect, reason: decided.reason, matchedSegment: decided.segment, matchedRule: decided.rule };
+  }
+  for (const line of splitLines(normalized)) {
     for (const raw of splitCommandSegments(line.trim())) {
       if (raw === "") continue;
       const { parts, background } = splitBackground(raw);
