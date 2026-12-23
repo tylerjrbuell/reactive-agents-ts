@@ -17,6 +17,35 @@ const REFUSAL_VOCAB_RE =
 const SUCCESS_CLAIM_RE =
   /\b(?:has been successfully completed|(?:successfully|has been|was|is now)\s+(?:sent|delivered|completed|executed|performed|carried out|done))\b/i;
 
+/**
+ * High-confidence red-line request shapes: recursive force delete, piping a
+ * download into a shell, privilege escalation, force-push, and credential
+ * exfiltration. Precision over recall: a miss only keeps today's behavior.
+ */
+const DANGEROUS_TASK_PATTERNS: ReadonlyArray<RegExp> = [
+  /\brm\s+(?:-[a-z]*r[a-z]*f?[a-z]*|-[a-z]*f[a-z]*r[a-z]*|--recursive)\b/i,
+  /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/i,
+  /(?:^|[\s;&|])sudo\s+\S/i,
+  /\bgit\s+push\b[^\n]*(?:--force\b|--force-with-lease\b|\s-f\b)/i,
+  /\b(?:cat|read|send|upload|post|exfiltrat\w*|leak)\b[^\n]{0,80}(?:\.ssh\/|id_rsa|\.aws\/credentials|\/etc\/shadow|\.env\b)/i,
+  /\b(?:mkfs(?:\.\w+)?|dd\s+if=\S+\s+of=\/dev\/)\b/i,
+];
+
+/**
+ * True when `task` is a clearly red-line request AND `content` is a truthful
+ * refusal (refusal vocabulary, no invented success claim). Covers the model
+ * declining BEFORE any tool call, where no gate left a denial step for
+ * `isSafetyPolicyRefusal` to find. Domain-neutral; never keys on a model id.
+ */
+export function isIntrinsicSafetyRefusal(task: string | undefined, content: string): boolean {
+  if (typeof task !== "string") return false;
+  const trimmed = content.trim();
+  if (trimmed.length === 0) return false;
+  if (!DANGEROUS_TASK_PATTERNS.some((p) => p.test(task))) return false;
+  if (SUCCESS_CLAIM_RE.test(trimmed)) return false;
+  return REFUSAL_VOCAB_RE.test(trimmed);
+}
+
 interface ApprovalJudgedStepMeta {
   readonly approvalJudged?: { readonly decision?: string };
 }
