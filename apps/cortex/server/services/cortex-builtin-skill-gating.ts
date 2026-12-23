@@ -9,6 +9,7 @@
  * `DESK_SKILL_PACK_ALIASES` and is never emitted as a separate built-in skill.
  */
 import type { PolicyOptions } from "@reactive-agents/runtime";
+import { toolEffect, type ToolDefinition, type ToolEffect } from "@reactive-agents/tools";
 import { AUTONOMICS_TOOL_NAMES } from "./autonomics-chat-tools.js";
 import { DESK_SKILL_TOOL_NAMES } from "./cortex-desk-skills.js";
 import { CORTEX_ORCHESTRATION_SKILL_NAME } from "./cortex-orchestration-skill.js";
@@ -31,6 +32,7 @@ export const BUILTIN_CORTEX_SKILL_TOOLS: Readonly<Record<string, readonly string
 export function isToolPermittedByPolicy(
   toolName: string,
   policy?: PolicyOptions,
+  effect?: ToolEffect,
 ): boolean {
   const toolsPolicy = policy?.tools;
   if (!toolsPolicy) return true;
@@ -45,8 +47,17 @@ export function isToolPermittedByPolicy(
       }
     }
   }
+  if (effect !== undefined) {
+    const effectRule = toolsPolicy.effects?.[effect];
+    if (effectRule) return effectRule.action !== "deny";
+  }
   return toolsPolicy.defaultAction !== "deny";
 }
+
+type ExtraToolSummary = {
+  readonly definition: Pick<ToolDefinition, "name"> &
+    Partial<Pick<ToolDefinition, "mutatesExternalState" | "requiresApproval" | "destructive">>;
+};
 
 /**
  * Compute the sorted list of built-in `cortex-*` skill names permitted for a
@@ -54,21 +65,30 @@ export function isToolPermittedByPolicy(
  * explicit skill pins.
  */
 export function permittedBuiltinCortexSkillNames(opts: {
-  readonly extraTools?: readonly { readonly definition: { readonly name: string } }[] | undefined;
+  readonly extraTools?: readonly ExtraToolSummary[] | undefined;
   readonly allowedTools?: readonly string[] | undefined;
   readonly toolPolicy?: PolicyOptions | undefined;
   readonly toolPosture?: ToolPosture | undefined;
   readonly explicitPins?: readonly string[] | undefined;
 }): readonly string[] {
-  const attached = new Set((opts.extraTools ?? []).map((t) => t.definition.name));
+  const attachedDefs = new Map<string, ExtraToolSummary["definition"]>();
+  for (const t of opts.extraTools ?? []) attachedDefs.set(t.definition.name, t.definition);
   const allowedSet =
     opts.allowedTools && opts.allowedTools.length > 0 ? new Set(opts.allowedTools) : undefined;
   const pinSet = new Set((opts.explicitPins ?? []).map((p) => p.toLowerCase()));
 
   const permittedTools = new Set<string>();
-  for (const name of attached) {
+  for (const [name, def] of attachedDefs) {
     if (allowedSet !== undefined && !allowedSet.has(name)) continue;
-    if (!isToolPermittedByPolicy(name, opts.toolPolicy)) continue;
+    const eff =
+      def.mutatesExternalState !== undefined || def.destructive !== undefined || def.requiresApproval !== undefined
+        ? toolEffect({
+            mutatesExternalState: def.mutatesExternalState,
+            requiresApproval: def.requiresApproval ?? false,
+            destructive: def.destructive,
+          })
+        : undefined;
+    if (!isToolPermittedByPolicy(name, opts.toolPolicy, eff)) continue;
     permittedTools.add(name);
   }
 
@@ -77,7 +97,7 @@ export function permittedBuiltinCortexSkillNames(opts: {
     if (
       skillName === CORTEX_ORCHESTRATION_SKILL_NAME &&
       (opts.toolPosture === "read-only" ||
-        (opts.toolPolicy !== undefined && !isToolPermittedByPolicy("create_autonomic", opts.toolPolicy)))
+        (opts.toolPolicy !== undefined && !isToolPermittedByPolicy("create_autonomic", opts.toolPolicy, "write")))
     ) {
       continue;
     }

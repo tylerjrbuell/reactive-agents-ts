@@ -11,7 +11,7 @@
  * so Cortex's native `effectiveApprovalPolicy` (`mode: "detach"`) pauses for explicit user approval.
  */
 import { Effect, Schema } from "effect";
-import { defineTool, type DefinedTool } from "@reactive-agents/tools";
+import { defineTool, isReadOnlyTool, type DefinedTool } from "@reactive-agents/tools";
 import type { BotHomeAutonomy } from "@reactive-agents/runtime";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import {
@@ -42,7 +42,7 @@ import {
   type McpLazyTurnState,
 } from "./mcp-lazy-loader.js";
 import type { AvailableLazyServer } from "@reactive-agents/tools";
-import { isMutatingToolName, resolveToolPosture, type ToolPosture } from "./tool-posture.js";
+import { resolveToolPosture, type ToolPosture } from "./tool-posture.js";
 import { withDeskSkills, type DeskSkillPackName } from "./cortex-desk-skills.js";
 import {
   DeskTurnState,
@@ -446,6 +446,7 @@ export function makeAutonomicsChatTools(deps: AutonomicsChatToolsDeps): readonly
     riskLevel: "high",
     requiresApproval: true,
     mutatesExternalState: true,
+    destructive: true,
     handler: async (args) => {
       const res = deleteAutonomic(db, gateway, args.id);
       if (!res.ok) return `error: [${res.code}] ${res.error}`;
@@ -553,7 +554,7 @@ export function composeChatControlExtensions(params: {
     };
     const autonomicsTools = makeAutonomicsChatTools(mergedDeps);
     if (isReadOnly) {
-      extraTools.push(...autonomicsTools.filter((t) => !isMutatingToolName(t.definition.name)));
+      extraTools.push(...autonomicsTools.filter((t) => isReadOnlyTool(t.definition)));
     } else {
       extraTools.push(...autonomicsTools);
       systemLines.push(AUTONOMICS_SYSTEM_LINE);
@@ -570,7 +571,7 @@ export function composeChatControlExtensions(params: {
       hasDynamicSubAgents: dynamicSubAgentsEnabled,
     });
     extraTools.push(
-      ...(isReadOnly ? workerTools.filter((t) => !isMutatingToolName(t.definition.name)) : workerTools),
+      ...(isReadOnly ? workerTools.filter((t) => isReadOnlyTool(t.definition)) : workerTools),
     );
   }
   if (isBotHomeChat && (botRole === "orchestrator" || dynamicSubAgentsEnabled) && !isReadOnly) {

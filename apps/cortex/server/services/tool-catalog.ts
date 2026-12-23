@@ -1,7 +1,13 @@
 import type { Database } from "bun:sqlite";
-import type { ToolDefinition, ToolParameter } from "@reactive-agents/tools";
-import { builtinTools, mcpInputSchemaToParameters, metaToolDefinitions, shellExecuteTool } from "@reactive-agents/tools";
-import { listMcpServers, listCachedToolsForServers } from "../db/mcp-queries.js";
+import type { ToolDefinition, ToolEffect, ToolParameter } from "@reactive-agents/tools";
+import {
+  builtinTools,
+  mcpInputSchemaToParameters,
+  metaToolDefinitions,
+  shellExecuteTool,
+  toolEffect,
+} from "@reactive-agents/tools";
+import { listMcpServers, listCachedToolsForServers, parseMcpConfig } from "../db/mcp-queries.js";
 import { listLabCustomTools, type LabCustomToolRow } from "../db/lab-custom-tools-queries.js";
 import { rollupToolUsageFromEvents } from "../db/tool-stats-queries.js";
 
@@ -22,6 +28,7 @@ export type CortexToolCatalogEntry = {
   name: string;
   displayName: string;
   description: string;
+  effect: ToolEffect;
   parameters: CortexCatalogParameter[];
   executable: boolean;
   executableHint?: string;
@@ -153,6 +160,7 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       name: definition.name,
       displayName: definition.name,
       description: definition.description,
+      effect: toolEffect(definition),
       parameters: toCatalogParams(definition.parameters),
       executable: true,
       metrics: metricsFor(db, definition.name),
@@ -166,6 +174,7 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       name: definition.name,
       displayName: definition.name,
       description: definition.description,
+      effect: toolEffect(definition),
       parameters: toCatalogParams(definition.parameters),
       executable: false,
       executableHint:
@@ -178,11 +187,19 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
   const ids = servers.map((s) => s.server_id);
   const cached = listCachedToolsForServers(db, ids);
   const serverNameById = new Map(servers.map((s) => [s.server_id, s.name]));
+  const serverConfigById = new Map(servers.map((s) => [s.server_id, parseMcpConfig(s)]));
   const disabledServerIds = new Set(servers.filter((s) => s.enabled === 0).map((s) => s.server_id));
 
   for (const row of cached) {
     const registryName = row.tool_name;
     const serverName = serverNameById.get(row.server_id) ?? "mcp";
+    const serverCfg = serverConfigById.get(row.server_id);
+    const bareName = registryName.startsWith(`${serverName}/`)
+      ? registryName.slice(serverName.length + 1)
+      : registryName;
+    const ro = serverCfg?.readOnly;
+    const declaredReadOnly = ro === true || (Array.isArray(ro) && ro.includes(bareName));
+    const effect: ToolEffect = declaredReadOnly ? "read" : "unknown";
     const schema = parseStoredInputSchema(row.input_schema_json);
     const parameters = schema ? toCatalogParams(mcpInputSchemaToParameters(schema)) : [];
     out.push({
@@ -193,6 +210,7 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       name: registryName,
       displayName: registryName,
       description: row.description ?? `MCP tool on ${serverName}`,
+      effect,
       parameters,
       executable: true,
       ...(schema
@@ -217,6 +235,7 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       name: def.name,
       displayName: def.name,
       description: def.description,
+      effect: toolEffect(def),
       parameters: parseCustomParametersJson(row.parameters_json),
       executable: !disabled,
       disabled,

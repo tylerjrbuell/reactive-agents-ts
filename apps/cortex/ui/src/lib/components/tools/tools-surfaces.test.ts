@@ -185,6 +185,31 @@ describe("ServerOptionsPane", () => {
   });
 });
 
+describe("ServerDetail 1-click trustAnnotations toggle", () => {
+  test("renders 1-click Trust read-only hints switch reflecting row.config.trustAnnotations", async () => {
+    const baseProps = {
+      tools: [],
+      testResult: null,
+      testing: false,
+      refreshing: false,
+      saving: false,
+      onTest: noop,
+      onRefresh: noop,
+      onToggleEnabled: noop,
+      onEdit: noop,
+      onRemove: noop,
+      onSaveOptions: noop,
+      onSaveCredentials: noop,
+    };
+    const offHtml = markup(await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: {} }) }));
+    expect(text(offHtml)).toContain("Trust read-only hints");
+    expect(offHtml).toMatch(/id="sd-trust-hints"[^>]*aria-checked="false"/);
+
+    const onHtml = markup(await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: { trustAnnotations: true } }) }));
+    expect(onHtml).toMatch(/id="sd-trust-hints"[^>]*aria-checked="true"/);
+  });
+});
+
 describe("ServersTab", () => {
   const ctx = { base: "http://x" };
 

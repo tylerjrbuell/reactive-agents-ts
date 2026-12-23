@@ -13,7 +13,7 @@ import {
   type DeskChatToolsDeps,
 } from "../services/cortex-desk-chat-tools.js";
 import { buildToolPosturePolicy } from "../services/tool-posture.js";
-import type { DefinedTool } from "@reactive-agents/tools";
+import { makeToolPolicyGate, toolEffect, type DefinedTool } from "@reactive-agents/tools";
 import type { ProviderKeyStatus, ProviderKeyStore } from "../services/provider-key-store.js";
 import type { ModelCalibrationReader } from "../services/model-calibration.js";
 
@@ -83,7 +83,7 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
     expect(ext.systemLines).toHaveLength(0);
   });
 
-  it("enforces flat schemas and approval-gate flags on all mutating/destructive tools", () => {
+  it("enforces flat schemas and approval-gate flags on all mutating/destructive tools", async () => {
     const db = makeDb();
     const allTools = makeDeskChatTools(
       ["cortex-runs", "cortex-inbox", "cortex-mcp", "cortex-settings"],
@@ -121,7 +121,9 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
     }
 
     const autoPolicy = buildToolPosturePolicy("auto");
-    const rules = autoPolicy?.tools?.rules ?? {};
+    const roPolicy = buildToolPosturePolicy("read-only");
+    const autoGate = await Effect.runPromise(makeToolPolicyGate(autoPolicy.tools!));
+    const roGate = await Effect.runPromise(makeToolPolicyGate(roPolicy.tools!));
     for (const name of [
       "list_runs",
       "get_run_summary",
@@ -131,7 +133,21 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "get_model_calibration",
       "update_cortex_preference",
     ]) {
-      expect(rules[name]?.action).toBe("allow");
+      const def = findTool(allTools, name).definition;
+      const eff = toolEffect(def);
+      expect(eff).toBe("read");
+      const d = await Effect.runPromise(
+        autoGate.evaluate({
+          toolName: name,
+          riskLevel: def.riskLevel,
+          requiresApproval: def.requiresApproval,
+          arguments: {},
+          agentId: "a",
+          sessionId: "s",
+          effect: eff,
+        }),
+      );
+      expect(d.decision).toBe("allow");
     }
     for (const name of [
       "cancel_run",
@@ -143,7 +159,35 @@ describe("cortex desk chat tools (4 progressive-disclosure packs)", () => {
       "delete_mcp_server",
       "update_budget_limit",
     ]) {
-      expect(rules[name]?.action).toBe("require-approval");
+      const def = findTool(allTools, name).definition;
+      const eff = toolEffect(def);
+      expect(def.requiresApproval).toBe(true);
+      const roDecision = await Effect.runPromise(
+        roGate.evaluate({
+          toolName: name,
+          riskLevel: def.riskLevel,
+          requiresApproval: def.requiresApproval,
+          arguments: {},
+          agentId: "a",
+          sessionId: "s",
+          effect: eff,
+        }),
+      );
+      expect(roDecision.decision).toBe("deny");
+      if (eff === "destructive") {
+        const autoDecision = await Effect.runPromise(
+          autoGate.evaluate({
+            toolName: name,
+            riskLevel: def.riskLevel,
+            requiresApproval: def.requiresApproval,
+            arguments: {},
+            agentId: "a",
+            sessionId: "s",
+            effect: eff,
+          }),
+        );
+        expect(autoDecision.decision).toBe("require-approval");
+      }
     }
   });
 

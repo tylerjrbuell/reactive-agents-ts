@@ -260,6 +260,7 @@ export function makeLoadMcpServerTool(params: {
     }),
     riskLevel: "low",
     requiresApproval: false,
+    mutatesExternalState: false,
     handler: async (args) => {
       const row = findRegisteredMcpServer(params.db, args.server);
       if (!row) {

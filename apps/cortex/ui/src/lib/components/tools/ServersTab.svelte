@@ -236,6 +236,21 @@
     await onChanged();
   }
 
+  async function toggleTrustAnnotations(row: McpListRow, trust: boolean) {
+    busy = "pane";
+    const r = await saveServer(ctx, buildMcpPayload({ ...mcpDraftFromRow(row), trustAnnotations: trust }), row.serverId);
+    busy = null;
+    if (r.ok) {
+      toast.success(
+        trust ? `Trusting ${row.name}'s read-only hints` : `Stopped trusting ${row.name}'s read-only hints`,
+        trust
+          ? "Read-only annotated tools run without approval in Auto posture."
+          : "Unannotated and hinted tools require approval in Auto posture.",
+      );
+    } else toast.error("Could not update annotation trust", r.error);
+    await onChanged();
+  }
+
   // OAuth sign-in (framework flow, loopback redirect): state per server and the unused rax logins.
   let oauth = $state<McpLoginsReply>({ servers: {}, unused: [] });
   let authBusy = $state(false);
@@ -371,6 +386,7 @@
           onTest={() => test(selected)}
           onRefresh={() => refresh(selected)}
           onToggleEnabled={(on) => toggleEnabled(selected, on)}
+          onToggleTrustAnnotations={(trust) => toggleTrustAnnotations(selected, trust)}
           onEdit={() => startEdit(selected)}
           onRemove={() => remove(selected)}
           onSaveOptions={(d) => saveOptions(selected, d)}

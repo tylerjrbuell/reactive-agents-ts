@@ -1,24 +1,26 @@
 /**
  * Single shared 3-mode Tool Posture contract (`auto` | `read-only` | `explicit`)
- * reused across Cortex Chat and Autonomics.
+ * reused across Cortex Chat and Autonomics, driven by the 4-row `ToolEffect`
+ * posture table (`read` | `write` | `destructive` | `unknown`) from
+ * `@reactive-agents/tools` — zero tool-name globs or regex guessing.
  *
- * Visibility is separated from authority:
- * - `auto`: exposes all safe registered tools, enabled MCP servers, and bundled
- *   skills through progressive disclosure (`disclosure: "discover"` — compact
- *   name-only index via `discover-tools`, never dumping full schemas up front).
- *   Mutating tools hit fail-closed `ToolPolicyGate` (`require-approval`) and
- *   `approvalPolicy`.
- * - `read-only`: exposes all read/search/inspect tools and skills through the
- *   same compact catalog; all mutating tools are denied fail-closed by
- *   `ToolPolicyGate` with clear, non-looping feedback.
- * - `explicit`: preserves today's exact checked tool allowlist and configured
- *   `approvalPolicy`.
+ * - `read-only`: `read = allow`; `write`, `destructive`, `unknown` = `deny` (fail-closed).
+ * - `auto`: `read = allow`; `write`, `destructive`, `unknown` = `require-approval`
+ *   (F8a fail-closed for unannotated MCP tools; preserves file-write approval
+ *   boundary; `shell-execute` is NOT added to `auto` here).
+ * - `explicit`: per explicit user/session config, with `destructive = require-approval`.
  */
 import { Schema } from "effect";
 import type { BotHomeAutonomy, MCPServerConfig, PolicyOptions } from "@reactive-agents/runtime";
-import type { ToolPolicyRule } from "@reactive-agents/tools";
+import {
+  builtinTools,
+  shellExecuteTool,
+  toolEffect,
+  type ToolEffect,
+  type ToolPolicyRule,
+} from "@reactive-agents/tools";
 import { effectiveApprovalPolicy, type CortexApprovalPolicy } from "./approval-policy.js";
-import { approvalRequiredToolNames, buildToolCatalog } from "./tool-catalog.js";
+import { buildToolCatalog } from "./tool-catalog.js";
 import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js";
 import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 
@@ -43,120 +45,38 @@ export interface ToolCatalogSummary {
   readonly disclosure: "discover";
 }
 
-/** Exact built-in mutating tool names that always require gating or denial. */
-export const MUTATING_BUILTIN_TOOLS = [
-  "file-write",
-  "file-edit",
-  "file-delete",
-  "shell-execute",
-  "code-execute",
-  "docker-execute",
-  "http-post",
-  "http-put",
-  "http-patch",
-  "http-delete",
-  "spawn-agent",
-  "spawn-agents",
-] as const;
-
-/** Wildcard patterns for mutating MCP/custom/plugin tools (matched by `ToolPolicyGate`). */
-export const MUTATING_TOOL_PATTERNS = [
-  "delete_*",
-  "delete-*",
-  "*_delete*",
-  "*-delete*",
-  "*__delete*",
-  "*/delete*",
-  "write_*",
-  "write-*",
-  "*__write*",
-  "*/write*",
-  "edit_*",
-  "edit-*",
-  "*__edit*",
-  "*/edit*",
-  "remove_*",
-  "remove-*",
-  "*__remove*",
-  "*/remove*",
-  "create_*",
-  "create-*",
-  "*__create*",
-  "*/create*",
-  "update_*",
-  "update-*",
-  "*__update*",
-  "*/update*",
-  "patch_*",
-  "patch-*",
-  "*__patch*",
-  "*/patch*",
-  "put_*",
-  "put-*",
-  "*__put*",
-  "*/put*",
-  "post_*",
-  "post-*",
-  "*__post*",
-  "*/post*",
-  "exec_*",
-  "exec-*",
-  "*__exec*",
-  "*/exec*",
-  "run_command*",
-  "run-command*",
-  "run_autonomic*",
-  "run-autonomic*",
-  "upsert_*",
-  "upsert-*",
-  "*__upsert*",
-  "*/upsert*",
-  "toggle_*",
-  "toggle-*",
-  "*__toggle*",
-  "*/toggle*",
-  "delegate_*",
-  "delegate-*",
-  "*__delegate*",
-  "*/delegate*",
-  "spawn_*",
-  "spawn-*",
-  "*__spawn*",
-  "*/spawn*",
-  "message_*",
-  "message-*",
-  "*__message*",
-  "*/message*",
-  "stop_*",
-  "stop-*",
-  "*__stop*",
-  "*/stop*",
-  "clear_*",
-  "clear-*",
-  "*__clear*",
-  "*/clear*",
-  "pin_*",
-  "pin-*",
-  "*__pin*",
-  "*/pin*",
-  "tidy_*",
-  "tidy-*",
-  "*__tidy*",
-  "*/tidy*",
-  "drop_*",
-  "drop-*",
-  "destroy_*",
-  "destroy-*",
-] as const;
-
-const MUTATING_TOKEN_RE =
-  /(^|[/_:-])(delete|remove|write|edit|create|update|patch|put|post|exec|execute|destroy|drop|shell|bash|run-command|run_command|run-autonomic|run_autonomic|upsert|toggle|delegate|spawn|message|stop|clear|pin|tidy)([/_:-]|$)/i;
-
 const READ_ONLY_DENY_REASON =
-  "Denied by read-only tool posture: mutating tools are disabled for this session. Do not retry this tool; proceed with read/search/inspect tools or ask the user to switch posture.";
+  "Denied by read-only tool posture: non-read tools are disabled for this session. Do not retry this tool; proceed with read/search/inspect tools or ask the user to switch posture.";
 
 const AUTO_APPROVAL_REASON =
-  "Approval required by auto tool posture before executing a mutating tool.";
+  "Approval required by auto tool posture before executing a non-read or unannotated tool.";
+
+const EXPLICIT_DESTRUCTIVE_REASON =
+  "Approval required before executing a destructive tool.";
+
+/**
+ * The 4-row `ToolEffect` posture table (`read` | `write` | `destructive` | `unknown`).
+ * Single source of truth consumed by `ToolPolicyGate` (`ToolPolicyConfig.effects`).
+ */
+export const TOOL_POSTURE_EFFECTS: Readonly<
+  Record<ToolPosture, Partial<Readonly<Record<ToolEffect, ToolPolicyRule>>>>
+> = {
+  "read-only": {
+    read: { action: "allow" },
+    write: { action: "deny", reason: READ_ONLY_DENY_REASON },
+    destructive: { action: "deny", reason: READ_ONLY_DENY_REASON },
+    unknown: { action: "deny", reason: READ_ONLY_DENY_REASON },
+  },
+  auto: {
+    read: { action: "allow" },
+    write: { action: "allow" },
+    destructive: { action: "require-approval", reason: AUTO_APPROVAL_REASON },
+    unknown: { action: "require-approval", reason: AUTO_APPROVAL_REASON },
+  },
+  explicit: {
+    destructive: { action: "require-approval", reason: EXPLICIT_DESTRUCTIVE_REASON },
+  },
+};
 
 const NON_EMPTY_ARRAY = (v: unknown): boolean => Array.isArray(v) && v.length > 0;
 
@@ -193,105 +113,69 @@ export function applyDefaultChatPosture(
   return { ...cfg, toolPosture: hasLegacyExplicit ? "explicit" : "auto" };
 }
 
-/** Whether a tool name represents a mutating/destructive action. */
-export function isMutatingToolName(name: string, requiresApproval?: boolean): boolean {
-  if (requiresApproval === true) return true;
-  const trimmed = name.trim();
-  if (!trimmed) return false;
-  if (trimmed === "discover-tools" || trimmed === "activate-skill" || trimmed === "final-answer") {
-    return false;
-  }
-  return MUTATING_TOKEN_RE.test(trimmed);
-}
-
 /**
- * Build the fail-closed `ToolPolicyGate` {@link PolicyOptions} for a posture.
- * Returns `undefined` for `"explicit"` so today's exact `approvalPolicy` path
- * runs untouched.
+ * Build the fail-closed `ToolPolicyGate` {@link PolicyOptions} for a posture
+ * from {@link TOOL_POSTURE_EFFECTS}.
  */
-export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions | undefined {
-  if (posture === "explicit") return undefined;
-
-  const action = posture === "read-only" ? "deny" : "require-approval";
-  const reason = posture === "read-only" ? READ_ONLY_DENY_REASON : AUTO_APPROVAL_REASON;
-  const rule: ToolPolicyRule = { action, reason };
-
-  const rules: Record<string, ToolPolicyRule> = {};
-  const required = approvalRequiredToolNames();
-  for (const name of new Set([...MUTATING_BUILTIN_TOOLS, ...required])) {
-    rules[name] = rule;
+export function buildToolPosturePolicy(posture: ToolPosture): PolicyOptions {
+  if (posture === "read-only") {
+    return {
+      tools: {
+        defaultAction: "deny",
+        defaultReason: READ_ONLY_DENY_REASON,
+        effects: TOOL_POSTURE_EFFECTS["read-only"],
+      },
+    };
   }
-  for (const pattern of MUTATING_TOOL_PATTERNS) {
-    rules[pattern] = rule;
-  }
-
-  // Cortex's own host orchestration tools are already gated by `/agent` /
-  // `agentControl` confirmation flows; exact allow rules prevent wildcard
-  // `create_*`/`update_*`/`delete_*` from double-gating them in `auto` mode.
-  // Desk pack read-only tools are allowed directly; mutating/side-effecting
-  // desk pack tools remain fail-closed (`require-approval`).
   if (posture === "auto") {
-    for (const hostTool of [
-      "list_autonomics",
-      "create_autonomic",
-      "update_autonomic",
-      "simulate_autonomic_trigger",
-      "run_autonomic_now",
-      "delete_autonomic",
-      "list_fleet_bots",
-      "get_bot_team",
-      "load_mcp_server",
-      "list_runs",
-      "get_run_summary",
-      "list_inbox_items",
-      "list_mcp_servers",
-      "get_cortex_settings_summary",
-      "get_model_calibration",
-      "update_cortex_preference",
-    ]) {
-      rules[hostTool] = { action: "allow" };
-    }
-    for (const gatedDeskTool of [
-      "cancel_run",
-      "rerun_run",
-      "delete_run",
-      "resolve_decision_gate",
-      "set_mcp_server_enabled",
-      "test_mcp_server",
-      "delete_mcp_server",
-      "update_budget_limit",
-      "update_bot_team",
-    ]) {
-      rules[gatedDeskTool] = { action: "require-approval", reason: AUTO_APPROVAL_REASON };
-    }
+    return {
+      tools: {
+        defaultAction: "allow",
+        // Preserve today's auto write-approval safety boundary for file writes;
+        // other `requiresApproval: true` tools are gated by `ToolApprovalGate`.
+        rules: {
+          "file-write": { action: "require-approval", reason: AUTO_APPROVAL_REASON },
+          "file-edit": { action: "require-approval", reason: AUTO_APPROVAL_REASON },
+        },
+        effects: TOOL_POSTURE_EFFECTS.auto,
+      },
+    };
   }
-
   return {
     tools: {
       defaultAction: "allow",
-      rules,
+      effects: TOOL_POSTURE_EFFECTS.explicit,
     },
   };
 }
 
+/** Built-in tool names partitioned by their declared `ToolEffect` (single source of truth). */
+function builtinNamesByReadEffect(): { readonly read: string[]; readonly nonRead: string[] } {
+  const read: string[] = [];
+  const nonRead: string[] = [];
+  for (const def of [...builtinTools.map((t) => t.definition), shellExecuteTool]) {
+    if (toolEffect(def) === "read") read.push(def.name);
+    else nonRead.push(def.name);
+  }
+  return { read, nonRead };
+}
+
 /**
- * Map a {@link ToolPosture} to a `BotHomeAutonomy` block for Autonomics.
+ * Map a {@link ToolPosture} to a `BotHomeAutonomy` block for Autonomics using
+ * the same declared `ToolEffect` classification as {@link TOOL_POSTURE_EFFECTS}.
  */
 export function autonomicAutonomyForPosture(posture: ToolPosture): BotHomeAutonomy {
+  const { read, nonRead } = builtinNamesByReadEffect();
   if (posture === "auto") {
     return {
       defaultAction: "allow",
-      tools: {
-        requireApproval: [...MUTATING_BUILTIN_TOOLS],
-      },
+      tools: { requireApproval: nonRead },
     };
   }
   if (posture === "read-only") {
     return {
-      defaultAction: "allow",
-      tools: {
-        deny: [...MUTATING_BUILTIN_TOOLS],
-      },
+      defaultAction: "deny",
+      tools: { allow: read, deny: nonRead },
     };
   }
   return {
@@ -345,12 +229,6 @@ export interface ToolPostureBundle {
  * Single shared resolver for tool allowlist, enabled MCP configs, progressive
  * disclosure mode, fail-closed `ToolPolicyGate` policy, and `approvalPolicy`
  * derived from a config's resolved {@link ToolPosture}.
- *
- * Reused by both Chat (`chatPostureParams`) and headless Autonomics/Gateway
- * runs (`gateway-process-manager.ts`). In `auto` / `read-only` mode, MCP
- * servers are loaded lazily: only server IDs explicitly listed in
- * `agentConfig.mcpServerIds` or `options.activeMcpServerIds` are resolved into
- * `mcpConfigs` and promoted into `mergedTools`.
  */
 export function resolveToolPostureBundle(
   agentConfig: Readonly<Record<string, unknown>>,
@@ -358,7 +236,6 @@ export function resolveToolPostureBundle(
   options?: ResolveToolPostureOptions,
 ): ToolPostureBundle {
   const posture = resolveToolPosture(agentConfig);
-  const approvalSet = new Set(approvalRequiredToolNames());
   const headless = options?.headless === true;
   const includeLazyMcpLoader = options?.includeLazyMcpLoader ?? !headless;
   const requestedMcpIds = Array.isArray(agentConfig.mcpServerIds)
@@ -374,6 +251,7 @@ export function resolveToolPostureBundle(
       posture,
       mergedTools: toolPick,
       mcpConfigs: enableTools ? getEnabledMcpConfigsByIds(db, requestedMcpIds) : [],
+      toolPolicy: enableTools ? buildToolPosturePolicy("explicit") : undefined,
       approvalPolicy: enableTools ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
     };
   }
@@ -395,7 +273,7 @@ export function resolveToolPostureBundle(
         continue;
       }
     }
-    if (posture === "read-only" && isMutatingToolName(entry.name, approvalSet.has(entry.name))) {
+    if (posture === "read-only" && entry.effect !== "read") {
       continue;
     }
     names.add(entry.name);
@@ -411,7 +289,6 @@ export function resolveToolPostureBundle(
     posture,
     mergedTools: [...names],
     mcpConfigs,
-    // Orchestrator bots surface worker & subagent tools immediately instead of hiding them behind discover-tools.
     disclosure: isOrchestrator ? "all" : "discover",
     toolPolicy: buildToolPosturePolicy(posture),
     approvalPolicy: posture === "auto" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
@@ -428,7 +305,6 @@ export function buildToolCatalogSummary(
   connected?: { readonly servers: number; readonly tools: number },
 ): ToolCatalogSummary {
   const catalog = buildToolCatalog(db);
-  const approvalSet = new Set(approvalRequiredToolNames());
   const reachable = catalog.filter((entry) => entry.kind !== "meta" && entry.disabled !== true);
   let readOnlyTools = 0;
   let mutatingTools = 0;
@@ -436,11 +312,8 @@ export function buildToolCatalogSummary(
 
   for (const entry of reachable) {
     if (entry.kind === "mcp") mcpTools += 1;
-    if (isMutatingToolName(entry.name, approvalSet.has(entry.name))) {
-      mutatingTools += 1;
-    } else {
-      readOnlyTools += 1;
-    }
+    if (entry.effect === "read") readOnlyTools += 1;
+    else mutatingTools += 1;
   }
 
   const mcpServers = listMcpServers(db).filter((s) => s.enabled !== 0).length;
