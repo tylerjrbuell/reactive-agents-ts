@@ -349,6 +349,20 @@
         <SettingsGroup id="providers" title="Providers" icon="key" description="API keys for cloud providers: from the server's environment, or saved here.">
           <ProviderKeysPanel labelOf={providerLabelOf} onchange={checkProviderHealth} />
           <OllamaEndpointRow bind:value={localSettings.ollamaEndpoint} onapplied={checkProviderHealth} />
+          <SettingsRow label="Fast Ollama model" for="settings-fast-ollama-model">
+            {#snippet help()}
+              Optional small local Ollama model used by Answer-for-me judgment fallback when no TypeSafe key is configured. Leave blank to use the session model.
+            {/snippet}
+            {#snippet control()}
+              <Input
+                id="settings-fast-ollama-model"
+                mono
+                placeholder="e.g. qwen3:4b or nimble"
+                maxlength={256}
+                bind:value={localSettings.fastOllamaModel}
+              />
+            {/snippet}
+          </SettingsRow>
           <SettingsRow label="Cortex server">
             {#snippet help()}<span class="st-data">{CORTEX_SERVER_URL}</span>. To use another server, start with <code>CORTEX_URL=http://host:port bun cortex</code>.{/snippet}
             {#snippet control()}

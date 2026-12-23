@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { Effect } from "effect";
 import { mkdirSync, rmSync, existsSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
+import * as os from "node:os";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -341,13 +342,13 @@ describe("shell-execute tool", () => {
       rmSync(sandboxDir, { recursive: true, force: true });
     });
 
-    test("default cwd is under /tmp sandbox", async () => {
+    test("default cwd is under os.tmpdir() sandbox", async () => {
       const handler = shellExecuteHandler();
       const result = (await Effect.runPromise(
         handler({ command: "pwd" }),
       )) as { executed: boolean; output: string };
       expect(result.executed).toBe(true);
-      expect(result.output.trim().startsWith("/tmp")).toBe(true);
+      expect(result.output.trim().startsWith(os.tmpdir())).toBe(true);
     });
 
     test("commands run inside the configured sandbox", async () => {

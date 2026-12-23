@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { mkdirSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
-
+import * as os from "node:os";
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { makeDockerSandbox, runSandboxEffect } from "../execution/docker-sandbox.js";
 import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sandbox.js";
@@ -392,11 +392,11 @@ export function shellExecuteHandler(
     }
   };
 
-  // Validate cwd is under /tmp (unless opted out)
+  // Validate cwd is under the OS temp dir or /tmp (unless opted out)
   const sandboxDir = (() => {
     const requested = config?.cwd;
-    if (requested) return !allowUnsafeCwd && !requested.startsWith("/tmp") ? null : requested;
-    const dir = join("/tmp", `rax-sandbox-${randomUUID()}`);
+    if (requested) return !allowUnsafeCwd && !requested.startsWith(os.tmpdir()) && !requested.startsWith("/tmp") ? null : requested;
+    const dir = join(os.tmpdir(), `rax-sandbox-${randomUUID()}`);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return dir;
   })();

@@ -16,6 +16,19 @@ describe("CortexSettings", () => {
     expect(typeof DEFAULTS.ollamaEndpoint).toBe("string");
   });
 
+  it("fastOllamaModel defaults to empty, merges from server, and ignores non-strings", () => {
+    expect(DEFAULTS.fastOllamaModel).toBe("");
+    expect(mergeSettings(DEFAULTS, { fastOllamaModel: "qwen3:4b" }).fastOllamaModel).toBe("qwen3:4b");
+    expect(mergeSettings({ ...DEFAULTS, fastOllamaModel: "nimble" }, { fastOllamaModel: 42 }).fastOllamaModel).toBe("nimble");
+  });
+
+  it("the Settings page has the fast Ollama model input", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../routes/settings/+page.svelte", import.meta.url), "utf8");
+    expect(src).toContain("localSettings.fastOllamaModel");
+    expect(src).toContain("settings-fast-ollama-model");
+  });
+
   it("DEFAULTS enables UI tooltips (opt-out in settings)", () => {
     expect(DEFAULTS.tooltipsEnabled).toBe(true);
   });

@@ -56,6 +56,7 @@ import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { shellLeaseForBuild, type RunShellCredentials, type ShellLease } from "./run-shell-lease.js";
 import { withSettingsVerifyCommand } from "./verify-command.js";
+import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 
 /**
  * The `buildCortexAgent` params for a gateway / saved-agent fire. `config` is the stored
@@ -583,9 +584,11 @@ export class GatewayProcessManager {
       shellLease?.begin();
       // Settings' verify command (exit gate) applies when the agent sets none of its own.
       const harness = withSettingsVerifyCommand(this.db, buildParams.harness);
+      const fastOllamaModel = settingsFastOllamaModel(this.db);
       const agent = await buildCortexAgent({
         ...buildParams,
         ...(harness ? { harness } : {}),
+        ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
         ...(shellLease ? { terminalShellEnv: shellLease.env } : {}),
       });
       const agentId_ = agent.agentId;

@@ -79,6 +79,9 @@ export type RedLineCheckResult =
   | { readonly hit: false }
   | { readonly hit: true; readonly rule: string; readonly reason: string };
 
+/** Backends accepted when `AnswerForMeOptions.system1Only` is true (never frontier/session LLM). */
+export const SYSTEM1_JUDGMENT_BACKENDS: ReadonlySet<string> = new Set(["jev", "ollama"]);
+
 /** Configuration for the opt-in `answer-for-me` approval decider. */
 export interface AnswerForMeOptions {
   /** Optional System-1 model identifier forwarded to `JudgmentService.ask`. */
@@ -92,6 +95,19 @@ export interface AnswerForMeOptions {
    * instead of bypassing directly to a human. Default: `false`.
    */
   readonly allowRedLineAutoApprove?: boolean;
+  /**
+   * When set, only tool calls whose `resolvedEffect` is in this list reach Tier-1
+   * `JudgmentService`. All other effects bypass judgment and escalate directly to
+   * human fallback (for example `["unknown"]` for Auto Stage-2 so destructive calls
+   * always pause for a person).
+   */
+  readonly allowedEffects?: readonly ToolEffect[];
+  /**
+   * When `true`, Tier-1 evaluation is restricted strictly to System-1 backends
+   * ({@link SYSTEM1_JUDGMENT_BACKENDS}: `"jev"` and `"ollama"`). A session `"llm"`,
+   * untagged, or unknown backend bypasses judgment and escalates to human fallback.
+   */
+  readonly system1Only?: boolean;
   /** Workspace roots for outside-root destructive and secret-path checks. */
   readonly workspaceRoots?: readonly string[];
   /** Optional task goal provided to the System-1 judge. */
@@ -600,6 +616,29 @@ export function evaluateAnswerForMe(
       }
     }
 
+    // ── Effect filter (e.g. Auto Stage-2 evaluates `unknown` only) ───────────
+    if (
+      options.allowedEffects !== undefined &&
+      !options.allowedEffects.includes(req.resolvedEffect)
+    ) {
+      const rationale = `Approval judge skipped: effect "${req.resolvedEffect}" requires human approval (allowed effects: ${options.allowedEffects.join(", ") || "none"}).`;
+      const fact: ApprovalJudgedFact = {
+        toolName: req.toolName,
+        effect: req.resolvedEffect,
+        tier: "redline",
+        decision: "escalate-to-human",
+        rationale,
+        latencyMs: Date.now() - startMs,
+      };
+      yield* publishApprovalJudged(fact);
+      return yield* invokeHumanFallback(
+        effectiveReq,
+        rationale,
+        fact,
+        options.humanFallback,
+      );
+    }
+
     // ── Tier 1: Existing System-1 JudgmentService ────────────────────────────
     const judgmentOpt = yield* Effect.serviceOption(JudgmentService);
     if (Option.isNone(judgmentOpt)) {
@@ -624,6 +663,28 @@ export function evaluateAnswerForMe(
     }
 
     const judgmentSvc = judgmentOpt.value;
+    if (
+      options.system1Only === true &&
+      (judgmentSvc.backend === undefined || !SYSTEM1_JUDGMENT_BACKENDS.has(judgmentSvc.backend))
+    ) {
+      const rationale = `Approval judge skipped: backend "${judgmentSvc.backend ?? "unknown"}" is not a System-1 backend (allowed: ${[...SYSTEM1_JUDGMENT_BACKENDS].join(", ")}) — escalating to human (fail-closed).`;
+      const fact: ApprovalJudgedFact = {
+        toolName: req.toolName,
+        effect: req.resolvedEffect,
+        tier: "system1",
+        ...(judgmentSvc.backend !== undefined ? { model: options.model ?? judgmentSvc.backend } : options.model !== undefined ? { model: options.model } : {}),
+        decision: "escalate-to-human",
+        rationale,
+        latencyMs: Date.now() - startMs,
+      };
+      yield* publishApprovalJudged(fact);
+      return yield* invokeHumanFallback(
+        effectiveReq,
+        rationale,
+        fact,
+        options.humanFallback,
+      );
+    }
     const modelLabel = options.model ?? judgmentSvc.backend;
     const timeoutMs =
       options.timeoutMs !== undefined &&

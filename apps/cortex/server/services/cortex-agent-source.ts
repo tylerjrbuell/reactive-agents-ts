@@ -139,7 +139,11 @@ export function cortexOnlySettings(
     );
   } else {
     const fallback = resolveJudgmentFallback(
-      judgmentFallbackInputs(params.toolPolicy?.tools?.posture, { provider: config.provider, model: config.model }),
+      judgmentFallbackInputs(
+        params.toolPolicy?.tools?.posture,
+        { provider: config.provider, model: config.model },
+        params.fastOllamaModel,
+      ),
     );
     if (fallback.options) {
       add(

@@ -683,18 +683,33 @@ export const buildBaseRuntimeAndEngine = (
       // provided). `commands` rides along: the same list reaches every shell
       // via `approvalCommandsOf` (tool-mcp-registrations).
       approvalPolicy: (() => {
-        const postureIsAnswerForMe = state._policy?.tools?.posture === "answer-for-me";
-        if (!state._approvalPolicy && !postureIsAnswerForMe) return undefined;
+        const posture = state._policy?.tools?.posture;
+        const postureIsAnswerForMe = posture === "answer-for-me";
+        const postureIsAuto = posture === "auto";
+        const autoAnswerForMeConfigured =
+          postureIsAuto &&
+          (state._approvalPolicy?.answerForMe !== undefined ||
+            state._policy?.tools?.answerForMe !== undefined);
+        if (!state._approvalPolicy && !postureIsAnswerForMe && !autoAnswerForMeConfigured) {
+          return undefined;
+        }
         const model =
           state._approvalPolicy?.answerForMe?.model ??
           state._policy?.tools?.answerForMe?.model ??
           state._judgmentOptions?.model;
         const mergedAnswerForMe =
-          postureIsAnswerForMe || state._approvalPolicy?.answerForMe !== undefined
+          postureIsAnswerForMe ||
+          state._approvalPolicy?.answerForMe !== undefined ||
+          autoAnswerForMeConfigured
             ? {
                 ...(state._policy?.tools?.answerForMe ?? {}),
                 ...(state._approvalPolicy?.answerForMe ?? {}),
                 ...(model !== undefined ? { model } : {}),
+                // Auto Stage-2: restrict judging to unknown-effect calls on System-1 backends only;
+                // destructive calls and non-System-1/session-LLM fallbacks always pause for a person.
+                ...(postureIsAuto
+                  ? { allowedEffects: ["unknown" as const], system1Only: true }
+                  : {}),
               }
             : undefined;
         const authored = {
@@ -702,7 +717,10 @@ export const buildBaseRuntimeAndEngine = (
           ...(mergedAnswerForMe !== undefined ? { answerForMe: mergedAnswerForMe } : {}),
         };
         const mode =
-          state._approvalPolicy?.mode ?? (state._durableRuns && !postureIsAnswerForMe ? "detach" : "block");
+          state._approvalPolicy?.mode ??
+          (state._durableRuns && !postureIsAnswerForMe && !autoAnswerForMeConfigured
+            ? "detach"
+            : "block");
         return configureApprovalPolicy(authored, mode, [
           ...builtinTools.map((t) => t.definition),
           ...(state._toolsOptions?.terminal ? [shellExecuteTool] : []),

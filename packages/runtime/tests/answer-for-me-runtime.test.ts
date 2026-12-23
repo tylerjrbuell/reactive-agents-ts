@@ -14,9 +14,10 @@ import type { ReactiveAgentsConfig } from "../src/types.js";
 
 function makeFakeJudgmentLayer(
   handler: JudgmentBackend["evaluate"],
+  name = "system1-runtime-test",
 ): Layer.Layer<JudgmentService> {
   const backend: JudgmentBackend = {
-    name: "system1-runtime-test",
+    name,
     evaluate: handler,
     capabilities: {
       supportedKinds: ["noul", "choice", "score"],
@@ -199,5 +200,161 @@ describe("runtime answer-for-me wiring (Wave 1.4b)", () => {
     }
     expect(system1Calls).toBe(1);
     expect(humanCalls).toBe(1);
+  });
+
+  it("Auto Stage-2 forwards allowedEffects: ['unknown'] and system1Only: true (blocks destructive and llm fallback)", async () => {
+    let judgeCalls = 0;
+    let humanCalls = 0;
+
+    const approveHandler: JudgmentBackend["evaluate"] = () => {
+      judgeCalls++;
+      return Effect.succeed({
+        verdict: {
+          kind: "choice",
+          value: "approve",
+          probabilities: { approve: 0.94 },
+          confidence: 0.94,
+          calibrated: true,
+        },
+      });
+    };
+
+    const envelope = buildRunEnvelopeFromConfig(
+      minimalConfig({
+        approvalPolicy: {
+          mode: "block",
+          tools: ["shell-execute"],
+          answerForMe: {
+            allowedEffects: ["unknown"],
+            system1Only: true,
+            allowRedLineAutoApprove: true,
+            workspaceRoots: ["/workspace/app"],
+          },
+          onApprove: () => {
+            humanCalls++;
+            return { approve: false, reason: "human required" };
+          },
+        },
+      }),
+    );
+
+    const makeToolService = (resolvedEffect: "destructive" | "unknown") =>
+      Option.some({
+        getTool: () =>
+          Effect.succeed({
+            name: "shell-execute",
+            riskLevel: "high",
+            requiresApproval: true,
+            effectOf: () => resolvedEffect,
+          }),
+      } as never);
+
+    const autoPolicyLayer = buildToolPolicyLayer({ posture: "auto" }) as Layer.Layer<ToolPolicyGate>;
+    const jevLayer = Layer.mergeAll(EventBusLive, autoPolicyLayer, makeFakeJudgmentLayer(approveHandler, "jev"));
+    const llmLayer = Layer.mergeAll(EventBusLive, autoPolicyLayer, makeFakeJudgmentLayer(approveHandler, "llm"));
+
+    // 1. Destructive effect on jev -> skipped, human fallback invoked
+    const destOut = await Effect.runPromise(
+      resolveBlockApproval(
+        "shell-execute",
+        { command: "rm -rf dist" },
+        envelope.rails.approvalPolicy,
+        { iteration: 0, toolService: makeToolService("destructive") },
+      ).pipe(Effect.provide(jevLayer)),
+    );
+    expect(destOut.gated).toBe(true);
+    if (destOut.gated) expect(destOut.approved).toBe(false);
+    expect(judgeCalls).toBe(0);
+    expect(humanCalls).toBe(1);
+
+    // 2. Unknown effect on llm backend -> skipped, human fallback invoked
+    const llmOut = await Effect.runPromise(
+      resolveBlockApproval(
+        "shell-execute",
+        { command: "bun test" },
+        envelope.rails.approvalPolicy,
+        { iteration: 1, toolService: makeToolService("unknown") },
+      ).pipe(Effect.provide(llmLayer)),
+    );
+    expect(llmOut.gated).toBe(true);
+    if (llmOut.gated) expect(llmOut.approved).toBe(false);
+    expect(judgeCalls).toBe(0);
+    expect(humanCalls).toBe(2);
+
+    // 3. Unknown effect on jev System-1 backend -> approved without waking human
+    const okOut = await Effect.runPromise(
+      resolveBlockApproval(
+        "shell-execute",
+        { command: "bun test" },
+        envelope.rails.approvalPolicy,
+        { iteration: 2, toolService: makeToolService("unknown") },
+      ).pipe(Effect.provide(jevLayer)),
+    );
+    expect(okOut.gated).toBe(true);
+    if (okOut.gated) expect(okOut.approved).toBe(true);
+    expect(judgeCalls).toBe(1);
+    expect(humanCalls).toBe(2);
+  });
+
+  it("Answer-for-me keeps evaluating non-unknown effects on non-System-1 backends", async () => {
+    let judgeCalls = 0;
+    let humanCalls = 0;
+    const afmPolicyLayer = buildToolPolicyLayer({ posture: "answer-for-me" }) as Layer.Layer<ToolPolicyGate>;
+    const llmLayer = Layer.mergeAll(
+      EventBusLive,
+      afmPolicyLayer,
+      makeFakeJudgmentLayer(() => {
+        judgeCalls++;
+        return Effect.succeed({
+          verdict: {
+            kind: "choice",
+            value: "approve",
+            probabilities: { approve: 0.91 },
+            confidence: 0.91,
+            calibrated: true,
+          },
+        });
+      }, "llm"),
+    );
+
+    const envelope = buildRunEnvelopeFromConfig(
+      minimalConfig({
+        approvalPolicy: {
+          mode: "block",
+          tools: ["shell-execute"],
+          answerForMe: {
+            allowRedLineAutoApprove: true,
+            workspaceRoots: ["/workspace/app"],
+          },
+          onApprove: () => {
+            humanCalls++;
+            return { approve: false };
+          },
+        },
+      }),
+    );
+
+    const toolService = Option.some({
+      getTool: () =>
+        Effect.succeed({
+          name: "shell-execute",
+          riskLevel: "high",
+          requiresApproval: true,
+          effectOf: () => "destructive",
+        }),
+    } as never);
+
+    const out = await Effect.runPromise(
+      resolveBlockApproval(
+        "shell-execute",
+        { command: "rm -rf dist" },
+        envelope.rails.approvalPolicy,
+        { iteration: 0, toolService },
+      ).pipe(Effect.provide(llmLayer)),
+    );
+    expect(out.gated).toBe(true);
+    if (out.gated) expect(out.approved).toBe(true);
+    expect(judgeCalls).toBe(1);
+    expect(humanCalls).toBe(0);
   });
 });

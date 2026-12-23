@@ -4,7 +4,9 @@
 // static program-name allow-list so unfamiliar dev commands reach
 // classifyShellCommand + the tool policy gate; every other input check stays on.
 import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
+import { join } from "node:path";
 
 import { checkShellInput } from "../../src/skills/shell-input-denial.js";
 import { shellInputPolicyFor, type ShellExecuteConfig } from "../../src/skills/shell-execution.js";
@@ -48,6 +50,41 @@ describe("allowlistMode: classifier", () => {
       const v = run(cmd, classifier);
       expect(v.denied).toBe(true);
       if (v.denied) expect(v.audit?.reason).toBe("unsafe-path");
+    }
+  });
+
+  it("still blocks secret paths under an isolated HOME even when HOME is an allowed root", () => {
+    const isoHome = mkdtempSync(join(os.tmpdir(), "rax-classifier-home-"));
+    const prevHome = process.env.HOME;
+    const tokenDir = join(isoHome, ".reactive-agents", "cortex");
+    const ghDir = join(isoHome, ".config", "gh");
+    mkdirSync(tokenDir, { recursive: true });
+    mkdirSync(ghDir, { recursive: true });
+    writeFileSync(join(tokenDir, "token"), "fake-token");
+    writeFileSync(join(ghDir, "hosts.yml"), "fake-gh");
+    writeFileSync(join(isoHome, "notes.md"), "ok");
+    process.env.HOME = isoHome;
+    try {
+      const homeRoot = [{ path: isoHome, access: "read-write" as const }];
+      for (const cmd of [
+        "cat ~/.reactive-agents/cortex/token",
+        `cat ${join(tokenDir, "token")}`,
+        "cat ~/.config/gh/hosts.yml",
+        `cat ${join(ghDir, "hosts.yml")}`,
+      ]) {
+        const v = checkShellInput({ command: cmd }, shellInputPolicyFor(classifier), sandbox, homeRoot);
+        expect(v.denied).toBe(true);
+        if (v.denied) {
+          expect(v.audit?.reason).toBe("unsafe-path");
+          expect(v.error).toContain("credential file");
+        }
+      }
+      const allowed = checkShellInput({ command: "cat ~/notes.md" }, shellInputPolicyFor(classifier), sandbox, homeRoot);
+      expect(allowed.denied).toBe(false);
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      rmSync(isoHome, { recursive: true, force: true });
     }
   });
 
