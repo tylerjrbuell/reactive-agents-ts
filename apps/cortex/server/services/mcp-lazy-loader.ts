@@ -61,9 +61,15 @@ export async function hydrateMcpServerLive(
   if (connectCfg.transport === undefined) {
     return { ok: false, error: `MCP server "${cfg.name}": cannot infer transport.` };
   }
+  const serverConnectCfg = {
+    ...connectCfg,
+    ...(cfg.readOnly !== undefined ? { readOnly: cfg.readOnly } : {}),
+    ...(cfg.defaultRiskLevel !== undefined ? { defaultRiskLevel: cfg.defaultRiskLevel } : {}),
+    ...(cfg.trustAnnotations !== undefined ? { trustAnnotations: cfg.trustAnnotations } : {}),
+  };
   try {
     const server = await runOnRuntime(
-      Effect.flatMap(ToolService, (ts) => ts.connectMCPServer(connectCfg)),
+      Effect.flatMap(ToolService, (ts) => ts.connectMCPServer(serverConnectCfg)),
     );
     return { ok: true, serverName: server.name, tools: server.tools };
   } catch (err) {
@@ -110,6 +116,29 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
 }
 
 const SAMPLE_TOOLS_LIMIT = 12;
+
+function normalizeMcpToolNames(serverName: string, names: readonly string[]): string[] {
+  return names.slice(0, SAMPLE_TOOLS_LIMIT).map((t) => (t.includes("/") ? t : `${serverName}/${t}`));
+}
+
+function formatMcpNextStepGuidance(
+  serverName: string,
+  sampleTools: readonly string[],
+  totalCount: number,
+  state: "connected" | "already-loaded",
+): string {
+  const unit = totalCount === 1 ? "tool" : "tools";
+  const prefix =
+    state === "connected"
+      ? `MCP server "${serverName}" is now connected and ready (${totalCount} ${unit})`
+      : `MCP server "${serverName}" is already loaded for this session (${totalCount} ${unit})`;
+  if (sampleTools.length === 0) {
+    return `${prefix}. Call discover-tools({ query: "${serverName}" }) once if you need its tools — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
+  }
+  const listed = `${sampleTools.join(", ")}${totalCount > sampleTools.length ? ", …" : ""}`;
+  const discoverSample = JSON.stringify(sampleTools.slice(0, 4));
+  return `${prefix}: ${listed}. Call ${sampleTools[0]} directly, or call discover-tools({ names: ${discoverSample} }) once if you need its parameters — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
+}
 
 type LazyMcpDb = Parameters<typeof getChatTurns>[0];
 
@@ -291,6 +320,10 @@ export function makeLoadMcpServerTool(params: {
       }
       const alreadyConnected = params.loadedServerIds?.has(row.server_id) === true;
       const cached = listCachedToolsForServer(params.db, row.server_id);
+      const cachedSampleTools = normalizeMcpToolNames(
+        row.name,
+        cached.map((t) => t.tool_name),
+      );
       if (alreadyConnected) {
         return JSON.stringify({
           loaded: true,
@@ -298,7 +331,8 @@ export function makeLoadMcpServerTool(params: {
           serverId: row.server_id,
           name: row.name,
           toolCount: cached.length,
-          message: `MCP server "${row.name}" is already loaded for this session (${cached.length} cached ${cached.length === 1 ? "tool" : "tools"}). Do not call ${LOAD_MCP_SERVER_TOOL_NAME} again; use discover-tools to find its tools.`,
+          ...(cachedSampleTools.length > 0 ? { sampleTools: cachedSampleTools } : {}),
+          message: formatMcpNextStepGuidance(row.name, cachedSampleTools, cached.length, "already-loaded"),
         });
       }
       if (params.hydrateServer) {
@@ -321,11 +355,10 @@ export function makeLoadMcpServerTool(params: {
         params.onLoad(row.server_id);
         params.onHydrationStatus?.(row.server_id, "mounted");
         const toolCount = res.tools.length > 0 ? res.tools.length : cached.length;
-        const sampleSource =
+        const sampleTools =
           res.tools.length > 0
-            ? res.tools.map((t) => (t.includes("/") ? t : `${res.serverName}/${t}`))
-            : cached.map((t) => t.tool_name);
-        const sampleTools = sampleSource.slice(0, SAMPLE_TOOLS_LIMIT);
+            ? normalizeMcpToolNames(res.serverName, res.tools)
+            : cachedSampleTools;
         return JSON.stringify({
           loaded: true,
           live: true,
@@ -333,7 +366,7 @@ export function makeLoadMcpServerTool(params: {
           name: row.name,
           toolCount,
           sampleTools,
-          message: `MCP server "${row.name}" is now connected and ready (${toolCount} ${toolCount === 1 ? "tool" : "tools"}). Call discover-tools({ query: "..." }) or discover-tools({ names: ["${res.serverName}/..."] }) to load specific tool schemas.`,
+          message: formatMcpNextStepGuidance(row.name, sampleTools, toolCount, "connected"),
         });
       }
       const loadResult = params.onLoad(row.server_id);
@@ -344,7 +377,8 @@ export function makeLoadMcpServerTool(params: {
           serverId: row.server_id,
           name: row.name,
           toolCount: cached.length,
-          message: `MCP server "${row.name}" is already loaded for this session (${cached.length} cached ${cached.length === 1 ? "tool" : "tools"}). Do not call ${LOAD_MCP_SERVER_TOOL_NAME} again; use discover-tools to find its tools.`,
+          ...(cachedSampleTools.length > 0 ? { sampleTools: cachedSampleTools } : {}),
+          message: formatMcpNextStepGuidance(row.name, cachedSampleTools, cached.length, "already-loaded"),
         });
       }
       return JSON.stringify({

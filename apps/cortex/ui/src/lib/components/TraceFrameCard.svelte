@@ -21,6 +21,7 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import { formatClockTime, formatCostTotal, formatTurnDuration, partialCostNote, type SafetyLoopMark } from "@reactive-agents/ui-core";
   import { safetyBadgeTone, safetyMarkLabel } from "$lib/run-safety.js";
+  import { parseShellResult, stderrSummaryLabel } from "$lib/shell-exit-display.js";
 
   interface Props {
     frame: CortexTraceFrame;
@@ -38,6 +39,7 @@
 
   const isFinal = $derived(f.kind === "final");
   const toolGroups = $derived(groupToolNames(f.toolsThisStep ?? []));
+  const shellExit = $derived(!isFinal && f.toolsThisStep?.includes("shell-execute") ? parseShellResult("shell-execute", f.observation) : null);
   const summary = $derived((f.llmThought || f.thought || "").replace(/\s+/g, " ").trim());
   /** Longest collapsed summary; the full text is the tooltip and, when there is no reasoning section, the expanded body. */
   const SUMMARY_MAX = 120;
@@ -81,6 +83,7 @@
           {#each toolGroups.slice(0, 4) as tool (tool.name)}
             <span class="tool">{tool.name}{tool.count > 1 ? ` ×${tool.count}` : ""}</span>
           {/each}
+          {#if shellExit?.nonZero}<span data-testid="shell-exit-badge"><Badge tone="warn" data>{shellExit.badgeLabel}</Badge></span>{/if}
           {#if toolGroups.length > 4}<span class="more">+{toolGroups.length - 4}</span>{/if}
         </span>
       {/if}
@@ -110,7 +113,27 @@
       {:else}
         {#if f.llmThought}{@render section("Reasoning", f.llmThought, "Reasoning copied")}{:else if summary.length > SUMMARY_MAX}{@render section("Summary", summary, "Summary copied", "10rem")}{/if}
         {#if f.action}{@render section("Action", f.action, "Action copied", "10rem")}{/if}
-        {#if f.observation}{@render section("Tool result", f.observation, "Tool result copied")}{/if}
+        {#if f.observation}
+          {#if shellExit && (shellExit.stdout !== "" || shellExit.stderr !== "")}
+            <section class="part">
+              <div class="ph">
+                <h4 class="shell-head">Tool result {#if shellExit.nonZero}<Badge tone="warn" data>{shellExit.badgeLabel}</Badge>{/if}</h4>
+                <IconButton icon="copy" label="Copy tool result" size="sm" onclick={() => copy(f.observation ?? "", "Tool result copied")} />
+              </div>
+              {#if shellExit.stdout !== ""}
+                <BoundedText text={shellExit.stdout} copy={false} maxHeight="16rem" />
+              {/if}
+              {#if shellExit.stderr.trim() !== ""}
+                <details class="shell-stderr" data-testid="shell-stderr">
+                  <summary class:warn={shellExit.nonZero}>{stderrSummaryLabel(shellExit.stderr)}</summary>
+                  <BoundedText text={shellExit.stderr} copy={false} maxHeight="12rem" />
+                </details>
+              {/if}
+            </section>
+          {:else}
+            {@render section("Tool result", f.observation, "Tool result copied")}
+          {/if}
+        {/if}
       {/if}
 
       {#if f.rawResponse}{@render section("Raw model response", f.rawResponse, "Raw response copied")}{/if}
@@ -197,6 +220,10 @@
   .answer :global(table) { display: block; max-width: 100%; overflow-x: auto; }
   .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h4 { margin: 0; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
+  .shell-head { display: inline-flex; align-items: center; gap: 6px; }
+  .shell-stderr { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }
+  .shell-stderr summary { cursor: pointer; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
+  .shell-stderr summary.warn { color: var(--cortex-warn); }
   .meta { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); font-weight: 400; color: var(--cortex-text-3); }
   .answer { padding: 12px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-canvas); font-size: var(--cortex-t-md); line-height: var(--cortex-lh-read); }
   .thread { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--cortex-text-2); font: inherit; font-size: var(--cortex-t-xs); font-weight: 600; cursor: pointer; }

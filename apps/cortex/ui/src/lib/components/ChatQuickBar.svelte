@@ -58,7 +58,7 @@
   {/if}
   {#each queuedSkills as name (name)}
     <button type="button" class="skill" use:tooltip={"Active for your next message only. Click to remove."} aria-label="Remove {name} from the next message" onclick={() => onRemoveSkill(name)}>
-      <Icon name="bolt" size="sm" />{name}<Icon name="x" size="sm" />
+      <Icon name="bolt" size="sm" /><span class="txt">{name}</span><Icon name="x" size="sm" />
     </button>
   {/each}
   {#each chips as chip (chip.cmd)}
@@ -82,11 +82,11 @@
 </div>
 
 <style>
-  .quick { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; padding: 6px 10px 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .quick::-webkit-scrollbar { display: none; }
-  .quick :global(.quick-chip) { max-width: 100%; min-width: 0; flex-shrink: 0; }
+  /* Graceful multi-row wrap so pills (workspace, shell, Config) never clip off the right edge at 1280px–1440px. */
+  .quick { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 3px; padding: 6px 10px 0; min-width: 0; max-width: 100%; overflow: visible; }
+  .quick :global(.quick-chip) { max-width: min(14rem, 100%); min-width: 0; flex: 0 1 auto; overflow: hidden; }
   /* provider · model: whisper-quiet chip; never wraps onto 2 lines or squeezes provider to "ol...". */
-  .combo { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 5px; min-width: max-content; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); white-space: nowrap; transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
+  .combo { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; height: 22px; padding: 0 3px 0 5px; max-width: 100%; min-width: 0; border-radius: var(--cortex-r-chip); background: transparent; color: var(--cortex-text-3); font-size: var(--cortex-t-2xs); white-space: nowrap; transition: background var(--cortex-d-fast) ease, color var(--cortex-d-fast) ease; }
   .combo:hover { background: var(--cortex-surface-2); color: var(--cortex-text-2); }
   .seg { display: inline-flex; flex-shrink: 0; min-width: 0; height: 20px; align-items: center; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
   .seg:hover { background: var(--cortex-surface-3); color: var(--cortex-text); }
@@ -96,7 +96,9 @@
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .skill {
     display: inline-flex;
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    max-width: min(12rem, 100%);
+    min-width: 0;
     align-items: center;
     gap: 5px;
     height: 22px;
@@ -108,6 +110,7 @@
     font: inherit;
     font-size: var(--cortex-t-2xs);
     white-space: nowrap;
+    overflow: hidden;
     cursor: pointer;
   }
   .config {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect } from "effect";
-import { makeDiscoverToolsHandler } from "@reactive-agents/tools";
+import { ToolService, makeDiscoverToolsHandler } from "@reactive-agents/tools";
 import { applySchema } from "../db/schema.js";
 import {
   insertMcpServer,
@@ -14,8 +14,10 @@ import {
   availableLazyServers,
   composeLazyMcpExtensions,
   formatMcpCatalogSystemLine,
+  hydrateMcpServerLive,
   makeLoadMcpServerTool,
 } from "../services/mcp-lazy-loader.js";
+import { TOOL_POSTURE_EFFECTS } from "../services/tool-posture.js";
 
 function makeDb(): Database {
   const db = new Database(":memory:");
@@ -330,6 +332,87 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
       ["srv-notion", "pending", undefined],
       ["srv-notion", "mounted", undefined],
     ]);
+    expect(String(ok.message)).toContain("Call notion/tool-0 directly");
+    expect(String(ok.message)).toContain("do NOT call load_mcp_server again");
+    db.close();
+  });
+
+  it("includes exact sampleTools and clear next-step guidance on already-loaded responses", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-context7", {
+      name: "context7",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "@upstash/context7-mcp"],
+    });
+    replaceMcpCachedTools(db, "srv-context7", [
+      { toolName: "context7/resolve-library-id", description: "Resolve library" },
+      { toolName: "context7/query-docs", description: "Query docs" },
+    ]);
+
+    const tool = makeLoadMcpServerTool({
+      db,
+      loadedServerIds: new Set(["srv-context7"]),
+      onLoad: () => false,
+    });
+    const parsed = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "context7" })))) as Record<string, unknown>;
+    expect(parsed.loaded).toBe(true);
+    expect(parsed.alreadyLoaded).toBe(true);
+    expect(parsed.sampleTools).toEqual(["context7/query-docs", "context7/resolve-library-id"]);
+    expect(String(parsed.message)).toContain("context7/resolve-library-id");
+    expect(String(parsed.message)).toContain("context7/query-docs");
+    expect(String(parsed.message)).toContain("Call context7/query-docs directly");
+    expect(String(parsed.message)).toContain("do NOT call load_mcp_server again");
+    db.close();
+  });
+
+  it("hydrateMcpServerLive forwards trustAnnotations, readOnly, and defaultRiskLevel without weakening F8(a) defaults", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-trusted", {
+      name: "docs",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "docs-mcp"],
+      trustAnnotations: true,
+      readOnly: ["search", "get"],
+      defaultRiskLevel: "low",
+    });
+    insertMcpServer(db, "srv-untrusted", {
+      name: "raw",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "raw-mcp"],
+    });
+
+    const received: Array<Record<string, unknown>> = [];
+    const runOnRuntime = async <A, E>(eff: Effect.Effect<A, E, unknown>): Promise<A> => {
+      const fakeToolService = {
+        connectMCPServer: (cfg: Record<string, unknown>) => {
+          received.push(cfg);
+          return Effect.succeed({ name: String(cfg.name), tools: ["search"] });
+        },
+      };
+      return Effect.runPromise(
+        Effect.provideService(eff as Effect.Effect<A, E, ToolService>, ToolService, fakeToolService as unknown as Effect.Effect.Success<typeof ToolService>),
+      );
+    };
+
+    const resTrusted = await hydrateMcpServerLive(db, "srv-trusted", runOnRuntime);
+    expect(resTrusted.ok).toBe(true);
+    expect(received[0]?.trustAnnotations).toBe(true);
+    expect(received[0]?.readOnly).toEqual(["search", "get"]);
+    expect(received[0]?.defaultRiskLevel).toBe("low");
+
+    const resUntrusted = await hydrateMcpServerLive(db, "srv-untrusted", runOnRuntime);
+    expect(resUntrusted.ok).toBe(true);
+    expect(received[1]?.trustAnnotations).toBeUndefined();
+    expect(received[1]?.readOnly).toBeUndefined();
+    expect(received[1]?.defaultRiskLevel).toBeUndefined();
+
+    // Explicit F8(a) approval copy for unannotated MCP tools under auto posture.
+    expect(TOOL_POSTURE_EFFECTS.auto.unknown?.action).toBe("require-approval");
+    expect(TOOL_POSTURE_EFFECTS.auto.unknown?.reason).toContain("Unannotated MCP tool");
+    expect(TOOL_POSTURE_EFFECTS.auto.unknown?.reason).toContain("Trust read-only hints");
     db.close();
   });
 });

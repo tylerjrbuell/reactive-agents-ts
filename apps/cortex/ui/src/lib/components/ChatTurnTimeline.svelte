@@ -3,11 +3,13 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import { prettyArgs, turnSteps, turnSummary } from "$lib/stores/chat-timeline.js";
   import { loopArgs, splitToolName, stripResultWrapper } from "$lib/tool-result-display.js";
+  import { parseShellResult, stderrSummaryLabel } from "$lib/shell-exit-display.js";
   import type { ChatToolCall } from "$lib/stores/chat-store.js";
   import { groupToolNames } from "$lib/tool-groups.js";
   import ChatSubAgentCards from "$lib/components/ChatSubAgentCards.svelte";
   import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
   import type { TurnStep } from "@reactive-agents/ui-core";
+  import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -49,6 +51,8 @@
 
 {#snippet toolCard(call: ChatToolCall)}
         {@const open = isOpen(call.id, false)}
+        {@const shell = call.status !== "running" && call.status !== "failed" ? parseShellResult(call.name, call.result) : null}
+        {@const shellNonZero = shell?.nonZero === true}
         <div class="overflow-hidden rounded-md border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-3)]/40">
           <button
             type="button"
@@ -58,11 +62,14 @@
           >
             <span class="inline-flex text-[var(--cortex-text-3)] transition-transform duration-150" style="transform: rotate({open ? '90deg' : '0deg'})"><Icon name="chevron" size="sm" /></span>
             <span
-              class="inline-flex {call.status === 'running' ? 'text-[var(--cortex-accent)]' : call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text-3)]'}"
+              class="inline-flex {call.status === 'running' ? 'text-[var(--cortex-accent)]' : call.status === 'failed' ? 'text-[var(--cortex-bad)]' : shellNonZero ? 'text-[var(--cortex-warn)]' : 'text-[var(--cortex-text-3)]'}"
               role="img"
-              aria-label={call.status}
-            ><Icon name={call.status === "running" ? "circle" : call.status === "failed" ? "alert" : "tool"} size="sm" /></span>
+              aria-label={shellNonZero && shell ? shell.badgeLabel : call.status}
+            ><Icon name={call.status === "running" ? "circle" : call.status === "failed" || shellNonZero ? "alert" : "tool"} size="sm" /></span>
             <span class="shrink-0 font-semibold text-[var(--cortex-io)]">{#if splitToolName(call.name).server}<span class="font-normal text-[var(--cortex-text-3)]">{splitToolName(call.name).server}/</span>{/if}{splitToolName(call.name).tool}</span>
+            {#if shellNonZero && shell}
+              <span class="shrink-0" data-testid="shell-exit-badge"><Badge tone="warn" data>{shell.badgeLabel}</Badge></span>
+            {/if}
             {#if !open && call.args !== undefined}
               <span class="ml-1 min-w-0 flex-1 truncate text-[var(--cortex-text-3)]" use:tooltip={loopArgs(call.args)}>{loopArgs(call.args)}</span>
             {:else}
@@ -83,11 +90,24 @@
                 {/if}
               </div>
               <div>
-                <div class="mb-0.5 text-[11px] {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text-3)]'}">
-                  {call.status === "failed" ? "Error" : "Result"}
+                <div class="mb-0.5 flex items-center gap-2 text-[11px] {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : shellNonZero ? 'text-[var(--cortex-warn)]' : 'text-[var(--cortex-text-3)]'}">
+                  <span>{call.status === "failed" ? "Error" : "Result"}</span>
+                  {#if shellNonZero && shell}<Badge tone="warn" data>{shell.badgeLabel}</Badge>{/if}
                 </div>
                 {#if call.status === "running"}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">running…</span>
+                {:else if shell && (shell.stdout !== "" || shell.stderr !== "")}
+                  {#if shell.stdout !== ""}
+                    <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug text-[var(--cortex-text)] {text}">{shell.stdout}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
+                  {:else}
+                    <span class="font-mono italic text-[var(--cortex-text-2)] {text}">no stdout</span>
+                  {/if}
+                  {#if shell.stderr.trim() !== ""}
+                    <details class="mt-1.5 rounded border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-2)]/60 px-2 py-1" data-testid="shell-stderr">
+                      <summary class="cursor-pointer font-mono text-[11px] {shellNonZero ? 'text-[var(--cortex-warn)]' : 'text-[var(--cortex-text-2)]'}">{stderrSummaryLabel(shell.stderr)}</summary>
+                      <pre class="m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug text-[var(--cortex-text)] {text}">{shell.stderr}</pre>
+                    </details>
+                  {/if}
                 {:else if (call.status === "failed" ? call.error : call.result) !== undefined}
                   <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
                 {:else}
