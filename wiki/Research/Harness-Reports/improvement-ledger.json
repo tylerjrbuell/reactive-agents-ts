@@ -2033,6 +2033,19 @@
         "previousStatus": "rejected",
         "baselineUnpinned": true
       }
+    },
+    {
+      "id": "30902fa7-3d12-4f06-a4ab-941e8c492c81",
+      "createdAt": "2026-12-23T22:56:12.896Z",
+      "weakness": "Wave 4.1 thinHarness() vs default re-gate (Item 315): do default-on scaffolding switches earn their keep over thinHarness()?",
+      "hypothesis": "ra-default (budgetAnswerTurn, parallelToolHint, inputPrefetch, autoTick, bookkeepingRefund, planToolCatalog, finalTurnThinking) meets >=3pp lift and <=15% billed-token overhead vs ra-thin on local Ollama",
+      "baselineVariantId": "ra-thin",
+      "candidateVariantId": "ra-default",
+      "decision": "underpowered",
+      "liftPp": 4.444444444444443,
+      "tokenOverheadPct": -1.5302844460019753,
+      "rationale": "UNDERPOWERED · 2 tier(s) · 4.4pp lift · -1.5% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect",
+      "status": "inconclusive"
     }
   ]
 }

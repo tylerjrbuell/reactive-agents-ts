@@ -24,9 +24,9 @@ const CORRECTED: Readonly<Record<number, string>> = {
 const OTHERS_SHA256 = "7429505c09bb53e3b51190e8bc5105454919db0ca53ebc7948881ac380b9c3f5";
 
 describe("real improvement ledger", () => {
-  it("loads clean with 93 entries", async () => {
+  it("loads clean with at least the 93 historical entries", async () => {
     const ledger = await loadLedger(LEDGER);
-    expect(ledger.entries.length).toBe(93);
+    expect(ledger.entries.length).toBeGreaterThanOrEqual(93);
   });
 
   it("books the seven underpowered entries inconclusive with a correction record", async () => {
@@ -50,10 +50,10 @@ describe("real improvement ledger", () => {
     expect(e52.correction!.baselineUnpinned).toBe(true);
   });
 
-  it("leaves the other 86 entries byte-identical", async () => {
+  it("leaves the original 86 entries byte-identical", async () => {
     const { entries } = await loadLedger(LEDGER);
     const ids = new Set(Object.values(CORRECTED));
-    const others = entries.filter((e) => !ids.has(e.id));
+    const others = entries.slice(0, 93).filter((e) => !ids.has(e.id));
     expect(others.length).toBe(86);
     expect(createHash("sha256").update(JSON.stringify(others)).digest("hex")).toBe(OTHERS_SHA256);
   });

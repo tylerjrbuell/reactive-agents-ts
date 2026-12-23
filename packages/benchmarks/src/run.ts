@@ -27,6 +27,7 @@ import { longHorizonArmSession } from "./sessions/long-horizon-arm.js"
 import { t0DeterministicSession } from "./sessions/t0-deterministic.js"
 import { reliabilitySession } from "./sessions/reliability.js"
 import { resourceMeterAblationSession } from "./sessions/resource-meter-ablation.js"
+import { thinHarnessRegateSession } from "./sessions/thin-harness-regate.js"
 import { saveBaseline, loadBaseline, computeDrift, exceedsThreshold, baselineCells, assertBaselineCells } from "./ci.js"
 import { resolveTasks, assertNonEmptySelection } from "./session.js"
 import { parseSeedArg } from "./seed.js"
@@ -166,6 +167,7 @@ export const SESSIONS: Record<string, BenchmarkSession> = {
   "context-stress":        contextStressSession,
   "adaptive-ablation":     adaptiveAblationSession,
   "resource-meter-ablation": resourceMeterAblationSession,
+  "thin-harness-regate":   thinHarnessRegateSession,
   "low-delta-ablation":    lowDeltaAblationSession,
   "cluster-a-gate":        clusterAGateSession,
   "cross-tier-stress":     crossTierStressSession,

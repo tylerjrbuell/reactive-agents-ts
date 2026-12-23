@@ -1,0 +1,24 @@
+LIFT GATE · ra-default vs ra-thin
+  tier                 base    cand      lift       tok  verdict
+  cogito:8b            68.9    73.3    +4.4pp     -1.5%  BELOW
+    · tokens raw -1.5% | billed -1.5% (scored: billed) | billed x0.98/run | cacheHit 0.0%
+    · h3-required-tools         +33.3pp ± 39.6pp  0/3 → 1/3 Fisher p=1.000
+    · h3-exact-value             +0.0pp ± 32.7pp  3/3 → 3/3 Fisher p=1.000
+    · h3-plan-only               +0.0pp ± 40.8pp  0/3 → 0/3 Fisher p=1.000
+    · h3-continuation            +0.0pp ± 32.7pp  3/3 → 3/3 Fisher p=1.000
+    · h3-todo-heavy             -11.1pp ± 40.6pp  1/3 → 1/3 Fisher p=1.000
+    · exact McNemar (run-paired, nominal): +1 gained / -0 lost of 15 pairs, p=1.000
+    · runsNeeded: 873/cell for 80% power at ≥3pp over 5 task(s) (have 3)
+    · run status non-success 1/15 (7%) → 0/15 (0%)
+    · passK: underpowered (pass^8 needs n ≥ 8 per cell) — not evaluated, never blocks
+  qwen3:4b             76.7    93.3   +16.7pp    -16.5%  INCONCLUSIVE
+    · tokens raw -16.5% | billed -16.5% (scored: billed) | billed x0.83/run | cacheHit 0.0%
+    · h3-required-tools          +0.0pp ± 32.7pp  3/3 → 3/3 Fisher p=1.000
+    · h3-exact-value             +0.0pp ± 32.7pp  3/3 → 3/3 Fisher p=1.000
+    · h3-plan-only              -16.7pp ± 59.8pp  1/2 → 0/1 Fisher p=1.000
+    · h3-continuation            +0.0pp ± 32.7pp  3/3 → 3/3 Fisher p=1.000
+    · h3-todo-heavy            +100.0pp ± 55.1pp  0/0 → 3/3 Fisher p=1.000
+    · run status non-success 0/11 (0%) → 0/13 (0%)
+  AGGREGATE  4.4pp · -1.5% billed tok · tiers=2 · PARTIAL
+  DECISION: UNDERPOWERED — UNDERPOWERED · 2 tier(s) · 4.4pp lift · -1.5% billed tok — too few runs to resolve ≥3pp; this is NOT evidence of no effect
+ℹ Recorded to improvement ledger: wiki/Research/Harness-Reports/improvement-ledger.json (94 entries)

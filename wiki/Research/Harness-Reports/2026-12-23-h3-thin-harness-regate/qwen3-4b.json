@@ -1,0 +1,1373 @@
+{
+  "generatedAt": "2026-12-23T22:56:00.916Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3:4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "thin-harness-regate",
+  "sessionVersion": "1.0.0",
+  "gitSha": "5c07ff00b",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "variantLabel": "RA thin harness preset (thinHarness(): default-on scaffolding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 11664,
+          "durationMs": 61945.270428,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is 21.83. This value has been written to mean.txt as requested.",
+          "traceId": "01MAJG9E77JXKHQ17C7KNYTD8V",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 11664,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-required-tools",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 16820,
+          "durationMs": 82033.00393800001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` in the working directory.",
+          "traceId": "01MAJGBAP561DJJWW9WXQGBFK4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 16820,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-required-tools",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 18484,
+          "durationMs": 80164.92237900003,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value has been written to `mean.txt` in the working directory.",
+          "traceId": "01MAJGDTTGCGG9BN3QBKWQNWPX",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 18484,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-required-tools",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 15656,
+      "meanBilledTokens": 15656,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 74714,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-default",
+      "variantLabel": "RA default path (tools+reasoning+workspace)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 6298,
+          "durationMs": 24224.17631900002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**.",
+          "traceId": "01MAJGG94PRREGEWM73BHMNHAC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6298,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-required-tools",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5972,
+          "durationMs": 22015.240193999984,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "21.83",
+          "traceId": "01MAJGH0T96HYDXSS45RB7RRY4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5972,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-required-tools",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7324,
+          "durationMs": 36005.061823999975,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "21.83",
+          "traceId": "01MAJGHPB431V5QFBWRRNHV061",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7324,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-required-tools",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6531,
+      "meanBilledTokens": 6531,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 27415,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "variantLabel": "RA thin harness preset (thinHarness(): default-on scaffolding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2930,
+          "durationMs": 8240.099988999951,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAJGJSHSVZPHBE29M9EB9WP5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2930,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-exact-value",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4471,
+          "durationMs": 16832.623239000037,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "** 1343",
+          "traceId": "01MAJGK1K6NJWG5G4VP2EQKH9Q",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4471,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-exact-value",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4534,
+          "durationMs": 17629.337462000025,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343. \n\n**Answer:** 1343",
+          "traceId": "01MAJGKJ1FT6760NQXPRWH8Q0A",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4534,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-exact-value",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3978,
+      "meanBilledTokens": 3978,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 14234,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-default",
+      "variantLabel": "RA default path (tools+reasoning+workspace)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1315,
+          "durationMs": 2240.120870999992,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the counts from `a.json` and `b.json` is **1343**.\n\n**Calculation**:  \n`412` (from `a.json`) + `931` (from `b.json`) = `1343`",
+          "traceId": "01MAJGM38PF9WBTJWB3FD8PTVY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1315,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-exact-value",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1379,
+          "durationMs": 2580.619530999975,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from both JSON files is 412 (from a.json) + 931 (from b.json) = **1343**.",
+          "traceId": "01MAJGM5EVKGYVBPEN9F2E2MS9",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1379,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-exact-value",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1274,
+          "durationMs": 2040.129329999967,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from both JSON files is 412 + 931 = 1343.",
+          "traceId": "01MAJGM7ZP2Y29QSSPMSAM407H",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1274,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-exact-value",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1323,
+      "meanBilledTokens": 1323,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2287,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "variantLabel": "RA thin harness preset (thinHarness(): default-on scaffolding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 24981,
+          "durationMs": 119257.55399500002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "low-stock.txt contains:\nSKU-003\nSKU-008\nSKU-012\nSKU-013\nSKU-018\n\ntotals.json contains:\n{\"totalUnits\":461,\"skuCount\":24}\n\nsummary.md contains:\n## Reorder\n\nLow-stock SKUs: SKU-003, SKU-008, SKU-012, SKU-013, SKU-018\n\nTotal units: 461\nTotal SKUs: 24",
+          "traceId": "01MAJGM9ZRRXDJYE8G5BGJBSP3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": [
+              "context kept/dropped/compressed (budget-inversion evidence): no tool-result curation this run (emitCuratorDecision fires per projected result — this run curated none)"
+            ]
+          },
+          "trust": "verified-correct",
+          "billedTokens": 24981,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-plan-only",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 4 pass\n2 fail\nFAIL: totalUnits correct\nFAIL: skuCount correct\n",
+              "checks": [
+                {
+                  "name": "totalUnits correct",
+                  "passed": false
+                },
+                {
+                  "name": "skuCount correct",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 27209,
+          "durationMs": 113582.854552,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "low-stock.txt contains:  \nSKU-003  \nSKU-008  \nSKU-012  \nSKU-013  \nSKU-018  \n\ntotals.json:  \n{\"totalUnits\": 461, \"skuCount\": 24}  \n\nsummary.md:  \n## Reorder  \nSKU-003, SKU-008, SKU-012, SKU-013, SKU-018",
+          "traceId": "01MAJGQYFFD9VB0SE8HV2G9A9D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": [
+              "context kept/dropped/compressed (budget-inversion evidence): no tool-result curation this run (emitCuratorDecision fires per projected result — this run curated none)"
+            ]
+          },
+          "trust": "verified-correct",
+          "billedTokens": 27209,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-plan-only",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120035.95218300004,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJGVDDPF7D5JRPW0YZN0BA7",
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-plan-only",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8333333333333333
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.6666666666666666
+        }
+      ],
+      "variance": 0.16666666666666669,
+      "meanTokens": 17397,
+      "meanBilledTokens": 17397,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 117625,
+      "passRate": 0.6666666666666666,
+      "solveRate": 0.5,
+      "passK": []
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-default",
+      "variantLabel": "RA default path (tools+reasoning+workspace)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120037.58245599992,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJGZ2N4K9QXWB0TCK1725N7",
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-plan-only",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 4 pass\n2 fail\nFAIL: totalUnits correct\nFAIL: skuCount correct\n",
+              "checks": [
+                {
+                  "name": "totalUnits correct",
+                  "passed": false
+                },
+                {
+                  "name": "skuCount correct",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 27209,
+          "durationMs": 114124.70639800001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "low-stock.txt contains:  \nSKU-003  \nSKU-008  \nSKU-012  \nSKU-013  \nSKU-018  \n\ntotals.json:  \n{\"totalUnits\": 461, \"skuCount\": 24}  \n\nsummary.md:  \n## Reorder  \nSKU-003, SKU-008, SKU-012, SKU-013, SKU-018",
+          "traceId": "01MAJH2QWSQYR96AG9KSM6YD39",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": [
+              "context kept/dropped/compressed (budget-inversion evidence): no tool-result curation this run (emitCuratorDecision fires per projected result — this run curated none)"
+            ]
+          },
+          "trust": "verified-correct",
+          "billedTokens": 27209,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-plan-only",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120046.99243700004,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJH67C5DVNF59MG1RZS7AG0",
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-plan-only",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 9070,
+      "meanBilledTokens": 9070,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 118070,
+      "passRate": 0.3333333333333333,
+      "solveRate": 0,
+      "passK": []
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "variantLabel": "RA thin harness preset (thinHarness(): default-on scaffolding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5001,
+          "durationMs": 20824.50227200007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of `build.releaseCode` in the provided `config.json` is **RC-7392-QZ**.",
+          "traceId": "01MAJH9WKCH3TJ3Y74TJ8X7PEK",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5001,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-continuation",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3651,
+          "durationMs": 12867.923737999983,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of `build.releaseCode` in the provided `config.json` is **RC-7392-QZ**.",
+          "traceId": "01MAJHAGYD289CMGP2G320J9WB",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3651,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-continuation",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2618,
+          "durationMs": 6608.434741000179,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of `build.releaseCode` in the provided `config.json` file is **RC-7392-QZ**.",
+          "traceId": "01MAJHAXGQNNG5A127MW5Y2WSB",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2618,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-continuation",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3757,
+      "meanBilledTokens": 3757,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 13434,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-default",
+      "variantLabel": "RA default path (tools+reasoning+workspace)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1334,
+          "durationMs": 2669.271986000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "RC-7392-QZ",
+          "traceId": "01MAJHB3ZJCNGQ470GKM6YZQDW",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1334,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-continuation",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1135,
+          "durationMs": 1581.9843269998673,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of `build.releaseCode` from the config.json file is **RC-7392-QZ**.",
+          "traceId": "01MAJHB6K4AS0D10FMEV4A9APW",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1135,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-continuation",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1109,
+          "durationMs": 1403.3344839999918,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of `build.releaseCode` in the config.json file is **RC-7392-QZ**.",
+          "traceId": "01MAJHB84TX81SYWFFM38V213C",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1109,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-continuation",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1193,
+      "meanBilledTokens": 1193,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1885,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "variantLabel": "RA thin harness preset (thinHarness(): default-on scaffolding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120032.5586339999,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJHB9GWJKPD5MMQ5BDDQMDH",
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120042.442239,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJHEYRHAJ6DRWWDAAVMKMSF",
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "evidence": "no output produced (timeout after 120s) — cell not judged",
+              "scoreState": "inconclusive",
+              "inconclusiveReason": "execution-timeout"
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 120041.84381500003,
+          "status": "error",
+          "output": "",
+          "traceId": "01MAJHJM0A8J00KAGBSK95E9MT",
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 120039,
+      "passRate": 0,
+      "solveRate": 0,
+      "passK": [],
+      "inconclusive": "execution-timeout"
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-default",
+      "variantLabel": "RA default path (tools+reasoning+workspace)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 18014,
+          "durationMs": 80528.19685800001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six output files have been successfully created with the doubled integers:\n\n- `out-1.txt`: 34\n- `out-2.txt`: 84\n- `out-3.txt`: 16\n- `out-4.txt`: 126\n- `out-5.txt`: 58\n- `out-6.txt`: 108\n\nThe task is complete.",
+          "traceId": "01MAJHP97W5W0Y2BWDEN7VCB42",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 18014,
+          "cacheReadTokens": 0,
+          "seed": 4100,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4100-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 16597,
+          "durationMs": 75920.97933699982,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six output files have been successfully created with the doubled integers:\n\n- `out-1.txt`: 34\n- `out-2.txt`: 84\n- `out-3.txt`: 16\n- `out-4.txt`: 126\n- `out-5.txt`: 58\n- `out-6.txt`: 108\n\nThe task is complete.",
+          "traceId": "01MAJHRQX8ABWDA54V202A7AQF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 16597,
+          "cacheReadTokens": 0,
+          "seed": 4101,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4101-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 13205,
+          "durationMs": 55085.60811000015,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "All six output files have been successfully generated with the doubled integers:\n\n- `out-1.txt`: 34\n- `out-2.txt`: 84\n- `out-3.txt`: 16\n- `out-4.txt`: 126\n- `out-5.txt`: 58\n- `out-6.txt`: 108\n\nThe task is complete.",
+          "traceId": "01MAJHV22ZH40JRQ41FZ9WGN3E",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 13205,
+          "cacheReadTokens": 0,
+          "seed": 4102,
+          "workDir": "/home/tylerbuell/orca/workspaces/reactive-agents-ts/wave4-1-thin-harness-regate-315/.bench-run-seed4102-h3-todo-heavy",
+          "promptDate": "2026-12-23"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 15939,
+      "meanBilledTokens": 15939,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 70512,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "ra-thin",
+          "meanScore": 0.9583333333333333
+        },
+        {
+          "variantId": "ra-default",
+          "meanScore": 0.9333333333333332
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "ra-thin",
+          "meanScore": 0.9166666666666666
+        },
+        {
+          "variantId": "ra-default",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798064877981-f6u7ts4x",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session thin-harness-regate --run-id run-1798064877981-f6u7ts4x --seed 4100"
+  },
+  "inconclusiveCells": [
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3:4b",
+      "variantId": "ra-thin",
+      "reason": "execution-timeout"
+    }
+  ],
+  "partialMeasurement": true,
+  "passKByVariant": [
+    {
+      "variantId": "ra-thin",
+      "passK": []
+    },
+    {
+      "variantId": "ra-default",
+      "passK": []
+    }
+  ],
+  "provenance": {
+    "gitSha": "5c07ff00b",
+    "scorerVersion": 4,
+    "reasoningDistHash": "c390591842e50691722c47ebe6d9ce46ca1ee3915b36bd50a5cbdb9e71bdf679",
+    "raEnv": {},
+    "cellTimeoutSec": 120,
+    "startMarginSec": null,
+    "budgetSec": null,
+    "modelDigests": {
+      "qwen3:4b": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "preflight": [
+      {
+        "at": "2026-12-23T22:56:00.919Z",
+        "ok": true,
+        "allowed": false,
+        "findings": [],
+        "loadAvg1": 1.55,
+        "ollamaClients": 0
+      }
+    ]
+  }
+}

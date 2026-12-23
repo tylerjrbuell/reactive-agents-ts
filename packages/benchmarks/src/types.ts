@@ -500,6 +500,8 @@ export interface HarnessConfig {
   readonly stallPolicy?: { readonly ignoredNudgeTolerance?: number };
   /** `.withLeanHarness()` — minimal guard set (the low-overhead arm). */
   readonly leanHarness?: boolean;
+  /** `.withHarness(thinHarness())` — disables default-on scaffolding switches (distinct from `leanHarness`). */
+  readonly thinHarness?: boolean;
   /** `.withMetaTools()` — recall/store meta-tools exposed to the model. */
   readonly metaTools?: boolean;
   /** `.withReasoning({ enableStrategySwitching })` — unset keeps the framework default. */
