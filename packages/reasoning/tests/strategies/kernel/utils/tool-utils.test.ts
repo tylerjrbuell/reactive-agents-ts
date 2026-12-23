@@ -525,6 +525,24 @@ describe("compressToolResult", () => {
     expect(compressed.content).not.toContain("╔══════════════════");
   });
 
+  // QA cycle 2: a truncated JSON file whose body holds a ` --flag` line (a
+  // package.json `"build": "tsc --noEmit"`) made the CLI-help seek jump past the
+  // leading `{` and `"name": ...` lines and report them as omitted banner lines.
+  it("never strips leading JSON lines as banner when a later line looks like a CLI flag", () => {
+    const text =
+      '{\n  "name": "x",\n  "version": "1.0.0",\n  "scripts": {\n    "build": "tsc --noEmit"\n  },\n  "trunc' +
+      "x".repeat(3000);
+    const compressed = compressToolResult(text, "file-read", 300, 6);
+    expect(compressed.content).toContain('{\n  "name": "x"');
+    expect(compressed.content).toContain('"version": "1.0.0"');
+    expect(compressed.content).not.toContain("decorative/banner");
+  });
+
+  it("still seeks Usage/help lines past non-JSON filler", () => {
+    const text = "Some filler line\nUsage: rax [options]\n  --help    Show help";
+    expect(compressToolResult(text, "shell-execute", 90, 4).content).toContain("Usage: rax");
+  });
+
   // 2026-07-30: root cause of a live gh-cli run losing 21 of 25 requested
   // commits. `gh ... --jq '.[] | {...}'` (the tool's own recommended usage
   // pattern) emits one JSON object per line, not a single top-level array —

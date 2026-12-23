@@ -586,6 +586,7 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
       surface: params.universe,
       thought: first.accumulatedContent,
       provedNative: provedNativeCalling(state.steps, context.toolCallingDriver.mode),
+      firstTurnExamples: state.iteration === 0 && context.toolCallingDriver.mode === "native-fc",
     });
     const facts: NoCallStallFacts = {
       nativeFC: true,
