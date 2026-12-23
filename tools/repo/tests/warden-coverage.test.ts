@@ -191,6 +191,29 @@ describe("parseWardenCoverage", () => {
     expect(p.malformed).toEqual([])
     expect(parseWardenCoverage("nothing").present).toBe(false)
   })
+
+  test("ignores pipe tables inside Unwarded edits and other subheadings", () => {
+    const prBody = [
+      "## Warden coverage",
+      TABLE_HEAD,
+      "| tools/repo/ | tooling-warden | completed |",
+      "",
+      "### Unwarded edits",
+      "| file | reason |",
+      "|---|---|",
+      "| none | all covered |",
+      "",
+      "### Notes",
+      "| check | result |",
+      "|---|---|",
+      "| actionlint | pass |",
+    ].join("\n")
+    const parsed = parseWardenCoverage(prBody)
+    expect(parsed.rows).toEqual([{ path: "tools/repo/", warden: "tooling-warden", report: "completed" }])
+    expect(parsed.unwarded).toEqual([])
+    expect(parsed.malformed).toEqual([])
+    expect(check(["tools/repo/src/lib/warden-coverage.ts"], prBody).ok).toBe(true)
+  })
 })
 
 describe("PR template", () => {

@@ -11,26 +11,15 @@ name: Release Rehearsal
 # GitHub's 125000-char limit (first ran at the tag) and the docs tag deploy
 # rejected by the github-pages environment (first ran at the tag).
 #
-# When: nightly against dev, on dev pushes that touch the release path, and by
-# hand. Not on every dev push: ci.yml already runs build, typecheck and the
-# full test suite per push, and this job repeats them (~15 min) because the
-# preflight must stay byte-identical to publish.yml. Scheduled runs use main's
-# copy of this file (GitHub runs schedules from the default branch) and check
-# out dev, the branch the next release comes from.
+# When: nightly against dev, and by hand (workflow_dispatch). Not on dev
+# pushes: ci.yml already runs build, typecheck and the full test suite per
+# push, and running this on pushes that touch .changeset/** causes repeated
+# cancellations and noise during merge bursts. Scheduled runs use main's copy
+# of this file (GitHub runs schedules from the default branch) and check out
+# dev, the branch the next release comes from.
 on:
   schedule:
     - cron: "30 5 * * *"
-  push:
-    branches: [dev]
-    paths:
-      - ".github/workflows/publish.yml"
-      - ".github/workflows/release-rehearsal.yml"
-      - ".github/workflows/docs.yml"
-      - ".github/actions/**"
-      - "scripts/release.ts"
-      - "scripts/release-notes.ts"
-      - "scripts/test-clean-install.ts"
-      - ".changeset/**"
   workflow_dispatch:
 
 permissions:

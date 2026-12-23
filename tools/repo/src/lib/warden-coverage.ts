@@ -102,6 +102,7 @@ export function parseWardenCoverage(prBody: string): ParsedCoverage {
       continue
     }
     if (line.trim().startsWith("|")) {
+      if (mode !== "table") continue
       const c = cells(line)
       const n = tableLine++
       if (n === 0) {

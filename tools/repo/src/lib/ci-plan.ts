@@ -52,11 +52,12 @@ const SKIPPED_ACTIONS: Readonly<Record<string, string>> = {
   "lycheeverse/lychee-action": "network link check (lychee action), CI only",
 }
 
-/** `if:` conditions the mirror understands. A local run mirrors a push, so PR-only steps are skipped. */
+/** `if:` conditions the mirror understands. A local run mirrors a push, so PR-only steps/jobs are skipped. */
 const PR_ONLY = /^\$?\{?\{?\s*github\.event_name\s*==\s*'pull_request'\s*\}?\}?$/
+const PUSH_GUARD = /^\$\{\{\s*!cancelled\(\)\s*&&\s*\(github\.event_name\s*==\s*'push'\s*\|\|[^)]+\)\s*\}\}$/
 
 /** Job and workflow keys that would change how steps run; the mirror rejects them rather than ignore them. */
-const UNSUPPORTED_JOB_KEYS = ["defaults", "env", "services", "strategy", "container", "needs", "if"]
+const UNSUPPORTED_JOB_KEYS = ["defaults", "env", "services", "strategy", "container"]
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -90,6 +91,15 @@ export function planFromWorkflow(text: string): CiPlan {
     for (const k of UNSUPPORTED_JOB_KEYS)
       if (k in raw) throw new Error(`ci.yml job ${id}: job-level ${k} is not mirrored; teach tools/repo/src/lib/ci-plan.ts`)
     const jobName = typeof raw.name === "string" ? raw.name : id
+    if (raw.if !== undefined) {
+      if (typeof raw.if === "string" && PR_ONLY.test(raw.if.trim())) {
+        jobs.push({ id, name: jobName, steps: [], skipped: [{ job: id, name: jobName, reason: "pull_request only (the mirror runs as a push)" }] })
+        continue
+      }
+      if (typeof raw.if !== "string" || !PUSH_GUARD.test(raw.if.trim())) {
+        throw new Error(`ci.yml job ${id}: job-level if (${String(raw.if)}) is not mirrored; teach tools/repo/src/lib/ci-plan.ts`)
+      }
+    }
     const steps: CiStep[] = []
     const skipped: CiSkip[] = []
     raw.steps.forEach((s: unknown, i: number) => {

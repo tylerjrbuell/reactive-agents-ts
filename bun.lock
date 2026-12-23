@@ -69,6 +69,7 @@
       "name": "@reactive-agents/cortex",
       "version": "0.22.0",
       "dependencies": {
+        "@modelcontextprotocol/server": "~2.4.0",
         "@reactive-agents/channels": "0.22.0",
         "@reactive-agents/core": "0.22.0",
         "@reactive-agents/eval": "0.22.0",
@@ -87,7 +88,6 @@
         "elysia": "^1.4.29",
       },
       "devDependencies": {
-        "@modelcontextprotocol/server": "~2.4.0",
         "@types/bun": "1.4.4",
         "playwright-core": "1.61.1",
         "tsup": "^8.5.1",
@@ -691,6 +691,7 @@
       "dependencies": {
         "@reactive-agents/core": "0.22.0",
         "@reactive-agents/llm-provider": "0.22.0",
+        "@reactive-agents/memory": "0.22.0",
         "@reactive-agents/runtime-shim": "0.22.0",
         "@reactive-agents/trace": "0.22.0",
       },
@@ -766,6 +767,7 @@
         "@reactive-agents/gateway": "0.22.0",
         "@reactive-agents/guardrails": "0.22.0",
         "@reactive-agents/health": "0.22.0",
+        "@reactive-agents/identity": "0.22.0",
         "@reactive-agents/judgment": "0.22.0",
         "@reactive-agents/llm-provider": "0.22.0",
         "@reactive-agents/mcp-server": "0.22.0",

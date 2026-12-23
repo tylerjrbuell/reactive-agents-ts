@@ -60,6 +60,19 @@ describe("planFromWorkflow", () => {
     expect(plan.jobs[0]?.steps).toEqual([])
     expect(plan.jobs[0]?.skipped.map((s) => s.reason)).toEqual([expect.stringContaining("pull_request"), expect.stringContaining("network")])
   })
+  test("PR-only jobs are skipped and push-guarded dependent jobs run", () => {
+    const plan = planFromWorkflow(
+      wf(
+        [
+          "  changes:\n    if: github.event_name == 'pull_request'\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo filter",
+          "  docs:\n    needs: changes\n    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.docs == 'true') }}\n    runs-on: ubuntu-latest\n    steps:\n      - run: bun run docs:build",
+        ].join("\n"),
+      ),
+    )
+    expect(plan.jobs[0]?.steps).toEqual([])
+    expect(plan.jobs[0]?.skipped[0]?.reason).toContain("pull_request")
+    expect(plan.jobs[1]?.steps.map((s) => s.run)).toEqual(["bun run docs:build"])
+  })
 })
 
 describe("orderJobs / selectSteps", () => {
