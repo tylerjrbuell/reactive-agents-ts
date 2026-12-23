@@ -177,6 +177,9 @@ function parameterWords(ts: ToolEffectFacts): ReadonlySet<string> {
  *     not the change).
  * Empty when the request names no tool this way. Pure, schema-only.
  */
+const FILE_PATH_IN_REQUEST =
+  /(?:[\w.-]+\/[\w./-]+)|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|php|c|h|cpp|hpp|cs|swift|kt|md|json|ya?ml|toml|txt|csv|html|css|sh|sql)\b/i;
+
 export function requestedWriteTools<T extends ToolEffectFacts>(request: string, tools: readonly T[]): readonly T[] {
   const words = request.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 0);
   const group = WRITE_GROUP_OF.get(words[0] ?? "");
@@ -192,7 +195,22 @@ export function requestedWriteTools<T extends ToolEffectFacts>(request: string, 
     return verb !== undefined && WRITE_GROUP_OF.get(verb) === group;
   });
   const byName = writes.filter((ts) => nameParts(ts.name).objects.some((o) => made.has(o)));
-  if (byName.length > 0 || into.size === 0) return byName;
+  if (byName.length > 0) return byName;
+  if ((group === "update" || group === "create") && FILE_PATH_IN_REQUEST.test(request)) {
+    const fileWrites = tools.filter((ts) => {
+      if (toolEffectClass(ts) === "read") return false;
+      const local = ts.name.toLowerCase().split("/").pop() ?? "";
+      const tokens = tokenizeToolName(local);
+      if (!tokens.includes("file") && !tokens.includes("patch")) return false;
+      return tokens.some((w) => {
+        if (w === "file") return false;
+        const vg = WRITE_GROUP_OF.get(w);
+        return vg === "update" || vg === "create";
+      });
+    });
+    if (fileWrites.length > 0) return fileWrites;
+  }
+  if (into.size === 0) return byName;
   return writes.filter(
     (ts) => !nameParts(ts.name).objects.some((o) => into.has(o)) && [...parameterWords(ts)].some((w) => into.has(w)),
   );

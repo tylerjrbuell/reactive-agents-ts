@@ -20,12 +20,13 @@
 import { isActionTool, requestedChange } from "@reactive-agents/core";
 import type { KernelInput } from "../../state/kernel-state.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
+import { isStepScope } from "../../contract/delivery-scope.js";
 import { lookupTools, requestedWriteTools } from "./requested-write.js";
 
 type ToolSchemaOf = NonNullable<KernelInput["availableToolSchemas"]>[number];
 
 /** The KernelInput fields the owed-tool rule reads. */
-export type OwedToolsInput = Pick<KernelInput, "task" | "currentTurnText" | "allToolSchemas" | "availableToolSchemas">;
+export type OwedToolsInput = Pick<KernelInput, "task" | "currentTurnText" | "allToolSchemas" | "availableToolSchemas" | "deliveryScope">;
 
 /** What a requested change owes. */
 export interface OwedTools {
@@ -43,6 +44,7 @@ const declaredRead = (t: ToolSchemaOf): boolean => t.effect === "read" || t.muta
 
 /** The owed-tool rule over the run's whole tool catalog. Pure. */
 export function owedTools(input: OwedToolsInput): OwedTools {
+  if (isStepScope(input)) return { mutating: [], writes: [], lookups: [] };
   const schemas = input.allToolSchemas ?? input.availableToolSchemas ?? [];
   const mutating = schemas.filter((t) => isActionTool(t.name) && !declaredRead(t)).map((t) => t.name);
   const change = mutating.length > 0 ? requestedChange(resolveCurrentTurn(input.task, input.currentTurnText).text, mutating) : undefined;
