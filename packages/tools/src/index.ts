@@ -341,8 +341,17 @@ export {
   scopedShellConfig,
   scopedShellToolFor,
   scopedShellTool,
+  readOnlyShellConfig,
+  readOnlyShellToolFor,
+  createReadOnlyShellTool,
   type ScopedShellTool,
 } from "./skills/scoped-shell.js";
+export {
+  FORBIDDEN_SHELL_ENV_KEYS,
+  isAllowedShellEnvKey,
+  sanitizeShellEnv,
+  type ShellRunConfig,
+} from "./skills/shell-run-config.js";
 export {
   GIT_READ_ONLY_SUBCOMMANDS,
   GH_READ_ONLY_COMMANDS,

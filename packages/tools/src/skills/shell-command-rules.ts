@@ -63,7 +63,7 @@ function ruleWords(rule: string): string[] {
 }
 
 /** Programs that run another program given as an argument. */
-const RUNNER_PROGRAMS: ReadonlySet<string> = new Set([
+export const RUNNER_PROGRAMS: ReadonlySet<string> = new Set([
   ...WRAPPERS, "xargs", "timeout", "nice", "time", "stdbuf", "ionice", "setsid",
 ]);
 

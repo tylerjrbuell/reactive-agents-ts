@@ -153,6 +153,61 @@ export function scopedShellToolFor(
   };
 }
 
+/**
+ * Shell config for the read-only preset: `readOnlyShell` on (a command runs only
+ * when `classifyShellCommand` proves it reads), `gitReadOnly` on, and `rg`
+ * granted next to the default allow-list. `base` keeps its sandbox fields and
+ * `env`; `approvalCommands`, `trustedCommands` and `backgroundProcessService`
+ * are dropped, so nothing can lift a refusal or outlive the call.
+ */
+export function readOnlyShellConfig(base?: ShellExecuteConfig): ShellExecuteConfig {
+  return {
+    ...base,
+    additionalCommands: [...new Set([...(base?.additionalCommands ?? []), "rg"])],
+    readOnlyShell: true,
+    gitReadOnly: true,
+    inheritGitConfig: base?.inheritGitConfig ?? true,
+    approvalCommands: undefined,
+    trustedCommands: undefined,
+    backgroundProcessService: undefined,
+  };
+}
+
+/**
+ * The `shell-execute` definition for the read-only shell. It declares no
+ * approval and no external mutation (`requiresApproval: false`,
+ * `mutatesExternalState: false`, `riskLevel: "low"`): that is safe only because
+ * the handler and `preflight` refuse every command not proven `read` before it
+ * runs. A write, a destructive command, an unknown program, an output redirect,
+ * `bash -c` or `node -e` is refused, not escalated to a human.
+ */
+export function readOnlyShellToolFor(base?: ShellExecuteConfig, surface?: ShellToolSurface): ToolDefinition {
+  const config = readOnlyShellConfig(base);
+  const generic = shellExecuteToolFor(config, surface);
+  return {
+    ...generic,
+    description:
+      `Run read-only shell commands (ls, cat, head, tail, wc, grep, rg, jq, git status/log/diff/show, ...). ` +
+      `Anything that could write, delete, run code or reach outside the working directory is refused: ` +
+      `output redirects (>), sed -i, rm, bash -c, node -e, package scripts. ` +
+      generic.description,
+    requiresApproval: false,
+    mutatesExternalState: false,
+    riskLevel: "low",
+  };
+}
+
+/**
+ * A read-only shell ready to register: definition plus handler, fail-closed.
+ * Register it in place of shell-execute (same name; not both).
+ */
+export function createReadOnlyShellTool(base?: ShellExecuteConfig, surface?: ShellToolSurface): ScopedShellTool {
+  return {
+    definition: readOnlyShellToolFor(base, surface),
+    handler: shellExecuteHandler(readOnlyShellConfig(base)),
+  };
+}
+
 /** A scoped shell ready to register: definition plus shell-execute handler. */
 export interface ScopedShellTool {
   readonly definition: ToolDefinition;

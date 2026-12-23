@@ -19,6 +19,7 @@ import { checkShellPaths } from "./shell-path-guard.js";
 export { getAdditionalRoots } from "./path-policy.js";
 import { scriptEscapeDenial } from "./shell-program-guard.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
+import { classifyShellCommand } from "./shell-command-effect.js";
 
 /** Maximum command length to prevent abuse via enormous strings. */
 const MAX_COMMAND_LENGTH = 4096;
@@ -181,6 +182,8 @@ export interface ShellInputPolicy {
   readonly customBlocklist: boolean;
   /** Read-only git/gh preset on. */
   readonly gitReadOnly: boolean;
+  /** Read-only shell: refuse any command `classifyShellCommand` does not prove `"read"`. */
+  readonly readOnlyShell?: boolean;
   /** Commands the read-only preset lets through after a human approves. */
   readonly approvalCommands?: ReadonlyArray<string>;
 }
@@ -239,6 +242,17 @@ export function checkShellInput(
     });
   }
   const refuse = (reason: string, error: string): ShellInputVerdict => deny(error, { command, reason });
+
+  // ── 1b. Read-only shell: only a command proven `read` runs (fail-closed) ──
+  if (policy.readOnlyShell === true) {
+    const effect = classifyShellCommand(command);
+    if (effect.effect !== "read") {
+      return refuse(
+        "read-only-shell",
+        `Read-only shell: this command is classified "${effect.effect}" (${effect.reason}) and is refused. Only commands that read (ls, cat, git log, rg, jq, ...) run here.`,
+      );
+    }
+  }
 
   // ── 2. Allow-list check ──
   const disallowed = findDisallowedCommand(command, policy.allowedCommands);

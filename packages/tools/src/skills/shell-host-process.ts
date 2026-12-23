@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcessGroup } from "./process-group.js";
 import { prepareGitShellFiles, readOnlyGitEnv } from "./shell-git-env.js";
+import { sanitizeShellEnv } from "./shell-run-config.js";
 
 // git config discovery and the minimal per-call config live in ./shell-git-env.ts.
 export { realGitGlobalConfig } from "./shell-git-env.js";
@@ -72,6 +73,8 @@ export interface HostShellRequest {
   readonly gitReadOnly?: boolean;
   /** Commands the shell may run; gh / gws credentials are forwarded only if granted. */
   readonly granted?: ReadonlyArray<string>;
+  /** Extra child environment from `ShellRunConfig.env`; filtered by `sanitizeShellEnv`. */
+  readonly env?: Readonly<Record<string, string>>;
   /** Tool-call cancellation: abort kills the shell's process group at once. */
   readonly signal?: AbortSignal;
 }
@@ -109,6 +112,7 @@ export function buildHostShellEnv(
   home: string,
   git?: { readonly globalConfig?: string; readonly hooksPath?: string },
   granted: ReadonlyArray<string> = [],
+  extra?: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const inheritedEnv: Record<string, string> = {};
   const grantsGh = granted.includes("gh");
@@ -164,7 +168,9 @@ export function buildHostShellEnv(
     if (git.hooksPath !== undefined) Object.assign(inheritedEnv, readOnlyGitEnv(git.hooksPath));
   }
 
-  return { PATH: path, HOME: home, TMPDIR: home, LANG: "C.UTF-8", ...inheritedEnv };
+  // Caller-supplied variables (ShellRunConfig.env) go last but pass the deny-list;
+  // PATH, HOME and TMPDIR are on it, so they cannot be replaced.
+  return { PATH: path, HOME: home, TMPDIR: home, LANG: "C.UTF-8", ...inheritedEnv, ...sanitizeShellEnv(extra) };
 }
 
 /**
@@ -198,7 +204,7 @@ export async function runHostShell(req: HostShellRequest): Promise<HostShellResu
     return await runProcessGroup({
       argv: ["sh", "-c", req.command],
       cwd: req.cwd,
-      env: buildHostShellEnv(req.path, home, git, req.granted),
+      env: buildHostShellEnv(req.path, home, git, req.granted, req.env),
       timeoutMs: req.timeoutMs,
       ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
