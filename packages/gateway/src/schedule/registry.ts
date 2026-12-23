@@ -146,7 +146,7 @@ export const makeScheduleRegistry = (options: ScheduleRegistryOptions = {}) =>
 
     const validate = (
       kind: "cron" | "once",
-      input: { cron?: string; runAt?: number; timezone?: string; instruction: string },
+      input: { cron?: string; runAt?: number; timezone?: string; instruction: string; graceMs?: number },
     ): Effect.Effect<void, ScheduleInvalidError> => {
       if (input.instruction.trim() === "") {
         return Effect.fail(new ScheduleInvalidError({ message: "instruction must not be empty", field: "instruction" }));
@@ -159,6 +159,9 @@ export const makeScheduleRegistry = (options: ScheduleRegistryOptions = {}) =>
       }
       if (kind === "once" && (input.runAt === undefined || !Number.isFinite(input.runAt))) {
         return Effect.fail(new ScheduleInvalidError({ message: "runAt must be a finite epoch-ms number", field: "runAt" }));
+      }
+      if (input.graceMs !== undefined && (!Number.isFinite(input.graceMs) || input.graceMs < 0)) {
+        return Effect.fail(new ScheduleInvalidError({ message: "graceMs must be a non-negative finite number", field: "graceMs" }));
       }
       return Effect.void;
     };
@@ -189,6 +192,7 @@ export const makeScheduleRegistry = (options: ScheduleRegistryOptions = {}) =>
         priority: input.priority ?? "normal",
         enabled: input.enabled ?? true,
         catchUp: input.catchUp ?? { mode: "fire-once" },
+        ...(input.graceMs !== undefined ? { graceMs: input.graceMs } : {}),
         ...(input.delivery !== undefined ? { delivery: input.delivery } : {}),
         source: input.source ?? "api",
         createdAt: now,
@@ -266,8 +270,9 @@ export const makeScheduleRegistry = (options: ScheduleRegistryOptions = {}) =>
               const from = Math.max(s.lastCheckedAt, now - MAX_CATCH_UP_SCAN_MS);
               return cronMatches(parsed, tzOf(s), from, now, { limit: 50_000, keep: "newest" });
             })();
-      const onTime = slots.filter((t) => now - t <= graceMs);
-      const missed = slots.filter((t) => now - t > graceMs);
+      const effectiveGraceMs = s.graceMs ?? graceMs;
+      const onTime = slots.filter((t) => now - t <= effectiveGraceMs);
+      const missed = slots.filter((t) => now - t > effectiveGraceMs);
       const maxFires = s.catchUp.maxFires ?? DEFAULT_MAX_FIRES;
       const caught =
         s.catchUp.mode === "skip" ? [] : s.catchUp.mode === "fire-once" ? missed.slice(-1) : missed.slice(-maxFires);

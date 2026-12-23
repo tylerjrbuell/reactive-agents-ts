@@ -72,7 +72,7 @@ import { gatewayRouter } from "./api/gateway.js";
 import { channelHubRouter } from "./api/channel-hub.js";
 import { webhookChannelRouter } from "./api/webhook-channel.js";
 import { ChannelCredentials } from "./services/channel-credentials.js";
-import { dirname, resolve as resolvePath, sep } from "node:path";
+import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { capabilitiesRouter } from "./api/capabilities.js";
 import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
@@ -82,6 +82,7 @@ import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-workers.js";
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
+import { ReflexSupervisor } from "./services/reflex-supervisor.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { opsRouter } from "./api/ops.js";
@@ -226,6 +227,21 @@ export async function startCortexServer(
 
   // Hydrate gateway agents — starts persistent processes for all active agents
   void runtime.gateway.hydrate();
+
+  // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks)
+  const reflexSupervisor = new ReflexSupervisor(runtime.rawDb, {
+    scheduleDbPath:
+      resolvedConfig.dbPath === ":memory:"
+        ? ":memory:"
+        : join(dirname(resolvedConfig.dbPath), "reflex-schedules.db"),
+    runStorePath:
+      resolvedConfig.dbPath === ":memory:"
+        ? ":memory:"
+        : join(dirname(resolvedConfig.dbPath), "reflex-runs.db"),
+    env: env.raw,
+    fireTrigger: (autonomicId, prompt) => runtime.gateway.fireTrigger(autonomicId, prompt),
+  });
+  void reflexSupervisor.start();
 
   // Chat runs run in this process: any still `live` from before a restart can never end (B3).
   const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now()) + closePhantomChatRun(runtime.rawDb, Date.now());
@@ -512,8 +528,22 @@ export async function startCortexServer(
             },
           ),
         )
-        .use(triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
-        .use(reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }))
+        .use(
+          triggersRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }, {
+            onStimulus: reflexSupervisor.onStimulus,
+            onTriggersChanged: () => {
+              void reflexSupervisor.sync();
+            },
+          }),
+        )
+        .use(
+          reflexesRouter(runtime.rawDb, { db: runtime.rawDb, env: env.raw }, {
+            onStimulus: reflexSupervisor.onStimulus,
+            onTriggersChanged: () => {
+              void reflexSupervisor.sync();
+            },
+          }),
+        )
         .use(processesRouter(runtime.processes))
         .use(externalMcpRouter({ config: mcpConfig, deps: opDeps }))
         .use(opsRouter({ tokens: runTokens, deps: opDeps, offers: offerStore, hasAccessToken: token !== undefined })),
@@ -634,6 +664,7 @@ export async function startCortexServer(
     runTokens,
     stop: async () => {
       speechSupervisor.stop();
+      await reflexSupervisor.stop();
       chatScheduleService.dispose();
       chatGoalService.dispose();
       await chatSessionService.disposeAll();

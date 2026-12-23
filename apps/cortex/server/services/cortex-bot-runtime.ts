@@ -6,6 +6,7 @@
  * `RunStoreService` instead of re-implementing ad-hoc gate logic.
  */
 import { Effect, Layer } from "effect";
+import { evaluateCommandPrecheck } from "@reactive-agents/gateway";
 import {
   RunStoreLive,
   StimulusPipelineService,
@@ -110,10 +111,34 @@ export function triggerToStimulusRuleConfig(
         }
       : undefined;
 
+  const precheckCmd = trigger.flowControl.precheckCommand?.trim();
+  const precheck =
+    trigger.flowControl.precheckEnabled !== false && precheckCmd
+      ? () =>
+          evaluateCommandPrecheck({
+            command: precheckCmd,
+            ...(trigger.flowControl.precheckCwd?.trim()
+              ? { cwd: trigger.flowControl.precheckCwd.trim() }
+              : {}),
+            ...(trigger.flowControl.precheckTimeoutMs !== undefined
+              ? { timeoutMs: trigger.flowControl.precheckTimeoutMs }
+              : {}),
+            ...(trigger.flowControl.precheckWakeOnTimeout !== undefined
+              ? { wakeOnTimeout: trigger.flowControl.precheckWakeOnTimeout }
+              : {}),
+          }).pipe(
+            Effect.map((r) => ({
+              pass: r.wake,
+              ...(r.reason !== undefined ? { reason: r.reason } : {}),
+            })),
+          )
+      : undefined;
+
   return {
     ...(dedupe !== undefined ? { dedupe } : {}),
     ...(debounce !== undefined ? { debounce } : {}),
     ...(edgeTrigger !== undefined ? { edgeTrigger } : {}),
+    ...(precheck !== undefined ? { precheck } : {}),
     ...(quietHours !== undefined ? { quietHours } : {}),
   };
 }

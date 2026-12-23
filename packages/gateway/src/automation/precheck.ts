@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { Effect, Option, Schema } from "effect";
 
 // ─── Schemas & Types ─────────────────────────────────────────────────────────
@@ -273,5 +274,162 @@ export const evaluatePrecheck = <TState = unknown>(
           }
         : { wake: false, reason: "no-change" },
     );
+  });
+};
+
+// ─── Shell Command Precheck Gate ─────────────────────────────────────────────
+
+/** Input options for {@link evaluateCommandPrecheck}. */
+export interface CommandPrecheckInput {
+  /** Shell command to execute deterministically (0 LLM tokens). */
+  readonly command: string;
+  /** Working directory for the command (defaults to process cwd). */
+  readonly cwd?: string;
+  /** Timeout in milliseconds before terminating the child process (default: 10_000). */
+  readonly timeoutMs?: number;
+  /** Whether a timed-out command wakes the agent (default: false for zero-token safety). */
+  readonly wakeOnTimeout?: boolean;
+  /** Exit codes that indicate the precheck passed and should wake the agent (default: `[0]`). */
+  readonly wakeOnExitCodes?: readonly number[];
+  /** Optional environment variables merged over `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Maximum stdout/stderr bytes captured per stream (default: 16_384). */
+  readonly maxOutputBytes?: number;
+  /** Optional injectable clock (ms) for deterministic `durationMs`. */
+  readonly now?: () => number;
+}
+
+const DEFAULT_COMMAND_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_OUTPUT_BYTES = 16_384;
+
+/**
+ * Execute a deterministic, zero-token shell command precheck gate with timeout.
+ *
+ * - Exit code in `wakeOnExitCodes` (default `[0]`) → `{ wake: true, reason: "command-passed" }`.
+ * - Any other exit code → `{ wake: false, reason: "command-exited-<code>" }`.
+ * - Timeout → kills child process and returns `{ wake: wakeOnTimeout ?? false, reason: "precheck-timeout" }`.
+ * - Empty command or spawn error → `{ wake: false, reason: "precheck-error" }`.
+ *
+ * Never fails the Effect fiber.
+ */
+export const evaluateCommandPrecheck = (
+  input: CommandPrecheckInput,
+): Effect.Effect<PrecheckResult, never> => {
+  const now = input.now ?? (() => Date.now());
+  const command = input.command.trim();
+  const timeoutMs =
+    input.timeoutMs !== undefined && Number.isFinite(input.timeoutMs) && input.timeoutMs >= 0
+      ? Math.floor(input.timeoutMs)
+      : DEFAULT_COMMAND_TIMEOUT_MS;
+  const maxBytes =
+    input.maxOutputBytes !== undefined && input.maxOutputBytes > 0
+      ? Math.floor(input.maxOutputBytes)
+      : DEFAULT_MAX_OUTPUT_BYTES;
+  const wakeCodes = new Set(input.wakeOnExitCodes ?? [0]);
+  const wakeOnTimeout = input.wakeOnTimeout ?? false;
+
+  if (!command) {
+    return Effect.succeed({
+      wake: false,
+      reason: "precheck-error",
+      diffPayload: { error: "empty command" },
+      durationMs: 0,
+    });
+  }
+
+  return Effect.async<PrecheckResult, never>((resume) => {
+    const startMs = now();
+    let settled = false;
+    let timedOut = false;
+    let stdout = "";
+    let stderr = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const child = spawn(command, {
+      shell: true,
+      ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
+      ...(input.env !== undefined ? { env: { ...process.env, ...input.env } } : {}),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    const appendBounded = (cur: string, chunk: Buffer | string): string => {
+      if (cur.length >= maxBytes) return cur;
+      const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      const remaining = maxBytes - cur.length;
+      return text.length <= remaining ? cur + text : cur + text.slice(0, remaining);
+    };
+
+    const finish = (result: Omit<PrecheckResult, "durationMs">) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      if (killTimer !== undefined) clearTimeout(killTimer);
+      resume(
+        Effect.succeed({
+          ...result,
+          durationMs: Math.max(0, now() - startMs),
+        }),
+      );
+    };
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdout = appendBounded(stdout, chunk);
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderr = appendBounded(stderr, chunk);
+    });
+
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          child.kill("SIGTERM");
+        } catch { /* ignore */ }
+        killTimer = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch { /* ignore */ }
+        }, 500);
+        finish({
+          wake: wakeOnTimeout,
+          reason: "precheck-timeout",
+          diffPayload: { timeoutMs, stdout: stdout.trim(), stderr: stderr.trim() },
+        });
+      }, timeoutMs);
+    }
+
+    child.on("error", (err) => {
+      finish({
+        wake: false,
+        reason: "precheck-error",
+        diffPayload: { error: err.message },
+      });
+    });
+
+    child.on("close", (code) => {
+      if (timedOut) return;
+      const exitCode = code ?? -1;
+      const wake = wakeCodes.has(exitCode);
+      finish({
+        wake,
+        reason: wake ? "command-passed" : `command-exited-${exitCode}`,
+        diffPayload: {
+          exitCode,
+          stdout: stdout.trim(),
+          stderr: stderr.trim(),
+        },
+      });
+    });
+
+    return Effect.sync(() => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (killTimer !== undefined) clearTimeout(killTimer);
+      if (!settled) {
+        try {
+          child.kill("SIGKILL");
+        } catch { /* ignore */ }
+      }
+    });
   });
 };

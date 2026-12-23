@@ -30,6 +30,7 @@ export interface TriggersRouterIngressOptions {
   readonly fetchFn?: FetchFn | undefined;
   readonly invokeMcpTool?: McpToolInvoker | undefined;
   readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
+  readonly onTriggersChanged?: (() => void) | undefined;
 }
 
 /**
@@ -273,6 +274,7 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
       }
       set.status = 201;
       emitResourceChanged("autonomics", "trigger-create", res.trigger.id);
+      ingressOpts.onTriggersChanged?.();
       return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .patch("/:id", async ({ params, body, set }) => {
@@ -287,6 +289,7 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
         return { error: res.error, code: res.code };
       }
       emitResourceChanged("autonomics", "trigger-update", res.trigger.id);
+      ingressOpts.onTriggersChanged?.();
       return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .post("/:id/toggle", async ({ params, body, set }) => {
@@ -303,6 +306,7 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
         return { error: res.error, code: res.code };
       }
       emitResourceChanged("autonomics", "trigger-toggle", res.trigger.id);
+      ingressOpts.onTriggersChanged?.();
       return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
     })
     .delete("/:id", async ({ params, set }) => {
@@ -312,6 +316,7 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
         return { error: res.error, code: res.code };
       }
       emitResourceChanged("autonomics", "trigger-delete", res.id);
+      ingressOpts.onTriggersChanged?.();
       return { deleted: true, id: res.id, autonomicId: res.autonomicId };
     })
     .post("/simulate", async ({ body, set }) => {
