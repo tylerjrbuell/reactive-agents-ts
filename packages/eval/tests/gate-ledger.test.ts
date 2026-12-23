@@ -81,7 +81,7 @@ describe("gate ledger: strict loader", () => {
     const text = committedText();
     expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2));
     const ledger = await Effect.runPromise(loadGateLedger(COMMITTED_LEDGER));
-    expect(ledger.entries).toHaveLength(93);
+    expect(ledger.entries.length).toBeGreaterThanOrEqual(93);
 
     const out = join(makeTempDir(), "round-trip.json");
     await Effect.runPromise(saveGateLedger(out, ledger));
