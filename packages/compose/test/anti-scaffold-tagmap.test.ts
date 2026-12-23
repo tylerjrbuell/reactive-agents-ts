@@ -169,14 +169,28 @@ async function countTagSurface(
   const emitRe = new Map(tags.map((t) => [t, buildEmitRegex(t)] as const));
   const consumerRe = new Map(tags.map((t) => [t, buildConsumerRegex(t)] as const));
 
-  for (const file of files) {
-    let content: string;
-    try {
-      content = await readFile(file, 'utf8');
-    } catch {
-      continue;
-    }
+  // Read files in bounded concurrent batches (sequential awaits over thousands
+  // of files were the dominant cost under CI load).
+  const BATCH = 64;
+  const contents: Array<readonly [string, string]> = [];
+  for (let i = 0; i < files.length; i += BATCH) {
+    const batch = await Promise.all(
+      files.slice(i, i + BATCH).map(async (file) => {
+        try {
+          return [file, await readFile(file, 'utf8')] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const entry of batch) if (entry) contents.push(entry);
+  }
+
+  for (const [file, content] of contents) {
     for (const tag of tags) {
+      // Cheap literal prefilter: both regexes require the quoted tag text, so a
+      // file lacking the bare tag string cannot match. Skips ~all regex work.
+      if (!content.includes(tag)) continue;
       const e = emitRe.get(tag)!;
       const c = consumerRe.get(tag)!;
       // Reset stateful regex
