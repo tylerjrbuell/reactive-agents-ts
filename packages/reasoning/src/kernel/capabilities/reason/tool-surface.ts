@@ -666,10 +666,11 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // the allocator's essential set under "auto", appended below otherwise.
   // Permission still bounds them: the deny-list (`permitted`) and a non-empty allowlist.
   // The tools the task names outright (named-tools.ts) ride the same pin;
-  // explicit strict discover keeps its load-on-demand contract.
+  // strict discover too: naming a tool is the task's own disclosure, and only
+  // tools already in the permitted catalog can be named into view.
   const permittedDomain = dedupeByName(permitted([...inputs.augmented, ...(inputs.catalog ?? [])]))
     .filter((ts) => !META_TOOL_SET.has(ts.name));
-  const namedSet = new Set(strictDiscover ? [] : toolsNamedInTask(inputs.taskText, permittedDomain));
+  const namedSet = new Set(toolsNamedInTask(inputs.taskText, permittedDomain));
   const owedSet = new Set(
     [...(inputs.owedTools ?? []), ...namedSet].filter((n) => inputs.allowedTools.length === 0 || inputs.allowedTools.includes(n) || inputs.requiredTools.includes(n)),
   );

@@ -262,7 +262,9 @@ describe("resolveToolSurface under the allocator (disclosure: auto, opt-in)", ()
 
   it('"discover": no domain schema before discovery; a discovered tool then ships by the pinned rule', () => {
     const strict = resolveHarnessConfig(fromDisclosureMode("discover"));
-    const before = resolveToolSurface(base({ harness: strict, augmented: [...MCP, META] }));
+    // The default task text names `tool-3`; a named tool is promoted under discover too
+    // (tool-surface-named.test.ts), so this cell uses a task that names none.
+    const before = resolveToolSurface(base({ harness: strict, augmented: [...MCP, META], taskText: "Report the price" }));
     expect(visible(before).filter((n) => n.startsWith("notion/"))).toEqual([]);
     const after = resolveToolSurface(base({ harness: strict, augmented: [...MCP, META], discovered: ["notion/tool-2"], allocator: { budget: 500, tier: "local", cost: costOf() } }));
     expect(visible(after)).toContain("notion/tool-2");

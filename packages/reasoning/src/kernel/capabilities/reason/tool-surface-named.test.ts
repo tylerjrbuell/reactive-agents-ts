@@ -58,9 +58,29 @@ describe("a permitted tool the task names is on iteration 0's surface", () => {
     expect(visible(r)).not.toContain("list-directory");
   });
 
-  it("explicit strict discover keeps its load-on-demand contract", () => {
-    const r = resolveToolSurface({ ...base, harness: resolveHarnessConfig({ disclosureMode: "discover" }) });
-    expect(visible(r)).not.toContain("list-directory");
+  // QA cycle 2: PR #531 skipped the named-tool pin under strict discover, so the
+  // same task still lost `list-directory` there. Naming a tool is the task's own
+  // disclosure; discover still hides every tool the task does not name.
+  it("strict discover promotes a permitted tool the task names, and only that", () => {
+    const harness = resolveHarnessConfig({ disclosureMode: "discover" });
+    const r = resolveToolSurface({ ...base, harness });
+    expect(visible(r)).toContain("list-directory");
+    expect(r.callable.map((t) => t.name)).toContain("list-directory");
+    expect(r.reasons.get("list-directory")).toMatch(/^visible: named in the task/);
+    expect(visible(r)).not.toContain("crypto-price");
+    const unnamed = resolveToolSurface({ ...base, harness, taskText: "List what is in the directory." });
+    expect(visible(unnamed)).not.toContain("list-directory");
+  });
+
+  it("strict discover never widens permission: deny-list and allowlist still beat the task", () => {
+    const harness = resolveHarnessConfig({ disclosureMode: "discover" });
+    const denied = resolveToolSurface({ ...base, harness, forbiddenTools: ["list-directory"] });
+    expect(visible(denied)).not.toContain("list-directory");
+    const notCataloged = resolveToolSurface({ ...base, harness, taskText: "Use made-up-tool then list-directory." });
+    expect(visible(notCataloged)).not.toContain("made-up-tool");
+    const task = "Look it up with web-search, then read package.json using file-read.";
+    const allowlisted = resolveToolSurface({ ...base, harness, taskText: task, allowedTools: ["file-read"] });
+    expect(visible(allowlisted)).not.toContain("web-search");
   });
 
   it("a named tool does not stop the never-zero floor from adding the required tools", () => {

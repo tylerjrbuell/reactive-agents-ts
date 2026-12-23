@@ -58,7 +58,28 @@ export interface ResolveAssistantTurnParams {
    * then its answer: printed code examples in it are never read as calls.
    */
   readonly provedNative?: boolean;
+  /**
+   * This is a native-FC run's first iteration (nothing proved yet). A clean end
+   * of turn with zero native calls whose only text calls are fenced examples
+   * inside prose is then an answer, not a call (see {@link isIllustrativeExample}).
+   */
+  readonly firstTurnExamples?: boolean;
 }
+
+/** Text tiers that read code-shaped text; the taught grammar and dialect markers are protocol, not examples. */
+const EXAMPLE_TIERS: ReadonlySet<string> = new Set(["json", "call-form", "cli-form"]);
+
+/**
+ * True when every extracted call was read from code-shaped text as a standalone
+ * call (an assignment-embedded read, `const x = fileRead(..)`, is code the model
+ * means to run) AND prose surrounds the calls: a reply that is nothing but the
+ * printed call stays a call.
+ */
+const isIllustrativeExample = (result: ToolCallResult, meta: AssistantTurnMeta): boolean =>
+  result._tag === "tool_calls" &&
+  meta.source === "text" &&
+  meta.disposition === "mixed" &&
+  result.calls.every((c) => c.extraction !== undefined && c.extraction.form === "standalone" && EXAMPLE_TIERS.has(c.extraction.tier));
 
 /**
  * True when the run's driver is native function calling and an earlier
@@ -286,8 +307,15 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
     const resolution: AssistantTurnResolution = resolver.resolveWithDialect
       ? yield* resolver.resolveWithDialect(resolverInput, hints)
       : { result: yield* resolver.resolve(resolverInput, hints), dialect: "none" };
+    const described = describeResolution(resolution, params);
+    if (params.firstTurnExamples === true && nativeCalls.length === 0 && isCleanEnd(params.stopReason) && isIllustrativeExample(resolution.result, described)) {
+      return {
+        meta: proseMeta(thought, "none"),
+        resolution: { result: { _tag: "final_answer", content: params.content }, dialect: "none" },
+      };
+    }
     // The recorded dialect (dispatch writes `state.meta.lastDialectObserved` from it) is the normalized one.
-    return { meta: describeResolution(resolution, params), resolution: { ...resolution, dialect: dialectOfTurn(resolution, nativeCalls.length) } };
+    return { meta: described, resolution: { ...resolution, dialect: dialectOfTurn(resolution, nativeCalls.length) } };
   });
 }
 

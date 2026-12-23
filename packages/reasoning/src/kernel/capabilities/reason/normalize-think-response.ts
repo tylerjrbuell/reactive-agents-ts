@@ -326,6 +326,7 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       surface: resolvableSurface(toolSurface.universe, input.allToolSchemas ?? [], forbiddenTools(state.meta.runContract)),
       thought,
       provedNative: provedNativeCalling(state.steps, context.toolCallingDriver.mode),
+      firstTurnExamples: state.iteration === 0 && context.toolCallingDriver.mode === "native-fc",
     });
     yield* emitAssistantTurn(state.taskId, state.iteration, assistantTurn.meta);
     const thoughtMeta = {
