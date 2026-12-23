@@ -36,6 +36,7 @@ import { getRunSlot, recoveredToolEffectsSlot, runControllerSlot } from "@reacti
 import { LLMService } from "@reactive-agents/llm-provider";
 import { executeNativeToolCall, extractObservationFacts, truncateForStatusLine } from "./tool-execution.js";
 import { preflightGatedCall, resolveBlockApproval, type BlockApprovalOutcome } from "./approval-gate.js";
+import { dynamicAllowedFromLoadedMcp, matchesAllowedTool } from "./allowed-tools-match.js";
 import { resolveBatchBlockApprovals } from "./batch-approval.js";
 import { makeStep } from "../sense/step-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
@@ -285,8 +286,9 @@ export function toolPolicyFromInput(
   const recon = input.posture === "plan" && input.harness?.planRecon === true && state !== undefined
     ? planTurnTools(input, { iteration: state.iteration, maxIterations: maxIterationsOf(state.meta), steps, pending: pending.map((c) => c.name) }).recon
     : undefined;
+  const effectiveAllowed = dynamicAllowedFromLoadedMcp(input.allowedTools, steps);
   return {
-    ...(input.allowedTools !== undefined ? { allowedTools: input.allowedTools } : {}),
+    ...(effectiveAllowed !== undefined ? { allowedTools: effectiveAllowed } : {}),
     ...(input.posture === "plan" ? { posture: input.posture } : {}),
     ...(recon !== undefined ? { reconAllowed: recon } : {}),
   };
@@ -334,7 +336,7 @@ export function evaluateToolPolicy(toolName: string, policy: ToolPolicy): ToolPo
     };
   }
   const allowed = policy.allowedTools ?? [];
-  if (allowed.length > 0 && !allowed.includes(toolName)) {
+  if (allowed.length > 0 && !matchesAllowedTool(toolName, allowed)) {
     return {
       blocked: true,
       message: `[Tool "${toolName}" is not in allowedTools — blocked. Allowed: ${allowed.join(", ")}]`,

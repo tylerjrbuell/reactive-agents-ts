@@ -596,6 +596,7 @@ export function finalizeStrategyResult(
       toolsVisible: params.toolsVisible,
       requiredToolCount: requiredTools.length,
       posture: envelope.rails.posture,
+      task: envelope.rails.currentTurnText ?? envelope.policy.actionTask,
     });
     // (b) content-scrub: on the HARNESS-FORCED arm, ungrounded prose that CLAIMS
     // the task/action was completed (a fabricated success claim, e.g.

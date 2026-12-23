@@ -23,6 +23,7 @@ import { transitionState, asKernelStateLike, type KernelState, type KernelContex
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { liveToolCatalog } from "../act/live-tool-catalog.js";
+import { dynamicAllowedFromLoadedMcp } from "../act/allowed-tools-match.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
@@ -221,7 +222,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       hasClassification,
       requiredTools: classifiedRequired,
       relevantTools: classifiedRelevant,
-      allowedTools: input.allowedTools ?? [],
+      allowedTools: dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps) ?? [],
       forbiddenTools: deniedToolNames,
       toolsUsed: state.toolsUsed,
       discovered,

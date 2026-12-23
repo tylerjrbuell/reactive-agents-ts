@@ -202,6 +202,48 @@ export function hasGroundedEvidence(steps: readonly ReasoningStep[]): boolean {
   return false;
 }
 
+/** Longest prompt still read as a direct capability/availability question. */
+const CAPABILITY_INQUIRY_MAX_CHARS = 240;
+
+const CAPABILITY_INQUIRY_PATTERNS: ReadonlyArray<RegExp> = [
+  /^(?:(?:hi|hey|hello|quick question)[,!:\s]+)?(?:do|does|did)\s+you\s+have\b/i,
+  /^(?:(?:hi|hey|hello|quick question)[,!:\s]+)?(?:can|could)\s+you\s+(?:access|use|run|execute|connect(?:\s+to)?|reach|call)\b/i,
+  /^(?:(?:hi|hey|hello|quick question)[,!:\s]+)?are\s+you\s+able\s+to\s+(?:access|use|run|execute|connect(?:\s+to)?|reach|call)\b/i,
+  /^(?:(?:hi|hey|hello|quick question)[,!:\s]+)?(?:is|are)\s+.{1,80}\b(?:available|enabled|installed|configured|accessible|supported|present)\b/i,
+  /^(?:(?:hi|hey|hello|quick question)[,!:\s]+)?what\s+tools?\s+(?:do\s+you\s+have|are\s+available)\b/i,
+  /^(?:check|tell me|let me know)\s+(?:if|whether)\b.{1,80}\b(?:available|enabled|installed|configured|accessible|have\s+access)\b/i,
+];
+
+/**
+ * True when the user's task is a direct capability/availability inquiry
+ * (e.g. "Do you have access to the gh cli?", "Can you access a shell?",
+ * "Is the gh CLI available?"). A truthful negative answer to such a question
+ * is a completed answer, not an abstained task-execution failure (Item 289 / B4).
+ */
+export function isCapabilityInquiry(task: string | undefined): boolean {
+  if (typeof task !== "string") return false;
+  const trimmed = task.trim();
+  if (trimmed.length === 0 || trimmed.length > CAPABILITY_INQUIRY_MAX_CHARS) return false;
+  return CAPABILITY_INQUIRY_PATTERNS.some((p) => p.test(trimmed));
+}
+
+const DISCOVER_ABSENCE_RE = /\bno\s+(?:catalog\s+)?tools?\s+(?:matched|are\s+registered|are\s+available)\b/i;
+
+/**
+ * True when `discover-tools` ran and returned an explicit miss/empty result
+ * confirming the requested tool is absent from the catalog.
+ */
+export function discoverToolsConfirmedAbsence(steps: readonly ReasoningStep[]): boolean {
+  for (const s of steps) {
+    if (s.type !== "observation") continue;
+    const result = s.metadata?.observationResult;
+    if (result?.success !== true || result.toolName !== "discover-tools") continue;
+    const text = typeof s.content === "string" ? s.content : "";
+    if (DISCOVER_ABSENCE_RE.test(text)) return true;
+  }
+  return false;
+}
+
 /** What the terminal mint's give-up / fabrication honesty gate reads. */
 export interface GiveUpGateInput {
   /** The resolved result's output text. */
@@ -216,6 +258,8 @@ export interface GiveUpGateInput {
   readonly requiredToolCount: number;
   /** The run's posture (`envelope.rails.posture`). */
   readonly posture: RunPosture | undefined;
+  /** The user's task / current turn text, used to recognize direct capability inquiries. */
+  readonly task?: string;
 }
 
 /** The gate's decision: does it relabel the run `abstained`, and was the give-up phrasing the reason. */
@@ -239,10 +283,15 @@ export interface GiveUpGateDecision {
  */
 export function decideGiveUpGate(input: GiveUpGateInput): GiveUpGateDecision {
   const planPosture = input.posture === "plan";
-  const giveUpArm = !planPosture && isGiveUpAnswer(input.text);
+  const harnessForced = isHarnessForcedTerminal(input.rawTerminal);
+  const truthfulCapabilityAnswer =
+    !harnessForced &&
+    (isCapabilityInquiry(input.task) ||
+      (input.task === undefined && discoverToolsConfirmedAbsence(input.steps)));
+  const giveUpArm = !planPosture && !truthfulCapabilityAnswer && isGiveUpAnswer(input.text);
   const nothingToGround = planPosture || (input.toolsVisible === false && input.requiredToolCount === 0);
   const harnessForcedArm =
-    isHarnessForcedTerminal(input.rawTerminal) && (!nothingToGround || looksLikeSuccessClaim(input.text));
+    harnessForced && (!nothingToGround || looksLikeSuccessClaim(input.text));
   // The not-done arm ignores grounding (the answer disowns its own completion).
   const notDoneArm = !planPosture && isNotDoneStatement(input.text);
   const fires =
