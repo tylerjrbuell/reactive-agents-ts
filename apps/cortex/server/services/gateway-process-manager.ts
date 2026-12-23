@@ -111,15 +111,25 @@ export function gatewayConfigToBuildParams(input: {
     rawConfigBase?.userInteraction !== undefined
       ? rawConfigBase
       : { ...(rawConfigBase ?? {}), userInteraction: false };
-  const rawConfig: Record<string, unknown> = disclosure
-    ? {
-        ...rawConfigWithInteraction,
-        tools: {
-          ...(obj(rawConfigWithInteraction.tools) ?? {}),
-          disclosure,
-        },
-      }
-    : rawConfigWithInteraction;
+  const rawToolsBase = obj(rawConfigWithInteraction.tools);
+  const explicitDisclosure =
+    typeof rawToolsBase?.disclosure === "string" && rawToolsBase.disclosure.trim().length > 0
+      ? rawToolsBase.disclosure
+      : undefined;
+  const effectiveDisclosure = explicitDisclosure ?? disclosure;
+  const effectiveFocusedTools =
+    rawToolsBase?.focusedTools !== undefined ? rawToolsBase.focusedTools : input.posture?.focusedTools;
+  const rawConfig: Record<string, unknown> =
+    effectiveDisclosure || effectiveFocusedTools
+      ? {
+          ...rawConfigWithInteraction,
+          tools: {
+            ...(rawToolsBase ?? {}),
+            ...(effectiveDisclosure ? { disclosure: effectiveDisclosure } : {}),
+            ...(effectiveFocusedTools ? { focusedTools: effectiveFocusedTools } : {}),
+          },
+        }
+      : rawConfigWithInteraction;
   const explicitTools = Array.isArray(config.tools) ? (config.tools as string[]) : undefined;
   const autonomicManifestAllow = (() => {
     const allow = obj(obj(obj(obj(config.autonomic)?.manifest)?.autonomy)?.tools)?.allow;

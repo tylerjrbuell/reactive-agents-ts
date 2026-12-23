@@ -59,7 +59,10 @@ describe("bot-workers UI helpers (Item 179)", () => {
   });
 
   it("renders collapsible Bot -> Home Chat -> worker tree in AutonomicsSidebarList without native select/title", () => {
-    const sidebar = readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarList.svelte"), "utf8");
+    const sidebar =
+      readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarList.svelte"), "utf8") +
+      "\n" +
+      readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarWorkers.svelte"), "utf8");
     expect(sidebar).toContain("Home Chat");
     expect(sidebar).toContain("workerId=");
     expect(sidebar).toContain("sidebar-worker-toggle-");
@@ -151,8 +154,11 @@ describe("bot-workers UI helpers (Item 179)", () => {
       "POST http://localhost:4321/api/autonomics/bot-1/workers/clear-completed",
     ]);
 
-    // Verify AutonomicsSidebarList wires Show N older, hover dismiss, Clear completed, and Home Chat fallback
-    const sidebar = readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarList.svelte"), "utf8");
+    // Verify AutonomicsSidebarList + AutonomicsSidebarWorkers wire Show N older, hover dismiss, Clear completed, and Home Chat fallback
+    const sidebar =
+      readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarList.svelte"), "utf8") +
+      "\n" +
+      readFileSync(resolve(COMPONENTS_DIR, "AutonomicsSidebarWorkers.svelte"), "utf8");
     expect(sidebar).toContain("sidebar-show-older-");
     expect(sidebar).toContain("sidebar-archive-worker-");
     expect(sidebar).toContain("sidebar-clear-completed-");

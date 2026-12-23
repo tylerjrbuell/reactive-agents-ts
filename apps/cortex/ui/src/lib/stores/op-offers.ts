@@ -37,6 +37,23 @@ export interface OpOffersState {
   readonly sessionId: string | null;
   readonly offers: readonly CortexOpOfferWire[];
   readonly busy: readonly string[];
+  readonly settledIds: readonly string[];
+}
+
+/** LocalStorage key persisting accepted/dismissed offer IDs across page reloads. */
+export const SETTLED_OFFERS_STORAGE_KEY = "cortex:op-offers:settled:v1";
+
+const MAX_SETTLED_OFFERS = 200;
+
+/** Minimal storage interface for persisting settled offer IDs (defaults to `localStorage`). */
+export interface OfferStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Options for {@link createOpOffersStore}. */
+export interface OpOffersStoreOptions {
+  readonly storage?: OfferStorageLike | null;
 }
 
 /** Human-readable key/value row for previewing an Offer Card's validated input fields. */
@@ -108,6 +125,68 @@ export function offerAcceptLabel(opId: string): string {
   return "Apply";
 }
 
+/** Crisp transient toast copy when an Offer Card succeeds. */
+export function formatOfferCreatedToast(offer: CortexOpOfferWire): string {
+  const input = offer.input;
+  const label =
+    (typeof input.name === "string" && input.name.trim()) ||
+    (typeof input.id === "string" && input.id.trim()) ||
+    (typeof input.botId === "string" && input.botId.trim()) ||
+    offer.title ||
+    offer.opId;
+  const verb = offer.opId.split(".")[1] ?? "";
+  if (verb === "save") return `Saved ${label}`;
+  if (verb === "create" || verb === "spawn") return `Created ${label}`;
+  if (verb === "start" || verb === "run") return `Started ${label}`;
+  return `Applied ${label}`;
+}
+
+/** True when an Offer Card should still render inline in chat (pending and not settled). */
+export function isOfferVisible(
+  offer: CortexOpOfferWire,
+  settledIds: readonly string[],
+  sessionId?: string | null,
+): boolean {
+  if (offer.status !== "pending") return false;
+  if (settledIds.includes(offer.offerId)) return false;
+  if (sessionId && offer.sessionId !== undefined && offer.sessionId !== sessionId) return false;
+  return true;
+}
+
+function defaultStorage(): OfferStorageLike | null {
+  try {
+    if (typeof globalThis !== "undefined" && "localStorage" in globalThis && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    /* ignore restricted storage environments */
+  }
+  return null;
+}
+
+function readSettledIds(storage: OfferStorageLike | null): string[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(SETTLED_OFFERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+  } catch {
+    return [];
+  }
+}
+
+function writeSettledIds(storage: OfferStorageLike | null, ids: readonly string[]): void {
+  if (!storage) return;
+  try {
+    const capped = ids.length > MAX_SETTLED_OFFERS ? ids.slice(ids.length - MAX_SETTLED_OFFERS) : ids;
+    storage.setItem(SETTLED_OFFERS_STORAGE_KEY, JSON.stringify(capped));
+  } catch {
+    /* ignore quota/security errors */
+  }
+}
+
 /** Parse a raw live WS frame as a `CortexOpOfferWire` if it is an offer event; returns `null` otherwise. */
 export function parseOfferWsMessage(raw: unknown): CortexOpOfferWire | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
@@ -145,21 +224,65 @@ export function parseOfferWsMessage(raw: unknown): CortexOpOfferWire | null {
 }
 
 /** Create a reactive store managing Offer Cards for the active Chat session. */
-export function createOpOffersStore(fetchFn: FetchFn = (url, init) => fetch(url, init)) {
-  const store = writable<OpOffersState>({ sessionId: null, offers: [], busy: [] });
+export function createOpOffersStore(
+  fetchFn: FetchFn = (url, init) => fetch(url, init),
+  options: OpOffersStoreOptions = {},
+) {
+  const storage = options.storage !== undefined ? options.storage : defaultStorage();
+  const initialSettled = readSettledIds(storage);
+  const store = writable<OpOffersState>({
+    sessionId: null,
+    offers: [],
+    busy: [],
+    settledIds: initialSettled,
+  });
 
   const setBusy = (offerId: string, on: boolean) =>
     store.update((s) => ({
       ...s,
-      busy: on ? [...s.busy, offerId] : s.busy.filter((id) => id !== offerId),
+      busy: on
+        ? s.busy.includes(offerId)
+          ? s.busy
+          : [...s.busy, offerId]
+        : s.busy.filter((id) => id !== offerId),
     }));
 
+  const markSettled = (offerIds: readonly string[]): void => {
+    if (offerIds.length === 0) return;
+    store.update((s) => {
+      const nextSettled = [...s.settledIds];
+      let changed = false;
+      for (const id of offerIds) {
+        if (!nextSettled.includes(id)) {
+          nextSettled.push(id);
+          changed = true;
+        }
+      }
+      const trimmed =
+        nextSettled.length > MAX_SETTLED_OFFERS
+          ? nextSettled.slice(nextSettled.length - MAX_SETTLED_OFFERS)
+          : nextSettled;
+      if (changed) writeSettledIds(storage, trimmed);
+      const settledSet = new Set(trimmed);
+      return {
+        ...s,
+        settledIds: trimmed,
+        offers: s.offers.filter((item) => !settledSet.has(item.offerId) && item.status === "pending"),
+      };
+    });
+  };
+
   function reset(sessionId: string | null): void {
-    store.set({ sessionId, offers: [], busy: [] });
+    store.update((s) => ({ sessionId, offers: [], busy: [], settledIds: s.settledIds }));
   }
 
   function upsert(offer: CortexOpOfferWire): void {
+    if (offer.status !== "pending") {
+      markSettled([offer.offerId]);
+      return;
+    }
     store.update((s) => {
+      if (s.settledIds.includes(offer.offerId)) return s;
       if (s.sessionId !== null && offer.sessionId !== undefined && offer.sessionId !== s.sessionId) {
         return s;
       }
@@ -178,32 +301,67 @@ export function createOpOffersStore(fetchFn: FetchFn = (url, init) => fetch(url,
     if (!res.ok) return [];
     const data = (await res.json().catch(() => ({}))) as { offers?: CortexOpOfferWire[] };
     const list = Array.isArray(data.offers) ? data.offers : [];
-    store.update((s) => (s.sessionId === sessionId ? { ...s, offers: list } : s));
-    return list;
+
+    const newlySettled = list.filter((o) => o.status !== "pending").map((o) => o.offerId);
+    if (newlySettled.length > 0) markSettled(newlySettled);
+
+    let visible: readonly CortexOpOfferWire[] = [];
+    store.update((s) => {
+      if (s.sessionId !== sessionId) return s;
+      const settledSet = new Set(s.settledIds);
+      visible = list.filter((o) => o.status === "pending" && !settledSet.has(o.offerId));
+      return { ...s, offers: visible };
+    });
+    return visible;
   }
 
   async function act(
     offerId: string,
     verb: "accept" | "dismiss",
+    inputOverride?: Readonly<Record<string, unknown>>,
   ): Promise<{ readonly ok: true; readonly offer: CortexOpOfferWire } | { readonly ok: false; readonly error: string }> {
     setBusy(offerId, true);
     try {
+      const payload =
+        verb === "accept" && inputOverride !== undefined ? { input: inputOverride } : {};
       const res = await fetchFn(
         `${CORTEX_SERVER_URL}/api/ops/offers/${encodeURIComponent(offerId)}/${verb}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       );
       const body = (await res.json().catch(() => ({}))) as {
         offer?: CortexOpOfferWire;
         message?: string;
         error?: string;
       };
-      if (body.offer) upsert(body.offer);
-      if (!res.ok || !body.offer) {
-        return { ok: false, error: body.message ?? body.error ?? `Request failed (${res.status})` };
+      if (res.ok && body.offer) {
+        markSettled([offerId]);
+        return { ok: true, offer: body.offer };
       }
-      return { ok: true, offer: body.offer };
+      if (verb === "dismiss" && (res.status === 404 || res.status === 409)) {
+        markSettled([offerId]);
+        if (body.offer) return { ok: true, offer: body.offer };
+      }
+      const errMsg = body.message ?? body.error ?? `Request failed (${res.status})`;
+      if (body.offer) {
+        upsert(body.offer);
+      } else {
+        store.update((s) => ({
+          ...s,
+          offers: s.offers.map((item) =>
+            item.offerId === offerId ? { ...item, error: errMsg } : item,
+          ),
+        }));
+      }
+      return { ok: false, error: errMsg };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      const errMsg = err instanceof Error ? err.message : String(err);
+      store.update((s) => ({
+        ...s,
+        offers: s.offers.map((item) =>
+          item.offerId === offerId ? { ...item, error: errMsg } : item,
+        ),
+      }));
+      return { ok: false, error: errMsg };
     } finally {
       setBusy(offerId, false);
     }
@@ -215,7 +373,8 @@ export function createOpOffersStore(fetchFn: FetchFn = (url, init) => fetch(url,
     reset,
     upsert,
     load,
-    accept: (offerId: string) => act(offerId, "accept"),
+    accept: (offerId: string, inputOverride?: Readonly<Record<string, unknown>>) =>
+      act(offerId, "accept", inputOverride),
     dismiss: (offerId: string) => act(offerId, "dismiss"),
   };
 }

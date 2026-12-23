@@ -96,19 +96,19 @@
     }
   });
   $effect(() => {
+    const nextBotId = botCtx?.botId ?? null;
+    if (nextBotId !== lastBotId) {
+      lastBotId = nextBotId;
+      if (nextBotId && !$inspectedAutonomousRun && !$inspectedDelegation && !$requestedBotRightTab) {
+        botTab = "home";
+      }
+    }
+  });
+  $effect(() => {
     const req = $requestedBotRightTab;
     if (req && botCtx) {
       botTab = req;
       requestedBotRightTab.set(null);
-    }
-  });
-  $effect(() => {
-    const nextBotId = botCtx?.botId ?? null;
-    if (nextBotId !== lastBotId) {
-      lastBotId = nextBotId;
-      if (nextBotId && !$inspectedAutonomousRun && !$inspectedDelegation) {
-        botTab = "home";
-      }
     }
   });
   $effect(() => {

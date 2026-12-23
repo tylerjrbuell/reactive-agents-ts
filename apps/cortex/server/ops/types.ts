@@ -139,6 +139,11 @@ export interface CortexOp<I, O> {
   readonly mcpTitle?: string;
   /** When true, this op may be proposed as an interactive Offer Card via `--offer` / `offer: true`. */
   readonly offerable?: boolean;
+  /**
+   * Optional semantic validation invoked at BOTH `offer: true` and execute time.
+   * Return a single-line human-readable error string when invalid, or `undefined` when valid.
+   */
+  readonly validate?: (input: I) => string | undefined;
   /** Pure Effect handler delegating to shared Cortex services. */
   readonly run: (deps: CortexOpDeps, input: I) => Effect.Effect<O, CortexOpError>;
 }
@@ -157,6 +162,7 @@ export function defineCortexOp<I, O>(op: CortexOp<I, O>): AnyCortexOp {
     ...(op.mcpName !== undefined ? { mcpName: op.mcpName } : {}),
     ...(op.mcpTitle !== undefined ? { mcpTitle: op.mcpTitle } : {}),
     ...(op.offerable === true ? { offerable: true } : {}),
+    ...(op.validate !== undefined ? { validate: (rawInput: unknown) => op.validate!(rawInput as I) } : {}),
     run: (deps, rawInput) => op.run(deps, rawInput as I),
   };
 }

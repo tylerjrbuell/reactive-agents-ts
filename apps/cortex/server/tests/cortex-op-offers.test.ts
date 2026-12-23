@@ -164,7 +164,7 @@ describe("Wave 3.4c — CortexOp Offer Cards", () => {
           autonomicId: "watcher",
           name: "Morning Check",
           kind: "schedule",
-          schedule: "0 9 * * *",
+          config: { cron: "0 9 * * *" },
         },
       },
       readOnlyToken,
@@ -231,5 +231,124 @@ describe("Wave 3.4c — CortexOp Offer Cards", () => {
     );
     expect(nonOfferErr._tag).toBe("ToolExecutionError");
     expect(nonOfferErr.message).toContain("not offerable");
+  });
+
+  it("POST /api/ops/offers/:offerId/accept accepts optional { input } override, rejects invalid edits with 400 while staying retryable, and executes edited nested config", async () => {
+    const { server, userToken, post } = await startServer();
+    const { token: readOnlyToken } = server.runTokens.mint({ runId: "run-ro-edit", posture: "read-only" });
+
+    // 1. Propose an autonomic.create offer
+    const botOfferRes = await post(
+      "/api/ops/autonomic.create?offer=true",
+      { id: "draft-bot", name: "Draft Bot", toolPosture: "read-only" },
+      readOnlyToken,
+    );
+    expect(botOfferRes.status).toBe(200);
+    const { offerId: botOfferId } = (await botOfferRes.json()) as { offerId: string };
+
+    // Non-object input returns 400 and does not settle the offer
+    const badShapeRes = await post(`/api/ops/offers/${botOfferId}/accept`, { input: "nope" }, userToken);
+    expect(badShapeRes.status).toBe(400);
+
+    // Invalid override (bad ID with spaces) returns 400 while keeping offer pending & retryable
+    const invalidEditRes = await post(
+      `/api/ops/offers/${botOfferId}/accept`,
+      { input: { id: "Bad ID With Spaces", name: "Edited Bot" } },
+      userToken,
+    );
+    expect(invalidEditRes.status).toBe(400);
+    const invalidEditBody = (await invalidEditRes.json()) as {
+      error: string;
+      message: string;
+      offer?: { status: string; error?: string };
+    };
+    expect(invalidEditBody.error).toBe("invalid_input");
+    expect(invalidEditBody.message.length).toBeGreaterThan(0);
+    expect(invalidEditBody.offer?.status).toBe("pending");
+
+    // Retry with valid edited override succeeds and creates bot with edited values
+    const validEditRes = await post(
+      `/api/ops/offers/${botOfferId}/accept`,
+      {
+        input: {
+          id: "edited-bot",
+          name: "Edited Digest Bot",
+          soul: "Summarize unread notifications every morning.",
+          toolPosture: "edits-only",
+        },
+      },
+      userToken,
+    );
+    expect(validEditRes.status).toBe(200);
+    const validEditBody = (await validEditRes.json()) as {
+      ok: boolean;
+      offer: { status: string; input: Record<string, unknown> };
+    };
+    expect(validEditBody.ok).toBe(true);
+    expect(validEditBody.offer.status).toBe("accepted");
+    expect(validEditBody.offer.input.id).toBe("edited-bot");
+    expect(validEditBody.offer.input.name).toBe("Edited Digest Bot");
+
+    const botsRes = (await (await post("/api/ops/autonomic.list", {}, userToken)).json()) as {
+      bots: Array<{ id: string; name: string }>;
+    };
+    expect(botsRes.bots.some((b) => b.id === "edited-bot" && b.name === "Edited Digest Bot")).toBe(true);
+    expect(botsRes.bots.some((b) => b.id === "draft-bot")).toBe(false);
+
+    // 2. Propose a reflex.create offer with nested config, edit kind/config inline, and accept
+    const reflexOfferRes = await post(
+      "/api/ops/reflex.create?offer=true",
+      {
+        autonomicId: "edited-bot",
+        name: "Initial Check",
+        kind: "schedule",
+        config: { cron: "0 9 * * *" },
+      },
+      readOnlyToken,
+    );
+    expect(reflexOfferRes.status).toBe(200);
+    const { offerId: reflexOfferId } = (await reflexOfferRes.json()) as { offerId: string };
+
+    // Invalid edited nested config (bad kind "cron") returns 400 and stays pending
+    const badReflexRes = await post(
+      `/api/ops/offers/${reflexOfferId}/accept`,
+      {
+        input: {
+          autonomicId: "edited-bot",
+          name: "Switched Check",
+          kind: "cron",
+          config: { cron: "*/15 * * * *" },
+        },
+      },
+      userToken,
+    );
+    expect(badReflexRes.status).toBe(400);
+    const badReflexBody = (await badReflexRes.json()) as { offer?: { status: string } };
+    expect(badReflexBody.offer?.status).toBe("pending");
+
+    // Valid edited nested config (switched to event + eventName) creates the reflex with edited config
+    const goodReflexRes = await post(
+      `/api/ops/offers/${reflexOfferId}/accept`,
+      {
+        input: {
+          autonomicId: "edited-bot",
+          name: "Run Completed Hook",
+          kind: "event",
+          config: { eventName: "run.completed" },
+        },
+      },
+      userToken,
+    );
+    expect(goodReflexRes.status).toBe(200);
+
+    const listTriggersRes = (await (
+      await post("/api/ops/reflex.list", { autonomicId: "edited-bot" }, userToken)
+    ).json()) as {
+      triggers: Array<{ name: string; kind: string; config: { eventName?: string } }>;
+    };
+    expect(listTriggersRes.triggers.length).toBe(1);
+    expect(listTriggersRes.triggers[0]?.name).toBe("Run Completed Hook");
+    expect(listTriggersRes.triggers[0]?.kind).toBe("event");
+    expect(listTriggersRes.triggers[0]?.config.eventName).toBe("run.completed");
   });
 });

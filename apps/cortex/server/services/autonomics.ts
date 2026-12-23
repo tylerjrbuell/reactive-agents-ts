@@ -117,6 +117,7 @@ export interface AutonomicEntry {
   readonly notifications: AutonomicNotificationsConfig;
   readonly mcpServerIds: readonly string[];
   readonly systemPrompt: string | null;
+  readonly soul: string | null;
   readonly prompt: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
@@ -174,6 +175,7 @@ export interface CreateAutonomicInput {
   readonly id?: unknown;
   readonly name?: unknown;
   readonly description?: unknown;
+  readonly soul?: unknown;
   readonly systemPrompt?: unknown;
   readonly prompt?: unknown;
   readonly provider?: unknown;
@@ -200,6 +202,7 @@ export interface CreateAutonomicInput {
 export interface UpdateAutonomicInput {
   readonly name?: unknown;
   readonly description?: unknown;
+  readonly soul?: unknown;
   readonly systemPrompt?: unknown;
   readonly prompt?: unknown;
   readonly provider?: unknown;
@@ -366,6 +369,7 @@ async function rowToAutonomicEntry(
     notifications: readStoredNotifications(config),
     mcpServerIds: readStoredMcpServerIds(config),
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
+    soul: asOptionalString(config.systemPrompt) ?? null,
     prompt: asOptionalString(config.prompt) ?? null,
     trigger: effectiveTrigger,
     schedule: row.schedule,
@@ -433,6 +437,7 @@ export async function listAutonomics(
       notifications: { muted: false },
       mcpServerIds: [],
       systemPrompt: null,
+      soul: null,
       prompt: null,
       trigger: null,
       schedule: null,
@@ -494,7 +499,7 @@ export async function createAutonomic(
   if (!providerRes.ok) return providerRes;
   const provider = providerRes.provider;
   const description = asOptionalString(input.description);
-  const systemPrompt = asOptionalString(input.systemPrompt);
+  const systemPrompt = asOptionalString(input.soul) ?? asOptionalString(input.systemPrompt);
   const prompt = asOptionalString(input.prompt);
   const enabled = typeof input.enabled === "boolean" ? input.enabled : true;
 
@@ -631,7 +636,11 @@ export async function updateAutonomic(
   if (!providerRes.ok) return providerRes;
   const nextProvider = providerRes.provider;
   const nextSystemPrompt =
-    input.systemPrompt !== undefined ? asOptionalString(input.systemPrompt) : asOptionalString(currentConfig.systemPrompt);
+    input.soul !== undefined
+      ? asOptionalString(input.soul)
+      : input.systemPrompt !== undefined
+        ? asOptionalString(input.systemPrompt)
+        : asOptionalString(currentConfig.systemPrompt);
   const nextPrompt =
     input.prompt !== undefined ? asOptionalString(input.prompt) : asOptionalString(currentConfig.prompt);
 

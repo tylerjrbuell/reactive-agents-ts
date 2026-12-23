@@ -453,9 +453,10 @@ describe("chat posture resolution & progressive disclosure", () => {
 
     const autoParams = chatPostureParams({ provider: "test", toolPosture: "auto" }, db);
     expect(autoParams.posture).toBe("auto");
-    // A registered MCP server (`docs` above) keeps strict discover for the lazy load_mcp_server flow;
-    // without one the core is shown from iteration 0 (shell-native-auto-core.test.ts).
-    expect(autoParams.disclosure).toBe("discover");
+    // Auto posture defaults to `"auto"` disclosure even when lazy MCP servers exist, pinning the
+    // lean coding core on Iteration 0 and representing enabled lazy MCP servers via `<server>/*`.
+    expect(autoParams.disclosure).toBe("auto");
+    expect(autoParams.mergedTools).toContain("docs/*");
     expect(autoParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
     expect(autoParams.mergedTools).toContain("file-read");
     expect(autoParams.mergedTools).toContain("discover-tools");
@@ -473,7 +474,8 @@ describe("chat posture resolution & progressive disclosure", () => {
 
     const roParams = chatPostureParams({ provider: "test", toolPosture: "read-only" }, db);
     expect(roParams.posture).toBe("read-only");
-    expect(roParams.disclosure).toBe("discover");
+    expect(roParams.disclosure).toBe("auto");
+    expect(roParams.mergedTools).not.toContain("docs/*");
     expect(roParams.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS["read-only"]);
     expect(roParams.mergedTools).toContain("file-read");
     expect(roParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
@@ -611,9 +613,10 @@ describe("chat posture resolution & progressive disclosure", () => {
     };
     const params = builderAccess.buildChatAgentParams(sid, normalizeCortexAgentConfig(cfg!), undefined);
     expect(params.toolPolicy?.tools?.effects).toEqual(TOOL_POSTURE_EFFECTS.auto);
-    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBeUndefined();
+    expect((params.rawConfig?.tools as { disclosure?: string } | undefined)?.disclosure).toBe("auto");
     const agentConfig = cortexParamsToAgentConfig(params);
-    expect(agentConfig.tools?.disclosure).toBeUndefined();
+    expect(agentConfig.tools?.disclosure).toBe("auto");
+    expect(agentConfig.tools?.focusedTools).toContain("shell-execute");
     expect(agentConfig.tools?.allowedTools).toContain("shell-execute");
 
     const builder = await cortexAgentBuilder(params);

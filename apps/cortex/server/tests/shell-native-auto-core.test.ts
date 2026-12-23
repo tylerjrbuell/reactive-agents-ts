@@ -86,7 +86,10 @@ describe("posture tool surface", () => {
         expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
       );
       for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(p.mergedTools).not.toContain(dropped);
-      expect(p.disclosure).toBeUndefined(); // framework default: the small core ships from iteration 0
+      expect(p.disclosure).toBe("auto"); // auto disclosure pins lean coding core on iteration 0
+      expect(p.focusedTools).toEqual(
+        expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]),
+      );
       expect(p.shellReadOnly).toBeUndefined();
       // The approval gate is on: the ToolPolicyGate's explicit `allow` lifts the static
       // `requiresApproval` of workspace writes, and `destructive`/`unknown` calls pause for a person.
@@ -126,11 +129,15 @@ describe("posture tool surface", () => {
     expect(JSON.stringify(builder.toConfig())).toContain('"allowlistMode":"classifier"');
   });
 
-  it("a registered MCP server keeps strict discover so the lazy load_mcp_server flow works", () => {
+  it("a registered MCP server keeps auto disclosure, focusedTools, and adds <server>/* under auto (not read-only)", () => {
     insertMcpServer(db, "srv-x", { name: "x", transport: "stdio", command: "echo", args: [] });
     replaceMcpCachedTools(db, "srv-x", [{ toolName: "x/search", description: "Search" }]);
-    expect(surfaceOf({ toolPosture: "auto" }).disclosure).toBe("discover");
-    expect(surfaceOf({ toolPosture: "read-only" }).disclosure).toBe("discover");
+    const auto = surfaceOf({ toolPosture: "auto" });
+    const ro = surfaceOf({ toolPosture: "read-only" });
+    expect(auto.disclosure).toBe("auto");
+    expect(auto.mergedTools).toContain("x/*");
+    expect(ro.disclosure).toBe("auto");
+    expect(ro.mergedTools).not.toContain("x/*");
   });
 
   it("http-get is not in the lean core", () => {

@@ -156,7 +156,25 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
   const handleAcceptOffer = async (request: Request, offerId: string): Promise<Response> => {
     const denied = requireOperator(request);
     if (denied !== null) return denied;
-    const res = await offerStore.accept(offerId, deps);
+
+    const text = await request.text();
+    let inputOverride: Record<string, unknown> | undefined;
+    if (text.trim() !== "") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return json(400, { error: "invalid_input", message: "Body must be valid JSON." });
+      }
+      if (isPlainRecord(parsed) && parsed.input !== undefined) {
+        if (!isPlainRecord(parsed.input)) {
+          return json(400, { error: "invalid_input", message: 'Field "input" must be a JSON object.' });
+        }
+        inputOverride = parsed.input;
+      }
+    }
+
+    const res = await offerStore.accept(offerId, deps, inputOverride);
     if (res.ok) return json(200, { ok: true, offer: res.offer, result: res.result });
     return json(res.status, {
       error: res.code,
@@ -208,6 +226,8 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
       }
       const decoded = Schema.decodeUnknownEither(op.input)(opInput);
       if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: decodeReason(decoded.left) });
+      const validationError = op.validate?.(decoded.right);
+      if (validationError) return json(400, { error: "invalid_input", message: validationError });
       const validatedInput = isPlainRecord(decoded.right) ? decoded.right : {};
       const offer = offerStore.propose({
         op,
@@ -236,6 +256,8 @@ export function opsRouter({ tokens, deps, offers, hasAccessToken = false }: OpsR
     }
     const decoded = Schema.decodeUnknownEither(op.input)(opInput);
     if (Either.isLeft(decoded)) return json(400, { error: "invalid_input", message: decodeReason(decoded.left) });
+    const validationError = op.validate?.(decoded.right);
+    if (validationError) return json(400, { error: "invalid_input", message: validationError });
     const outcome = await Effect.runPromise(Effect.either(op.run(deps, decoded.right)));
     if (Either.isRight(outcome)) return json(200, outcome.right ?? null);
     const err = outcome.left;

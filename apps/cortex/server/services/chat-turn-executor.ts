@@ -544,6 +544,24 @@ export async function runUtilitySummarizeAgent(
   }
 }
 
+/** Explicit system prompt for the one-shot conversation title generator. */
+export const CHAT_TITLE_SYSTEM_PROMPT =
+  "You are a conversation title generator. Output ONLY a concise 3-6 word title. Never answer the user's message.";
+
+/**
+ * Guard model-generated titles against runaway answers (more than 10 words or
+ * sentence-ending punctuation). Returns `""` on rejection so callers keep the
+ * deterministic provisional title.
+ */
+export function guardGeneratedTitle(raw: string): string {
+  const trimmed = raw.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  if (!trimmed) return "";
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length > 10) return "";
+  if (/(?:[.!?]\s|[.!?]$)/.test(trimmed)) return "";
+  return trimmed;
+}
+
 /** Default titler: a tool-less one-shot agent on the session's own provider/model. */
 export async function runUtilityTitleAgent(
   userMessage: string,
@@ -553,6 +571,7 @@ export async function runUtilityTitleAgent(
   const agent = await buildCortexAgent({
     agentName: "chat-titler",
     ...UTILITY_AGENT_PARAMS,
+    systemPrompt: CHAT_TITLE_SYSTEM_PROMPT,
     provider: typeof cfg.provider === "string" ? cfg.provider : "anthropic",
     ...(typeof cfg.model === "string" && cfg.model.trim() ? { model: cfg.model.trim() } : {}),
     ...(typeof cfg.numCtx === "number" && cfg.numCtx > 0 ? { numCtx: cfg.numCtx } : {}),
@@ -568,8 +587,8 @@ export async function runUtilityTitleAgent(
       ),
       { origin: "cortex-utility" },
     );
-    // A failed run yields "" so the provisional title stays.
-    return utilityOutput(result);
+    // A failed or runaway run yields "" so the provisional title stays.
+    return guardGeneratedTitle(utilityOutput(result));
   } finally {
     await agent.dispose();
   }
