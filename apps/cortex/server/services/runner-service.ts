@@ -35,7 +35,7 @@ import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
-import { toolPostureRunOption, type ToolPosture } from "./tool-posture.js";
+import { deskGateParams, toolPostureRunOption, type ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
 import { resolveScratchDataDir, scratchRemover, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
@@ -255,7 +255,7 @@ export function launchParamsToBuildParams(
     ...(params.documents && params.documents.length > 0 ? { documents: [...params.documents] } : {}),
     ...(params.rawConfig && Object.keys(params.rawConfig).length > 0 ? { rawConfig: params.rawConfig } : {}),
     ...(params.durableRuns?.enabled ? { durableRuns: params.durableRuns } : {}),
-    ...(params.approvalPolicy ? { approvalPolicy: params.approvalPolicy } : {}),
+    ...deskGateParams(params.toolPosture, params.approvalPolicy), // the posture's gate, as chat builds it
     ...(params.workspace ? { workspace: params.workspace } : {}),
     ...(params.additionalRoots && params.additionalRoots.length > 0 ? { additionalRoots: params.additionalRoots } : {}),
     ...(params.terminalShellOptions ? { terminalShellOptions: params.terminalShellOptions } : {}),

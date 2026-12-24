@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { makeJevBackend } from "../src/backends/jev-backend.js";
 import {
   JudgmentBadResponse,
@@ -52,6 +52,23 @@ const QUESTIONS: QuestionSpecs = {
 };
 
 describe("makeJevBackend", () => {
+  it("interrupting evaluate aborts the in-flight SDK request", async () => {
+    let seen: AbortSignal | undefined;
+    const fetch = (_input: string, init?: RequestInit): Promise<Response> => {
+      seen = init?.signal ?? undefined;
+      return new Promise<Response>((_res, rej) => {
+        seen?.addEventListener("abort", () => rej(seen?.reason));
+      });
+    };
+    const backend = makeJevBackend({ apiKey: "test-key", fetch, retry: { maxRetries: 0 } });
+    const fiber = Effect.runFork(backend.evaluate({ state: { input: "x" }, questions: QUESTIONS }));
+    const end = Date.now() + 1_000;
+    while (seen === undefined && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+    expect(seen?.aborted).toBe(false);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(seen?.aborted).toBe(true);
+  });
+
   it("evaluates a mixed choice+score+noul batch in ONE HTTP call", async () => {
     const { fetch, calls } = fakeFetch(() => jsonResponse(200, SUCCESS_BODY));
     const backend = makeJevBackend({ apiKey: "test-key", fetch, retry: { maxRetries: 0 } });

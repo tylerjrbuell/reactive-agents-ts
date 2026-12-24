@@ -53,6 +53,17 @@ export const ApprovalPolicyBody = t.Object({
   tools: t.Optional(t.Array(t.String())),
   /** Shell command rules: `"git push"` gates `git push origin main`. */
   commands: t.Optional(t.Array(t.String())),
+  /** System-1 approval judge options (deadline, model, ...); see `CortexAnswerForMe`. */
+  answerForMe: t.Optional(
+    t.Object({
+      enabled: t.Optional(t.Boolean()),
+      model: t.Optional(t.String()),
+      minConfidence: t.Optional(t.Number()),
+      timeoutMs: t.Optional(t.Number()),
+      allowedEffects: t.Optional(t.Array(t.String())),
+      system1Only: t.Optional(t.Boolean()),
+    }),
+  ),
 });
 
 /**

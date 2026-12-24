@@ -64,6 +64,7 @@ export const CORTEX_OVERLAY_CALLS: readonly string[] = [
   "withTracing",
   "withJudgment",
   "withChannels",
+  "withApprovalPolicy",
   "withPolicy",
 ];
 
@@ -121,6 +122,20 @@ export function cortexOnlySettings(
       "Messaging channels",
       "withChannels",
       `${(params.channelAdapters ?? []).map((a) => a.platform).join(", ")}. Credentials are not exported; build the adapters in code.`,
+    );
+  }
+  if (params.approvalPolicy?.answerForMe) {
+    add(
+      "Approval judge options",
+      "withApprovalPolicy",
+      `Not exported (AgentConfig has no field for them). Add answerForMe: ${JSON.stringify(params.approvalPolicy.answerForMe)} to the code's .withApprovalPolicy().`,
+    );
+  }
+  if (params.toolPolicy) {
+    add(
+      "Tool posture policy",
+      "withPolicy",
+      `${params.toolPolicy.tools?.posture ?? "custom"}: not exported (AgentConfig has no field for it). Add .withPolicy() with the same posture where the code runs.`,
     );
   }
   const judgment = parseCortexJudgmentConfig(params.judgment);

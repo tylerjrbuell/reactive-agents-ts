@@ -440,6 +440,20 @@ export async function cortexAgentBuilder(
   // interaction rail (`userInteraction`) ride the AgentConfig
   // (cortexParamsToAgentConfig); they are not overlays.
 
+  // The approval judge's options (deadline, model, ...): `AgentConfig.approvalPolicy` has no field for
+  // them (framework gap), so they ride an overlay. `withApprovalPolicy` replaces the whole policy, so
+  // the data path's mode / tools / commands are spread back in. One funnel: chat, desk runs and gateway.
+  if (params.approvalPolicy?.answerForMe) {
+    const data = agentConfig.approvalPolicy;
+    b = b.withApprovalPolicy({
+      ...(data?.mode !== undefined ? { mode: data.mode } : {}),
+      ...(data?.tools !== undefined ? { tools: [...data.tools] } : {}),
+      ...(data?.commands !== undefined ? { commands: [...data.commands] } : {}),
+      ...(data?.timeoutMs !== undefined ? { timeoutMs: data.timeoutMs } : {}),
+      answerForMe: params.approvalPolicy.answerForMe,
+    });
+  }
+
   if (params.toolPolicy || params.egress) {
     b = b.withPolicy({
       ...(params.toolPolicy ?? {}),

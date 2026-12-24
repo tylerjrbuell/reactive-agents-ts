@@ -68,6 +68,11 @@ const StartRunInput = Schema.Struct({
   budget: optObj("Optional per-run token and cost budget cap."),
   approvalPolicy: optObj("Optional approval policy override."),
   durableRuns: optObj("Optional durable execution settings."),
+  toolPosture: Schema.optional(
+    Schema.Literal("read-only", "require-approval", "edits-only", "auto", "answer-for-me", "explicit").annotations({
+      description: "Optional tool posture: read-only, require-approval, edits-only, auto, answer-for-me, or explicit. Omitted: no posture policy.",
+    }),
+  ),
   budgetOverrideToken: optStr("Optional single-use budget override token."),
 });
 
@@ -281,6 +286,7 @@ export const RUNS_OPS: readonly AnyCortexOp[] = [
           ...(budget ? { budget } : {}),
           ...(approvalPolicy ? { approvalPolicy } : {}),
           ...(durableRuns ? { durableRuns } : {}),
+          ...(input.toolPosture ? { toolPosture: input.toolPosture } : {}),
           ...(input.budgetOverrideToken?.trim() ? { budgetOverrideToken: input.budgetOverrideToken.trim() } : {}),
         };
         const out = yield* CortexRunnerService.pipe(

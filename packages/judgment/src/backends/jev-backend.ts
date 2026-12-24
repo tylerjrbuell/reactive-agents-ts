@@ -73,12 +73,16 @@ export const makeJevBackend = (
     evaluate: ({ state, questions, model }) => {
       const questionIds = Object.keys(questions);
       return Effect.tryPromise({
-        try: () =>
-          client.systemOne({
-            state: toSdkEntry(state),
-            questions: toSdkQuestions(questions),
-            model,
-          }),
+        // Fiber interruption aborts `signal`, cancelling the SDK request and its retries.
+        try: (signal) =>
+          client.systemOne(
+            {
+              state: toSdkEntry(state),
+              questions: toSdkQuestions(questions),
+              model,
+            },
+            { signal },
+          ),
         catch: toJudgmentError,
       }).pipe(
         Effect.flatMap((result) =>
@@ -94,7 +98,7 @@ export const makeJevBackend = (
     },
     listModels: () =>
       Effect.tryPromise({
-        try: () => client.models.list(),
+        try: (signal) => client.models.list({ signal }),
         catch: toJudgmentError,
       }).pipe(Effect.map(fromSdkModelCards)),
   };
