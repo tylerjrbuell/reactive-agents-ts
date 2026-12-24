@@ -34,6 +34,14 @@ export const ToolDefinitionSchema = Schema.Struct({
   description: Schema.String,
   /** Input schema describing expected parameters (JSON Schema format) */
   inputSchema: Schema.Record({ key: Schema.String, value: Schema.Unknown }),
+  /**
+   * Opt in to provider-side deferred loading: the tool is advertised without
+   * its schema being paid for up front, and the model finds it through the
+   * provider's tool search. Only Anthropic acts on it (`defer_loading: true`
+   * on the wire, only when this is exactly `true`); every other provider
+   * ignores it. Absent or `false` leaves the request unchanged.
+   */
+  deferLoading: Schema.optional(Schema.Boolean),
 });
 
 /**

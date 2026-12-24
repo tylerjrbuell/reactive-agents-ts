@@ -646,6 +646,8 @@ export const CompletionResponseSchema = Schema.Struct({
   timings: Schema.optional(ProviderTimingsSchema),
   /** Tool calls emitted by the model (if any) */
   toolCalls: Schema.optional(Schema.Array(ToolCallSchema)),
+  /** Tools Anthropic tool search returned (`<server>/<tool>`); pointers to load, never calls. Absent when none. */
+  toolReferences: Schema.optional(Schema.Array(Schema.String)),
   /** Internal reasoning from thinking models (e.g. <think> blocks from qwen3, DeepSeek-R1) */
   thinking: Schema.optional(Schema.String),
   /** Token-level log probabilities (when requested via logprobs in CompletionRequest) */
@@ -710,15 +712,11 @@ export type StreamEvent =
     }
   | {
       /**
-       * Internal-reasoning chunk from a thinking model (e.g. qwen3's
-       * `message.thinking` stream under Ollama, Anthropic extended-thinking
-       * blocks). Wave 1 (Local-Tier Reliability): this is the streaming
-       * counterpart of the `thinking` field `complete()` already returns on
-       * `CompletionResponse` — the kernel's `providerThinking` /
-       * `rescueFromThinking` paths consume it. Emitted ONLY when the
-       * provider's thinking-capability seam is on for the model; non-thinking
-       * models produce zero of these. Additive variant — consumers that do
-       * not handle it simply ignore it (rollback-tolerant by construction).
+       * Internal-reasoning chunk from a thinking model (qwen3 under Ollama,
+       * Anthropic extended thinking): the streaming counterpart of
+       * `CompletionResponse.thinking`, read by the kernel's `providerThinking` /
+       * `rescueFromThinking` paths. Emitted ONLY when the provider's thinking
+       * seam is on for the model. Additive variant; consumers may ignore it.
        */
       readonly type: "thinking_delta";
       /** Reasoning chunk content */
@@ -759,6 +757,8 @@ export type StreamEvent =
        * critical for thinking models that exhaust the budget inside <think>.
        */
       readonly stopReason?: StopReason;
+      /** Tools Anthropic tool search returned (`<server>/<tool>`); same meaning as `CompletionResponse.toolReferences`. */
+      readonly toolReferences?: readonly string[];
     }
   | {
       /** Token usage reported */
