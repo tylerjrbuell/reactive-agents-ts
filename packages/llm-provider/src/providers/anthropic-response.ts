@@ -57,10 +57,37 @@ export type AnthropicRawResponse = {
   content: Array<
     | { type: "text"; text: string }
     | { type: "tool_use"; id: string; name: string; input: unknown }
+    | { type: "tool_reference"; tool_name: string }
   >;
   stop_reason: string;
   usage: AnthropicWireUsage;
   model: string;
+};
+
+/**
+ * Names of the tools Anthropic's tool search returned in a response, in order
+ * (`<server>/<tool>` kept verbatim). `tool_reference` blocks appear at the top
+ * level of `content` or nested inside a search-result block's `content` /
+ * `tool_references`. They are pointers to tools to load, never calls: this is
+ * the only place they are read, and nothing here yields a tool call.
+ */
+export const extractToolReferences = (content: unknown): readonly string[] => {
+  const names: string[] = [];
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (typeof node !== "object" || node === null) return;
+    if ("type" in node && node.type === "tool_reference") {
+      if ("tool_name" in node && typeof node.tool_name === "string") names.push(node.tool_name);
+      return;
+    }
+    if ("content" in node) visit(node.content);
+    if ("tool_references" in node) visit(node.tool_references);
+  };
+  visit(content);
+  return names;
 };
 
 /**
@@ -185,6 +212,8 @@ export const mapAnthropicResponse = (
   // exactly like the original ladder (which had no hasToolCalls override).
   const stopReason = mapStopReason(response.stop_reason, "anthropic");
 
+  const toolReferences = extractToolReferences(response.content);
+
   return {
     content: textContent,
     stopReason,
@@ -192,5 +221,6 @@ export const mapAnthropicResponse = (
     model: response.model ?? model,
     // A max_tokens stop with a tool_use block: the last call may be cut.
     toolCalls: toolCalls.length > 0 ? markCutOffToolCalls(toolCalls, stopReason) : undefined,
+    ...(toolReferences.length > 0 ? { toolReferences } : {}),
   };
 };

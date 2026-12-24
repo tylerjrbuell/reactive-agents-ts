@@ -18,6 +18,7 @@ import { estimateTokenCount } from "../token-counter.js";
 import {
   anthropicThinkingChars,
   buildAnthropicTokenUsage,
+  extractToolReferences,
   mapAnthropicResponse,
   totalInputTokens,
   type AnthropicRawResponse,
@@ -71,6 +72,21 @@ export const toAnthropicTool = (tool: {
     type: "object" as const,
     ...normalizeToolSchemaFor(tool.name, tool.inputSchema),
   },
+});
+
+/**
+ * `toAnthropicTool` plus `defer_loading: true` for tools that opt in with
+ * `deferLoading === true`. Kept apart from `toAnthropicTool` so the Bedrock
+ * adapter, which shares that function, never sends the field.
+ */
+export const toAnthropicDeferrableTool = (tool: {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  deferLoading?: boolean;
+}) => ({
+  ...toAnthropicTool(tool),
+  ...(tool.deferLoading === true ? { defer_loading: true as const } : {}),
 });
 
 /** Resolve effective Anthropic cache TTL (`request.model.cacheTtl` > `config.anthropicCacheTtl`). */
@@ -230,7 +246,7 @@ export const AnthropicProviderLive = Layer.effect(
                 stop_sequences: request.stopSequences
                   ? [...request.stopSequences]
                   : undefined,
-                tools: request.tools?.map((t) => toAnthropicTool(t)),
+                tools: request.tools?.map((t) => toAnthropicDeferrableTool(t)),
                 ...anthropicToolChoiceField(request),
                 // Thinking-form + temperature: adaptive/enabled shape when
                 // thinking is on (temperature omitted — API rejects ≠1);
@@ -358,7 +374,7 @@ export const AnthropicProviderLive = Layer.effect(
                 request.stableMessageCount,
                 streamCacheControl,
               ),
-              tools: request.tools?.map((t) => toAnthropicTool(t)),
+              tools: request.tools?.map((t) => toAnthropicDeferrableTool(t)),
               ...anthropicToolChoiceField(request),
               ...buildAnthropicThinkingBody(
                 model,
@@ -476,6 +492,7 @@ export const AnthropicProviderLive = Layer.effect(
               // passthrough above). Delta accumulation is authoritative; the
               // block extraction is a fallback for streams that surface the
               // thinking block only on the final message.
+              const toolReferences = extractToolReferences(msg.content);
               const thinkingBlocks = streamThinkEnabled
                 ? accumulatedThinking ||
                   (
@@ -492,6 +509,7 @@ export const AnthropicProviderLive = Layer.effect(
                 type: "content_complete",
                 content,
                 ...(thinkingBlocks.length > 0 ? { thinking: thinkingBlocks } : {}),
+                ...(toolReferences.length > 0 ? { toolReferences } : {}),
                 // Same mapping as complete(): max_tokens stays max_tokens
                 // even after tool_use_start events.
                 stopReason: mapStopReason(msg.stop_reason, "anthropic"),
