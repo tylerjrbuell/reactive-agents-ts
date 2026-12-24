@@ -10,7 +10,7 @@ import type { getGatewayAgent } from "./queries.js";
 export type QueuedWakeDb = Parameters<typeof getGatewayAgent>[0];
 
 /** Where a queued wake came from. */
-export type QueuedWakeSource = "worker" | "peer";
+export type QueuedWakeSource = "worker" | "peer" | "reflex";
 
 /** One queued, already fenced wake message. */
 export interface QueuedWakeRecord {
@@ -73,7 +73,7 @@ function toRecord(row: QueuedWakeRow): QueuedWakeRecord {
   return {
     wakeId: row.wake_id,
     botId: row.bot_id,
-    source: row.source === "peer" ? "peer" : "worker",
+    source: row.source === "peer" ? "peer" : row.source === "reflex" ? "reflex" : "worker",
     content: row.content,
     meta: parseMeta(row.meta),
     queuedAt: row.queued_at,

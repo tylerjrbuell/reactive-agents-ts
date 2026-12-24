@@ -12,11 +12,13 @@ import {
   fetchTriggerFiringsApi,
   fetchTriggersApi,
   pollTriggerApi,
+  runTriggerApi,
   simulateTriggerApi,
   toggleTriggerApi,
   updateTriggerApi,
   type EventCatalogItem,
   type PollTriggerResult,
+  type RunTriggerResult,
   type SimulateTriggerResult,
   type TriggerApiResult,
   type TriggerFiringRecord,
@@ -53,6 +55,7 @@ export interface TriggersStore extends Readable<TriggersStoreState> {
   toggle: (id: string, enabled: boolean) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
   remove: (id: string) => Promise<TriggerApiResult<{ deleted: boolean; id: string; autonomicId: string }>>;
   pollNow: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
+  runNow: (id: string, payload?: Readonly<Record<string, unknown>>) => Promise<TriggerApiResult<RunTriggerResult>>;
   testFire: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
   simulate: (body: {
     readonly triggerId?: string;
@@ -222,6 +225,7 @@ export function createTriggersStore(): TriggersStore {
     toggle,
     remove,
     pollNow: pollTriggerApi,
+    runNow: runTriggerApi,
     testFire: testFireTriggerApi,
     simulate: simulateTriggerApi,
   };

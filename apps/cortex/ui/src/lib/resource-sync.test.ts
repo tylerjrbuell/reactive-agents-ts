@@ -94,20 +94,41 @@ describe("resource-sync (UI cortex.resource.changed listener)", () => {
     expect(called).toBe(0);
   });
 
-  it("dispatches approvals, interactions, and budgets invalidations", () => {
+  it("dispatches approvals, interactions, budgets, and chat turn lifecycle invalidations", () => {
     const fired: string[] = [];
+    const chatEvents: CortexResourceChangedEvent[] = [];
     const sync = createResourceSyncHandler({
       debounceMs: 0,
       handlers: {
         approvals: () => fired.push("approvals"),
         interactions: () => fired.push("interactions"),
         budgets: () => fired.push("budgets"),
+        chat: () => fired.push("chat"),
+      },
+      onEvent: (ev) => {
+        if (ev.resource === "chat") chatEvents.push(ev);
       },
     });
     expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "approvals", ts: 1 } })).toBe(true);
     expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "interactions", ts: 2 } })).toBe(true);
     expect(sync.handle({ type: CORTEX_RESOURCE_CHANGED_TYPE, payload: { resource: "budgets", ts: 3 } })).toBe(true);
-    expect(fired).toEqual(["approvals", "interactions", "budgets"]);
+    expect(
+      sync.handle({
+        type: CORTEX_RESOURCE_CHANGED_TYPE,
+        payload: { resource: "chat", action: "turn-started", id: "sess-1", ts: 4 },
+      }),
+    ).toBe(true);
+    expect(
+      sync.handle({
+        type: CORTEX_RESOURCE_CHANGED_TYPE,
+        payload: { resource: "chat", action: "turn-ended", id: "sess-1", ts: 5 },
+      }),
+    ).toBe(true);
+    expect(fired).toEqual(["approvals", "interactions", "budgets", "chat", "chat"]);
+    expect(chatEvents.map((e) => `${e.action}:${e.id}`)).toEqual([
+      "turn-started:sess-1",
+      "turn-ended:sess-1",
+    ]);
     sync.dispose();
   });
 });

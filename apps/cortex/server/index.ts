@@ -82,7 +82,10 @@ import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-workers.js";
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
+import { persistReflexInboxDelivery } from "./services/reflex-delivery.js";
 import { ReflexRuntimeSupervisor } from "./services/reflex-supervisor.js";
+import { mintStimulusId } from "./services/stimulus/types.js";
+import type { TriggerRecord } from "./services/triggers-eval.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { opsRouter } from "./api/ops.js";
@@ -269,10 +272,23 @@ export async function startCortexServer(
         ...(meta.effortOverride !== undefined ? { effortOverride: meta.effortOverride } : {}),
         ...(meta.workspaceOverride !== undefined ? { workspaceOverride: meta.workspaceOverride } : {}),
         ...(meta.delivery ? { delivery: meta.delivery } : {}),
+        ...(meta.onRunCompleted ? { onRunCompleted: meta.onRunCompleted } : {}),
       }),
     runSessionTurn: (sessionId, message) => runDetached(sessionId, message),
+    onInboxDelivery: (entry) => persistReflexInboxDelivery(entry, { env: env.raw }),
   });
   void reflexSupervisor.start();
+  const runReflexLive = (trigger: TriggerRecord, payload: Readonly<Record<string, unknown>>) =>
+    reflexSupervisor.dispatchStimulus({
+      id: mintStimulusId("manual"),
+      triggerId: trigger.id,
+      autonomicId: trigger.autonomicId,
+      transport: "manual",
+      eventName: trigger.config.eventName?.trim() || "reflex.manual",
+      payload,
+      receivedAt: Date.now(),
+      tokensUsed: 0,
+    });
 
   // Reactive Bot Worker suspend & wake via WaitService.deliverEvent + WakeupBoundary (Item 212).
   const workerWakeup = makeBotWorkerWakeupService({
@@ -557,6 +573,7 @@ export async function startCortexServer(
             onTriggersChanged: () => {
               void reflexSupervisor.sync();
             },
+            runTrigger: runReflexLive,
           }),
         )
         .use(
@@ -565,6 +582,7 @@ export async function startCortexServer(
             onTriggersChanged: () => {
               void reflexSupervisor.sync();
             },
+            runTrigger: runReflexLive,
           }),
         )
         .use(processesRouter(runtime.processes))

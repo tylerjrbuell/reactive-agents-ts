@@ -23,9 +23,8 @@ import {
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 import type { AutonomicsDb } from "./autonomics.js";
 import {
-  executeReflexTarget,
+  executeAndDeliverReflex,
   mapPipelineOutcome,
-  routeReflexDelivery,
   type DispatchStimulusOptions,
   type HandleStimulusResult,
   type ReflexSupervisorOptions,
@@ -83,6 +82,7 @@ export type {
   DispatchStimulusOptions,
   HandleStimulusResult,
   InboxDeliveryHandler,
+  ReflexRunCompletedOutcome,
   ReflexSupervisorOptions,
   SessionTurnRunner,
   TriggerFireFn,
@@ -664,41 +664,27 @@ export class ReflexRuntimeSupervisor {
       }
     }
 
-    const fireRes = await executeReflexTarget({
+    const execRes = await executeAndDeliverReflex({
       db: this.db,
       trigger,
+      stimulus,
       prompt,
       firingId,
-      stimulusId: stimulus.id,
       fireTrigger: this.opts.fireTrigger,
       runSessionTurn: this.opts.runSessionTurn,
+      appendSessionNote: this.opts.appendSessionNote,
+      onInboxDelivery: this.opts.onInboxDelivery,
     });
 
-    if ("error" in fireRes) {
+    if ("error" in execRes) {
       if (breaker) {
         await Effect.runPromise(breaker.recordFailure(0, stimulus.receivedAt));
       }
-      cortexLog("warn", "reflex", `Reflex "${trigger.name}" failed to wake Autonomic`, {
-        triggerId: trigger.id,
-        autonomicId: trigger.autonomicId,
-        error: fireRes.error,
-      });
-      await routeReflexDelivery({
-        db: this.db,
-        trigger,
-        stimulus,
-        firingId,
-        runId: null,
-        errorText: fireRes.error,
-        runSessionTurn: this.opts.runSessionTurn,
-        appendSessionNote: this.opts.appendSessionNote,
-        onInboxDelivery: this.opts.onInboxDelivery,
-      });
       return {
         firingId,
         outcome: "matched",
         fired: true,
-        reason: fireRes.error,
+        reason: execRes.error,
         runId: null,
         ...(emittedEventName ? { emittedEventName } : {}),
       };
@@ -707,33 +693,13 @@ export class ReflexRuntimeSupervisor {
     if (breaker) {
       await Effect.runPromise(breaker.recordSuccess(0, stimulus.receivedAt));
     }
-    const runId = fireRes.runId ?? null;
-    if (runId) {
-      try {
-        this.db
-          .prepare("UPDATE cortex_trigger_firings SET run_id = ? WHERE firing_id = ?")
-          .run(runId, firingId);
-      } catch { /* ignore */ }
-    }
-    await routeReflexDelivery({
-      db: this.db,
-      trigger,
-      stimulus,
-      firingId,
-      runId,
-      errorText: null,
-      runSessionTurn: this.opts.runSessionTurn,
-      appendSessionNote: this.opts.appendSessionNote,
-      onInboxDelivery: this.opts.onInboxDelivery,
-    });
-    emitResourceChanged("autonomics", "update", trigger.autonomicId);
 
     return {
       firingId,
       outcome: "matched",
       fired: true,
       reason,
-      runId,
+      runId: execRes.runId,
       ...(emittedEventName ? { emittedEventName } : {}),
     };
   }

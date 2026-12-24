@@ -125,6 +125,16 @@ export interface PollTriggerResult {
   readonly tokensUsed: 0;
 }
 
+export interface RunTriggerResult {
+  readonly ok: boolean;
+  readonly firingId: string;
+  readonly outcome: TriggerOutcome;
+  readonly fired: boolean;
+  readonly reason: string;
+  readonly runId: string | null;
+  readonly simulated: 0;
+}
+
 export type MatcherOperator =
   | "eq"
   | "neq"
@@ -572,6 +582,26 @@ export async function pollTriggerApi(
     });
     if (!res.ok) return { ok: false, status: res.status, ...(await parseError(res)) };
     const data = (await res.json()) as PollTriggerResult;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}
+
+export async function runTriggerApi(
+  id: string,
+  payload?: Readonly<Record<string, unknown>>,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<TriggerApiResult<RunTriggerResult>> {
+  try {
+    const res = await fetcher(`${baseUrl}/api/reflexes/${encodeURIComponent(id)}/run`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload ? { payload } : {}),
+    });
+    if (!res.ok) return { ok: false, status: res.status, ...(await parseError(res)) };
+    const data = (await res.json()) as RunTriggerResult;
     return { ok: true, data };
   } catch (err) {
     return { ok: false, status: 0, error: String(err) };

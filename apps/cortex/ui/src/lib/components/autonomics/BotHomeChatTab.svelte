@@ -179,6 +179,36 @@
       wasSendingActive = isSendingActive;
     });
   });
+
+  // Live WS sync for background turns & reflex deliveries into this Home Chat / Worker session.
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    const onResourceChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ resource?: string; action?: string; id?: string }>).detail;
+      if (!detail || detail.resource !== "chat") return;
+      const sid = targetSessionId;
+      if (!sid) return;
+      if (detail.id && detail.id !== sid) return;
+      if (
+        detail.action === "turn-started" ||
+        detail.action === "peer-wake" ||
+        detail.action === "worker-wake"
+      ) {
+        void chatStore.resumeActiveTurn(sid);
+        return;
+      }
+      if (detail.action === "turn" || detail.action === "turn-ended") {
+        void chatStore.refreshActive();
+        if (entry.configured && homeSessionId) {
+          void loadHomeChat(entry.id, true);
+        }
+      }
+    };
+    window.addEventListener("cortex:resource-changed", onResourceChanged);
+    return () => {
+      window.removeEventListener("cortex:resource-changed", onResourceChanged);
+    };
+  });
 </script>
 
 <div

@@ -29,6 +29,7 @@
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { chatStore } from "$lib/stores/chat-store.js";
   import { createResourceSyncHandler } from "$lib/resource-sync.js";
   import { opOffersStore, parseOfferWsMessage } from "$lib/stores/op-offers.js";
   import { startBudgets } from "$lib/stores/budget-start.js";
@@ -199,12 +200,22 @@
         inbox: () => void botInboxStore.refresh(),
         autonomics: () => void autonomicsStore.refresh(),
         "bot-workers": () => void autonomicsStore.refresh(),
+        chat: () => void chatStore.refreshActive(),
         approvals: () => void refreshApprovals(),
         interactions: () => void refreshInteractions(),
         budgets: () => void refreshBudgets(),
         processes: () => void refreshProcesses(),
       },
       onEvent: (event) => {
+        if (
+          event.resource === "chat" &&
+          (event.action === "turn-started" || event.action === "peer-wake" || event.action === "worker-wake")
+        ) {
+          const activeSid = get(chatStore).activeSessionId;
+          if (activeSid && (!event.id || event.id === activeSid)) {
+            void chatStore.resumeActiveTurn(activeSid);
+          }
+        }
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("cortex:resource-changed", { detail: event }));
         }
