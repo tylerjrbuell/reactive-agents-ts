@@ -232,7 +232,11 @@ export type {
   HarnessSignalEntry,
   HandoffEntry,
   CompactionMarkerEntry,
+  ModelEscalationEntry,
+  ModelEscalationSignal,
 } from "./kernel/ledger/run-ledger.js";
+export type { ModelEscalationConfig } from "./kernel/policy/model-escalation.js";
+export { modelEscalationsOf } from "./kernel/policy/model-escalation.js";
 export { projectStepsToLedger, stepToEntries } from "./kernel/ledger/step-projection.js";
 export type { LedgerSinkTarget } from "./kernel/ledger/ledger-sink.js";
 export { deriveArtifactEntries, artifacts } from "./kernel/ledger/artifact-projection.js";

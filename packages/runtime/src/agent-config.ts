@@ -61,6 +61,8 @@ export const ReasoningConfigSchema = Schema.Struct({
   auditRationale: Schema.optional(Schema.Boolean),
   /** Harness mechanism switches (W3). Set via `.withHarness({...})`; precedence config over environment variable over built-in default. */
   harness: Schema.optional(HarnessConfigSchema),
+  /** Opt-in model escalation, as `.withReasoning({ modelEscalation })`. */
+  modelEscalation: ReasoningOptionsJsonSchema.fields.modelEscalation,
   /**
    * Context synthesis mode (`.withReasoning({ synthesis })`). `"custom"` also
    * needs a `synthesisStrategy` function, which is code-only. Absent = "auto".

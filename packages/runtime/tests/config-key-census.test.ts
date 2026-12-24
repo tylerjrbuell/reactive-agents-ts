@@ -112,6 +112,12 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   ...under("reasoning", SYNTH_KEYS, wired(SYNTH)),
   "reasoning.parallelToolCalls": wired(`${R}/runtime.ts`),
   "reasoning.observationSummary": wired(`${K}/capabilities/act/act.ts`),
+  "reasoning.modelEscalation": CONTAINER,
+  ...under(
+    "reasoning.modelEscalation",
+    ["model", "maxEscalations", "entropyThreshold", "stallIterations", "emptyArgsTurns"],
+    wired(`${K}/policy/model-escalation.ts`),
+  ),
   "reasoning.adaptive": CONTAINER,
   "reasoning.adaptive.enabled": wired(`${RS}/services/strategy-selection.ts`),
   "reasoning.strategies": CONTAINER,

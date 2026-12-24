@@ -318,6 +318,36 @@ export interface ApprovalJudgedEntry extends LedgerEntryBase {
   readonly stepId?: string;
 }
 
+/** The distress readings a model escalation was decided on (`kernel/policy/model-escalation.ts`). */
+export interface ModelEscalationSignal {
+  /** Latest entropy composite, when the entropy sensor is on. */
+  readonly entropy?: number;
+  /** Consecutive iterations with no new non-meta tool result. */
+  readonly stalledIterations: number;
+  /** Consecutive turns whose tool calls were all refused for empty arguments. */
+  readonly emptyArgsTurns: number;
+  /** Consecutive low-token-delta iterations. */
+  readonly lowDeltaCount: number;
+  /** A loop-detector verdict or a guard exit was about to end the run. */
+  readonly terminalPending?: "low-delta" | "loop" | "early-stop";
+}
+
+/**
+ * The run moved to a stronger model ("model escalation", opt-in
+ * `KernelInput.modelEscalation`). The ledger is the one source of "already
+ * escalated" and the count: it survives strategy switches, extra passes and
+ * resume. `entropyScores` is how many entropy scores existed at the switch, so
+ * the entropy trigger reads only scores the new model produced.
+ */
+export interface ModelEscalationEntry extends LedgerEntryBase {
+  readonly kind: "model-escalation";
+  readonly fromModel: string;
+  readonly toModel: string;
+  readonly reason: import("@reactive-agents/core").ModelEscalationReason;
+  readonly signal: ModelEscalationSignal;
+  readonly entropyScores: number;
+}
+
 /** The append-only entry union. */
 export type LedgerEntry =
   | ToolInvocationEntry
@@ -335,7 +365,8 @@ export type LedgerEntry =
   | SkillActivatedEntry
   | PlanFindingEntry
   | UserSteeringEntry
-  | ApprovalJudgedEntry;
+  | ApprovalJudgedEntry
+  | ModelEscalationEntry;
 
 /**
  * The fact families the ledger can record — DERIVED from {@link LedgerEntry}

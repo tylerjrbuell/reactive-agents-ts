@@ -75,6 +75,7 @@ import { applyFollowPlanGuidance } from "./iterate-follow-plan-seam.js";
 import { bookkeepingRefundsIssued, emitBookkeepingRefund, proposeBookkeepingRefund } from "./iterate-bookkeeping-refund-seam.js";
 import { emitRefusalRefund, guardRefusedCalls, proposeRefusalRefund } from "./iterate-refusal-refund-seam.js";
 import { emitPlanBudgetExtended, proposePlanBudgetExtension } from "./plan-budget.js";
+import { escalateBeforeExit } from "./model-escalation-seam.js";
 
 /** Values one operation hands a later one within a single pass (reset per pass). */
 export interface TurnPassLocals {
@@ -484,6 +485,7 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       // one evidence-grace turn when unconsumed stored evidence exists (2026-08-16
       // root fix), else the Arbitrator veto honors the forced stop.
       if (t.state.meta.terminatedBy === "dispatcher-early-stop") {
+        if (yield* escalateBeforeExit(t, "early-stop")) return "continue";
         const earlyStop = yield* handleDispatcherEarlyStop({
           state: t.state, input: cfg.input, effectiveInput: cfg.effectiveInput,
           currentInput: t.currentInput, currentOptions: t.currentOptions,

@@ -13,6 +13,7 @@ import type { RunLedgerEntryShape } from '../../types.js'
 import type { AgentOutcome } from '../../builder/agent-result.js'
 import { ExecutionError } from '../../errors.js'
 import { goalAchievedFromOutcome, readReconciledOutcome } from './terminal-outcome-read.js'
+import { modelEscalationFactOf } from './model-escalation-fact.js'
 
 /**
  * Terminal outcome of a completed run — the single computed answer to "what
@@ -126,6 +127,10 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
 
     const toolCalls = reconciled?.toolCalls ?? []
     const interventions = reconciled?.interventions ?? []
+    // Opt-in model escalation: the kernel's ledger entry, mapped once here.
+    const modelEscalation = modelEscalationFactOf(
+        (rawMetadata as { readonly runLedger?: ReadonlyArray<RunLedgerEntryShape> }).runLedger,
+    )
 
     const receipt = computeTrustReceipt({
         toolCalls,
@@ -152,6 +157,7 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         // Durable tool-effect recovery ledger (GH #262) — absent/empty on
         // every ordinary run, so the receipt stays byte-identical there.
         ...(ctx.effects !== undefined && ctx.effects.length > 0 ? { effects: ctx.effects } : {}),
+        ...(modelEscalation !== undefined ? { modelEscalation } : {}),
         now: ctx.now ?? Date.now(),
     })
 

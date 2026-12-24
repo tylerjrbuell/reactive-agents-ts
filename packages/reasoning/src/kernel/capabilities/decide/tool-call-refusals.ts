@@ -35,6 +35,7 @@ import { gateNativeToolCallsForRequiredTools, type GateRefusal, type QuotaBudget
 import { chargeToolCall, runToolCallCounts, type ToolCallCounts } from "./run-tool-call-counts.js";
 import { emptyArgsAbort, emptyArgsGuidance, emptyArgsRefusals, type EmptyArgsAbort } from "./empty-args-batch.js";
 import { contributeGuidance, textSignal } from "../../state/guidance-channel.js";
+import { isLoopResumeMarker } from "../reflect/loop-resume-epoch.js";
 
 /** The intervention actor and guard-fired name of a gate refusal. */
 export { TOOL_GATE_ACTOR };
@@ -105,6 +106,7 @@ export function priorEmptyArgsTurns(steps: readonly ReasoningStep[]): number {
   let unindexed = 0;
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i]!;
+    if (isLoopResumeMarker(s)) break; // a resume / model escalation starts a fresh streak
     if (s.type !== "observation") continue;
     const iv = s.metadata?.intervention;
     if (iv?.actor === TOOL_GATE_ACTOR && iv.evidence === "empty-args") {

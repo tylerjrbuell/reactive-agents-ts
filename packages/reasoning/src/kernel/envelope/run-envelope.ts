@@ -20,6 +20,7 @@ import type { AdvisorySeedItem } from "../state/checklist-seed.js";
 import type { AskUserRail } from "../capabilities/act/user-interaction.js";
 import { postureInputOverrides } from "../policy/run-posture.js";
 import type { PlanFindingSeed } from "../policy/plan-recon.js";
+import type { ModelEscalationConfig } from "../policy/model-escalation.js";
 import { resolveHarnessConfig, type HarnessConfig, type ResolvedHarness } from "../../harness-config.js";
 
 export interface RunEnvelopePolicy {
@@ -98,6 +99,12 @@ export interface RunEnvelopeRails {
    * (`StrategyRun.toolCallBudget`), so no strategy forwards it.
    */
   readonly maxCallsPerTool?: Readonly<Record<string, number>>;
+  /**
+   * Opt-in model escalation: move the run to a stronger model on concrete
+   * distress (`kernel/policy/model-escalation.ts`). Merged onto every kernel pass
+   * so no strategy forwards it. Absent => the run never changes model.
+   */
+  readonly modelEscalation?: ModelEscalationConfig;
   /**
    * `.withTools({ focusedTools })`: tools the tool schema allocator always
    * pins with their schema (tool-schema-allocator.ts). Presentation only: it
@@ -187,6 +194,8 @@ export interface BuildRunEnvelopeOptions {
   readonly currentTurnText?: string;
   /** See `RunEnvelopeRails.maxCallsPerTool`. */
   readonly maxCallsPerTool?: Readonly<Record<string, number>>;
+  /** See `RunEnvelopeRails.modelEscalation`. */
+  readonly modelEscalation?: ModelEscalationConfig;
   /** See `RunEnvelopeRails.focusedTools`. */
   readonly focusedTools?: readonly string[];
   /** See `RunEnvelopeRails.askUser`. */
@@ -239,6 +248,7 @@ export function buildRunEnvelope(opts: BuildRunEnvelopeOptions = {}): RunEnvelop
       ...(opts.posture === "plan" ? { posture: opts.posture } : {}),
       ...(opts.currentTurnText !== undefined ? { currentTurnText: opts.currentTurnText } : {}),
       ...(opts.maxCallsPerTool !== undefined ? { maxCallsPerTool: opts.maxCallsPerTool } : {}),
+      ...(opts.modelEscalation !== undefined ? { modelEscalation: opts.modelEscalation } : {}),
       ...(opts.focusedTools !== undefined && opts.focusedTools.length > 0 ? { focusedTools: opts.focusedTools } : {}),
       ...(opts.askUser !== undefined ? { askUser: opts.askUser } : {}),
       ...(opts.availableLazyServers !== undefined ? { availableLazyServers: opts.availableLazyServers } : {}),
@@ -326,6 +336,9 @@ export function mergeRunEnvelopeIntoKernelInput(
       : {}),
     ...(input.maxCallsPerTool === undefined && rails.maxCallsPerTool !== undefined
       ? { maxCallsPerTool: rails.maxCallsPerTool }
+      : {}),
+    ...(input.modelEscalation === undefined && rails.modelEscalation !== undefined
+      ? { modelEscalation: rails.modelEscalation }
       : {}),
     ...(input.harness === undefined ? { harness: envelope.harness } : {}),
     // The model facet: every pass runs on the run's provider, profile and calibration choice.

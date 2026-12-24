@@ -23,6 +23,7 @@ import {
   entriesOfKind,
   type ChecklistProvenance,
   type LedgerEntryInput,
+  type ModelEscalationEntry,
   type RunLedger,
 } from "./run-ledger.js";
 import { stepToEntries } from "./step-projection.js";
@@ -542,6 +543,18 @@ export function seedRoundFacts(
   inputs: readonly LedgerEntryInput[],
 ): RunLedger | undefined {
   return inputs.length > 0 ? appendEntries(ledger, inputs) : ledger;
+}
+
+/**
+ * Record a model escalation (the run moved to a stronger model) as a
+ * `model-escalation` entry. Pure — returns a NEW ledger.
+ */
+export function recordModelEscalation(
+  ledger: RunLedger | undefined,
+  fact: Omit<ModelEscalationEntry, "kind" | "seq" | "iteration" | "pass">,
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, { kind: "model-escalation", iteration, ...fact });
 }
 
 /**

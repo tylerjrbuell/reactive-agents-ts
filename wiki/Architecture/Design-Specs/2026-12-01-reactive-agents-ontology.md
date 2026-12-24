@@ -107,6 +107,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Run envelope** (`RunEnvelope`) — the resolved, read-only settings a run carries (rails such as `posture`, required tools, focused tools). *Retire:* "envelope" alone (channels has `InboundEnvelope`; internal specs have `CompletionEnvelope`).
 - **Run posture** (`RunPosture`) — the run's stance toward finishing (for example plan posture: the plan's rows are the deliverable). *Retire:* "posture" for sandbox or launch settings.
 - **Run token** (`CORTEX_RUN_TOKEN`; added 2026-12-22, ratified F7) — a per-run, posture-scoped bearer token issued by Cortex for local control-plane operations during a run; delegated child runs receive attenuated tokens satisfying `child ⊆ parent`. *Not:* a long-lived user API key.
+- **Model escalation** (`modelEscalation`, `ModelEscalationReason`; added 2026-12-23) — an opt-in, bounded move of a run from its configured model to a stronger same-provider model when entropy, stall or repeated empty-argument tool-call distress fires. Recorded as a `model-escalation` RunLedger entry and `TrustReceipt.modelEscalation`; never reverses. *Not:* the Arbitrator's `escalate` action, strategy switching, or provider fallback (failover on LLM errors).
 
 ### Reactive Intelligence
 

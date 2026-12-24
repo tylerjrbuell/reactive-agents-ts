@@ -10,6 +10,7 @@
  */
 import type { ReactiveAgentBuilder } from "../../builder.js";
 import type { ReasoningOptions } from "../../types.js";
+import { ModelOptionError } from "../../errors.js";
 import { asBuilderState } from "./_state.js";
 
 /**
@@ -38,11 +39,21 @@ export const applyWithSystemPrompt = (
  * historically did a wholesale replace, calling `.withReasoning()` after
  * `.withHarness()` would silently wipe the harness config. Carry it forward
  * unless the caller's own `options` explicitly supplies a `harness` field.
+ *
+ * `options.modelEscalation` opts in to moving the run to a stronger model of the
+ * same provider on entropy, stall or repeated empty-argument distress. A blank
+ * `model` throws `ModelOptionError` here rather than silently never escalating.
  */
 export const applyWithReasoning = (
   builder: ReactiveAgentBuilder,
   options?: ReasoningOptions,
 ): void => {
+  if (options?.modelEscalation !== undefined && options.modelEscalation.model.trim().length === 0) {
+    throw new ModelOptionError({
+      argument: "modelEscalation",
+      message: `withReasoning({ modelEscalation }): "model" must be a non-blank model id of the run's provider.`,
+    });
+  }
   const s = asBuilderState(builder);
   s._enableReasoning = true;
   if (options) {

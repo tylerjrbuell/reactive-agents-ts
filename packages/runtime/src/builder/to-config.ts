@@ -213,6 +213,7 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
     if (ro?.maxIterations !== undefined) r["maxIterations"] = ro.maxIterations;
     if (ro?.auditRationale !== undefined) r["auditRationale"] = ro.auditRationale;
     if (ro?.harness !== undefined) r["harness"] = ro.harness;
+    if (ro?.modelEscalation !== undefined) r["modelEscalation"] = { ...ro.modelEscalation };
     if (ro?.synthesis !== undefined) r["synthesis"] = ro.synthesis;
     if (ro?.synthesisModel !== undefined) r["synthesisModel"] = ro.synthesisModel;
     if (ro?.synthesisProvider !== undefined) r["synthesisProvider"] = ro.synthesisProvider;

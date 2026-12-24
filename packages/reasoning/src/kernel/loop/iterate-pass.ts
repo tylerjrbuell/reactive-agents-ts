@@ -76,6 +76,7 @@ import {
   type TurnOperationImpls,
 } from "./turn-operations.js";
 import { GUARD_TURN_OPERATIONS } from "./turn-guard-operations.js";
+import { escalationPassConfig } from "./model-escalation-seam.js";
 
 /**
  * Outer-loop control signal returned by `runIterationPass`.
@@ -206,14 +207,13 @@ export function runIterationPass(
 ): Effect.Effect<IterationSignal, never, LLMService> {
   return Effect.gen(function* () {
     const t = openTurnScope(carrier);
-    const signal = yield* runKernelTurn(t, cfg, TURN_OPERATIONS);
+    const passCfg = yield* escalationPassConfig(t, cfg); // opt-in model escalation (cfg unchanged when off)
+    const signal = yield* runKernelTurn(t, passCfg, TURN_OPERATIONS);
 
     // ── Single-writer write-back — the ONLY place the pass reaches the carrier ──
-    // Runs once per pass, unconditionally after the turn settles (every
-    // exit path: both "break" and "continue"). The outer while loop re-reads
-    // the carrier on each pass and the post-loop finalization reads
-    // carrier.{state,currentInput,currentOptions}, so these must be current.
-    // (triedStrategies / mutableScratchpad are reference-stable, mutated in place.)
+    // Runs once per pass after the turn settles (both "break" and "continue"); the
+    // outer loop and post-loop finalization read the carrier. triedStrategies /
+    // mutableScratchpad are reference-stable, mutated in place.
     carrier.state = t.state;
     carrier.currentInput = t.currentInput;
     carrier.currentOptions = t.currentOptions;
