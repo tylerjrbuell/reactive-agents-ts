@@ -16,11 +16,14 @@
  * not change return at the first line: the input is untouched.
  */
 import { Effect, Option } from "effect";
+import { loadedMcpPatterns, matchesAllowedTool } from "../capabilities/act/allowed-tools-match.js";
+import type { ReasoningStep } from "../../types/index.js";
 import { liveToolCatalog, type LiveToolSource } from "../capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../state/kernel-state.js";
 
 /** What the seam reads and rewrites: the pass scope's two input copies. */
 interface CatalogScope {
+  readonly state: { readonly steps: readonly ReasoningStep[] };
   currentInput: KernelInput;
   currentContext: KernelContext;
 }
@@ -35,7 +38,9 @@ export const refreshLiveCatalog = (
     if (base === undefined) return;
     const live = yield* liveToolCatalog(base, Option.getOrUndefined(cfg.services.toolService));
     const known = new Set(base.map((s) => s.name));
-    const added = live.filter((s) => !known.has(s.name));
+    // Only servers this run loaded: a registered-but-unexposed tool must not join the catalog.
+    const loaded = [...loadedMcpPatterns(t.state.steps)];
+    const added = live.filter((s) => !known.has(s.name) && matchesAllowedTool(s.name, loaded));
     if (added.length === 0) return;
     const allToolSchemas = [...base, ...added];
     t.currentInput = { ...t.currentInput, allToolSchemas };
