@@ -7,6 +7,8 @@ import {
   CHAT_TOAST_BOTTOM_PX,
   HEADER_TOAST_TOP_PX,
   TOAST_BOTTOM_PX,
+  TOAST_CLEARANCE_PX,
+  chatToastAnchor,
   toastBottomFor,
   toastPlacementFor,
   toastTopBelowHeader,
@@ -65,5 +67,26 @@ describe("toastPlacementFor", () => {
   test.each(["/lab", "/runs", "/settings", "/chatty"])("%s: the standard bottom-right corner", (path) => {
     expect(toastPlacementFor(path).vertical).toBe("bottom");
     expect(toastPlacementFor(path).bottom).toBe(TOAST_BOTTOM_PX);
+  });
+});
+
+describe("chatToastAnchor", () => {
+  test("1024, Inspector closed: stack sits above the composer", () => {
+    const a = chatToastAnchor("/chat", { viewportWidth: 1024, viewportHeight: 768, composerTop: 626, inspectorLeft: null });
+    expect(a.bottom).toBe(768 - 626 + TOAST_CLEARANCE_PX);
+    expect(a.right).toBeNull();
+  });
+  test("1440, Inspector open: stack is above the composer and left of the Inspector", () => {
+    const a = chatToastAnchor("/chat", { viewportWidth: 1440, viewportHeight: 900, composerTop: 790, inspectorLeft: 1040 });
+    expect(a.bottom).toBe(900 - 790 + TOAST_CLEARANCE_PX);
+    expect(a.right).toBe(1440 - 1040 + TOAST_CLEARANCE_PX);
+  });
+  test("not measured yet: the route default", () => {
+    const a = chatToastAnchor("/chat", { viewportWidth: 1440, viewportHeight: 900, composerTop: null, inspectorLeft: null });
+    expect(a).toEqual({ bottom: CHAT_TOAST_BOTTOM_PX, right: null });
+  });
+  test("narrow screens keep the Toaster's full-width rule", () => {
+    const a = chatToastAnchor("/chat", { viewportWidth: 600, viewportHeight: 800, composerTop: 700, inspectorLeft: 300 });
+    expect(a).toEqual({ bottom: CHAT_TOAST_BOTTOM_PX, right: null });
   });
 });

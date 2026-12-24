@@ -105,7 +105,7 @@
   .cx-overlay-modal .cx-overlay-panel { width: min(480px, 100%); border-radius: var(--cortex-r-panel); }
   .cx-overlay-drawer .cx-overlay-panel { width: min(420px, 100vw); height: 100%; border-left: 1px solid var(--cortex-line); }
   .cx-overlay-h { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--cortex-line); }
-  .cx-overlay-h h2 { margin: 0; flex: 1; min-width: 0; font-size: var(--cortex-t-md); font-weight: 600; }
+  .cx-overlay-h h2 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--cortex-t-md); font-weight: 600; }
   .cx-overlay-b { padding: 16px; overflow: auto; }
-  .cx-overlay-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--cortex-line); }
+  .cx-overlay-f { display: flex; flex-wrap: wrap; min-width: 0; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--cortex-line); }
 </style>
