@@ -115,7 +115,6 @@
     const { prompt: _prompt, ...typed } = cortexRunsPostBody("", sessionAgentConfig);
     return {
       ...typed,
-      ...(sessionAgentConfig.toolPosture ? { toolPosture: sessionAgentConfig.toolPosture } : {}),
       enableTools,
       autoName,
       // Thinking + tool calls always stream (the transcript shows them); clears the legacy flag on edit.

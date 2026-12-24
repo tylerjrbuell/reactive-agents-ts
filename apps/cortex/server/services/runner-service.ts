@@ -170,16 +170,14 @@ export interface LaunchParams {
     readonly dir?: string;
   };
   /**
-   * Approval gate (`AgentConfig.approvalPolicy`): tools and shell command rules
-   * that need approval. Without durable runs a `detach` run waits live and is
-   * listed through its running agent; with them it pauses (`awaiting-approval`) and is
+   * Approval gate (`AgentConfig.approvalPolicy`): tools and shell command rules that need approval.
+   * Without durable runs a `detach` run waits live; with them it pauses (`awaiting-approval`) and is
    * approved or denied from the desk.
    */
   readonly approvalPolicy?: CortexApprovalPolicy;
-  /**
-   * Tool Posture the desk run asks for (`POST /api/runs` `toolPosture`). Decides the scopes of the
-   * run's shell token (`deskShellLease`); absent means the legacy `explicit` scopes.
-   */
+  /** Snapshot only: the run opted out of asking before risky tools, so Edit and rerun can restore it. */
+  readonly askBeforeRiskyTools?: false;
+  /** Tool Posture the desk run asks for: decides its shell token's scopes (`deskShellLease`); absent = legacy `explicit`. */
   readonly toolPosture?: ToolPosture;
   /**
    * Test-only: scripted `test`-provider turns (`.withTestScenario`). Not exposed
