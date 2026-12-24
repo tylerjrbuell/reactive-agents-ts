@@ -322,6 +322,12 @@ export interface AgentConfig {
   variables: VariableDef[];
 }
 
+/** The panel's fabrication-guard setting from a stored value: the bare mode string or `{ mode }`; anything else is the default. */
+function fabricationGuardFrom(v: unknown): AgentConfig["fabricationGuard"] {
+  const mode = typeof v === "string" ? v : v !== null && typeof v === "object" ? (v as { mode?: unknown }).mode : undefined;
+  return mode === "off" || mode === "warn" || mode === "block" ? { mode } : { mode: "default" };
+}
+
 /** A JSON-text panel field from a stored value: text stays as is, a parsed object/array is re-serialised. */
 function jsonText(v: unknown): string {
   if (typeof v === "string") return v;
@@ -357,6 +363,8 @@ export function hydrateAgentConfig(raw: Record<string, unknown>): AgentConfig {
     workspace: typeof raw.workspace === "string" ? raw.workspace : "",
     additionalRoots: rootsFrom(raw.additionalRoots),
     judgment: judgmentFrom(raw.judgment),
+    // Stored (and posted) as the bare mode string; the panel edits `{ mode }`.
+    fabricationGuard: fabricationGuardFrom(raw.fabricationGuard),
     // A saved or imported file may hold a record, null or a string here; one coercion for every consumer.
     variables: normalizeVariables(raw.variables),
     ...(raw.toolPosture !== undefined ? { toolPosture: normalizeToolPosture(raw.toolPosture) } : {}),

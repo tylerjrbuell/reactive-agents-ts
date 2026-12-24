@@ -150,6 +150,7 @@ export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace
     ...(b.rawConfig && typeof b.rawConfig === "object" && Object.keys(b.rawConfig).length > 0 ? { rawConfig: b.rawConfig } : {}),
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
+    ...(b.askBeforeRiskyTools === false ? { askBeforeRiskyTools: false as const } : {}),
     // The body schema only admits the six posture literals; parse again so a stray value never reaches a lease.
     ...(toolPosture ? { toolPosture } : {}),
     ...(workspace ? { workspace } : {}),

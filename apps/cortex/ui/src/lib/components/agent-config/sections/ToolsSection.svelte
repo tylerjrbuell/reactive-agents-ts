@@ -43,6 +43,8 @@
   let { config = $bindable(), open, onToggle, toolsToggle, tools: AVAILABLE_TOOLS, shellPresets, mcpCatalog, loadMcpCatalog, splitShell = false, onShowSection, providerModels = [] }: Props = $props();
   const disclosureDefault = $derived(disclosureDefaultOf(providerModels, config.model.trim()));
   const activePosture = $derived<ToolPosture | undefined>(config.toolPosture ?? (toolsToggle ? "explicit" : undefined));
+  /** Shown in the picker: a surface that never chose a posture (desk, Lab) reads as the checked-tool list, i.e. Explicit. */
+  const shownPosture = $derived<ToolPosture>(activePosture ?? "explicit");
   const postureManaged = $derived(activePosture !== undefined && activePosture !== "explicit");
 
   function toggleTool(id: string) {
@@ -117,20 +119,20 @@
           </label>
         {/if}
         <div class="acp-stack transition-opacity {toolsToggle && !toolsToggle.enabled ? 'pointer-events-none opacity-45' : ''}" aria-disabled={toolsToggle ? !toolsToggle.enabled : undefined}>
-        {#if activePosture}
+        {#if shownPosture}
           <div class="acp-posture-banner" data-testid="tools-posture-banner">
             <div class="acp-posture-head">
               <span class="config-label mb-0">Active tool posture</span>
-              <Badge tone="io">{toolPostureMeta(activePosture).label}</Badge>
+              <Badge tone="io">{toolPostureMeta(shownPosture).label}</Badge>
             </div>
             <ToolPosturePicker
               variant="inline"
-              value={activePosture}
+              value={shownPosture}
               explicitCount={toolCountForBadges}
               onchange={(next) => (config = { ...config, toolPosture: next })}
               testId="tools-section-posture"
             />
-            <p class="acp-posture-runtime" data-testid="tools-posture-runtime">{postureRuntimeSummary(activePosture)}</p>
+            <p class="acp-posture-runtime" data-testid="tools-posture-runtime">{postureRuntimeSummary(shownPosture)}</p>
           </div>
         {/if}
         {#if !splitShell}<ShellWorkspaceFields bind:config {shellPresets} />{/if}

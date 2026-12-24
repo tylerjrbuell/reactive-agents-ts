@@ -174,6 +174,8 @@ export function cortexRunsPostBody(
     })(),
     // Cortex asks before risky tools by default: only the opt-out is sent.
     ...askBeforeRiskyBody(cfg.askBeforeRiskyTools),
+    // Tool posture: sent only once chosen (desk, Lab and chat share this body; unset = the checked-tool list).
+    ...(cfg.toolPosture ? { toolPosture: cfg.toolPosture } : {}),
     ...(cfg.memory ? { memory: cfg.memory } : {}),
     ...(cfg.contextSynthesis ? { contextSynthesis: cfg.contextSynthesis } : {}),
     ...(cfg.guardrails?.enabled ? { guardrails: cfg.guardrails } : {}),

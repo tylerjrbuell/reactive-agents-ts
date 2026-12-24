@@ -137,34 +137,31 @@ export const SCHEDULE_PRESETS = [
   { label: "First of month",  cron: "0 9 1 * *"    },
 ];
 
-// Keys whose LaunchParams (server) shape matches BuilderAgentConfig (UI) 1:1,
-// so they can be copied straight from a run snapshot into the builder. Nested
-// fields that diverge between the two shapes (durableRuns, grounding, skills,
-// guardrails, persona, agentTools, taskContext, dynamicSubAgents) are
-// intentionally omitted — they keep the builder defaults.
-export const SNAPSHOT_PREFILL_KEYS = [
-  "prompt", "provider", "model", "temperature", "maxTokens", "numCtx",
-  "strategy", "maxIterations", "minIterations", "systemPrompt",
-  "strategySwitching", "auditRationale", "runtimeVerification", "terminalTools",
-  "terminalShellAdditionalCommands", "terminalShellAllowedCommands",
-  "verificationStep", "observabilityVerbosity", "additionalToolNames",
-  "healthCheck", "tools", "modelRouting", "budget", "metaTools", "fallbacks",
-  "retryPolicy", "memory", "rawConfig",
-] as const;
-
-/** Builder config prefilled from a run's launch snapshot, merged OVER the current config. */
+/**
+ * Builder config prefilled from a run's launch snapshot, merged OVER the current config.
+ *
+ * The snapshot is the server's `LaunchParams`, the same blob a saved agent or a chat session
+ * stores, so it goes through `hydrateAgentConfig`: the one inverse of `cortexRunsPostBody` (it
+ * turns the stored object forms of outputSchema/harness/documents back into panel text, the
+ * server gate shape back into the approval policy, and so on). Only keys the snapshot actually
+ * holds are taken, so a snapshot that predates a field keeps that field's current value.
+ */
 export function prefillFromSnapshot(current: BuilderAgentConfig, snapshot: Record<string, unknown>): BuilderAgentConfig {
+  const hydrated: Record<string, unknown> = Object.fromEntries(Object.entries(hydrateAgentConfig(snapshot)));
   const patch: Record<string, unknown> = {};
-  for (const key of SNAPSHOT_PREFILL_KEYS) {
-    if (snapshot[key] !== undefined && snapshot[key] !== null) patch[key] = snapshot[key];
+  for (const key of Object.keys(snapshot)) {
+    if (snapshot[key] === undefined || snapshot[key] === null) continue;
+    if (key === "prompt" || (key in hydrated && !SNAPSHOT_ONLY_KEYS.has(key))) patch[key] = hydrated[key];
   }
-  // The approval gate: the snapshot's server shape (or an old durableRuns one) → the builder shape.
+  // The gate may be held under either shape (or both); the hydrated form reads both.
   if (snapshot.approvalPolicy !== undefined || snapshot.durableRuns !== undefined) {
-    patch.approvalPolicy = approvalPolicyFrom(snapshot);
+    patch.approvalPolicy = hydrated.approvalPolicy;
   }
-  // Merge OVER current config so omitted / newly-added fields keep defaults.
   return { ...current, ...patch } as BuilderAgentConfig;
 }
+
+/** Snapshot keys that describe the run, not the builder form: values for template variables. */
+const SNAPSHOT_ONLY_KEYS: ReadonlySet<string> = new Set(["variableValues"]);
 
 /** A saved agent's config loaded into the Builder: nested blocks merged over the defaults. */
 export function builderConfigFromAgent(defaults: BuilderAgentConfig, sourceConfig: BuilderAgentConfig): BuilderAgentConfig {
