@@ -10,6 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReactiveAgents } from "../src/builder.js";
 
+// Hermetic on purpose: `workspace: false` scans only the temp skill root (not the
+// cwd's `.agents/skills`), and the catalog-only tests use a task that shares no
+// 4+ char token with the skill name/description. A relevant task trips the
+// relevance floor and auto-activates the skill, and loaded skills leave the
+// catalog, so `<available_skills>` would vanish (cwd-dependent flake).
+const UNRELATED_TASK = "Say hello.";
+
 function makeSkillDir(): string {
   const root = mkdtempSync(join(tmpdir(), "ra-skill-sep-"));
   const skillDir = join(root, "test-skill");
@@ -39,7 +46,7 @@ describe("skills render in system prompt, not as tools", () => {
         .withName("skill-sep-test")
         .withProvider("test")
         .withModel("test")
-        .withSkills({ paths: [skillRoot] })
+        .withSkills({ paths: [skillRoot], workspace: false })
         .withTestScenario([
           // match guard fires against system prompt + messages.
           // If available_skills is in the system prompt, this turn resolves.
@@ -51,7 +58,7 @@ describe("skills render in system prompt, not as tools", () => {
         .withMaxIterations(3)
         .build();
 
-      const result = await agent.run("Use the test skill.");
+      const result = await agent.run(UNRELATED_TASK);
       await agent.dispose();
 
       // If the skill catalog XML landed in the system prompt, the first turn's
@@ -70,7 +77,7 @@ describe("skills render in system prompt, not as tools", () => {
         .withName("skill-activated-test")
         .withProvider("test")
         .withModel("test")
-        .withSkills({ paths: [skillRoot], activate: ["test-skill"] })
+        .withSkills({ paths: [skillRoot], activate: ["test-skill"], workspace: false })
         .withTestScenario([
           // skill_content is the XML tag for activated skills
           { text: "FINAL ANSWER: activated skill present.", match: "skill_content" },
@@ -97,7 +104,7 @@ describe("skills render in system prompt, not as tools", () => {
         .withName("skill-fence-test")
         .withProvider("test")
         .withModel("test")
-        .withSkills({ paths: [skillRoot] })
+        .withSkills({ paths: [skillRoot], workspace: false })
         .withTestScenario([
           // This match looks for skills inside retrieved_memory — should NOT fire.
           { text: "FINAL ANSWER: LEAK - skills inside memory fence.", match: "retrieved_memory[\\s\\S]*available_skills" },
@@ -108,7 +115,7 @@ describe("skills render in system prompt, not as tools", () => {
         .withMaxIterations(3)
         .build();
 
-      const result = await agent.run("Check skill placement.");
+      const result = await agent.run(UNRELATED_TASK);
       await agent.dispose();
 
       const output = String(result.output ?? "");
