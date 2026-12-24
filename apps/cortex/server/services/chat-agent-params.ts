@@ -21,6 +21,7 @@ import { traceDirs } from "./run-trace-file.js";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { buildRunTaskContext } from "./chat-run-context.js";
 import { chatPostureParams, chatToolParams, resolveEnableTools } from "./chat-tool-params.js";
+import { resolveEffectiveToolDisclosure } from "./tool-posture.js";
 import { chatMetaTools } from "./chat-meta-tools.js";
 import {
   type CortexTurnPinState,
@@ -95,6 +96,14 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
 
   const provider = (agentConfig.provider as string | undefined) ?? "test";
   const hasCortexPin = cortexTurnPins.hasCortexPin(sessionId);
+  const posture = chatPostureParams(agentConfig, db, { activeMcpServerIds: mcpLazy.loadedIds(sessionId, db) });
+  // `discover-tools` is registered only under `discover`; the lazy-MCP wording must match the effective mode.
+  const effectiveDisclosure = resolveEffectiveToolDisclosure(
+    agentConfig.rawConfig && typeof agentConfig.rawConfig === "object" && !Array.isArray(agentConfig.rawConfig)
+      ? (agentConfig.rawConfig as Record<string, unknown>)
+      : undefined,
+    posture.disclosure,
+  );
   const control = composeChatControlExtensions({
     sessionId,
     agentControl: agentConfig.agentControl === true,
@@ -105,6 +114,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       db,
       state: mcpLazy,
       agentConfig,
+      toolDiscovery: effectiveDisclosure === "discover",
       onLoaded: onLazyMcpLoaded,
       ...(hydrateMcpServer ? { hydrateServer: hydrateMcpServer } : {}),
       ...(onMcpHydrationStatus ? { onHydrationStatus: onMcpHydrationStatus } : {}),
@@ -194,7 +204,6 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
   const userCtx = coerceTaskContextRecord(agentConfig.taskContext);
   if (userCtx) Object.assign(taskContext, userCtx);
 
-  const posture = chatPostureParams(agentConfig, db, { activeMcpServerIds: mcpLazy.loadedIds(sessionId, db) });
   const mergedTools = enableTools ? mergeCortexAllowedTools(posture.mergedTools, undefined, {}) : [];
 
   const addl =
@@ -418,11 +427,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
         rawConfig?.tools && typeof rawConfig.tools === "object" && !Array.isArray(rawConfig.tools)
           ? (rawConfig.tools as Record<string, unknown>)
           : undefined;
-      const explicitDisclosure =
-        typeof rawTools?.disclosure === "string" && rawTools.disclosure.trim().length > 0
-          ? rawTools.disclosure
-          : undefined;
-      const effectiveDisclosure = explicitDisclosure ?? posture.disclosure;
+      const effectiveDisclosure = resolveEffectiveToolDisclosure(rawConfig, posture.disclosure);
       const effectiveFocusedTools =
         rawTools?.focusedTools !== undefined ? rawTools.focusedTools : posture.focusedTools;
       return {

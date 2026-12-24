@@ -87,6 +87,20 @@ export function dynamicAllowedFromLoadedMcp(
   if (allowedTools === undefined || allowedTools.length === 0) return allowedTools;
   if (!matchesAllowedTool(LOAD_MCP_SERVER_TOOL, allowedTools)) return allowedTools;
 
+  const added = loadedMcpPatterns(steps);
+  if (added.size === 0) return allowedTools;
+  const merged = new Set<string>(allowedTools);
+  for (const p of added) merged.add(p);
+  return [...merged];
+}
+
+/**
+ * `<server>/*` patterns (and bare tool names) of the MCP servers a successful
+ * `load_mcp_server` observation loaded earlier in this run. Never a failed call
+ * or `loaded: false`. The one reader of that observation: the allow-list
+ * expansion above and the think surface's admission of hydrated tools.
+ */
+export function loadedMcpPatterns(steps: readonly ReasoningStep[]): ReadonlySet<string> {
   const added = new Set<string>();
   const actionServerByCallId = new Map<string, string>();
   for (const s of steps) {
@@ -111,9 +125,5 @@ export function dynamicAllowedFromLoadedMcp(
       }
     }
   }
-
-  if (added.size === 0) return allowedTools;
-  const merged = new Set<string>(allowedTools);
-  for (const p of added) merged.add(p);
-  return [...merged];
+  return added;
 }

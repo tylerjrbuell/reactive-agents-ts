@@ -17,7 +17,7 @@ import {
   hydrateMcpServerLive,
   makeLoadMcpServerTool,
 } from "../services/mcp-lazy-loader.js";
-import { TOOL_POSTURE_EFFECTS } from "../services/tool-posture.js";
+import { TOOL_POSTURE_EFFECTS, resolveEffectiveToolDisclosure } from "../services/tool-posture.js";
 
 function makeDb(): Database {
   const db = new Database(":memory:");
@@ -414,5 +414,92 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     expect(TOOL_POSTURE_EFFECTS.auto.unknown?.reason).toContain("Unannotated MCP tool");
     expect(TOOL_POSTURE_EFFECTS.auto.unknown?.reason).toContain("Trust read-only hints");
     db.close();
+  });
+});
+
+describe("load_mcp_server wording names discover-tools only when it is registered", () => {
+  const liveTools = ["echo_stamp", "echo_other"];
+  const setup = () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-qaecho", { name: "qaecho", transport: "stdio", command: "x", args: [] });
+    replaceMcpCachedTools(db, "srv-qaecho", [{ toolName: "qaecho/echo_stamp", description: "Echo" }]);
+    return db;
+  };
+  const loadLive = async (toolDiscovery: boolean | undefined, tools: readonly string[] = liveTools) => {
+    const db = setup();
+    const ext = composeLazyMcpExtensions({
+      sessionId: "s",
+      db,
+      state: new McpLazyTurnState(),
+      posture: "auto",
+      ...(toolDiscovery !== undefined ? { toolDiscovery } : {}),
+      hydrateServer: async () => ({ ok: true, serverName: "qaecho", tools: [...tools] }),
+    });
+    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
+    const parsed = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "qaecho" })))) as Record<string, unknown>;
+    db.close();
+    return { ext, tool, message: String(parsed.message) };
+  };
+
+  it("discover mode keeps the discover-tools guidance, description and catalog line", async () => {
+    const { ext, tool, message } = await loadLive(true);
+    expect(message).toContain("discover-tools");
+    expect(message).toContain("do NOT call load_mcp_server again");
+    expect(tool.definition.description).toContain("discover-tools");
+    expect(ext.systemLines[0]).toContain("discover-tools");
+  });
+
+  it("auto mode (discovery off) never names discover-tools and says to call the tool by name", async () => {
+    const { ext, tool, message } = await loadLive(false);
+    expect(message).not.toContain("discover-tools");
+    expect(message).toContain("Call qaecho/echo_stamp directly");
+    expect(message).toContain("do NOT call load_mcp_server again");
+    expect(tool.definition.description).not.toContain("discover-tools");
+    expect(ext.systemLines[0]).not.toContain("discover-tools");
+    expect(ext.systemLines[0]).toContain("by name");
+  });
+
+  it("empty sample tools, discovery off: tells the model to call tools by name", async () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-qaecho", { name: "qaecho", transport: "stdio", command: "x", args: [] });
+    const ext = composeLazyMcpExtensions({
+      sessionId: "s",
+      db,
+      state: new McpLazyTurnState(),
+      posture: "auto",
+      toolDiscovery: false,
+      hydrateServer: async () => ({ ok: true, serverName: "qaecho", tools: [] }),
+    });
+    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
+    const parsed = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "qaecho" })))) as Record<string, unknown>;
+    expect(String(parsed.message)).not.toContain("discover-tools");
+    expect(String(parsed.message)).toContain("by name");
+    db.close();
+  });
+
+  it("already-loaded state, discovery off: no discover-tools mention", async () => {
+    const db = setup();
+    const tool = makeLoadMcpServerTool({
+      db,
+      loadedServerIds: new Set(["srv-qaecho"]),
+      onLoad: () => false,
+      toolDiscovery: false,
+    });
+    const parsed = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "qaecho" })))) as Record<string, unknown>;
+    expect(String(parsed.message)).not.toContain("discover-tools");
+    expect(String(parsed.message)).toContain("Call qaecho/echo_stamp directly");
+    db.close();
+  });
+
+  it("unknown mode defaults to discover-tools wording", async () => {
+    const { message } = await loadLive(undefined);
+    expect(message).toContain("discover-tools");
+  });
+
+  it("resolveEffectiveToolDisclosure: explicit rawConfig wins over posture, blank falls back", () => {
+    expect(resolveEffectiveToolDisclosure(undefined, "auto")).toBe("auto");
+    expect(resolveEffectiveToolDisclosure({ tools: { disclosure: "discover" } }, "auto")).toBe("discover");
+    expect(resolveEffectiveToolDisclosure({ tools: { disclosure: "  " } }, "auto")).toBe("auto");
+    expect(resolveEffectiveToolDisclosure({ tools: [] }, "discover")).toBe("discover");
   });
 });

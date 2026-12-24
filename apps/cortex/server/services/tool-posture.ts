@@ -348,6 +348,23 @@ export interface ToolPostureBundle {
 }
 
 /**
+ * The tool disclosure mode a run gets: an explicit non-empty `rawConfig.tools.disclosure` wins over
+ * the posture default. Single resolution shared by the builder wiring and by prompt wording that
+ * must match it (`discover-tools` is registered only under `discover`).
+ */
+export function resolveEffectiveToolDisclosure(
+  rawConfig: Readonly<Record<string, unknown>> | undefined,
+  postureDisclosure: string | undefined,
+): string | undefined {
+  const tools = rawConfig?.tools;
+  const explicit =
+    tools && typeof tools === "object" && !Array.isArray(tools)
+      ? (tools as Record<string, unknown>).disclosure
+      : undefined;
+  return typeof explicit === "string" && explicit.trim().length > 0 ? explicit : postureDisclosure;
+}
+
+/**
  * Single shared resolver for tool allowlist, enabled MCP configs, progressive
  * disclosure mode, fail-closed `ToolPolicyGate` policy, and `approvalPolicy`
  * derived from a config's resolved {@link ToolPosture}.
