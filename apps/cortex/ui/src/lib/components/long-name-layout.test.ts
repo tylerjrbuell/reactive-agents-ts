@@ -98,6 +98,24 @@ describe("Chat session names show their full text on hover", () => {
   });
 });
 
+describe("Agent export dialog with a long unbroken agent name", () => {
+  const modal = read("AgentExportModal.svelte");
+  const overlay = read("kit/Overlay.svelte");
+  test("the dialog title breaks anywhere instead of running under the close button", () => {
+    expect(rule(overlay, ".cx-overlay-h h2")).toContain("overflow-wrap: anywhere");
+  });
+  test("the code block scrolls inside the dialog and the body may shrink", () => {
+    expect(modal).toContain('class="flex min-w-0 flex-col gap-3"');
+    expect(modal).toMatch(/<pre\s+class="[^"]*\bmin-w-0\b[^"]*\boverflow-auto\b/);
+  });
+  test("the download button truncates the file name; the footer wraps instead of overflowing", () => {
+    const label = modal.match(/Download <span class="([^"]*)"/)?.[1] ?? "";
+    expect(label).toContain("truncate");
+    expect(label).toContain("max-w-[28ch]");
+    expect(rule(overlay, ".cx-overlay-f")).toContain("flex-wrap: wrap");
+  });
+});
+
 describe("Lab builder at a short, narrow desk (1024x768)", () => {
   const src = read("lab/BuilderTab.svelte");
   test("below 1100px wide and 800px tall the launch panel is capped and the form keeps the rest", () => {

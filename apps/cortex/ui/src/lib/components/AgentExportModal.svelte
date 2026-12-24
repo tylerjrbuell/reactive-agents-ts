@@ -16,6 +16,7 @@
     type ServerResult,
   } from "$lib/agent-export.js";
   import { toast, toastCopied } from "$lib/stores/toast-store.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import Overlay from "$lib/components/kit/Overlay.svelte";
@@ -91,7 +92,7 @@
 </script>
 
 <Overlay open title={`Export ${name || "agent"}`} onclose={onClose} width={760}>
-  <div class="flex flex-col gap-3">
+  <div class="flex min-w-0 flex-col gap-3">
     <div class="flex gap-1" role="group" aria-label="Format">
       <Chip on={format === "ts"} onclick={() => (format = "ts")}>TypeScript</Chip>
       <Chip on={format === "json"} onclick={() => (format = "json")}>Agent file (JSON)</Chip>
@@ -103,7 +104,7 @@
       <p class="m-0 text-[13px] text-bad" role="alert">Could not export this agent: {current.error}</p>
     {:else}
       <pre
-        class="m-0 max-h-[50vh] overflow-auto rounded-md border border-line bg-surface-1 p-3 font-mono text-[12px] leading-relaxed text-text whitespace-pre"
+        class="m-0 max-h-[50vh] min-w-0 max-w-full overflow-auto rounded-md border border-line bg-surface-1 p-3 font-mono text-[12px] leading-relaxed text-text whitespace-pre"
         aria-label={format === "ts" ? "Exported code" : "Exported agent file"}>{code}</pre>
     {/if}
 
@@ -137,6 +138,6 @@
 
   {#snippet actions()}
     <Button size="sm" icon="copy" onclick={copy} disabled={code === ""}>Copy</Button>
-    <Button size="sm" variant="primary" icon="download" onclick={download} disabled={code === ""}>Download {filename}</Button>
+    <Button size="sm" variant="primary" icon="download" onclick={download} disabled={code === ""}>Download <span class="inline-block max-w-[28ch] truncate align-bottom" use:tooltip={filename}>{filename}</span></Button>
   {/snippet}
 </Overlay>

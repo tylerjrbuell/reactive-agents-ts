@@ -14,7 +14,8 @@ export const BEACON_TOAST_BOTTOM_PX = 96;
 /** Gap on Chat and Autonomics routes, clearing the bottom status bar while never covering top-right Inspector tabs. */
 export const CHAT_TOAST_BOTTOM_PX = 40;
 
-function isChatOrAutonomicsRoute(pathname: string): boolean {
+/** True on the chat and Autonomics routes, where the composer and Inspector live. */
+export function isChatOrAutonomicsRoute(pathname: string): boolean {
   return (
     pathname === "/chat" ||
     pathname.startsWith("/chat/") ||
@@ -72,4 +73,43 @@ export function toastPlacementFor(pathname: string, _headerBottom: number | null
     top: HEADER_TOAST_TOP_PX,
     bottom: toastBottomFor(pathname),
   };
+}
+
+/** Gap between the toast stack and the composer or Inspector it clears, in px. */
+export const TOAST_CLEARANCE_PX = 12;
+
+/** At or below this viewport width the stack spans the screen (the Toaster's own mobile rule), so no anchoring. */
+export const TOAST_MOBILE_MAX_PX = 640;
+
+/** Where the stack sits on chat: `bottom` above the composer, `right` left of the open Inspector (`null` leaves the default). */
+export interface ToastAnchor {
+  readonly bottom: number;
+  readonly right: number | null;
+}
+
+/** Measured edges on chat, in viewport px. `null` means that element is not on screen. */
+export interface ChatEdges {
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly composerTop: number | null;
+  readonly inspectorLeft: number | null;
+}
+
+/**
+ * A sticky approval toast must not hide what the user needs to answer it: the composer's chips and
+ * Send, or the Inspector's rows. Lift the stack above the composer's top edge and slide it left of
+ * the Inspector's left edge. Never lower than the route's default offset.
+ */
+export function chatToastAnchor(pathname: string, e: ChatEdges): ToastAnchor {
+  const base = toastBottomFor(pathname);
+  if (e.viewportWidth <= TOAST_MOBILE_MAX_PX) return { bottom: base, right: null };
+  const bottom =
+    e.composerTop !== null && e.composerTop > 0
+      ? Math.max(base, Math.ceil(e.viewportHeight - e.composerTop) + TOAST_CLEARANCE_PX)
+      : base;
+  const right =
+    e.inspectorLeft !== null && e.inspectorLeft > 0 && e.inspectorLeft < e.viewportWidth
+      ? Math.ceil(e.viewportWidth - e.inspectorLeft) + TOAST_CLEARANCE_PX
+      : null;
+  return { bottom, right };
 }
