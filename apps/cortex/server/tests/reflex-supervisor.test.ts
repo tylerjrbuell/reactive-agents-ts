@@ -6,12 +6,23 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { Database } from "bun:sqlite";
 import { openDatabase } from "../db/schema.js";
-import { getChatTurns } from "../db/chat-queries.js";
-import { createGatewayAgent } from "../db/queries.js";
+import { getChatSession, getChatTurns } from "../db/chat-queries.js";
+import { listQueuedWakes } from "../db/queued-wake-queries.js";
+import { createGatewayAgent, updateGatewayAgent } from "../db/queries.js";
 import { ensureBotHomeSession } from "../services/bot-home-chat.js";
+import { projectBotInbox } from "../services/bot-inbox.js";
+import { ChatApprovalPendingError, ChatSessionBusyError } from "../services/chat-session-service.js";
+import { persistReflexInboxDelivery } from "../services/reflex-delivery.js";
+import { addResourceChangeListener } from "../services/resource-events.js";
+import { reflexesRouter } from "../api/reflexes.js";
 import { triggersRouter } from "../api/triggers.js";
-import { createTrigger, getTrigger, listTriggerFirings } from "../services/triggers.js";
-import { ReflexSupervisor, type TriggerFireOverrides } from "../services/reflex-supervisor.js";
+import { createTrigger, getTrigger, listTriggerFirings, type TriggerRecord } from "../services/triggers.js";
+import {
+  ReflexSupervisor,
+  type ReflexRunCompletedOutcome,
+  type TriggerFireOverrides,
+} from "../services/reflex-supervisor.js";
+import { mintStimulusId } from "../services/stimulus/types.js";
 
 function makeDb(): Database {
   const db = openDatabase(":memory:");
@@ -358,16 +369,20 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
     }
   });
 
-  test("routes delivery targets (home-chat passive vs react, silent-unless-alert, inbox)", async () => {
+  test("routes delivery targets after onRunCompleted (home-chat passive vs react, silent-unless-alert, inbox)", async () => {
     const sessionReactCalls: Array<{ sessionId: string; message: string }> = [];
     const inboxAlerts: Array<{ summary: string; isAlert: boolean }> = [];
+    const pendingCompletions: Array<(outcome: ReflexRunCompletedOutcome) => void | Promise<void>> = [];
     let shouldFail = false;
 
     const supervisor = new ReflexSupervisor(db, {
       scheduleDbPath: join(tmpDir, "sched.db"),
       runStorePath: join(tmpDir, "runs.db"),
-      fireTrigger: async (autonomicId) =>
-        shouldFail ? { error: "boom" } : { runId: "run-deliv-1", agentId: autonomicId },
+      fireTrigger: async (autonomicId, _prompt, meta) => {
+        if (shouldFail) return { error: "boom" };
+        if (meta.onRunCompleted) pendingCompletions.push(meta.onRunCompleted);
+        return { runId: "run-deliv-1", agentId: autonomicId };
+      },
       runSessionTurn: async (sessionId, message) => {
         sessionReactCalls.push({ sessionId, message });
       },
@@ -437,20 +452,48 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
         }),
       );
 
-      // 1) Passive delivery appends 0-token turn without waking runSessionTurn
+      // 1) Passive delivery does NOT write before onRunCompleted fires; delivers real output after completion
+      const beforeLastUsed = getChatSession(db, homeId)?.lastUsedAt ?? 0;
       await supervisor.dispatchEvent("deliv.passive", {});
       expect(sessionReactCalls).toHaveLength(0);
-      expect(getChatTurns(db, homeId).some((t) => t.content.includes("Passive Delivery"))).toBe(true);
+      expect(getChatTurns(db, homeId)).toHaveLength(0);
+      expect(pendingCompletions).toHaveLength(1);
+      await pendingCompletions.shift()!({
+        runId: "run-deliv-1",
+        agentId: "ci-bot",
+        status: "completed",
+        output: "All 42 checks passed on dev.",
+        durationMs: 1200,
+      });
+      const passiveTurns = getChatTurns(db, homeId);
+      expect(passiveTurns).toHaveLength(1);
+      expect(passiveTurns[0]!.content).toContain("Passive Delivery");
+      expect(passiveTurns[0]!.content).toContain("All 42 checks passed on dev.");
+      expect(getChatSession(db, homeId)!.lastUsedAt).toBeGreaterThanOrEqual(beforeLastUsed);
 
-      // 2) React delivery wakes runSessionTurn on Home Chat
+      // 2) React delivery wakes runSessionTurn on Home Chat with WakeupBoundary-fenced real output
       await supervisor.dispatchEvent("deliv.react", {});
+      expect(sessionReactCalls).toHaveLength(0);
+      await pendingCompletions.shift()!({
+        runId: "run-deliv-1",
+        agentId: "ci-bot",
+        status: "completed",
+        output: "3 PRs waiting for review.",
+      });
       expect(sessionReactCalls).toHaveLength(1);
       expect(sessionReactCalls[0]!.sessionId).toBe(homeId);
       expect(sessionReactCalls[0]!.message).toContain("React Delivery");
+      expect(sessionReactCalls[0]!.message).toContain("3 PRs waiting for review.");
 
-      // 3) Silent-unless-alert suppresses on success, delivers on failure
+      // 3) Silent-unless-alert suppresses on success, delivers on failure (both immediate start error and post-run failure)
       const turnsBefore = getChatTurns(db, homeId).length;
       await supervisor.dispatchEvent("deliv.silent", {}, 10_000);
+      await pendingCompletions.shift()!({
+        runId: "run-deliv-1",
+        agentId: "ci-bot",
+        status: "completed",
+        output: "Healthy",
+      });
       expect(getChatTurns(db, homeId).length).toBe(turnsBefore);
 
       shouldFail = true;
@@ -458,13 +501,234 @@ describe("ReflexSupervisor (live stimulus & schedule dispatcher)", () => {
       expect(getChatTurns(db, homeId).length).toBe(turnsBefore + 1);
       expect(getChatTurns(db, homeId).at(-1)?.content).toContain("Alert:");
 
-      // 4) Inbox delivery invokes onInboxDelivery
+      // 4) Inbox delivery invokes onInboxDelivery once onRunCompleted fires
       shouldFail = false;
       await supervisor.dispatchEvent("deliv.inbox", {});
+      expect(inboxAlerts).toHaveLength(0);
+      await pendingCompletions.shift()!({
+        runId: "run-deliv-1",
+        agentId: "ci-bot",
+        status: "completed",
+        output: "Daily digest ready.",
+      });
       expect(inboxAlerts).toHaveLength(1);
       expect(inboxAlerts[0]!.isAlert).toBe(false);
+      expect(inboxAlerts[0]!.summary).toContain("Daily digest ready.");
     } finally {
       await supervisor.stop();
     }
+  });
+
+  test("Bug 2: busy, approval-pending, or paused Home Chat wakes never throw and fall back durably", async () => {
+    const home = ensureBotHomeSession(db, "ci-bot");
+    expect(home.ok).toBe(true);
+    const homeId = home.ok ? home.homeSessionId : "";
+
+    const chatEvents: Array<{ action?: string; id?: string }> = [];
+    const unsub = addResourceChangeListener((resource, action, id) => {
+      if (resource === "chat") chatEvents.push({ ...(action ? { action } : {}), ...(id ? { id } : {}) });
+    });
+
+    let wakeError: Error | null = new ChatSessionBusyError(homeId);
+    let wakeCalls = 0;
+
+    const supervisor = new ReflexSupervisor(db, {
+      scheduleDbPath: join(tmpDir, "sched.db"),
+      runStorePath: join(tmpDir, "runs.db"),
+      fireTrigger: async (autonomicId, _prompt, meta) => {
+        await meta.onRunCompleted?.({
+          runId: "run-busy-1",
+          agentId: autonomicId,
+          status: "completed",
+          output: "Important alert payload",
+        });
+        return { runId: "run-busy-1", agentId: autonomicId };
+      },
+      runSessionTurn: async () => {
+        wakeCalls += 1;
+        if (wakeError) throw wakeError;
+      },
+    });
+
+    try {
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "d-react-busy",
+          autonomicId: "ci-bot",
+          name: "Busy React",
+          kind: "event",
+          config: {
+            eventName: "deliv.busy",
+            delivery: { target: "home-chat", letAutonomicReact: true },
+          },
+          promptTemplate: "Check",
+        }),
+      );
+
+      // 1) ChatSessionBusyError -> does not throw, enqueues durable reflex wake, appends fallback turn + emits chat turn event
+      await supervisor.dispatchEvent("deliv.busy", {}, 1000);
+      expect(wakeCalls).toBe(1);
+      expect(getChatTurns(db, homeId)).toHaveLength(1);
+      expect(getChatTurns(db, homeId)[0]!.content).toContain("Important alert payload");
+      expect(chatEvents.some((e) => e.action === "turn" && e.id === homeId)).toBe(true);
+      expect(listQueuedWakes(db, "ci-bot", "reflex")).toHaveLength(1);
+      expect(listQueuedWakes(db, "ci-bot", "reflex")[0]!.meta.reason).toBe("busy");
+
+      // 2) ChatApprovalPendingError -> does not throw, enqueues durable reflex wake + appends fallback turn
+      wakeError = new ChatApprovalPendingError(homeId);
+      await supervisor.dispatchEvent("deliv.busy", {}, 2000);
+      expect(wakeCalls).toBe(2);
+      expect(getChatTurns(db, homeId)).toHaveLength(2);
+      expect(listQueuedWakes(db, "ci-bot", "reflex")).toHaveLength(2);
+
+      // 3) Paused target bot -> skips runSessionTurn entirely, enqueues durable reflex wake + falls back passively
+      wakeError = null;
+      updateGatewayAgent(db, "ci-bot", { status: "paused" });
+      await supervisor.dispatchEvent("deliv.busy", {}, 3000);
+      expect(wakeCalls).toBe(2); // not incremented while paused
+      expect(getChatTurns(db, homeId)).toHaveLength(3);
+      const queuedAfterPause = listQueuedWakes(db, "ci-bot", "reflex");
+      expect(queuedAfterPause).toHaveLength(3);
+      expect(queuedAfterPause.at(-1)?.meta.reason).toBe("paused");
+    } finally {
+      unsub();
+      await supervisor.stop();
+    }
+  });
+
+  test("Bug 3: POST /:id/run executes live on /api/triggers and /api/reflexes while /:id/test-fire stays 0-token dry-run", async () => {
+    const firedPrompts: string[] = [];
+    const supervisor = new ReflexSupervisor(db, {
+      scheduleDbPath: join(tmpDir, "sched.db"),
+      runStorePath: join(tmpDir, "runs.db"),
+      fireTrigger: async (autonomicId, prompt) => {
+        firedPrompts.push(prompt);
+        return { runId: `run-live-${firedPrompts.length}`, agentId: autonomicId };
+      },
+    });
+
+    try {
+      await Effect.runPromise(
+        createTrigger(db, {
+          id: "manual-live",
+          autonomicId: "ci-bot",
+          name: "Manual Live Reflex",
+          kind: "manual",
+          promptTemplate: "Audit {{event.payload.repo}}",
+        }),
+      );
+
+      const runTrigger = (trigger: TriggerRecord, payload: Readonly<Record<string, unknown>>) =>
+        supervisor.dispatchStimulus({
+          id: mintStimulusId("manual"),
+          triggerId: trigger.id,
+          autonomicId: trigger.autonomicId,
+          transport: "manual",
+          eventName: "reflex.manual",
+          payload,
+          receivedAt: Date.now(),
+          tokensUsed: 0,
+        });
+
+      const trigApp = triggersRouter(db, { db }, { runTrigger });
+      const reflexApp = reflexesRouter(db, { db }, { runTrigger });
+
+      // 1) test-fire remains 0-token dry-run and does NOT invoke fireTrigger
+      const dryRes = await trigApp.handle(
+        new Request("http://localhost/api/triggers/manual-live/test-fire", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sampleEvent: { payload: { repo: "demo" } } }),
+        }),
+      );
+      expect(dryRes.status).toBe(200);
+      const dryJson = (await dryRes.json()) as { dryRun?: boolean; readOnly?: boolean; tokensUsed?: number };
+      expect(dryJson.dryRun).toBe(true);
+      expect(dryJson.readOnly).toBe(true);
+      expect(dryJson.tokensUsed).toBe(0);
+      expect(firedPrompts).toHaveLength(0);
+
+      // 2) POST /api/triggers/:id/run executes live
+      const live1 = await trigApp.handle(
+        new Request("http://localhost/api/triggers/manual-live/run", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ payload: { repo: "cortex" } }),
+        }),
+      );
+      expect(live1.status).toBe(200);
+      const live1Json = (await live1.json()) as { ok: boolean; fired: boolean; runId: string | null; simulated: number };
+      expect(live1Json).toMatchObject({ ok: true, fired: true, runId: "run-live-1", simulated: 0 });
+      expect(firedPrompts).toEqual(["Audit cortex"]);
+
+      // 3) POST /api/reflexes/:id/run also executes live
+      const live2 = await reflexApp.handle(
+        new Request("http://localhost/api/reflexes/manual-live/run", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ payload: { repo: "runtime" } }),
+        }),
+      );
+      expect(live2.status).toBe(200);
+      const live2Json = (await live2.json()) as { ok: boolean; fired: boolean; runId: string | null; simulated: number };
+      expect(live2Json).toMatchObject({ ok: true, fired: true, runId: "run-live-2", simulated: 0 });
+      expect(firedPrompts).toEqual(["Audit cortex", "Audit runtime"]);
+    } finally {
+      await supervisor.stop();
+    }
+  });
+
+  test("Bug 5: persistReflexInboxDelivery writes a real C1 WorkItem surfaced by projectBotInbox", async () => {
+    const runsBaseDir = join(tmpDir, "inbox-runs");
+    const created = await Effect.runPromise(
+      createTrigger(db, {
+        id: "inbox-persisted",
+        autonomicId: "ci-bot",
+        name: "Nightly Security Scan",
+        kind: "event",
+        config: {
+          eventName: "scan.done",
+          delivery: { target: "inbox", letAutonomicReact: false },
+        },
+        promptTemplate: "Run security scan",
+      }),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await persistReflexInboxDelivery(
+      {
+        trigger: created.trigger,
+        firingId: "fire-ok-1",
+        runId: "run-sec-1",
+        summary: "No vulnerabilities found.",
+        isAlert: false,
+      },
+      { runsBaseDir },
+    );
+
+    await persistReflexInboxDelivery(
+      {
+        trigger: created.trigger,
+        firingId: "fire-alert-2",
+        runId: null,
+        summary: "Alert: Scanner timed out.",
+        isAlert: true,
+      },
+      { runsBaseDir },
+    );
+
+    const projection = await Effect.runPromise(projectBotInbox({ runsBaseDir }));
+    expect(projection.workItems).toHaveLength(2);
+    const okItem = projection.workItems.find((w) => w.workItemId === "reflex_fire-ok-1");
+    const alertItem = projection.workItems.find((w) => w.workItemId === "reflex_fire-alert-2");
+    expect(okItem).toBeDefined();
+    expect(okItem?.status).toBe("done");
+    expect(okItem?.description).toBe("No vulnerabilities found.");
+    expect(okItem?.runId).toBe("run-sec-1");
+    expect(alertItem).toBeDefined();
+    expect(alertItem?.status).toBe("needs_you");
+    expect(alertItem?.title).toBe("Alert: Nightly Security Scan");
+    expect(projection.summary.needsYouCount).toBe(1);
   });
 });

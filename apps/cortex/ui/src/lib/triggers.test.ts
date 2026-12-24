@@ -4,6 +4,7 @@ import {
   filterEventCatalog,
   formatTriggerSpec,
   previewPromptTemplate,
+  runTriggerApi,
   triggerOutcomeLabel,
   triggerOutcomeTone,
 } from "./triggers.js";
@@ -54,5 +55,44 @@ describe("triggers UI helpers", () => {
     expect(triggerOutcomeTone("cooldown")).toBe("warn");
     expect(triggerOutcomeTone("disabled")).toBe("neutral");
     expect(triggerOutcomeLabel("rate_limited")).toBe("Rate limited");
+  });
+
+  it("runTriggerApi posts to /api/reflexes/:id/run and returns live dispatch result", async () => {
+    const calls: Array<{ url: string; method?: string; body?: string }> = [];
+    const res = await runTriggerApi(
+      "trig-1",
+      { branch: "dev" },
+      "http://localhost:4321",
+      async (input, init) => {
+        calls.push({
+          url: input,
+          ...(init?.method ? { method: init.method } : {}),
+          ...(typeof init?.body === "string" ? { body: init.body } : {}),
+        });
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            firingId: "fire-1",
+            outcome: "matched",
+            fired: true,
+            reason: "fired",
+            runId: "run-99",
+            simulated: 0,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("http://localhost:4321/api/reflexes/trig-1/run");
+    expect(calls[0]!.method).toBe("POST");
+    expect(calls[0]!.body).toBe(JSON.stringify({ payload: { branch: "dev" } }));
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.fired).toBe(true);
+      expect(res.data.runId).toBe("run-99");
+      expect(res.data.simulated).toBe(0);
+    }
   });
 });

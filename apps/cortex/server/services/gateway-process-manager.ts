@@ -59,6 +59,14 @@ import { withSettingsVerifyCommand } from "./verify-command.js";
 import { buildGatewayFleetTool, withCortexToolName, type GatewayFleetTool } from "./gateway-fleet-tool.js";
 import type { CortexOpDeps } from "../ops/types.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
+import {
+  extractGatewayRunErrorMessage,
+  extractGatewayRunOutput,
+  notifyGatewayRunCompleted,
+  type GatewayRunCompletedOutcome,
+} from "./gateway-run-outcome.js";
+
+export type { GatewayRunCompletedOutcome } from "./gateway-run-outcome.js";
 
 /**
  * The `buildCortexAgent` params for a gateway / saved-agent fire. `config` is the stored
@@ -408,6 +416,7 @@ export class GatewayProcessManager {
       readonly effortOverride?: string | undefined;
       readonly workspaceOverride?: string | undefined;
       readonly delivery?: { readonly target: string; readonly letAutonomicReact: boolean } | undefined;
+      readonly onRunCompleted?: ((outcome: GatewayRunCompletedOutcome) => void | Promise<void>) | undefined;
     },
   ): Promise<{ runId: string; agentId: string } | { error: string }> {
     const row = getGatewayAgent(this.db, agentId);
@@ -427,7 +436,13 @@ export class GatewayProcessManager {
       ...(reflexOptions?.delivery ? { reflexDelivery: reflexOptions.delivery } : {}),
     };
     try {
-      const result = await this.fireAgent(agentId, row.name, config, variableValues);
+      const result = await this.fireAgent(
+        agentId,
+        row.name,
+        config,
+        variableValues,
+        reflexOptions?.onRunCompleted,
+      );
       if (!result) return { error: `Failed to start agent "${row.name}" — check server logs` };
       return result;
     } catch (e) {
@@ -524,6 +539,7 @@ export class GatewayProcessManager {
     name: string,
     configRaw: Record<string, unknown>,
     variableValues: Record<string, string | number> = {},
+    onRunCompleted?: (outcome: GatewayRunCompletedOutcome) => void | Promise<void>,
   ): Promise<{ runId: string; agentId: string } | null> {
     const proc = this.processes.get(agentId);
     if (proc) proc.running = true;
@@ -638,6 +654,7 @@ export class GatewayProcessManager {
       // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
       // none). Registered with a paused run too, so the resumed run's receipt is kept.
       const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
+      const startedAt = Date.now();
 
       void agent.run(prompt, { taskId: runId, origin: "gateway" })
         .then((result) => {
@@ -660,6 +677,20 @@ export class GatewayProcessManager {
               }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/gateway-process-manager.ts:structured-output", tag: errorTag(err) }))),
             );
           }
+          if (!paused) {
+            const output = extractGatewayRunOutput(result);
+            notifyGatewayRunCompleted(
+              onRunCompleted,
+              {
+                runId,
+                agentId: agentId_,
+                status: "completed",
+                ...(output !== undefined ? { output } : {}),
+                durationMs: Date.now() - startedAt,
+              },
+              name,
+            );
+          }
         })
         .catch((err) => {
           cortexLog("warn", "gateway", `Agent "${name}" run failed`, {
@@ -667,6 +698,17 @@ export class GatewayProcessManager {
             runId,
             ...formatErrorDetails(err),
           });
+          notifyGatewayRunCompleted(
+            onRunCompleted,
+            {
+              runId,
+              agentId: agentId_,
+              status: "failed",
+              error: extractGatewayRunErrorMessage(err),
+              durationMs: Date.now() - startedAt,
+            },
+            name,
+          );
         })
         .finally(() => {
           shellLease?.end();

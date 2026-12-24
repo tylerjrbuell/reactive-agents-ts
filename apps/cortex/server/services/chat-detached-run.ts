@@ -14,6 +14,7 @@ import {
   type ChatSessionService,
   type CortexChatResult,
 } from "./chat-session-service.js";
+import { emitResourceChanged } from "./resource-events.js";
 
 /** The slice of {@link ChatSessionService} the runner uses. */
 export type DetachedRunHost = Pick<
@@ -37,15 +38,20 @@ export function makeDetachedRunner(
 
     host.beginTurnAssessments(sessionId);
     const turn = turns.start(sessionId, message, host.chatStream(sessionId, message));
+    emitResourceChanged("chat", "turn-started", sessionId);
     let done: Completed | undefined;
     let failure: string | undefined;
-    for await (const { event } of turn.attach(0)) {
-      if (event._tag === "StreamCompleted") done = event;
-      else if (event._tag === "StreamError") failure = event.cause;
-      else if (event._tag === "StreamCancelled") failure = "The turn was stopped before it finished";
+    try {
+      for await (const { event } of turn.attach(0)) {
+        if (event._tag === "StreamCompleted") done = event;
+        else if (event._tag === "StreamError") failure = event.cause;
+        else if (event._tag === "StreamCancelled") failure = "The turn was stopped before it finished";
+      }
+    } finally {
+      // The stored turn is written after the last event: wait for the producer's cleanup.
+      await turn.whenEnded();
+      emitResourceChanged("chat", "turn-ended", sessionId);
     }
-    // The stored turn is written after the last event: wait for the producer's cleanup.
-    await turn.whenEnded();
 
     if (failure !== undefined) throw new ChatTurnFailedError({ message: failure });
     if (done === undefined) throw new ChatTurnFailedError({ message: "The turn ended without a result" });

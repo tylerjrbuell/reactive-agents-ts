@@ -7,7 +7,9 @@ import { Elysia } from "elysia";
 import { Effect } from "effect";
 import type { AutonomicsDb } from "../services/autonomics.js";
 import type { BotInboxOptions } from "../services/bot-inbox.js";
+import type { HandleStimulusResult } from "../services/reflex-delivery.js";
 import { emitResourceChanged } from "../services/resource-events.js";
+import type { TriggerRecord } from "../services/triggers-eval.js";
 import {
   EVENT_CATALOG,
   createTrigger,
@@ -31,6 +33,9 @@ export interface TriggersRouterIngressOptions {
   readonly invokeMcpTool?: McpToolInvoker | undefined;
   readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
   readonly onTriggersChanged?: (() => void) | undefined;
+  readonly runTrigger?:
+    | ((trigger: TriggerRecord, payload: Readonly<Record<string, unknown>>) => Promise<HandleStimulusResult>)
+    | undefined;
 }
 
 /**
@@ -251,6 +256,35 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
         reason: sim.result.reason,
         renderedPrompt: sim.result.renderedPrompt,
         tokensUsed: 0,
+      });
+    })
+    .post("/:id/run", async ({ params, body, set }) => {
+      const trigger = await Effect.runPromise(getTrigger(db, params.id));
+      if (!trigger) {
+        set.status = 404;
+        return { error: `Trigger "${params.id}" not found.`, code: "not-found" };
+      }
+      if (!ingressOpts.runTrigger) {
+        set.status = 503;
+        return { error: "Reflex supervisor is not attached.", code: "supervisor-unavailable" };
+      }
+      const rawBody =
+        typeof body === "object" && body !== null && !Array.isArray(body)
+          ? (body as Record<string, unknown>)
+          : {};
+      const payload =
+        typeof rawBody.payload === "object" && rawBody.payload !== null && !Array.isArray(rawBody.payload)
+          ? (rawBody.payload as Record<string, unknown>)
+          : {};
+      const res = await ingressOpts.runTrigger(trigger, payload);
+      return scrubStimulusOutput({
+        ok: true,
+        firingId: res.firingId,
+        outcome: res.outcome,
+        fired: res.fired,
+        reason: res.reason,
+        runId: res.runId,
+        simulated: 0,
       });
     })
     .get("/:id", async ({ params, set }) => {

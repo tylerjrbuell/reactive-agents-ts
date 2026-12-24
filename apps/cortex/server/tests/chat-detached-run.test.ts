@@ -14,6 +14,7 @@ import { ChatGoalService } from "../services/chat-goal-service.js";
 import { DetachedTurns } from "../services/chat-detached-turn.js";
 import { makeDetachedRunner } from "../services/chat-detached-run.js";
 import { ChatSessionBusyError, ChatSessionService } from "../services/chat-session-service.js";
+import { addResourceChangeListener } from "../services/resource-events.js";
 
 const path = tmpDbPath("detached-run");
 let db: ReturnType<typeof openDatabase>;
@@ -112,5 +113,44 @@ describe("makeDetachedRunner: a user-stopped turn", () => {
     } as unknown as Parameters<typeof makeDetachedRunner>[0];
     const result = await makeDetachedRunner(host, new DetachedTurns())("s1", "go");
     expect(result.reply).toBe("Half the report.");
+  });
+
+  it("emits chat turn-started and turn-ended WS resource events on both success and failure", async () => {
+    const events: Array<{ resource: string; action?: string; id?: string }> = [];
+    const unsub = addResourceChangeListener((resource, action, id) => {
+      if (resource === "chat") {
+        events.push({ resource, ...(action ? { action } : {}), ...(id ? { id } : {}) });
+      }
+    });
+    try {
+      const id = await newSession();
+      const run = makeDetachedRunner(svc, turns);
+      await run(id, "emit lifecycle");
+      expect(events).toEqual([
+        { resource: "chat", action: "turn-started", id },
+        { resource: "chat", action: "turn-ended", id },
+      ]);
+
+      events.length = 0;
+      const errStream = async function* (): AsyncGenerator<AgentStreamEvent> {
+        yield { _tag: "StreamError", cause: "synthetic stream error" } as unknown as AgentStreamEvent;
+      };
+      const failingHost = {
+        isBusy: () => false,
+        approvals: { hasPending: () => false },
+        chatStream: () => errStream(),
+        beginTurnAssessments: () => undefined,
+        drainTurnAssessments: () => [],
+      } as unknown as Parameters<typeof makeDetachedRunner>[0];
+      await expect(makeDetachedRunner(failingHost, new DetachedTurns())("s-err", "fail")).rejects.toThrow(
+        "synthetic stream error",
+      );
+      expect(events).toEqual([
+        { resource: "chat", action: "turn-started", id: "s-err" },
+        { resource: "chat", action: "turn-ended", id: "s-err" },
+      ]);
+    } finally {
+      unsub();
+    }
   });
 });

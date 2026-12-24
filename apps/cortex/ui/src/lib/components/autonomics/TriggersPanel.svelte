@@ -23,6 +23,7 @@
     triggerOutcomeLabel,
     triggerOutcomeTone,
     type PollTriggerResult,
+    type RunTriggerResult,
     type SimulateTriggerResult,
     type TriggerFiringRecord,
     type TriggerRecord,
@@ -57,9 +58,11 @@
 
   let confirmingDeleteId = $state<string | null>(null);
   let testingId = $state<string | null>(null);
+  let runningId = $state<string | null>(null);
   let copiedWebhookId = $state<string | null>(null);
   let quickSimById = $state<Record<string, SimulateTriggerResult>>({});
   let quickPollById = $state<Record<string, PollTriggerResult>>({});
+  let quickRunById = $state<Record<string, RunTriggerResult>>({});
 
   const grouped = $derived.by(() => {
     const map = new Map<string, TriggerRecord[]>();
@@ -78,6 +81,31 @@
       return;
     }
     onnotice?.({ tone: "ok", text: nextEnabled ? `Enabled trigger "${t.name}".` : `Paused trigger "${t.name}".` });
+  }
+
+  async function handleRunNow(t: TriggerRecord): Promise<void> {
+    runningId = t.id;
+    const res = await triggersStore.runNow(t.id);
+    runningId = null;
+    if (!res.ok) {
+      onnotice?.({ tone: "bad", text: res.error });
+      return;
+    }
+    quickRunById = { ...quickRunById, [t.id]: res.data };
+    void triggersStore.loadFirings({
+      ...(scopedAutonomicId ? { autonomicId: scopedAutonomicId } : {}),
+      limit: 40,
+    });
+    if (res.data.fired) {
+      onnotice?.({
+        tone: "ok",
+        text: res.data.runId
+          ? `Running "${t.name}" (${res.data.runId}).`
+          : `Ran "${t.name}".`,
+      });
+    } else {
+      onnotice?.({ tone: "bad", text: `"${t.name}" did not fire: ${res.data.reason}` });
+    }
   }
 
   async function handleQuickTestFire(t: TriggerRecord): Promise<void> {
@@ -209,6 +237,7 @@
               {@const busy = Boolean(busyById[t.id])}
               {@const sim = quickSimById[t.id]}
               {@const poll = quickPollById[t.id]}
+              {@const liveRun = quickRunById[t.id]}
               {@const verdict = formatLastVerdict(t.lastVerdict ?? t.lastOutcome)}
               <li class="tp-row" class:paused={!t.enabled} data-testid="trigger-row-{t.id}">
                 <div class="tp-row-main">
@@ -268,6 +297,16 @@
                     />
                     <Button
                       size="sm"
+                      variant="primary"
+                      icon="bolt"
+                      disabled={runningId === t.id || !t.enabled || busy}
+                      onclick={() => void handleRunNow(t)}
+                      data-testid="trigger-run-now-{t.id}"
+                    >
+                      {runningId === t.id ? "Running…" : "Run now"}
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="default"
                       icon={t.kind === "delta_poll" ? "retry" : "play"}
                       disabled={testingId === t.id}
@@ -299,7 +338,22 @@
                   </div>
                 </div>
 
-                {#if poll}
+                {#if liveRun}
+                  <div
+                    class="tp-sim-strip"
+                    class:matched={liveRun.fired}
+                    class:suppressed={!liveRun.fired}
+                    data-testid="trigger-run-strip-{t.id}"
+                  >
+                    <Badge tone={triggerOutcomeTone(liveRun.outcome)}>
+                      {liveRun.fired ? "Dispatched" : triggerOutcomeLabel(liveRun.outcome)}
+                    </Badge>
+                    <span class="tp-sim-reason">{liveRun.reason}</span>
+                    {#if liveRun.runId}
+                      <a class="tp-run-link" href="/run/{encodeURIComponent(liveRun.runId)}">{liveRun.runId}</a>
+                    {/if}
+                  </div>
+                {:else if poll}
                   <div
                     class="tp-sim-strip"
                     class:matched={poll.ok && poll.matchedCount > 0}

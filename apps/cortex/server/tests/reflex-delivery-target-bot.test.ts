@@ -50,7 +50,15 @@ describe("Reflex delivery to a target Autonomic's Home Chat", () => {
     new ReflexSupervisor(db, {
       scheduleDbPath: join(tmpDir, "sched.db"),
       runStorePath: join(tmpDir, "runs.db"),
-      fireTrigger: async (autonomicId) => ({ runId: "run-target-1", agentId: autonomicId }),
+      fireTrigger: async (autonomicId, _prompt, meta) => {
+        await meta.onRunCompleted?.({
+          runId: "run-target-1",
+          agentId: autonomicId,
+          status: "completed",
+          output: "Target bot report",
+        });
+        return { runId: "run-target-1", agentId: autonomicId };
+      },
     });
 
   const homeOf = (botId: string): string => {
