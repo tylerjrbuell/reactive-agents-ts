@@ -279,16 +279,10 @@ const mergePolicyRequests = (
     ...(contract.toolPolicy ?? {}),
     ...(contract.egressPolicy !== undefined ? { egress: contract.egressPolicy } : {}),
   };
-  const effectiveRequest: DelegationToolPolicy = {
-    ...(contractPolicy.allow !== undefined ? { allow: contractPolicy.allow } : {}),
-    ...(contractPolicy.deny !== undefined ? { deny: contractPolicy.deny } : {}),
-    ...(contractPolicy.access !== undefined ? { access: contractPolicy.access } : {}),
-    ...(contractPolicy.egress !== undefined ? { egress: contractPolicy.egress } : {}),
-    ...(requested?.allow !== undefined ? { allow: requested.allow } : {}),
-    ...(requested?.deny !== undefined ? { deny: [...(contractPolicy.deny ?? []), ...requested.deny] } : {}),
-    ...(requested?.access !== undefined ? { access: requested.access } : {}),
-    ...(requested?.egress !== undefined ? { egress: requested.egress } : {}),
-  };
+  // Narrow-only: a leg request can tighten its peer contract (allow intersects,
+  // deny unions, read-only wins, egress flags AND), never widen it.
+  const effectiveRequest: DelegationToolPolicy =
+    requested === undefined ? contractPolicy : narrowDelegationPolicy(contractPolicy, requested);
   return { contractPolicy, effectiveRequest };
 };
 
@@ -371,7 +365,9 @@ const prepareLeg = (
       );
     }
 
-    const requestEscalation = checkPolicyEscalation(parentPolicy, effectiveRequest);
+    // The merge narrows silently, so the leg's own request is still checked
+    // against the parent: asking past the parent fails closed.
+    const requestEscalation = checkPolicyEscalation(parentPolicy, leg.requestedPolicy ?? effectiveRequest);
     if (!requestEscalation.ok) {
       return yield* Effect.fail(
         new FleetDelegationError({
