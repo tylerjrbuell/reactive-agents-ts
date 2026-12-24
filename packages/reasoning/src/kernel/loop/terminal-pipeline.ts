@@ -152,6 +152,7 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
       state,
       verifier: ctx.verifier,
       effectiveInput: ctx.effectiveInput,
+      currentInput: ctx.currentInput,
       taskIntent: ctx.taskIntent,
       currentOptions: ctx.currentOptions,
       emitLog: ctx.emitLog,

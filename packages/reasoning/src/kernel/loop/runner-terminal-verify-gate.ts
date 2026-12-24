@@ -58,6 +58,8 @@ export function runTerminalVerifierGate(args: {
   state: KernelState;
   readonly verifier: Verifier;
   readonly effectiveInput: KernelInput;
+  /** The last pass's input: its tool catalog includes MCP tools hydrated mid-run. */
+  readonly currentInput?: KernelInput;
   readonly taskIntent: TaskIntent;
   readonly currentOptions: KernelRunOptions;
   readonly emitLog: (event: LogEvent) => Effect.Effect<void, never>;
@@ -141,6 +143,7 @@ export function runTerminalVerifierGate(args: {
         relevantTools: effectiveInput.relevantTools,
         toolsUsed: state.toolsUsed,
         availableUserTools,
+        catalogToolNames: (args.currentInput?.allToolSchemas ?? effectiveInput.allToolSchemas ?? []).map((t) => t.name),
         terminal: true,
         grounding: effectiveInput.grounding,
         fabricationGuard: effectiveInput.fabricationGuard,

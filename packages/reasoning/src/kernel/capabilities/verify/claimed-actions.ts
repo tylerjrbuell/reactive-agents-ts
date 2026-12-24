@@ -27,6 +27,7 @@ import { NOT_A_CLAIM, sentenceAt } from "@reactive-agents/core";
 import { tokenizeToolName } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
 import { GUARD_OBSERVATION_TAG, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import { unbackedToolResultClaims } from "./claimed-tool-results.js";
 import { describeExecutorLimit, executorReach, type ExecutorDefinition } from "./executor-reach.js";
 
 /** Completed-action verb forms and the stem a tool name would carry. */
@@ -96,9 +97,11 @@ export interface UnbackedClaim {
   /**
    * `execution-outcome`: the claim is an observed result of running something
    * ("all tests pass", "exits 0") and `tools` are the executor tools the run
-   * attempted, none successfully. Absent: a completed action ("I've filed a report").
+   * attempted, none successfully. `tool-result`: the sentence says a known tool
+   * was called or returned something and `tools` is that one tool, which never
+   * ran successfully (claimed-tool-results.ts). Absent: a completed action ("I've filed a report").
    */
-  readonly kind?: "execution-outcome";
+  readonly kind?: "execution-outcome" | "tool-result";
 }
 
 /** True when `word` (or its plural) appears as a word in `sentence`. */
@@ -231,15 +234,23 @@ function unbackedExecutionClaims(
  * Also claimed EXECUTION OUTCOMES ("all tests pass") when an executor tool is
  * in `tools` or `attempted` ({@link attemptedToolNames}) and none succeeded
  * (`kind: "execution-outcome"`).
+ *
+ * Also a sentence that says a KNOWN tool was called or returned a result when it
+ * never ran successfully (`kind: "tool-result"`). Known tools: `catalog` (the
+ * live catalog, which includes tools hydrated mid-run), `tools` and `attempted`.
  */
 export function unbackedClaimedActions(
   answer: string,
   tools: readonly string[],
   succeeded: ReadonlySet<string>,
   attempted: ReadonlySet<string> = new Set(),
+  catalog: readonly string[] = [],
 ): readonly UnbackedClaim[] {
   const execution = unbackedExecutionClaims(answer, [...tools, ...attempted], succeeded);
-  return [...unbackedActionClaims(answer, tools, succeeded), ...execution].filter(
+  const results = unbackedToolResultClaims(answer, [...catalog, ...tools, ...attempted], succeeded).map(
+    (c): UnbackedClaim => ({ phrase: c.phrase, tools: [c.tool], kind: "tool-result" }),
+  );
+  return [...unbackedActionClaims(answer, tools, succeeded), ...execution, ...results].filter(
     (c, i, all) => all.findIndex((o) => o.phrase === c.phrase) === i,
   );
 }
@@ -354,6 +365,10 @@ export function describeUnbackedClaim(c: UnbackedClaim, definitions: readonly Ex
       `${unfinishedClaimLine(c.phrase)}. No ${names} call ran successfully in this run, so nothing checked it. ` +
       executionCheckGuidance(c, definitions)
     );
+  }
+  if (c.kind === "tool-result") {
+    const name = c.tools[0] ?? "that tool";
+    return `the answer says "${c.phrase}" but \`${name}\` never ran successfully in this run: call \`${name}\` and report what it returns, or say plainly that it was not called`;
   }
   if (c.tools.length === 0) {
     return `the answer says "${c.phrase}" but no tool call succeeded in this run: do it with a tool, or say plainly that it was not done`;
