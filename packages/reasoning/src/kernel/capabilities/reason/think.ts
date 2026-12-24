@@ -52,7 +52,8 @@ import { emitCuratorDecisions } from "./curator-decisions.js";
 import { degradedParts, toLLMMessages } from "../../../assembly/to-llm-messages.js";
 import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibration-trace.js";
 import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
-import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncation } from "../../ledger/emit.js";
+import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
+import { recordCompactionMarker, recordCompactionNoShrink, recordObservationSpillover, recordResultTruncation } from "../../ledger/emit.js";
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
 import { LOOP_DETECTED_DEFAULT, asHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
@@ -276,9 +277,12 @@ export function handleThinking(
     // re-projection (2d). Dialect-blindness fix (2026-08-05): pass the REAL
     // driver mode so the in-prompt tool reference is skipped on native-FC
     // (tools ride the FC `tools` array); text-parse/weak-FC still get it.
+    // Observation spillover target (default OFF): the run id from the ambient run context.
+    const spillRunId = h.observationMasking?.spillover !== undefined ? (yield* currentRunContext)?.runId : undefined;
+    const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: process.cwd() } : undefined;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter);
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget);
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });
@@ -340,6 +344,10 @@ export function handleThinking(
       state = transitionState(state, {
         ledger: recordResultTruncation(state.ledger, truncatedRefs, state.iteration + 1),
       });
+    }
+    // Observation spillover (default OFF): each aged result written to disk becomes one ledger fact.
+    if (trace.spills !== undefined) {
+      state = transitionState(state, { ledger: recordObservationSpillover(state.ledger, trace.spills, state.iteration + 1) });
     }
     // ── D1: projection-rendered trace event (the projector boundary) ──────────
     // The Projector is the last DAG node; emit its render as a replayable trace

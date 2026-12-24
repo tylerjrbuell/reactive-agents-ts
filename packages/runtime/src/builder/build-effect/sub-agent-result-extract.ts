@@ -94,6 +94,7 @@ const LEDGER_KINDS: Readonly<Record<LedgerEntryKind, true>> = {
   "plan-finding": true,
   "user-steering": true,
   "approval-judged": true,
+  "observation-spillover": true,
 };
 
 /** An element is a ledger entry when it is an object with a known `kind` and a numeric `seq` (a shallow check; the entry fields are the child engine's own output). */

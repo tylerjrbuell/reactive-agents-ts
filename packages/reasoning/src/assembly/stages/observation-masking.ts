@@ -1,6 +1,7 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import type { AgentEvent } from "../event-log.js";
-import { pushStage, type MessageTrace } from "../trace.js";
+import { pushStage, type MessageTrace, type ObservationSpillTrace } from "../trace.js";
+import { spillObservation } from "../observation-spill.js";
 import { offersRecall } from "../result-store.js";
 import { recallHintIfCallable } from "../ref-grammar.js";
 import { DELEGATION_COMPANION, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../kernel/state/kernel-constants.js";
@@ -26,6 +27,12 @@ const NEVER_MASK_TOOLS: ReadonlySet<string> = new Set([
  * call. Pure: the same ctx gives the same output. The system prompt is never
  * touched, so the cached prefix stays byte-identical.
  *
+ * `cadence: "batched"` moves the keep window in steps of `batchStride`, so passes
+ * between boundaries leave the older messages byte-identical. `spillover` writes
+ * an aged result longer than `spillover.minChars` to disk (`observation-spill.ts`)
+ * and keeps a head+tail preview with its restore path; the file is the source,
+ * the preview never claims a path that was not written.
+ *
  * Never masked: control and meta tools, calls that failed (`preserve`) or never
  * ran (`notRun`), results carrying media parts, and content already short.
  * Message order, `toolCallId` and `toolName` are kept, so every tool_use stays
@@ -43,11 +50,17 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   c.messages.forEach((m, i) => {
     if (m.role === "tool_result" && resultEvents.get(m.toolCallId ?? "")?.notRun !== true) executed.push(i);
   });
-  const older = new Set(executed.slice(0, Math.max(0, executed.length - cfg.keepRecentToolResults)));
+  const past = Math.max(0, executed.length - cfg.keepRecentToolResults);
+  // Batched: the masked prefix only grows at stride boundaries, so passes between them leave it byte-identical.
+  const boundary = cfg.cadence === "batched" ? Math.floor(past / cfg.batchStride) * cfg.batchStride : past;
+  const older = new Set(executed.slice(0, boundary));
+  const obsSeqOf = new Map<number, number>(executed.map((messageIndex, seq) => [messageIndex, seq]));
 
   const recallCallable = offersRecall(c.tools.schemas);
   const traceMessages: MessageTrace[] = [...c.trace.messages];
+  const spills: ObservationSpillTrace[] = [];
   let masked = 0;
+  let previews = 0;
 
   const messages = c.messages.map((m, i) => {
     if (!older.has(i) || m.role !== "tool_result" || typeof m.content !== "string") return m;
@@ -62,9 +75,28 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
     const lines = m.content.split("\n").length;
     const stored = c.store.get(ev.ref);
     const pointer = stored?.recallable === true ? recallHintIfCallable(ev.ref, "full", recallCallable) : undefined;
-    const content =
+    const header =
       `[observation masked: ${tool} returned ${chars} chars / ${lines} lines; ref ${ev.ref}` +
       `${pointer !== undefined ? `; re-read with ${pointer}` : ""}]`;
+    let content = header;
+    const spillCfg = cfg.spillover;
+    if (spillCfg !== undefined) {
+      // The full stored text when it is a string; else what the model was shown.
+      const raw = typeof stored?.value === "string" ? stored.value : m.content;
+      if (raw.length > spillCfg.minChars) {
+        const out = spillObservation({
+          raw,
+          toolName: tool,
+          obsSeq: obsSeqOf.get(i) ?? 0,
+          header,
+          previewChars: spillCfg.previewChars,
+          ...(c.spillover !== undefined ? { target: c.spillover } : {}),
+        });
+        content = out.content;
+        previews++;
+        if (out.spill !== undefined) spills.push(out.spill);
+      }
+    }
 
     if (sameMessage) {
       const { headroom: _headroom, ...rest } = prior;
@@ -78,6 +110,10 @@ export const observationMaskingStage = (c: AssemblyCtx): AssemblyCtx => {
   return {
     ...c,
     messages,
-    trace: pushStage({ ...c.trace, messages: traceMessages }, "observationMasking", `${masked} masked`),
+    trace: pushStage(
+      { ...c.trace, messages: traceMessages, ...(spills.length > 0 ? { spills } : {}) },
+      "observationMasking",
+      previews > 0 ? `${masked} masked, ${previews} previewed, ${spills.length} spilled` : `${masked} masked`,
+    ),
   };
 };

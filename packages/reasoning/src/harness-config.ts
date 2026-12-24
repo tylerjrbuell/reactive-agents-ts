@@ -59,8 +59,8 @@ import {
   autoTickEnabled,
   bookkeepingRefundEnabled,
 } from "./harness-flags.js";
-import { resolveObservationMasking, type ObservationMaskingConfig, type ResolvedObservationMasking } from "./harness-observation-masking.js";
-export type { ObservationMaskingConfig, ResolvedObservationMasking };
+import { resolveObservationMasking, type ObservationMaskingConfig, type ObservationSpilloverConfig, type ResolvedObservationMasking, type ResolvedObservationSpillover } from "./harness-observation-masking.js";
+export type { ObservationMaskingConfig, ObservationSpilloverConfig, ResolvedObservationMasking, ResolvedObservationSpillover };
 
 /** Default tools-array budget in wire tokens per turn (`schemaBudget` default; tool-schema-allocator.ts). */
 export const DEFAULT_TOOL_SCHEMA_BUDGET = 4000;
@@ -303,7 +303,8 @@ export interface HarnessConfig {
    * `minCharsToMask` (default 400) with a one-line pointer (tool, size, ref).
    * Control and meta tools, failed or refused calls and media results are never
    * masked. No summarizer call; the system prompt is untouched. Config only.
-   * Default OFF pending an ablation.
+   * Opt-in `cadence: "batched"` and `spillover` (restorable files): see
+   * `ObservationMaskingConfig`. Default OFF pending an ablation.
    */
   readonly observationMasking?: ObservationMaskingConfig;
   /**

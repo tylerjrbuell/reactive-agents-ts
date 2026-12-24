@@ -231,6 +231,23 @@ export interface ResultTruncatedEntry extends LedgerEntryBase {
 }
 
 /**
+ * An aged tool result was written to disk by `observationMasking.spillover`; its
+ * inline copy is a head+tail preview. The file exists when this fact is recorded.
+ */
+export interface ObservationSpilloverEntry extends LedgerEntryBase {
+  readonly kind: "observation-spillover";
+  /** Zero-based index among executed tool results in thread order. */
+  readonly obsSeq: number;
+  readonly toolName: string;
+  /** Run-relative path: `.rax/runs/<runId>/obs/<obsSeq>.txt`. */
+  readonly path: string;
+  readonly bytes: number;
+  readonly chars: number;
+  /** Code points kept at each end of the inline preview. */
+  readonly previewChars: number;
+}
+
+/**
  * A skill body entered the run's context and stays there, protected from
  * compaction (skills spec §4 "Record", step 4). The fold of these facts is the
  * run's loaded-skill set and its spent skill budget: the `activate-skill`
@@ -314,6 +331,7 @@ export type LedgerEntry =
   | HandoffEntry
   | CompactionMarkerEntry
   | ResultTruncatedEntry
+  | ObservationSpilloverEntry
   | SkillActivatedEntry
   | PlanFindingEntry
   | UserSteeringEntry
