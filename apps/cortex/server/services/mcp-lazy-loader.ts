@@ -8,6 +8,10 @@
  * (name + cached tool count) and a single `load_mcp_server` tool. Only a server
  * explicitly requested via `load_mcp_server` (or explicitly listed in
  * `agentConfig.mcpServerIds`) is connected for that session.
+ *
+ * Enabled-but-unloaded servers are also registered with the framework's lazy
+ * hydrator (`registerLazyMcpServersLive`), so a model that calls a cold
+ * `<server>/<tool>` directly connects it in one hop instead of failing.
  */
 import { Effect, Schema } from "effect";
 import {
@@ -27,7 +31,7 @@ import {
   parseMcpConfig,
   type McpServerRow,
 } from "../db/mcp-queries.js";
-import { toMcpConnectConfig } from "./mcp-connect-config.js";
+import { toMcpConnectConfig, type McpConnectConfig } from "./mcp-connect-config.js";
 import { authRequiredLine, isMcpAuthRequired } from "./mcp-auth-required.js";
 import { scrubMcpError } from "./mcp-probe.js";
 
@@ -44,6 +48,61 @@ export interface LazyMcpLiveStatus {
 }
 
 /**
+ * Connect config for one registered server: the shared `toMcpConnectConfig` result plus the
+ * read-only, risk and trust hints. `undefined` when no transport can be inferred. Used by both
+ * the explicit connect (`hydrateMcpServerLive`) and the lazy registration, so they never drift.
+ */
+function buildServerConnectConfig(cfg: ReturnType<typeof parseMcpConfig>): McpConnectConfig | undefined {
+  const connectCfg = toMcpConnectConfig(cfg);
+  if (connectCfg.transport === undefined) return undefined;
+  return {
+    ...connectCfg,
+    ...(cfg.readOnly !== undefined ? { readOnly: cfg.readOnly } : {}),
+    ...(cfg.defaultRiskLevel !== undefined ? { defaultRiskLevel: cfg.defaultRiskLevel } : {}),
+    ...(cfg.trustAnnotations !== undefined ? { trustAnnotations: cfg.trustAnnotations } : {}),
+  };
+}
+
+/**
+ * Register every enabled, not-yet-connected MCP server with the running agent's `ToolService`
+ * (`registerLazyMCPServer`) so a cold `<server>/<tool>` call connects it in one hop, without a
+ * prior `load_mcp_server`. Only `auto` / `read-only` postures register (the `explicit` posture
+ * connects exactly the selected servers). Registration is the framework's auto-connect allowlist.
+ *
+ * Never throws: a missing `registerLazyMCPServer`, a failing registration or a disposed runtime
+ * skips that server. Returns the names of the servers actually registered; the caller disconnects
+ * them when the session ends (a never-connected name is a no-op there).
+ */
+export async function registerLazyMcpServersLive(
+  db: LazyMcpDb,
+  posture: ToolPosture,
+  loadedServerIds: ReadonlySet<string>,
+  runOnRuntime: <A, E>(eff: Effect.Effect<A, E, unknown>) => Promise<A>,
+): Promise<string[]> {
+  if (posture === "explicit") return [];
+  const registered: string[] = [];
+  for (const row of listMcpServers(db)) {
+    if (row.enabled === 0 || loadedServerIds.has(row.server_id)) continue;
+    try {
+      const cfg = parseMcpConfig(row);
+      const serverConnectCfg = buildServerConnectConfig(cfg);
+      if (serverConnectCfg === undefined) continue;
+      const didRegister = await runOnRuntime(
+        Effect.flatMap(ToolService, (ts) =>
+          ts.registerLazyMCPServer
+            ? ts.registerLazyMCPServer(serverConnectCfg).pipe(Effect.as(true))
+            : Effect.succeed(false),
+        ).pipe(Effect.catchAllDefect(() => Effect.succeed(false))),
+      );
+      if (didRegister) registered.push(cfg.name);
+    } catch {
+      // Best effort: lazy registration only adds a 1-hop convenience; `load_mcp_server` still works.
+    }
+  }
+  return registered;
+}
+
+/**
  * Connect one registered MCP server directly into a running agent's `ToolService`
  * using the same `toMcpConnectConfig` path as the rest of Cortex.
  */
@@ -57,16 +116,10 @@ export async function hydrateMcpServerLive(
     return { ok: false, error: `MCP server "${serverId}" was not found or is disabled.` };
   }
   const cfg = parseMcpConfig(row);
-  const connectCfg = toMcpConnectConfig(cfg);
-  if (connectCfg.transport === undefined) {
+  const serverConnectCfg = buildServerConnectConfig(cfg);
+  if (serverConnectCfg === undefined) {
     return { ok: false, error: `MCP server "${cfg.name}": cannot infer transport.` };
   }
-  const serverConnectCfg = {
-    ...connectCfg,
-    ...(cfg.readOnly !== undefined ? { readOnly: cfg.readOnly } : {}),
-    ...(cfg.defaultRiskLevel !== undefined ? { defaultRiskLevel: cfg.defaultRiskLevel } : {}),
-    ...(cfg.trustAnnotations !== undefined ? { trustAnnotations: cfg.trustAnnotations } : {}),
-  };
   try {
     const server = await runOnRuntime(
       Effect.flatMap(ToolService, (ts) => ts.connectMCPServer(serverConnectCfg)),
