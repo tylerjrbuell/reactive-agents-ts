@@ -25,13 +25,27 @@ import {
 import type {
   BlockApprovalDecider,
   BuildRunEnvelopeOptions,
+  PendingApproval,
   RunEnvelopeData,
 } from "@reactive-agents/reasoning";
-import { evaluateAnswerForMe } from "@reactive-agents/tools";
+import { Effect } from "effect";
+import { evaluateAnswerForMe, type AnswerForMeRequest, type ApprovalJudgedFact } from "@reactive-agents/tools";
 import type { RunPosture, TaskContract } from "@reactive-agents/core";
 import type { ReactiveAgentsConfig } from "../types.js";
 import { disclosureHarness } from "./tool-disclosure.js";
 import { liveApprovalDecider, liveAskUser, withDecisionTimeout } from "./human-gate.js";
+
+/**
+ * The `answer-for-me` judge as a durable-detach pre-pause check: settles one
+ * gated call (`approve` / `deny`) or returns `escalate` (could not decide), in
+ * which case the kernel pauses for the human card. Shape of
+ * `ResolvedApprovalPolicy.preJudge` (reasoning).
+ */
+type PreApprovalJudge = (pending: PendingApproval) => Effect.Effect<{
+  readonly verdict: "approve" | "deny" | "escalate";
+  readonly reason?: string;
+  readonly judgment?: ApprovalJudgedFact;
+}>;
 
 /**
  * Resolve the disclosure-mode floor for the harness config: the profile's
@@ -205,15 +219,27 @@ export function buildRunEnvelopeFromConfig(
                 : undefined;
             const afm = config.approvalPolicy!.answerForMe;
             if (afm !== undefined && afm.enabled !== false) {
+              const judgeRequest = (pending: PendingApproval): AnswerForMeRequest => ({
+                toolName: pending.toolName,
+                arguments: pending.args,
+                resolvedEffect: pending.effect ?? "unknown",
+                ...(runTask !== undefined ? { taskGoal: runTask } : {}),
+                ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+              });
+              if (config.approvalPolicy!.mode === "detach" && !live) {
+                const preJudge: PreApprovalJudge = (pending) =>
+                  evaluateAnswerForMe(judgeRequest(pending), afm).pipe(
+                    Effect.map((outcome) => ({
+                      verdict: outcome.judgment.decision === "escalate-to-human" ? "escalate" : outcome.approve ? "approve" : "deny",
+                      ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+                      judgment: outcome.judgment,
+                    })),
+                  );
+                return { preJudge };
+              }
               const decide: BlockApprovalDecider = (pending) =>
                 evaluateAnswerForMe(
-                  {
-                    toolName: pending.toolName,
-                    arguments: pending.args,
-                    resolvedEffect: pending.effect ?? "unknown",
-                    ...(runTask !== undefined ? { taskGoal: runTask } : {}),
-                    ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
-                  },
+                  judgeRequest(pending),
                   {
                     ...afm,
                     ...(humanDecider !== undefined

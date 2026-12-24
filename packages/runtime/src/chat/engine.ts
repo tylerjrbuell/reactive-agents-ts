@@ -15,7 +15,7 @@ import { EnvironmentTracker, type EnvironmentSeedOption, type EnvironmentSnapsho
 import { ChatEngineCapabilityError } from "./engine-errors.js";
 import { TurnGate } from "./turn-gate.js";
 import { turnPosture, announceModeChange, DEFAULT_CHAT_MODE, type ChatMode } from "./session-mode.js";
-import { TodoCarry, planPosture, originCarry, todoTurnPorts, todoSeedOf, type InitialPlanFindingsOption, type InitialCarriedToolsOption, type OriginOption, type PostureOption, type TodoReportOption, type TodoSeedItem, type TodoSeedOption } from "./todo-seed.js";
+import { TodoCarry, planPosture, originCarry, toolPostureCarry, todoTurnPorts, todoSeedOf, type InitialPlanFindingsOption, type InitialCarriedToolsOption, type OriginOption, type ToolPostureOption, type ToolPosture, type PostureOption, type TodoReportOption, type TodoSeedItem, type TodoSeedOption } from "./todo-seed.js";
 import { announceSteps } from "./plan-step-events.js";
 
 // ─── Engine defaults (spec A7: engine-optional capabilities carry engine defaults) ──
@@ -71,7 +71,7 @@ export interface ChatEngineCapabilities {
   readonly runTask?: (input: TaskInput, opts: {
     history: readonly ChatMessage[];
     maxIterations?: number;
-  } & TodoSeedOption & TodoReportOption & EnvironmentUpdateOption & PostureOption & OriginOption & WorkspaceOption & Pick<ChatOptions, "skills">) => Promise<AgentResult>;
+  } & TodoSeedOption & TodoReportOption & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & WorkspaceOption & Pick<ChatOptions, "skills">) => Promise<AgentResult>;
   /**
    * Agentic streaming. Backed by the host's `ReactiveAgent.runStream()`. Required by
    * `streamTurn()`; absent ⇒ typed capability rejection (Task 4).
@@ -80,7 +80,7 @@ export interface ChatEngineCapabilities {
     history: readonly ChatMessage[];
     density?: StreamDensity;
     signal?: AbortSignal;
-  } & TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & WorkspaceOption & Pick<ChatOptions, "skills">) => RunHandle;
+  } & TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & WorkspaceOption & Pick<ChatOptions, "skills">) => RunHandle;
   /**
    * Plain conversational completion, no tools. Backed by LLMService via
    * `gatewayComplete` at the host edge (the engine folds `direct path`'s mechanics into
@@ -152,7 +152,7 @@ export interface ChatEngineOptions extends EnvironmentSeedOption, InitialPlanFin
    * Hosts generate via the engine module's id helper (Task 3) rather than pinning
    * legacy literal formats.
    */
-  readonly sessionId: string; readonly origin?: RunOrigin; // origin: session default for run-started.origin; per-turn wins
+  readonly sessionId: string; readonly origin?: RunOrigin; readonly toolPosture?: ToolPosture; // origin/toolPosture: session default for run-started.origin; per-turn wins
   /**
    * High-water turn cap for the window passed to path calls. Default: {@link
    * DEFAULT_MAX_WINDOW_TURNS}. The engine records and persists the FULL unwindowed
@@ -261,7 +261,7 @@ export class ChatEngine {
   #maxWindowTurns: number;
   #maxWindowChars: number;
   #onOverflow?: HistoryOverflowHandler;
-  #maxDirectTokens: number; readonly #origin: RunOrigin | undefined;
+  #maxDirectTokens: number; readonly #origin: RunOrigin | undefined; readonly #toolPosture: ToolPosture | undefined;
   /** In-memory session state, oldest first, symmetric user + assistant turns. */
   #history: ChatMessage[] = [];
   /** Serializes turns: concurrent turn()/streamTurn() calls queue FIFO instead of interleaving history. */
@@ -283,7 +283,7 @@ export class ChatEngine {
     this.#sessionId = options?.sessionId ?? "";
     this.#maxWindowTurns = options?.maxWindowTurns ?? DEFAULT_MAX_WINDOW_TURNS;
     this.#maxWindowChars = options?.maxWindowChars ?? DEFAULT_MAX_WINDOW_CHARS;
-    this.#onOverflow = options?.onOverflow; this.#origin = options?.origin;
+    this.#onOverflow = options?.onOverflow; this.#origin = options?.origin; this.#toolPosture = options?.toolPosture;
     this.#maxDirectTokens = options?.maxDirectTokens ?? DEFAULT_MAX_DIRECT_TOKENS;
     const initialHistory = options?.initialHistory ?? [];
     this.#history = [...healShapedAssistantTurns(initialHistory)];
@@ -358,7 +358,7 @@ export class ChatEngine {
       const result = await this.#deps.runTask(input, {
         history,
         maxIterations: options?.maxIterations,
-        ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(this.#mode, options?.posture)), ...originCarry(options?.origin ?? this.#origin),
+        ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(this.#mode, options?.posture)), ...originCarry(options?.origin ?? this.#origin), ...toolPostureCarry(options?.toolPosture ?? this.#toolPosture),
         ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...todoTurnPorts(this.#todo),
       });
       const reply = assembleToolReply(result, options ?? {}, this.#deps.scratchpadEntries?.() ?? {});
@@ -459,7 +459,7 @@ export class ChatEngine {
       const environmentUpdate = await engine.#env.begin(engine.#history.length > 0);
       const handle = streamTask(input, {
         history,
-        ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(engine.#mode, options?.posture)), ...originCarry(options?.origin ?? engine.#origin),
+        ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(engine.#mode, options?.posture)), ...originCarry(options?.origin ?? engine.#origin), ...toolPostureCarry(options?.toolPosture ?? engine.#toolPosture),
         density: options?.density,
         signal: options?.signal, ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}),
         ...todoSeedOf(engine.#todo),

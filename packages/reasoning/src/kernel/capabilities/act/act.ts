@@ -56,7 +56,7 @@ import { contributeGuidance, textSignal } from "../../state/guidance-channel.js"
 import { closeRound } from "./round-hooks.js";
 import { emitToCompose, sentinelDeliverable } from "@reactive-agents/core";
 import { planNextMoveBatches } from "../decide/tool-gating.js";
-import { firstDetachGatedCall } from "./approval-gate.js";
+import { awaitingApprovalState, gateDetachRound } from "./detach-gate.js";
 import { resolveTurnBlockApprovals } from "./batch-approval.js";
 import { terminate } from "../../../kernel/loop/terminate.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
@@ -247,33 +247,18 @@ export function handleActing(
     }
 
     if (pendingCalls.length > 0) {
-      const normalizedPendingCalls = pendingCalls.map(normalizeToolCallArguments);
-
       // ── Durable HITL gate (Phase D) ──────────────────────────────────────────
-      // In detach mode, pause BEFORE executing any flagged call. Gate on the
-      // FIRST flagged call (remaining calls re-surface on resume). The paused
-      // call is stored on meta.awaitingApprovalFor and serialized into the
-      // checkpoint; the engine persists `awaiting-approval` and returns control.
+      // Detach mode pauses BEFORE executing the first flagged call (the rest
+      // re-surface on resume), unless `preJudge` settles it (act/detach-gate.ts).
+      // The paused call goes on meta.awaitingApprovalFor into the checkpoint.
       const approvalPolicy = input.approvalPolicy;
-      if (approvalPolicy?.mode === "detach" && !state.meta.approvalBypass) {
-        const gated = yield* firstDetachGatedCall(normalizedPendingCalls, approvalPolicy, state.iteration, toolService);
-        if (gated) {
-          const paused = transitionState(state, {
-            meta: {
-              ...state.meta,
-              awaitingApprovalFor: {
-                gateId: crypto.randomUUID(),
-                toolName: gated.name,
-                args: gated.arguments,
-              },
-            },
-          });
-          return terminate(paused, {
-            reason: "awaiting-approval",
-            deliverable: sentinelDeliverable("awaiting_approval"),
-          });
-        }
-      }
+      const detach = approvalPolicy?.mode === "detach" && !state.meta.approvalBypass
+        ? yield* gateDetachRound(pendingCalls.map(normalizeToolCallArguments), approvalPolicy, state.iteration, toolService)
+        : undefined;
+      const pauseFor = (s: KernelState, call: ToolCallSpec) =>
+        terminate(awaitingApprovalState(s, call), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
+      if (detach?.pause && detach.runnable.length === 0) return pauseFor(state, detach.pause);
+      const normalizedPendingCalls = detach?.runnable ?? pendingCalls.map(normalizeToolCallArguments);
 
       // ── request_user_input (Task 9 + live rail) ──────────────────────────────
       // Before any other call runs: answered inline when the envelope carries
@@ -307,7 +292,7 @@ export function handleActing(
       }));
       if (beforeActAbort) return yield* finalizeKillswitchExit(roundSnap(), beforeActAbort, []);
       // Atomic multi-tool batch approval (GH #327): resolve all block-mode approvals before any sibling executes.
-      const turnApprovals = yield* resolveTurnBlockApprovals({
+      const turnApprovals = detach?.outcomes ?? (yield* resolveTurnBlockApprovals({
         calls: normalizedPendingCalls,
         healCall, input, state, toolService,
         isBlockedByPolicy: (name) =>
@@ -317,7 +302,7 @@ export function handleActing(
           }).blocked,
         isHandledInline: (name) =>
           name === "final-answer" || (metaToolRegistry.has(name) && ((name === "brief" && !!input.metaTools?.brief) || (name === "pulse" && !!input.metaTools?.pulse) || (name === "todo" && !!input.metaTools?.todo) || (name === "activate-skill" && hasActivatableSkills(input.skillsContext)))),
-      });
+      }));
 
       // `recall` reads the run-scoped scratchpad (currentScratchpadStore). Large tool
       // results are auto-stored under `_tool_result_*` during compression — they must land in
@@ -958,7 +943,7 @@ export function handleActing(
       // All native tool calls executed — transition back to thinking.
       // Any harness signals raised this round flow via pendingGuidance — think.ts
       // reads and clears them at the start of the next turn.
-      return transitionState(state, {
+      const nextState = transitionState(state, {
         steps: allSteps,
         ...(ledgerWithArtifacts ? { ledger: ledgerWithArtifacts } : {}),
         toolsUsed: newToolsUsed,
@@ -977,6 +962,7 @@ export function handleActing(
           ...(conversationAssembly.completionNudgeSent ? { completionNudgeSent: true } : {}),
         },
       });
+      return detach?.pause ? pauseFor(nextState, detach.pause) : nextState;
     }
 
     // No pending native tool calls — shouldn't happen, transition back to thinking.

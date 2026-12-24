@@ -33,7 +33,7 @@ import type { FleetTeamDb } from "./fleet-team.js";
 import { gatewayConfigToBuildParams } from "./gateway-process-manager.js";
 import { receiptOfResult, storeRunReceipt } from "./run-receipt.js";
 import type { RunEventSink } from "./structured-output-event.js";
-import { APPROVAL_POSTURES, narrowToolPosture, resolveToolPostureBundle, type ToolPosture } from "./tool-posture.js";
+import { APPROVAL_POSTURES, narrowToolPosture, resolveToolPostureBundle, toolPostureRunOption, type ToolPosture } from "./tool-posture.js";
 
 function parseConfigJson(raw: string): Record<string, unknown> {
   try {
@@ -267,7 +267,10 @@ export function createLivePeerBotExecutor(
             });
           }
           // `taskId` ties the framework's run to the Cortex child run id the leg and its events are stored under.
-          const result = await agent.run(brief.objective, { taskId: childRunId });
+          const result = await agent.run(brief.objective, {
+            taskId: childRunId,
+            ...toolPostureRunOption(postureBundle.posture),
+          });
           const durationMs =
             typeof result.metadata?.duration === "number" && Number.isFinite(result.metadata.duration)
               ? result.metadata.duration

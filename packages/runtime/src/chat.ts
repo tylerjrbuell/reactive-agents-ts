@@ -19,7 +19,7 @@ export type { ChatMode } from "./chat/session-mode.js";
 import { taskInputText, type TaskInput } from "./agent/task-input.js";
 import { ChatEngineCapabilityError } from "./chat/engine-errors.js";
 import type { StreamDensity } from "./stream-types.js";
-import { originCarry, planPosture, type TodoSeedItem } from "./chat/todo-seed.js";
+import { originCarry, planPosture, toolPostureCarry, type TodoSeedItem, type ToolPosture, type ToolPostureOption } from "./chat/todo-seed.js";
 import { workspaceCarry, type WorkspaceOption } from "./engine/start-run.js";
 import { skillsOption, type SkillsRunOption } from "./runtime-skills-layer.js";
 
@@ -200,6 +200,12 @@ export interface ChatOptions extends WorkspaceOption, SkillsRunOption {
    * origin, else the engine default (`"user"`). Measurement only.
    */
   origin?: RunOrigin;
+  /**
+   * Tool posture this turn runs under, recorded on the run's
+   * `run-started.config.builder.toolPosture` (tool and streaming paths). Overrides
+   * the session's `toolPosture`. Measurement only: it does not change approval decisions.
+   */
+  toolPosture?: ToolPosture;
 }
 
 /**
@@ -222,6 +228,11 @@ export interface SessionOptions {
    * e.g. `"cortex-chat"`. Absent ⇒ `"user"`. A per-turn `ChatOptions.origin` wins.
    */
   origin?: RunOrigin;
+  /**
+   * Tool posture recorded on every run this session starts
+   * (`run-started.config.builder.toolPosture`). A per-turn `ChatOptions.toolPosture` wins.
+   */
+  toolPosture?: ToolPosture;
   /**
    * Persist conversation history to the SQLite session store (requires the
    * memory layer). Default: agent-level `_sessionPersist` (false unless opted in).
@@ -574,7 +585,7 @@ export class AgentSession {
    */
   runStream(
     message: TaskInput,
-    options?: { readonly density?: StreamDensity; readonly signal?: AbortSignal; readonly posture?: RunPosture; readonly origin?: RunOrigin } & WorkspaceOption & SkillsRunOption,
+    options?: { readonly density?: StreamDensity; readonly signal?: AbortSignal; readonly posture?: RunPosture; readonly origin?: RunOrigin } & ToolPostureOption & WorkspaceOption & SkillsRunOption,
   ): RunHandle {
     if (!this.engine) {
       throw new ChatEngineCapabilityError({
@@ -588,6 +599,7 @@ export class AgentSession {
       signal: options?.signal,
       ...planPosture(options?.posture),
       ...originCarry(options?.origin),
+      ...toolPostureCarry(options?.toolPosture),
       ...workspaceCarry(options?.workspace),
       ...skillsOption(options?.skills),
     });

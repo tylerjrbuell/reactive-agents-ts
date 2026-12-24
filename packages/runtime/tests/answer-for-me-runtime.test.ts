@@ -358,3 +358,72 @@ describe("runtime answer-for-me wiring (Wave 1.4b)", () => {
     expect(humanCalls).toBe(0);
   });
 });
+
+describe("detach-mode pre-pause judge on the run envelope", () => {
+  const judgeSays = (value: "approve" | "deny" | "escalate-to-human", confidence = 0.95) =>
+    makeFakeJudgmentLayer(() =>
+      Effect.succeed({
+        verdict: { kind: "choice", value, probabilities: { [value]: confidence }, confidence, calibrated: true },
+      }),
+    );
+  // Durable detach: `durableRuns` set, so the kernel pauses (no live in-process wait).
+  const detachConfig = (answerForMe?: { enabled?: boolean; minConfidence?: number }, durable = true) =>
+    minimalConfig({
+      ...(durable ? { durableRuns: {} } : {}),
+      approvalPolicy: {
+        mode: "detach",
+        tools: ["shell-execute"],
+        ...(answerForMe !== undefined ? { answerForMe } : {}),
+      },
+    });
+  const pending = (command: string) => ({ toolName: "shell-execute", args: { command }, iteration: 0 });
+
+  it("exposes preJudge (and no decide) for detach + answerForMe", () => {
+    const policy = buildRunEnvelopeFromConfig(detachConfig({ minConfidence: 0.7 }), { runTask: "build" }).rails.approvalPolicy;
+    expect(policy?.mode).toBe("detach");
+    expect(policy?.preJudge).toBeDefined();
+    expect(policy?.decide).toBeUndefined();
+  });
+
+  it("no preJudge for detach without answerForMe, or with it disabled", () => {
+    expect(buildRunEnvelopeFromConfig(detachConfig()).rails.approvalPolicy?.preJudge).toBeUndefined();
+    expect(buildRunEnvelopeFromConfig(detachConfig({ enabled: false })).rails.approvalPolicy?.preJudge).toBeUndefined();
+  });
+
+  it("a live (non-durable) detach wait stays on the block seam: decide built, no preJudge", () => {
+    const policy = buildRunEnvelopeFromConfig(detachConfig({ minConfidence: 0.7 }, false)).rails.approvalPolicy;
+    expect(policy?.mode).toBe("block");
+    expect(policy?.decide).toBeDefined();
+    expect(policy?.preJudge).toBeUndefined();
+  });
+
+  it("block mode is unchanged: decide built, no preJudge", () => {
+    const policy = buildRunEnvelopeFromConfig(
+      minimalConfig({ approvalPolicy: { mode: "block", tools: ["x"], answerForMe: { minConfidence: 0.7 } } }),
+    ).rails.approvalPolicy;
+    expect(policy?.decide).toBeDefined();
+    expect(policy?.preJudge).toBeUndefined();
+  });
+
+  it("approve and deny verdicts settle the call and carry the audit fact", async () => {
+    const policy = buildRunEnvelopeFromConfig(detachConfig({ minConfidence: 0.7 }), { runTask: "build" }).rails.approvalPolicy;
+    const layer = (v: "approve" | "deny") => Layer.merge(EventBusLive, judgeSays(v));
+    const approved = await Effect.runPromise(policy!.preJudge!(pending("bun test")).pipe(Effect.provide(layer("approve"))));
+    expect(approved.verdict).toBe("approve");
+    expect(approved.judgment?.decision).toBe("approve");
+    const denied = await Effect.runPromise(policy!.preJudge!(pending("bun test")).pipe(Effect.provide(layer("deny"))));
+    expect(denied.verdict).toBe("deny");
+  });
+
+  it("escalates (human card) on a red line, low confidence, a judge escalation, and a missing judge", async () => {
+    const policy = buildRunEnvelopeFromConfig(detachConfig({ minConfidence: 0.7 }), { runTask: "build" }).rails.approvalPolicy;
+    const run = (cmd: string, judge: Layer.Layer<JudgmentService>) =>
+      Effect.runPromise(policy!.preJudge!(pending(cmd)).pipe(Effect.provide(Layer.merge(EventBusLive, judge))));
+    expect((await run("git push --force origin main", judgeSays("approve"))).verdict).toBe("escalate");
+    expect((await run("bun test", judgeSays("approve", 0.3))).verdict).toBe("escalate");
+    expect((await run("bun test", judgeSays("escalate-to-human"))).verdict).toBe("escalate");
+    const noJudge = await Effect.runPromise(policy!.preJudge!(pending("bun test")).pipe(Effect.provide(EventBusLive)));
+    expect(noJudge.verdict).toBe("escalate");
+    expect(noJudge.judgment?.decision).toBe("escalate-to-human");
+  });
+});

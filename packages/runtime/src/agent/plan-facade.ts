@@ -36,7 +36,7 @@ import {
 } from "@reactive-agents/core";
 import { PlanNoStepsError } from "../errors/plan-no-steps-error.js";
 import { taskInputText, type TaskInput } from "./task-input.js";
-import type { TodoSeedItem } from "../chat/todo-seed.js";
+import type { TodoSeedItem, ToolPosture } from "../chat/todo-seed.js";
 import type { ChatMessage } from "../chat.js";
 import { planSourceOf, watchChecklist, type PlanRuntime, type PlanWatchResult } from "./plan-watch.js";
 import { invalidPlan, mergeFinalPlan, planFromExtensions, type PlanExecOption, type PlanExecution, type PlanExecutorStrategy, type PlanResultLike, type PlanStrategyOption } from "./plan-executor.js";
@@ -65,6 +65,8 @@ export interface PlanRunOptions {
   readonly history?: readonly ChatMessage[];
   /** Caller origin recorded on `run-started.origin`. */
   readonly origin?: RunOrigin;
+  /** Tool posture recorded on `run-started.config.builder.toolPosture` (same as `run({ toolPosture })`). */
+  readonly toolPosture?: ToolPosture;
   /**
    * `agent.plan()` only: plan with this strategy's own planner (`"blueprint"`
    * or `"plan-execute-reflect"`) instead of the posture loop. No tool runs;

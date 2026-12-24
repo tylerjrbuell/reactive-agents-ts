@@ -35,7 +35,7 @@ import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
-import type { ToolPosture } from "./tool-posture.js";
+import { toolPostureRunOption, type ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
 import { resolveScratchDataDir, scratchRemover, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
@@ -654,7 +654,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
           shellLease?.begin();
           void agent
-            .run(params.prompt, { taskId: runId })
+            .run(params.prompt, { taskId: runId, ...toolPostureRunOption(params.toolPosture) })
             .then((result) => {
               costSettled = runCostSettled(result);
               const r = result as {

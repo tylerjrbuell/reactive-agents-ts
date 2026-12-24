@@ -37,7 +37,8 @@ import type { ReactiveAgentsConfig } from "../types.js";
 import { disclosureFloor } from "./run-envelope-config.js";
 import { disclosureHarness, resolveDisclosure, type ResolvedDisclosure } from "./tool-disclosure.js";
 import { leanModeVerifier } from "../lean-verifier.js";
-import { ORIGIN_CONTEXT_KEY } from "../chat/todo-seed.js";
+import { ORIGIN_CONTEXT_KEY, TOOL_POSTURE_CONTEXT_KEY, type ToolPosture } from "../chat/todo-seed.js";
+import { APPROVAL_POSTURES } from "@reactive-agents/tools";
 import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
 
 export const RUN_CONFIG_MAX_CHARS = 8 * 1024;
@@ -113,6 +114,25 @@ function riControllerOption(options: unknown): Parameters<typeof resolveControll
  */
 export function isLeanHarness(config: ReactiveAgentsConfig): boolean {
   return config.verifier === leanModeVerifier;
+}
+
+/**
+ * The opted-in model escalation policy as recorded on `mechanisms.modelEscalation`,
+ * or undefined when it is not configured or inert (blank target model). Only the
+ * fields the caller set are recorded next to `enabled` and `model`.
+ */
+function modelEscalationRecord(config: ReactiveAgentsConfig): Record<string, unknown> | undefined {
+  const esc = config.reasoningOptions?.modelEscalation;
+  const model = esc?.model.trim();
+  if (esc === undefined || model === undefined || model.length === 0) return undefined;
+  return defined({
+    enabled: true,
+    model,
+    maxEscalations: esc.maxEscalations,
+    entropyThreshold: esc.entropyThreshold,
+    stallIterations: esc.stallIterations,
+    emptyArgsTurns: esc.emptyArgsTurns,
+  });
 }
 
 /**
@@ -249,6 +269,7 @@ export function buildRunConfigSnapshot(args: {
     ),
     customVerifier: config.verifier !== undefined && !lean,
     modelRouting: config.modelRouting !== undefined,
+    modelEscalation: modelEscalationRecord(config),
     contract: config.taskContract !== undefined,
     workspaceContext: args.workspaceContext === true,
     ...harnessMechanisms,
@@ -328,17 +349,17 @@ export function buildRunConfigSnapshot(args: {
   return { mechanisms, disclosure, builder: slim, env, ...skills, ...resolvedCalibration, truncated: true };
 }
 
-/** Tool posture a caller may request on `task.metadata.context.toolPosture`. */
-export type ToolPosture = "read-only" | "explicit" | "auto";
+export type { ToolPosture };
 
-const TOOL_POSTURES: readonly string[] = ["read-only", "explicit", "auto"];
+/** The six accepted postures: the canonical approval presets (one source, `@reactive-agents/tools`) plus `"explicit"`. */
+const TOOL_POSTURES: readonly string[] = [...APPROVAL_POSTURES, "explicit"];
 
 /**
- * The run's tool posture from the task carrier. Anything but the three literals
+ * The run's tool posture from the task carrier. Anything but the six postures
  * (invalid string, non-string, absent) reads as unset.
  */
 export function readToolPosture(task: Pick<Task, "metadata">): ToolPosture | undefined {
-  const v = (task.metadata?.context as Record<string, unknown> | undefined)?.["toolPosture"];
+  const v = (task.metadata?.context as Record<string, unknown> | undefined)?.[TOOL_POSTURE_CONTEXT_KEY];
   return typeof v === "string" && TOOL_POSTURES.includes(v) ? (v as ToolPosture) : undefined;
 }
 

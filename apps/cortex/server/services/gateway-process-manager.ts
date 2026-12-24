@@ -44,6 +44,7 @@ import {
   buildToolPosturePolicy,
   resolveToolPosture,
   resolveToolPostureBundle,
+  toolPostureRunOption,
   type ToolPostureBundle,
 } from "./tool-posture.js";
 import { resolveTemplate, unresolvedMessage, type VariableDef } from "./resolve-template.js";
@@ -656,7 +657,7 @@ export class GatewayProcessManager {
       const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
       const startedAt = Date.now();
 
-      void agent.run(prompt, { taskId: runId, origin: "gateway" })
+      void agent.run(prompt, { taskId: runId, origin: "gateway", ...toolPostureRunOption(posture.posture) })
         .then((result) => {
           costSettled = runCostSettled(result);
           const r = result as { status?: string; pendingApproval?: { runId: string }; object?: unknown; objectError?: string };

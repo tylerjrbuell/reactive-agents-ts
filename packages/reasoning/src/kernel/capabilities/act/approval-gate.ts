@@ -58,6 +58,25 @@ export interface ApprovalDecision {
  */
 export type BlockApprovalDecider = (pending: PendingApproval) => Effect.Effect<ApprovalDecision, never>;
 
+/**
+ * The detach-mode pre-pause judge's answer for one gated call. `escalate` (and
+ * any defect or timeout, folded to `escalate` by the kernel) pauses the run for
+ * the human card; `approve`/`deny` settle the call without a pause. `judgment`
+ * is the typed audit fact recorded on the call's observation.
+ */
+export interface PreJudgeVerdict {
+  readonly verdict: "approve" | "deny" | "escalate";
+  readonly reason?: string;
+  readonly judgment?: ApprovalJudgedFact;
+}
+
+/**
+ * Asks the `answer-for-me` judge about one gated call BEFORE a detach-mode
+ * pause. Never fails: the kernel treats a defect or a `timeoutMs` overrun as
+ * `escalate` (fail-closed to the human card, never an auto-approve).
+ */
+export type PreJudge = (pending: PendingApproval) => Effect.Effect<PreJudgeVerdict, never>;
+
 /** One gated call awaiting a decision, as the block-mode decider receives it. */
 export interface PendingApproval {
   readonly toolName: string;
@@ -125,6 +144,14 @@ export interface ResolvedApprovalPolicy extends ApprovalGateConfig {
    * Activates ONLY when `posture === "answer-for-me"` or explicitly configured.
    */
   readonly answerForMe?: ConfiguredAnswerForMe;
+  /**
+   * Detach mode only: judge each gated call before the pause. `approve` runs the
+   * call this iteration with no pause, `deny` refuses it with the judge's reason,
+   * `escalate` (or a defect, or `timeoutMs` overrun) pauses for the human card.
+   * Absent ⇒ the first gated call pauses, as before. The runtime builds it
+   * at config→envelope time.
+   */
+  readonly preJudge?: PreJudge;
 }
 
 /**
@@ -284,6 +311,10 @@ const NO_DECIDER_MESSAGE = (toolName: string): string =>
   `.withApprovalPolicy({ mode: "detach" }) + .withDurableRuns() to pause for ` +
   `durable cross-process approval. Blocked — the call did not run.]`;
 
+/** The refusal observation for a call the approval handler (human or judge) denied. */
+export const handlerDeniedMessage = (toolName: string, reason: string | undefined): string =>
+  `[Tool "${toolName}" was denied by the approval handler.${reason ? ` Reason: ${reason}` : ""} Blocked — the call did not run.]`;
+
 /**
  * Resolve the block-mode approval outcome for one tool call. Pure of any tool
  * execution — it only decides whether the call may proceed.
@@ -356,11 +387,10 @@ export function resolveBlockApproval(
     const withJudgment =
       decision.judgment !== undefined ? { judgment: decision.judgment } : {};
     if (decision.approve) return { gated: true, approved: true, ...withVerdict, ...withJudgment };
-    const reasonSuffix = decision.reason ? ` Reason: ${decision.reason}` : "";
     return {
       gated: true,
       approved: false,
-      message: `[Tool "${toolName}" was denied by the approval handler.${reasonSuffix} Blocked — the call did not run.]`,
+      message: handlerDeniedMessage(toolName, decision.reason),
       ...withVerdict,
       ...withJudgment,
     };

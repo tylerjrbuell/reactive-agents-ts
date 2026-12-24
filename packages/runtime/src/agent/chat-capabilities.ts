@@ -10,7 +10,7 @@ import { Effect, Option, type ManagedRuntime } from 'effect'
 import { ToolService } from '@reactive-agents/tools'
 import type { EnvironmentSnapshotInput } from '../chat/environment-snapshot.js'
 import { EMPTY_COST_SUM, EventBus, addCost, emitErrorSwallowed, errorTag, generateTaskId, type RunOrigin, type RunPosture } from '@reactive-agents/core'
-import { originCarry, planPosture, seedCarry, snapshotToTodoSeed, type TodoSeedOption } from '../chat/todo-seed.js'
+import { originCarry, planPosture, seedCarry, snapshotToTodoSeed, toolPostureCarry, type TodoSeedOption, type ToolPostureOption } from '../chat/todo-seed.js'
 import { watchChecklist, type PlanRuntime } from './plan-watch.js'
 import { workspaceCarry, type WorkspaceOption } from '../engine/start-run.js'
 import { skillsOption, type SkillsRunOption } from '../runtime-skills-layer.js'
@@ -178,12 +178,13 @@ export const sessionEnvironmentOption = (
 })
 
 /** Per-turn options every chat path forwards to the run (posture, origin, environment notice, workspace, skill pins). */
-type TurnRunOptions = { environmentUpdate?: string; posture?: RunPosture; origin?: RunOrigin } & WorkspaceOption & SkillsRunOption
+type TurnRunOptions = { environmentUpdate?: string; posture?: RunPosture; origin?: RunOrigin } & ToolPostureOption & WorkspaceOption & SkillsRunOption
 
 const turnRunOptions = (opts: TurnRunOptions | undefined): TurnRunOptions => ({
     ...(opts?.environmentUpdate ? { environmentUpdate: opts.environmentUpdate } : {}),
     ...planPosture(opts?.posture),
     ...originCarry(opts?.origin),
+    ...toolPostureCarry(opts?.toolPosture),
     ...workspaceCarry(opts?.workspace),
     ...skillsOption(opts?.skills),
 })

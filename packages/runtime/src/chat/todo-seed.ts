@@ -14,6 +14,7 @@
  *                                   `ChecklistUpdated` events of each turn.
  */
 import type { ChecklistItemStatus, ChecklistSnapshot, PlanFinding, RunOrigin, RunPosture, Task, TaskCurrentTurn } from "@reactive-agents/core";
+import type { ApprovalPosture } from "@reactive-agents/tools";
 import { findingsMetadata, findingsOfEntries, mergeFindings, validPlanFindings, type PlanFindingsOption } from "./plan-findings.js";
 import type { CurrentTurnOption } from "../agent/history-block.js";
 import type { AgentStreamEvent } from "../stream-types.js";
@@ -71,6 +72,28 @@ export const ORIGIN_CONTEXT_KEY = "origin";
 export const originCarry = (origin?: RunOrigin): { origin?: RunOrigin } =>
   origin !== undefined ? { origin } : {};
 
+/**
+ * The tool approval posture a caller says a run was started under: the
+ * canonical {@link ApprovalPosture} presets plus `"explicit"` (the caller
+ * supplied its own per-tool policy). Measurement only: it is recorded on
+ * `run-started.config.builder.toolPosture`; it does not change what the
+ * run's approval policy decides.
+ */
+export type ToolPosture = ApprovalPosture | "explicit";
+
+/** Options-bag mixin: the tool posture the run executes under, recorded on `run-started.config`. */
+export interface ToolPostureOption {
+  /** Absent ⇒ nothing is carried and nothing is recorded (bytes identical). Invalid values read as unset. */
+  readonly toolPosture?: ToolPosture;
+}
+
+/** Key under `task.metadata.context` that carries the tool posture into the engine. */
+export const TOOL_POSTURE_CONTEXT_KEY = "toolPosture";
+
+/** Spread-ready carrier: `{ toolPosture }` when set, `{}` otherwise (bytes identical). */
+export const toolPostureCarry = (toolPosture?: ToolPosture): { toolPosture?: ToolPosture } =>
+  toolPosture !== undefined ? { toolPosture } : {};
+
 /** Key under `task.metadata.context` that carries the posture into the engine. */
 export const POSTURE_CONTEXT_KEY = "posture";
 
@@ -88,7 +111,7 @@ export function readPosture(task: Pick<Task, "metadata">): RunPosture | undefine
  * to-do seed, the environment notice, the posture, the origin and the per-run
  * skill pins (`skills: { activate }`, same as `run()`).
  */
-export type TurnCarryOption = TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & SkillsRunOption & CurrentTurnOption;
+export type TurnCarryOption = TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & SkillsRunOption & CurrentTurnOption;
 
 /**
  * Spread into `task.metadata`: {@link todoSeedMetadata} plus the environment notice
@@ -101,6 +124,7 @@ export function turnCarryMetadata(opts: TurnCarryOption): { context?: Record<str
     ...(opts.environmentUpdate ? { [ENVIRONMENT_UPDATE_CONTEXT_KEY]: opts.environmentUpdate } : {}),
     ...(opts.posture === "plan" ? { [POSTURE_CONTEXT_KEY]: opts.posture } : {}),
     ...(opts.origin !== undefined ? { [ORIGIN_CONTEXT_KEY]: opts.origin } : {}),
+    ...(opts.toolPosture !== undefined ? { [TOOL_POSTURE_CONTEXT_KEY]: opts.toolPosture } : {}),
     ...skillsCarry(opts.skills),
   };
   return { ...(Object.keys(context).length > 0 ? { context } : {}), ...(opts.currentTurn ? { currentTurn: opts.currentTurn } : {}) };
