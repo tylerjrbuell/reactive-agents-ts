@@ -7,7 +7,11 @@
  * folds them into the stored trace, so the finished turn reads as one turn. A re-pause stores
  * the accumulated events again (same run id, second gate).
  */
+import type { getChatTurns } from "../db/chat-queries.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
+
+/** The database handle, typed by the existing query modules (no new `bun:sqlite` import). */
+type Database = Parameters<typeof getChatTurns>[0];
 
 /** Most events kept for one paused turn; the newest are kept. */
 export const MAX_PAUSED_LEG_EVENTS = 4_000;
@@ -42,4 +46,30 @@ export function decodePausedLeg(json: string | null | undefined): readonly ChatS
   } catch {
     return [];
   }
+}
+
+/** One tool call of a held turn. `result` is absent for the call the turn is held on. */
+export interface HeldToolCall {
+  readonly name: string;
+  readonly args?: unknown;
+  readonly result?: string;
+}
+
+/**
+ * The tool calls of the session's turns held on an approval: those that succeeded before the pause,
+ * then the one waiting for the decision. A held turn is not in the thread yet, so this is the only
+ * record of what it did when Cortex restarts before the decision.
+ */
+export function heldToolCalls(db: Database, sessionId: string): HeldToolCall[] {
+  const rows = db
+    .prepare(`SELECT tool_name, leg_events_json FROM chat_pending_approvals WHERE session_id = ? ORDER BY created_at ASC, run_id ASC`)
+    .all(sessionId) as { tool_name: string; leg_events_json: string | null }[];
+  return rows.flatMap((row) => [
+    ...decodePausedLeg(row.leg_events_json).flatMap((e): HeldToolCall[] =>
+      e._tag === "ToolCallCompleted" && e.success
+        ? [{ name: e.toolName, args: e.args, ...(e.result !== undefined ? { result: e.result } : {}) }]
+        : [],
+    ),
+    { name: row.tool_name },
+  ]);
 }

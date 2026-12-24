@@ -20,6 +20,7 @@ import type { ToolPosture } from "../services/tool-posture.js";
 import { applySchema } from "../db/schema.js";
 import { getChatTurns } from "../db/chat-queries.js";
 import { insertMcpServer } from "../db/mcp-queries.js";
+import { heldToolCalls } from "../services/chat-paused-leg.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import { durableApprovals } from "../services/durable-approvals.js";
 import { readRunTraceFile } from "../services/run-trace-file.js";
@@ -62,12 +63,15 @@ type Completed = Extract<ChatStreamEvent, { _tag: "ToolCallCompleted" }>;
 const completedCalls = (events: readonly ChatStreamEvent[], toolName: string): Completed[] =>
   events.filter((e): e is Completed => e._tag === "ToolCallCompleted" && e.toolName === toolName);
 
+// The message never names the tool, so nothing can put it on the tool list by name.
+const MESSAGE = "Use the matrix server to send it hello.";
+const REPLY = "The matrix server replied.";
+
 /**
- * One chat turn on its own desk with the `matrix` server registered but not connected. The model
- * loads the server, then calls `matrix/echo`. An approval the run asks for is approved from the
- * desk registry, as the approve route does; `callsWhenAsked` is what the server had received then.
+ * A chat session on its own desk with the `matrix` server registered but not connected, and a model
+ * scripted to load the server, call `matrix/echo`, then answer.
  */
-async function loadThenEcho(toolPosture: ToolPosture) {
+async function matrixSession(toolPosture: ToolPosture, durableRuns: (dir: string) => Record<string, unknown>) {
   const dir = mkdtempSync(join(root, `${toolPosture}-`));
   const logFile = join(dir, "server.log");
   const serverLog = (): string[] => (existsSync(logFile) ? readFileSync(logFile, "utf8").split("\n").filter(Boolean) : []);
@@ -84,21 +88,30 @@ async function loadThenEcho(toolPosture: ToolPosture) {
       toolPosture,
       strategy: "reactive",
       maxIterations: 6,
-      // Off, so the run waits live for the approval. The default durable pause is NOT covered here:
-      // resuming it after a server was loaded in the run fails with `DurableConfigMismatchError`.
-      durableRuns: { enabled: false },
+      durableRuns: durableRuns(dir),
       testScenario: [
+        // An agent rebuilt for the approval starts this script over: with the server's output in hand it answers.
+        // The answer never repeats that output, so `echo:hello` in an event can only come from the server.
+        { match: "echo:hello", text: REPLY },
         { text: "Loading.", toolCall: { name: "load_mcp_server", args: { server: "matrix" } } },
         { text: "Calling.", toolCall: { name: "matrix/echo", args: { text: "hello" } } },
-        // Never repeats the server's output, so `echo:hello` in an event can only come from the server.
-        { text: "The matrix server replied." },
+        { text: REPLY },
       ],
     },
   });
+  return { db, svc, id, serverLog };
+}
+
+/**
+ * One turn that waits live for its approval (durable runs off), so the whole run is one stream and one
+ * trace. The approval is given from the desk registry, as the approve route does; `callsWhenAsked` is
+ * what the server had received then.
+ */
+async function loadThenEcho(toolPosture: ToolPosture) {
+  const { db, svc, id, serverLog } = await matrixSession(toolPosture, () => ({ enabled: false }));
   const events: ChatStreamEvent[] = [];
   const asked: { readonly toolName: string; readonly args: unknown; readonly callsWhenAsked: readonly string[] }[] = [];
-  // The message never names the tool, so nothing can put it on the tool list by name.
-  for await (const e of svc.chatStream(id, "Use the matrix server to send it hello.")) {
+  for await (const e of svc.chatStream(id, MESSAGE)) {
     events.push(e);
     if (e._tag !== "ApprovalRequested") continue;
     asked.push({ toolName: e.toolName, args: e.args, callsWhenAsked: serverLog() });
@@ -110,8 +123,55 @@ async function loadThenEcho(toolPosture: ToolPosture) {
   return { events, asked, serverLog: serverLog(), runId: runId ?? "" };
 }
 
+/** One turn on the default durable path: the model loads the server and the run is held on `matrix/echo`. */
+async function pauseOnEcho() {
+  // No `enabled`: durable runs are on by default. `dir` only keeps their store out of the real one.
+  const session = await matrixSession("auto", (dir) => ({ dir: join(dir, "durable") }));
+  const events: ChatStreamEvent[] = [];
+  for await (const e of session.svc.chatStream(session.id, MESSAGE)) events.push(e);
+  // What a restart reads to connect the servers this turn loaded, stored by the pause itself.
+  expect(heldToolCalls(session.db, session.id)).toMatchObject([
+    { name: "load_mcp_server", args: { server: "matrix" }, result: expect.stringContaining('"loaded":true') },
+    { name: "matrix/echo" },
+  ]);
+  const paused = events.at(-1);
+  expect(paused).toMatchObject({ _tag: "StreamCompleted", pendingApproval: { toolName: "matrix/echo", args: { text: "hello" } } });
+  expect(session.serverLog()).toEqual(["start"]);
+  return { ...session, runId: (paused?._tag === "StreamCompleted" && paused.pendingApproval?.runId) || "" };
+}
+
+/** Approve the held run on `svc` as the approve route does, and follow it to its end. */
+async function approve(svc: ChatSessionService, id: string, runId: string): Promise<ChatStreamEvent[]> {
+  const started = await svc.approvals.startResolve(id, runId, "approved");
+  if (!started.ok) throw new Error(started.message);
+  const events: ChatStreamEvent[] = [];
+  for await (const e of started.events) events.push(e);
+  return events;
+}
+
+const echoCalls = (log: readonly string[]): string[] => log.filter((line) => line.startsWith("call:"));
+
 describe("a server loaded with load_mcp_server, in the same Cortex chat run", () => {
-  it("auto posture: its tool waits for approval, then runs on the server", async () => {
+  it("auto posture: its tool waits for approval, then the resumed run calls it on the server once", async () => {
+    const { svc, id, runId, serverLog } = await pauseOnEcho();
+    const events = await approve(svc, id, runId);
+    expect(completedCalls(events, "matrix/echo")).toMatchObject([{ success: true, result: expect.stringContaining("echo:hello") }]);
+    expect(events.at(-1)).toMatchObject({ _tag: "StreamCompleted", output: REPLY });
+    expect(echoCalls(serverLog())).toEqual(["call:echo"]);
+  }, 60_000);
+
+  it("auto posture: an approval given after a Cortex restart still reaches the server once", async () => {
+    const { db, svc, id, runId, serverLog } = await pauseOnEcho();
+    await svc.disposeAll();
+    const restarted = new ChatSessionService(db);
+    opened.push({ svc: restarted, db });
+    const events = await approve(restarted, id, runId);
+    expect(completedCalls(events, "matrix/echo")).toMatchObject([{ success: true, result: expect.stringContaining("echo:hello") }]);
+    expect(events.at(-1)).toMatchObject({ _tag: "StreamCompleted", output: REPLY });
+    expect(echoCalls(serverLog())).toEqual(["call:echo"]);
+  }, 60_000);
+
+  it("auto posture: a run that waits live for the approval calls it on the server", async () => {
     const { events, asked, serverLog } = await loadThenEcho("auto");
     expect(asked).toEqual([{ toolName: "matrix/echo", args: { text: "hello" }, callsWhenAsked: ["start"] }]);
     expect(completedCalls(events, "matrix/echo")).toMatchObject([{ success: true, result: expect.stringContaining("echo:hello") }]);

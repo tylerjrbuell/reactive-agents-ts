@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { ToolService, makeDiscoverToolsHandler } from "@reactive-agents/tools";
 import { applySchema } from "../db/schema.js";
+import { createChatSession } from "../db/chat-queries.js";
 import {
   insertMcpServer,
   replaceMcpCachedTools,
@@ -220,7 +221,9 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     db.close();
   });
 
-  it("excludes connectedServerIds from system prompt line and truthfully notes next-turn loading", () => {
+  // A durable run resumes only under the system prompt it paused with, so nothing a run or a
+  // restart does to load state may change this line.
+  it("names every enabled server in the prompt line, the same whatever is loaded or cached", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-notion", {
       name: "notion",
@@ -241,24 +244,68 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
       { toolName: "airbnb/search", description: "Search listings" },
     ]);
 
-    const line = formatMcpCatalogSystemLine(db, new Set(["srv-notion"]));
-    expect(line).toBeDefined();
-    expect(line).toContain("airbnb (1 tools)");
-    expect(line).not.toContain("notion");
-    expect(line).toContain("next turn");
+    insertMcpServer(db, "srv-slack", { name: "slack", transport: "stdio", command: "npx", args: ["-y", "slack-mcp"] });
+    setMcpServerEnabled(db, "srv-slack", false);
 
-    const ext = composeLazyMcpExtensions({
-      sessionId: "sess-connected",
-      db,
-      state: new McpLazyTurnState(),
-      posture: "auto",
-      connectedServerIds: ["srv-notion"],
-    });
-    expect(ext.systemLines[0]).toContain("airbnb (1 tools)");
-    expect(ext.systemLines[0]).not.toContain("notion");
-    expect(ext.systemLines[0]).toContain("next turn");
-    const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
+    const state = new McpLazyTurnState();
+    const compose = (connectedServerIds: readonly string[] = []) =>
+      composeLazyMcpExtensions({ sessionId: "sess-connected", db, state, posture: "auto", connectedServerIds });
+    const before = compose();
+    const line = formatMcpCatalogSystemLine(db);
+    expect(line).toContain("MCP servers: airbnb, notion. ");
+    expect(line).not.toContain("slack");
+    expect(line).toContain("next turn");
+    expect(before.systemLines).toEqual([line ?? ""]);
+    const tool = before.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
     expect(tool?.definition.description).toContain("next turn");
+
+    expect(compose(["srv-notion"]).systemLines).toEqual(before.systemLines);
+    state.load("sess-connected", "srv-notion");
+    state.load("sess-connected", "srv-airbnb");
+    replaceMcpCachedTools(db, "srv-airbnb", [
+      { toolName: "airbnb/search", description: "Search listings" },
+      { toolName: "airbnb/book", description: "Book a listing" },
+    ]);
+    expect(compose().systemLines).toEqual(before.systemLines);
+    db.close();
+  });
+
+  it("words the prompt line for how a loaded server's tools are reached", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-notion", { name: "notion", transport: "stdio", command: "npx", args: ["-y", "notion-mcp"] });
+    const byName = formatMcpCatalogSystemLine(db, { liveHydration: true, toolDiscovery: false });
+    expect(byName).toContain("callable by name on the next step");
+    expect(byName).not.toContain("discover-tools");
+    expect(formatMcpCatalogSystemLine(db, { liveHydration: true })).toContain("searchable via discover-tools on the next step");
+    setMcpServerEnabled(db, "srv-notion", false);
+    expect(formatMcpCatalogSystemLine(db)).toBeUndefined();
+    db.close();
+  });
+
+  it("restores after a restart the servers a turn held on an approval loaded, not the ones it failed to load", () => {
+    const db = makeDb();
+    for (const name of ["notion", "airbnb", "umami", "github"]) {
+      insertMcpServer(db, `srv-${name}`, { name, transport: "stdio", command: "npx", args: ["-y", name] });
+    }
+    const load = (server: string, loaded: boolean) => ({
+      _tag: "ToolCallCompleted",
+      toolName: LOAD_MCP_SERVER_TOOL_NAME,
+      callId: server,
+      durationMs: 1,
+      success: true,
+      args: { server },
+      result: JSON.stringify({ loaded }),
+    });
+    const held = createChatSession(db, { agentConfig: {} });
+    const other = createChatSession(db, { agentConfig: {} });
+    db.prepare(
+      `INSERT INTO chat_pending_approvals (run_id, session_id, user_message, gate_id, tool_name, args_json, created_at, leg_events_json)
+       VALUES ('run-1', ?, 'hi', 'gate-1', 'notion/delete_page', '{}', 1, ?)`,
+    ).run(held, JSON.stringify([load("airbnb", true), load("umami", false)]));
+
+    // notion: the held call's own server. github: never touched.
+    expect(new McpLazyTurnState().loadedIds(held, db).sort()).toEqual(["srv-airbnb", "srv-notion"]);
+    expect(new McpLazyTurnState().loadedIds(other, db)).toEqual([]);
     db.close();
   });
 
@@ -292,7 +339,7 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
       onHydrationStatus: (id, status, error) => statuses.push([id, status, error]),
     });
 
-    expect(ext.systemLines[0]).toContain("connect live");
+    expect(ext.systemLines[0]).toContain("connects live");
     const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
     expect(tool.definition.description).toContain("live");
 

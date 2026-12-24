@@ -114,7 +114,7 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
     db.close();
   }, 15000);
 
-  it("composeChatControlExtensions excludes agentConfig.mcpServerIds from availableLazyServers and systemLines", () => {
+  it("composeChatControlExtensions excludes agentConfig.mcpServerIds from availableLazyServers; the prompt line names every enabled server", () => {
     const db = makeDb();
     insertMcpServer(db, "srv-notion", {
       name: "notion",
@@ -168,9 +168,8 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
       },
     ]);
     expect(ext.systemLines.length).toBe(1);
-    expect(ext.systemLines[0]).toContain("airbnb (1 tools)");
-    expect(ext.systemLines[0]).not.toContain("notion");
-    expect(ext.systemLines[0]).not.toContain("umami");
+    // The prompt line names every enabled server; which of them are loaded is on the tool list.
+    expect(ext.systemLines[0]).toContain("MCP servers: airbnb, notion, umami.");
     expect(ext.systemLines[0]).toContain("next turn");
 
     const loadTool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
