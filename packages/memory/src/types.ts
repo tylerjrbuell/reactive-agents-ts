@@ -439,6 +439,22 @@ export type MemoryBootstrapResult = typeof MemoryBootstrapResultSchema.Type;
 export const EvictionPolicy = Schema.Literal("fifo", "lru", "importance");
 export type EvictionPolicy = typeof EvictionPolicy.Type;
 
+// ─── Markdown Sync Config ───
+
+/**
+ * Opt-in configuration for run-boundary Markdown projection sync.
+ *
+ * SQLite remains the single source of truth. When `enabled` is `false`
+ * (the default), `bootstrap()` and `flush()` perform zero extra sync I/O.
+ */
+export const MarkdownSyncConfigSchema = Schema.Struct({
+  /** Enable run-boundary sync with `memory-sync.md`. */
+  enabled: Schema.Boolean,
+  /** Optional base directory override for `memory-sync.md`. Defaults to the database base directory. */
+  dir: Schema.optional(Schema.String),
+});
+export type MarkdownSyncConfig = typeof MarkdownSyncConfigSchema.Type;
+
 // ─── Memory Config ───
 
 /**
@@ -494,6 +510,8 @@ export const MemoryConfigSchema = Schema.Struct({
     /** Maximum number of links per memory entry */
     maxLinksPerEntry: Schema.Number,
   }),
+  /** Opt-in run-boundary Markdown projection sync (disabled by default). */
+  markdownSync: Schema.optional(MarkdownSyncConfigSchema),
 });
 export type MemoryConfig = typeof MemoryConfigSchema.Type;
 
@@ -540,6 +558,7 @@ export const defaultMemoryConfig = (agentId: string): MemoryConfig => ({
     linkingThreshold: 0.85,
     maxLinksPerEntry: 10,
   },
+  markdownSync: { enabled: false },
 });
 
 // ─── Memory LLM Interface ───

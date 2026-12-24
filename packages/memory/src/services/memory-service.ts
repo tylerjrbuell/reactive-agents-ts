@@ -18,6 +18,10 @@ import { SemanticMemoryService, formatSemanticMarkdown } from "./semantic-memory
 import { EpisodicMemoryService } from "./episodic-memory.js";
 import { ProceduralMemoryService } from "./procedural-memory.js";
 import { MemoryFileSystem } from "../fs/memory-file-system.js";
+import {
+  syncMarkdownOnBootstrap,
+  syncMarkdownOnFlush,
+} from "../fs/markdown-sync.js";
 import { ZettelkastenService } from "../indexing/zettelkasten.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { buildBootstrapRecallEvents, buildCapabilityClaimsFilteredEvent } from "./recall-event.js";
@@ -140,6 +144,9 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
             ? path.dirname(path.dirname(config.dbPath))
             : path.dirname(config.dbPath);
 
+      const syncEnabled = config.markdownSync?.enabled === true;
+      const syncBasePath = config.markdownSync?.dir ?? basePath;
+
       return {
         bootstrap: (agentId, taskId) =>
           Effect.gen(function* () {
@@ -147,6 +154,23 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
             yield* fileSystem
               .ensureDirectory(agentId, basePath)
               .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:107", tag: errorTag(err) })));
+
+            // Opt-in run-boundary Markdown sync (zero extra I/O when disabled).
+            if (syncEnabled) {
+              yield* syncMarkdownOnBootstrap({
+                agentId,
+                basePath: syncBasePath,
+                semantic,
+                selfNames: config.selfNames,
+              }).pipe(
+                Effect.catchAll((err) =>
+                  emitErrorSwallowed({
+                    site: "memory/src/services/memory-service.ts:markdown-sync-bootstrap",
+                    tag: errorTag(err),
+                  }).pipe(Effect.as({ ingested: 0, skipped: 0, warnings: [] })),
+                ),
+              );
+            }
 
             // Generate semantic context from live SQLite (not stale memory.md).
             // When EventBus + taskId are present, load the top-50 window once
@@ -240,6 +264,15 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
               config.semantic.maxMarkdownLines,
             );
             yield* fileSystem.writeMarkdown(agentId, markdown, basePath);
+            if (syncEnabled) {
+              yield* syncMarkdownOnFlush({
+                agentId,
+                basePath: syncBasePath,
+                semantic,
+                procedural: _procedural,
+                episodic,
+              });
+            }
             if (eb) {
               yield* eb.publish({ _tag: "MemoryFlushed", agentId })
                 .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:155", tag: errorTag(err) })));
