@@ -264,7 +264,7 @@ describe("fleet-delegation-runner (Item 185)", () => {
       }),
     );
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     const err = (await res.json()) as { code: string; error: string };
     expect(err.code).toBe("posture-escalation-rejected");
     expect(seenBriefs.length).toBe(0);

@@ -115,19 +115,43 @@ export function normalizeVersion(version: string | null | undefined): string | n
   return trimmed ? trimmed : null;
 }
 
-/** Decide which modal (if any) should open automatically on entry. Never stacks both. */
-export function resolveFirstRunModal(input: {
+/** The preference state the first-run decision reads. */
+export interface FirstRunInput {
   readonly seenOnboarding: boolean;
   readonly lastSeenVersion: string | null;
   readonly currentVersion: string | null;
   readonly hydrated: boolean;
-}): FirstRunModalKind {
+}
+
+/**
+ * Decide which modal (if any) should open automatically on entry. Never stacks both.
+ *
+ * What's new opens only for a desk that has a recorded version older than the running one. A desk
+ * that finished onboarding but never recorded a version (onboarding completed while the version
+ * was unknown, or preferences seeded without it) has no "since" to report, so it opens nothing and
+ * {@link firstRunBaselinePatch} records the running version instead; otherwise the modal would
+ * reopen on every load until someone dismissed it.
+ */
+export function resolveFirstRunModal(input: FirstRunInput): FirstRunModalKind {
   if (!input.hydrated) return null;
   if (!input.seenOnboarding) return "onboarding";
   const current = normalizeVersion(input.currentVersion);
   if (!current) return null;
-  if (normalizeVersion(input.lastSeenVersion) !== current) return "whats-new";
+  const last = normalizeVersion(input.lastSeenVersion);
+  if (last === null) return null;
+  if (last !== current) return "whats-new";
   return null;
+}
+
+/**
+ * Preference patch that records the running version for a desk that finished onboarding without one,
+ * or null when nothing needs recording. Pairs with {@link resolveFirstRunModal}.
+ */
+export function firstRunBaselinePatch(input: FirstRunInput): { readonly lastSeenVersion: string } | null {
+  if (!input.hydrated || !input.seenOnboarding) return null;
+  const current = normalizeVersion(input.currentVersion);
+  if (!current || normalizeVersion(input.lastSeenVersion) !== null) return null;
+  return { lastSeenVersion: current };
 }
 
 /** Preference patch persisted when completing or skipping onboarding. */

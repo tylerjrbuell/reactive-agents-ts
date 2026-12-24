@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   ONBOARDING_STEPS,
   clampOnboardingStep,
+  firstRunBaselinePatch,
   normalizeVersion,
   onboardingCompletePatch,
   resolveFirstRunModal,
@@ -51,14 +52,24 @@ describe("first-run modal gating", () => {
       }),
     ).toBe("whats-new");
 
-    expect(
-      resolveFirstRunModal({
-        seenOnboarding: true,
-        lastSeenVersion: null,
-        currentVersion: "0.22.0",
-        hydrated: true,
-      }),
-    ).toBe("whats-new");
+  });
+
+  test("onboarded desk with no recorded version opens nothing and gets a baseline (no reopen on every load)", () => {
+    const input = { seenOnboarding: true, lastSeenVersion: null, currentVersion: "0.24.0", hydrated: true } as const;
+    expect(resolveFirstRunModal(input)).toBeNull();
+    expect(firstRunBaselinePatch(input)).toEqual({ lastSeenVersion: "0.24.0" });
+    // Once the baseline is saved, the next load is still silent and needs no further patch.
+    const saved = { ...input, lastSeenVersion: "0.24.0" };
+    expect(resolveFirstRunModal(saved)).toBeNull();
+    expect(firstRunBaselinePatch(saved)).toBeNull();
+  });
+
+  test("no baseline before hydration, before onboarding, without a running version, or when one is recorded", () => {
+    const base = { seenOnboarding: true, lastSeenVersion: null, currentVersion: "0.24.0", hydrated: true } as const;
+    expect(firstRunBaselinePatch({ ...base, hydrated: false })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, seenOnboarding: false })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, currentVersion: null })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, lastSeenVersion: "0.23.0" })).toBeNull();
   });
 
   test("returning user on current version sees nothing", () => {

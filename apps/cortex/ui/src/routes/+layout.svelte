@@ -14,6 +14,7 @@
   import {
     normalizeVersion,
     onboardingCompletePatch,
+    firstRunBaselinePatch,
     resolveFirstRunModal,
     whatsNewDismissPatch,
     type FirstRunModalKind,
@@ -153,14 +154,16 @@
         .catch(() => null),
     ]).then(([synced, version]) => {
       currentVersion = version;
-      if (activeFirstRunModal === null) {
-        activeFirstRunModal = resolveFirstRunModal({
-          seenOnboarding: synced.seenOnboarding,
-          lastSeenVersion: synced.lastSeenVersion,
-          currentVersion: version,
-          hydrated: true,
-        });
-      }
+      const firstRun = {
+        seenOnboarding: synced.seenOnboarding,
+        lastSeenVersion: synced.lastSeenVersion,
+        currentVersion: version,
+        hydrated: true,
+      } as const;
+      if (activeFirstRunModal === null) activeFirstRunModal = resolveFirstRunModal(firstRun);
+      // An onboarded desk with no recorded version gets the running one, so What's new cannot reopen every load.
+      const baseline = firstRunBaselinePatch(firstRun);
+      if (baseline) settings.save(baseline);
     });
 
     // Settings · Appearance: keep the theme and html[data-motion] in step with

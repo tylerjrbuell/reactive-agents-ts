@@ -96,7 +96,7 @@ describe("fleet-team service & monotonic narrowing", () => {
     });
     expect(resAuto.ok).toBe(false);
     if (!resAuto.ok) {
-      expect(resAuto.status).toBe(400);
+      expect(resAuto.status).toBe(422);
       expect(resAuto.code).toBe("posture-escalation-rejected");
     }
 
@@ -115,6 +115,7 @@ describe("fleet-team service & monotonic narrowing", () => {
     });
     expect(resExplicit.ok).toBe(false);
     if (!resExplicit.ok) {
+      expect(resExplicit.status).toBe(422);
       expect(resExplicit.code).toBe("posture-escalation-rejected");
     }
 

@@ -15,6 +15,7 @@ import { Schema } from "effect";
 import { getGatewayAgent, getGatewayAgents, updateGatewayAgent } from "../db/queries.js";
 import { asOptionalString, isRecord, resolveBotRole } from "./autonomics-config.js";
 import { readStoredTierProfile } from "./autonomics-policy.js";
+import { POSTURE_ESCALATION_STATUS, postureEscalationRejection } from "./posture-escalation.js";
 import { syncBotHomeSessionConfig } from "./bot-home-chat.js";
 import { isToolPostureNarrowerOrEqual, parseToolPosture, ToolPostureSchema, type ToolPosture } from "./tool-posture.js";
 export {
@@ -101,7 +102,7 @@ export interface FleetBotSummary {
 /** Validation/lookup error returned by `getBotTeam` / `updateBotTeam`. */
 export interface FleetTeamError {
   readonly ok: false;
-  readonly status: 400 | 404;
+  readonly status: 400 | 404 | typeof POSTURE_ESCALATION_STATUS;
   readonly code: string;
   readonly error: string;
 }
@@ -378,12 +379,7 @@ export function validateBotTeamConfig(
         };
       }
       if (!isPostureNarrowerOrEqual(parentPosture, parsed)) {
-        return {
-          ok: false,
-          status: 400,
-          code: "posture-escalation-rejected",
-          error: `Monotonic narrowing violation: parent posture "${parentPosture}" cannot grant "${parsed}" to peer "${peerBotId}" (child ⊆ parent required).`,
-        };
+        return postureEscalationRejection(parentPosture, parsed, `peer "${peerBotId}"`);
       }
       toolPosture = parsed;
     }

@@ -192,7 +192,7 @@
     </div>
   </div>
 {:else}
-  <div class="list-wrap">
+  <div class="list-wrap cx-wrap">
     <div class="toolbar">
       <span class="count">{gatewayAgents.length} agent{gatewayAgents.length !== 1 ? "s" : ""}</span>
       {#if gatewayAgents.length > 0}
@@ -213,7 +213,7 @@
       <Button variant="primary" icon="plus" onclick={onNewAgent}>New agent</Button>
     </div>
 
-    <div class="list">
+    <div class="list cx-wrap">
     {#if gatewayLoading}
       <p class="note" role="status">Loading saved agents…</p>
     {:else if gatewayAgents.length === 0}
@@ -227,7 +227,7 @@
       {#each gatewayAgents as agent (agent.agentId)}
         {@const st = savedAgentStatusOf(agent.status)}
         {@const s = agentStats[agent.agentId]}
-        <li class="row">
+        <li class="row cx-wrap">
           <input
             type="checkbox"
             class="sel"
@@ -237,12 +237,12 @@
           />
           <div class="main">
             <div class="name-line">
-              <span class="name">{agent.name}</span>
+              <span class="name cx-wrap">{agent.name}</span>
               <Badge tone={agent.agentType === "gateway" ? "accent" : "neutral"}>{agent.agentType === "gateway" ? "Gateway" : "On demand"}</Badge>
               <Badge tone={st.tone}>{st.label}</Badge>
               {#if agent.schedule}<Badge tone="io" data><Icon name="clock" size="sm" />{agent.schedule}</Badge>{/if}
             </div>
-            <div class="meta">
+            <div class="meta cx-wrap">
               <span>{agent.config?.provider ?? "?"} / {agent.config?.model || "default"}</span>
               <span>{agent.config?.strategy ?? "reactive"}</span>
               <span>{agent.runCount} run{agent.runCount === 1 ? "" : "s"}</span>
@@ -299,17 +299,16 @@
   .task :global(.task-text) { min-height: 8.5rem; font-family: var(--cortex-font-ui); font-size: var(--cortex-t-sm); }
   .note { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
 
-  .list-wrap { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: 16px 32px 24px; gap: 12px; }
+  .list-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 32px 24px; gap: 12px; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .count { font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .selall { display: inline-flex; align-items: center; gap: 6px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); cursor: pointer; }
   .selall input, .sel { accent-color: var(--cortex-accent-fill); }
   .grow { flex: 1; }
-  .list { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; }
-  /* One implicit column that may shrink: a long unbroken name must wrap inside its row, never widen the list past the actions. */
+  .list { flex: 1; min-height: 0; overflow-y: auto; }
+  /* One implicit column that may shrink; with `cx-wrap` on the row and name, a long unbroken name wraps inside its row. */
   .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 1280px; }
   .row {
-    min-width: 0;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -321,8 +320,8 @@
   .sel { margin-top: 4px; flex: none; }
   .main { flex: 1; min-width: 0; display: grid; gap: 6px; }
   .name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .name { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-family: var(--cortex-font-data); font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; overflow-wrap: anywhere; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
+  .name { font-family: var(--cortex-font-data); font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; flex: none; }
   @media (max-width: 1100px) { .form-grid { grid-template-columns: 1fr; } .form-side { position: static; } }
 </style>

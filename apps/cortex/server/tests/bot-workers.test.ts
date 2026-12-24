@@ -133,7 +133,7 @@ describe("bot-workers service (Item 179)", () => {
     });
     expect(escalatedFromExplicit.ok).toBe(false);
     if (!escalatedFromExplicit.ok) {
-      expect(escalatedFromExplicit.status).toBe(400);
+      expect(escalatedFromExplicit.status).toBe(422);
       expect(escalatedFromExplicit.code).toBe("posture-escalation-rejected");
     }
 
@@ -144,7 +144,7 @@ describe("bot-workers service (Item 179)", () => {
     });
     expect(escalatedFromReadOnly.ok).toBe(false);
     if (!escalatedFromReadOnly.ok) {
-      expect(escalatedFromReadOnly.status).toBe(400);
+      expect(escalatedFromReadOnly.status).toBe(422);
       expect(escalatedFromReadOnly.code).toBe("posture-escalation-rejected");
     }
 
