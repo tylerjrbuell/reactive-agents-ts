@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeAll, afterAll } from "bun:test";
 import { rmDbFiles, tmpDbPath } from "./helpers/tmp-db.js";
 import { openDatabase } from "../db/schema.js";
-import { appendChatTurn, getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
+import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
 import { ChatSessionService, turnsToChatMessages } from "../services/chat-session-service.js";
 
 const DB = tmpDbPath("chat-shaped");
@@ -47,18 +47,13 @@ describe("turnsToChatMessages", () => {
 });
 
 describe("persistTurn", () => {
-  it("does not persist a shaped reply; normal replies persist; stored contaminated rows survive", async () => {
+  it("stores a shaped reply too (the user saw it); only model history hides it", async () => {
+    // End to end through the real engine: chat-shaped-reply-persist.test.ts.
     const id = await svc.createSession({ name: "S", agentConfig: { provider: "test", model: "test-model" } });
     const persist = (svc as unknown as { persistTurn: (s: string, u: string, r: string, t: number, tu?: string[]) => void }).persistTurn.bind(svc);
-    persist(id, "go", SHAPED, 1);
-    expect(getChatTurns(db, id)).toHaveLength(0);
     persist(id, "go", "fine", 1);
-    expect(getChatTurns(db, id).map((t) => t.content)).toEqual(["go", "fine"]);
-    // pre-existing contaminated rows are not deleted, only hidden from model history
-    appendChatTurn(db, { sessionId: id, role: "user", content: "old", tokensUsed: 0 });
-    appendChatTurn(db, { sessionId: id, role: "assistant", content: SHAPED, tokensUsed: 0 });
-    const stored = getChatTurns(db, id);
-    expect(stored).toHaveLength(4);
-    expect(turnsToChatMessages(stored).map((m) => m.content)).toEqual(["go", "fine"]);
+    persist(id, "search", SHAPED, 1);
+    expect(getChatTurns(db, id).map((t) => t.content)).toEqual(["go", "fine", "search", SHAPED]);
+    expect(turnsToChatMessages(getChatTurns(db, id)).map((m) => m.content)).toEqual(["go", "fine"]);
   });
 });
