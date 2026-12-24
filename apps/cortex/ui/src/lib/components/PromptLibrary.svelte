@@ -13,6 +13,7 @@
   import { emptyPromptsText, pickerPrompts } from "$lib/prompt-picker.js";
   import { attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import { snapshotBadge } from "$lib/prompt-snapshot.js";
@@ -46,6 +47,15 @@
   // Initial value only: the form keeps the user's pick after it opens.
   let saveType = $state<PromptType>(untrack(() => defaultSaveType));
   let showSaveForm = $state(false);
+
+  async function deletePrompt(p: StoredPrompt): Promise<void> {
+    const ok = await confirmAction({
+      title: `Delete ${p.name || "this prompt"}?`,
+      message: "The saved prompt is deleted. This cannot be undone.",
+      confirmLabel: "Delete prompt",
+    });
+    if (ok) await promptStore.delete(p.id);
+  }
 
   const unsubscribe = promptStore.subscribe((p) => (prompts = p));
   onMount(() => {
@@ -137,7 +147,7 @@
           <span class="snip">{p.body.slice(0, 80)}{p.body.length > 80 ? "…" : ""}</span>
         </button>
         <IconButton id="pl-edit-{p.id}" icon="edit" size="sm" label={`Edit ${p.name || "prompt"}`} tip="Edit (E)" onclick={() => (editingId = p.id)} />
-        <IconButton icon="trash" size="sm" label={`Delete ${p.name || "prompt"}`} onclick={() => void promptStore.delete(p.id)} />
+        <IconButton icon="trash" size="sm" label={`Delete ${p.name || "prompt"}`} onclick={() => void deletePrompt(p)} />
       </li>
       {/if}
     {/each}

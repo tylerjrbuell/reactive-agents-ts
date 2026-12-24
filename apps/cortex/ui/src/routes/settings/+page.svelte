@@ -11,6 +11,7 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { loadProviders, PROVIDER_FALLBACK, type ProviderOption } from "$lib/providers.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import { settings as settingsStore, DEFAULTS, type CortexSettings } from "$lib/stores/settings.js";
   import { MOTION_OPTIONS, parseMotion } from "$lib/motion.js";
   import { THEME_OPTIONS, parseTheme } from "$lib/theme.js";
@@ -172,7 +173,13 @@
     setTimeout(() => (saved = false), 2000);
   }
 
-  function resetSettings() {
+  async function resetSettings() {
+    const ok = await confirmAction({
+      title: "Reset all settings?",
+      message: "Every Cortex setting returns to its default, including the saved default provider and model.",
+      confirmLabel: "Reset settings",
+    });
+    if (!ok) return;
     localSettings = { ...DEFAULTS };
     settingsStore.reset();
     toast.info("Settings reset to defaults");
