@@ -6,16 +6,22 @@
  * Root events are offered exactly as projected; descendant events go through the
  * SAME projection and are wrapped once as `SubAgentActivity`; foreign events are
  * dropped.
+ *
+ * A descendant's `StreamCompleted` is its last chunk: a child run can still
+ * publish afterwards (its background memory flush reports lifecycle phases on
+ * the shared bus), at any time up to and past the root's final answer.
  */
 import { Effect } from "effect";
 import type { RunNode, RunTree } from "@reactive-agents/core";
 import type { AgentStreamEvent, SubAgentRunInfo } from "../stream-types.js";
 import type { AgentOutcome } from "../builder/agent-result.js";
 
-/** Tree plus whether descendant activity is forwarded (full density only). */
+/** Per-stream routing state: the run tree, whether descendant activity is forwarded (full density only), and which descendants already ended. */
 export interface StreamScope {
   readonly tree: RunTree;
   readonly wrapDescendants: boolean;
+  /** Task ids of descendants whose `StreamCompleted` was routed. */
+  readonly endedRuns: Set<string>;
 }
 
 export type Projected = AgentStreamEvent | readonly AgentStreamEvent[] | undefined;
@@ -46,13 +52,15 @@ export function routeScoped<E extends { readonly taskId?: unknown }>(
 ): Effect.Effect<void> {
   const resolved = scope.tree.scopeOf(String(event.taskId ?? ""));
   if (resolved.kind === "foreign") return Effect.void;
-  if (resolved.kind === "descendant" && !scope.wrapDescendants) return Effect.void;
+  if (resolved.kind === "descendant" && (!scope.wrapDescendants || scope.endedRuns.has(resolved.node.taskId))) {
+    return Effect.void;
+  }
   const out = project(event);
   if (out === undefined) return Effect.void;
   const chunks: readonly AgentStreamEvent[] = Array.isArray(out) ? out : [out as AgentStreamEvent];
-  const scoped =
-    resolved.kind === "root" ? chunks : chunks.map((c) => wrapSubAgent(resolved.node, c));
-  return Effect.forEach(scoped, offer, { discard: true });
+  if (resolved.kind === "root") return Effect.forEach(chunks, offer, { discard: true });
+  if (chunks.some((c) => c._tag === "StreamCompleted")) scope.endedRuns.add(resolved.node.taskId);
+  return Effect.forEach(chunks.map((c) => wrapSubAgent(resolved.node, c)), offer, { discard: true });
 }
 
 interface LifecycleEvent {

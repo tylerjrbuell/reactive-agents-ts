@@ -43,7 +43,7 @@ describe("routeScoped (pure)", () => {
   const mk = (wrap = true): StreamScope => {
     const tree = makeRunTree("root");
     tree.observe(started("c1", "root", "alpha"));
-    return { tree, wrapDescendants: wrap };
+    return { tree, wrapDescendants: wrap, endedRuns: new Set() };
   };
   const chunk: AgentStreamEvent = { _tag: "PhaseStarted", phase: "think", timestamp: 1 };
   const collect = (scope: StreamScope, taskId: string) => {
@@ -57,6 +57,24 @@ describe("routeScoped (pure)", () => {
     const d = collect(mk(), "c1");
     expect(d).toEqual([{ _tag: "SubAgentActivity", run: { key: "c1", runId: "c1", parentRunId: "root", depth: 1, name: "alpha" }, event: chunk }]);
     expect(collect(mk(), "zzz")).toEqual([]);
+  });
+
+  test("a descendant's StreamCompleted ends its activity; siblings and root keep streaming", () => {
+    const scope = mk();
+    scope.tree.observe(started("c2", "root", "beta"));
+    const done: AgentStreamEvent = {
+      _tag: "StreamCompleted",
+      output: "ok",
+      success: true,
+      metadata: { duration: 0, cost: 0, tokensUsed: 0, stepsCount: 0 },
+    };
+    const ended: AgentStreamEvent[] = [];
+    Effect.runSync(routeScoped(scope, { taskId: "c1" }, () => done, (c) => Effect.sync(() => void ended.push(c))));
+    expect(ended).toHaveLength(1);
+    // e.g. the child's background memory flush reporting after the child ended
+    expect(collect(scope, "c1")).toEqual([]);
+    expect(collect(scope, "c2")).toHaveLength(1);
+    expect(collect(scope, "root")).toEqual([chunk]);
   });
 
   test("wrapDescendants=false drops descendants", () => {
@@ -85,7 +103,8 @@ describe("runStream — sub-agent activity", () => {
       expect(mine.filter((a) => a.event._tag === "PhaseStarted" && (a.event as { phase: string }).phase === "sub-agent")).toHaveLength(1);
       const done = mine.filter((a) => a.event._tag === "StreamCompleted");
       expect(done).toHaveLength(1);
-      const c = done[0]!.event as Extract<AgentStreamEvent, { _tag: "StreamCompleted" }>;
+      expect(mine.at(-1)).toBe(done[0]!);
+      const c= done[0]!.event as Extract<AgentStreamEvent, { _tag: "StreamCompleted" }>;
       // the shared test scenario may fail a child; the chunk must still report it faithfully
       expect(typeof c.success).toBe("boolean");
       expect(typeof c.output).toBe("string");

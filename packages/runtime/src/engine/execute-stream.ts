@@ -239,7 +239,7 @@ export const makeExecuteStream =
       // events project as before, descendant (sub-agent) events go through the
       // SAME projection wrapped as SubAgentActivity (full density only), and
       // foreign runs on the shared bus are dropped.
-      const scope: StreamScope = { tree: makeRunTree(String(task.id)), wrapDescendants: density === "full" };
+      const scope: StreamScope = { tree: makeRunTree(String(task.id)), wrapDescendants: density === "full", endedRuns: new Set() };
       const offerAt = (site: string) => (chunk: AgentStreamEvent) =>
         Queue.offer(queue, chunk).pipe(
           Effect.asVoid,
