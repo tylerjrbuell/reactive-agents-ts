@@ -147,7 +147,7 @@
     settings.init(); // warm up from localStorage before any submitPrompt call
     // Hydrate preferences from /api/preferences and real version from /api/health before deciding first-run modal.
     void Promise.all([
-      settings.syncFromServer(),
+      settings.ready(),
       fetch(`${CORTEX_SERVER_URL}/api/health`)
         .then((res) => (res.ok ? res.json() : null))
         .then((body) => normalizeVersion(aboutVersionsOf(body).cortex))

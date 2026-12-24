@@ -32,9 +32,9 @@
   async function startFreshChat() {
     if (starting) return;
     starting = true;
-    settings.init();
     try {
-      const payload = await freshChatPayload(settings.get());
+      // The saved defaults, not the boot ones: a first load would otherwise open the chat on DEFAULTS.
+      const payload = await freshChatPayload(await settings.ready());
       await chatStore.createSession(payload);
       startFailed = false;
     } catch (e) {

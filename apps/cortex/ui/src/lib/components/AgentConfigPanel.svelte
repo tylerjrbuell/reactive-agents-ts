@@ -145,10 +145,11 @@
     modelsLoading = true;
     modelsError = null;
     modelsNote = null;
-    settings.init();
+    // The saved Ollama endpoint, not the boot default (a hard load mounts this before hydration).
+    const saved = await settings.ready();
     const { options, default: def, error, note } = await fetchModelsForProvider(
       p,
-      p === "ollama" ? (settings.get().ollamaEndpoint ?? undefined) : undefined,
+      p === "ollama" ? (saved.ollamaEndpoint ?? undefined) : undefined,
     );
     if (seq !== modelsLoadSeq) return;
     providerModels = options;
