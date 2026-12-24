@@ -43,6 +43,7 @@ import {
 } from "./evidence-grounding.js";
 import { detectScaffoldLeak } from "./scaffold-leak.js";
 import { detectDegenerateRepetition } from "./degenerate-repetition.js";
+import { identifierGroundingText } from "./claimed-identifiers.js";
 import { attemptedToolNames, describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "./claimed-actions.js";
 import { emitVerifierVerdict } from "../../utils/diagnostics.js";
 import { judgmentCompletionShadow } from "./completion-judgment-shadow.js";
@@ -98,6 +99,8 @@ export interface VerificationContext {
   readonly availableUserTools?: readonly string[];
   /** Every tool name the run can resolve, including MCP tools hydrated mid-run (claimed-tool-results.ts). */
   readonly catalogToolNames?: readonly string[];
+  /** Text the run's sources hold, for the ungrounded-identifier check (claimed-identifiers.ts). Absent: steps, scratchpad and task. */
+  readonly identifierGrounding?: string;
   /**
    * When true, the action represents a terminal output (final answer,
    * task-complete, etc.) and the Verifier should run completion + grounding
@@ -796,6 +799,10 @@ export const defaultVerifier: Verifier = {
           succeededToolNames(ctx.priorSteps),
           attemptedToolNames(ctx.priorSteps),
           ctx.catalogToolNames ?? [],
+          {
+            grounding: ctx.identifierGrounding ?? identifierGroundingText({ steps: ctx.priorSteps, scratchpad: ctx.scratchpad, task: ctx.task }),
+            task: ctx.task,
+          },
         ).filter((c) => ctx.unverifiedExecutionClaimOff !== true || c.kind !== "execution-outcome");
         checks.push({
           name: "output-not-unbacked-action-claim",

@@ -25,6 +25,7 @@ import {
   terminalVerdictLogMessage,
   type Verifier,
 } from "../../kernel/capabilities/verify/verifier.js";
+import { identifierGroundingOfRun } from "../../kernel/capabilities/verify/claimed-identifiers.js";
 import { stampKernelVerdict } from "../../kernel/capabilities/verify/terminal-verdict-stamp.js";
 import { VERIFIER_REJECTION_PREFIX, VERIFIER_ESCALATION_PREFIX } from "../verifier-message-prefixes.js";
 import { emitGuardFired, emitKernelStateSnapshot } from "../../kernel/utils/diagnostics.js";
@@ -144,6 +145,7 @@ export function runTerminalVerifierGate(args: {
         toolsUsed: state.toolsUsed,
         availableUserTools,
         catalogToolNames: (args.currentInput?.allToolSchemas ?? effectiveInput.allToolSchemas ?? []).map((t) => t.name),
+        identifierGrounding: identifierGroundingOfRun(state, effectiveInput),
         terminal: true,
         grounding: effectiveInput.grounding,
         fabricationGuard: effectiveInput.fabricationGuard,

@@ -26,6 +26,7 @@ import {
   unbackedClaimedActions,
   type UnbackedClaim,
 } from "../capabilities/verify/claimed-actions.js";
+import { identifierGroundingOfRun } from "../capabilities/verify/claimed-identifiers.js";
 import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import { guardDisabled } from "../../harness-config.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
@@ -110,7 +111,8 @@ function unbackedItems(
   const executionOff = guardDisabled(input.harness, "unverified_execution_claim");
   const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
   const catalog = (input.allToolSchemas ?? []).map((t) => t.name);
-  return unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps), catalog)
+  const identifiers = { grounding: identifierGroundingOfRun(state, input), task: input.task };
+  return unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps), catalog, identifiers)
     .filter((c) => !(executionOff && c.kind === "execution-outcome"))
     .map((claim) => ({ item: describeUnbackedClaim(claim, definitions), claim }));
 }
