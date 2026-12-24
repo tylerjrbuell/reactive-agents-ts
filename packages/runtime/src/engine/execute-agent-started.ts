@@ -18,7 +18,7 @@ import type { ExecutionContext, ReactiveAgentsConfig } from "../types.js";
 import { extractTaskText } from "./util.js";
 import type { EbLike } from "./runtime-context.js";
 import { readPosture } from "../chat/todo-seed.js";
-import { buildRunConfigSnapshot, isLeanHarness, resolveRunOrigin } from "./execute-run-config.js";
+import { buildRunConfigSnapshot, isLeanHarness, readToolPosture, resolveRunOrigin } from "./execute-run-config.js";
 import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
 import { workspaceContextEnabled } from "./workspace-context.js";
 import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
@@ -112,6 +112,7 @@ export const publishAgentStarted = (
           provider: String(ctx.provider ?? "unknown"),
           model: String(ctx.selectedModel ?? "unknown"),
           lean: isLeanHarness(config),
+          ...(readToolPosture(task) !== undefined ? { toolPosture: readToolPosture(task) } : {}),
           workspaceContext,
           ...(additionalRoots !== undefined ? { additionalRoots } : {}),
           ...(skills !== undefined ? { skills } : {}),

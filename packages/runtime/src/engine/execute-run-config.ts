@@ -142,6 +142,8 @@ export function buildRunConfigSnapshot(args: {
    * truncated.
    */
   readonly additionalRoots?: ReadonlyArray<{ readonly path: string; readonly access: string }>;
+  /** Tool posture the run was started with ({@link readToolPosture}); stamped as `builder.toolPosture`, absent => no key. */
+  readonly toolPosture?: ToolPosture;
 }): RunConfigSnapshot {
   const { config, provider, model, lean } = args;
   const harness = resolveHarnessConfig(disclosureHarness(config), disclosureFloor(config));
@@ -260,6 +262,7 @@ export function buildRunConfigSnapshot(args: {
   const builder = defined({
     provider,
     model,
+    toolPosture: args.toolPosture,
     strategy: config.defaultStrategy,
     maxIterations: config.maxIterations,
     minIterations: config.minIterations,
@@ -323,6 +326,20 @@ export function buildRunConfigSnapshot(args: {
   // The file/shell scope survives truncation: it is the run's write scope.
   const slim = additionalRoots === undefined ? rest : { ...rest, tools: { additionalRoots } };
   return { mechanisms, disclosure, builder: slim, env, ...skills, ...resolvedCalibration, truncated: true };
+}
+
+/** Tool posture a caller may request on `task.metadata.context.toolPosture`. */
+export type ToolPosture = "read-only" | "explicit" | "auto";
+
+const TOOL_POSTURES: readonly string[] = ["read-only", "explicit", "auto"];
+
+/**
+ * The run's tool posture from the task carrier. Anything but the three literals
+ * (invalid string, non-string, absent) reads as unset.
+ */
+export function readToolPosture(task: Pick<Task, "metadata">): ToolPosture | undefined {
+  const v = (task.metadata?.context as Record<string, unknown> | undefined)?.["toolPosture"];
+  return typeof v === "string" && TOOL_POSTURES.includes(v) ? (v as ToolPosture) : undefined;
 }
 
 export function resolveRunOrigin(task: Pick<Task, "metadata">): RunOrigin {
