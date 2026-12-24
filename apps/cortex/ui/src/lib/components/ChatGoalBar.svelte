@@ -2,6 +2,7 @@
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import { chatGoalStore } from "$lib/stores/chat-goal.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { goalView, scheduleFired, scheduleLabel, shouldPoll, type GoalAction } from "$lib/goal-view.js";
@@ -95,6 +96,12 @@
     }
   }
   async function removeSchedule(id: string) {
+    const ok = await confirmAction({
+      title: "Remove this schedule?",
+      message: "The goal stops running on it.",
+      confirmLabel: "Remove schedule",
+    });
+    if (!ok) return;
     try {
       await chatGoalStore.removeSchedule(sessionId, id);
     } catch (e) {

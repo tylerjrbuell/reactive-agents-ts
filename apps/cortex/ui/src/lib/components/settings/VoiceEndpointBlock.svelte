@@ -6,6 +6,7 @@
    * only ever receives its mask. Rules and calls: `lib/voice/*`.
    */
   import { toast } from "$lib/stores/toast-store.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import { voice } from "$lib/stores/voice.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Input from "$lib/components/kit/Input.svelte";
@@ -104,6 +105,12 @@
   }
 
   async function removeKey() {
+    const ok = await confirmAction({
+      title: "Remove the saved key?",
+      message: "The voice endpoint stops authenticating until you save a new key.",
+      confirmLabel: "Remove key",
+    });
+    if (!ok) return;
     busy = true;
     const r = await v.api.removeKey(keyId);
     busy = false;

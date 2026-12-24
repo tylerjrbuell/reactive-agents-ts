@@ -5,6 +5,7 @@
    * run the case was saved from), the model, iterations and cost.
    */
   import Overlay from "$lib/components/kit/Overlay.svelte";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import Field from "$lib/components/kit/Field.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Textarea from "$lib/components/kit/Textarea.svelte";
@@ -80,6 +81,12 @@
 
   async function remove() {
     if (!value || busy) return;
+    const ok = await confirmAction({
+      title: `Delete ${value.name}?`,
+      message: "The case and its results are deleted. This cannot be undone.",
+      confirmLabel: "Delete case",
+    });
+    if (!ok) return;
     busy = true;
     const r = await deleteCase(value.id);
     busy = false;

@@ -10,6 +10,7 @@
   import { clock } from "$lib/stores/clock.js";
   import { chatStore, type ChatSession } from "$lib/stores/chat-store.js";
   import { toast } from "$lib/stores/toast-store.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { loadProviders } from "$lib/providers.js";
@@ -250,8 +251,14 @@
     showConfigModal = true;
   }
 
-  async function del(e: MouseEvent, sessionId: string) {
+  async function del(e: MouseEvent, sessionId: string, name: string) {
     e.stopPropagation();
+    const ok = await confirmAction({
+      title: "Delete this chat?",
+      message: `"${name}" and all of its messages are deleted. This cannot be undone.`,
+      confirmLabel: "Delete chat",
+    });
+    if (!ok) return;
     await chatStore.deleteSession(sessionId);
   }
 
@@ -365,7 +372,7 @@
               onSelect={() => onSelectSession(row.sessionId)}
               onEdit={(e) => editSessionConfig(e, session)}
               onRename={(e) => startRename(e, row.sessionId, row.name)}
-              onDelete={(e) => del(e, row.sessionId)}
+              onDelete={(e) => del(e, row.sessionId, row.name)}
             />
           {/if}
         {/each}
