@@ -1,7 +1,7 @@
 export { runHealingPipeline } from "./healing-pipeline.js"
 export { healToolName } from "./tool-name-healer.js"
 export { healParamNames } from "./param-name-healer.js"
-export { unwrapWrappedArgs, remapSingleMissingRequired } from "./param-structure-healer.js"
+export { unwrapWrappedArgs, remapSingleMissingRequired, foldStrayKeysIntoObjectParam } from "./param-structure-healer.js"
 export { resolvePaths, coerceTypes } from "./path-resolver.js"
 export { healValueShapes } from "./value-shape-healer.js"
 export { repairJsonLenient, repairJsonQuotes, isJsonFilePath, JSON_FILE_EXTENSIONS } from "./json-repair.js"

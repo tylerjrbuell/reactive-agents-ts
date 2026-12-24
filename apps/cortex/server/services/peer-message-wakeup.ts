@@ -21,7 +21,13 @@ import {
 } from "@reactive-agents/runtime";
 import { appendChatTurn, updateSessionLastUsed } from "../db/chat-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
-import type { PeerMessageDb, PeerMessageDelivery, PeerMessageKind } from "../db/peer-message-queries.js";
+import {
+  claimPeerReply,
+  getPeerMessage,
+  type PeerMessageDb,
+  type PeerMessageDelivery,
+  type PeerMessageKind,
+} from "../db/peer-message-queries.js";
 import { cortexLog } from "../cortex-log.js";
 import { enqueueQueuedWake } from "../db/queued-wake-queries.js";
 import { ensureBotHomeSession } from "./bot-home-chat.js";
@@ -92,6 +98,98 @@ export async function deliverPeerReplyEvent(input: {
       .pipe(Effect.either),
   );
   return res._tag === "Right" && res.right.delivered;
+}
+
+/** Why {@link replyToPeerMessage} did not deliver. */
+export type PeerReplyRefusal = "unknown-message" | "not-recipient" | "reply-not-expected" | "already-replied";
+
+/** Result of {@link replyToPeerMessage}. */
+export type PeerReplyOutcome =
+  | {
+      readonly ok: true;
+      readonly senderBotId: string;
+      readonly kind: PeerMessageKind;
+      /** `true` when this reply settled the sender's durable wait. */
+      readonly waitResolved: boolean;
+      readonly delivery: PeerMessageDelivery;
+    }
+  | { readonly ok: false; readonly reason: PeerReplyRefusal };
+
+function peerBotName(db: PeerMessageDb, botId: string): string {
+  const row = getGatewayAgent(db, botId);
+  return row?.name?.trim() ? row.name.trim() : botId;
+}
+
+/**
+ * The one reply path: claim the row (exactly one caller wins), settle the sender's durable wait, wake the
+ * sender's Home Chat. Used by the `peer.reply` op and by {@link deliverPlainAnswerAsPeerReply}, so a reply
+ * means the same thing however the recipient produced it. Throws only when the database fails.
+ */
+export async function replyToPeerMessage(
+  db: PeerMessageDb,
+  input: { readonly messageId: string; readonly fromBotId: string; readonly body: string },
+): Promise<PeerReplyOutcome> {
+  const { messageId, fromBotId: from, body } = input;
+  const msg = getPeerMessage(db, messageId);
+  if (msg === null) return { ok: false, reason: "unknown-message" };
+  if (msg.recipientBotId !== from) return { ok: false, reason: "not-recipient" };
+  if (!msg.awaitsReply) return { ok: false, reason: "reply-not-expected" };
+  // The row decides double replies; the wait only wakes. A late reply after the wait expired is still recorded.
+  if (!claimPeerReply(db, messageId, { body, repliedBy: from, repliedAt: Date.now() })) {
+    return { ok: false, reason: "already-replied" };
+  }
+  const wakeupId = `${messageId}_reply`;
+  const waitService = getPeerWaitService();
+  const waitResolved =
+    waitService === null ? false : await deliverPeerReplyEvent({ waitService, messageId, wakeupId, repliedBy: from, body });
+  const delivery = await wakeBotHomeChat(
+    db,
+    msg.senderBotId,
+    peerAgentMessage({
+      messageId: wakeupId,
+      correlationId: messageId,
+      senderBotId: from,
+      recipientBotId: msg.senderBotId,
+      kind: "handoff",
+      header: `[Peer reply from ${peerBotName(db, from)} (${from}) · re ${msg.kind} ${messageId}]`,
+      body,
+    }),
+  );
+  return { ok: true, senderBotId: msg.senderBotId, kind: msg.kind, waitResolved, delivery };
+}
+
+/**
+ * Repair for a recipient that answers a peer question in plain text instead of calling `peer.reply`:
+ * the turn's final answer goes out through {@link replyToPeerMessage}. Delivers nothing for an empty
+ * answer, a message that is not a still-unanswered question to `botId`, or a turn that already called
+ * `peer.reply` (the claim fails). Never throws.
+ */
+export async function deliverPlainAnswerAsPeerReply(
+  db: PeerMessageDb,
+  botId: string,
+  peerMessageId: string | undefined,
+  turnResult: unknown,
+): Promise<PeerReplyOutcome | null> {
+  if (peerMessageId === undefined) return null;
+  const reply =
+    typeof turnResult === "object" && turnResult !== null && "reply" in turnResult ? turnResult.reply : undefined;
+  const body = typeof reply === "string" ? reply.trim() : "";
+  if (body === "") return null;
+  try {
+    const outcome = await replyToPeerMessage(db, { messageId: peerMessageId, fromBotId: botId, body });
+    if (outcome.ok) {
+      cortexLog("info", "peer-message-wakeup", "plain-text answer delivered as peer reply", {
+        botId,
+        peerMessageId,
+        senderBotId: outcome.senderBotId,
+      });
+      emitResourceChanged("autonomics", "peer-reply", peerMessageId);
+    }
+    return outcome.ok ? outcome : null;
+  } catch (err) {
+    cortexLog("warn", "peer-message-wakeup", "plain-text peer reply failed", { botId, peerMessageId, error: String(err) });
+    return null;
+  }
 }
 
 /** Build the fenced `AgentMessage` for one peer message or reply. */
@@ -183,28 +281,34 @@ export async function wakeBotHomeChat(
     };
     // The turn is detached on purpose: `peer.send` / `peer.reply` must not wait for a whole chat turn.
     // A busy refusal rejects before the turn starts, so one macrotask tells "refused" from "running".
-    let outcome: Promise<{ readonly err?: unknown; readonly failed: boolean }>;
+    let outcome: Promise<{ readonly err?: unknown; readonly failed: boolean; readonly result?: unknown }>;
     try {
       outcome = runner(sessionId, content).then(
-        () => ({ failed: false }),
+        (result: unknown) => ({ failed: false, result }),
         (err: unknown) => ({ failed: true, err }),
       );
     } catch (err) {
       outcome = Promise.resolve({ failed: true, err });
     }
+    // A question answered in plain text still reaches the sender (the model need not pick `peer.reply`).
+    const peerMessageId = message.recipientId === botId ? (message.correlationId ?? message.messageId) : undefined;
+    const finish = async (res: { readonly result?: unknown }): Promise<void> => {
+      await deliverPlainAnswerAsPeerReply(db, botId, peerMessageId, res.result);
+      getBotWorkerWakeupService()?.requestDrain(botId);
+    };
     const early = await Promise.race([outcome, new Promise<"running">((r) => setTimeout(() => r("running"), 0))]);
     if (early === "running") {
       delivery = "woken";
       // The turn ended: anything queued behind it (worker reports, other peers) is next.
-      void outcome.then((res) => {
+      void outcome.then(async (res) => {
         if (res.failed) failed(res.err);
-        else getBotWorkerWakeupService()?.requestDrain(botId);
+        else await finish(res);
       });
     } else if (early.failed) {
       delivery = failed(early.err);
     } else {
       delivery = "woken";
-      getBotWorkerWakeupService()?.requestDrain(botId);
+      await finish(early);
     }
   }
   emitResourceChanged("chat", "peer-wake", sessionId);

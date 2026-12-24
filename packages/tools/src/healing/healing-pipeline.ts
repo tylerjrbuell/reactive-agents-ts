@@ -2,7 +2,7 @@ import type { ToolCallSpec } from "../tool-calling/types.js"
 import type { HealingAction, HealingResult } from "../drivers/tool-calling-driver.js"
 import { healToolName } from "./tool-name-healer.js"
 import { healParamNames } from "./param-name-healer.js"
-import { unwrapWrappedArgs, remapSingleMissingRequired } from "./param-structure-healer.js"
+import { unwrapWrappedArgs, remapSingleMissingRequired, foldStrayKeysIntoObjectParam } from "./param-structure-healer.js"
 import { resolvePaths, coerceTypes } from "./path-resolver.js"
 import { healValueShapes } from "./value-shape-healer.js"
 
@@ -64,6 +64,14 @@ export function runHealingPipeline(
     const remapResult = remapSingleMissingRequired(currentArgs, schema)
     actions.push(...remapResult.actions)
     currentArgs = remapResult.healed as Record<string, unknown>
+  }
+
+  // Stage 2d — StructureHealer: flat fields of the sole object parameter fold
+  // into it, BEFORE input validation drops the undeclared keys.
+  if (schema) {
+    const foldResult = foldStrayKeysIntoObjectParam(currentArgs, schema)
+    actions.push(...foldResult.actions)
+    currentArgs = foldResult.healed as Record<string, unknown>
   }
 
   // Stage 3 — PathResolver

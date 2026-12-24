@@ -108,6 +108,12 @@ export interface BotWorkerWakeupDeps {
   readonly db: BotWorkersDb;
   /** Optional detached turn runner (wired to `runDetached` in `server/index.ts`). */
   readonly runHomeChatTurn?: (sessionId: string, message: string) => Promise<unknown>;
+  /**
+   * Called after a queued peer wake's turn ends, with the turn result, so a plain-text answer to a peer
+   * question reaches the sender (`deliverPlainAnswerAsPeerReply`). Injected, not imported: `peer-message-wakeup`
+   * already imports this module.
+   */
+  readonly onPeerWakeTurnEnded?: (botId: string, peerMessageId: string, turnResult: unknown) => Promise<unknown>;
   readonly defaultTimeoutMs?: number;
   /**
    * Delay before a queued wake is retried while the Home Chat is busy (default 5000 ms). The retry is the
@@ -205,7 +211,7 @@ function isParentBotPaused(db: BotWorkersDb, parentBotId: string): boolean {
  * `@reactive-agents/runtime`'s {@link makeWaitService}.
  */
 export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorkerWakeupService {
-  const { db, runHomeChatTurn } = deps;
+  const { db, runHomeChatTurn, onPeerWakeTurnEnded } = deps;
   const defaultTimeoutMs = deps.defaultTimeoutMs ?? DEFAULT_WORKER_WAIT_TIMEOUT_MS;
 
   const dbLike = adaptDbToDatabaseLike(db);
@@ -246,6 +252,7 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
   const dispatchWakeToHomeChat = async (
     parentBotId: string,
     content: string,
+    onTurnResult?: (turnResult: unknown) => Promise<unknown>,
   ): Promise<{ readonly ok: true; readonly homeSessionId: string } | { readonly ok: false; readonly reason: "reentrant" | "no-home-session" }> => {
     const ensured = ensureBotHomeSession(db, parentBotId);
     if (!ensured.ok) return { ok: false, reason: "no-home-session" };
@@ -259,7 +266,8 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
     try {
       if (runHomeChatTurn) {
         try {
-          await runHomeChatTurn(homeSessionId, content);
+          const turnResult = await runHomeChatTurn(homeSessionId, content);
+          await onTurnResult?.(turnResult);
         } catch (err) {
           // A busy session keeps the wake queued for the next boundary; it is never dropped into the transcript.
           if (isChatBusyRefusal(err)) return { ok: false, reason: "reentrant" };
@@ -585,7 +593,14 @@ export function makeBotWorkerWakeupService(deps: BotWorkerWakeupDeps): BotWorker
       for (const item of listQueuedWakes(db, parentBotId)) {
         // Bot paused again mid-drain: the remaining wakes stay queued.
         if (isParentBotPaused(db, parentBotId)) break;
-        const res = await dispatchWakeToHomeChat(parentBotId, item.content);
+        const peerMessageId = typeof item.meta.peerMessageId === "string" ? item.meta.peerMessageId : undefined;
+        const res = await dispatchWakeToHomeChat(
+          parentBotId,
+          item.content,
+          item.source === "peer" && peerMessageId !== undefined && onPeerWakeTurnEnded
+            ? (turnResult) => onPeerWakeTurnEnded(parentBotId, peerMessageId, turnResult)
+            : undefined,
+        );
         if (res.ok) {
           removeQueuedWake(db, item.wakeId);
           dispatchedCount += 1;
