@@ -36,6 +36,13 @@
  *      `spent - compact + full <= budget`; stop at the first that does not fit.
  *      Spends budget the compact fill left unused so an MCP tool's description
  *      and parameter prose reach the wire. Pending a lift-bar run.
+ *   3c. slice: the tools of MCP servers the run loaded or the user attached
+ *      (`attached`) fill to max(B, other pinned spend + share), where share =
+ *      min(ATTACHED_TOOL_TOKENS, B); the overrun is recorded. Their own pinned
+ *      tools count, so the share is a cap over the run, not per call. Loaded
+ *      tools fill first, up to `share` of their own spend; what they leave goes
+ *      by rules 3 and 4. (QA round 5: 4,353 tokens of pinned tools hid every
+ *      tool of a server the run had just loaded.)
  *   4. everything else: one index line (name and purpose). On native FC it
  *      ships as a callable stub (name, purpose, no parameters), billed in
  *      `spent` against the budget in the same relevance order as rule 3; the
@@ -87,8 +94,10 @@ export interface ToolSchemaAllocation {
   readonly spent: number;
   /** The budget the fill ran against. Absent in "all" mode (no budget). */
   readonly budget?: number;
-  /** Tokens over the budget (pinned/promoted tools never yield to it). 0 when within. */
+  /** Tokens over the budget (pinned/promoted tools never yield to it; rule 3c may pass it). 0 when within. */
   readonly overrun: number;
+  /** The tools rule 3c served, shipped or not. Absent when the rule did nothing. */
+  readonly sliced?: ReadonlySet<string>;
 }
 
 /** Wire tokens of one tool at each schema-carrying presentation. */
@@ -101,6 +110,17 @@ export interface SchemaCost {
    * against the budget (rule 4). Absent: index lines cost no wire tokens.
    */
   readonly index?: (ts: ToolSchema) => number;
+}
+
+/** Wire tokens the loaded and attached MCP tools may use together when the other pinned tools leave less (rule 3c). */
+export const ATTACHED_TOOL_TOKENS = 1500;
+
+/** The MCP tools rule 3c serves. A tool that is only in the run's catalog is in neither set. */
+export interface AttachedTools {
+  /** Tools of a server this run loaded (`load_mcp_server`): served first. */
+  readonly loaded: ReadonlySet<string>;
+  /** MCP tools the run was offered from the start. */
+  readonly attached: ReadonlySet<string>;
 }
 
 /** Everything the allocator decides from. Pure data: no state, no services. */
@@ -126,6 +146,8 @@ export interface AllocatorInput {
    * (comprehend/requested-write.ts). An overrun is recorded instead. Absent: none.
    */
   readonly essential?: ReadonlySet<string>;
+  /** Tools of MCP servers this run loaded or the user attached (rule 3c). Absent: no slice. */
+  readonly attached?: AttachedTools;
   /** Token budget for the tools array. Ignored by "all". */
   readonly budget: number;
   /** Model tier: `local` pins compact (rule 1). */
@@ -252,6 +274,16 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     else rest.push(ts);
   }
 
+  // Rule 3c: one limit for the loaded and attached tools, over the spend of every
+  // other pinned tool, so a call that pins one of them never raises it.
+  const isLoaded = (ts: ToolSchema): boolean => input.attached?.loaded.has(ts.name) === true;
+  const isShared = (ts: ToolSchema): boolean => isLoaded(ts) || input.attached?.attached.has(ts.name) === true;
+  const spentOn = (match: (ts: ToolSchema) => boolean): number =>
+    tools.reduce((n, ts) => (match(ts) ? n + (entries.get(ts.name)?.tokens ?? 0) : n), 0);
+  const share = Math.min(ATTACHED_TOOL_TOKENS, input.budget);
+  const sharedLimit = Math.max(input.budget, spentOn((ts) => !isShared(ts)) + share);
+  const limitOf = (ts: ToolSchema): number => (isShared(ts) ? sharedLimit : input.budget);
+
   // Rule 3: the rest in relevance order (ranked tools first, then the others
   // in configured order), compact, while they fit. The fill stops at the first
   // tool that does not fit, so a large relevant tool is never passed over for
@@ -262,15 +294,30 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     return ts === undefined ? [] : [ts];
   });
   const rankedNames = new Set(ranked.map((ts) => ts.name));
+  const byRelevance = [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))];
   const filled: ToolSchema[] = [];
-  // Rule 3a: essential tools ship compact even past the budget (overrun recorded).
-  for (const ts of rest) if (input.essential?.has(ts.name) === true) spent += set(ts, "compact", "ranked");
-  for (const ts of [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))]) {
-    if (entries.has(ts.name)) continue;
-    const size = cost.compact(ts);
-    if (spent + size > input.budget) break;
+  const fill = (ts: ToolSchema): void => {
     spent += set(ts, "compact", "ranked");
     filled.push(ts);
+  };
+  // Rule 3a: essential tools ship compact even past the budget (overrun recorded).
+  for (const ts of rest) if (input.essential?.has(ts.name) === true) spent += set(ts, "compact", "ranked");
+  // Rule 3c: loaded tools first, up to `share` of their own spend.
+  let loadedSpent = spentOn(isLoaded);
+  for (const ts of byRelevance) {
+    if (!isLoaded(ts) || entries.has(ts.name)) continue;
+    const size = cost.compact(ts);
+    if (loadedSpent + size > share || spent + size > sharedLimit) break;
+    loadedSpent += size;
+    fill(ts);
+  }
+  // A limit stops at the first tool that does not fit it.
+  const reached = new Set<number>();
+  for (const ts of byRelevance) {
+    const limit = limitOf(ts);
+    if (entries.has(ts.name) || reached.has(limit)) continue;
+    if (spent + cost.compact(ts) > limit) reached.add(limit);
+    else fill(ts);
   }
 
   // Rule 3b (opt-in, `fullFill`): spend the budget the compact fill left over by
@@ -294,14 +341,15 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
   const floorPick = !shipsDomain ? (ranked.find((ts) => !entries.has(ts.name)) ?? leftover[0]) : undefined;
   if (floorPick !== undefined) spent += set(floorPick, "compact", "floor");
   // Index lines in relevance order. A native-FC stub costs wire tokens and is
-  // billed against the budget; the first that does not fit and every one after
-  // it are dropped (no entry), so stubs never push `spent` past the budget.
-  let stubsFit = true;
-  for (const ts of [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))]) {
+  // billed against the tool's limit; the first that does not fit it and every one
+  // after it are dropped (no entry), so stubs never push `spent` past the limit.
+  const stubsReached = new Set<number>();
+  for (const ts of byRelevance) {
     if (entries.has(ts.name)) continue;
     const stub = cost.index?.(ts) ?? 0;
-    if (stub > 0 && (!stubsFit || spent + stub > input.budget)) {
-      stubsFit = false;
+    const limit = limitOf(ts);
+    if (stub > 0 && (stubsReached.has(limit) || spent + stub > limit)) {
+      stubsReached.add(limit);
       continue;
     }
     spent += set(ts, "index", rankedNames.has(ts.name) ? "budget" : "index");
@@ -334,7 +382,11 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     const entry = entries.get(ts.name);
     return entry === undefined ? [] : [[ts.name, entry] as const];
   }));
-  return { mode: input.mode, entries: ordered, spent, budget: input.budget, overrun: Math.max(0, spent - input.budget) };
+  const sliced = new Set(sharedLimit > input.budget ? rest.filter(isShared).map((ts) => ts.name) : []);
+  return {
+    mode: input.mode, entries: ordered, spent, budget: input.budget, overrun: Math.max(0, spent - input.budget),
+    ...(sliced.size > 0 ? { sliced } : {}),
+  };
 }
 
 /** The presentation `name` ships with; a tool outside the allocation ships full. */

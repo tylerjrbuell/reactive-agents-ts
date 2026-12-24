@@ -30,6 +30,7 @@ import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from ".
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveCapability as resolveModelCapability, estimateTokenCount } from "@reactive-agents/llm-provider";
+import { classifyToolProvenance } from "./wire-facts.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
@@ -222,6 +223,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const hydrated = liveCatalog.filter(
       (t) => !have.has(t.name) && matchesAllowedTool(t.name, [...loaded]) && (allowedNow.length === 0 || matchesAllowedTool(t.name, allowedNow)),
     );
+    const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, [...loaded]);
+    const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema([...augmentedToolSchemas, ...hydrated], input.allToolSchemas, offload),
       finalAnswerSchema: {
@@ -282,6 +285,13 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
         calledOk: calledOkTools(state.steps),
         argumentErrors: argumentErrorTools(state.steps),
         compactSuccess: compactSuccessTools(state.steps),
+        // Not under the stable list: it re-pins every visible tool at full, which passes the share.
+        ...(stableList ? {} : {
+          attached: {
+            loaded: new Set([...hydrated, ...mcpOffered.filter(isLoaded)].map((t) => t.name)),
+            attached: new Set(mcpOffered.filter((t) => !isLoaded(t)).map((t) => t.name)),
+          },
+        }),
       },
     });
     // Run posture (plan): the model is OFFERED only the posture-allowed surface.

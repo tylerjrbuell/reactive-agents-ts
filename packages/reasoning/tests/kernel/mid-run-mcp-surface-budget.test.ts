@@ -9,6 +9,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
 import { ToolService, createToolsLayer, TextParseDriver } from "@reactive-agents/tools";
 import { resolveThinkToolSurface } from "../../src/kernel/capabilities/reason/resolve-think-surface.js";
+import { ATTACHED_TOOL_TOKENS } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { NO_TOOL_EVIDENCE } from "../../src/kernel/capabilities/verify/requirement-state.js";
@@ -87,10 +88,13 @@ describe("hydrated server tools reach the surface through the allocator", () => 
     expect(universeOf(r)).not.toContain("other/tool_0");
   });
 
-  it("a 40-tool server does not blow the tools array: far fewer than 40 ship a full schema", async () => {
+  it("a 40-tool server does not blow the tools array: no full schema, and at most the loaded-tool share in tokens", async () => {
     const r = await run([loadObservation(true)], {}, serverTools(40));
     expect(universeOf(r).filter((n) => n.startsWith("qaecho/")).length).toBe(40);
-    expect(callableOf(r).filter((n) => n.startsWith("qaecho/")).length).toBeLessThan(10);
+    const shipped = [...(r.toolSurface.allocation?.entries ?? [])].filter(([n]) => n.startsWith("qaecho/")).map(([, e]) => e);
+    expect(shipped.filter((e) => e.presentation === "full")).toEqual([]);
+    expect(shipped.reduce((n, e) => n + e.tokens, 0)).toBeLessThanOrEqual(ATTACHED_TOOL_TOKENS);
+    expect(callableOf(r).filter((n) => n.startsWith("qaecho/")).length).toBeLessThan(40);
   });
 
   it("the allow-list still bounds it: a load the list does not permit grants nothing", async () => {
