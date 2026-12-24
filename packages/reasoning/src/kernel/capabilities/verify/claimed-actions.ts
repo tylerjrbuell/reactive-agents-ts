@@ -27,6 +27,7 @@ import { NOT_A_CLAIM, sentenceAt } from "@reactive-agents/core";
 import { tokenizeToolName } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
 import { GUARD_OBSERVATION_TAG, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import { ungroundedIdentifiers } from "./claimed-identifiers.js";
 import { unbackedToolResultClaims } from "./claimed-tool-results.js";
 import { describeExecutorLimit, executorReach, type ExecutorDefinition } from "./executor-reach.js";
 
@@ -99,9 +100,11 @@ export interface UnbackedClaim {
    * ("all tests pass", "exits 0") and `tools` are the executor tools the run
    * attempted, none successfully. `tool-result`: the sentence says a known tool
    * was called or returned something and `tools` is that one tool, which never
-   * ran successfully (claimed-tool-results.ts). Absent: a completed action ("I've filed a report").
+   * ran successfully (claimed-tool-results.ts). `ungrounded-identifier`: `phrase` is an
+   * id the answer states that no run source holds, `tools` is empty (claimed-identifiers.ts).
+   * Absent: a completed action ("I've filed a report").
    */
-  readonly kind?: "execution-outcome" | "tool-result";
+  readonly kind?: "execution-outcome" | "tool-result" | "ungrounded-identifier";
 }
 
 /** True when `word` (or its plural) appears as a word in `sentence`. */
@@ -238,6 +241,10 @@ function unbackedExecutionClaims(
  * Also a sentence that says a KNOWN tool was called or returned a result when it
  * never ran successfully (`kind: "tool-result"`). Known tools: `catalog` (the
  * live catalog, which includes tools hydrated mid-run), `tools` and `attempted`.
+ *
+ * Also an identifier the answer states that `identifiers.grounding` (the run's
+ * sources, {@link identifierGroundingText}) does not hold (`kind:
+ * "ungrounded-identifier"`). Absent `identifiers`: not checked.
  */
 export function unbackedClaimedActions(
   answer: string,
@@ -245,12 +252,16 @@ export function unbackedClaimedActions(
   succeeded: ReadonlySet<string>,
   attempted: ReadonlySet<string> = new Set(),
   catalog: readonly string[] = [],
+  identifiers?: { readonly grounding: string; readonly task: string },
 ): readonly UnbackedClaim[] {
   const execution = unbackedExecutionClaims(answer, [...tools, ...attempted], succeeded);
   const results = unbackedToolResultClaims(answer, [...catalog, ...tools, ...attempted], succeeded).map(
     (c): UnbackedClaim => ({ phrase: c.phrase, tools: [c.tool], kind: "tool-result" }),
   );
-  return [...unbackedActionClaims(answer, tools, succeeded), ...execution, ...results].filter(
+  const ids = (identifiers === undefined ? [] : ungroundedIdentifiers(answer, identifiers.grounding, identifiers.task)).map(
+    (value): UnbackedClaim => ({ phrase: value, tools: [], kind: "ungrounded-identifier" }),
+  );
+  return [...unbackedActionClaims(answer, tools, succeeded), ...execution, ...results, ...ids].filter(
     (c, i, all) => all.findIndex((o) => o.phrase === c.phrase) === i,
   );
 }
@@ -365,6 +376,9 @@ export function describeUnbackedClaim(c: UnbackedClaim, definitions: readonly Ex
       `${unfinishedClaimLine(c.phrase)}. No ${names} call ran successfully in this run, so nothing checked it. ` +
       executionCheckGuidance(c, definitions)
     );
+  }
+  if (c.kind === "ungrounded-identifier") {
+    return `the answer states \`${c.phrase}\`, but no tool result, user message or earlier context in this run holds that value: state only values a tool returned (call the tool that returns it), or say plainly that it is not known`;
   }
   if (c.kind === "tool-result") {
     const name = c.tools[0] ?? "that tool";
