@@ -377,6 +377,53 @@ export function resolveEffectiveToolDisclosure(
 }
 
 /**
+ * The db-free part of a posture every Cortex path applies the same way: the `ToolPolicyGate` policy,
+ * whether the approval gate runs (Read-only denies, it never asks), and whether the shell is the
+ * read-only preset. {@link resolveToolPostureBundle} (chat, gateway, peers) and
+ * {@link deskPostureGate} (desk runs) both read it, so a posture means the same gate everywhere.
+ */
+export function postureGateOf(posture: ToolPosture): {
+  readonly toolPolicy: PolicyOptions;
+  readonly asksApproval: boolean;
+  readonly shellReadOnly: boolean;
+} {
+  return {
+    toolPolicy: buildToolPosturePolicy(posture),
+    asksApproval: posture !== "read-only",
+    shellReadOnly: offersShell(posture) && shellIsReadOnly(posture),
+  };
+}
+
+/**
+ * The gate a desk run applies for the posture it chose, or `undefined` when it chose none (or the
+ * legacy `explicit` one): such a run builds exactly as before, with no `toolPolicy`. A desk run keeps
+ * its own tool selection, so the bundle's tool surface (`mergedTools`, disclosure, focused tools,
+ * lazy MCP loader) is not applied; only the gate is.
+ */
+export function deskPostureGate(posture: unknown): ReturnType<typeof postureGateOf> | undefined {
+  // Parsed again: a stray value (a caller that skipped the body schema) must never reach a policy.
+  const parsed = parseToolPosture(posture);
+  return parsed === undefined || parsed === "explicit" ? undefined : postureGateOf(parsed);
+}
+
+/**
+ * The gate params a desk run builds with for the posture it chose (`buildCortexAgent` params):
+ * `toolPolicy`, the run's own approval policy (dropped under Read-only, which denies and never
+ * asks) and the read-only shell. No posture, or `explicit`: the approval policy only, as before.
+ */
+export function deskGateParams(
+  posture: unknown,
+  approvalPolicy: CortexApprovalPolicy | undefined,
+): { approvalPolicy?: CortexApprovalPolicy; toolPolicy?: PolicyOptions; terminalShellReadOnly?: true } {
+  const gate = deskPostureGate(posture);
+  return {
+    ...(approvalPolicy && gate?.asksApproval !== false ? { approvalPolicy } : {}),
+    ...(gate ? { toolPolicy: gate.toolPolicy } : {}),
+    ...(gate?.shellReadOnly ? { terminalShellReadOnly: true as const } : {}),
+  };
+}
+
+/**
  * Single shared resolver for tool allowlist, enabled MCP configs, progressive
  * disclosure mode, fail-closed `ToolPolicyGate` policy, and `approvalPolicy`
  * derived from a config's resolved {@link ToolPosture}.
@@ -398,11 +445,12 @@ export function resolveToolPostureBundle(
       ? (agentConfig.tools as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0)
       : [];
     const enableTools = options?.enableTools ?? true;
+    const gate = postureGateOf(posture);
     return {
       posture,
       mergedTools: toolPick,
       mcpConfigs: enableTools ? getEnabledMcpConfigsByIds(db, requestedMcpIds) : [],
-      toolPolicy: enableTools ? buildToolPosturePolicy("explicit") : undefined,
+      toolPolicy: enableTools ? gate.toolPolicy : undefined,
       approvalPolicy: enableTools ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
     };
   }
@@ -458,6 +506,7 @@ export function resolveToolPostureBundle(
 
   const isOrchestrator =
     agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
+  const gate = postureGateOf(posture);
 
   return {
     posture,
@@ -474,14 +523,14 @@ export function resolveToolPostureBundle(
         ? { disclosure: "auto" as const }
         : { disclosure: "discover" as const }),
     ...(focused.size > 0 ? { focusedTools: [...focused] } : {}),
-    ...(offersShell(posture) && shellIsReadOnly(posture) ? { shellReadOnly: true as const } : {}),
-    toolPolicy: buildToolPosturePolicy(posture),
+    ...(gate.shellReadOnly ? { shellReadOnly: true as const } : {}),
+    toolPolicy: gate.toolPolicy,
     // Every posture but Read-only (which denies, never asks) runs with the approval gate, Auto and
     // Answer-for-me included: the `ToolPolicyGate` decides (`read`/`write` allow, `destructive`/
     // `unknown` require approval) and its explicit `allow` lifts a tool's static `requiresApproval`
     // (`ToolPolicyDecision.explicit`), so workspace writes run without a prompt while the gate pauses
     // the calls the posture holds for a person. Headless agents get `block` (refused and told).
-    approvalPolicy: posture !== "read-only" ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+    approvalPolicy: gate.asksApproval ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
   };
 }
 

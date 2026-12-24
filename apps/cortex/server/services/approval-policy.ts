@@ -26,6 +26,31 @@ export interface CortexApprovalPolicy {
   readonly tools?: readonly string[];
   /** Shell command rules (`"git push"` matches `git push origin main`). */
   readonly commands?: readonly string[];
+  /**
+   * Options for the System-1 approval judge (framework `ApprovalPolicyConfig.answerForMe`), e.g. its
+   * `timeoutMs` deadline. The framework's AgentConfig has no form for it, so `buildCortexAgent`
+   * applies it as a `.withApprovalPolicy()` overlay on top of the data path.
+   */
+  readonly answerForMe?: CortexAnswerForMe;
+}
+
+/** Tool effects the judge may be limited to (framework `ToolEffect`). */
+const JUDGED_EFFECTS = ["read", "write", "destructive", "unknown"] as const;
+type JudgedEffect = (typeof JUDGED_EFFECTS)[number];
+
+/**
+ * The judge options Cortex forwards. `allowRedLineAutoApprove` is left out on purpose: it lets the
+ * judge approve red-line actions, so it is never set from a stored or posted config. `taskGoal` and
+ * `workspaceRoots` are left out because the run supplies them.
+ */
+export interface CortexAnswerForMe {
+  readonly enabled?: boolean;
+  readonly model?: string;
+  readonly minConfidence?: number;
+  /** Deadline for one judge call in ms (framework default 3000); past it the call goes to a person. */
+  readonly timeoutMs?: number;
+  readonly allowedEffects?: readonly JudgedEffect[];
+  readonly system1Only?: boolean;
 }
 
 const record = (v: unknown): Record<string, unknown> | undefined =>
@@ -41,6 +66,31 @@ function cleanList(v: unknown): string[] {
     if (s !== "" && !out.includes(s)) out.push(s);
   }
   return out;
+}
+
+/**
+ * The judge options a config sets under `approvalPolicy.answerForMe`, or `undefined` when it sets
+ * none. Field by field: a wrong-typed or unknown field is dropped, never forwarded.
+ */
+export function answerForMeOf(raw: Readonly<Record<string, unknown>>): CortexAnswerForMe | undefined {
+  const afm = record(record(raw.approvalPolicy)?.answerForMe);
+  if (!afm) return undefined;
+  const effects = Array.isArray(afm.allowedEffects)
+    ? afm.allowedEffects.filter((e): e is JudgedEffect => JUDGED_EFFECTS.some((k) => k === e))
+    : [];
+  const out: CortexAnswerForMe = {
+    ...(typeof afm.enabled === "boolean" ? { enabled: afm.enabled } : {}),
+    ...(typeof afm.model === "string" && afm.model.trim() !== "" ? { model: afm.model.trim() } : {}),
+    ...(typeof afm.minConfidence === "number" && afm.minConfidence >= 0 && afm.minConfidence <= 1
+      ? { minConfidence: afm.minConfidence }
+      : {}),
+    ...(typeof afm.timeoutMs === "number" && Number.isFinite(afm.timeoutMs) && afm.timeoutMs > 0
+      ? { timeoutMs: afm.timeoutMs }
+      : {}),
+    ...(effects.length > 0 ? { allowedEffects: [...new Set(effects)] } : {}),
+    ...(typeof afm.system1Only === "boolean" ? { system1Only: afm.system1Only } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 const modeOf = (v: unknown): CortexApprovalMode | undefined => (v === "detach" || v === "block" ? v : undefined);
@@ -70,10 +120,12 @@ export function approvalPolicyOf(raw: Readonly<Record<string, unknown>>): Cortex
   const mode = top
     ? modeOf(top.mode)
     : modeOf(legacyPolicy?.mode) === "block" || legacy?.approvalMode === "block" ? "block" : undefined;
+  const answerForMe = answerForMeOf(raw);
   return {
     mode: mode ?? "detach",
     ...(tools.length > 0 ? { tools } : {}),
     ...(commands.length > 0 ? { commands } : {}),
+    ...(answerForMe ? { answerForMe } : {}),
   };
 }
 
@@ -108,5 +160,7 @@ export function effectiveApprovalPolicy(
   const explicit = approvalPolicyOf(raw);
   if (explicit) return explicit;
   if (!asksBeforeRiskyTools(raw)) return undefined;
-  return { mode: surface.headless === true ? "block" : "detach" };
+  // A rule-less policy still carries the judge options the config set.
+  const answerForMe = answerForMeOf(raw);
+  return { mode: surface.headless === true ? "block" : "detach", ...(answerForMe ? { answerForMe } : {}) };
 }

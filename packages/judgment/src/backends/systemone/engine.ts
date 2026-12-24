@@ -296,12 +296,15 @@ export const makeSystemOneHttpBackend = (
         }),
         Effect.flatMap((body) =>
           Effect.tryPromise({
-            try: () =>
+            // Effect aborts `signal` when the fiber is interrupted (approval
+            // deadline, run stop), so the HTTP request closes instead of
+            // orphaning the backend until its own timeout.
+            try: (interruptSignal) =>
               fetch_(url, {
                 method: "POST",
                 headers,
                 body,
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: AbortSignal.any([interruptSignal, AbortSignal.timeout(timeoutMs)]),
               }),
             catch: toJudgmentError(timeoutMs),
           }),

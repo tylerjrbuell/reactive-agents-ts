@@ -7,7 +7,7 @@
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { migrateLegacyCliToolNames } from "./legacy-cli-tools.js";
 import { expandToolsetNames } from "./custom-toolsets.js";
-import { approvalPolicyOf } from "./approval-policy.js";
+import { answerForMeOf, approvalPolicyOf } from "./approval-policy.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { parseCortexPersona } from "./cortex-persona.js";
 import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
@@ -428,7 +428,11 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
   // `approvalMode`, or `approvalPolicy`); approvalPolicyOf reads those too, so
   // the first save after an upgrade moves them here.
   const policy = approvalPolicyOf(raw);
+  // A rule-less policy gates nothing, but its judge options (`answerForMe`) are kept so a posture
+  // that asks the judge still honours the configured deadline.
+  const judge = answerForMeOf(raw);
   if (policy) out.approvalPolicy = policy;
+  else if (judge) out.approvalPolicy = { answerForMe: judge };
   else delete out.approvalPolicy;
 
   const dr = raw.durableRuns;
