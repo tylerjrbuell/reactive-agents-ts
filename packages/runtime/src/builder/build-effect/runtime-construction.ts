@@ -716,11 +716,7 @@ export const buildBaseRuntimeAndEngine = (
           ...(state._approvalPolicy ?? {}),
           ...(mergedAnswerForMe !== undefined ? { answerForMe: mergedAnswerForMe } : {}),
         };
-        const mode =
-          state._approvalPolicy?.mode ??
-          (state._durableRuns && !postureIsAnswerForMe && !autoAnswerForMeConfigured
-            ? "detach"
-            : "block");
+        const mode = state._approvalPolicy?.mode ?? (state._durableRuns ? "detach" : "block");
         return configureApprovalPolicy(authored, mode, [
           ...builtinTools.map((t) => t.definition),
           ...(state._toolsOptions?.terminal ? [shellExecuteTool] : []),

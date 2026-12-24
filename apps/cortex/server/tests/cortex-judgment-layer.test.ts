@@ -31,9 +31,16 @@ const base = (over: Partial<JudgmentFallbackInputs> = {}): JudgmentFallbackInput
 describe("resolveJudgmentFallback order", () => {
   it("jev when a saved TypeSafe key resolves, carrying the key", () => {
     const r = resolveJudgmentFallback(
-      base({ typesafeKey: "ts-key", fastOllamaModel: "nimble", session: { provider: "ollama", model: "qwen3" } }),
+      base({ typesafeKey: "ts-key", session: { provider: "ollama", model: "qwen3" } }),
     );
     expect(r).toEqual({ source: "jev", options: { backend: "jev", apiKey: "ts-key" } });
+  });
+
+  it("an explicitly set fast Ollama model wins over a saved TypeSafe key and the env key", () => {
+    const r = resolveJudgmentFallback(
+      base({ typesafeKey: "ts-key", typesafeEnvKey: true, fastOllamaModel: "nimble", session: { provider: "ollama", model: "qwen3" } }),
+    );
+    expect(r).toEqual({ source: "ollama", options: { backend: "ollama", model: "nimble" } });
   });
 
   it("jev when only TYPESAFE_API_KEY is set (no key passed: the framework reads the env)", () => {
