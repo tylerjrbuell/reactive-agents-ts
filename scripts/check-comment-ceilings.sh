@@ -48,7 +48,7 @@ COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/iterate-input-order-seam.ts:19"
   "packages/reasoning/src/kernel/loop/iterate-learn-seam.ts:14"
   "packages/reasoning/src/kernel/loop/iterate-loop-switch-seam.ts:10"
-  "packages/reasoning/src/kernel/loop/iterate-pass.ts:6"
+  "packages/reasoning/src/kernel/loop/iterate-pass.ts:4"
   "packages/reasoning/src/kernel/loop/iterate-refusal-refund-seam.ts:24"
   "packages/reasoning/src/kernel/loop/iterate-run-ctl-checkpoint.ts:68"
   "packages/reasoning/src/kernel/loop/loop-stop.ts:2"

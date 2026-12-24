@@ -179,6 +179,7 @@ function formatMcpNextStepGuidance(
   sampleTools: readonly string[],
   totalCount: number,
   state: "connected" | "already-loaded",
+  discoverTools = true,
 ): string {
   const unit = totalCount === 1 ? "tool" : "tools";
   const prefix =
@@ -186,9 +187,14 @@ function formatMcpNextStepGuidance(
       ? `MCP server "${serverName}" is now connected and ready (${totalCount} ${unit})`
       : `MCP server "${serverName}" is already loaded for this session (${totalCount} ${unit})`;
   if (sampleTools.length === 0) {
-    return `${prefix}. Call discover-tools({ query: "${serverName}" }) once if you need its tools — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
+    return discoverTools
+      ? `${prefix}. Call discover-tools({ query: "${serverName}" }) once if you need its tools — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`
+      : `${prefix}. Its tools are on your tool list now: call them by name (${serverName}/<tool>) on the next step — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
   }
   const listed = `${sampleTools.join(", ")}${totalCount > sampleTools.length ? ", …" : ""}`;
+  if (!discoverTools) {
+    return `${prefix}: ${listed}. Call ${sampleTools[0]} directly (it is on your tool list now) — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
+  }
   const discoverSample = JSON.stringify(sampleTools.slice(0, 4));
   return `${prefix}: ${listed}. Call ${sampleTools[0]} directly, or call discover-tools({ names: ${discoverSample} }) once if you need its parameters — do NOT call ${LOAD_MCP_SERVER_TOOL_NAME} again.`;
 }
@@ -282,7 +288,7 @@ export function availableLazyServers(
 export function formatMcpCatalogSystemLine(
   db: LazyMcpDb,
   loadedServerIds: ReadonlySet<string> = new Set(),
-  opts?: { readonly liveHydration?: boolean | undefined },
+  opts?: { readonly liveHydration?: boolean | undefined; readonly toolDiscovery?: boolean | undefined },
 ): string | undefined {
   const available = buildMcpServerCatalog(db).filter(
     (s) => s.enabled && !loadedServerIds.has(s.serverId),
@@ -290,7 +296,9 @@ export function formatMcpCatalogSystemLine(
   if (available.length === 0) return undefined;
   const list = available.map((s) => `${s.name} (${s.toolCount} tools)`).join(", ");
   const timing = opts?.liveHydration
-    ? "newly loaded servers connect live and become searchable via discover-tools on the next step."
+    ? opts.toolDiscovery === false
+      ? "newly loaded servers connect live and their tools become callable by name on the next step."
+      : "newly loaded servers connect live and become searchable via discover-tools on the next step."
     : "newly loaded servers become available on the next turn.";
   return (
     `Available MCP servers (lazy — not connected yet): ${list}. ` +
@@ -329,16 +337,23 @@ export function makeLoadMcpServerTool(params: {
   readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
   readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly liveHydration?: boolean | undefined;
+  /** True when `discover-tools` is registered on the run (effective disclosure `discover`). Default true when unknown. */
+  readonly toolDiscovery?: boolean | undefined;
   /** Tool names attached to the running agent for a server by live hydration, when known. */
   readonly attachedTools?: ((serverId: string) => readonly string[] | undefined) | undefined;
   /** Called with the tool names a live hydration attached, so later calls can report them. */
   readonly onAttached?: ((serverId: string, tools: readonly string[]) => void) | undefined;
 }): DefinedTool {
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
+  const discoverTools = params.toolDiscovery !== false;
   return defineTool({
     name: LOAD_MCP_SERVER_TOOL_NAME,
     description: live
-      ? "Connect one registered MCP server live for this chat session and return a compact summary. Once connected, call discover-tools to load specific tool schemas on the next step. Pass the server name or id."
+      ? `Connect one registered MCP server live for this chat session and return a compact summary. ${
+          discoverTools
+            ? "Once connected, call discover-tools to load specific tool schemas on the next step."
+            : "Once connected, call its <server>/<tool> tools directly by name on the next step."
+        } Pass the server name or id.`
       : "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
     input: Schema.Struct({
       server: Schema.String.annotations({
@@ -397,7 +412,7 @@ export function makeLoadMcpServerTool(params: {
           name: row.name,
           toolCount: count,
           ...(sample.length > 0 ? { sampleTools: sample } : {}),
-          message: formatMcpNextStepGuidance(row.name, sample, count, "already-loaded"),
+          message: formatMcpNextStepGuidance(row.name, sample, count, "already-loaded", discoverTools),
         };
       };
       // A server marked connected with no attached tools and an empty discovery cache has nothing for the
@@ -437,7 +452,7 @@ export function makeLoadMcpServerTool(params: {
           name: row.name,
           toolCount,
           sampleTools,
-          message: formatMcpNextStepGuidance(row.name, sampleTools, toolCount, "connected"),
+          message: formatMcpNextStepGuidance(row.name, sampleTools, toolCount, "connected", discoverTools),
         });
       }
       const loadResult = params.onLoad(row.server_id);
@@ -581,6 +596,8 @@ export function composeLazyMcpExtensions(params: {
   readonly hydrateServer?: ((serverId: string) => Promise<HydrateMcpServerResult>) | undefined;
   readonly onHydrationStatus?: ((serverId: string, status: "pending" | "mounted" | "failed", error?: string) => void) | undefined;
   readonly liveHydration?: boolean | undefined;
+  /** True when `discover-tools` is registered on the run; default true when unknown. */
+  readonly toolDiscovery?: boolean | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   if (params.posture === "explicit") return { extraTools: [], systemLines: [] };
   const loadedSet = new Set<string>([
@@ -588,7 +605,10 @@ export function composeLazyMcpExtensions(params: {
     ...(params.connectedServerIds ?? []),
   ]);
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
-  const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet, { liveHydration: live });
+  const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet, {
+    liveHydration: live,
+    toolDiscovery: params.toolDiscovery !== false,
+  });
   const enabledCount = buildMcpServerCatalog(params.db).filter((s) => s.enabled).length;
   if (enabledCount === 0) return { extraTools: [], systemLines: [] };
   return {
@@ -606,6 +626,7 @@ export function composeLazyMcpExtensions(params: {
         ...(params.hydrateServer ? { hydrateServer: params.hydrateServer } : {}),
         ...(params.onHydrationStatus ? { onHydrationStatus: params.onHydrationStatus } : {}),
         ...(live ? { liveHydration: true } : {}),
+        toolDiscovery: params.toolDiscovery !== false,
         attachedTools: (serverId) => params.state.attachedTools(params.sessionId, serverId),
         onAttached: (serverId, tools) => params.state.recordAttached(params.sessionId, serverId, tools),
       }),

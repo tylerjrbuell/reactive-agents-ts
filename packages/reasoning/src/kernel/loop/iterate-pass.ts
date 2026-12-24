@@ -29,9 +29,7 @@
  *     across iterations (counters, currentInput/Options/Context, switchCount,
  *     triedStrategies, mutableScratchpad) or are read by post-loop code. The
  *     driver copies it into a per-pass `TurnScope` at entry; the operations
- *     mutate the scope, and the driver writes the carrier fields back EXACTLY
- *     ONCE after the turn settles (W4.0 single-writer). There is no per-return
- *     `sync()` to forget: every exit path returns through the one write-back.
+ *     mutate the scope, and the driver writes the carrier fields back EXACTLY ONCE after the turn settles (W4.0 single-writer): every exit path returns through the one write-back.
  *   - Return `"continue"` | `"break"` — outer while honors the signal.
  *
  * INVARIANTS PRESERVED (do not violate)
@@ -77,6 +75,7 @@ import {
 } from "./turn-operations.js";
 import { GUARD_TURN_OPERATIONS } from "./turn-guard-operations.js";
 import { escalationPassConfig } from "./model-escalation-seam.js";
+import { refreshLiveCatalog } from "./live-catalog-seam.js";
 
 /**
  * Outer-loop control signal returned by `runIterationPass`.
@@ -207,6 +206,7 @@ export function runIterationPass(
 ): Effect.Effect<IterationSignal, never, LLMService> {
   return Effect.gen(function* () {
     const t = openTurnScope(carrier);
+    yield* refreshLiveCatalog(t, cfg); // mid-run hydrated MCP tools join the catalog every reader sees
     const passCfg = yield* escalationPassConfig(t, cfg); // opt-in model escalation (cfg unchanged when off)
     const signal = yield* runKernelTurn(t, passCfg, TURN_OPERATIONS);
 

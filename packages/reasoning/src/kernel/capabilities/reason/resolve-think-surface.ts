@@ -23,7 +23,7 @@ import { transitionState, asKernelStateLike, type KernelState, type KernelContex
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { liveToolCatalog } from "../act/live-tool-catalog.js";
-import { dynamicAllowedFromLoadedMcp } from "../act/allowed-tools-match.js";
+import { dynamicAllowedFromLoadedMcp, loadedMcpPatterns, matchesAllowedTool } from "../act/allowed-tools-match.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
@@ -213,8 +213,17 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     const offload = h.computeOffload === true && asksForComputedAggregate(input.task);
     const toolServiceOpt = yield* Effect.serviceOption(ToolService);
     const liveCatalog = yield* liveToolCatalog(input.allToolSchemas ?? [], Option.getOrUndefined(toolServiceOpt));
+    // Tools of a server this run loaded join the pre-prune set, so the allocator
+    // budgets them (full / compact / index) instead of leaving them to a name in
+    // the task. Never `discovered`: that pins full schemas outside the allocator.
+    const allowedNow = dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps) ?? [];
+    const loaded = loadedMcpPatterns(state.steps);
+    const have = new Set(augmentedToolSchemas.map((t) => t.name));
+    const hydrated = liveCatalog.filter(
+      (t) => !have.has(t.name) && matchesAllowedTool(t.name, [...loaded]) && (allowedNow.length === 0 || matchesAllowedTool(t.name, allowedNow)),
+    );
     const resolvedSurface = resolveToolSurface({
-      augmented: withComputeToolSchema(augmentedToolSchemas, input.allToolSchemas, offload),
+      augmented: withComputeToolSchema([...augmentedToolSchemas, ...hydrated], input.allToolSchemas, offload),
       finalAnswerSchema: {
         name: finalAnswerTool.name,
         description: finalAnswerTool.description,
@@ -226,7 +235,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       requiredTools: classifiedRequired,
       ...(goalRequiredTools.length > 0 ? { goalRequiredTools } : {}),
       relevantTools: classifiedRelevant,
-      allowedTools: dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps) ?? [],
+      allowedTools: allowedNow,
       forbiddenTools: deniedToolNames,
       toolsUsed: state.toolsUsed,
       discovered,
