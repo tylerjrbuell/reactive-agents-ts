@@ -31,7 +31,7 @@
  * avoid spurious "required tool missing" failures on valid non-MCP agents.
  */
 
-import { BUILTIN_TOOL_NAMES, resolveBuiltinNames, shellExecuteTool } from "@reactive-agents/tools";
+import { BUILTIN_TOOL_NAMES, matchesAllowedTool, resolveBuiltinNames, shellExecuteTool } from "@reactive-agents/tools";
 import type { TaskContract } from "@reactive-agents/core";
 import type { ToolsOptions } from "./types.js";
 import {
@@ -102,9 +102,8 @@ export function computeExposedToolNames(
   // (mirrors tool-schemas.ts:148-152). Names in allowedTools that survived the
   // builtins step (or are custom/terminal) stay; everything else is removed.
   if (allowed && allowed.length > 0) {
-    const allowSet = new Set(allowed);
     for (const n of [...names]) {
-      if (!allowSet.has(n)) names.delete(n);
+      if (!matchesAllowedTool(n, allowed)) names.delete(n);
     }
   }
 

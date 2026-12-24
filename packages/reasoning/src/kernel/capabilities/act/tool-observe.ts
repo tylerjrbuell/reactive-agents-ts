@@ -17,7 +17,7 @@
  */
 import { Effect, Option, Ref } from "effect";
 import { ObservableLogger, type LogEvent } from "@reactive-agents/observability";
-import { runHealingPipeline, withPreApprovedToolCall, type ToolCallSpec } from "@reactive-agents/tools";
+import { matchesAllowedTool, runHealingPipeline, withPreApprovedToolCall, type ToolCallSpec } from "@reactive-agents/tools";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import {
   emitToCompose,
@@ -36,7 +36,7 @@ import { getRunSlot, recoveredToolEffectsSlot, runControllerSlot } from "@reacti
 import { LLMService } from "@reactive-agents/llm-provider";
 import { executeNativeToolCall, extractObservationFacts, truncateForStatusLine } from "./tool-execution.js";
 import { preflightGatedCall, resolveBlockApproval, type BlockApprovalOutcome } from "./approval-gate.js";
-import { dynamicAllowedFromLoadedMcp, matchesAllowedTool } from "./allowed-tools-match.js";
+import { dynamicAllowedFromLoadedMcp } from "./allowed-tools-match.js";
 import { resolveBatchBlockApprovals } from "./batch-approval.js";
 import { makeStep } from "../sense/step-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";

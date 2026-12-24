@@ -80,7 +80,7 @@ agent.withTools({ focusedTools: ["crypto-price"] })
 ```
 
 - **`allowedTools`** is a hard allowlist. Anything outside it is pruned before the model sees it — use it to lock an agent to a known surface (and to give local-model tool selection a safety net).
-- **Attached MCP servers stay visible.** Tools of a server you attached with `.withMCP()` join the allowlist automatically, so you do not list each `server/tool` by hand. To limit a server to a subset, name its tools in `allowedTools` (`"umami/get-stats"`): once any of that server's tools is named, the list is authoritative for that server. A forbidden tool from `.withContract()` stays hidden.
+- **Attached MCP servers stay visible.** Tools of a server you attached with `.withMCP()` join the allowlist automatically, so you do not list each `server/tool` by hand. To limit a server to a subset, name its tools in `allowedTools` (`"umami/get-stats"`): once any of that server's tools is named, the list is authoritative for that server. An exact name grants one tool. `"umami/*"` grants every tool of that server, including when the server is loaded mid-run or connects on its first call. No other wildcard works: `"*"` and `"umami*"` match nothing. A forbidden tool from `.withContract()` stays hidden and is refused, even when `allowedTools` grants it.
 - **`focusedTools`** is soft guidance. The full toolset stays available, but the focused names are highlighted so the model gravitates to them without being blocked from others. Under `disclosure: "auto"` a focused tool always ships with its full schema. Resolution order: `focusedTools` (soft guidance) → `allowedTools` (hard restriction) → all tools.
 
 ### Policy is enforced at execution, on every strategy

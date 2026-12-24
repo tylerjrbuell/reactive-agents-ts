@@ -18,7 +18,8 @@ const NO_NAMES: ReadonlySet<string> = new Set();
 
 /**
  * `names` with every alias / removed CLI name expanded, except names in
- * `ownToolNames`, which stay as written. Deduplicated, order kept. Idempotent.
+ * `ownToolNames`, which stay as written. Entries are trimmed, because every
+ * later comparison is exact. Deduplicated, order kept. Idempotent.
  * `undefined` stays `undefined`.
  */
 export const resolveToolNameList = (
@@ -27,7 +28,8 @@ export const resolveToolNameList = (
 ): readonly string[] | undefined => {
   if (names === undefined) return undefined;
   const out = new Set<string>();
-  for (const name of names) {
+  for (const raw of names) {
+    const name = raw.trim();
     if (ownToolNames.has(name)) out.add(name);
     else for (const n of resolveBuiltinSelection([name]).names) out.add(n);
   }

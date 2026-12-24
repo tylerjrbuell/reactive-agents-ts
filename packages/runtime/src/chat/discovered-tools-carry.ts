@@ -19,7 +19,7 @@
 import { Effect, Exit, Ref } from "effect";
 import { META_TOOLS } from "@reactive-agents/core";
 import { bindRun, currentRunContext, type RunBinding } from "@reactive-agents/core/internal/run-scope";
-import { currentDiscoveredToolsStore } from "@reactive-agents/tools";
+import { currentDiscoveredToolsStore, matchesAllowedTool } from "@reactive-agents/tools";
 import { makeRunToolStoresSync, runToolStoresSlot } from "@reactive-agents/tools/internal/run-slots";
 import { deriveMetadataToolCalls } from "../engine/finalize/derive-outcome.js";
 
@@ -101,9 +101,9 @@ export const pruneDiscoveredTools = (policy: DiscoveredToolsPolicy): Effect.Effe
       : Effect.flatMap(currentDiscoveredToolsStore, (ref) =>
           Ref.update(ref, (set) => {
             if (set.size === 0) return set;
-            const allowed = policy.allowed.length > 0 ? new Set(policy.allowed) : undefined;
+            const permitted = (n: string) => policy.allowed.length === 0 || matchesAllowedTool(n, policy.allowed);
             const forbidden = new Set(policy.forbidden ?? []);
-            const kept = [...set].filter((n) => policy.registered.has(n) && (allowed === undefined || allowed.has(n)) && !forbidden.has(n));
+            const kept = [...set].filter((n) => policy.registered.has(n) && permitted(n) && !forbidden.has(n));
             return kept.length === set.size ? set : new Set(kept);
           }),
         ),

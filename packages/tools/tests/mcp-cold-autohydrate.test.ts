@@ -36,6 +36,7 @@ const createCountingMcpServer = () => {
           result: {
             tools: [
               { name: "echo", description: "Echo", inputSchema: { type: "object" } },
+              { name: "get_page", description: "Get a page", inputSchema: { type: "object" } },
             ],
           },
         });
@@ -165,6 +166,55 @@ describe("ToolService.execute — cold lazy MCP auto-hydrate", () => {
       // A repeat miss does not reconnect the already-live server.
       yield* Effect.flip(tools.execute(call("lazy/missing")));
       expect(mock.counts.initialize).toBe(1);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  });
+
+  it("a cold call to a typo of a real tool never runs that tool", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      // Concurrent, so one call connects and the other joins its connect.
+      const results = yield* Effect.all(
+        ["lazy/echos", "lazy/get_pages"].map((name) => Effect.either(tools.execute(call(name)))),
+        { concurrency: "unbounded" },
+      );
+      expect(mock.counts.initialize).toBe(1);
+      expect(mock.counts.calls).toBe(0);
+      const errors = results.map((r) =>
+        r._tag === "Left" ? { tag: r.left._tag, message: r.left.message } : r.right.toolName,
+      );
+      expect(errors).toEqual([
+        { tag: "ToolNotFoundError", message: expect.stringContaining("lazy/echos") },
+        { tag: "ToolNotFoundError", message: expect.stringContaining("lazy/get_pages") },
+      ]);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+  });
+
+  it("a cold call that differs only in separators or case still runs the tool", async () => {
+    for (const name of ["lazy/get-page", "lazy/Get_Page"]) {
+      const before = mock.counts.calls;
+      const program = Effect.gen(function* () {
+        const tools = yield* ToolService;
+        yield* tools.registerLazyMCPServer!(lazyConfig());
+        const out = yield* tools.execute(call(name));
+        expect(out.success).toBe(true);
+        expect(out.toolName).toBe("lazy/get_page");
+        expect(mock.counts.calls).toBe(before + 1);
+      });
+      await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
+    }
+  });
+
+  it("a typo is still healed once the server is connected", async () => {
+    const program = Effect.gen(function* () {
+      const tools = yield* ToolService;
+      yield* tools.registerLazyMCPServer!(lazyConfig());
+      yield* tools.execute(call("lazy/echo"));
+      const out = yield* tools.execute(call("lazy/echos"));
+      expect(out.toolName).toBe("lazy/echo");
+      expect(mock.counts.calls).toBe(2);
     });
     await Effect.runPromise(program.pipe(Effect.provide(baseLayer)));
   });

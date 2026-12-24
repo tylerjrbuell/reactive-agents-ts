@@ -23,7 +23,7 @@
  * ({@link planFindingsLine}). Flag off ⇒ none of this runs (byte-identical).
  * Deterministic, NO LLM, NO fs.
  */
-import { REQUEST_USER_INPUT_TOOL_NAME } from "@reactive-agents/tools";
+import { REQUEST_USER_INPUT_TOOL_NAME, matchesAllowedTool } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../types/index.js";
 import type { ToolSchema } from "../capabilities/attend/tool-formatting.js";
 import type { ResolvedToolSurface } from "../capabilities/reason/tool-surface.js";
@@ -100,7 +100,7 @@ export function reconEligibleSchemas(input: PlanReconInput): readonly ToolSchema
       !META_TOOLS.has(t.name) &&
       !PLAN_POSTURE_TOOLS.has(t.name) &&
       t.name !== REQUEST_USER_INPUT_TOOL_NAME &&
-      (allowed.length === 0 || allowed.includes(t.name)),
+      (allowed.length === 0 || matchesAllowedTool(t.name, allowed)),
   );
 }
 

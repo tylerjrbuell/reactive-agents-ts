@@ -75,7 +75,8 @@ export function typedCurrentTurnText(metadata?: Pick<TaskMetadata, "currentTurn"
  * Used at bootstrap to warn when the caller specified tool names that are not
  * actually registered (e.g. a typo or an MCP tool name change). Trims each
  * entry so whitespace typos (" recall") don't produce false positives —
- * mirrors the ToolService filter layer normalization.
+ * mirrors the ToolService filter layer normalization. A `<server>/*` entry is
+ * never reported: its MCP server may load later in the run.
  *
  * Hoisted from `execution-engine.ts:298` (W23 step 4); re-exported there for
  * backward compatibility.
@@ -85,7 +86,7 @@ export function checkAllowedToolsMismatch(
   registeredTools: readonly { name: string }[],
 ): string[] {
   const registered = new Set(registeredTools.map((t) => t.name));
-  return allowedTools.filter((name) => !registered.has(name.trim()));
+  return allowedTools.filter((name) => !registered.has(name.trim()) && !name.trim().endsWith("/*"));
 }
 
 export function briefResolvedSkillsFromMetadata(

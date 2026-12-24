@@ -45,8 +45,23 @@ import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { TaskContract, ToolRequirement } from "@reactive-agents/core";
 import type { BehavioralContract } from "@reactive-agents/guardrails";
 import { KillSwitchService } from "@reactive-agents/guardrails";
+import { matchesAllowedTool } from "@reactive-agents/tools";
 import type { ReactiveAgentsConfig } from "../../../types.js";
 import type { EbLike } from "../../runtime-context.js";
+
+/**
+ * Entries that both allowlists grant. Of `matrix/*` and `matrix/echo` the
+ * narrower one stays, whichever list it came from.
+ */
+const intersectAllowed = (a: readonly string[], b: readonly string[]): string[] => {
+  const [left, right] = [a.map((t) => t.trim()), b.map((t) => t.trim())];
+  return [
+    ...new Set([
+      ...left.filter((t) => matchesAllowedTool(t, right)),
+      ...right.filter((t) => matchesAllowedTool(t, left)),
+    ]),
+  ];
+};
 
 /**
  * Merge a `BehavioralContract`'s tool-policy + iteration-cap fields into a
@@ -76,7 +91,7 @@ export function mergeBehavioralContractIntoConfig(
     const existing = config.allowedTools;
     const merged =
       existing && existing.length > 0
-        ? existing.filter((t) => contract.allowedTools!.includes(t))
+        ? intersectAllowed(existing, contract.allowedTools)
         : [...contract.allowedTools];
     next = { ...next, allowedTools: merged };
   }

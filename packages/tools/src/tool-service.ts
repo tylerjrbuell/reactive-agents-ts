@@ -33,7 +33,7 @@ import {
   evaluateToolPolicyGate,
   inspectToolPolicyGate,
 } from "./governance/tool-policy-gate.js";
-import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
+import { annotateToolNameCorrection, resolveToolName } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
 import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
@@ -405,7 +405,8 @@ export const ToolServiceLive = Layer.effect(
      * Cold-call recovery for a `ToolNotFoundError`: when the name is
      * `<server>/<tool>` for a registered, not-yet-connected lazy server, run a
      * budget-neutral policy pre-check (so deny rules stop before any connect),
-     * connect once, then re-look the tool up. The normal policy and approval
+     * connect once, then re-look the tool up. Only the requested name or its
+     * separator / case variant is accepted. The normal policy and approval
      * gates still run afterwards on the hydrated tool.
      */
     const hydrateColdTool = (
@@ -485,9 +486,15 @@ export const ToolServiceLive = Layer.effect(
                 }),
             ),
           );
-        return yield* registry
+        const tool = yield* registry
           .get(input.toolName)
           .pipe(Effect.mapError(() => missingAfterHydration));
+        // registry.get also heals typos. Callers checked the requested name
+        // before this server's real names were known, so a typo must not run
+        // a tool they never got to check (it may be forbidden).
+        return resolveToolName(input.toolName, [tool.definition.name]) === undefined
+          ? yield* Effect.fail(missingAfterHydration)
+          : tool;
       });
 
     const execute = (

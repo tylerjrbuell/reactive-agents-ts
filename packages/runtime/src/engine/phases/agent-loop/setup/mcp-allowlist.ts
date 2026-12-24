@@ -6,13 +6,13 @@
  * Umami tools invisible). Attaching a server is itself the operator's intent to
  * use it, so its tools join the allowlist by default. Two things still narrow:
  *
- *  - an allowlist entry naming a tool of that server (`umami/get-stats`) makes
- *    the entry list authoritative for that server (explicit subset wins);
+ *  - an allowlist entry naming that server makes the entries authoritative for
+ *    it: `umami/get-stats` grants one tool, `umami/*` grants them all;
  *  - `forbiddenTools` (applied later, last) still hides a tool outright.
  *
  * With no allowlist nothing is restricted, so this is a no-op.
  */
-import type { ToolDefinition } from "@reactive-agents/tools";
+import { matchesAllowedTool, type ToolDefinition } from "@reactive-agents/tools";
 
 const serverOf = (toolName: string): string | undefined => {
   const i = toolName.indexOf("/");
@@ -20,9 +20,10 @@ const serverOf = (toolName: string): string | undefined => {
 };
 
 /**
- * Extend `allowedTools` with the tools of attached MCP servers.
+ * Extend `allowedTools` with the tools of attached MCP servers. A `<server>/*`
+ * entry stays in the result, so it also covers a server loaded later in the run.
  *
- * @param allowedTools resolved allowlist (empty = unrestricted, returned as-is)
+ * @param allowedTools resolved, trimmed allowlist (empty = unrestricted, returned as-is)
  * @param toolDefs registered tool definitions for the run
  * @param forbiddenTools names that must stay hidden
  */
@@ -43,7 +44,7 @@ export const withAttachedMcpTools = (
   for (const def of toolDefs) {
     if (def.source !== "mcp" || have.has(def.name) || forbidden.has(def.name)) continue;
     const server = serverOf(def.name);
-    if (server !== undefined && restrictedServers.has(server)) continue;
+    if (server !== undefined && restrictedServers.has(server) && !matchesAllowedTool(def.name, allowedTools)) continue;
     added.push(def.name);
   }
   return added.length === 0 ? allowedTools : [...allowedTools, ...added];

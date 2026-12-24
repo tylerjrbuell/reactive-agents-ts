@@ -22,7 +22,7 @@ import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
 import { requestedChange } from "@reactive-agents/core";
 import { lookupTools, rankForRequestedChange, requestedWriteTools, toolEffectClass } from "../comprehend/requested-write.js";
-import { matchesAllowedTool } from "../act/allowed-tools-match.js";
+import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.

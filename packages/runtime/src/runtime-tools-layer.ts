@@ -1,7 +1,14 @@
-import { Layer, Effect } from "effect";
+import { Layer, Effect, Option } from "effect";
 import type { EventBus } from "@reactive-agents/core";
 import { META_TOOLS } from "@reactive-agents/reasoning";
-import { createToolsLayer, ToolService, ToolNotFoundError } from "@reactive-agents/tools";
+import {
+  createToolsLayer,
+  matchesAllowedTool,
+  resolveToolName,
+  ToolNotFoundError,
+  ToolService,
+  type ToolInput,
+} from "@reactive-agents/tools";
 import { withAttachedMcpTools } from "./engine/phases/agent-loop/setup/mcp-allowlist.js";
 import { withRiskLevelOverrides, type ToolRiskLevelOverrides } from "./tool-risk-levels.js";
 
@@ -84,47 +91,55 @@ export function buildToolsLayer(
 
       // Attached MCP servers' tools join the allowlist (canonical rule in
       // mcp-allowlist.ts), resolved against the live registry on every call so
-      // late-connected servers are covered.
+      // late-connected servers are covered. A forbidden name wins over its entry.
+      const forbidden = options.forbiddenTools ?? [];
       const allowedNow = () =>
         base.listTools().pipe(
           Effect.map(
-            (defs) => new Set(withAttachedMcpTools(userAllowed, defs, options.forbiddenTools)),
+            (defs) =>
+              new Set(
+                withAttachedMcpTools(userAllowed, defs, forbidden).filter((n) => !forbidden.includes(n)),
+              ),
           ),
         );
-      const notAllowed = (toolName: string) =>
-        new ToolNotFoundError({
-          message: `Tool "${toolName}" is not in the allowed tools list`,
-          toolName,
+      // Fails unless `toolName` may run. A name the allowlist grants only by
+      // `<server>/*` may belong to a server that connects on first call, so it
+      // passes unregistered. The registry heals near-miss names, so when it
+      // resolves the name to another tool, that tool must be allowed itself.
+      const requireAllowed = (toolName: string) =>
+        Effect.gen(function* () {
+          const notAllowed = new ToolNotFoundError({
+            message: `Tool "${toolName}" is not in the allowed tools list`,
+            toolName,
+          });
+          const allowed = yield* allowedNow();
+          if (allowed.has(toolName)) return;
+          if (
+            !matchesAllowedTool(toolName, userAllowed) ||
+            resolveToolName(toolName, forbidden) !== undefined
+          ) {
+            return yield* Effect.fail(notAllowed);
+          }
+          const registered = yield* Effect.option(base.getTool(toolName));
+          if (Option.isSome(registered) && !allowed.has(registered.value.name)) {
+            return yield* Effect.fail(notAllowed);
+          }
         });
 
+      // Spread, so a method added to ToolService is never dropped here.
       return {
-        execute: (input: import("@reactive-agents/tools").ToolInput) =>
-          allowedNow().pipe(
-            Effect.flatMap((allowed) =>
-              allowed.has(input.toolName)
-                ? base.execute(input)
-                : Effect.fail(notAllowed(input.toolName)),
-            ),
-          ),
-        register: base.register,
-        connectMCPServer: base.connectMCPServer,
-        disconnectMCPServer: base.disconnectMCPServer,
+        ...base,
+        execute: (input: ToolInput) =>
+          requireAllowed(input.toolName).pipe(Effect.zipRight(base.execute(input))),
         listTools: (filter?: { category?: string; source?: string; riskLevel?: string }) =>
           Effect.all([base.listTools(filter), allowedNow()]).pipe(
             Effect.map(([tools, allowed]) => tools.filter((t) => allowed.has(t.name))),
           ),
-        getTool: (name: string) =>
-          allowedNow().pipe(
-            Effect.flatMap((allowed) =>
-              allowed.has(name) ? base.getTool(name) : Effect.fail(notAllowed(name)),
-            ),
-          ),
+        getTool: (name: string) => requireAllowed(name).pipe(Effect.zipRight(base.getTool(name))),
         toFunctionCallingFormat: () =>
           Effect.all([base.toFunctionCallingFormat(), allowedNow()]).pipe(
             Effect.map(([tools, allowed]) => tools.filter((t) => allowed.has(t.name))),
           ),
-        listMCPServers: base.listMCPServers,
-        unregisterTool: base.unregisterTool,
       };
     }),
   ).pipe(Layer.provide(baseToolsLayer));
