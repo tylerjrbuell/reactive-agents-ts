@@ -226,12 +226,13 @@ export class ToolsOptionError extends Data.TaggedError("ToolsOptionError")<{
  * Thrown by `.withModel()` when an argument has the wrong shape: a first
  * argument that is neither a model id string nor a params object, a `params`
  * argument that is not an object (or follows the object form), or a key that
- * is not a `ModelParams` field (e.g. `num_ctx` for `numCtx`). Fails at the
- * call so a setting is never silently dropped.
+ * is not a `ModelParams` field (e.g. `num_ctx` for `numCtx`). Also thrown by
+ * `.withReasoning({ modelEscalation })` when the target `model` is blank. Fails
+ * at the call so a setting is never silently dropped.
  */
 export class ModelOptionError extends Data.TaggedError("ModelOptionError")<{
-  /** The `.withModel()` argument that holds the invalid value. */
-  readonly argument: "modelOrParams" | "params";
+  /** The argument that holds the invalid value. */
+  readonly argument: "modelOrParams" | "params" | "modelEscalation";
   /** Human-readable reason, naming the bad value or keys. */
   readonly message: string;
 }> {}
@@ -407,6 +408,12 @@ export function errorContext(error: unknown): ErrorContext {
         };
       }
       case "ModelOptionError": {
+        if (e.argument === "modelEscalation") {
+          return {
+            suggestion: `Pass a non-blank stronger model id: .withReasoning({ modelEscalation: { model: "<model id>" } }).`,
+            details: { argument: e.argument },
+          };
+        }
         return {
           suggestion: `Fix the .withModel() "${e.argument}" argument: pass a model id, a ModelParams object, or (modelId, { numCtx, temperature, maxTokens, thinking }).`,
           details: { argument: e.argument },

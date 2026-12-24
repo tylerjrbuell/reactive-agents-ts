@@ -276,6 +276,11 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.writeCoverage` | `boolean` | no |  |
 | `reasoning.maxIterations` | `number` | no |  |
 | `reasoning.maxStrategySwitches` | `number` | no |  |
+| `reasoning.modelEscalation.emptyArgsTurns` | `number` | no |  |
+| `reasoning.modelEscalation.entropyThreshold` | `number` | no |  |
+| `reasoning.modelEscalation.maxEscalations` | `number` | no |  |
+| `reasoning.modelEscalation.model` | `string` | **yes** |  |
+| `reasoning.modelEscalation.stallIterations` | `number` | no |  |
 | `reasoning.observationSummary` | `boolean` \| `"auto"` | no |  |
 | `reasoning.parallelToolCalls` | `boolean` | no |  |
 | `reasoning.strategies.planExecute.maxRefinements` | `number` | **yes** | a positive number |

@@ -106,6 +106,17 @@ export function resetResumedStreaks(state: KernelState, input: Pick<KernelInput,
 }
 
 /**
+ * A model escalation (`loop/model-escalation-seam.ts`) starts the stronger model
+ * with fresh progress streaks: the stalled-iteration count and the low-delta
+ * count restart at 0, so distress the weaker model produced cannot stop it.
+ * Mutates the pass scope it is given (the seam's one write path for both).
+ */
+export function restartDistressStreaks(scope: { state: KernelState; consecutiveStalled: number }): void {
+  scope.consecutiveStalled = 0;
+  scope.state = transitionState(scope.state, { consecutiveLowDeltaCount: 0 });
+}
+
+/**
  * Terminal meta tools: calling one is a COMPLETION PROPOSAL, not bookkeeping
  * churn, so a pass that only attempts to finish is not exempt from the stall
  * count (a model repeatedly proposing a rejected finish is genuinely stalled).

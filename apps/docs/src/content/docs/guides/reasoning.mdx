@@ -94,6 +94,43 @@ const agent2 = await ReactiveAgents.create()
   </TabItem>
 </Tabs>
 
+## Model Escalation (opt-in)
+
+A run can start on a cheap or local model and move to a stronger one only when it shows distress. Escalation is off by default. With no `modelEscalation` option, requests and receipts are unchanged.
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel("qwen3:8b")
+  .withReasoning({
+    modelEscalation: {
+      model: "qwen3:32b", // a model id the same provider serves
+      // maxEscalations: 1, entropyThreshold: 0.8, stallIterations: 2, emptyArgsTurns: 2
+    },
+  })
+  .build();
+```
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `model` | required | Stronger model id. A blank value throws `ModelOptionError` at build time. |
+| `maxEscalations` | `1` | Escalations allowed per run. The run never moves back. |
+| `entropyThreshold` | `0.8` | Entropy composite at or above this counts as diverging. |
+| `stallIterations` | `2` | Consecutive no-progress iterations that count as a stall. A loop-detector or low-delta exit about to end the run also counts. |
+| `emptyArgsTurns` | `2` | Consecutive turns whose tool calls were all refused for empty arguments. Capped at 2, one below the abort limit of 3, so the abort is not reached on the weaker model. |
+
+When several signals hold at once, the reason recorded is the first of `empty-args`, `stall`, `entropy`.
+
+Limits in this version:
+
+- **Same provider only.** Cross-provider escalation is not supported.
+- **The entropy trigger needs reactive intelligence.** Without the entropy sensor there is no reading and that trigger never fires. Stall and empty-argument triggers still work.
+- **Some calls stay on the configured model.** Gateway calls that pin no model (terminal synthesis, plan-execute synthesis, critique) and the tool-calling driver do not switch.
+
+After a switch, the stall and empty-argument counters restart, and the entropy trigger reads only scores recorded after the switch.
+
+An escalation is recorded as a `model-escalation` entry in the run ledger and as `modelEscalation` on the trust receipt (`fromModel`, `toModel`, `reason`, `iteration`). The field is absent on runs that stayed on one model. See [ReasoningOptions](/reference/builder-api/reasoning-and-tools/#reasoningoptions).
+
 ## Custom Strategies
 
 Register your own strategy with `StrategyRegistry`. The strategy interface, a worked registration example and listing registered strategies are in [Custom Reasoning Strategies](/cookbook/custom-strategies/).

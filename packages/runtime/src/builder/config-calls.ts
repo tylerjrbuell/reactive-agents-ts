@@ -204,6 +204,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
           adaptive: r?.adaptive,
           parallelToolCalls: r?.parallelToolCalls,
           observationSummary: r?.observationSummary,
+          modelEscalation: r?.modelEscalation,
         }),
       ),
     );

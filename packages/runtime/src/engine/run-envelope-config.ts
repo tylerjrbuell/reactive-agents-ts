@@ -168,6 +168,9 @@ export function buildRunEnvelopeFromConfig(
     // `.withTools({ focusedTools })`: the tool schema allocator always pins
     // these with their schema. Presentation only (never permission).
     focusedTools: config.focusedTools,
+    ...(config.reasoningOptions?.modelEscalation !== undefined
+      ? { modelEscalation: config.reasoningOptions.modelEscalation }
+      : {}),
     ...(config.availableLazyServers !== undefined
       ? { availableLazyServers: config.availableLazyServers }
       : {}),

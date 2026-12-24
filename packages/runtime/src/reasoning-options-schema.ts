@@ -33,7 +33,32 @@ export const ReasoningStrategiesJsonSchema = Schema.partial(
   }),
 );
 
+/**
+ * `.withReasoning({ modelEscalation })`: opt-in move to a stronger model of the
+ * SAME provider when a run shows concrete distress (entropy, stall, empty tool
+ * arguments). Mirrors the kernel's `ModelEscalationConfig`. Absent = the run
+ * never changes model.
+ */
+export const ModelEscalationJsonSchema = Schema.Struct({
+  /** Stronger model id to continue on. Same provider as the run. Must not be blank. */
+  model: Schema.String,
+  /** Escalations allowed per run. Default 1. */
+  maxEscalations: Schema.optional(Schema.Number),
+  /** Entropy composite at or above which the run counts as diverging. Default 0.8. */
+  entropyThreshold: Schema.optional(Schema.Number),
+  /** Consecutive no-progress iterations that count as a stall. Default 2. */
+  stallIterations: Schema.optional(Schema.Number),
+  /** Consecutive empty-argument turns that trigger. Default 2. */
+  emptyArgsTurns: Schema.optional(Schema.Number),
+});
+
 export const ReasoningOptionsJsonSchema = Schema.Struct({
+  /**
+   * Opt-in model escalation: continue on a stronger same-provider model on
+   * entropy, stall or repeated empty-argument distress. Off by default; an
+   * escalated run's trust receipt carries `modelEscalation`.
+   */
+  modelEscalation: Schema.optional(ModelEscalationJsonSchema),
   defaultStrategy: Schema.optional(ReasoningStrategy),
   strategies: Schema.optional(ReasoningStrategiesJsonSchema),
   adaptive: Schema.optional(

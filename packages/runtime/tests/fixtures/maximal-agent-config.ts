@@ -29,6 +29,13 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     // Differs from execution.maxIterations (12) so the roundtrip sees both.
     maxIterations: 9,
     auditRationale: true,
+    modelEscalation: {
+      model: "claude-opus-4-8",
+      maxEscalations: 2,
+      entropyThreshold: 0.75,
+      stallIterations: 3,
+      emptyArgsTurns: 2,
+    },
     synthesis: "deep",
     synthesisModel: "claude-haiku-4-5",
     synthesisProvider: "anthropic",

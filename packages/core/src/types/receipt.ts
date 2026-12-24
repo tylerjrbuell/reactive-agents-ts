@@ -63,7 +63,36 @@ export interface InterventionReceipt {
   readonly iter: number;
 }
 
+/**
+ * Concrete distress signal that triggered a model escalation: `entropy` (the
+ * entropy sensor read the run as diverging), `stall` (no progress across
+ * iterations), `empty-args` (the model repeatedly emitted tool calls with empty
+ * arguments). One definition shared by the kernel (writer) and runtime (mapper).
+ * Not related to the arbitrator's `escalate` action.
+ */
+export type ModelEscalationReason = "entropy" | "stall" | "empty-args";
+
+/**
+ * A run moved from one model to a stronger one mid-run ("model escalation").
+ * Modality-neutral: names models and an iteration, never a turn's content.
+ */
+export interface ModelEscalationFact {
+  /** Model the run was using when the distress signal fired. */
+  readonly fromModel: string;
+  /** Stronger model the run continued on. */
+  readonly toModel: string;
+  /** Distress signal that triggered the escalation. */
+  readonly reason: ModelEscalationReason;
+  /** Run iteration (one model call) at which the escalation happened. */
+  readonly iteration: number;
+}
+
 export interface TrustReceipt {
+  /**
+   * Model escalation that happened on this run, if any. Absent on every run
+   * that stayed on one model, so existing receipts are byte-identical.
+   */
+  readonly modelEscalation?: ModelEscalationFact;
   /** Evidence grade for the final answer. */
   readonly verdict: "tool-grounded" | "partially-grounded" | "ungrounded" | "abstained" | "failed";
   /** How the verdict was computed. v1 ships heuristic only. */
@@ -277,6 +306,12 @@ export function computeTrustReceipt(input: {
    * runs so the receipt is byte-identical to v1.
    */
   readonly effects?: readonly EffectReceiptRecord[];
+  /**
+   * Model escalation fact, mapped by the caller from the RunLedger. Passed
+   * through verbatim onto {@link TrustReceipt.modelEscalation}; omit when the
+   * run never escalated so the receipt stays byte-identical.
+   */
+  readonly modelEscalation?: ModelEscalationFact;
   readonly now: number;
 }): TrustReceipt {
   const ok = input.toolCalls.filter((tc) => tc.ok).length;
@@ -359,6 +394,7 @@ export function computeTrustReceipt(input: {
     ...(input.effects !== undefined && input.effects.length > 0
       ? { effects: input.effects }
       : {}),
+    ...(input.modelEscalation !== undefined ? { modelEscalation: input.modelEscalation } : {}),
     modelId: input.modelId,
     ...(input.configHash !== undefined ? { configHash: input.configHash } : {}),
     computedAt: input.now,

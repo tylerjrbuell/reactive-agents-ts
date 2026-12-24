@@ -173,6 +173,19 @@ interface ReasoningOptions {
     synthesisStrategy?: SynthesisStrategy
     /** Temperature for deep synthesis LLM calls. */
     synthesisTemperature?: number
+
+    /**
+     * Opt-in model escalation (off when absent): continue the rest of the run on a
+     * stronger model of the SAME provider when a concrete distress signal fires.
+     * A blank `model` throws `ModelOptionError` at build time.
+     */
+    modelEscalation?: {
+        model: string // Stronger model id served by the run's provider
+        maxEscalations?: number // Default 1
+        entropyThreshold?: number // Default 0.8
+        stallIterations?: number // Default 2
+        emptyArgsTurns?: number // Default 2, capped at 2 (one below the empty-argument abort limit of 3)
+    }
 }
 
 /** ICS-only fields allowed on each `strategies.*` bundle (merged with top-level synthesis). */
@@ -186,6 +199,8 @@ interface StrategySynthesisFields {
 ```
 
 Per-strategy objects under `strategies` also accept strategy-specific fields from `@reactive-agents/reasoning` (for example `kernelMaxIterations` on the `reflexion` bundle).
+
+`modelEscalation` is documented in [Model escalation](/guides/reasoning/#model-escalation-opt-in).
 
 At runtime, `ReasoningOptions` may also include a non-JSON `synthesisStrategy` function when using `synthesis: "custom"` (omitted from `toConfig()` / JSON).
 

@@ -259,6 +259,8 @@ export type {
   EffectReceiptRecord,
   InterventionReceipt,
   InterventionStepLike,
+  ModelEscalationFact,
+  ModelEscalationReason,
 } from "./types/receipt.js";
 export {
   computeTrustReceipt,

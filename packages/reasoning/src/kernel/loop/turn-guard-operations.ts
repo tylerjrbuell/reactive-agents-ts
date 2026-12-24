@@ -75,6 +75,7 @@ import {
   resolveSwitchControlPlane,
 } from "./iterate-control-plane-seams.js";
 import { resolveLoopSwitchEvaluation } from "./iterate-loop-switch-seam.js";
+import { escalateBeforeExit } from "./model-escalation-seam.js";
 import type { SeamOperationName, TurnOperationImpls } from "./turn-operations.js";
 
 /** The guard and control operations (see the file header). */
@@ -286,6 +287,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           t.state.status !== "failed" &&
           shouldExitOnLowDelta({ iteration: t.state.iteration, tokenDelta, consecutiveLowDeltaCount: newConsecutiveLowDelta, tier: profile.tier })
         ) {
+          if (yield* escalateBeforeExit(t, "low-delta")) return "continue";
           yield* Effect.log(`[token-delta-guard] Early exit: 2 consecutive iterations with <${tierGuards.tokenDeltaThreshold} token delta (delta=${tokenDelta}, iter=${t.state.iteration})`);
           return yield* proposeGuardExit(t.state, "low_delta_guard", "low_delta_guard", passthroughOutputDeliverable(t.state.output), t.currentInput, t.currentOptions, undefined, {
             guard: "low_delta_guard",
@@ -658,6 +660,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         }
 
         if (loopMsg !== null) {
+          if (yield* escalateBeforeExit(t, "loop")) return "continue";
           const switchCfg = options.strategySwitching;
           const maxSwitches = switchCfg?.maxSwitches ?? 1;
 
