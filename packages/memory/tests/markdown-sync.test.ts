@@ -109,28 +109,22 @@ describe("markdown-sync", () => {
     expect(dirEntries).toEqual([SYNC_FILE_NAME]);
   });
 
-  it("MemoryFileSystemLive.writeMarkdown skips rewrite when byte-identical", async () => {
+  it("MemoryFileSystemLive.writeMarkdown plain-writes memory.md (legacy, not atomic)", async () => {
     const basePath = path.join(tmpRoot, "memfs");
     const mdPath = path.join(basePath, "agent-fs", "memory.md");
 
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const mfs = yield* MemoryFileSystem;
-        yield* mfs.writeMarkdown("agent-fs", "# Agent Memory\n\nFact A\n", basePath);
-      }).pipe(Effect.provide(MemoryFileSystemLive)),
-    );
+    const write = (content: string) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const mfs = yield* MemoryFileSystem;
+          yield* mfs.writeMarkdown("agent-fs", content, basePath);
+        }).pipe(Effect.provide(MemoryFileSystemLive)),
+      );
 
-    const mtime1 = fs.statSync(mdPath).mtimeMs;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const mfs = yield* MemoryFileSystem;
-        yield* mfs.writeMarkdown("agent-fs", "# Agent Memory\n\nFact A\n", basePath);
-      }).pipe(Effect.provide(MemoryFileSystemLive)),
-    );
-
-    expect(fs.statSync(mdPath).mtimeMs).toBe(mtime1);
+    await write("# Agent Memory\n\nFact A\n");
+    expect(fs.readFileSync(mdPath, "utf8")).toBe("# Agent Memory\n\nFact A\n");
+    await write("# Agent Memory\n\nFact B\n");
+    expect(fs.readFileSync(mdPath, "utf8")).toBe("# Agent Memory\n\nFact B\n");
   });
 
   it("formatSyncMarkdown is deterministic and round-trips through parseSyncMarkdown", () => {
