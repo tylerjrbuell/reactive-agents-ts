@@ -48,7 +48,14 @@ import type { RunEventSink } from "./structured-output-event.js";
 import { parseToolPosture, type ToolPosture } from "./tool-posture.js";
 export { createLivePeerBotExecutor } from "./fleet-peer-executor.js";
 
-/** Pattern selector accepted by `POST /api/autonomics/:id/delegate-plan` and `delegate_plan`. */
+/**
+ * Pattern selector accepted by `POST /api/autonomics/:id/delegate-plan` and `delegate_plan`.
+ *
+ * `"parallel"` and `"sequential"` are request shorthands, not runtime patterns: `normalizeDelegationPattern`
+ * maps `"parallel"` to `"fanout-synthesis"` and `"sequential"` to `"router"`. The stored team config, the
+ * recorded legs and the response `pattern` always carry the normalized runtime name, so a request for
+ * `"sequential"` reads back as `"router"`.
+ */
 export type DelegationPlanPatternInput = "parallel" | "sequential" | TeamworkPattern;
 
 /** Per-peer leg override passed to {@link runGovernedDelegationPlan}. */
@@ -151,7 +158,11 @@ export function toolPostureToDelegationPolicy(posture: ToolPosture): DelegationT
   };
 }
 
-/** Normalize user/API pattern shorthand (`parallel` | `sequential`) to a runtime {@link TeamworkPattern}. */
+/**
+ * Normalize user/API pattern shorthand to a runtime {@link TeamworkPattern}:
+ * `parallel` -> `fanout-synthesis`, `sequential` -> `router` (so `sequential` is reported back as `router`),
+ * and the runtime names pass through. Empty input returns `fallback`; an unknown name returns `null`.
+ */
 export function normalizeDelegationPattern(
   raw: string | undefined,
   fallback: TeamworkPattern,

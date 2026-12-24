@@ -9,6 +9,8 @@
 import { Effect } from "effect";
 import {
   deriveRunAssessment,
+  emitErrorSwallowed,
+  errorTag,
   generateTaskId,
   type RunAssessmentContract,
   type RunAssessmentVerdict,
@@ -190,7 +192,9 @@ export function createLivePeerBotExecutor(
   db: FleetTeamDb,
   ingest?: RunEventSink,
   parentPosture?: ToolPosture,
+  deps: { readonly buildAgent?: typeof buildCortexAgent } = {},
 ): FleetLegExecutor {
+  const buildAgent = deps.buildAgent ?? buildCortexAgent;
   return (brief: DelegationBrief, leg: FleetDelegationLegInput) => {
     const peerRow = getGatewayAgent(db, leg.peerBotId);
     if (!peerRow) {
@@ -242,9 +246,28 @@ export function createLivePeerBotExecutor(
           `${peerRow.name || peerRow.agent_id} (delegated)`,
         );
 
-        const agent = await buildCortexAgent(buildParams);
+        const agent = await buildAgent(buildParams);
+        // With an ingest sink the child run's bus events are stored under its own run id, so the leg's
+        // child run is a first-class run in Cortex (events, receipt) and not just a stats row. Without
+        // a sink (unit overrides) nothing is forwarded.
+        let unsubscribe: (() => void) | undefined;
         try {
-          const result = await agent.run(brief.objective);
+          if (ingest) {
+            const agentId = peerRow.agent_id;
+            unsubscribe = await agent.subscribe((event) => {
+              Effect.runFork(
+                ingest
+                  .handleEvent(agentId, childRunId, { v: 1, agentId, runId: childRunId, event })
+                  .pipe(
+                    Effect.catchAll((err) =>
+                      emitErrorSwallowed({ site: "cortex/server/services/fleet-peer-executor.ts:ingest", tag: errorTag(err) }),
+                    ),
+                  ),
+              );
+            });
+          }
+          // `taskId` ties the framework's run to the Cortex child run id the leg and its events are stored under.
+          const result = await agent.run(brief.objective, { taskId: childRunId });
           const durationMs =
             typeof result.metadata?.duration === "number" && Number.isFinite(result.metadata.duration)
               ? result.metadata.duration
@@ -306,6 +329,7 @@ export function createLivePeerBotExecutor(
           });
           throw err;
         } finally {
+          try { unsubscribe?.(); } catch { /* fire-and-forget: unsubscribe errors must not block teardown */ }
           await agent.dispose().catch(() => {});
         }
       },

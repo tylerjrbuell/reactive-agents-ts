@@ -111,6 +111,8 @@ The UI depends on `@reactive-agents/svelte` (via `ui/src/lib/stores/framework.ts
 
 Testing: scoped `bun test apps/cortex/server/tests/<file>.ts --timeout 15000`; after UI changes `cd apps/cortex/ui && bun run build`. Do not run the full monorepo suite unless the task requires it.
 
+Desk run scratch: an unattached desk run (tools on, no `workspace`, no `terminalShellOptions.cwd`) gets `<dataDir>/scratch/<runId>`, and `runner-service.ts` removes it when the run ends (success, failure, a build that never starts); a run paused for approval keeps it, and an explicit workspace is never touched. Delegation plans (`POST /api/autonomics/:id/delegate-plan`) accept the pattern shorthands `parallel` (-> `fanout-synthesis`) and `sequential` (-> `router`); the response and stored legs carry the normalized name (`normalizeDelegationPattern`). Their live peer runs store events and receipt through the router's `ingest` sink. A desk run's `toolPosture` reaches the run row (`launchParamsJson`, pinned in `runs-tool-posture.test.ts`), not the framework's `run-started.config` (the builder has no field for it; framework gap).
+
 Temp files in server tests: `/tmp` is RAM-backed and a WAL db leaves `-wal`/`-shm` beside it. Make DB paths with `tmpDbPath` and remove them with `rmDbFiles` (`server/tests/helpers/tmp-db.ts`); scratch dirs use `tmpDir` + `rmTmpDirs` in `afterAll`; prefer `:memory:`. `tmp-hygiene.test.ts` fails on hand-rolled temp DB names.
 
 Owner: `cortex-warden` (`.claude/agents/cortex-warden.md`). Domain edits go through it.

@@ -11,6 +11,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { cortexLog } from "../cortex-log.js";
 import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { resolveCortexDataDir } from "./cortex-data-dir.js";
 import { errorMessage } from "./private-path.js";
@@ -122,6 +123,20 @@ export function removeSessionScratchDir(cortexDataDir: string, sessionId: string
   } catch (err) {
     return { ok: false, reason: errorMessage(err) };
   }
+}
+
+/**
+ * A one-shot remover for a run's scratch directory, for the run's end (success, failure, a build that
+ * never starts). `scratchDir` is what {@link withSessionScratchWorkspace} returned: set only when Cortex
+ * made the directory itself, so with an explicit workspace or cwd the remover does nothing and a user's
+ * directory is never touched. A failed removal is logged, never thrown.
+ */
+export function scratchRemover(cortexDataDir: string, runId: string, scratchDir: string | undefined): () => void {
+  return () => {
+    if (scratchDir === undefined) return;
+    const removed = removeSessionScratchDir(cortexDataDir, runId);
+    if (!removed.ok) cortexLog("warn", "runner", "could not remove the desk run's scratch directory", { runId, reason: removed.reason });
+  };
 }
 
 /**

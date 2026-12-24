@@ -8,6 +8,7 @@ import { openDatabase } from "../db/schema.js";
 import { createAutonomic, type AutonomicsGateway } from "../services/autonomics.js";
 import { updateBotTeam } from "../services/fleet-team.js";
 import {
+  normalizeDelegationPattern,
   runGovernedDelegationPlan,
   toolPostureToDelegationPolicy,
 } from "../services/fleet-delegation-runner.js";
@@ -326,5 +327,15 @@ describe("fleet-delegation-runner (Item 185)", () => {
       opFixture.close();
       db.close();
     }
+  });
+});
+
+describe("normalizeDelegationPattern", () => {
+  it("maps the request shorthands to runtime patterns: sequential -> router, parallel -> fanout-synthesis", () => {
+    expect(normalizeDelegationPattern("sequential", "maker-checker")).toBe("router");
+    expect(normalizeDelegationPattern("parallel", "router")).toBe("fanout-synthesis");
+    expect(normalizeDelegationPattern("router", "maker-checker")).toBe("router");
+    expect(normalizeDelegationPattern(undefined, "maker-checker")).toBe("maker-checker");
+    expect(normalizeDelegationPattern("bogus", "router")).toBeNull();
   });
 });
