@@ -168,9 +168,8 @@ export function persistChatTurn(
 ): void {
   deps.env.settle(sessionId); // the turn consumed its environment notice
   persistCarriedTools(deps.db, sessionId, deps.sessions.get(sessionId)?.session); // the run reported them before its reply, on every turn path
-  // A failed tool call emitted as text is not a conversation turn: persisting it would
-  // re-poison the rebuilt history. Skip the whole exchange so alternation stays sane.
-  if (isShapedAssistantReply(reply)) return;
+  // A tool call the model wrote as text is still what the user saw: the exchange is stored. It never
+  // reaches the model again because `turnsToChatMessages` drops a shaped reply and its user row.
   const attached = deps.turnAttachments.get(sessionId);
   appendChatTurn(deps.db, {
     sessionId,
@@ -194,8 +193,8 @@ export function persistChatTurn(
     ...(incomplete === true ? { incomplete: true } : {}),
   });
   updateSessionLastUsed(deps.db, sessionId);
-  // A failed run's text is not a reply: title from the user's message alone.
-  maybeAutoNameSession(deps, sessionId, userMessage, trace?.outcome?.success === false ? "" : reply);
+  // A failed run's text, or a call written as text, is not a reply: title from the user's message alone.
+  maybeAutoNameSession(deps, sessionId, userMessage, trace?.outcome?.success === false || isShapedAssistantReply(reply) ? "" : reply);
 }
 
 /**
