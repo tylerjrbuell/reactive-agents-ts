@@ -69,17 +69,23 @@ const text = (v: string | undefined): string | undefined => (v !== undefined && 
 export function resolveJudgmentFallback(inputs: JudgmentFallbackInputs): ResolvedJudgmentFallback {
   if (inputs.posture !== "answer-for-me") return NONE;
 
+  const baseUrl = text(inputs.session.ollamaEndpoint);
+  const ollama = (model: string): ResolvedJudgmentFallback => ({
+    source: "ollama",
+    options: { backend: "ollama", model, ...(baseUrl !== undefined ? { baseUrl } : {}) },
+  });
+
+  // An explicitly configured fast model is a deliberate choice and beats any key.
+  const explicitModel = text(inputs.fastOllamaModel);
+  if (explicitModel !== undefined) return ollama(explicitModel);
+
   const apiKey = text(inputs.typesafeKey);
   if (apiKey !== undefined || inputs.typesafeEnvKey) {
     return { source: "jev", options: { backend: "jev", ...(apiKey !== undefined ? { apiKey } : {}) } };
   }
 
-  const sessionIsOllama = inputs.session.provider === "ollama";
-  const ollamaModel = text(inputs.fastOllamaModel) ?? (sessionIsOllama ? text(inputs.session.model) : undefined);
-  if (ollamaModel !== undefined) {
-    const baseUrl = text(inputs.session.ollamaEndpoint);
-    return { source: "ollama", options: { backend: "ollama", model: ollamaModel, ...(baseUrl !== undefined ? { baseUrl } : {}) } };
-  }
+  const sessionModel = inputs.session.provider === "ollama" ? text(inputs.session.model) : undefined;
+  if (sessionModel !== undefined) return ollama(sessionModel);
 
   const provider = text(inputs.session.provider);
   if (provider !== undefined && provider !== "ollama") return { source: "llm", options: { backend: "llm" } };
