@@ -38,7 +38,6 @@ export const refreshLiveCatalog = (
     if (base === undefined) return;
     const live = yield* liveToolCatalog(base, Option.getOrUndefined(cfg.services.toolService));
     const known = new Set(base.map((s) => s.name));
-    // Only servers this run loaded: a registered-but-unexposed tool must not join the catalog.
     const loaded = [...loadedMcpPatterns(t.state.steps)];
     const added = live.filter((s) => !known.has(s.name) && matchesAllowedTool(s.name, loaded));
     if (added.length === 0) return;
