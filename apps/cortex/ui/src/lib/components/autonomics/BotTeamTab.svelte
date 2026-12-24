@@ -187,7 +187,7 @@
   }
 </script>
 
-<div class="team-tab" data-testid="bot-team-tab" data-bot-role={role}>
+<div class="team-tab cx-wrap" data-testid="bot-team-tab" data-bot-role={role}>
   <section class="team-card" aria-label="Dynamic subagent workers">
     <BotWorkersSection {entry} {onNotice} />
   </section>
@@ -196,7 +196,7 @@
     <div class="card-head">
       <div class="card-title-row">
         <Icon name="agents" size="sm" />
-        <h2 class="card-title">Fleet role</h2>
+        <h2 class="card-title cx-wrap">Fleet role</h2>
       </div>
       <div class="head-meta">
         <span
@@ -230,7 +230,7 @@
         data-testid="role-toggle-specialist"
       >
         <span class="role-name">Specialist</span>
-        <span class="role-desc">Runs focused tasks with its own Home Chat, memory, and triggers.</span>
+        <span class="role-desc cx-wrap">Runs focused tasks with its own Home Chat, memory, and triggers.</span>
       </button>
       <button
         type="button"
@@ -249,7 +249,7 @@
         data-testid="role-toggle-orchestrator"
       >
         <span class="role-name">Orchestrator</span>
-        <span class="role-desc">Delegates governed slices to peer Bots with carved-out budgets and verified Receipts.</span>
+        <span class="role-desc cx-wrap">Delegates governed slices to peer Bots with carved-out budgets and verified Receipts.</span>
       </button>
     </div>
   </section>
@@ -259,9 +259,9 @@
       <div class="card-head">
         <div class="card-title-row">
           <Icon name="strategy" size="sm" />
-          <h2 class="card-title">Teamwork pattern</h2>
+          <h2 class="card-title cx-wrap">Teamwork pattern</h2>
         </div>
-        <div class="parallel-select-wrap">
+        <div class="parallel-select-wrap cx-wrap">
           <label for="team-max-parallel" class="select-label">Concurrency</label>
           <Select
             id="team-max-parallel"
@@ -310,7 +310,7 @@
       <div class="card-head">
         <div class="card-title-row">
           <Icon name="daemon" size="sm" />
-          <h2 class="card-title">Fleet peer roster</h2>
+          <h2 class="card-title cx-wrap">Fleet peer roster</h2>
           <span class="card-count">{enabledPeerContracts.length} / {otherBots.length} enabled</span>
         </div>
         <span class="narrowing-hint" use:tooltip={"Every peer runs under child <= parent ToolPolicyGate narrowing"}>
@@ -362,7 +362,7 @@
       <div class="card-head">
         <div class="card-title-row">
           <Icon name="daemon" size="sm" />
-          <h2 class="card-title">Fleet peers ({otherBots.length})</h2>
+          <h2 class="card-title cx-wrap">Fleet peers ({otherBots.length})</h2>
         </div>
       </div>
       <p class="card-copy">
@@ -511,6 +511,7 @@
   .parallel-select-wrap {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .select-label {

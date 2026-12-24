@@ -392,10 +392,11 @@
     ></button>
 
     <!-- Modal panel -->
+    <!-- Header/body/footer split: only the body scrolls, so Cancel/Create stay pinned. -->
     <div
-      class="relative z-10 mx-4 max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-[var(--cortex-surface-1)] shadow-[var(--cortex-shadow-pop)] animate-fade-up"
+      class="relative z-10 mx-4 flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-[var(--cortex-surface-1)] shadow-[var(--cortex-shadow-pop)] animate-fade-up"
     >
-      <div class="px-6 pt-5 pb-4 flex flex-col gap-3">
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-4 flex flex-col gap-3" data-testid="chat-config-body">
         <h3 class="m-0 text-[17px] font-semibold text-[var(--cortex-text)]">
           {configMode === "create" ? "New chat" : "Chat settings"}
         </h3>
@@ -456,7 +457,10 @@
         />
       </div>
 
-      <div class="px-6 pb-5 flex items-center justify-end gap-3">
+      <div
+        class="flex shrink-0 items-center justify-end gap-3 border-t border-[var(--cortex-line)] bg-[var(--cortex-surface-1)] px-6 py-3"
+        data-testid="chat-config-footer"
+      >
         <Button variant="ghost" onclick={closeConfigModal}>Cancel</Button>
         {#if configMode === "create"}
           <Button variant="primary" disabled={creating} onclick={create}>{creating ? "Creating…" : "Create chat"}</Button>

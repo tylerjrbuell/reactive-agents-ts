@@ -43,6 +43,7 @@ import {
   narrowPosture,
   postureFromDelegationPolicy,
 } from "./fleet-peer-executor.js";
+import { POSTURE_ESCALATION_STATUS, postureEscalationRejection } from "./posture-escalation.js";
 import { emitResourceChanged } from "./resource-events.js";
 import type { RunEventSink } from "./structured-output-event.js";
 import { parseToolPosture, type ToolPosture } from "./tool-posture.js";
@@ -100,7 +101,7 @@ export interface RunDelegationPlanSuccess {
 /** Structured error returned by {@link runGovernedDelegationPlan}. */
 export interface RunDelegationPlanError {
   readonly ok: false;
-  readonly status: 400 | 404 | 409 | 500;
+  readonly status: 400 | 404 | 409 | 500 | typeof POSTURE_ESCALATION_STATUS;
   readonly code: string;
   readonly error: string;
 }
@@ -352,12 +353,7 @@ export async function runGovernedDelegationPlan(
 
     const childPosture: ToolPosture = requestedPosture ?? contract.toolPosture ?? parentPosture;
     if (narrowPosture(parentPosture, childPosture) !== childPosture) {
-      return {
-        ok: false,
-        status: 400,
-        code: "posture-escalation-rejected",
-        error: `Monotonic narrowing violation: parent posture "${parentPosture}" cannot grant "${childPosture}" to peer "${peerBotId}" (child ⊆ parent required).`,
-      };
+      return postureEscalationRejection(parentPosture, childPosture, `peer "${peerBotId}"`);
     }
 
     const verb: DelegationVerb =

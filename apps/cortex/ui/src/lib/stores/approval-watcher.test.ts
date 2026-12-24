@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { get } from "svelte/store";
 import { approvalToastMessage, pendingApprovals, startApprovalWatcher } from "./approval-watcher.js";
+import { toast } from "./toast-store.js";
+import { APPROVAL_SUMMARY_KEY, approvalToastPlan } from "../approval-surface.js";
+import type { PendingApprovalWire } from "../waiting-on-you.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -29,6 +32,42 @@ describe("approvalToastMessage", () => {
     const msg = approvalToastMessage({ toolName: "web-search", args: { query: "x".repeat(200) } });
     expect(msg.length).toBeLessThan(120);
     expect(msg).toContain("…");
+  });
+});
+
+describe("approvalToastPlan (collapse a stack of approval toasts)", () => {
+  const a = (runId: string, chat?: string): PendingApprovalWire => ({
+    runId,
+    agentId: "ag",
+    gateId: `g-${runId}`,
+    toolName: "file-write",
+    args: {},
+    ...(chat ? { chatSessionId: chat } : {}),
+  });
+
+  test("none and one approval keep per-approval toasts", () => {
+    expect(approvalToastPlan([])).toEqual({ kind: "each", approvals: [] });
+    expect(approvalToastPlan([a("r1")])).toEqual({ kind: "each", approvals: [a("r1")] });
+  });
+
+  test("two or more collapse into one summary linking the first", () => {
+    expect(approvalToastPlan([a("r1"), a("r2")])).toEqual({ kind: "summary", count: 2, href: "/run/r1" });
+    expect(approvalToastPlan([a("r1", "s 1"), a("r2"), a("r3")])).toEqual({ kind: "summary", count: 3, href: "/chat?session=s%201" });
+  });
+
+  test("the watcher raises one summary toast for two approvals, then individual ones when one is left", () => {
+    // Other tests in this process leave unrelated toasts in the shared queue.
+    const keys = () => toast.get().flatMap((t) => (t.key?.startsWith("approval:") ? [t.key] : []));
+    globalThis.fetch = (async (_input: RequestInfo | URL) => new Response("{}", { status: 200 })) as typeof fetch;
+    const stop = startApprovalWatcher({ subscribe: () => () => {} });
+    pendingApprovals.set([a("r1"), a("r2")]);
+    expect(keys()).toEqual([APPROVAL_SUMMARY_KEY]);
+    expect(toast.get().find((t) => t.key === APPROVAL_SUMMARY_KEY)?.title).toBe("2 approvals need you");
+    pendingApprovals.set([a("r1")]);
+    expect(keys()).toEqual(["approval:r1|g-r1"]);
+    pendingApprovals.set([]);
+    expect(keys()).toEqual([]);
+    stop();
   });
 });
 

@@ -222,11 +222,11 @@
       {#each grouped as [autonomicId, groupTriggers] (autonomicId)}
         <section class="tp-group" data-testid="trigger-group-{autonomicId}">
           {#if !scopedAutonomicId}
-            <div class="tp-group-head">
-              <a class="tp-group-link" href="/autonomics?agentId={encodeURIComponent(autonomicId)}">
+            <div class="tp-group-head cx-wrap">
+              <a class="tp-group-link cx-wrap" href="/autonomics?agentId={encodeURIComponent(autonomicId)}">
                 <Icon name="daemon" size="sm" />
-                <span>{autonomicNames[autonomicId] || autonomicId}</span>
-                <span class="tp-mono-dim">{autonomicId}</span>
+                <span class="cx-wrap">{autonomicNames[autonomicId] || autonomicId}</span>
+                <span class="tp-mono-dim cx-wrap">{autonomicId}</span>
               </a>
               <span class="tp-count">{groupTriggers.length}</span>
             </div>
@@ -247,7 +247,7 @@
                     </span>
                     <div class="tp-row-text">
                       <div class="tp-row-top">
-                        <span class="tp-name">{t.name}</span>
+                        <span class="tp-name cx-wrap">{t.name}</span>
                         <span data-testid="trigger-transport-{t.id}">
                           <Badge tone={t.enabled ? "io" : "warn"}>
                             {triggerKindLabel(t.kind)}
@@ -443,8 +443,9 @@
   .tp-groups { display: flex; flex-direction: column; gap: 14px; }
   .tp-group { display: flex; flex-direction: column; gap: 8px; }
   .tp-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* With `cx-wrap` on the head, link and names, a long unbroken autonomic name or id wraps inside the card, not past it. */
   .tp-group-link {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 2px 6px;
     font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); text-decoration: none;
   }
   .tp-group-link:hover { color: var(--cortex-accent); }

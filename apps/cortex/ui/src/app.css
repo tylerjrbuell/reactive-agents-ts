@@ -230,6 +230,16 @@ html[data-motion="reduce"] *::after {
   scroll-behavior: auto !important;
 }
 
+/* Long unbroken text (agent and reflex names, ids, paths). Put `cx-wrap` on the text and on every
+   flex or grid ancestor between it and the actions that must stay reachable: it lets the box shrink
+   below its content (min-width: 0), stay inside its parent, and break anywhere. A flex or grid item
+   otherwise refuses to shrink under a long unbroken word and pushes the actions out of the card. */
+.cx-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 /* Horizontal nav scroll on narrow viewports */
 .cortex-no-scrollbar {
   scrollbar-width: none;

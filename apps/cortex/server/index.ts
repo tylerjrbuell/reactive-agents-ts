@@ -58,7 +58,7 @@ import { VoiceSettingsStore } from "./services/voice/voice-settings.js";
 import { createSpeechSupervisor, execDockerRunner } from "./services/voice/speech-supervisor.js";
 import { installOllamaEndpointStore, OllamaEndpointStore } from "./services/ollama-cloud.js";
 import { installProviderKeyStore, ProviderKeyStore } from "./services/provider-key-store.js";
-import { prepareCortexStorage } from "./services/cortex-data-dir.js";
+import { isolateRunLedger, prepareCortexStorage } from "./services/cortex-data-dir.js";
 // Data-dir resolution and the legacy `./.cortex` copy, for hosts such as `rax cortex`.
 export {
   CORTEX_DATA_DIR_ENV,
@@ -131,7 +131,7 @@ import {
 import type { CortexConfig, CortexMcpConfig } from "./types.js";
 import { defaultCortexConfig } from "./types.js";
 import { cortexBanner, cortexLog } from "./cortex-log.js";
-import { applyCortexProcessDefaults, cortexEnv, parseCortexMcpScopes } from "./env-config.js";
+import { applyCortexProcessDefaults, cortexEnv, parseCortexMcpScopes, writableProcessEnv } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
 import { closeOrphanedChatRuns, getGatewayAgent, runStartedByCortex } from "./db/queries.js";
 import { closePhantomChatRun } from "./db/held-run-close.js";
@@ -189,6 +189,10 @@ export async function startCortexServer(
     env: env.raw,
   });
   for (const notice of storage.notices) cortexLog(notice.level, "storage", notice.message);
+  // An isolated desk keeps its run ledger in its own data dir (env.raw is process.env, so the
+  // ledger readers below and the framework's run-store writer both see the new base).
+  const isolatedRunsBase = isolateRunLedger(storage.placement, writableProcessEnv());
+  if (isolatedRunsBase !== undefined) cortexLog("info", "storage", `run ledger: ${isolatedRunsBase}`);
   cortexLog("info", "storage", `data: ${storage.placement.dir} · provider keys: ${storage.keysDir}`);
 
   const resolvedConfig: CortexConfig = {

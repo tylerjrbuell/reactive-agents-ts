@@ -121,6 +121,33 @@ export function resolveCortexDataDir(input: ResolveCortexDataDirInput = {}): Cor
   return perUser;
 }
 
+/** Env var the framework reads as the base directory of every agent's `runs.db` (default `~/.reactive-agents`). */
+export const RUNS_DIR_ENV = "REACTIVE_AGENTS_RUNS_DIR";
+
+/**
+ * Keep an isolated desk's run ledger inside its own data dir.
+ *
+ * The framework writes each agent's `runs.db` under `~/.reactive-agents/<agentId>/` and the
+ * Autonomics/Inbox ledger reads the `runs.db` of every agent directory below the same base, so two desks on one machine
+ * saw each other's agents. When the data dir was chosen explicitly (`REACTIVE_AGENTS_CORTEX_DIR`, or
+ * the `dataDir`/`dbPath` option) this points the framework's own override ({@link RUNS_DIR_ENV}) at
+ * `<dataDir>/runs`, so writes, reads, crash recovery and the ledger all agree and stay in the desk.
+ * Left alone: the per-user and legacy `./.cortex` desks (they keep reading `~/.reactive-agents`, so
+ * runs started from `rax` still show as external agents), an in-memory DB, and a base the user
+ * already set. Mutates `env` (`writableProcessEnv()` in production); returns the base it set, else `undefined`.
+ */
+export function isolateRunLedger(
+  placement: Pick<CortexDataDirPlacement, "dir" | "dbPath" | "source">,
+  env: Record<string, string | undefined>,
+): string | undefined {
+  if (placement.source !== "env" && placement.source !== "option") return undefined;
+  if (placement.dbPath === ":memory:") return undefined;
+  if (nonBlank(env[RUNS_DIR_ENV]) !== undefined) return undefined;
+  const base = join(placement.dir, "runs");
+  env[RUNS_DIR_ENV] = base;
+  return base;
+}
+
 /** File in the per-user dir recording which legacy dirs were copied into it. */
 export const MIGRATED_FROM_FILE = "migrated-from.json";
 

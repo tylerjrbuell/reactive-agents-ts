@@ -34,6 +34,7 @@ import {
   readStoredTierProfile,
 } from "./autonomics-policy.js";
 import { isPostureNarrowerOrEqual } from "./fleet-team.js";
+import { POSTURE_ESCALATION_STATUS, postureEscalationRejection } from "./posture-escalation.js";
 import { parseToolPosture, type ToolPosture } from "./tool-posture.js";
 
 /** SQLite handle matching `db/queries.ts` (zero new `bun:sqlite` imports). */
@@ -134,7 +135,7 @@ export interface SpawnBotWorkerInput {
 /** Validation or lookup error returned by worker operations. */
 export interface BotWorkerError {
   readonly ok: false;
-  readonly status: 400 | 404 | 409;
+  readonly status: 400 | 404 | 409 | typeof POSTURE_ESCALATION_STATUS;
   readonly code: string;
   readonly error: string;
 }
@@ -466,12 +467,7 @@ export function spawnBotWorker(
   }
 
   if (!isPostureNarrowerOrEqual(parentPosture, childPosture)) {
-    return {
-      ok: false,
-      status: 400,
-      code: "posture-escalation-rejected",
-      error: `Monotonic narrowing violation: parent posture "${parentPosture}" cannot grant "${childPosture}" to worker "${slug}" (child ⊆ parent required).`,
-    };
+    return postureEscalationRejection(parentPosture, childPosture, `worker "${slug}"`);
   }
 
   const parentProvider = asOptionalString(parent.config.provider) ?? "anthropic";

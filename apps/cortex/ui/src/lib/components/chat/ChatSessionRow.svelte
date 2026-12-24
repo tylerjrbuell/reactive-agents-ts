@@ -44,7 +44,7 @@
 
 <div class="session" class:active bind:this={root} data-testid="chat-session-row">
   <button type="button" class="select" aria-current={active ? "page" : undefined} onclick={onSelect}>
-    <span class="name">{row.name}</span>
+    <span class="name" use:tooltip={row.name}>{row.name}</span>
     <span class="meta">
       {#if row.model}<span class="model">{row.model}</span>{/if}
       <time use:tooltip={row.whenTitle}>{row.when}</time>

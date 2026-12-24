@@ -192,7 +192,7 @@
     </div>
   </div>
 {:else}
-  <div class="list-wrap">
+  <div class="list-wrap cx-wrap">
     <div class="toolbar">
       <span class="count">{gatewayAgents.length} agent{gatewayAgents.length !== 1 ? "s" : ""}</span>
       {#if gatewayAgents.length > 0}
@@ -213,7 +213,7 @@
       <Button variant="primary" icon="plus" onclick={onNewAgent}>New agent</Button>
     </div>
 
-    <div class="list">
+    <div class="list cx-wrap">
     {#if gatewayLoading}
       <p class="note" role="status">Loading saved agents…</p>
     {:else if gatewayAgents.length === 0}
@@ -227,7 +227,7 @@
       {#each gatewayAgents as agent (agent.agentId)}
         {@const st = savedAgentStatusOf(agent.status)}
         {@const s = agentStats[agent.agentId]}
-        <li class="row">
+        <li class="row cx-wrap">
           <input
             type="checkbox"
             class="sel"
@@ -237,12 +237,12 @@
           />
           <div class="main">
             <div class="name-line">
-              <span class="name">{agent.name}</span>
+              <span class="name cx-wrap">{agent.name}</span>
               <Badge tone={agent.agentType === "gateway" ? "accent" : "neutral"}>{agent.agentType === "gateway" ? "Gateway" : "On demand"}</Badge>
               <Badge tone={st.tone}>{st.label}</Badge>
               {#if agent.schedule}<Badge tone="io" data><Icon name="clock" size="sm" />{agent.schedule}</Badge>{/if}
             </div>
-            <div class="meta">
+            <div class="meta cx-wrap">
               <span>{agent.config?.provider ?? "?"} / {agent.config?.model || "default"}</span>
               <span>{agent.config?.strategy ?? "reactive"}</span>
               <span>{agent.runCount} run{agent.runCount === 1 ? "" : "s"}</span>
@@ -306,7 +306,8 @@
   .selall input, .sel { accent-color: var(--cortex-accent-fill); }
   .grow { flex: 1; }
   .list { flex: 1; min-height: 0; overflow-y: auto; }
-  .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 1280px; }
+  /* One implicit column that may shrink; with `cx-wrap` on the row and name, a long unbroken name wraps inside its row. */
+  .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 1280px; }
   .row {
     display: flex;
     align-items: flex-start;

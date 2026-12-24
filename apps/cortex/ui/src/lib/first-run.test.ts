@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   ONBOARDING_STEPS,
   clampOnboardingStep,
+  firstRunBaselinePatch,
   normalizeVersion,
   onboardingCompletePatch,
   resolveFirstRunModal,
   whatsNewDismissPatch,
 } from "./first-run.js";
-import { WHATS_NEW_RELEASES, latestWhatsNew, releaseForVersion } from "./whats-new.js";
+import { WHATS_NEW_RELEASES, latestWhatsNew, releaseForVersion, releaseMatchesVersion } from "./whats-new.js";
 
 describe("first-run modal gating", () => {
   test("returns null before preferences are hydrated from server", () => {
@@ -51,14 +52,24 @@ describe("first-run modal gating", () => {
       }),
     ).toBe("whats-new");
 
-    expect(
-      resolveFirstRunModal({
-        seenOnboarding: true,
-        lastSeenVersion: null,
-        currentVersion: "0.22.0",
-        hydrated: true,
-      }),
-    ).toBe("whats-new");
+  });
+
+  test("onboarded desk with no recorded version opens nothing and gets a baseline (no reopen on every load)", () => {
+    const input = { seenOnboarding: true, lastSeenVersion: null, currentVersion: "0.24.0", hydrated: true } as const;
+    expect(resolveFirstRunModal(input)).toBeNull();
+    expect(firstRunBaselinePatch(input)).toEqual({ lastSeenVersion: "0.24.0" });
+    // Once the baseline is saved, the next load is still silent and needs no further patch.
+    const saved = { ...input, lastSeenVersion: "0.24.0" };
+    expect(resolveFirstRunModal(saved)).toBeNull();
+    expect(firstRunBaselinePatch(saved)).toBeNull();
+  });
+
+  test("no baseline before hydration, before onboarding, without a running version, or when one is recorded", () => {
+    const base = { seenOnboarding: true, lastSeenVersion: null, currentVersion: "0.24.0", hydrated: true } as const;
+    expect(firstRunBaselinePatch({ ...base, hydrated: false })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, seenOnboarding: false })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, currentVersion: null })).toBeNull();
+    expect(firstRunBaselinePatch({ ...base, lastSeenVersion: "0.23.0" })).toBeNull();
   });
 
   test("returning user on current version sees nothing", () => {
@@ -148,6 +159,21 @@ describe("onboarding steps", () => {
 });
 
 describe("whats-new releases", () => {
+  test("newest entry is 0.24.0 and its notes are its own (no fallback)", () => {
+    expect(latestWhatsNew().version).toBe("0.24.0");
+    expect(releaseForVersion("v0.24.0").version).toBe("0.24.0");
+    expect(releaseMatchesVersion("0.24.0")).toBe(true);
+    expect(releaseMatchesVersion("v0.23.0")).toBe(true);
+  });
+
+  test("releaseMatchesVersion is false when the notes are a fallback", () => {
+    expect(releaseMatchesVersion("0.22.0")).toBe(false);
+    expect(releaseMatchesVersion("9.99.9")).toBe(false);
+    expect(releaseMatchesVersion("")).toBe(false);
+    expect(releaseMatchesVersion(null)).toBe(false);
+    expect(releaseMatchesVersion(undefined)).toBe(false);
+  });
+
   test("contains real 0.23.0 release with honest grouped entries", () => {
     expect(WHATS_NEW_RELEASES.length).toBeGreaterThan(0);
     const rel = releaseForVersion("0.23.0");
