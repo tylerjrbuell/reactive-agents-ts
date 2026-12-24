@@ -92,7 +92,7 @@ import {
     type HistoryOverflowHandler,
 } from './chat.js'
 import { ChatEngine, nextSessionId } from './chat/engine.js'
-import { turnCarryMetadata, planPosture, originCarry, seedCarry, discoveredToolsCarry, type TurnCarryOption, type PostureOption, type OriginOption, type TodoSeedOption } from './chat/todo-seed.js'
+import { turnCarryMetadata, planPosture, originCarry, toolPostureCarry, seedCarry, discoveredToolsCarry, type TurnCarryOption, type PostureOption, type OriginOption, type ToolPostureOption, type TodoSeedOption } from './chat/todo-seed.js'
 import { planFacade, executeFacade, type PlanRunOptions, type PlanRunOption, type PlanExecuteOptions } from './agent/plan-facade.js'
 import type { EnvironmentUpdateOption } from './chat/environment-snapshot.js'
 import { makeChatComplete, makeChatPublishMode, makeChatPublishPlan, makeChatPublishTurn, makeChatToolIntent, makeSessionRunStreamTask, makeSessionRunTask, sessionEnvironmentOption, sessionEnvironmentPorts } from './agent/chat-capabilities.js'
@@ -722,7 +722,7 @@ export class ReactiveAgent<TOut = unknown> {
                 readonly toolName: string
                 readonly args: unknown
             }) => boolean | { approve: boolean; reason?: string } | Promise<boolean | { approve: boolean; reason?: string }>
-        } & EnvironmentUpdateOption & PostureOption & OriginOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption & RunSignalOption
+        } & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption & RunSignalOption
     ): Promise<AgentResult & { object?: TOut }> {
         if (options?.plan && !isPlanEmpty(options.plan)) { const { plan, ...rest } = options; return executeFacade(this, input, plan, rest) }
         // Run the task on ManagedRuntime only — do not wrap in Effect.runPromise(Effect.promise(...)),
@@ -735,7 +735,7 @@ export class ReactiveAgent<TOut = unknown> {
             ...(options?.taskId ? { taskId: options.taskId } : {}),
             ...(options?.maxIterations !== undefined ? { maxIterations: options.maxIterations } : {}),
             // Chat-turn carry: environment notice + plan posture ride task context to the envelope.
-            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...currentTurnCarry(input, options?.history),
+            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...currentTurnCarry(input, options?.history),
         }
 
         // Killswitch AbortSignal for the run fiber: threading it into runPromise
@@ -754,7 +754,7 @@ export class ReactiveAgent<TOut = unknown> {
                       input: taskInput,
                       runId: crypto.randomUUID(),
                       task: taskInputText(taskInput),
-                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...workspaceCarry(options?.workspace), ...seedCarry(options), ...planPosture(options?.posture),
+                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...workspaceCarry(options?.workspace), ...seedCarry(options), ...planPosture(options?.posture),
                   })
                 : await this.runtime.runPromise(
                       this.buildRunTaskEffect(taskInput, taskIdOpt),
@@ -1087,7 +1087,7 @@ export class ReactiveAgent<TOut = unknown> {
      *
      * Options: `density` (`"tokens"` default; `"full"` adds phase/tool events),
      * `signal`, `history`, `workspace`, and the per-run carries `run()` takes
-     * (`skills: { activate }`, `posture`, `origin`, `environmentUpdate`, `initialTodo`).
+     * (`skills: { activate }`, `posture`, `origin`, `toolPosture`, `environmentUpdate`, `initialTodo`).
      * `outputSchema` types this turn's answer (`StreamCompleted.object`/`objectReport`; agent/turn-schema.ts).
      *
      * Error contract vs `run()`: when the agent has been halted (`stop()`,
@@ -1527,7 +1527,7 @@ export class ReactiveAgent<TOut = unknown> {
             {
                 sessionId,
                 onOverflow: options?.onOverflow,
-                initialHistory: options?.initialHistory, initialTodo: options?.initialTodo, initialPlanFindings: options?.initialPlanFindings, initialCarriedTools: options?.initialCarriedTools, ...originCarry(options?.origin), ...(options?.mode ? { mode: options.mode } : {}),
+                initialHistory: options?.initialHistory, initialTodo: options?.initialTodo, initialPlanFindings: options?.initialPlanFindings, initialCarriedTools: options?.initialCarriedTools, ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...(options?.mode ? { mode: options.mode } : {}),
                 ...sessionEnvironmentOption(self.runtime, options),
             },
         );

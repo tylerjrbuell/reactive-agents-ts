@@ -197,6 +197,18 @@ export function parseToolPosture(raw: unknown): ToolPosture | undefined {
 }
 
 /**
+ * The framework run option that records a run's tool posture: spread it into the options of
+ * `agent.run()`, `session.chat()`, `session.runStream()` or `agent.session()`. The harness then
+ * stamps `run-started.config.builder.toolPosture`. Measurement only: Cortex still sets the real
+ * approval policy through {@link buildToolPosturePolicy}. An unset or invalid value yields `{}`
+ * (the run records no posture), so a desk run that chose none stays byte-identical.
+ */
+export function toolPostureRunOption(raw: unknown): { readonly toolPosture?: ToolPosture } {
+  const toolPosture = parseToolPosture(raw);
+  return toolPosture !== undefined ? { toolPosture } : {};
+}
+
+/**
  * Resolve the effective posture of a stored config record.
  * Existing saved records without `toolPosture` gracefully resolve to `"explicit"`
  * so backwards compatibility is preserved verbatim.

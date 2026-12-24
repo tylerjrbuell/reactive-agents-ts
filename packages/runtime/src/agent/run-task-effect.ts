@@ -49,7 +49,7 @@ import { durableStoreRef } from '../services/run-store-layer.js'
 import type { RunStore } from '../services/run-store.js'
 import { runFacadeEffect } from './run-facade-effect.js'
 import { surfaceLoopStop, tapLoopStop } from '../engine/loop-stop-resume.js'
-import { todoSeedMetadata, type TodoSeedItem } from '../chat/todo-seed.js'
+import { todoSeedMetadata, TOOL_POSTURE_CONTEXT_KEY, type TodoSeedItem, type ToolPosture } from '../chat/todo-seed.js'
 import { planExecContext, type PlanExecution } from './plan-executor.js'
 import { SKILLS_ACTIVATE_CONTEXT_KEY } from '../runtime-skills-layer.js'
 import {
@@ -113,6 +113,8 @@ export interface RunTaskEffectOptions extends DiscoveredToolsOption {
     readonly posture?: 'execute' | 'plan'
     /** Caller origin; rides `task.metadata.context.origin` to `run-started.origin`. */
     readonly origin?: RunOrigin
+    /** Tool posture the caller runs under; rides `task.metadata.context.toolPosture` to `run-started.config.builder.toolPosture`. */
+    readonly toolPosture?: ToolPosture
     /** A prior to-do list (a plan's checklist); rides `task.metadata.context.initialTodo` to `rails.initialAdvisory`. */
     readonly initialTodo?: readonly TodoSeedItem[]
     /** Recon findings of the plan being executed; ride `task.metadata.context.planFindings` to `rails.planFindings`. */
@@ -246,7 +248,7 @@ export const buildRunTaskEffect = (
         metadata: {
             tags: [],
             ...(options?.currentTurn ? { currentTurn: options.currentTurn } : {}),
-            ...(options?.maxIterations !== undefined || options?.environmentUpdate || options?.posture === 'plan' || options?.origin !== undefined || options?.continuedFrom !== undefined || options?.skillsActivate?.length || options?.initialTodo?.length || options?.planFindings?.length || options?.planExec || options?.planOnly
+            ...(options?.maxIterations !== undefined || options?.environmentUpdate || options?.posture === 'plan' || options?.origin !== undefined || options?.toolPosture !== undefined || options?.continuedFrom !== undefined || options?.skillsActivate?.length || options?.initialTodo?.length || options?.planFindings?.length || options?.planExec || options?.planOnly
                 ? {
                       context: {
                           ...todoSeedMetadata(options.initialTodo, options.planFindings).context,
@@ -255,6 +257,7 @@ export const buildRunTaskEffect = (
                           ...(options.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}),
                           ...(options.posture === 'plan' ? { posture: options.posture } : {}),
                           ...(options.origin !== undefined ? { origin: options.origin } : {}),
+                          ...(options.toolPosture !== undefined ? { [TOOL_POSTURE_CONTEXT_KEY]: options.toolPosture } : {}),
                           ...(options.continuedFrom !== undefined ? { continuedFrom: options.continuedFrom } : {}),
                           ...(options.skillsActivate?.length ? { [SKILLS_ACTIVATE_CONTEXT_KEY]: [...options.skillsActivate] } : {}),
                       },

@@ -86,7 +86,7 @@ import { captureCallerFileRoot, workspaceCarry, type RunStateSpec } from '../eng
 import type { AgentResult } from '../builder/types.js'
 import type { RunRecord, RunStatus } from '../services/run-store.js'
 import { safeParseJson } from './_json.js'
-import type { TodoSeedItem } from '../chat/todo-seed.js'
+import type { TodoSeedItem, ToolPosture } from '../chat/todo-seed.js'
 import type { PlanExecution } from './plan-executor.js'
 
 /**
@@ -253,6 +253,8 @@ export interface RunDurableParams {
     readonly posture?: 'execute' | 'plan'
     /** The caller that started the run, recorded on `run-started.origin`. */
     readonly origin?: RunOrigin
+    /** The tool posture the caller runs under (`run(task, { toolPosture })` on a durable agent), recorded on `run-started.config`. */
+    readonly toolPosture?: ToolPosture
     /** Iteration cap for this run (a loop-stop resume's `resumeMaxIterations`); rides `task.metadata.context.maxIterations`. */
     readonly maxIterations?: number
 }

@@ -371,6 +371,7 @@ export {
   type ChatMode,
 } from "./chat.js";
 export type { ToolIntent } from "./builder/withers/capability-progress.js";
+export type { ToolPosture } from "./chat/todo-seed.js";
 
 // ─── Calibration Resolver ───
 export {

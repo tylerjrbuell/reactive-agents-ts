@@ -96,7 +96,8 @@ describe("createLivePeerBotExecutor ingest wiring", () => {
     const childRunId = outcome.report.childRunId;
     expect(typeof childRunId).toBe("string");
     expect(log.subscribed).toBe(1);
-    expect(log.runOpts).toEqual([{ taskId: childRunId }]);
+    // The peer's resolved posture (seeded `read-only`) rides the run so `run-started` records it.
+    expect(log.runOpts).toEqual([{ taskId: childRunId, toolPosture: "read-only" }]);
     // The event rides ingest under the child run id (the agent id is the live key, never a label).
     const events = stored.filter((s) => s.msg.event._tag === "AgentStarted");
     expect(events.length).toBe(1);

@@ -29,6 +29,7 @@ import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { turnEvidenceOf, type TurnEvidence } from "./chat-turn-evidence.js";
 import { mergeTurnContext, storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
 import { resolveEnableTools, resolveToolPosture } from "./chat-tool-params.js";
+import { toolPostureRunOption } from "./tool-posture.js";
 import { addUsageCost, completedTurnCostOf, directReplyMetadata, reportedTurnCostOf, type TurnCost } from "./chat-turn-cost.js";
 import {
   TurnTraceRecorder,
@@ -216,6 +217,7 @@ export async function executeChatTurn(
     const chatOpts: ChatOptions = {
       ...(enableTools ? {} : { useTools: false }),
       ...(opts.posture !== undefined ? { posture: opts.posture } : {}),
+      ...toolPostureRunOption(resolveToolPosture(cfg)),
     };
 
     const todoBefore = entry.session.todo();
@@ -316,6 +318,7 @@ export async function* executeChatStream(
         const chatReply = await entry.session.chat(turnInput, {
           useTools: false,
           ...(posture !== undefined ? { posture } : {}),
+          ...toolPostureRunOption(resolveToolPosture(cfg)),
           ...turnSkillsOption(turnPins),
         });
         const replyText = chatReply.message;
@@ -386,6 +389,7 @@ export async function* executeChatStream(
             density: "full",
             signal: stop.signal,
             ...(posture !== undefined ? { posture } : {}),
+            ...toolPostureRunOption(resolveToolPosture(cfg)),
             ...turnSkillsOption(turnPins),
           }),
         ),

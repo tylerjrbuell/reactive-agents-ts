@@ -456,6 +456,8 @@ export type {
   ChatReply,
   ChatOptions,
   SessionOptions,
+  // `run({ toolPosture })` / `chat({ toolPosture })`: the tool posture recorded on `run-started.config`
+  ToolPosture,
   AgentSession,
   // `agent.runStream()` handle
   RunHandle,
