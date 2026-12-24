@@ -109,7 +109,8 @@ function unbackedItems(
   const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !skip.includes(t));
   const executionOff = guardDisabled(input.harness, "unverified_execution_claim");
   const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
-  return unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps))
+  const catalog = (input.allToolSchemas ?? []).map((t) => t.name);
+  return unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps), catalog)
     .filter((c) => !(executionOff && c.kind === "execution-outcome"))
     .map((claim) => ({ item: describeUnbackedClaim(claim, definitions), claim }));
 }

@@ -96,6 +96,8 @@ export interface VerificationContext {
    * invoking any of them, the answer is suspect — common parrot failure mode.
    */
   readonly availableUserTools?: readonly string[];
+  /** Every tool name the run can resolve, including MCP tools hydrated mid-run (claimed-tool-results.ts). */
+  readonly catalogToolNames?: readonly string[];
   /**
    * When true, the action represents a terminal output (final answer,
    * task-complete, etc.) and the Verifier should run completion + grounding
@@ -793,6 +795,7 @@ export const defaultVerifier: Verifier = {
           ctx.availableUserTools ?? [],
           succeededToolNames(ctx.priorSteps),
           attemptedToolNames(ctx.priorSteps),
+          ctx.catalogToolNames ?? [],
         ).filter((c) => ctx.unverifiedExecutionClaimOff !== true || c.kind !== "execution-outcome");
         checks.push({
           name: "output-not-unbacked-action-claim",
