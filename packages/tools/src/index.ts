@@ -472,22 +472,6 @@ export {
   type ApprovalVerdict,
   type ApprovalVerdictInput,
 } from "./governance/approval-verdict.js";
-export {
-  PostToolVerifyGate,
-  createPostToolVerifier,
-  makePostToolVerifyLayer,
-  evaluatePostToolVerify,
-  applyPostToolVerifyOutcome,
-  createJsonFileVerifier,
-  type PostToolVerifySeverity,
-  type PostToolVerifyOutcome,
-  type PostToolVerifyContext,
-  type PostToolVerifyHook,
-  type PostToolVerifyRule,
-  type PostToolVerifyConfig,
-  type PostToolVerifyInput,
-  type JsonFileVerifierOptions,
-} from "./governance/post-tool-verify.js";
 export { ToolResultCache, ToolResultCacheLive } from "./caching/index.js";
 export type { ToolResultCacheConfig, ToolCacheStats } from "./caching/index.js";
 
