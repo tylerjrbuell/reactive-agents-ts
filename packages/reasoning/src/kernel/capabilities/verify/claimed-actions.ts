@@ -241,6 +241,8 @@ function unbackedExecutionClaims(
  * Also a sentence that says a KNOWN tool was called or returned a result when it
  * never ran successfully (`kind: "tool-result"`). Known tools: `catalog` (the
  * live catalog, which includes tools hydrated mid-run), `tools` and `attempted`.
+ * With `identifiers`, also a value credited to such a tool that
+ * `identifiers.grounding` does not hold.
  *
  * Also an identifier the answer states that `identifiers.grounding` (the run's
  * sources, {@link identifierGroundingText}) does not hold (`kind:
@@ -255,7 +257,7 @@ export function unbackedClaimedActions(
   identifiers?: { readonly grounding: string; readonly task: string },
 ): readonly UnbackedClaim[] {
   const execution = unbackedExecutionClaims(answer, [...tools, ...attempted], succeeded);
-  const results = unbackedToolResultClaims(answer, [...catalog, ...tools, ...attempted], succeeded).map(
+  const results = unbackedToolResultClaims(answer, [...catalog, ...tools, ...attempted], succeeded, identifiers?.grounding).map(
     (c): UnbackedClaim => ({ phrase: c.phrase, tools: [c.tool], kind: "tool-result" }),
   );
   const ids = (identifiers === undefined ? [] : ungroundedIdentifiers(answer, identifiers.grounding, identifiers.task)).map(

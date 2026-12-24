@@ -34,7 +34,7 @@ const SHAPES: readonly RegExp[] = [
 ];
 
 /** A sentence prefix that offers the value as an example or a format, not as a fact. */
-const EXAMPLE_WORDING = /\b(?:e\.?g\.?|for (?:example|instance)|such as|looks? like|format|placeholder|sample|example|resembles?|something like)\b/i;
+export const EXAMPLE_WORDING = /\b(?:e\.?g\.?|for (?:example|instance)|such as|looks? like|format|placeholder|sample|example|resembles?|something like)\b/i;
 
 /** A task that asks the model to make values up ("generate a UUID", "mock data"): its ids are authored, not claimed. */
 const GENERATIVE_ASK = /\b(?:generat\w*|make up|made[- ]up|invent\w*|random\w*|exampl\w*|sample\w*|mock\w*|dummy|placeholder\w*|fake|fixtures?|template|boilerplate|scaffold\w*|snippet)\b/i;
