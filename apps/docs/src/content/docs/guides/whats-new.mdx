@@ -7,9 +7,9 @@ topic: releases
 type: reference
 related:
   - reference/stability
+  - guides/whats-new/v0-23
   - guides/whats-new/v0-22
   - guides/whats-new/v0-21
-  - guides/whats-new/v0-20
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -20,16 +20,28 @@ Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
 
-## v0.23.0 - Autonomics, Persistent Bot Mode, A2A v1.0, and Cortex MCP (December 2026)
+## v0.24.0 - Approval postures, a classified shell, and Cortex ops (December 2026)
 
-Full list: `CHANGELOG.md`. The previous release, v0.22.0, is archived in the [v0.22 release notes](/guides/whats-new/v0-22/).
+Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0.23 release notes](/guides/whats-new/v0-23/).
 
-- **Autonomics & Reflexes in Cortex:** Persistent autonomous agents (WHO: Identity, SOUL, Home Chat, 4-tier SQLite Memory with Pinned Core + Zettelkasten graph + scheduled zero-token `Tidy memory`, `ToolPolicyGate` postures `Auto` / `Read-only` / `Explicit`, `CostService` budgets) paired with zero-token gated stimulus arcs (WHEN + WHAT: Schedule, Connector watch with live MCP discovery, Event/Threshold, Webhook, File watch, Manual) in a 2-column Reflex Studio ([Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/)).
-- **Persistent Bot Mode & A2A v1.0:** Durable `BotHome` manifests compiled via `compileBotHomePolicy` into `.withPolicy()`, `WorkItem`/`DecisionGate` facts on `RunStore`, zero-token `StimulusPipeline` with `StimulusEnvelope` fencing and durable `WaitService`, `BotLifecycleHooks` with single-hop `bot:send` and `WakeupBoundary`, `rax bot` CLI ([CLI reference](/reference/cli/)), and read-only Cortex Bot Inbox (RFC #335, #420–#424, #429–#434, #470); plus A2A v1.0 `/.well-known/agent-card.json`, `SendMessage`/`SendStreamingMessage`, and JWS Agent Card signing (#368, #474).
-- **Interactive steering, subagent continuity & background processes:** Live user steering wakes active background work immediately; parent→subagent steering (`manage-agents({ action: "steer" })` / `/steer`) and history-preserving subagent continuation (`manage-agents({ action: "continue" })` / `/continue`); first-class background commands (`shell-execute({ background: true })`, control-only `manage-processes`, zero-polling `WaitService` wake on exit) surfaced in a unified floating **Agents | Background processes** popover across Chat and Autonomic Home Chat ([Stop, continue, compact and agent control](/features/cortex/chat-and-composer/stop-compact-and-control/)).
-- **Live mid-run lazy MCP hydration:** Under progressive tool disclosure, discovering a lazy MCP tool hydrates and runs it in the same turn without an extra user turn ([Chat and composer](/features/cortex/chat-and-composer/)).
-- **Opt-in External Cortex MCP Server (`rax cortex --mcp`):** Disabled by default (`404`); exposes `POST /mcp` with 11 read-only tools by default, 9 write tools behind explicit `--mcp-scopes read,write`, `request-guard` enforcement, and response secret scrubbing ([Connect your app](/features/cortex/connect-your-app/#opt-in-external-cortex-mcp-server-post-mcp)).
-- **Differentiator hardening, harness efficiency & one-instrument evals:** Unified `@reactive-agents/eval` ↔ Cortex `/api/evals` (`ExpectationSchema`, 0-token `gradeJsonSchema`, `evaluateGate`, 4 `RunLedger` dimensions), `CostService` budget/cache-token accounting, honest `verification` error status, Lift-Rule opt-in defaults in `@reactive-agents/reactive-intelligence`, OTLP hardening + default event redaction, `ToolPolicyGate` enforcement inside `ToolService.execute`, `agent.dispose()` background work join (#382), A2A `tasks/cancel` run termination (#383), Bedrock `cacheSystemPrompt` (#371), 30-task local BFCL v4 receipt (#458, [Third-Party Benchmarks](/guides/third-party-benchmarks/)), and P0/P1 harness efficiency fixes (#503: current-turn projected context pressure gate, `STORED_RECALLABLE_REF` recall-overflow deadlock fix, budget-overrun `tool-schema-allocator` compaction, `gpt-6*` `max_completion_tokens` family, and `discover-tools` / `unresolved-steps` fixes).
+### Upgrade notes
+
+- **New `TerminatedBy` case:** `budget_exceeded` is now reported when a budget limit stops a run. Add the case if you switch exhaustively on `TerminatedBy`.
+- **Cortex `Auto` and `Answer for me` now have a shell:** they run a lean coding core with a classified host shell and workspace writes. Destructive and unknown commands pause for approval. The shell is a guardrail, not a sandbox ([host shell](/guides/tools/scoping-and-policy/#host-shell-is-a-guardrail-not-a-sandbox)).
+- **`rax autonomic` is a deprecated alias** of `rax reflex` and prints a notice on stderr.
+
+### Highlights
+
+- **Five approval postures:** `read-only`, `require-approval`, `edits-only`, `auto` and `answer-for-me` presets over `ToolPolicyConfig`. Policy can classify risk per call (`effectOf`, `destructive` effect), and an explicit policy allow lifts a tool's static `requiresApproval`. `answer-for-me` is opt-in and keeps a deterministic red-line floor.
+- **Classified shell and coding toolset:** `classifyShellCommand` labels each command `read`, `write`, `destructive` or `unknown`; `builtins: "coding"` adds file tools plus a scoped shell ([coding toolset](/guides/tools/built-in-tools/#coding-toolset-builtins-coding)).
+- **Cortex ops from anywhere:** typed ops over `GET`/`POST /api/ops` (every request needs a token), the generic `rax cortex <noun> <verb>` client, and Offer Cards that ask before acting ([Autonomics and Reflexes](/features/cortex/autonomics-and-reflexes/)).
+- **Cortex bots and delegation:** delegation never raises a child's posture above its parent, a fleet leg request can only narrow its policy, `peer.send` / `peer.reply` and `team.delegate` ops are audited, and delegated child runs store their events.
+- **Lazy MCP servers connect on first call:** a cold `<server>/<tool>` call connects a registered server in one hop (`ToolService.registerLazyMCPServer`), after a policy deny check and before the normal approval gate. Cortex chat registers enabled servers this way under `Auto` and `Read-only`.
+- **Anthropic deferred tool loading (adapter only):** the adapter sends `defer_loading` for a `ToolDefinition` that sets `deferLoading: true` and reports `tool_reference` results. The harness does not set it for you yet.
+- **Opt-in additions, off by default:** Markdown memory sync (`MemoryConfig.markdownSync`), observation masking with restorable spillover, and a zero-token `postToolVerify` hook.
+- **Pluggable run and budget stores:** `.withDurableRuns({ store })` and `.withCostTracking({ store })` accept your own store, with contract test suites for adapter authors. No Postgres or Redis adapter ships yet.
+- **Truthful outcomes and costs:** structured output that breaks the schema returns `objectError` instead of being rewritten, extraction and retry calls are counted in cost, and user pricing is honored for local models.
+- **Kernel and streaming fixes:** prose examples of tool calls are no longer executed, mid-run MCP tools are callable, tools named in the task are visible from the first iteration, and a sub-agent's `StreamCompleted` is now its last stream chunk.
 
 ---
 
@@ -39,6 +51,7 @@ Earlier releases are archived by minor version. Nothing was removed.
 
 | Version | Month | Headline | Notes |
 | --- | --- | --- | --- |
+| v0.23.0 | December 2026 | Autonomics, persistent Bot Mode, A2A v1.0, and Cortex MCP | [v0.23 release notes](/guides/whats-new/v0-23/) |
 | v0.22.0 | December 2026 | A slimmer install, MCP v2, and fail-closed approvals | [v0.22 release notes](/guides/whats-new/v0-22/) |
 | v0.21.0 | December 2026 | Amazon Bedrock, the AI SDK bridge, and sub-agents you can manage | [v0.21 release notes](/guides/whats-new/v0-21/) |
 | v0.20.1 | December 2026 | Steering a live run | [v0.20.1 patch notes](/guides/whats-new/v0-20/#v0201---steering-a-live-run-december-2026) |

@@ -369,6 +369,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/whats-new/v0-19/` | new | self | Help and releases > What's New | archive: v0.19.0 (moved from the hub 2026-11-30 when v0.20.0 became current) |
 | `/guides/whats-new/v0-19-details/` | new | self | Help and releases > What's New ("v0.19 release details") | v0.19.0 detail: harness, costs and models, CLI, channels, security and Cortex (moved from the hub 2026-11-17/19 to stay under page-too-long) |
 | `/guides/whats-new/v0-20/` | new | self | Help and releases > What's New | archive: v0.20.0 and v0.20.1 (moved from the hub 2026-12-10 when v0.21.0 became current) |
+| `/guides/whats-new/v0-23/` | new | self | Help and releases > What's New | archive: v0.23.0 (moved from the hub 2026-12-24 when the v0.24.0 section was added) |
 | `/guides/whats-new/v0-22/` | new | self | Help and releases > What's New | archive: v0.22.0 (moved from the hub 2026-12-22 when v0.23.0 became current) |
 | `/guides/whats-new/v0-21/` | new | self | Help and releases > What's New | archive: v0.21.0 (moved from the hub 2026-12-17 when v0.22.0 became current) |
 | `/guides/whats-new/v0-20-by-area/` | new | self | Help and releases > What's New | v0.20.0 changes grouped by area (added with the 16-changeset roll-up) |
