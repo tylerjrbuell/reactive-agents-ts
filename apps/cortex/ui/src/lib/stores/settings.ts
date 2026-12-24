@@ -116,6 +116,12 @@ export type CortexSettingsStore = {
   save: (patch: Partial<CortexSettings>) => void;
   applyRemote: (raw: unknown) => void;
   syncFromServer: (fetchImpl?: typeof fetch) => Promise<CortexSettings>;
+  /**
+   * Settings after the first server hydration (the saved defaults, not the boot `DEFAULTS`). Memoised
+   * and never rejects (offline keeps the local copy), so every seeder of provider/model/endpoint defaults
+   * awaits this instead of reading `get()` while the first `/api/preferences` fetch is still in flight.
+   */
+  ready: () => Promise<CortexSettings>;
   reset: () => void;
   get: () => CortexSettings;
 };
@@ -226,6 +232,12 @@ function createSettingsStore(): CortexSettingsStore {
     return get(store);
   }
 
+  let hydration: Promise<CortexSettings> | undefined;
+  function ready(): Promise<CortexSettings> {
+    hydration ??= syncFromServer();
+    return hydration;
+  }
+
   function reset() {
     initialised = true;
     store.set({ ...DEFAULTS });
@@ -247,6 +259,7 @@ function createSettingsStore(): CortexSettingsStore {
     save,
     applyRemote,
     syncFromServer,
+    ready,
     reset,
     /** Always returns up-to-date settings; lazy-initialises from localStorage on first call. */
     get: () => {

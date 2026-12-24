@@ -73,6 +73,8 @@
   });
 
   // ── Quick Run builder ─────────────────────────────────────────────────
+  /** False until the saved Settings defaults arrived: the Builder and saved-agent form mount after that. */
+  let settingsHydrated = $state(false);
   let builderConfig = $state<BuilderAgentConfig>(builderDefaultsFromSettings());
   let builderAgentType = $state<"ad-hoc" | "persistent">("ad-hoc");
   let builderPersistentName = $state("");
@@ -211,6 +213,7 @@
   let triggerModalAgent = $state<GatewayRow | null>(null);
 
   async function loadGatewayAgents() {
+    await settings.ready(); // saved agents are merged over the saved defaults, not the boot ones
     const list = await agentsStore.load(builderDefaultsFromSettings());
     agentsUi.selected = list ? pruneSelection(agentsUi.selected, list) : new Set();
   }
@@ -341,6 +344,13 @@
 
   onMount(() => {
     settings.init();
+    // The builder and the saved-agent form were seeded from the boot settings. Nothing renders until the
+    // saved defaults arrive, so re-seeding them here can never overwrite an edit.
+    void settings.ready().then(() => {
+      builderConfig = builderDefaultsFromSettings();
+      agentsUi.formConfig = builderDefaultsFromSettings();
+      settingsHydrated = true;
+    });
     // `#gateway` (the old name) opens Saved agents and is rewritten to `#agents`.
     const fromHash = labTabFromHash(window.location.hash);
     if (fromHash) selectTab(fromHash);
@@ -368,7 +378,10 @@
     const fromRun = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("fromRun") : null;
     if (fromRun) {
       selectTab("builder");
-      void fetch(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(fromRun)}`)
+      // After hydration, so the default re-seed above can never overwrite the snapshot's provider/model.
+      void settings
+        .ready()
+        .then(() => fetch(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(fromRun)}`))
         .then((r) => (r.ok ? r.json() : null))
         .then((run: { launchParams?: Record<string, unknown> } | null) => {
           if (run?.launchParams) builderConfig = prefillFromSnapshot(builderConfig, run.launchParams);
@@ -412,7 +425,9 @@
 
   <div class="lab-panel" role="tabpanel" id={tabPanelId("lab", activeTab)} aria-labelledby={tabId("lab", activeTab)}>
   <!-- ── BUILDER ─────────────────────────────────────────────────────── -->
-  {#if activeTab === "builder"}
+  {#if !settingsHydrated}
+    <div class="flex-1" aria-busy="true"></div>
+  {:else if activeTab === "builder"}
     <BuilderTab
       bind:config={builderConfig}
       bind:agentType={builderAgentType}

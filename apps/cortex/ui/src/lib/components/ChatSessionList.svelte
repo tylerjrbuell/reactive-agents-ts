@@ -20,7 +20,6 @@
   import { effectiveToolsEnabled } from "$lib/tool-selection.js";
   import { chatDefaultConfig, freshChatPayload } from "$lib/chat-defaults.js";
   import { normalizeToolPosture } from "$lib/tool-posture.js";
-
   interface Props {
     sessions: ChatSession[];
     activeSessionId: string | null;
@@ -174,7 +173,7 @@
     if (creating) return;
     creating = true;
     try {
-      const payload = await freshChatPayload(settings.get());
+      const payload = await freshChatPayload(await settings.ready());
       await chatStore.createSession(payload);
     } catch (e) {
       toast.error("Couldn't start a chat", e instanceof Error ? e.message : String(e));
@@ -184,8 +183,8 @@
   }
 
   /** Open the modal in create mode with a fresh default config + reset toggles/name. */
-  function openCreateModal() {
-    const s: CortexSettings = settings.get();
+  async function openCreateModal() {
+    const s: CortexSettings = await settings.ready();
     sessionAgentConfig = {
       ...chatDefaultConfig(),
       provider: s.defaultProvider,
