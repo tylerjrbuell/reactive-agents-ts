@@ -14,13 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect, Schema } from "effect";
 import type { FleetLegExecutor } from "@reactive-agents/runtime";
-import {
-  claimPeerReply,
-  getPeerMessage,
-  insertPeerMessage,
-  setPeerMessageDelivery,
-  type PeerMessageKind,
-} from "../db/peer-message-queries.js";
+import { insertPeerMessage, setPeerMessageDelivery, type PeerMessageKind } from "../db/peer-message-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
 import {
   CortexOpError,
@@ -38,12 +32,13 @@ import { runGovernedDelegationPlan, type PeerLegAssignmentInput } from "./fleet-
 import type { DelegationVerb } from "./fleet-team.js";
 import { ToolPostureSchema } from "./tool-posture.js";
 import {
-  deliverPeerReplyEvent,
   getPeerWaitService,
   peerAgentMessage,
   peerReplyWaitKey,
   registerPeerReplyWait,
+  replyToPeerMessage as replyToPeerMessageOnce,
   wakeBotHomeChat,
+  type PeerReplyRefusal,
 } from "./peer-message-wakeup.js";
 
 // Mirrors `fleet-team.ts` `DelegationVerbSchema`. Not imported as a value: `fleet-team.ts` is in an import cycle with
@@ -263,66 +258,29 @@ function replyToPeerMessage(
     const messageId = yield* requireTrimmed(input.messageId, "messageId");
     const from = yield* requireTrimmed(input.fromBotId, "fromBotId");
     const body = yield* requireTrimmed(input.message, "message");
-    const msg = getPeerMessage(deps.db, messageId);
-    if (msg === null) {
-      return yield* Effect.fail(
-        new CortexOpError({ message: `Unknown peer message "${messageId}".`, code: "unknown-message" }),
-      );
-    }
-    if (msg.recipientBotId !== from) {
-      return yield* Effect.fail(
-        new CortexOpError({
-          message: `Bot "${from}" is not the recipient of peer message "${messageId}".`,
-          code: "not-recipient",
-        }),
-      );
-    }
-    if (!msg.awaitsReply) {
-      return yield* Effect.fail(
-        new CortexOpError({
-          message: `Peer message "${messageId}" did not ask for a reply.`,
-          code: "reply-not-expected",
-        }),
-      );
-    }
-    // The row decides double replies; the wait only wakes. A late reply after the wait expired is still recorded.
-    const claimed = yield* Effect.try({
-      try: () => claimPeerReply(deps.db, messageId, { body, repliedBy: from, repliedAt: Date.now() }),
+    const outcome = yield* Effect.tryPromise({
+      try: () => replyToPeerMessageOnce(deps.db, { messageId, fromBotId: from, body }),
       catch: (cause) => new CortexOpError({ message: String(cause), code: "peer-reply-persist-failed" }),
     });
-    if (!claimed) {
-      return yield* Effect.fail(
-        new CortexOpError({
-          message: `Peer message "${messageId}" was already answered.`,
-          code: "already-replied",
-        }),
-      );
+    if (!outcome.ok) {
+      const refusals: Record<PeerReplyRefusal, { readonly message: string; readonly code: string }> = {
+        "unknown-message": { message: `Unknown peer message "${messageId}".`, code: "unknown-message" },
+        "not-recipient": {
+          message: `Bot "${from}" is not the recipient of peer message "${messageId}".`,
+          code: "not-recipient",
+        },
+        "reply-not-expected": { message: `Peer message "${messageId}" did not ask for a reply.`, code: "reply-not-expected" },
+        "already-replied": { message: `Peer message "${messageId}" was already answered.`, code: "already-replied" },
+      };
+      return yield* Effect.fail(new CortexOpError(refusals[outcome.reason]));
     }
-
-    const wakeupId = `${messageId}_reply`;
-    const waitService = getPeerWaitService();
-    const waitResolved =
-      waitService === null
-        ? false
-        : yield* Effect.promise(() =>
-            deliverPeerReplyEvent({ waitService, messageId, wakeupId, repliedBy: from, body }),
-          );
-    const delivery = yield* Effect.promise(() =>
-      wakeBotHomeChat(
-        deps.db,
-        msg.senderBotId,
-        peerAgentMessage({
-          messageId: wakeupId,
-          correlationId: messageId,
-          senderBotId: from,
-          recipientBotId: msg.senderBotId,
-          kind: "handoff",
-          header: `[Peer reply from ${botName(deps, from)} (${from}) · re ${msg.kind} ${messageId}]`,
-          body,
-        }),
-      ),
-    );
     notifyMutated(deps, "autonomics", "peer-reply", messageId);
-    return { messageId, repliedBy: from, senderBotId: msg.senderBotId, waitResolved, delivery };
+    return {
+      messageId,
+      repliedBy: from,
+      senderBotId: outcome.senderBotId,
+      waitResolved: outcome.waitResolved,
+      delivery: outcome.delivery,
+    };
   });
 }

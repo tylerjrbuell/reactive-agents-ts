@@ -74,6 +74,48 @@ export function unwrapWrappedArgs(
   return { healed, actions: [action] }
 }
 
+/**
+ * Shape C — fields of the tool's sole object-typed parameter sent flat at top
+ * level (QA R4: `{ op, botId }` for a tool declaring `{ op, input?: object }`).
+ * Input validation drops undeclared top-level keys, so the fields vanish.
+ *
+ * Folds every undeclared top-level key into the object parameter when:
+ *   - the schema declares exactly ONE `object` parameter (two = ambiguous),
+ *   - that parameter is absent, or present as a plain object,
+ *   - no stray key already exists inside it (a conflict leaves the call alone).
+ * Declared top-level keys never move; values are carried over untouched.
+ * Runs AFTER the other structure stages so aliases, wrappers and the
+ * single-missing-required remap have already claimed the keys they own.
+ */
+export function foldStrayKeysIntoObjectParam(
+  args: Record<string, unknown>,
+  schema: ToolSchema,
+): HealStructureResult {
+  const unchanged = { healed: { ...args }, actions: [] as readonly HealingAction[] }
+  const objectParams = schema.parameters.filter((p) => p.type === "object")
+  if (objectParams.length !== 1) return unchanged
+
+  const declared = new Set(schema.parameters.map((p) => p.name))
+  const strayKeys = Object.keys(args).filter((k) => !declared.has(k))
+  if (strayKeys.length === 0) return unchanged
+
+  const target = objectParams[0]!.name
+  const existing = args[target]
+  if (existing !== undefined && !isPlainObject(existing)) return unchanged
+  const inner: Record<string, unknown> = existing === undefined ? {} : { ...existing }
+  if (strayKeys.some((k) => k in inner)) return unchanged
+
+  const healed: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(args)) {
+    if (declared.has(k) && k !== target) healed[k] = v
+  }
+  for (const k of strayKeys) inner[k] = args[k]
+  healed[target] = inner
+
+  const action: HealingAction = { stage: "param-structure", from: strayKeys.join(","), to: target }
+  return { healed, actions: [action] }
+}
+
 function typeCompatible(value: unknown, paramType: string): boolean {
   switch (paramType) {
     case "string":

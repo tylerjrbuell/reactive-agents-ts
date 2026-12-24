@@ -110,7 +110,7 @@ import {
   makeBotWorkerWakeupService,
 } from "./services/bot-worker-wakeup.js";
 import { installBotWorkerTurnRunner } from "./services/bot-worker-message-turn.js";
-import { installPeerTurnRunner } from "./services/peer-message-wakeup.js";
+import { deliverPlainAnswerAsPeerReply, installPeerTurnRunner } from "./services/peer-message-wakeup.js";
 import { makeDetachedRunner } from "./services/chat-detached-run.js";
 import { ChatProposalService } from "./services/chat-proposal-service.js";
 import { createProposalHost } from "./services/proposal-host.js";
@@ -302,6 +302,8 @@ export async function startCortexServer(
   const workerWakeup = makeBotWorkerWakeupService({
     db: runtime.rawDb,
     runHomeChatTurn: (sessionId, message) => runDetached(sessionId, message),
+    onPeerWakeTurnEnded: (botId, peerMessageId, turnResult) =>
+      deliverPlainAnswerAsPeerReply(runtime.rawDb, botId, peerMessageId, turnResult),
   });
   installBotWorkerWakeupService(workerWakeup);
   // `peer.send` / `peer.reply` wakes and `worker.message` directives run a real chat turn through the same detached runner.
