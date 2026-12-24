@@ -46,6 +46,7 @@ import {
   McpLazyTurnState,
   hydrateMcpServerLive,
   makeLazyMcpLiveTracker,
+  registerLazyMcpServersLive,
   type HydrateMcpServerResult,
   type LazyMcpLiveStatus,
 } from "./mcp-lazy-loader.js";
@@ -595,6 +596,19 @@ export class ChatSessionService {
       if (res.ok) liveMcp.connectedNames.add(res.serverName);
       return res;
     };
+    // Cold `<server>/<tool>` calls connect in one hop (framework lazy hydrator). Servers already
+    // connected at build (explicit ids, restored loads) are skipped; everything registered here is
+    // tracked in `connectedNames`, so `unsubscribe` disconnects any that auto-connected.
+    const explicitIds = Array.isArray(agentConfig.mcpServerIds)
+      ? agentConfig.mcpServerIds.filter((id): id is string => typeof id === "string")
+      : [];
+    const lazyRegistered = await registerLazyMcpServersLive(
+      this.db,
+      resolveToolPosture(agentConfig),
+      new Set([...liveMcp.mounted, ...explicitIds]),
+      (eff) => agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
+    );
+    for (const name of lazyRegistered) liveMcp.connectedNames.add(name);
     // A pure read: the baseline advances only when a turn settles (`persistTurn`).
     const readEnv = () =>
       chatEnvironmentSnapshot(built, {
