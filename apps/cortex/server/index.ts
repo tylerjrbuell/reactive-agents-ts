@@ -78,6 +78,7 @@ import { workspaceRouter } from "./api/workspace.js";
 import { evalsRouter } from "./api/evals.js";
 import { botInboxRouter } from "./api/bot-inbox.js";
 import { autonomicsRouter } from "./api/autonomics.js";
+import { CortexIngestService } from "./services/ingest-service.js";
 import { syncHomeChatPatchToBot } from "./services/bot-home-chat-sync.js";
 import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-workers.js";
 import { triggersRouter } from "./api/triggers.js";
@@ -239,6 +240,9 @@ export async function startCortexServer(
   // Chat runs run in this process: any still `live` from before a restart can never end (B3).
   const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now()) + closePhantomChatRun(runtime.rawDb, Date.now());
   if (orphaned > 0) cortexLog("info", "server", "closed chat runs left live by a restart", { count: orphaned });
+
+  // Delegated (peer bot) child runs store their events through the same ingest service as every other run.
+  const delegationIngest = await Effect.runPromise(CortexIngestService.pipe(Effect.provide(runtime.ingestLayer)));
 
   const chatSessionService = new ChatSessionService(runtime.rawDb, {
     ingestLayer: runtime.ingestLayer,
@@ -540,6 +544,7 @@ export async function startCortexServer(
             { db: runtime.rawDb, env: env.raw },
             (sessionId, config) => chatSessionService.updateSessionConfig(sessionId, config),
             {
+              ingest: delegationIngest,
               workerContinuity: {
                 resolveChildHandle: (worker) =>
                   worker.subAgentId

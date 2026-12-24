@@ -48,6 +48,41 @@ describe("load_mcp_server alreadyLoaded reports the tools actually attached", ()
     db.close();
   });
 
+  it("re-hydrates a server marked loaded that has no attached tools and an empty cache, instead of alreadyLoaded with 0 tools", async () => {
+    const db = makeDb(); // empty discovery cache
+    const state = new McpLazyTurnState();
+    state.load("s3", "srv-notion"); // marked loaded (e.g. restored from a persisted turn) but nothing attached
+    let hydrations = 0;
+    const hydrateServer = async (): Promise<HydrateMcpServerResult> => {
+      hydrations += 1;
+      return { ok: true, serverName: "notion", tools: ["search", "get_page"] };
+    };
+    const tool = composeLazyMcpExtensions({ sessionId: "s3", db, state, posture: "auto", hydrateServer }).extraTools.find(
+      (t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME,
+    )!;
+    const out = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Payload;
+    expect(hydrations).toBe(1);
+    expect(out.loaded).toBe(true);
+    expect(out.alreadyLoaded).toBeUndefined();
+    expect(out.toolCount).toBe(2);
+    db.close();
+  });
+
+  it("reports the real hydration failure for an empty marked-loaded server, not alreadyLoaded", async () => {
+    const db = makeDb();
+    const state = new McpLazyTurnState();
+    state.load("s4", "srv-notion");
+    const hydrateServer = async (): Promise<HydrateMcpServerResult> => ({ ok: false, error: "spawn failed" });
+    const tool = composeLazyMcpExtensions({ sessionId: "s4", db, state, posture: "auto", hydrateServer }).extraTools.find(
+      (t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME,
+    )!;
+    const out = JSON.parse(String(await Effect.runPromise(tool.handler({ server: "notion" })))) as Payload;
+    expect(out.loaded).toBe(false);
+    expect(out.alreadyLoaded).toBeUndefined();
+    expect(out.error).toBe("spawn failed");
+    db.close();
+  });
+
   it("prefers attached tools over a stale discovery cache", async () => {
     const db = makeDb();
     const state = new McpLazyTurnState();

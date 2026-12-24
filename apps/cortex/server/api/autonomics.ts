@@ -56,11 +56,18 @@ import {
 import { getBotWorkerWakeupService } from "../services/bot-worker-wakeup.js";
 import type { FleetLegExecutor } from "@reactive-agents/runtime";
 import { getGatewayAgent } from "../db/queries.js";
+import type { RunEventSink } from "../services/structured-output-event.js";
 
 /** Optional hooks for {@link autonomicsRouter}. */
 export interface AutonomicsRouterOptions {
   /** Optional custom leg executor for `POST /api/autonomics/:id/delegate-plan` (tests/overrides). */
   readonly executeDelegationLeg?: FleetLegExecutor;
+  /**
+   * Ingest sink for `POST /api/autonomics/:id/delegate-plan`: live peer (child) runs store their bus
+   * events and receipt through it, so delegated runs show up in Cortex like any other run. Absent in
+   * tests that do not need child run events.
+   */
+  readonly ingest?: RunEventSink;
   /** Optional runtime hooks for `POST /api/autonomics/:id/workers/:workerId/steer` and `/continue`. */
   readonly workerContinuity?: BotWorkerContinuityHooks;
 }
@@ -155,6 +162,7 @@ export const autonomicsRouter = (
           ? { parentBudget: raw.parentBudget as RunDelegationPlanInput["parentBudget"] }
           : {}),
         ...(routerOpts.executeDelegationLeg ? { executeLeg: routerOpts.executeDelegationLeg } : {}),
+        ...(routerOpts.ingest ? { ingest: routerOpts.ingest } : {}),
       };
       const res = await runGovernedDelegationPlan(db, params.id, input);
       if (!res.ok) {

@@ -347,7 +347,11 @@ export function makeLoadMcpServerTool(params: {
           message: formatMcpNextStepGuidance(row.name, sample, count, "already-loaded"),
         };
       };
-      if (alreadyConnected) return JSON.stringify(alreadyBody());
+      // A server marked connected with no attached tools and an empty discovery cache has nothing for the
+      // agent to call: "already loaded, 0 tools" would strand it. With live hydration available, mount it
+      // again (the hydrate step is idempotent) so the real tool list, or the real failure, is reported.
+      const nothingAttached = (attachedNow?.length ?? 0) === 0 && cached.length === 0;
+      if (alreadyConnected && !(nothingAttached && params.hydrateServer)) return JSON.stringify(alreadyBody());
       if (params.hydrateServer) {
         params.onHydrationStatus?.(row.server_id, "pending");
         const res = await params.hydrateServer(row.server_id);

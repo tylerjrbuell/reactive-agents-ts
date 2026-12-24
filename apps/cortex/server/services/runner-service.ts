@@ -37,7 +37,7 @@ import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
 import type { ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
-import { resolveScratchDataDir, withSessionScratchWorkspace } from "./session-scratch-dir.js";
+import { resolveScratchDataDir, scratchRemover, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
@@ -567,15 +567,16 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           };
           const runId = generateTaskId();
           // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
-          // Stored launchParamsJson stays unchanged so the run record remains honest.
-          const { params: scopedBuildParams } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);
+          // Stored launchParamsJson stays unchanged; the directory is dropped when the run ends (`scratchRemover`).
+          const { params: scopedBuildParams, scratchDir } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);
+          const removeRunScratch = scratchRemover(scratchDataDir, runId, scratchDir);
           // The run's shell token: its env is handed to the build, the token is minted just before
           // `agent.run` and revoked when the run settles or is terminated (`desk-run-shell.ts`).
           const shellLease = deskShellLease(options, params, runId);
           const agent = yield* Effect.tryPromise({
             try: () => buildCortexAgent(shellLease ? { ...scopedBuildParams, terminalShellEnv: shellLease.env } : scopedBuildParams),
             catch: (e) => new CortexError({ message: formatBuildAgentError(e), cause: e }),
-          });
+          }).pipe(Effect.tapError(() => Effect.sync(removeRunScratch)));
 
           const agentId = agent.agentId;
           const startedAt = Date.now();
@@ -723,9 +724,8 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
                 ).finally(() => settledBus.notify(runId));
                 return;
               }
-              // Shared teardown: unsubscribe + dispose + drop from active. Idempotent
-              // with a concurrent terminate() on the same run (atomic claim).
-              void costSettled.then(() => Effect.runPromise(finalizeRun(runId, unsubscribe, agent)));
+              // Shared teardown (unsubscribe, dispose, drop from active; idempotent with terminate()), then the scratch dir.
+              void costSettled.then(() => Effect.runPromise(finalizeRun(runId, unsubscribe, agent))).finally(removeRunScratch);
             });
 
           return { agentId, runId };
