@@ -20,6 +20,7 @@ import type {
   BackgroundProcessServiceApi,
   BackgroundProcessSnapshot,
 } from "@reactive-agents/tools";
+import { ownedProcessView, processOwnerKey, type ProcessOwner } from "./background-process-view.js";
 import { emitResourceChanged } from "./resource-events.js";
 
 /** Runtime state of a tracked background process. */
@@ -237,6 +238,31 @@ export class BackgroundProcessRegistry {
   /** Attach or swap the underlying live `BackgroundProcessServiceApi`. */
   attachService(service: BackgroundProcessServiceApi | null): void {
     this.service = service;
+  }
+
+  /**
+   * The process service an agent of `owner` gets: it starts processes under that owner, records them
+   * here with the owner's ids and answers only for them (`background-process-view.ts`). `undefined`
+   * when no service is attached or the owner has no id.
+   */
+  viewFor(owner: ProcessOwner): BackgroundProcessServiceApi | undefined {
+    const key = processOwnerKey(owner);
+    if (!this.service || key === undefined) return undefined;
+    return ownedProcessView(this.service, key, (started, request) => {
+      this.recordStarted(
+        {
+          _tag: "BackgroundProcessStarted",
+          processId: started.processId,
+          taskId: key,
+          command: started.command,
+          ...(request.cwd !== undefined ? { cwd: request.cwd } : {}),
+          ...(started.label !== undefined ? { label: started.label } : {}),
+          ...(request.isDaemon !== undefined ? { isDaemon: request.isDaemon } : {}),
+          timestamp: started.startedAt,
+        },
+        owner,
+      );
+    });
   }
 
   /** Project a `BackgroundProcessStarted` core event and broadcast `processes` invalidation. */

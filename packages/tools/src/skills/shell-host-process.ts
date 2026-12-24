@@ -203,6 +203,38 @@ export function timeoutMarker(
   };
 }
 
+/** The parts of a {@link HostShellRequest} that decide the child's environment. */
+export type HostShellEnvRequest = Pick<
+  HostShellRequest,
+  "cwd" | "path" | "homeInCwd" | "gitConfig" | "gitReadOnly" | "granted" | "env"
+>;
+
+/** A child environment and the removal of the temporary files it points at. */
+export interface PreparedHostShellEnv {
+  /** The whole environment of the child; nothing else is inherited. */
+  readonly env: Record<string, string>;
+  /** Remove the scratch HOME and the per-call git files. Call once the process has ended. */
+  readonly cleanup: () => void;
+}
+
+/**
+ * Create the scratch HOME and per-call git files for one host command and
+ * build its environment. The one source for foreground ({@link runHostShell})
+ * and background (`startBackgroundShell`) commands, so both are confined alike.
+ */
+export function prepareHostShellEnv(req: HostShellEnvRequest): PreparedHostShellEnv {
+  // mkdtemp creates the dir with mode 0700 (CWE-377).
+  const home = req.homeInCwd ? req.cwd : mkdtempSync(join(tmpdir(), "rax-shell-home-"));
+  const git = req.gitConfig === true ? prepareGitShellFiles(req.gitReadOnly === true) : undefined;
+  return {
+    env: buildHostShellEnv(req.path, home, git, req.granted, req.env),
+    cleanup: () => {
+      if (git !== undefined) rmSync(git.dir, { recursive: true, force: true });
+      if (!req.homeInCwd) rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
 /**
  * Spawn `sh -c <command>` on the host and collect its output.
  *
@@ -211,19 +243,16 @@ export function timeoutMarker(
  * grandchildren alive; one holding stdout kept the read open past the kill.
  */
 export async function runHostShell(req: HostShellRequest): Promise<HostShellResult> {
-  // mkdtemp creates the dir with mode 0700 (CWE-377).
-  const home = req.homeInCwd ? req.cwd : mkdtempSync(join(tmpdir(), "rax-shell-home-"));
-  const git = req.gitConfig === true ? prepareGitShellFiles(req.gitReadOnly === true) : undefined;
+  const { env, cleanup } = prepareHostShellEnv(req);
   try {
     return await runProcessGroup({
       argv: ["sh", "-c", req.command],
       cwd: req.cwd,
-      env: buildHostShellEnv(req.path, home, git, req.granted, req.env),
+      env,
       timeoutMs: req.timeoutMs,
       ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
   } finally {
-    if (git !== undefined) rmSync(git.dir, { recursive: true, force: true });
-    if (!req.homeInCwd) rmSync(home, { recursive: true, force: true });
+    cleanup();
   }
 }

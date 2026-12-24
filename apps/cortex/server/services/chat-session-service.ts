@@ -588,7 +588,11 @@ export class ChatSessionService {
       runKey: `chat:${sessionId}`,
       posture: resolveToolPosture(agentConfig),
     });
-    const agent = await buildCortexAgent(shellLease ? { ...params, terminalShellEnv: shellLease.env } : params);
+    const agent = await buildCortexAgent({
+      ...params,
+      processOwner: { sessionId, ...(stableAgentId ? { botId: stableAgentId } : {}) },
+      ...(shellLease ? { terminalShellEnv: shellLease.env } : {}),
+    });
     hydrateRef.current = async (serverId) => {
       const res = await hydrateMcpServerLive(this.db, serverId, (eff) =>
         agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),

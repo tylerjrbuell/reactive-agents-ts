@@ -51,7 +51,7 @@ Long-running work should never lock you out of your agent:
 
 - **Live User Steering:** Keep typing while a turn or background work is running — your steering message wakes the run at the next iteration boundary instead of waiting for completion.
 - **Subagent Steering & Continuity:** Steer live children with `manage-agents({ action: "steer" })` (or `/steer` in worker drill-in), and continue finished subagents with preserved conversation and tool history via `manage-agents({ action: "continue" })` (or `/continue`) instead of spinning up fresh workers from scratch.
-- **First-Class Background Processes:** Run long shell commands asynchronously via `shell-execute({ background: true })`, control them with `manage-processes`, and wake on exit through zero-polling `WaitService` — all surfaced in a unified floating **Agents | Background processes** popover across both regular Chat and Autonomic Home Chat.
+- **Background Processes:** The agent runs a long shell command with `shell-execute({ background: true })` without blocking the turn. Read or stop it from the floating **Agents | Background processes** popover in regular Chat and Autonomic Home Chat; the agent uses `manage-processes`. A background command does not wake the chat when it ends ([details](/features/cortex/chat-and-composer/stop-compact-and-control/#subagent-steering-continuity--background-processes)).
 
 ### 4. One-Instrument Evals, Lab & External MCP Facade
 

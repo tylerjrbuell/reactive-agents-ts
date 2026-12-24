@@ -622,6 +622,7 @@ export class GatewayProcessManager {
       const fastOllamaModel = settingsFastOllamaModel(this.db);
       const agent = await buildCortexAgent({
         ...buildParams,
+        processOwner: { botId: agentId, runId },
         ...(harness ? { harness } : {}),
         ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
         ...(shellLease ? { terminalShellEnv: shellLease.env } : {}),

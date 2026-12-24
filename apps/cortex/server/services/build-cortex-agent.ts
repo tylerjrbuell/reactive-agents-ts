@@ -10,8 +10,14 @@
  * only what has no AgentConfig form (see cortexAgentBuilder).
  */
 import * as path from "node:path";
+import { Layer } from "effect";
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import type { AvailableLazyServer, DefinedTool } from "@reactive-agents/tools";
+import {
+  BackgroundProcessService,
+  MANAGE_PROCESSES_TOOL_NAME,
+  type AvailableLazyServer,
+  type DefinedTool,
+} from "@reactive-agents/tools";
 import {
   agentConfigToBuilder,
   type MCPServerConfig,
@@ -47,6 +53,8 @@ import {
   shellTerminalOption,
 } from "./cortex-to-agent-config.js";
 import { shellOverlayOption } from "./cortex-shell-overlay.js";
+import { getBackgroundProcessRegistry } from "./background-process-registry.js";
+import { allowProcessControl, type ProcessOwner } from "./background-process-view.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
 import { withRunCap } from "./budget-gate.js";
@@ -142,6 +150,12 @@ export interface BuildCortexAgentParams {
    * `CORTEX_URL`. An overlay, never in an AgentConfig, so a token cannot reach an export or a trace.
    */
   readonly terminalShellEnv?: Record<string, string>;
+  /**
+   * Who owns the background processes this agent's shell starts (`background-process-view.ts`). Set
+   * where the agent is built, beside {@link terminalShellEnv}. Absent, or with a Read-only shell, a
+   * `background: true` command fails and says why.
+   */
+  readonly processOwner?: ProcessOwner;
   /**
    * Agent working directory (`.withTools({ workspace })`): file tools resolve and confine to it,
    * `shell-execute` runs in it. Must be an existing directory or the build throws `ToolsOptionError`.
@@ -300,7 +314,7 @@ export async function buildCortexAgent(
  *
  * Only true overlays remain here, each with no AgentConfig form: a saved provider
  * key (a secret, never in config), the scripted test scenario, host tool code
- * (`extraTools`) and Cortex's trace dir. `CORTEX_OVERLAY_CALLS` (cortex-agent-source.ts) lists them.
+ * (`extraTools`), the background process service and Cortex's trace dir. `CORTEX_OVERLAY_CALLS` (cortex-agent-source.ts) lists them.
  */
 export async function cortexAgentBuilder(
   rawParams: BuildCortexAgentParams,
@@ -454,9 +468,29 @@ export async function cortexAgentBuilder(
     });
   }
 
-  if (params.toolPolicy || params.egress) {
+  // Background commands: the owner's view of the server's one process service (live code, so an
+  // overlay). With it the framework runs `background: true` and registers `manage-processes`, which
+  // the allow-list and the posture's gate must then admit, here and nowhere else. A Read-only shell
+  // gets none: its contract (`readOnlyShellConfig`) is that nothing outlives the call. `withLayers`
+  // replaces earlier layers; Cortex adds no others.
+  const processes =
+    params.processOwner && params.terminalShellReadOnly !== true && shellExecuteRequested(params)
+      ? getBackgroundProcessRegistry()?.viewFor(params.processOwner)
+      : undefined;
+  if (processes) {
+    const { allowedTools, focusedTools } = agentConfig.tools ?? {};
+    b = b.withLayers(Layer.succeed(BackgroundProcessService, processes));
+    b = b.withTools({
+      ...(allowedTools ? { allowedTools: [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] } : {}),
+      // Shown beside the shell wherever the shell is always shown.
+      ...(focusedTools?.includes("shell-execute") ? { focusedTools: [...focusedTools, MANAGE_PROCESSES_TOOL_NAME] } : {}),
+    });
+  }
+
+  const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
+  if (toolPolicy || params.egress) {
     b = b.withPolicy({
-      ...(params.toolPolicy ?? {}),
+      ...(toolPolicy ?? {}),
       ...(params.egress ? { egress: params.egress } : {}),
     });
   }

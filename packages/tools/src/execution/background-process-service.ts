@@ -49,8 +49,14 @@ export interface StartBackgroundProcessRequest {
   readonly timeoutMs?: number;
   /** Correlating task identifier for EventBus events and `list(taskId)`. */
   readonly taskId?: string;
-  /** Optional explicit environment overrides merged onto `process.env`. */
+  /** Environment variables for the process, merged onto `process.env` unless {@link inheritEnv} is `false`. */
   readonly env?: Readonly<Record<string, string>>;
+  /**
+   * Whether the process inherits `process.env` (default `true`). With `false`,
+   * {@link env} is the whole environment, so nothing from the host, such as a
+   * provider API key, reaches the command; include `PATH` when it needs one.
+   */
+  readonly inheritEnv?: boolean;
   /** Optional per-process exit callback for reactive wakeups. */
   readonly onExit?: BackgroundProcessExitCallback;
 }
@@ -375,7 +381,7 @@ export const makeBackgroundProcessService = (
           const child = spawn("sh", ["-c", req.command], {
             stdio: ["ignore", "pipe", "pipe"],
             cwd: req.cwd ?? process.cwd(),
-            env: req.env ? { ...process.env, ...req.env } : { ...process.env },
+            env: { ...(req.inheritEnv === false ? {} : process.env), ...req.env },
             detached: groupKill,
           });
 

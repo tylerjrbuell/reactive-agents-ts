@@ -1,7 +1,8 @@
 /**
  * Control-only `manage-processes` tool for background commands started via
  * `shell-execute` with `background: true`. Deliberately omits any `await`
- * polling action — completion notifies reactively at 0 LLM tokens.
+ * polling action. Nothing tells the model that a process finished: it reads
+ * the status with `list` or `output`.
  */
 import { Effect, Schema } from "effect";
 import type { ToolDefinition } from "../types.js";
@@ -134,7 +135,7 @@ export const createManageProcessesTool = (): ToolDefinition => ({
   name: MANAGE_PROCESSES_TOOL_NAME,
   description:
     "Manage background commands started with shell-execute (background: true). " +
-    "Background commands notify automatically when they finish — do not poll. " +
+    "You are not notified when one finishes: its status in list or output says so. " +
     "Use list to inspect running/recent processes, output to read recent stdout/stderr lines, " +
     "or stop to terminate a running process cleanly.",
   parameters: [

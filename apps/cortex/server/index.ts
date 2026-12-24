@@ -357,6 +357,8 @@ export async function startCortexServer(
       void Promise.allSettled([
         chatSessionService.disposeAll(),
         memoryInspector.disposeAll(),
+        // Background commands run in their own process group: Ctrl-C and this server's exit do not reach them.
+        runtime.processes.stopAll(),
         runtime.hub.stop(),
         Promise.resolve().then(() => appRef?.stop(true)),
       ]).finally(() => process.exit(0));
@@ -721,8 +723,8 @@ export async function startCortexServer(
       chatGoalService.dispose();
       await chatSessionService.disposeAll();
       await memoryInspector.disposeAll();
-      await runtime.processes.stopAll();
       await runtime.hub.stop();
+      await runtime.processes.stopAll(); // after the agents that can start one
       await app.stop(true);
       installBotWorkerWakeupService(null);
       installPeerTurnRunner(null);

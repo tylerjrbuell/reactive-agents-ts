@@ -9,7 +9,7 @@ import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sa
 import { sandboxDockerEnabled } from "../flags.js";
 import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-process.js";
 import { grantedForRun, pathForRun, resolveCommandDirectories } from "./shell-host-programs.js";
-import { startBackgroundShell,type ShellBackgroundConfig } from "./shell-background.js";
+import { backgroundShellRefusal, backgroundShellResult, startBackgroundShell, type ShellBackgroundConfig } from "./shell-background.js";
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
@@ -413,6 +413,13 @@ export function shellExecuteHandler(
         }
         const command = verdict.command;
         const cwd = sandboxDir!; // a null directory was denied by checkShellInput above
+        // background: true starts a background process or fails here; it never runs in the foreground.
+        const background = args.background === true;
+        const refusal = background ? backgroundShellRefusal(config?.backgroundProcessService, useDockerSandbox || detectDockerEscalation(command) !== null, inputPolicy.readOnlyShell === true) : undefined;
+        if (refusal) {
+          audit({ command, allowed: false, reason: refusal.error });
+          return refusal;
+        }
 
         // ── 4a. Opt-in Docker sandbox (F1b) ──
         // The command passed every input filter above; now run it inside a
@@ -488,30 +495,23 @@ export function shellExecuteHandler(
 
         if (!existsSync(cwd)) mkdirSync(cwd, { recursive: true, mode: 0o700 });
 
-        // Classifier mode only: PATH and gh/gws credentials follow the programs this command runs.
-        const runPath = pathForRun(command, executionPath, inputPolicy.allowlistMode);
-        const granted = grantedForRun(command, allowedCommands, inputPolicy.allowlistMode);
-        if (args.background === true && config?.backgroundProcessService) {
-          audit({ command, allowed: true, reason: "background-started" });
-          return Effect.runPromise(
-            startBackgroundShell(config.backgroundProcessService, {
-              command, cwd, path: runPath, homeInCwd: config?.cwd === undefined, granted, env: config?.env,
-              timeoutMs: config?.timeoutMs, label: typeof args.label === "string" ? args.label : undefined, isDaemon: args.isDaemon === true ? true : undefined,
-            }),
-          );
-        }
-        // ── 6–7. Host process: minimal env, timeout kill (shell-host-process.ts) ──
+        // One request for foreground and background, so both get the same environment.
         // HOME/TMPDIR never reach the real home. A caller-supplied cwd (a
         // workspace) gets a scratch HOME outside it; the own sandbox is HOME.
-        const { stdout: fullOutput, stderr: fullStderr, exitCode, timedOut } = await runHostShell({
-          command,
-          cwd,
-          path: runPath,
-          timeoutMs,
-          homeInCwd: config?.cwd === undefined,
-          gitConfig: config?.inheritGitConfig === true,
-          gitReadOnly: config?.gitReadOnly === true, granted, env: config?.env, signal, // cancel kills the group
-        });
+        const host = {
+          command, cwd, homeInCwd: config?.cwd === undefined, env: config?.env,
+          // Classifier mode only: PATH and gh/gws credentials follow the programs this command runs.
+          path: pathForRun(command, executionPath, inputPolicy.allowlistMode), granted: grantedForRun(command, allowedCommands, inputPolicy.allowlistMode),
+          gitConfig: config?.inheritGitConfig === true, gitReadOnly: config?.gitReadOnly === true,
+        };
+        if (background && config?.backgroundProcessService) {
+          audit({ command, allowed: true, reason: "background-started" });
+          const options = { timeoutMs: config.timeoutMs, label: typeof args.label === "string" ? args.label : undefined, isDaemon: args.isDaemon === true ? true : undefined };
+          const started = await Effect.runPromise(startBackgroundShell(config.backgroundProcessService, { ...host, ...options }));
+          return backgroundShellResult(started);
+        }
+        // ── 6–7. Host process: minimal env, timeout kill (shell-host-process.ts) ──
+        const { stdout: fullOutput, stderr: fullStderr, exitCode, timedOut } = await runHostShell({ ...host, timeoutMs, signal }); // cancel kills the group
 
         // ── 8. Truncation (stdout + stderr): shell-host-process.ts ──
         const { output, truncated, stderr, stderrTruncated } = capShellOutput(fullOutput, fullStderr, maxOutputChars);

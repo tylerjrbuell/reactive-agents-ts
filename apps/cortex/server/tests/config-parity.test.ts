@@ -271,7 +271,8 @@ const WIRED = new Set([
   // withChannels: a gateway agent's live adapters (overlay, built from saved channels + credentials);
   // withGateway: access control, queue and crons ride the AgentConfig (`gateway`). Lab · Channels.
   // withPolicy: fail-closed ToolPolicyGate overlay applied by 3-mode Tool Posture (`auto` | `read-only`).
-  "withChannels", "withGateway", "withPolicy",
+  // withLayers: the background process service of a shell agent, as its owner's view (overlay, live code).
+  "withChannels", "withGateway", "withPolicy", "withLayers",
 ]);
 
 // Explicitly not applicable to the cortex desk (builder primitives wired via the
@@ -286,7 +287,7 @@ const NOT_APPLICABLE = new Set([
   "withCostTracking", "withCustomTermination", "withDynamicPricing",
   "withEnvironment", "withErrorHandler", "withEvents", "withExperienceLearning",
   "withFallbacks", "withGuardrails", "withHealthCheck",
-  "withHook", "withLayers", "withLazyValidation", "withLeanHarness",
+  "withHook", "withLazyValidation", "withLeanHarness",
   "withLearning", "withLlmTimeout", "withLogging", "withLongHorizon", "withMCP",
   "withMaxIterations", "withMemoryConsolidation", "withModel", "withModelPricing",
   "withName", "withOpenInference", "withOutputValidator",

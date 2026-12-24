@@ -101,7 +101,10 @@ export const makeHubResolver = (deps: HubResolverDeps): HubResolver => {
     const { gateway: _gateway, channelAdapters: _adapters, ...base } = deps.toBuildParams({ agentId, name: row.name, config, mcpConfigs });
     const prepared = deps.prepare ? deps.prepare(base, { agentId, role: req.role }) : base;
     const narrowed = narrowCortexParams(prepared, req.toolExposure);
-    const builder = await cortexAgentBuilder(narrowed);
+    // Background processes are the owner's only: one sender agent answers every stranger on the route,
+    // so they would see each other's, and a narrowed surface gains no tool it did not name.
+    const ownerSurface = req.role === "owner" && req.toolExposure._tag === "AgentDefault";
+    const builder = await cortexAgentBuilder(ownerSurface ? { ...narrowed, processOwner: { botId: agentId } } : narrowed);
     const violations = surfaceViolations(builder.toConfig(), req.toolExposure);
     if (violations.length > 0) {
       throw new HubAgentBuildError({ message: `the built agent exceeds the ${req.toolExposure._tag} surface: ${violations.join(", ")}` });

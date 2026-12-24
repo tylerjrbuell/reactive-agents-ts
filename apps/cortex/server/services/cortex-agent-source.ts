@@ -7,7 +7,7 @@
  *
  * `buildCortexAgent` then applies an overlay of the few builder calls that have
  * no AgentConfig form (host tool code, the test scenario, Cortex's trace dir, the
- * a saved key). Those cannot be
+ * background process service, a saved key). Those cannot be
  * in the exported code, so
  * {@link cortexOnlySettings} lists each one that is set, in plain words, and the
  * export shows the list beside the code. `CORTEX_OVERLAY_CALLS` names every
@@ -66,6 +66,7 @@ export const CORTEX_OVERLAY_CALLS: readonly string[] = [
   "withChannels",
   "withApprovalPolicy",
   "withPolicy",
+  "withLayers",
 ];
 
 const list = (xs: readonly string[]): string => xs.join(", ");
@@ -115,6 +116,15 @@ export function cortexOnlySettings(
   }
   if (params.terminalShellEnv !== undefined && shellExecuteRequested(params)) {
     add("Cortex run token for the shell", "withTools", "Not exported. A run token lives in memory for one run.");
+  }
+  // Every Cortex path that runs a shell agent attaches the process service (`processOwner`, set at build
+  // time, so an export never has it). Neither shell below can start a background process in Cortex either.
+  if (shellExecuteRequested(params) && params.terminalShellReadOnly !== true && params.terminalShellOptions?.sandbox !== "docker") {
+    add(
+      "Background shell commands",
+      "withLayers",
+      "Not exported. Add .withLayers(BackgroundProcessServiceLive) from @reactive-agents/tools and allow manage-processes, or a background command fails.",
+    );
   }
   if (params.tracing) add("Run traces", "withTracing", params.tracing.dir);
   if ((params.channelAdapters?.length ?? 0) > 0) {

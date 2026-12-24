@@ -59,7 +59,7 @@ Adaptive tool listing from task text (heuristic), reduces noise for small models
 
 #### `terminal`
 
-`true | ShellExecuteConfig` — opt in to the sandboxed `shell-execute` tool (command allowlist, blocklist, locked cwd). Its working directory is the `workspace` when one is set, else a fresh /tmp sandbox dir
+`true | ShellExecuteConfig` — opt in to the sandboxed `shell-execute` tool (command allowlist, blocklist, locked cwd). Its working directory is the `workspace` when one is set, else a fresh /tmp sandbox dir. A call with `background: true` needs a `BackgroundProcessService`, for example `.withLayers(BackgroundProcessServiceLive)` from `@reactive-agents/tools`; without one, or in the Docker sandbox, the call fails and the command does not run. The read-only shell (`readOnlyShellConfig()`) refuses `background: true`, because nothing it starts may outlive the call. `terminal.timeoutMs` also ends a background command, and nothing tells the model when one ends: it reads the status with `manage-processes`
 
 #### `workspace`
 

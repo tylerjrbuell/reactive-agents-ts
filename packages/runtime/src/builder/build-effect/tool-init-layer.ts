@@ -325,7 +325,10 @@ export const buildToolInitLayer = (
         tool.definition.name === "shell-execute",
     );
     if (shell !== undefined && !hasCustomShellExecute) {
-      const bgOpt = yield* Effect.serviceOption(BackgroundProcessService);
+      // The read-only shell gets no background processes: nothing may outlive its call.
+      const bgOpt = shell.config?.readOnlyShell === true
+        ? Option.none()
+        : yield* Effect.serviceOption(BackgroundProcessService);
       const shellConfig = Option.isSome(bgOpt)
         ? { ...shell.config, backgroundProcessService: bgOpt.value }
         : shell.config;
