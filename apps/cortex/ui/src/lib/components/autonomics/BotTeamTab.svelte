@@ -413,6 +413,7 @@
     padding: 20px 24px 44px;
     max-width: 900px;
     width: 100%;
+    min-width: 0;
     box-sizing: border-box;
   }
   .team-card {
@@ -440,6 +441,8 @@
   }
   .card-title {
     margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: var(--cortex-t-sm);
     font-weight: 600;
     color: var(--cortex-text);
@@ -504,6 +507,7 @@
     color: var(--cortex-text);
   }
   .role-desc {
+    overflow-wrap: anywhere;
     font-size: var(--cortex-t-xs);
     color: var(--cortex-text-2);
     line-height: 1.45;
@@ -511,7 +515,10 @@
   .parallel-select-wrap {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
+    max-width: 100%;
   }
   .select-label {
     font-size: var(--cortex-t-2xs);

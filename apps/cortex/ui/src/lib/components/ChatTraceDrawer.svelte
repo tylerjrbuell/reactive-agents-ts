@@ -358,7 +358,7 @@
 
   <div class="flex flex-shrink-0 items-center justify-between gap-2 px-4 pt-3">
     <div class="flex min-w-0 items-center gap-2">
-      <h3 class="m-0 text-[15px] font-semibold text-[var(--cortex-text)]">
+      <h3 class="m-0 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-semibold text-[var(--cortex-text)]">
         {botCtx ? botCtx.botName : "Inspector"}
       </h3>
       {#if botCtx && botTab === "inspector" && ($inspectedAutonomousRun || $inspectedDelegation)}
@@ -373,7 +373,7 @@
         </Button>
       {/if}
     </div>
-    <IconButton icon="x" label="Close inspector" onclick={onClose} />
+    <span class="flex-none"><IconButton icon="x" label="Close inspector" onclick={onClose} /></span>
   </div>
 
   {#if botCtx}

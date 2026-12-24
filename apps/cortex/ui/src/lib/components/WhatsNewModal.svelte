@@ -5,7 +5,7 @@
    * dismiss button + Escape close. Never stacks with Onboarding.
    */
   import { onMount, tick } from "svelte";
-  import { releaseForVersion, type WhatsNewEntry, type WhatsNewKind } from "$lib/whats-new.js";
+  import { releaseForVersion, releaseMatchesVersion, type WhatsNewEntry, type WhatsNewKind } from "$lib/whats-new.js";
   import { normalizeVersion } from "$lib/first-run.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -21,7 +21,10 @@
   let panelEl = $state<HTMLDivElement>();
 
   const release = $derived(releaseForVersion(version));
-  const displayVersion = $derived(normalizeVersion(version) ?? release.version);
+  // The badge names the notes' own version; when they are a fallback, the running version is said separately.
+  const displayVersion = $derived(release.version);
+  const runningVersion = $derived(normalizeVersion(version));
+  const isFallback = $derived(!releaseMatchesVersion(version) && runningVersion !== null);
 
   const GROUPS: readonly { readonly kind: WhatsNewKind; readonly label: string }[] = [
     { kind: "new", label: "New" },
@@ -78,6 +81,11 @@
     </header>
 
     <div class="wn-body">
+      {#if isFallback}
+        <p class="wn-headline" data-testid="whats-new-fallback">
+          No notes for v{runningVersion} yet; these are the latest notes, for v{release.version}.
+        </p>
+      {/if}
       <p class="wn-headline">{release.headline}</p>
 
       {#each grouped as group (group.kind)}

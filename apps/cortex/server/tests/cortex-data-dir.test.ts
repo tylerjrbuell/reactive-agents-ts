@@ -13,11 +13,14 @@ import { openProviderKeyStore, resolveProviderKey } from "@reactive-agents/llm-p
 import {
   CORTEX_DATA_DIR_ENV,
   CORTEX_MIGRATE_ENV,
+  RUNS_DIR_ENV,
   defaultCortexDataDir,
+  isolateRunLedger,
   migrateCortexDataDir,
   prepareCortexStorage,
   resolveCortexDataDir,
 } from "../services/cortex-data-dir.js";
+import { discoverRunLedgerDbPaths } from "../services/bot-inbox.js";
 import {
   installProviderKeyStore,
   migrateLegacyProviderKeys,
@@ -286,6 +289,63 @@ describe("a ./.cortex that is not private to the user is never opened", () => {
     expect(migrateLegacyProviderKeys(join(root, "empty"), keysDir)._tag).toBe("nothing-to-migrate");
     expect(migrateLegacyProviderKeys(keysDir, keysDir)._tag).toBe("nothing-to-migrate");
     expect(existsSync(keysDir)).toBe(false);
+  });
+});
+
+describe("isolateRunLedger: an isolated desk reads only its own run ledger", () => {
+  const touchLedger = (base: string, agentId: string): string => {
+    const dir = join(base, agentId);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "runs.db");
+    writeFileSync(file, "");
+    return file;
+  };
+
+  it("REACTIVE_AGENTS_CORTEX_DIR points the run ledger at <dataDir>/runs and hides a sibling instance's agents", () => {
+    // Two sibling instances share one machine: the other one's agents sit in `home/.reactive-agents`.
+    const foreign = touchLedger(join(home, ".reactive-agents"), "qa-peer");
+    const placement = resolveCortexDataDir({ cwd, home, env: { [CORTEX_DATA_DIR_ENV]: join(root, "desk") } });
+    const env: Record<string, string | undefined> = {};
+    const base = isolateRunLedger(placement, env);
+    expect(base).toBe(join(root, "desk", "runs"));
+    expect(env[RUNS_DIR_ENV]).toBe(base);
+
+    const own = touchLedger(base!, "my-bot");
+    // Before the fix `discoverRunLedgerDbPaths({ home })` merged every `~/.reactive-agents/*/runs.db`.
+    expect(discoverRunLedgerDbPaths({ env })).toEqual([own]);
+    expect(discoverRunLedgerDbPaths({ home })).toEqual([foreign]); // the un-isolated reader still sees the sibling
+  });
+
+  it("an explicit dataDir option isolates too", () => {
+    const placement = resolveCortexDataDir({ cwd, home, dataDir: "desk2", env: {} });
+    const env: Record<string, string | undefined> = {};
+    expect(isolateRunLedger(placement, env)).toBe(join(cwd, "desk2", "runs"));
+  });
+
+  it("a base the user already set wins and is not replaced", () => {
+    const placement = resolveCortexDataDir({ cwd, home, env: { [CORTEX_DATA_DIR_ENV]: join(root, "desk") } });
+    const env: Record<string, string | undefined> = { [RUNS_DIR_ENV]: join(root, "mine") };
+    expect(isolateRunLedger(placement, env)).toBeUndefined();
+    expect(env[RUNS_DIR_ENV]).toBe(join(root, "mine"));
+    const blank: Record<string, string | undefined> = { [RUNS_DIR_ENV]: "   " };
+    expect(isolateRunLedger(placement, blank)).toBe(join(root, "desk", "runs"));
+  });
+
+  it("the per-user desk keeps reading ~/.reactive-agents (rax agents still show as external)", () => {
+    const placement = resolveCortexDataDir({ cwd, home, env: {} });
+    expect(placement.source).toBe("per-user");
+    const env: Record<string, string | undefined> = {};
+    expect(isolateRunLedger(placement, env)).toBeUndefined();
+    expect(env[RUNS_DIR_ENV]).toBeUndefined();
+  });
+
+  it("a legacy ./.cortex desk and an in-memory DB are left alone", () => {
+    const legacy = { dir: join(cwd, ".cortex"), dbPath: join(cwd, ".cortex", "cortex.db"), source: "legacy-cwd" } as const;
+    const memory = { dir: cwd, dbPath: ":memory:", source: "option" } as const;
+    const env: Record<string, string | undefined> = {};
+    expect(isolateRunLedger(legacy, env)).toBeUndefined();
+    expect(isolateRunLedger(memory, env)).toBeUndefined();
+    expect(env[RUNS_DIR_ENV]).toBeUndefined();
   });
 });
 

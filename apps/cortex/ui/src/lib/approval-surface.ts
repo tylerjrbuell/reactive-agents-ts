@@ -40,3 +40,34 @@ export function approvalOnScreen(approval: PendingApprovalWire, view: ApprovalVi
 export function showToast(approval: PendingApprovalWire, view: ApprovalView): boolean {
   return !approvalOnScreen(approval, view);
 }
+
+/** Toast key of the single "N approvals" toast that replaces the per-approval toasts. */
+export const APPROVAL_SUMMARY_KEY = "approval:summary";
+
+/** What the app-wide approval toasts look like for the approvals that are off screen. */
+export type ApprovalToastPlan =
+  | { readonly kind: "each"; readonly approvals: readonly PendingApprovalWire[] }
+  | {
+      readonly kind: "summary";
+      readonly count: number;
+      /** Where to answer the first one (its chat or run); the rest follow once it is answered. */
+      readonly href: string;
+    };
+
+/** Where a pending approval is answered inline: its chat, else its run view. */
+export function approvalHref(a: Pick<PendingApprovalWire, "runId" | "chatSessionId">): string {
+  return a.chatSessionId !== undefined
+    ? `/chat?session=${encodeURIComponent(a.chatSessionId)}`
+    : `/run/${encodeURIComponent(a.runId)}`;
+}
+
+/**
+ * One toast per off-screen approval while there is one; two or more collapse into a single
+ * "N approvals" toast (a stack of Approve/Deny toasts covered the composer and the Inspector).
+ * Collapsing never approves anything: the summary only links to the first approval.
+ */
+export function approvalToastPlan(offScreen: readonly PendingApprovalWire[]): ApprovalToastPlan {
+  const first = offScreen[0];
+  if (offScreen.length <= 1 || first === undefined) return { kind: "each", approvals: offScreen };
+  return { kind: "summary", count: offScreen.length, href: approvalHref(first) };
+}

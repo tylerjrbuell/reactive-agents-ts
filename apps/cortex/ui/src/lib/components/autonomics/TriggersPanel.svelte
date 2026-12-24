@@ -442,11 +442,14 @@
   }
   .tp-groups { display: flex; flex-direction: column; gap: 14px; }
   .tp-group { display: flex; flex-direction: column; gap: 8px; }
-  .tp-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tp-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  /* min-width 0 + wrap: a long unbroken autonomic name or id wraps inside the card, not past it. */
   .tp-group-link {
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0;
+    overflow-wrap: anywhere;
     font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); text-decoration: none;
   }
+  .tp-group-link > span { min-width: 0; }
   .tp-group-link:hover { color: var(--cortex-accent); }
   .tp-list, .tp-log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .tp-row {
@@ -464,7 +467,7 @@
   }
   .tp-row-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
   .tp-row-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-  .tp-name { font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
+  .tp-name { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
   .tp-spec {
     font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs);
     padding: 1px 6px; border-radius: 4px; border: 1px solid var(--cortex-line);

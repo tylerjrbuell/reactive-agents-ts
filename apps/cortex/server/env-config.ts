@@ -74,6 +74,15 @@ export function typesafeEnvKeySet(env: Readonly<Record<string, string | undefine
 }
 
 /**
+ * The live, writable `process.env`, for the startup steps that set a process-wide default the
+ * framework itself reads (see {@link applyCortexProcessDefaults} and `isolateRunLedger`).
+ * Everything else reads settings through {@link cortexEnv}.
+ */
+export function writableProcessEnv(): Record<string, string | undefined> {
+  return process.env;
+}
+
+/**
  * Process-wide defaults Cortex sets once at startup (`env` is `process.env` in production).
  *
  * `REACTIVE_AGENTS_NO_AUTO_SHADOW=1`: without it the framework's `build()` probes the local

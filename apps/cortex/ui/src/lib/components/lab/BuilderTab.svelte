@@ -86,6 +86,12 @@
     .builder { grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto auto; overflow-y: auto; }
     .builder > :global(.launch) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--cortex-line); }
   }
+  /* Short, narrow desks (1024x768): the launch panel under the form is capped and scrolls inside itself,
+     so it cannot cover the form and the section nav; the form takes the remaining height. */
+  @media (max-width: 1100px) and (max-height: 800px) and (min-width: 701px) {
+    .builder { grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+    .builder > :global(.launch) { max-height: 34vh; padding: 12px 16px; gap: 10px; }
+  }
   /* Phones: the section list becomes a strip above the form, so the form keeps the full width. */
   @media (max-width: 700px) {
     .builder { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }

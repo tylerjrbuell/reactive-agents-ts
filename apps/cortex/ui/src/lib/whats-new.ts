@@ -19,6 +19,47 @@ export interface WhatsNewRelease {
 
 export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
   {
+    version: "0.24.0",
+    headline: "Reflex Studio, bot-to-bot teamwork, offer cards, and per-chat scratch workspaces.",
+    entries: [
+      {
+        kind: "new",
+        title: "Reflex Studio",
+        detail: "Build reflexes (triggers) from composable stimulus primitives and recipes, test-fire them, and see per-reflex token and spend rollups.",
+      },
+      {
+        kind: "new",
+        title: "Orchestrator bots and teamwork patterns",
+        detail: "Promote a bot to an orchestrator, choose a teamwork pattern and concurrency, and delegate to peer bots under delegation postures that can only narrow.",
+      },
+      {
+        kind: "new",
+        title: "Offer cards in chat",
+        detail: "When chat proposes creating or configuring something, it shows a Create / Dismiss card; the proposal is validated first and nothing changes until you accept.",
+      },
+      {
+        kind: "new",
+        title: "Scratch workspace per unattached chat",
+        detail: "Chats and desk runs with no workspace attached get their own scratch directory instead of writing into the working tree.",
+      },
+      {
+        kind: "improved",
+        title: "Five approval postures",
+        detail: "The approval posture selector in Settings and the UI uses the framework's five postures, forwarded to chats, runs and gateway agents alike.",
+      },
+      {
+        kind: "fixed",
+        title: "Long names no longer hide actions",
+        detail: "A very long agent or reflex name now wraps inside its row, so Run, Pause, Edit and Export in Lab → Agents stay reachable. The New chat dialog keeps Cancel and Create pinned.",
+      },
+      {
+        kind: "fixed",
+        title: "Isolated desks stay isolated",
+        detail: "With REACTIVE_AGENTS_CORTEX_DIR set, the Autonomics and Inbox ledger reads only that desk's own runs, not other instances' agents.",
+      },
+    ],
+  },
+  {
     version: "0.23.0",
     headline: "Tighter tool posture, instant chat setup, full UI ↔ Chat parity, and unified inspection.",
     entries: [
@@ -82,4 +123,15 @@ export function releaseForVersion(version: string | null | undefined): WhatsNewR
   const normalized = stripV(version);
   if (!normalized) return latestWhatsNew();
   return WHATS_NEW_RELEASES.find((r) => stripV(r.version) === normalized) ?? latestWhatsNew();
+}
+
+/**
+ * True when the notes shown for `version` are that version's own. False when
+ * `releaseForVersion` fell back to the latest entry (unknown, older or blank
+ * version), so the modal labels the notes with their own version, never the
+ * running one.
+ */
+export function releaseMatchesVersion(version: string | null | undefined): boolean {
+  const normalized = stripV(version);
+  return normalized !== null && WHATS_NEW_RELEASES.some((r) => stripV(r.version) === normalized);
 }

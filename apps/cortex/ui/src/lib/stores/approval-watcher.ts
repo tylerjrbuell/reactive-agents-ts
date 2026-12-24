@@ -17,7 +17,7 @@ import { toast } from "./toast-store.js";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { redactSecrets } from "../run-error.js";
 import type { PendingApprovalWire } from "../waiting-on-you.js";
-import { OTHER_VIEW, showToast, type ApprovalView } from "../approval-surface.js";
+import { APPROVAL_SUMMARY_KEY, OTHER_VIEW, approvalToastPlan, showToast, type ApprovalView } from "../approval-surface.js";
 
 type Pending = PendingApprovalWire;
 
@@ -43,6 +43,8 @@ const keyFor = (p: Pick<Pending, "runId" | "gateId">) => `approval:${p.runId}|${
 
 /** Toast keys currently shown by the watcher. */
 const shown = new Set<string>();
+/** Count and link of the summary toast now shown (empty when none). */
+let summarySig = "";
 
 /**
  * An approval was answered (from a toast, a chat card or the run header): drop it
@@ -53,6 +55,7 @@ export function clearApproval(runId: string, gateId?: string): void {
   // others are still waiting. Without one, every gate of the run (the run was answered whole).
   pendingApprovals.update((list) => list.filter((a) => a.runId !== runId || (gateId !== undefined && a.gateId !== gateId)));
   for (const key of [...shown]) {
+    if (key === APPROVAL_SUMMARY_KEY) continue; // the next reconcile re-counts it
     if (gateId !== undefined ? key === `approval:${runId}|${gateId}` : key.startsWith(`approval:${runId}|`)) {
       toast.removeByKey(key);
       shown.delete(key);
@@ -102,12 +105,31 @@ async function decide(p: Pick<Pending, "runId" | "gateId">, action: "approve" | 
  */
 function reconcile(approvals: readonly Pending[], view: ApprovalView): void {
   const wanted = new Map<string, Pending>();
-  for (const p of approvals) if (showToast(p, view)) wanted.set(keyFor(p), p);
+  const plan = approvalToastPlan(approvals.filter((p) => showToast(p, view)));
+  if (plan.kind === "each") for (const p of plan.approvals) wanted.set(keyFor(p), p);
+  const summaryKey = plan.kind === "summary" ? APPROVAL_SUMMARY_KEY : undefined;
   for (const key of [...shown]) {
-    if (!wanted.has(key)) {
+    if (!wanted.has(key) && key !== summaryKey) {
       toast.removeByKey(key);
       shown.delete(key);
+      if (key === APPROVAL_SUMMARY_KEY) summarySig = "";
     }
+  }
+  if (plan.kind === "summary") {
+    // Replaced (same key) only when the count or link changes, so a dismissed summary stays dismissed.
+    const sig = `${plan.count}|${plan.href}`;
+    if (sig === summarySig) return;
+    summarySig = sig;
+    shown.add(APPROVAL_SUMMARY_KEY);
+    toast.add({
+      kind: "warning",
+      title: `${plan.count} approvals need you`,
+      message: "Several runs are waiting. Open the first to answer it; the rest follow.",
+      durationMs: 0,
+      key: APPROVAL_SUMMARY_KEY,
+      action: { label: "Review first", href: plan.href },
+      buttons: undefined,
+    });
   }
   for (const [key, p] of wanted) {
     if (shown.has(key)) continue;

@@ -7,7 +7,7 @@ import {
   resolveFirstRunModal,
   whatsNewDismissPatch,
 } from "./first-run.js";
-import { WHATS_NEW_RELEASES, latestWhatsNew, releaseForVersion } from "./whats-new.js";
+import { WHATS_NEW_RELEASES, latestWhatsNew, releaseForVersion, releaseMatchesVersion } from "./whats-new.js";
 
 describe("first-run modal gating", () => {
   test("returns null before preferences are hydrated from server", () => {
@@ -148,6 +148,21 @@ describe("onboarding steps", () => {
 });
 
 describe("whats-new releases", () => {
+  test("newest entry is 0.24.0 and its notes are its own (no fallback)", () => {
+    expect(latestWhatsNew().version).toBe("0.24.0");
+    expect(releaseForVersion("v0.24.0").version).toBe("0.24.0");
+    expect(releaseMatchesVersion("0.24.0")).toBe(true);
+    expect(releaseMatchesVersion("v0.23.0")).toBe(true);
+  });
+
+  test("releaseMatchesVersion is false when the notes are a fallback", () => {
+    expect(releaseMatchesVersion("0.22.0")).toBe(false);
+    expect(releaseMatchesVersion("9.99.9")).toBe(false);
+    expect(releaseMatchesVersion("")).toBe(false);
+    expect(releaseMatchesVersion(null)).toBe(false);
+    expect(releaseMatchesVersion(undefined)).toBe(false);
+  });
+
   test("contains real 0.23.0 release with honest grouped entries", () => {
     expect(WHATS_NEW_RELEASES.length).toBeGreaterThan(0);
     const rel = releaseForVersion("0.23.0");
