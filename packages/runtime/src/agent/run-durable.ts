@@ -149,6 +149,8 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
     })
 
         const result = await deps.runtime.runPromise(pipeline)
+        // A pause is answered from its checkpoint: store it before the pause can be seen.
+        if (result.status === 'awaiting-approval' || result.status === 'awaiting-interaction') await durable.flush()
         if (result.status === 'awaiting-approval' && result.pendingApproval) {
             // Paused — persist (status + pending row). Do NOT finish: the run
             // intentionally stays `awaiting-approval` until approve/deny.

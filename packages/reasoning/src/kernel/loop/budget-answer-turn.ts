@@ -3,7 +3,8 @@
  * model's turn to write the answer (Cortex runs 01M743KQ5KKKQQ9998SQGW9V66,
  * 01M7447E9X95FGRB3H2RW81EWY).
  *
- * The runner's loop bound is `iteration < max && llmCalls < max`. A think call
+ * The runner's loop bound is `iteration < max && llmCalls < max` (`llmCalls`
+ * alone after an approval pause, {@link approvalPauseSplitRounds}). A think call
  * made when `llmCalls === max - 1` or `iteration === max - 1` is the last one:
  * if it calls a tool, the result arrives after the loop ends and nobody answers
  * it, and the run fails with "stopped (max_iterations) before the model wrote a
@@ -58,15 +59,38 @@ export const BUDGET_ANSWER_TURN_GUARD = "budget_answer_turn";
 
 /**
  * True when the next think call is the last one the loop bound allows
- * (`iteration < max && llmCalls < max`, checked before each pass).
+ * (`iteration < max && llmCalls < max`, checked before each pass). After an
+ * approval pause `llmCalls` counts for both ({@link lastCallOfLeg}).
  */
 export function isLastThinkCall(state: Pick<KernelState, "iteration" | "llmCalls">, maxIterations: number): boolean {
   return state.iteration >= maxIterations - 1 || (state.llmCalls ?? 0) >= maxIterations - 1;
 }
 
 /**
+ * True on a leg resumed with an approval decision, where the model calls alone
+ * bound the run. An approval pause splits one tool batch into several act
+ * rounds, and each round advances `iteration`, so that counter runs ahead of
+ * the model calls made: counting it would drop the batch's held calls, or take
+ * the tools or the answer from the model, for a split it did not cause.
+ * `llmCalls` is restored with the checkpoint, so all legs share one cap. A
+ * kernel that does not count its model calls keeps the iteration bound.
+ */
+const approvalPauseSplitRounds = (state: KernelState, input: KernelInput): boolean =>
+  input.approvalDecision !== undefined && (state.llmCalls ?? 0) > 0;
+
+/** `iteration` as the loop bound counts it: the model calls made, after an approval pause. */
+const boundedIteration = (state: KernelState, input: KernelInput): number =>
+  approvalPauseSplitRounds(state, input) ? state.llmCalls ?? 0 : state.iteration;
+
+/** {@link isLastThinkCall} for this leg's bound. */
+const lastCallOfLeg = (state: KernelState, input: KernelInput, maxIterations: number): boolean =>
+  isLastThinkCall({ iteration: boundedIteration(state, input), llmCalls: state.llmCalls }, maxIterations);
+
+/**
  * The runner's loop bound: one more pass may start. Normally
- * `iteration < max && llmCalls < max`. One exception: the budget's answer turn
+ * `iteration < max && llmCalls < max`, or `llmCalls < max` alone after an
+ * approval pause ({@link approvalPauseSplitRounds}). One extra call is
+ * possible, when the budget's answer turn
  * slipped into a tool call that was refused (Cortex trace 01M9DWREG652KW2P1MECQPFWBX,
  * answer turn at iteration 7 of 8, run ended with output ""), which spent the
  * last think call without the model ever answering. Exactly one extra think
@@ -77,10 +101,12 @@ export function isLastThinkCall(state: Pick<KernelState, "iteration" | "llmCalls
  * re-ask that is not reserved, ends at the cap as before.
  */
 export function withinLoopBound(state: KernelState, input: KernelInput, maxIterations: number): boolean {
-  if (state.iteration < maxIterations && (state.llmCalls ?? 0) < maxIterations) return true;
+  const llmCalls = state.llmCalls ?? 0;
+  const iteration = boundedIteration(state, input);
+  if (iteration < maxIterations && llmCalls < maxIterations) return true;
   return (
-    state.iteration <= maxIterations &&
-    (state.llmCalls ?? 0) <= maxIterations &&
+    iteration <= maxIterations &&
+    llmCalls <= maxIterations &&
     answerTurnReaskDue(state.steps) &&
     budgetAnswerTurnRecord(state, input, maxIterations) !== undefined
   );
@@ -96,7 +122,7 @@ export function budgetAnswerTurnRecord(
   maxIterations: number,
 ): ExitGateRecord | undefined {
   if (input.harness?.budgetAnswerTurn !== true) return undefined; // off by config / env (default on)
-  if (state.status !== "thinking" || !isLastThinkCall(state, maxIterations)) return undefined;
+  if (state.status !== "thinking" || !lastCallOfLeg(state, input, maxIterations)) return undefined;
   const llmCalls = state.llmCalls ?? 0;
   if (lastExitGateRecord(state.steps)?.answerTurnAt === llmCalls) return undefined; // already reserved
   // A pass of a multi-pass run (`withRunBudget`): only the RUN's last call is
@@ -145,7 +171,7 @@ export function reserveBudgetAnswerTurn(args: {
     // A seeded plan run's wrap-up reserve (wrap-up-reserve.ts, opt-in) takes the
     // call first when it applies; otherwise the budget answer turn (default on)
     // may. Both are the same tools-withheld answer turn.
-    const wrapUp = wrapUpReserve(state, args.input, isLastThinkCall(state, maxIterations));
+    const wrapUp = wrapUpReserve(state, args.input, lastCallOfLeg(state, args.input, maxIterations));
     const budgeted = wrapUp === undefined ? budgetAnswerTurnRecord(state, args.input, maxIterations) : undefined;
     const record = wrapUp?.record ?? budgeted;
     if (record === undefined) return state;
