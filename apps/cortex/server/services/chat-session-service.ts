@@ -37,7 +37,8 @@ import { durableApprovals } from "./durable-approvals.js";
 import { attachChatIngest, type ChatIngestSink } from "./chat-ingest.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { applyDefaultChatPosture, resolveToolPosture, templateChatParams } from "./chat-tool-params.js";
-import { shellLeaseForBuild, type RunShellCredentials } from "./run-shell-lease.js";
+import { savedRunDefaults } from "./run-defaults.js";
+import { shellLeaseForBuild,type RunShellCredentials } from "./run-shell-lease.js";
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { CortexTurnPinState } from "./cortex-chat-extensions.js";
@@ -341,7 +342,7 @@ export class ChatSessionService {
     seedTurns?: Array<{ role: "user" | "assistant"; content: string }>;
   }): Promise<string> {
     const stableAgentId = generateTaskId();
-    const normalizedAgentConfig = applyDefaultChatPosture(normalizeCortexAgentConfig(opts.agentConfig));
+    const normalizedAgentConfig = applyDefaultChatPosture(normalizeCortexAgentConfig(opts.agentConfig), savedRunDefaults(this.db).toolPosture);
     const sessionId = await createChatSession(this.db, { ...opts, agentConfig: normalizedAgentConfig, stableAgentId });
     if (opts.seedTurns?.length) {
       for (const turn of opts.seedTurns) {

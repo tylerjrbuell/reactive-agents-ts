@@ -327,6 +327,9 @@ export {
 export {
   RECEIPT_FOOTNOTE,
   receiptViewOf,
+  answerFlagOf,
+  type AnswerFlagKind,
+  type AnswerFlagView,
   type ReceiptSignatureState,
   type ReceiptTone,
   type ReceiptRow,

@@ -69,6 +69,11 @@ export const WebhookIngressConfigSchema = Schema.Struct({
   hmacAlgorithm: Schema.optional(Schema.Literal("sha256", "sha1", "sha512")),
   signaturePrefix: Schema.optional(Schema.String),
   secretRef: Schema.optional(Schema.String),
+  /**
+   * Cortex-only explicit opt-in: accept POSTs with no signature (no `secretRef`). Without a
+   * `secretRef` and without this flag the ingress answers 401. Never set by default.
+   */
+  allowUnsigned: Schema.optional(Schema.Boolean),
   challengeField: Schema.optional(Schema.String),
   eventTypeHeader: Schema.optional(Schema.String),
   eventTypePath: Schema.optional(Schema.String),

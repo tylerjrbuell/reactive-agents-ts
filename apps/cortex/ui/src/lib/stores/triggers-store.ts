@@ -12,6 +12,7 @@ import {
   fetchTriggerFiringsApi,
   fetchTriggersApi,
   pollTriggerApi,
+  rotateWebhookSecretApi,
   runTriggerApi,
   simulateTriggerApi,
   toggleTriggerApi,
@@ -22,11 +23,17 @@ import {
   type SimulateTriggerResult,
   type TriggerApiResult,
   type TriggerFiringRecord,
+  type TriggerMutationData,
   type TriggerPresetDefinition,
   type TriggerRecord,
   type TriggerUpsertPayload,
 } from "$lib/triggers.js";
 import { testFireTriggerApi } from "$lib/connector-triggers.js";
+import {
+  buildWebhookSecretReveal,
+  cloneConfigWithoutGeneratedSecret,
+  type WebhookSecretReveal,
+} from "$lib/webhook-signing.js";
 
 export interface TriggersStoreState {
   readonly items: readonly TriggerRecord[];
@@ -41,17 +48,21 @@ export interface TriggersStoreState {
   readonly editingTrigger: TriggerRecord | null;
   readonly defaultAutonomicId: string;
   readonly defaultConnectorId: string;
+  /** A just-generated webhook signing secret awaiting the one-time dialog. Memory only. */
+  readonly webhookSecretReveal: WebhookSecretReveal | null;
 }
 
 export interface TriggersStore extends Readable<TriggersStoreState> {
+  rotateWebhookSecret: (id: string) => Promise<TriggerApiResult<TriggerMutationData>>;
+  dismissWebhookSecret: () => void;
   load: (autonomicId?: string) => Promise<void>;
   loadFirings: (filter?: { readonly autonomicId?: string; readonly triggerId?: string; readonly limit?: number }) => Promise<void>;
   openCreate: (autonomicId?: string, connectorId?: string) => void;
   openEdit: (trigger: TriggerRecord) => void;
   openClone: (trigger: TriggerRecord) => void;
   closeBuilder: () => void;
-  create: (payload: TriggerUpsertPayload) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
-  update: (id: string, payload: Partial<TriggerUpsertPayload>) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
+  create: (payload: TriggerUpsertPayload) => Promise<TriggerApiResult<TriggerMutationData>>;
+  update: (id: string, payload: Partial<TriggerUpsertPayload>) => Promise<TriggerApiResult<TriggerMutationData>>;
   toggle: (id: string, enabled: boolean) => Promise<TriggerApiResult<{ trigger: TriggerRecord }>>;
   remove: (id: string) => Promise<TriggerApiResult<{ deleted: boolean; id: string; autonomicId: string }>>;
   pollNow: (id: string) => Promise<TriggerApiResult<PollTriggerResult>>;
@@ -79,9 +90,17 @@ export function createTriggersStore(): TriggersStore {
     editingTrigger: null,
     defaultAutonomicId: "",
     defaultConnectorId: "",
+    webhookSecretReveal: null,
   });
 
   let seq = 0;
+
+  /** Open the one-time secret dialog when a response carries a freshly generated secret. */
+  function revealSecret<T extends TriggerMutationData>(res: TriggerApiResult<T>): void {
+    if (!res.ok || !res.data.signingSecret) return;
+    const reveal = buildWebhookSecretReveal(res.data.trigger, res.data.signingSecret);
+    state.update((s) => ({ ...s, webhookSecretReveal: reveal }));
+  }
 
   function setBusy(id: string, busy: boolean): void {
     state.update((s) => {
@@ -133,6 +152,7 @@ export function createTriggersStore(): TriggersStore {
         editingTrigger: null,
         error: "",
       }));
+      revealSecret(res);
     }
     return res;
   }
@@ -149,6 +169,22 @@ export function createTriggersStore(): TriggersStore {
         editingTrigger: null,
         error: "",
       }));
+      revealSecret(res);
+    }
+    return res;
+  }
+
+  async function rotateWebhookSecret(id: string) {
+    setBusy(id, true);
+    const res = await rotateWebhookSecretApi(id);
+    setBusy(id, false);
+    if (res.ok) {
+      state.update((s) => ({
+        ...s,
+        items: s.items.map((i) => (i.id === id ? res.data.trigger : i)),
+        error: "",
+      }));
+      revealSecret(res);
     }
     return res;
   }
@@ -209,6 +245,8 @@ export function createTriggersStore(): TriggersStore {
           ...trigger,
           id: "",
           name: `${trigger.name} (copy)`,
+          // A copy never shares the original's generated secret (it gets its own on save).
+          config: cloneConfigWithoutGeneratedSecret(trigger),
         },
         defaultAutonomicId: trigger.autonomicId,
         defaultConnectorId: trigger.config.mcpPoll?.serverId ?? "",
@@ -222,6 +260,8 @@ export function createTriggersStore(): TriggersStore {
       })),
     create,
     update,
+    rotateWebhookSecret,
+    dismissWebhookSecret: () => state.update((s) => ({ ...s, webhookSecretReveal: null })),
     toggle,
     remove,
     pollNow: pollTriggerApi,

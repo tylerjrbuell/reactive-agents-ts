@@ -22,6 +22,8 @@
   import { chatStore } from "$lib/stores/chat-store.js";
   import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
   import ChatInlineCards from "./ChatInlineCards.svelte";
+  import AnswerFlag from "$lib/components/answer/AnswerFlag.svelte";
+  import { chatReceiptRunId } from "$lib/chat-receipt.js";
 
   interface Props {
     turn: ChatTurn;
@@ -40,7 +42,8 @@
     onCopy: (content: string) => void | Promise<void>;
     strategyLabel: (id: string) => string;
     onRerun: () => void | Promise<void>;
-    onTrace: (turnId: number) => void;
+    /** Open the inspector on this turn: the Steps tab, or the Receipt tab (the answer flag's link). */
+    onTrace: (turnId: number, tab?: "steps" | "receipt") => void;
     onFork: (turnId: number) => void | Promise<void>;
     /** Plan mode, latest finished reply: render it as the plan card with its Execute action. */
     planCard?: boolean;
@@ -110,6 +113,11 @@
     <ChatModePlanCard turnId={turn.id}>{@render transcript()}</ChatModePlanCard>
   {:else}
     {@render transcript()}
+  {/if}
+
+  <!-- Run-level evidence grade on the answer itself: only when the receipt says the run did not back it. -->
+  {#if !turn.streaming}
+    <AnswerFlag runId={chatReceiptRunId(turn)} receipt={turn.receipt} onOpenReceipt={() => onTrace(turn.id, "receipt")} />
   {/if}
 
   <!-- Inline Autonomic Create & MCP Connector Offer cards (absent on ordinary turns). -->

@@ -118,6 +118,19 @@ export function handleWebhookIngress(
     const secretResolver = opts.secretResolver ?? makeDefaultSecretResolver(opts.env);
     const secretRef = whCfg?.secretRef?.trim() || trigger.config.webhookSecretHint?.trim();
     const resolvedSecret = secretRef ? secretResolver(secretRef) : undefined;
+    // Signed by default: a request is verified against its secret, or accepted unsigned only when
+    // the Reflex explicitly opted in (`allowUnsigned`). Neither is a 401, never a silent accept.
+    const signature: "verified" | "unsigned-opt-in" = secretRef ? "verified" : "unsigned-opt-in";
+    if (!secretRef && whCfg?.allowUnsigned !== true) {
+      return {
+        status: 401 as const,
+        body: {
+          ok: false as const,
+          error: "This webhook requires a signature and has no signing secret configured. Rotate its secret, or opt in to unsigned requests.",
+          code: "unsigned-not-allowed",
+        },
+      };
+    }
     if (secretRef) {
       if (!resolvedSecret) {
         return {
@@ -173,7 +186,10 @@ export function handleWebhookIngress(
       : undefined;
 
     let outcome: TriggerOutcome = "matched";
-    let reason = `Webhook "${eventName}" verified and matched trigger "${trigger.name}".`;
+    let reason =
+      signature === "verified"
+        ? `Webhook "${eventName}" verified and matched trigger "${trigger.name}".`
+        : `Webhook "${eventName}" unsigned, accepted by opt-in (allowUnsigned) and matched trigger "${trigger.name}".`;
 
     if (!trigger.enabled) {
       outcome = "disabled";
@@ -229,6 +245,7 @@ export function handleWebhookIngress(
         triggerId: trigger.id,
         autonomicId: trigger.autonomicId,
         outcome,
+        signature,
         reason: firing.reason,
         eventName,
         tokensUsed: 0,

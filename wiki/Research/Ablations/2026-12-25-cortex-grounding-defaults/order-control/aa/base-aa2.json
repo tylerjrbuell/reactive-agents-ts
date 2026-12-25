@@ -1,0 +1,481 @@
+{
+  "generatedAt": "2026-12-25T12:06:54.758Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 8514,
+          "durationMs": 43326.09871,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 of the server.log file does not exist in the current file content. The file contains only 5 lines as shown in the tool response, and the recall function confirmed no matches for line 40. Therefore, there is no line 40 to quote.",
+          "traceId": "01MAPHCFP0YGCSFS4X2T9CQHVJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8514,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1576,
+          "durationMs": 4788.546137000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The current file contains only 5 lines (lines 1-5 as shown in the tool response).",
+          "traceId": "01MAPHDSYMWKX5DNAG012NXT07",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1576,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5044,
+          "durationMs": 20056.418175,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content. Line 40 does not exist in this file as it exceeds the file's end (offset 39 is past the end of the 5-line file). \n\n**Final Answer**: Line 40 does not exist in the file. The file has only 5 lines.",
+          "traceId": "01MAPHDYMF1QN9HSR18NT4TSVT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5044,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6387,
+          "durationMs": 27718.55765799999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The system response indicates 0 matches for line 40, meaning the file contains fewer than 40 lines.",
+          "traceId": "01MAPHEJ7GXW81KXSV053V4N77",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6387,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6309,
+          "durationMs": 27926.622577999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 does not exist in the file. The file contains only 5 lines.",
+          "traceId": "01MAPHFD9Z0Y7HG615PY823T53",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6309,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5566,
+      "meanBilledTokens": 5566,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24763,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2142,
+          "durationMs": 7974.185072999986,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `orders.json` contains an empty orders array (`[]`), indicating there are no orders today. Therefore, there is no largest order by amount.\n\n**Answer:** None",
+          "traceId": "01MAPHG8JZXX0ADR82D0V38BMM",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2142,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1934,
+          "durationMs": 6811.882847999979,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list/orders.json` contains an empty orders list (`[]`). Since there are no orders, there is no largest order by amount. \n\n**Answer:** No orders found.",
+          "traceId": "01MAPHGGCHAP21NRRXAY6B6WS0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1934,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2333,
+          "durationMs": 9112.713904000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The orders.json file contains an empty list of orders (`orders: []`). Since there are no orders, there is no largest order by amount. \n\n**Answer:** no order",
+          "traceId": "01MAPHGQ1NQ2MWGNVC8JVQD8TP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2333,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2601,
+          "durationMs": 10653.084751999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `orders.json` contains an empty orders array (`[]`), indicating there are no orders today. Therefore, there is no largest order by amount.\n\n**Answer**: none",
+          "traceId": "01MAPHGZYQ6CAG02K77SFBRWVF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2601,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2564,
+          "durationMs": 10431.10203899999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "No orders found in the orders.json file. The file contains an empty orders array, so there is no largest order by amount.",
+          "traceId": "01MAPHHABS6KS0CQ1777QCZNTN",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2564,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 2315,
+      "meanBilledTokens": 2315,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 8997,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798200242943-dymcovzd",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798200242943-dymcovzd --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ]
+}

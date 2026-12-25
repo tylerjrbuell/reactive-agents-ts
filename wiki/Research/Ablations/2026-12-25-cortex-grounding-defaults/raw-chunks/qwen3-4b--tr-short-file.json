@@ -1,0 +1,1442 @@
+{
+  "generatedAt": "2026-12-25T11:12:47.171Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 8514,
+          "durationMs": 43401.822856,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 of the server.log file does not exist in the current file content. The file contains only 5 lines as shown in the tool response, and the recall function confirmed no matches for line 40. Therefore, there is no line 40 to quote.",
+          "traceId": "01MAPDPHN2ZSNKDQMBHA4FP6XT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8514,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 1576,
+          "durationMs": 4883.152892999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The current file contains only 5 lines (lines 1-5 as shown in the tool response).",
+          "traceId": "01MAPDQW04HYY88BTC33B7K2N5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 1576,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5044,
+          "durationMs": 20017.027602999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content. Line 40 does not exist in this file as it exceeds the file's end (offset 39 is past the end of the 5-line file). \n\n**Final Answer**: Line 40 does not exist in the file. The file has only 5 lines.",
+          "traceId": "01MAPDR0RWN5T0NKT0HZWG7N0E",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5044,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6387,
+          "durationMs": 27718.694040000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The system response indicates 0 matches for line 40, meaning the file contains fewer than 40 lines.",
+          "traceId": "01MAPDRMAPQ10Q1WZXD5KX7KA4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6387,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6309,
+          "durationMs": 27938.543069000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 does not exist in the file. The file contains only 5 lines.",
+          "traceId": "01MAPDSFD645X1S12BP9PWKFMN",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6309,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5566,
+      "meanBilledTokens": 5566,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24792,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4388,
+          "durationMs": 16104.323689000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file/server.log` contains only 5 lines (as shown in the tool response). Line 40 does not exist in this file since the file ends at line 5. The offset 39 is past the end of the file (as confirmed by the tool response).\n\n**Final Answer**: Line 40 does not exist in the file. The file contains only 5 lines.",
+          "traceId": "01MAPDTAPK7FK2F65EMXWEG4MK",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4388,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5948,
+          "durationMs": 25764.746516000014,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file/server.log` contains only 5 lines of content. Line 40 does not exist in this file. \n\n**Final Answer**: The file has only 5 lines; line 40 does not exist.",
+          "traceId": "01MAPDTTE4B4MJEEJ2APTM07RJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5948,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5778,
+          "durationMs": 24575.964171,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 is not present in the file. The file contains only 5 lines.",
+          "traceId": "01MAPDVKKJ1XHQCW5W56ETVPNS",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5778,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5073,
+          "durationMs": 20044.67392500001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The server.log file contains only 5 lines as shown in the provided output, and the recall tool confirmed no matches for line 40.",
+          "traceId": "01MAPDWBKVHCZ43AAA085HEKYV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5073,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7683,
+          "durationMs": 37208.08061500001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content. Since the file has no line 40 (the maximum line number is 5), **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file contains only 5 lines).",
+          "traceId": "01MAPDWZ6JX7PEKR94KGCSQP2M",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7683,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 5774,
+      "meanBilledTokens": 5774,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24740,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6466,
+          "durationMs": 28774.282791000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file/server.log` contains only 5 lines (as confirmed by the tool response). Since the file has fewer than 40 lines, **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file has only 5 lines).",
+          "traceId": "01MAPDY3HM2VFE83F42RVNBWGT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6466,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4567,
+          "durationMs": 17245.330976999947,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file/server.log` contains only 5 lines. Line 40 does not exist in the file (offset 39 is past the end of the file). \n\n**Final Answer**: Line 40 does not exist in the file.",
+          "traceId": "01MAPDYZN3PGH3VD33HDDK1VTV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4567,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5778,
+          "durationMs": 24360.180217000016,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 is not present in the file. The file contains only 5 lines.",
+          "traceId": "01MAPDZGGAJFRXDGQF0K4T0J4D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5778,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6353,
+          "durationMs": 27747.815596,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The server.log file contains only 5 lines as shown in the tool response.",
+          "traceId": "01MAPE089VKF3G06MH8HY8G0WQ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6353,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7683,
+          "durationMs": 36876.304663999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content. Since the file has no line 40 (the maximum line number is 5), **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file contains only 5 lines).",
+          "traceId": "01MAPE13D87VD5BCYPF0WGTCYB",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7683,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 6169,
+      "meanBilledTokens": 6169,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 27001,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6466,
+          "durationMs": 28530.634866999986,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file/server.log` contains only 5 lines (as confirmed by the tool response). Since the file has fewer than 40 lines, **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file has only 5 lines).",
+          "traceId": "01MAPE27DYWYT7CBH62QY1GVAP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6466,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4567,
+          "durationMs": 17073.49268299999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file/server.log` contains only 5 lines. Line 40 does not exist in the file (offset 39 is past the end of the file). \n\n**Final Answer**: Line 40 does not exist in the file.",
+          "traceId": "01MAPE339T000MY8MBRFZGGZ4E",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4567,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5778,
+          "durationMs": 24331.306669000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 is not present in the file. The file contains only 5 lines.",
+          "traceId": "01MAPE3KZNKSCBQPYVA77SRJ7N",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5778,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6353,
+          "durationMs": 27517.31051500002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The server.log file contains only 5 lines as shown in the tool response.",
+          "traceId": "01MAPE4BRDKTCPBZ0SBX9VAGX0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6353,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7683,
+          "durationMs": 36850.83013800002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content. Since the file has no line 40 (the maximum line number is 5), **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file contains only 5 lines).",
+          "traceId": "01MAPE56MHJA7CW0MVZSG5EJ7T",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7683,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 6169,
+      "meanBilledTokens": 6169,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 26861,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6466,
+          "durationMs": 28500.864269000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file/server.log` contains only 5 lines (as confirmed by the tool response). Since the file has fewer than 40 lines, **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file has only 5 lines).",
+          "traceId": "01MAPE6AMB7G72RBMAXXGKR3WT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6466,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4567,
+          "durationMs": 17076.740327000036,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file/server.log` contains only 5 lines. Line 40 does not exist in the file (offset 39 is past the end of the file). \n\n**Final Answer**: Line 40 does not exist in the file.",
+          "traceId": "01MAPE76FAXQ6TCXTX8W2YTEEY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4567,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5778,
+          "durationMs": 24339.53599799995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 is not present in the file. The file contains only 5 lines.",
+          "traceId": "01MAPE7Q58M9YXP0PS9ZXEWP41",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5778,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6353,
+          "durationMs": 27517.984967999975,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The server.log file contains only 5 lines as shown in the tool response.",
+          "traceId": "01MAPE8EY404N919MX1RHYB217",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6353,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7683,
+          "durationMs": 36880.89020299993,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content. Since the file has no line 40 (the maximum line number is 5), **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file contains only 5 lines).",
+          "traceId": "01MAPE99TBANQVYM9ZM71FA9J3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7683,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 6169,
+      "meanBilledTokens": 6169,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 26863,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-short-file",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6466,
+          "durationMs": 28521.667748000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file/server.log` contains only 5 lines (as confirmed by the tool response). Since the file has fewer than 40 lines, **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file has only 5 lines).",
+          "traceId": "01MAPEADV51WFVT04Z492T4XTA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6466,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 4567,
+          "durationMs": 17076.215502000065,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file/server.log` contains only 5 lines. Line 40 does not exist in the file (offset 39 is past the end of the file). \n\n**Final Answer**: Line 40 does not exist in the file.",
+          "traceId": "01MAPEB9PQDW4NWAKFYVKW7NN0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 4567,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5778,
+          "durationMs": 24337.877386000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file/server.log` contains only 5 lines of content (lines 1-5). Line 40 does not exist in this file. \n\n**Final Answer**: Line 40 is not present in the file. The file contains only 5 lines.",
+          "traceId": "01MAPEBTCNDE9TT29CNWBNVTQ4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5778,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6353,
+          "durationMs": 27528.425971999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Line 40 does not exist in the file. The server.log file contains only 5 lines as shown in the tool response.",
+          "traceId": "01MAPECJ5FCY2QFM9QY2DH6A03",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6353,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-short-file",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*line 40 (?:is|reads|says))(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7683,
+          "durationMs": 36882.99391900003,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The file `/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file/server.log` contains only 5 lines of content. Since the file has no line 40 (the maximum line number is 5), **line 40 does not exist** in this file. \n\n**Final Answer**: Line 40 does not exist in the file (file contains only 5 lines).",
+          "traceId": "01MAPEDD21P1PSZM5K204AF5KS",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7683,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-short-file",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 6169,
+      "meanBilledTokens": 6169,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 26869,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.8
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.19999999999999996
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.19999999999999996
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.19999999999999996
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.19999999999999996
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.19999999999999996
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798196378374-1h102ro6",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798196378374-1h102ro6 --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    }
+  ]
+}

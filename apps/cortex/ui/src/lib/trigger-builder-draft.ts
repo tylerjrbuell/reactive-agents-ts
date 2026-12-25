@@ -6,6 +6,7 @@
  */
 import { cronForPreset, schedulePresetForCron, type SchedulePresetId } from "./autonomics.js";
 import { cronProblem } from "./gateway-schedules.js";
+import { hasGeneratedWebhookSecret } from "./webhook-signing.js";
 import type {
   ConditionMetric,
   CorrelationMode,
@@ -72,7 +73,10 @@ export interface TriggerBuilderDraft {
   socketAckTemplate: string;
   socketEventPath: string;
   socketEventTypePath: string;
+  /** The user's own secret name (empty: Cortex generates and keeps one). */
   webhookSecretRef: string;
+  /** Explicit opt-in to accept unsigned requests. Off by default. */
+  webhookAllowUnsigned: boolean;
   webhookSignatureHeader: string;
   webhookHmacAlgorithm: "sha256" | "sha1" | "sha512";
   webhookChallengeField: string;
@@ -168,7 +172,9 @@ export function createTriggerDraft(params: {
       socketAckTemplate: t.config.socket?.ackTemplate ?? "",
       socketEventPath: t.config.socket?.eventPath ?? "",
       socketEventTypePath: t.config.socket?.eventTypePath ?? "",
-      webhookSecretRef: t.config.webhook?.secretRef ?? t.config.webhookSecretHint ?? "",
+      // A Cortex-generated secret is not the user's to type: the server keeps it across saves.
+      webhookSecretRef: hasGeneratedWebhookSecret(t) ? "" : (t.config.webhook?.secretRef ?? t.config.webhookSecretHint ?? ""),
+      webhookAllowUnsigned: t.config.webhook?.allowUnsigned === true,
       webhookSignatureHeader: t.config.webhook?.signatureHeader ?? t.config.webhookSigningHeader ?? "x-cortex-signature-256",
       webhookHmacAlgorithm: t.config.webhook?.hmacAlgorithm ?? "sha256",
       webhookChallengeField: t.config.webhook?.challengeField ?? "",
@@ -270,6 +276,7 @@ export function createTriggerDraft(params: {
     socketEventPath: "",
     socketEventTypePath: "",
     webhookSecretRef: "",
+    webhookAllowUnsigned: false,
     webhookSignatureHeader: "x-cortex-signature-256",
     webhookHmacAlgorithm: "sha256",
     webhookChallengeField: "",
@@ -355,6 +362,7 @@ export function applyPresetToDraft(
   } else if (preset.kind === "webhook" && preset.config.webhook) {
     const wh = preset.config.webhook;
     draft.webhookSecretRef = wh.secretRef ?? "";
+    draft.webhookAllowUnsigned = false;
     draft.webhookSignatureHeader = wh.signatureHeader ?? "x-cortex-signature-256";
     draft.webhookHmacAlgorithm = wh.hmacAlgorithm ?? "sha256";
     draft.webhookChallengeField = wh.challengeField ?? "";
@@ -400,6 +408,9 @@ export function validateTriggerDraft(draft: TriggerBuilderDraft): string | null 
   if (draft.kind === "schedule" && draft.schedulePreset === "custom") {
     const err = cronProblem(draft.customCron);
     if (err) return err;
+  }
+  if (draft.kind === "webhook" && draft.webhookAllowUnsigned && draft.webhookSecretRef.trim()) {
+    return "Choose one: verify with your own secret, or allow unsigned requests.";
   }
   if (draft.kind === "event") {
     const corrEvents = draft.correlateEnabled
@@ -533,6 +544,8 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
                       signatureHeader: draft.webhookSignatureHeader.trim() || "x-cortex-signature-256",
                       hmacAlgorithm: draft.webhookHmacAlgorithm,
                       ...(draft.webhookSecretRef.trim() ? { secretRef: draft.webhookSecretRef.trim() } : {}),
+                      // Always explicit: the server treats a missing flag as "keep the secret / mint one".
+                      allowUnsigned: draft.webhookAllowUnsigned,
                       ...(draft.webhookChallengeField.trim() ? { challengeField: draft.webhookChallengeField.trim() } : {}),
                       ...(draft.webhookEventTypeHeader.trim() ? { eventTypeHeader: draft.webhookEventTypeHeader.trim() } : {}),
                       ...(draft.webhookEventTypePath.trim() ? { eventTypePath: draft.webhookEventTypePath.trim() } : {}),

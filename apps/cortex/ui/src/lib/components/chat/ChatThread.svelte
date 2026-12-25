@@ -60,7 +60,7 @@
     onEdit: (turnId: number) => void | Promise<void>;
     onRewind: (turnId: number) => void | Promise<void>;
     onRerun: () => void | Promise<void>;
-    onTrace: (turnId: number) => void;
+    onTrace: (turnId: number, tab?: "steps" | "receipt") => void;
     onFork: (turnId: number) => void | Promise<void>;
   }
   let {

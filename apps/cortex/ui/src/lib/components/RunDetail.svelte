@@ -31,6 +31,8 @@
   import { contextWindowOf } from "$lib/context-attribution.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
+  import AnswerFlag from "$lib/components/answer/AnswerFlag.svelte";
+  import { receiptReloadKey } from "$lib/run-receipt.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
@@ -598,6 +600,7 @@
         structuredSchema={$runStore.launchParams?.outputSchema}
         calls={deliverableCalls}
       />
+      <AnswerFlag {runId} reloadKey={receiptReloadKey($runStore.status, panelEvents)} onOpenReceipt={() => (tab = "receipt")} />
       <RunCauseCard
         {runId}
         settled={isRunSettled($runStore.status)}

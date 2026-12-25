@@ -6,6 +6,7 @@ import { normalizeVariables } from "./template/normalize-variables.js";
 import { type AgentConfig, type CortexAgentToolConfig, type CortexDynamicSubAgents, defaultConfig, hydrateAgentConfig, personaFrom } from "./types/agent-config.js";
 import { formatRelativeTime } from "@reactive-agents/ui-core";
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
+import type { ToolPosture } from "./tool-posture.js";
 
 /** The Builder's config: AgentConfig plus the builder-only blocks it always carries. */
 export type BuilderAgentConfig = AgentConfig & {
@@ -20,13 +21,14 @@ export type BuilderAgentConfig = AgentConfig & {
   dynamicSubAgents: CortexDynamicSubAgents;
 };
 
-/** Base config for Builder / forms: static defaults + Cortex Settings default provider/model. */
-export function builderDefaults(s: { defaultProvider: string; defaultModel: string }): BuilderAgentConfig {
+/** Base config for Builder / forms: static defaults + Cortex Settings default provider, model and tool posture. */
+export function builderDefaults(s: { defaultProvider: string; defaultModel: string; defaultToolPosture?: ToolPosture }): BuilderAgentConfig {
   const base = defaultConfig() as BuilderAgentConfig;
   return {
     ...base,
     provider: s.defaultProvider,
     model: s.defaultModel,
+    ...(s.defaultToolPosture ? { toolPosture: s.defaultToolPosture } : {}),
   };
 }
 

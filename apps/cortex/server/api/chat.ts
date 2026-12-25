@@ -13,7 +13,7 @@ import { buildTurnInput, inputCapabilitiesOf } from "../services/chat-attachment
 import { attachmentsSchema } from "./chat-attachments-schema.js";
 import { readWorkspaceText, searchWorkspaceFiles } from "../services/workspace-files.js";
 import { AgentConfigBodyFields } from "./agent-config-body.js";
-import { startChatSession } from "./chat-session-config.js";
+import { startChatSession, type RunDefaultsResolver } from "./chat-session-config.js";
 import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
 import { chatTurnBudgetBlock } from "./chat-budget.js";
@@ -102,7 +102,7 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
   });
 }
 
-export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>) => {
+export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean, onSessionConfigPatched?: (sessionId: string, patch: Record<string, unknown>) => Promise<void>, runDefaults?: RunDefaultsResolver) => {
   return new Elysia({ prefix: "/api/chat" })
     .get(
       "/sessions",
@@ -125,7 +125,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         const external = checked.patch.runId !== undefined && checked.patch.runId !== "" && !checked.patch.agentId && !(runStartedByCortex?.(checked.patch.runId) ?? false);
         const guarded = external ? guardExternalRunBody(checked.patch, checked.patch.confirmExternalRunCapabilities === true) : { body: checked.patch, withheld: [] as readonly string[] };
         const body = guarded.body;
-        const bound = startChatSession(body, savedAgent);
+        const bound = startChatSession(body, savedAgent, runDefaults);
         if (!bound.ok) {
           set.status = bound.status;
           return { error: bound.error };

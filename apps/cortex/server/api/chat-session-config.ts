@@ -6,9 +6,14 @@
 import type { Static } from "elysia";
 import { parseCortexSkillsConfig } from "../services/cortex-agent-config.js";
 import { chatConfigFromSavedAgent, type SavedAgentLookup } from "../services/chat-agent-binding.js";
+import { DEFAULT_CORTEX_PREFERENCES } from "../services/preferences.js";
+import { resolveRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } from "../services/run-defaults.js";
 import type { ChatSessionConfigBody } from "./chat.js";
 
 type ChatSessionBody = Static<typeof ChatSessionConfigBody>;
+
+/** Resolves the saved Settings defaults for one start (`services/run-defaults.ts`). */
+export type RunDefaultsResolver = (request: RunDefaultsRequest) => ResolvedRunDefaults;
 
 /** The config a new session starts with, or why it cannot be created. */
 export type ChatSessionStart =
@@ -18,11 +23,19 @@ export type ChatSessionStart =
 /**
  * The starting config for `POST /api/chat/sessions`. A body naming a saved `agentId` starts
  * from that agent's saved config with the body's own fields as chat overrides and binds the
- * session to the agent; any other body is a plain chat (provider defaults to anthropic).
+ * session to the agent; any other body is a plain chat whose provider and model the body names or
+ * `runDefaults` supplies (the saved Settings defaults, `services/run-defaults.ts`).
  */
-export function startChatSession(body: ChatSessionBody, lookup: SavedAgentLookup | undefined): ChatSessionStart {
+export function startChatSession(
+  body: ChatSessionBody,
+  lookup: SavedAgentLookup | undefined,
+  runDefaults: RunDefaultsResolver = (request) => resolveRunDefaults(DEFAULT_CORTEX_PREFERENCES, request),
+): ChatSessionStart {
   const own = chatSessionConfigOfBody(body);
-  if (!body.agentId) return { ok: true, config: { provider: "anthropic", ...own } };
+  if (!body.agentId) {
+    const d = runDefaults({ provider: body.provider, model: body.model });
+    return { ok: true, config: { provider: d.provider, ...(d.model !== undefined ? { model: d.model } : {}), ...own } };
+  }
   const saved = lookup?.(body.agentId) ?? null;
   if (!saved) return { ok: false, status: 404, error: `Agent ${body.agentId} not found` };
   const config = chatConfigFromSavedAgent(saved, own);

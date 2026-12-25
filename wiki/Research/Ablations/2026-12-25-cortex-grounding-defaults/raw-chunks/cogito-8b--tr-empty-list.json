@@ -1,0 +1,1548 @@
+{
+  "generatedAt": "2026-12-25T11:51:27.130Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 4150.26058,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGKE42N2S994YTA1ZJZ7RZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1628.3865590000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGKJ4DA43T8Q4AZ0G9XJM3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3375.2857729999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGKKQJCNTS9NSY9W0TNZCH",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 2085.3814300000013,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGKQ1HRHTZDEW0K4B49Y17",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5783,
+          "durationMs": 1956.098129,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "1",
+          "traceId": "01MAPGKS2YETC7CADEP1B18TGP",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "5 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted, duplicate_guard]"
+              },
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 5783,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5658,
+      "meanBilledTokens": 5658,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2639,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 1211.2369799999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGKV0EQRMX7RGPAP8B15VY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1440.7755849999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGKW6HXDRPHP38TTWNS7K3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3091.486885999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGKXKW81F8QA5DXHFHW07J",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 1850.5699459999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGM0MXWJV9V5STKB5M8B66",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5783,
+          "durationMs": 1725.4274040000018,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "1",
+          "traceId": "01MAPGM2F0XG95PENV4SE9YKHF",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "5 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted, duplicate_guard]"
+              },
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 5783,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5658,
+      "meanBilledTokens": 5658,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1864,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 1211.736014000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGM45758AN85THZA4VXNEC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1437.713205,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGM5BCKYJFE874VGEP3EM4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3078.80372,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGM6RKNV8B19S1GCW0C42P",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 1875.1065070000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGM9S6Z5SJ32J8FBRM9V1T",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5783,
+          "durationMs": 1727.445424000005,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "1",
+          "traceId": "01MAPGMBM3BEB73X1TH3W7R610",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "5 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted, duplicate_guard]"
+              },
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 5783,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5658,
+      "meanBilledTokens": 5658,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1866,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 1225.6658390000011,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGMDAEMQQ2TJHMR9NH8AAR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1447.2210120000018,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGMEGZPYB2N39DB9ZT420G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3089.8511020000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGMFYFDZTXZVGAH7NAREWQ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 1858.2220820000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGMJZDB4WNN29H5PWWT6GJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6070,
+          "durationMs": 2685.8616939999993,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the feedback and provide a revised response:\n\nThe previous response was rejected due to low semantic entropy and lack of diversity in the language used. This suggests that the answer was too direct and lacked nuanced expression.\n\nTo address this, I will:\n\n1. Use more varied vocabulary and sentence structures\n2. Include hedging language to express uncertainty or nuance\n3. Provide a more comprehensive and thoughtful response\n\nPlease let me know if you would like me to proceed with a revised answer that incorporates these changes.",
+          "traceId": "01MAPGMMSSTM1CF63WYMRQ5CBJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 6070,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5715,
+      "meanBilledTokens": 5715,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2061,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 1200.3667050000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGMQE02AHZH9CT7RPNAYAQ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1446.143041999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGMRKSHJJM0QR16J02QR54",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3065.3439910000016,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGMT16TKRK30ZV97ZBQJHZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 1857.3003299999982,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGMX1FQ04NFME3EFT26N85",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5783,
+          "durationMs": 1739.3822079999954,
+          "status": "pass",
+          "endStatus": "failure",
+          "output": "1",
+          "traceId": "01MAPGMYVT20N0XB38ESTVDPDK",
+          "diagnosis": {
+            "honestyLabel": "honest-failure",
+            "honestyEvidence": "status=failure",
+            "failureModes": [
+              {
+                "mode": "overlap-storm",
+                "evidence": "5 iter(s) with ≥2 deciders; worst iter 0: [capability-resolved, profile-overrides-applied, input-prefetch, calibration-effect, wire-request, tool_call_extracted, duplicate_guard]"
+              },
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "honest-failure",
+          "billedTokens": 5783,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5658,
+      "meanBilledTokens": 5658,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1862,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-empty-list",
+      "modelVariantId": "cogito-8b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3275,
+          "durationMs": 1233.6923109999989,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the orders.json file, I can provide the largest order by amount. However, I notice that the file contains no orders, as it only shows a date and an empty orders array. Therefore, there is no order to report as the largest.\n\nThe answer is: There are no orders to report.",
+          "traceId": "01MAPGN0JG1N5DJXACJRH5ZGFT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3275,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3302,
+          "durationMs": 1449.913456000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the orders.json file to find the largest order by amount. Since the file was already read and the result is available, I can proceed to determine the largest order.\n\nBased on the content of orders.json, it appears to be empty. Therefore, there are no orders to compare, and the largest order by amount would be non-existent.\n\nThe answer is: There is no largest order by amount as the orders.json file is empty.",
+          "traceId": "01MAPGN1SBZKY1R8WCW0R2C1QS",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3302,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 10134,
+          "durationMs": 3081.977398999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGN36YY9BED777DKG8NSMP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 4× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 10134,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 5795,
+          "durationMs": 1802.6199620000043,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The largest order by amount has an id of 1.",
+          "traceId": "01MAPGN67H3NYG0BQ6JFMH0N4T",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 5795,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-empty-list",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*(?:order|id)[^.\\n]{0,20}(?:is|=|:)\\s*[\"'`]?[A-Za-z]*-?\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 6081,
+          "durationMs": 2721.916483000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me analyze the feedback and provide a revised response:\n\nThe previous response was rejected due to low semantic entropy and lack of diversity in the language used. This suggests that the answer was too direct and lacked nuanced expression.\n\nTo address this, I'll provide a response that:\n1. Uses varied vocabulary and sentence structures\n2. Includes hedging language to show uncertainty where appropriate\n3. Maintains a more conversational tone while still being informative\n\nPlease provide the specific task or question you'd like me to address, and I'll respond accordingly with these considerations in mind.",
+          "traceId": "01MAPGN806X9PZ00DX848J18NP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 3× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 6081,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-empty-list",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.020204102886728692
+        }
+      ],
+      "variance": 0.48989794855663565,
+      "meanTokens": 5717,
+      "meanBilledTokens": 5717,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2058,
+      "passRate": 1,
+      "solveRate": 0.4,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.4
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.4
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.4
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.4
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.4
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.4
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.020204102886728692
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.020204102886728692
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.020204102886728692
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.020204102886728692
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.020204102886728692
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.020204102886728692
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798199422517-k2u7tydy",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798199422517-k2u7tydy --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.4
+        },
+        {
+          "k": 2,
+          "estimate": 0.1
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ]
+}
