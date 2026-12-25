@@ -318,9 +318,12 @@ throw/rejection denies (fail-closed).
 > behavior, add `onApprove`, or switch to `mode: "detach"` to have a person
 > decide (live, or durable with `.withDurableRuns()`).
 >
-> A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) always runs in
-> block mode and inherits the parent's `onApprove` — it has no durable store
-> of its own, so it cannot pause for cross-process approval.
+> A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) inherits the
+> parent's approval policy, including the approval judge settings. It has no
+> durable store, so it cannot pause for cross-process approval. It
+> [waits live](#live-approval-no-durable-store) for a person only when you set
+> `mode: "detach"` yourself and give no `onApprove`. Otherwise it runs in block
+> mode, including under the `detach` a durable agent uses by default.
 
 ## Pausing (durable)
 

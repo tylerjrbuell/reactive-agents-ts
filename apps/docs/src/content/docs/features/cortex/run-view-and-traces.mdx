@@ -31,6 +31,8 @@ One wrapping line: duration, tokens (input / output on hover), cost, steps, an i
 
 The **Answer** panel shows the final answer as prose (long answers open as a preview with **Show all**). While the run streams it shows the output so far. A run that did not succeed opens with a banner that says how it ended: failed with its cause, abstained with its reason and what was missing, or unfinished with what was left.
 
+A chat answer and the desk run's **Answer** panel show a short flag when the run's receipt does not back the answer: the verifier did not pass it, only part of it is backed by the run, or no tool call backs it. The last is a neutral note, not an error finding. **Open receipt** goes to the Receipt tab. The flag grades the whole run, never a single statement. Failed, abstained and replayed runs get no flag.
+
 **Why it ended** runs the framework's trace diagnosis over the finished run, the same engine as `rax-diagnose cause` (`analyzeCause` and `attributeFailure` from `@reactive-agents/trace`). It shows the cause in plain words with its id (`tool-failure/all-calls-failed`) and how sure the trace is, who the trace says is at fault (harness, model, environment, or cannot tell), **What to try** (the framework's next steps for that cause, the same lines `rax-diagnose cause` prints; none for a healthy run or a user stop), and the decisive steps. A step in a recorded iteration opens that iteration's row in the trace below. When the verdict is not decisive, the card lists the trace signals that would settle it. The card opens by itself for a failed, abstained, partial or stopped run and stays collapsed on a success. A run with no trace file (tracing off) says so. A run that exists only as a trace file (it was never saved in Cortex, or its record was pruned) still opens: the run view shows its status and the reason it failed, read from the trace, and has no event history to replay.
 
 The **Trace** panel is a step-debugger for the agent's reasoning, with two tabs:
@@ -52,7 +54,7 @@ The **Trace** panel is a step-debugger for the agent's reasoning, with two tabs:
 
 **Harness rows** are the moments the framework's harness stepped into the run, each with a label, a severity accent and a one-line reason. A tool that failed two or more times in a row is one **Repeated failure** row with the count. The others are **Redirect** (the recovery redirect after a repeated failure, and other steering signals), **Early stop** (for example `dispatcher_early_stop`, worded by the evaluator's reason), **Loop guard**, **Dropped calls** (tool calls the model made that never ran), **Grounding** and **Verifier** verdicts. Open a row for the reason, the tool and iteration, the raw event and, when the iteration recorded a model call, **Inspect call**. Cortex reads these from events the framework already records; a kind the table does not know stays an ordinary Control row. They appear in the run view and in the chat inspector, and the `Harness` chip is on by default.
 
-In chat, the **Inspector** (Context and Run trace tabs) opens with the same **Why it ended** card for the selected turn's run, and a note points to the run view for the Decisions, Safety and Judgments tabs.
+The chat **Inspector** has Context, Steps, Trace, Receipt and Ledger tabs. Its Context and Trace tabs open with the same **Why it ended** card for the selected turn's run, and a note there points to the run view for the Decisions, Safety and Judgments tabs.
 
 Both views replay from the SQLite event log; the timeline also follows replay scrub.
 
@@ -80,9 +82,21 @@ Beside the trace on wide windows (under it below 1360px), a tab list:
 
 The run's configuration, its entropy line, the tools it called, the debrief (outcome, findings, lessons, rationale, metrics, markdown) and the launch config. The framework writes a debrief only when the agent has memory on (Memory · **Debrief after each run** turns working memory on); without one the panel says why and links the run's config in the Lab
 
+#### Receipt tab
+
+The run's stored receipt: graded evidence about how the answer was produced. The verdict grades the run, not whether the answer is true
+
 #### Safety tab
 
 Every time something stepped in, in plain words and in order: a guardrail blocked or flagged input or the answer, the verifier or the result check passed or rejected the answer, the run neared or went over its budget (or the budget stopped it), the context window filled up, the model drifted from its calibration, or the controller adapted the run. Each entry names its iteration (a link that opens that iteration's trace row), "before the first iteration" or "after the last iteration". When anything fired, the header shows the count (a passed check is listed but not counted) and each affected iteration row in the trace carries a badge
+
+#### Judgments tab
+
+The run's judgment calls: see [Judgments and evals](/features/cortex/judgments-and-evals/)
+
+#### Tool surface tab
+
+Which tools the model could call on the latest iteration, and why the others are hidden: see [Why can't the agent see a tool](/features/cortex/toolsets/#why-cant-the-agent-see-a-tool)
 
 #### Decisions tab
 
@@ -114,9 +128,7 @@ All persisted `AgentEvent` objects with a readable preview each, type chips and 
 
 There is no chat inside the run view. **Continue in chat** opens the chat that started the run, or, for any other run, creates a chat session with the run's recorded settings (provider, model, strategy, tools, workspace and the rest of its launch config), the run as context, and the run's task and answer as the first exchange. A run that recorded no settings opens with its model and your chat defaults, and a toast says so.
 
-A run reported by another process (for example `rax serve` through the Cortex reporter) has no launch snapshot, but its run-started event (`AgentStarted`) carries `config.snapshot`: the agent's config as framework `AgentConfig` JSON, read through the same mapping the agent file import uses. The chat then inherits provider, model, max iterations, strategy, tools, memory, persona, system prompt, guardrails, workspace and the MCP servers that are also saved in Cortex (matched by name). Secrets arrive as `[redacted:NAME]` and never reach the chat: a saved server uses its own credentials, and the notice lists "MCP secrets" and any server not saved in Cortex. Fields the snapshot lacks (older runs, sub-agents, or a snapshot clipped at 64 KB) fall back to the chat defaults and are the only ones the short notice lists ("Defaults: persona, prompt."). A run with everything carried shows the title alone.
-
-**A run Cortex did not start gets no extra reach unasked.** The chat keeps only the run's provider, model, max iterations and strategy; the server withholds everything else (terminal, workspace, MCP, prompt) until you confirm in the run view. `POST /api/chat/sessions` names what it dropped in `withheld`; `confirmExternalRunCapabilities: true` lifts it.
+A run that another process reported can carry its config too, but a run Cortex did not start gets no extra reach until you confirm: see [continuing a run from another process](/features/cortex/chat-and-composer/sessions-and-turns/#continuing-a-run-from-another-process).
 
 The run page also shows the run's task (the prompt the agent was given) in a **Task** card under the header, with Show more for long input and a Copy button; a run with no recorded task says so. In the Trace, an iteration that called one tool several times reads `Used: todo ×2, docs/get_doc ×5`.
 
