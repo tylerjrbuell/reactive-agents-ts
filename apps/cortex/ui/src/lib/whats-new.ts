@@ -40,7 +40,7 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       {
         kind: "new",
         title: "Scratch workspace per unattached chat",
-        detail: "Chats and desk runs with no workspace attached get their own scratch directory instead of writing into the working tree.",
+        detail: "Chats and desk runs that use tools with no workspace attached work in their own scratch directory instead of the working tree.",
       },
       {
         kind: "improved",
@@ -75,7 +75,7 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       {
         kind: "fixed",
         title: "Destructive actions ask first",
-        detail: "Deleting or removing something now asks for confirmation before it runs.",
+        detail: "Deleting a chat, eval case or saved prompt, removing a saved voice key or goal schedule, and resetting Settings now ask first.",
       },
       {
         kind: "fixed",
