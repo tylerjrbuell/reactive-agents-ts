@@ -9,12 +9,12 @@
  *
  * runner.ts delegates to these functions and RE-EXPORTS `resolveApprovalReentry`
  * + `ApprovalReentry` so the stable `kernel/loop/runner.js` import surface is
- * unchanged (zero consumer edits). Bodies are byte-identical to the originals
- * modulo the destructured params (Task 4 rule: explicit deps, live instances).
+ * unchanged (zero consumer edits). Since the move, the approval re-entry also
+ * hands the calls held behind the paused one to the main loop ({@link heldCalls}).
  */
 import { Effect, Either } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { parseRequest, type StructuredRequest } from "@reactive-agents/tools";
+import { parseRequest, type StructuredRequest, type ToolCallSpec } from "@reactive-agents/tools";
 import { interactionExchange, structuredObservation } from "../capabilities/act/user-interaction.js";
 import {
   transitionState,
@@ -24,6 +24,9 @@ import {
   type KernelMessage,
 } from "../../kernel/state/kernel-state.js";
 import { handleActing } from "../capabilities/act/act.js";
+import { withoutFinalAnswer } from "../capabilities/act/detach-gate.js";
+import { toolCallArgsKey } from "../capabilities/reflect/tool-failure-streak.js";
+import { pendingBatch } from "./pending-batch.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 
 
@@ -57,7 +60,27 @@ export function resolveApprovalReentry(
 }
 
 /**
- * Approval-gate resume re-entry (Phase D) — formerly runner.ts lines 745-832.
+ * The calls behind the paused one in the checkpoint's pending batch, in order.
+ * An older checkpoint carries the whole batch, final answer included, or no
+ * batch at all: only what follows the paused call (same name and arguments) is
+ * held, and no match holds nothing.
+ */
+function heldCalls(state: KernelState, gate: { readonly toolName: string; readonly args: unknown }): readonly ToolCallSpec[] {
+  const pending = pendingBatch(state);
+  const pausedKey = toolCallArgsKey((gate.args ?? {}) as Record<string, unknown>);
+  const at = pending.findIndex((c) => c.name === gate.toolName && toolCallArgsKey(c.arguments) === pausedKey);
+  return at < 0 ? [] : withoutFinalAnswer(pending.slice(at + 1));
+}
+
+/**
+ * Approval-gate resume re-entry (Phase D).
+ *
+ * The decision applies to the paused call alone: `approvalBypass` is set only
+ * while that one call acts. The calls held behind it go to the main loop as the
+ * pending batch with status `acting`, on approve and on deny, so its first pass
+ * acts them under the normal gate. A second gated call then pauses inside a
+ * pass, where the paused checkpoint is written. When the approved call's round
+ * ended the run, nothing is handed on.
  */
 export function runApprovalResumeReentry(args: {
   readonly state: KernelState;
@@ -91,6 +114,7 @@ export function runApprovalResumeReentry(args: {
     if (state.meta.awaitingApprovalFor && effectiveInput.approvalDecision) {
       const gate = state.meta.awaitingApprovalFor;
       const reentry = resolveApprovalReentry(gate, effectiveInput.approvalDecision);
+      const held = heldCalls(state, gate);
       if (reentry.action !== "none") {
         state = transitionState(state, {
           status: "thinking",
@@ -98,6 +122,7 @@ export function runApprovalResumeReentry(args: {
           meta: {
             ...state.meta,
             awaitingApprovalFor: undefined,
+            pendingNativeToolCalls: undefined,
             terminatedBy: undefined,
             // Plan 9 item 9: the re-entry acts outside a pass; the first resumed
             // pass re-seeds the assessment instead of reusing the paused one.
@@ -129,9 +154,9 @@ export function runApprovalResumeReentry(args: {
         // (fromKernelState) builds the EventLog from state.messages, NOT steps,
         // so a bare observation step is invisible to the next think and the
         // model would never learn its action was denied. Mirrors the
-        // interaction re-entry's tool_result injection. The act gate paused
-        // BEFORE assembleConversation ran, so state.messages has no record of
-        // the gated call — synthesize the assistant-call + tool_result pair here
+        // interaction re-entry's tool_result injection. The paused round's
+        // conversation holds only the calls that ran, so state.messages has no
+        // record of the gated call — synthesize the assistant-call + tool_result pair here
         // (keyed on the stored gateId) so the denial renders as that call's
         // result. Keep the observation step too, for the systems-observed
         // record (entropy/metrics/debrief).
@@ -156,6 +181,12 @@ export function runApprovalResumeReentry(args: {
         state = transitionState(state, {
           messages: [...state.messages, assistantCall, toolResult],
           steps: [...state.steps, makeStep("observation", observation)],
+        });
+      }
+      if (reentry.action !== "none" && held.length > 0 && state.status === "thinking") {
+        state = transitionState(state, {
+          status: "acting",
+          meta: { ...state.meta, pendingNativeToolCalls: held },
         });
       }
     }

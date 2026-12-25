@@ -247,16 +247,16 @@ export function handleActing(
 
     if (pendingCalls.length > 0) {
       // ── Durable HITL gate (Phase D) ──────────────────────────────────────────
-      // Detach mode pauses BEFORE executing the first flagged call (the rest
-      // re-surface on resume), unless `preJudge` settles it (act/detach-gate.ts).
-      // The paused call goes on meta.awaitingApprovalFor into the checkpoint.
+      // Detach mode pauses at the first flagged call unless `preJudge` settles it
+      // (act/detach-gate.ts): the calls ahead of it run first, the calls behind it
+      // go into the checkpoint with it and run after the decision.
       const approvalPolicy = input.approvalPolicy;
       const detach = approvalPolicy?.mode === "detach" && !state.meta.approvalBypass
         ? yield* gateDetachRound(pendingCalls.map(normalizeToolCallArguments), approvalPolicy, state.iteration, toolService)
         : undefined;
       if (detach?.pauseJudgment) state = recordPausedJudgment(state, detach.pauseJudgment);
       const pauseFor = (s: KernelState, call: ToolCallSpec) =>
-        terminate(awaitingApprovalState(s, call), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
+        terminate(awaitingApprovalState(s, call, detach?.held), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
       if (detach?.pause && detach.runnable.length === 0) return pauseFor(state, detach.pause);
       const normalizedPendingCalls = detach?.runnable ?? pendingCalls.map(normalizeToolCallArguments);
 
