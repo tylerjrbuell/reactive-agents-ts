@@ -44,6 +44,35 @@ All tool execution runs in a sandbox with:
 
 The `code-execute` tool runs JavaScript/TypeScript under Bun, or Python 3 under the host's `python3` when the call sets `language: "python"`. Both run as a subprocess with `cwd: "/tmp"` and a minimal environment (`PATH` and `HOME` only), so the code cannot read your environment variables (API keys, secrets). This is not isolation: the subprocess runs as your OS user, can read host files by absolute path and has the host's network access. For container isolation set `RA_SANDBOX=docker` (the Python path through Docker is untested). See [code-execute](/guides/tools/built-in-tools/#code-execute).
 
+## Background commands
+
+`shell-execute` with `background: true` returns a `processId` at once and the command keeps running. It needs a `BackgroundProcessService`:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+import { BackgroundProcessServiceLive } from "@reactive-agents/tools";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withReasoning()
+  .withTools({ terminal: true })
+  .withLayers(BackgroundProcessServiceLive)
+  .build();
+```
+
+The model is not notified when the command ends. It uses `manage-processes` (`list`, `output`, `stop`) to read the output or stop the process. Without the service, in the Docker sandbox or in the read-only shell, the call fails and the command does not run. The process gets the same minimal environment as a foreground command, so the host's provider keys are not passed.
+
+By default each process keeps only its most recent output: up to 200 lines or 32 KB, whichever limit is reached first, with stdout and stderr in one buffer. Older output is dropped, and `manage-processes` `list` and `output` then report `truncated: true`. When a command floods its output, the host pauses reading it for short intervals to stay responsive, which can slow that command.
+
+If you call the lower-level API yourself, these defaults matter:
+
+- **`inheritEnv`** on `StartBackgroundProcessRequest` (the `start` method of the service) defaults to `true`: `env` is merged onto `process.env`, host API keys included. With `inheritEnv: false`, `env` is the whole environment, so include `PATH` if the command needs it.
+- **`startBackgroundShell(service, params)`** always starts with `inheritEnv: false` and builds the shell's minimal environment. It does not validate the command, so pass only a command you have already checked. A `pid` of `0` in the result means the process did not start.
+- **`gitConfig: true`** (a `startBackgroundShell` parameter) gives git a per-call global config with only your `user.name` and `user.email`.
+- **`gitReadOnly: true`** also turns off the system git config, hooks and `core.fsmonitor`. It has no effect without `gitConfig: true` and does not limit which git subcommands run.
+
+`shell-execute` sets the two git options from its own `inheritGitConfig` and `gitReadOnly` settings.
+
 ## Input Validation
 
 Tool inputs are validated against their schemas before execution:

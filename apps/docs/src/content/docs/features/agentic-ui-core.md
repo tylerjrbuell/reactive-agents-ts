@@ -41,6 +41,8 @@ bun add @reactive-agents/ui-core
 | Turn steps | `initialTurnTrace`, `foldTurnTrace`, `turnStepsOf`, `buildTurnSteps`, `persistedTurnStepsOf`, `summarizeTurn`, `finishTurnTrace` |
 | Turn transcript | `turnTranscriptOf`, `persistedTurnTranscriptOf`, `buildTurnTranscript`, `turnOutcomeOf` |
 | Chat view models | `toolBadgesOf`, `subAgentCardOf`, `subAgentRollup`, `goalSummaryOf`, `turnStrategiesOf`, `formatTurnDuration`, `argHint`, `shortToolName`, `isImplicitRequirement`, `findSubAgentGroup` |
+| Receipts and answer flags | `receiptViewOf`, `answerFlagOf`, `AnswerFlagView`, `AnswerFlagKind` (see [Answer flags](#answer-flags)) |
+| Tool surface | `foldToolSurface`, `ToolSurfaceView`, `ToolSurfaceRow`, `ToolSurfaceStatus`, `ToolSurfaceEventLike` (see [Tool surface](#tool-surface)) |
 | Generative UI | `UiNode`, `isUiNode`, `uiTreeSchema`, `reconcileUiTree` |
 | Inbox | `InboxRun`, `fetchInbox` |
 | Durable rails | `InteractionResult`, `respondToInteraction`, `decideApproval` |
@@ -304,6 +306,52 @@ tree = reconcileUiTree(tree, { type: "card", props: { body: "…streamed later" 
 `safetyPlaceLabel(entry)` returns display text for the place ("Before the first iteration", "After the last iteration", or the iteration number). It reads `place` and still accepts an entry that only has the old `phase` field, so data you stored earlier keeps rendering.
 
 `SafetyEntry.phase` (type `SafetyPhase`, values `"before" | "loop" | "end"`) is deprecated and kept with its old values; "phase" now means a lifecycle phase of a run, not a position in it. `safetyPlaceOfPhase(phase)` converts an old value to a `SafetyPlace`. Read `place` in new code.
+
+## Answer flags
+
+`answerFlagOf(receipt)` returns the short flag to draw on an answer, or `undefined` when there is nothing to flag. Pass it `AgentResult.receipt`, `StreamCompleted.receipt` or a stored copy. It reads fields the receipt already has and adds no check of its own, so it never says which statement failed.
+
+```ts
+import { answerFlagOf, type AnswerFlagView } from "@reactive-agents/ui-core";
+
+declare const result: { receipt?: unknown }; // your AgentResult
+
+const flag: AnswerFlagView | undefined = answerFlagOf(result.receipt);
+if (flag) console.log(flag.tone, flag.title, flag.reason);
+```
+
+`AnswerFlagView` is `{ kind, tone, title, reason }`. `tone` is `"warn"` or `"neutral"`. The `kind` (type `AnswerFlagKind`) is chosen in this order:
+
+| `kind` | When | `tone` |
+|---|---|---|
+| `verifier-did-not-pass` | The verifier rejected or escalated the answer, even when the verdict is `tool-grounded`. | `warn` |
+| `ungrounded` | No tool call in the run backs the answer. | `neutral` |
+| `partially-grounded` | The evidence trail has a hole, for example a declared deliverable was not produced. | `warn` |
+
+It returns `undefined` for a replayed receipt, for an `abstained` or `failed` verdict, and for a value that is not a receipt. In Cortex, the same flag appears on [chat and desk answers](/features/cortex/run-view-and-traces/#answer-and-trace).
+
+## Tool surface
+
+`foldToolSurface(events)` answers "why can't the agent see tool X". The kernel emits one `ToolSurfaceResolvedEmitted` event per iteration (one model call). Pass your stored or live run events as `ToolSurfaceEventLike` values, `{ type, payload, ts }`, where `type` is the event's `_tag` and `payload` holds its fields. Other event types are ignored.
+
+```ts
+import { foldToolSurface, type ToolSurfaceEventLike } from "@reactive-agents/ui-core";
+
+declare const events: ToolSurfaceEventLike[]; // the run's events
+
+const view = foldToolSurface(events); // ToolSurfaceView | undefined
+for (const row of view?.rows ?? []) {
+  console.log(row.name, row.status, row.reason);
+}
+```
+
+The `ToolSurfaceView` holds the surface of the highest iteration: `iteration`, `resolutions` (how many surface events the run has), `rows` and `counts` per status. Each `ToolSurfaceRow` has a `name`, the `reason` the kernel recorded (empty when none) and a `status` (type `ToolSurfaceStatus`):
+
+- `callable`: the model was shown the tool and could call it.
+- `listed`: the model was shown the tool but could not call it in that iteration.
+- `hidden`: the model was not shown the tool.
+
+It returns `undefined` when the events hold no surface. A tool with no row was never registered for the run. Cortex renders this view in the run inspector's [Tool surface tab](/features/cortex/toolsets/#why-cant-the-agent-see-a-tool).
 
 ## Async task inbox
 

@@ -1,7 +1,7 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Hot (Recent Context Cache)
@@ -11,6 +11,11 @@ updated: 2026-12-24
 **Terms:** [[2026-12-01-reactive-agents-ontology]] (harness, kernel, kernel capability, lifecycle phase, run > pass > iteration, exit gate).
 
 ---
+
+## 2026-12-25 — v0.24.0 docs pass 2 (through PR #645, `f2d865969`); release held
+
+- **On `dev` since #631:** one Cortex defaults resolver (`#633`), webhook Reflexes signed by default (`#636`), flooding background output no longer starves the server (`#637`), answer flag (`#638`), Inspector Tool surface tab + `foldToolSurface` (`#639`), grounding ablation: stays opt-in, underpowered (`#640`), sub-agents use the parent's approval judge (`#642`), continued/forked paused runs answerable (`#643`, `#645`).
+- **Open:** `#611`, `#613`, `#614`, `#621`, `#632`, `#641`, `#644`, `#646`.
 
 ## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #631, `fa743a8a7`)
 
