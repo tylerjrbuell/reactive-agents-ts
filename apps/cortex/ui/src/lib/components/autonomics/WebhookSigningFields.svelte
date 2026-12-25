@@ -81,6 +81,20 @@
     <Field id="tb-wh-secret" label="Use your own secret (optional)">
       <Input id="tb-wh-secret" bind:value={draft.webhookSecretRef} mono placeholder="WEBHOOK_SECRET" />
     </Field>
+    <!-- Replay protection applies to verified requests only: unsigned opt-in requests are never deduped. -->
+    <label class="wh-check">
+      <input type="checkbox" bind:checked={draft.webhookRequireTimestamp} data-testid="wh-require-timestamp" />
+      <span>Require signed timestamp (blocks replays)</span>
+    </label>
+    <div class="wh-recipe" data-testid="wh-signing-recipe">
+      <p class="wh-recipe-title">Signing recipe</p>
+      <code>x-cortex-timestamp: &lt;unix seconds&gt;</code>
+      <code>{header}: hex(HMAC-{draft.webhookHmacAlgorithm.toUpperCase()}(secret, "&lt;timestamp&gt;.&lt;raw body&gt;"))</code>
+      <p class="wh-recipe-note">
+        Accepted within 5 minutes of the server clock; an identical signed request is rejected with 409 replay.
+        {draft.webhookRequireTimestamp ? "" : "Body-only signatures are still accepted and deduped for 24 hours."}
+      </p>
+    </div>
   {/if}
 </div>
 
@@ -106,4 +120,32 @@
   .wh-rotate { display: flex; align-items: center; gap: 8px; }
   .wh-dim { font-size: 12px; color: var(--cortex-text-3); }
   .wh-err { margin: 0; font-size: 12px; color: var(--cortex-bad); }
+  .wh-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--cortex-text);
+  }
+  .wh-recipe {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--cortex-line);
+    border-radius: var(--cortex-r-ctl);
+    background: var(--cortex-surface-1);
+    font-size: 12px;
+    user-select: text;
+  }
+  .wh-recipe code {
+    font-family: var(--cortex-font-data);
+    font-size: 12px;
+    word-break: break-all;
+  }
+  .wh-recipe-title,
+  .wh-recipe-note {
+    margin: 0;
+    color: var(--cortex-text-2);
+  }
 </style>

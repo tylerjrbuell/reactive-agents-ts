@@ -78,6 +78,12 @@ export const WebhookIngressConfigSchema = Schema.Struct({
   eventTypeHeader: Schema.optional(Schema.String),
   eventTypePath: Schema.optional(Schema.String),
   eventName: Schema.optional(Schema.String),
+  /**
+   * When true, legacy body-only signatures are rejected (`timestamp-required`):
+   * the sender must sign `${timestamp}.${rawBody}` and send `x-cortex-timestamp`.
+   * Absent/false keeps body-only senders working (they are still replay-deduped).
+   */
+  requireTimestamp: Schema.optional(Schema.Boolean),
 });
 export type WebhookIngressConfig = typeof WebhookIngressConfigSchema.Type;
 

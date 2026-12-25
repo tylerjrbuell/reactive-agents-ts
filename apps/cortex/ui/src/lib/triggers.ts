@@ -76,6 +76,8 @@ export interface WebhookIngressConfig {
   readonly eventTypeHeader?: string;
   readonly eventTypePath?: string;
   readonly eventName?: string;
+  /** Reject body-only signatures; sender must send `x-cortex-timestamp` and sign `${timestamp}.${body}`. */
+  readonly requireTimestamp?: boolean;
 }
 
 export type CorrelationMode = "all" | "sequence";

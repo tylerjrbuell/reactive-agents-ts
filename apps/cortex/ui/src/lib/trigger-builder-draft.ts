@@ -82,6 +82,8 @@ export interface TriggerBuilderDraft {
   webhookChallengeField: string;
   webhookEventTypeHeader: string;
   webhookEventTypePath: string;
+  /** Reject legacy body-only signatures; sender must sign `${timestamp}.${body}`. Default on for new drafts. */
+  webhookRequireTimestamp: boolean;
   watchPathsText: string;
   watchGlob: string;
   watchDebounceMs: string;
@@ -180,6 +182,7 @@ export function createTriggerDraft(params: {
       webhookChallengeField: t.config.webhook?.challengeField ?? "",
       webhookEventTypeHeader: t.config.webhook?.eventTypeHeader ?? "",
       webhookEventTypePath: t.config.webhook?.eventTypePath ?? "",
+      webhookRequireTimestamp: t.config.webhook?.requireTimestamp === true,
       watchPathsText: (t.config.localWatch?.paths ?? ["."]).join(", "),
       watchGlob: t.config.localWatch?.glob ?? "**/*.md",
       watchDebounceMs: t.config.localWatch?.debounceMs !== undefined ? String(t.config.localWatch.debounceMs) : "500",
@@ -282,6 +285,7 @@ export function createTriggerDraft(params: {
     webhookChallengeField: "",
     webhookEventTypeHeader: "",
     webhookEventTypePath: "",
+    webhookRequireTimestamp: true,
     watchPathsText: ".",
     watchGlob: "**/*.md",
     watchDebounceMs: "500",
@@ -367,6 +371,8 @@ export function applyPresetToDraft(
     draft.webhookHmacAlgorithm = wh.hmacAlgorithm ?? "sha256";
     draft.webhookChallengeField = wh.challengeField ?? "";
     draft.webhookEventTypePath = wh.eventTypePath ?? "";
+    // Presets target third-party senders (e.g. Notion) that sign the body only.
+    draft.webhookRequireTimestamp = wh.requireTimestamp === true;
     draft.sampleEventName = wh.eventName ?? "webhook.received";
   } else if (preset.kind === "socket" && preset.config.socket) {
     const s = preset.config.socket;
@@ -549,6 +555,7 @@ export function buildTriggerPayload(draft: TriggerBuilderDraft): TriggerUpsertPa
                       ...(draft.webhookChallengeField.trim() ? { challengeField: draft.webhookChallengeField.trim() } : {}),
                       ...(draft.webhookEventTypeHeader.trim() ? { eventTypeHeader: draft.webhookEventTypeHeader.trim() } : {}),
                       ...(draft.webhookEventTypePath.trim() ? { eventTypePath: draft.webhookEventTypePath.trim() } : {}),
+                      ...(!draft.webhookAllowUnsigned && draft.webhookRequireTimestamp ? { requireTimestamp: true } : {}),
                     },
                   }
                 : draft.kind === "condition"
