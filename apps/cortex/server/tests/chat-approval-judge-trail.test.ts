@@ -2,7 +2,7 @@
 // judge said. The run is real (ChatSessionService, durable run, scripted model, `answer-for-me`
 // tool posture); only the judge's backend is a local HTTP stub. What is checked is what the run
 // view reads: the events Cortex stored for the run, and ui-core's list of its approval judgments.
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -26,6 +26,11 @@ beforeAll(() => {
   db = new Database(":memory:");
   applySchema(db);
   svc = new ChatSessionService(db, { ingestLayer: CortexIngestServiceLive(db).pipe(Layer.provide(CortexEventBridgeLive)) });
+});
+// A paused run sits in a registry the whole test process shares, and disposing the service leaves it
+// there. Deleting its chat drops it, also when the test failed before it answered the run.
+afterEach(async () => {
+  for (const { sessionId } of svc.listSessions()) await svc.deleteSession(sessionId);
 });
 afterAll(async () => {
   await svc.disposeAll();
