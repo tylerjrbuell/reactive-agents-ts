@@ -8,6 +8,7 @@ import { listMcpServers } from "../db/mcp-queries.js";
 import { deleteRun, getGatewayAgents, getRecentRuns } from "../db/queries.js";
 import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { blockedAsValue } from "../services/budget-gate.js";
+import { savedRunDefaults, withRunDefaults } from "../services/run-defaults.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { CortexRunnerService, type LaunchParams } from "../services/runner-service.js";
@@ -273,7 +274,7 @@ export const RUNS_OPS: readonly AnyCortexOp[] = [
                 ...(costLimit !== undefined ? { costLimit } : {}),
               }
             : undefined;
-        const launch: LaunchParams = {
+        const launch: LaunchParams = withRunDefaults({
           prompt,
           ...(input.provider?.trim() ? { provider: input.provider.trim() } : {}),
           ...(input.model?.trim() ? { model: input.model.trim() } : {}),
@@ -288,7 +289,7 @@ export const RUNS_OPS: readonly AnyCortexOp[] = [
           ...(durableRuns ? { durableRuns } : {}),
           ...(input.toolPosture ? { toolPosture: input.toolPosture } : {}),
           ...(input.budgetOverrideToken?.trim() ? { budgetOverrideToken: input.budgetOverrideToken.trim() } : {}),
-        };
+        }, (request) => savedRunDefaults(deps.db, request));
         const out = yield* CortexRunnerService.pipe(
           Effect.flatMap((r) => blockedAsValue(r.start(launch))),
           Effect.provide(deps.runnerLayer),

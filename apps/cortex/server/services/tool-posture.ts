@@ -218,12 +218,14 @@ export function resolveToolPosture(cfg: Readonly<Record<string, unknown>>): Tool
 }
 
 /**
- * Apply the new `"auto"` default for **new** Cortex chat sessions unless the
+ * Apply the saved default posture (factory `"auto"`) for **new** Cortex chat sessions unless the
  * caller already set `toolPosture` or passed legacy explicit tool selections
  * (`enableTools: false`, non-empty `tools`, `mcpServerIds`, `terminalTools: true`).
  */
 export function applyDefaultChatPosture(
   cfg: Readonly<Record<string, unknown>>,
+  /** The saved Settings posture (`run-defaults.ts`); `auto` when the caller has none. */
+  defaultPosture: ToolPosture = "auto",
 ): Record<string, unknown> {
   if (parseToolPosture(cfg.toolPosture) !== undefined) return { ...cfg };
   const hasLegacyExplicit =
@@ -233,7 +235,7 @@ export function applyDefaultChatPosture(
     NON_EMPTY_ARRAY(cfg.agentTools) ||
     cfg.terminalTools === true ||
     (typeof cfg.additionalToolNames === "string" && cfg.additionalToolNames.trim() !== "");
-  return { ...cfg, toolPosture: hasLegacyExplicit ? "explicit" : "auto" };
+  return { ...cfg, toolPosture: hasLegacyExplicit ? "explicit" : defaultPosture };
 }
 
 /**

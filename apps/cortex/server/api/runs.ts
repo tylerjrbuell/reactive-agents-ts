@@ -26,6 +26,7 @@ import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { emitResourceChanged } from "../services/resource-events.js";
+import { withRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } from "../services/run-defaults.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
 import { runReceiptRouter } from "./run-receipt-routes.js";
 import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
@@ -164,6 +165,8 @@ export const runsRouter = (
   runnerLayer: Layer.Layer<CortexRunnerService>,
   causeReader: RunCauseReader = makeRunCauseReader(),
   compareReader: RunCompareReader = makeRunCompareReader(),
+  /** Saved Settings defaults for the fields a body leaves unset (`services/run-defaults.ts`); absent = none applied. */
+  runDefaults?: (request: RunDefaultsRequest) => ResolvedRunDefaults,
 ) =>
   new Elysia({ prefix: "/api/runs" })
     // Rerun, Fork and lineage (`run-lineage-routes.ts`).
@@ -186,7 +189,8 @@ export const runsRouter = (
           return conflict;
         }
         const override = headers[BUDGET_OVERRIDE_HEADER];
-        const launch = { ...runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined), ...(override ? { budgetOverrideToken: override } : {}) };
+        const fromBody = runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined);
+        const launch = { ...(runDefaults ? withRunDefaults(fromBody, runDefaults) : fromBody), ...(override ? { budgetOverrideToken: override } : {}) };
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
           return yield* blockedAsValue(runner.start(launch));

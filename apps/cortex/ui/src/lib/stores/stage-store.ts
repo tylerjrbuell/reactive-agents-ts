@@ -65,6 +65,7 @@ export function createStageStore(options?: CreateStageStoreOptions): StageStore 
           prompt,
           provider: s.defaultProvider,
           model: s.defaultModel || undefined,
+          toolPosture: s.defaultToolPosture,
           tools: ["web-search"] as string[],
         };
     try {
