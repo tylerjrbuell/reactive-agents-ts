@@ -38,13 +38,32 @@ import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formattin
 import type { RunLedger } from "../../kernel/ledger/run-ledger.js";
 import { makeStep, type KernelPause } from "../../kernel/capabilities/sense/step-utils.js";
 import type { StrategyServices } from "../../kernel/utils/service-utils.js";
-import { sanitizeToolOutput, stripDeadStorageHints } from "./plan-text.js";
+import { stepToEntries } from "../../kernel/ledger/step-projection.js";
+import { noOutputStepText, sanitizeToolOutput, stripDeadStorageHints } from "./plan-text.js";
 
 /** Non-global check for any remaining `{{from_step:…}}` token after substitution. */
 const UNRESOLVED_REF_RE = new RegExp(anyFromStepRe().source);
 
 /** How unresolved `{{from_step:…}}` tokens are handled after substitution. */
 export type UnresolvedRefPolicy = "blank" | "fail";
+
+/**
+ * Whether the call succeeded and returned nothing: the ledger's own `empty`
+ * mark, read off the entry this observation projects to.
+ */
+const returnedNothing = (obsStep: ReasoningStep, iteration: number): boolean => {
+  const own = stepToEntries(obsStep, iteration)[0];
+  return own?.kind === "tool-result" && own.empty === true;
+};
+
+/**
+ * A completed step as a `{{from_step:…}}` source. A call that returned nothing
+ * substitutes nothing: {@link noOutputStepText} is the harness's text, not tool data.
+ */
+const asReferenceSource = (step: PlanStep): PlanStep =>
+  step.toolName !== undefined && step.result === noOutputStepText(step.toolName)
+    ? { ...step, result: "", fullResult: "" }
+    : step;
 
 /** Narrowed parameters shared by plan-execute and blueprint direct tool dispatch. */
 export interface DispatchToolStepInput {
@@ -101,7 +120,7 @@ export function dispatchToolCallStep(
 
   return Effect.gen(function* () {
     const rawArgs = step.toolArgs ?? {};
-    const resolvedArgs = resolveStepReferences(rawArgs, [...completedSteps]);
+    const resolvedArgs = resolveStepReferences(rawArgs, completedSteps.map(asReferenceSource));
 
     // Unresolved dependency reference policy:
     //  - "fail" (blueprint): hard-fail without blanking; no mid-course LLM can recover.
@@ -230,9 +249,13 @@ export function dispatchToolCallStep(
       observe.obsStep,
     ];
 
+    // A blank result would read as "no result" to every later stage (blueprint
+    // then re-ran the task). The ledger pair above keeps the blank observation.
+    const noOutput = returnedNothing(observe.obsStep, stepIndex) ? noOutputStepText(toolName) : undefined;
+
     return {
-      output: observe.content,
-      fullResult: observe.fullResult ?? observe.content,
+      output: noOutput ?? observe.content,
+      fullResult: noOutput ?? observe.fullResult ?? observe.content,
       success: observe.success,
       ...(observe.success ? {} : { error: observe.content }),
       ledgerSteps,

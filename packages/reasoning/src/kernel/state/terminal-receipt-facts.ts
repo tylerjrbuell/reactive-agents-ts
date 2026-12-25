@@ -31,6 +31,8 @@ export interface ReceiptToolCall {
   readonly ok: boolean;
   /** Fingerprint of the call's arguments ({@link toolCallTarget}); absent when it has none. */
   readonly target?: string;
+  /** The call succeeded and returned no content, so it is no evidence for the answer. */
+  readonly empty?: true;
 }
 
 /**
@@ -42,6 +44,7 @@ export interface ReceiptLedgerEntryLike {
   readonly toolName?: string;
   readonly toolCallId?: string;
   readonly success?: boolean;
+  readonly empty?: boolean;
   readonly args?: unknown;
   readonly pass?: string;
 }
@@ -103,6 +106,10 @@ export function toolCallTarget(args: unknown): string | undefined {
  * so a child's result would also overwrite the parent's own outcome for the
  * same id; they are dropped. A child's outcome reaches the parent through its
  * spawn call.
+ *
+ * `empty` marks a call whose successful result had no content. It is left off
+ * when the same call wrote an artifact (a proven write needs no reply), and
+ * when an id reused across passes also has a result with content.
  */
 export function receiptToolCallsFromLedger(
   ledger: ReadonlyArray<ReceiptLedgerEntryLike> | undefined,
@@ -110,9 +117,14 @@ export function receiptToolCallsFromLedger(
   if (!ledger || ledger.length === 0) return [];
   const own = ledger.filter((e) => !(typeof e.pass === "string" && e.pass.startsWith("sub-agent:")));
   const okByCallId = new Map<string, boolean>();
+  const emptyCallIds = new Set<string>();
+  const provenCallIds = new Set<string>();
   for (const e of own) {
-    if (e.kind === "tool-result" && typeof e.toolCallId === "string" && typeof e.success === "boolean") {
+    if (typeof e.toolCallId !== "string") continue;
+    if (e.kind === "artifact") provenCallIds.add(e.toolCallId);
+    if (e.kind === "tool-result" && typeof e.success === "boolean") {
       okByCallId.set(e.toolCallId, e.success);
+      if (e.success) (e.empty === true ? emptyCallIds : provenCallIds).add(e.toolCallId);
     }
   }
   const result: ReceiptToolCall[] = [];
@@ -120,8 +132,14 @@ export function receiptToolCallsFromLedger(
     if (e.kind !== "tool-invocation" || !e.toolName) continue;
     if (!isSubstantiveReceiptTool(e.toolName)) continue;
     const ok = typeof e.toolCallId === "string" ? (okByCallId.get(e.toolCallId) ?? false) : false;
+    const empty = ok && typeof e.toolCallId === "string" && emptyCallIds.has(e.toolCallId) && !provenCallIds.has(e.toolCallId);
     const target = toolCallTarget(e.args);
-    result.push({ name: e.toolName, ok, ...(target !== undefined ? { target } : {}) });
+    result.push({
+      name: e.toolName,
+      ok,
+      ...(target !== undefined ? { target } : {}),
+      ...(empty ? { empty: true as const } : {}),
+    });
   }
   return result;
 }

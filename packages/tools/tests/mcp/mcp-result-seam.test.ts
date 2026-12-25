@@ -73,6 +73,37 @@ describe("mapMcpToolResult", () => {
     expect(mapped.kind === "value" && mapped.value).toBe(raw);
   });
 
+  it("an empty content array with nothing else is the empty string", () => {
+    expect(mapMcpToolResult({ content: [] })).toEqual({ kind: "value", value: "" });
+    expect(mapMcpToolResult({ content: [], isError: false, _meta: { "x/trace": "1" } })).toEqual({
+      kind: "value",
+      value: "",
+    });
+  });
+
+  it.each([
+    ["structuredContent", { content: [], structuredContent: { rows: [] } }],
+    ["a null structuredContent", { content: [], structuredContent: null }],
+    ["an unknown key", { content: [], total: 0 }],
+    ["content items that do not map", { content: ["x"] }],
+  ])("a result with %s keeps the raw result", (_label, raw) => {
+    const mapped = mapMcpToolResult(raw);
+    expect(mapped.kind === "value" && mapped.value).toBe(raw);
+  });
+
+  it("an image-only result keeps its parts", () => {
+    const mapped = mapMcpToolResult({ content: [{ type: "image", data: PNG, mimeType: "image/png" }] });
+    expect(mapped.kind === "value" && isToolContent(mapped.value)).toBe(true);
+    if (mapped.kind !== "value" || !isToolContent(mapped.value)) return;
+    expect(mapped.value.parts).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/png", data: PNG } },
+    ]);
+  });
+
+  it("isError with empty content stays an error", () => {
+    expect(mapMcpToolResult({ isError: true, content: [] })).toEqual({ kind: "error", text: "" });
+  });
+
   it("isError keeps the text-only error message", () => {
     const mapped = mapMcpToolResult({
       isError: true,
@@ -177,5 +208,9 @@ describe("makeMCPClient.callTool (seam wiring)", () => {
   it("text-only results are unchanged", async () => {
     const result = await call([{ type: "text", text: "hello" }, { type: "text", text: "world" }]);
     expect(result).toBe("hello\nworld");
+  });
+
+  it("an empty content array reaches the caller as the empty string", async () => {
+    expect(await call([])).toBe("");
   });
 });

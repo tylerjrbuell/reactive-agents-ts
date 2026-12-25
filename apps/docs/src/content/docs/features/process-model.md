@@ -126,17 +126,21 @@ Deterministic rules, evaluated in order — first match wins:
 | `failed` | the run did not succeed | 0.95 |
 | `partially-grounded` | a declared deliverable was not produced, even if the run claimed completion | 0.6 |
 | `partially-grounded` | the terminal verifier's verdict on the answer is `reject` or `escalate` | 0.6 |
-| `partially-grounded` | a tool call failed, the same tool never later succeeded on the same target, and the run did not explicitly claim completion (`goalAchieved` is not `true`) | 0.6 |
-| `tool-grounded` | ≥1 successful substantive tool call and the goal wasn't marked unachieved | 0.8 (0.9 when the verifier passed) |
-| `partially-grounded` | any other run with substantive tool calls: none succeeded, or the goal was marked unachieved | 0.6 |
+| `partially-grounded` | a tool call failed, the same tool never succeeded on the same target, and the run did not explicitly claim completion (`goalAchieved` is not `true`) | 0.6 |
+| `tool-grounded` | ≥1 substantive tool call succeeded **and returned content**, and the goal wasn't marked unachieved (`goalAchieved` is not `false`) | 0.8 (0.9 when the verifier passed) |
+| `partially-grounded` | any other run with substantive tool calls: none succeeded, every successful call returned nothing, or the goal was marked unachieved (`goalAchieved: false`) | 0.6 |
 | `ungrounded` | zero substantive tool calls — the model answered from itself. Fine for pure-knowledge tasks, and now *visible* | 0.8 |
 
+`partially-grounded` has several rows because its causes are checked at different points in the order.
+
 `confidence` is confidence in the **verdict itself**, not in the answer.
+
+**The verdict grades the run's evidence, not each statement in the answer.** If the only tool call returns nothing, the run is `partially-grounded` whether the model invents a result or honestly says that the tool returned nothing. Read `partially-grounded` as "check this run", not as "this answer is wrong".
 
 Two honest footnotes:
 
 - **"Substantive" tool calls** exclude the kernel's own meta/termination/memory-retrieval tools (`final-answer`, `recall`, `checkpoint`, `abstain`, …). Every kernel run terminates through `final-answer` — if it counted, `ungrounded` would be unreachable and the receipt would be meaningless. Only real work counts as grounding evidence.
-- **`toolCallStats.ok` means executor-level success** — the tool ran without erroring. It does not grade the semantic quality of what the tool returned.
+- **`toolCallStats.ok` means executor-level success** — the tool ran without erroring. It does not grade the semantic quality of what the tool returned. A successful call that returned nothing still counts in `ok` and in `toolsUsed`, so `ok > 0` alone does not mean the answer has evidence: read `verdict` for that. "Nothing" means blank text with no media; `null`, `[]`, `{}` and "no matches" are content.
 
 ### Signing (optional, Ed25519)
 

@@ -26,6 +26,8 @@ import {
 import { fromKernelState } from "../../src/assembly/from-kernel-state.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { initialKernelState, transitionState } from "../../src/kernel/state/kernel-state.js";
+import { receiptToolCallsFromLedger } from "../../src/kernel/state/terminal-receipt-facts.js";
+import { entriesOfKind } from "../../src/kernel/ledger/run-ledger.js";
 
 const PNG_1PX =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -40,10 +42,10 @@ const TOOL_SCHEMA = {
 // Any stub of the image (core mediaPartLabel with a reason) starts with this.
 const IMAGE_STUB = "[image omitted:";
 
-function recordingLLM() {
+function recordingLLM(tool: string, specs: readonly string[]) {
   const turns: (readonly LLMMessage[])[] = [];
   const base = TestLLMService([
-    { toolCall: { name: TOOL, args: { spec: "bar" } } },
+    { toolCalls: specs.map((spec) => ({ name: tool, args: { spec } })) },
     { text: "FINAL ANSWER: the chart is rendered." },
   ]);
   const record = (req: { readonly messages: readonly LLMMessage[]; readonly purpose?: string }) => {
@@ -66,17 +68,28 @@ function recordingLLM() {
   return { layer, turns };
 }
 
-async function driveRun(result: unknown) {
-  const { layer, turns } = recordingLLM();
+/**
+ * One turn that calls the tool, then the answer. `batch`: two calls in that turn
+ * under a parallel-safe tool name, so they run through the batch path.
+ */
+async function driveRun(result: unknown, mode: "single" | "batch" = "single") {
+  const tool = mode === "batch" ? "get-chart" : TOOL;
+  const schema = { ...TOOL_SCHEMA, name: tool };
+  const { layer, turns } = recordingLLM(tool, mode === "batch" ? ["bar", "pie"] : ["bar"]);
   const tools = mockToolServiceLayer({
     execute: () => Effect.succeed({ success: true, result }),
     getTool: (name: string) => Effect.succeed({ name, description: "render a chart", parameters: TOOL_SCHEMA.parameters }),
-    listTools: () => Effect.succeed([TOOL_SCHEMA]),
+    listTools: () => Effect.succeed([schema]),
   });
   const state = await Effect.runPromise(
     runKernel(
       reactKernel,
-      { task: "Render a bar chart.", availableToolSchemas: [TOOL_SCHEMA], allToolSchemas: [TOOL_SCHEMA] } as never,
+      {
+        task: "Render a bar chart.",
+        availableToolSchemas: [schema],
+        allToolSchemas: [schema],
+        ...(mode === "batch" ? { nextMovesPlanning: { enabled: true } } : {}),
+      } as never,
       { maxIterations: 4, strategy: "react", kernelType: "react" } as never,
     ).pipe(Effect.provide(Layer.merge(layer, tools))),
   );
@@ -86,7 +99,7 @@ async function driveRun(result: unknown) {
   const wireTool = turns
     .flatMap((t) => t)
     .find((m) => m.role === "tool");
-  return { toolMessage, observation, wireTool };
+  return { toolMessage, observation, wireTool, state };
 }
 
 describe("stage E: a toolContent result reaches the tool-result message as parts", () => {
@@ -120,6 +133,55 @@ describe("stage E: a toolContent result reaches the tool-result message as parts
     expect(observation?.content).toBe(json);
     expect(observation?.metadata?.contentParts).toBeUndefined();
     expect(String(wireTool?.content).startsWith(json)).toBe(true);
+  }, 30000);
+});
+
+// QA round 6 (run 01MAPYS429QMCSF0Y6KEWPWT3Y): the only tool call returned
+// nothing, the model read blank text and invented an order status, and no fact
+// of the run said the result was empty.
+describe("a successful tool call that returned nothing", () => {
+  // The last one is over every result budget: the preview compressor used to
+  // replace it with a "[... compressed preview]" header.
+  it.each([
+    ["the empty string", ""],
+    ["whitespace", " \n "],
+    ["whitespace longer than the result budget", " \n".repeat(6000)],
+    ["tool content with no parts", toolContent([])],
+  ])("%s: recorded empty, step text stays blank, the model reads (no output)", async (_label, result) => {
+    const { toolMessage, observation, wireTool, state } = await driveRun(result);
+    expect(entriesOfKind(state.ledger, "tool-result").map((e) => [e.success, e.empty])).toEqual([[true, true]]);
+    expect(observation?.content.trim()).toBe("");
+    expect(toolMessage?.content).toBe("(no output)");
+    expect(String(wireTool?.content).startsWith("(no output)")).toBe(true);
+    expect(receiptToolCallsFromLedger(state.ledger)).toEqual([
+      { name: TOOL, ok: true, target: JSON.stringify([["spec", "bar"]]), empty: true },
+    ]);
+  }, 30000);
+
+  it("batch path: every member is recorded empty, and its non-empty-content check still fails", async () => {
+    const { state } = await driveRun("", "batch");
+    expect(entriesOfKind(state.ledger, "tool-result").map((e) => e.empty)).toEqual([true, true]);
+    expect(state.messages.flatMap((m) => (m.role === "tool_result" ? [m.content] : []))).toEqual([
+      "(no output)",
+      "(no output)",
+    ]);
+    const checks = state.steps.flatMap((s) =>
+      s.type === "observation" && s.metadata?.toolCallId !== undefined ? [JSON.stringify(s.metadata.verification)] : [],
+    );
+    expect(checks).toHaveLength(2);
+    for (const c of checks) expect(c).toContain('"name":"non-empty-content","passed":false');
+  }, 30000);
+
+  it.each([
+    ["an image with no text", toolContent([IMAGE_PART]), [IMAGE_PART]],
+    ["null", null, "null"],
+    ["[]", [], "[]"],
+    ["{}", {}, "{}"],
+  ])("%s is an answer: not empty, the message is unchanged", async (_label, result, content) => {
+    const { toolMessage, state } = await driveRun(result);
+    expect(entriesOfKind(state.ledger, "tool-result").map((e) => [e.success, "empty" in e])).toEqual([[true, false]]);
+    expect(toolMessage?.content).toEqual(content as never);
+    expect(receiptToolCallsFromLedger(state.ledger).map((c) => "empty" in c)).toEqual([false]);
   }, 30000);
 });
 

@@ -42,6 +42,8 @@ export function delegationResultBudget(budget: number, windowTokens?: number): n
  * (`raw`) goes through {@link delegationResultForDisplay}, never the preview
  * compressor; a rendered shell result is cut per stream
  * ({@link compressShellObservation}); any other result is `compressToolResult`.
+ * Blank text of any length passes through: a preview header over it would hide
+ * that the tool returned nothing.
  * A caller must apply `CompressResult.finish` to the text it shows.
  */
 export function compressOrDelegation(
@@ -55,6 +57,7 @@ export function compressOrDelegation(
 ): CompressResult {
   const delegated = delegationResultForDisplay(raw, delegationResultBudget(budget, windowTokens));
   if (delegated !== undefined) return { content: delegated };
+  if (content.trim() === "") return { content };
   return (
     compressShellObservation(raw, content, toolName, budget, previewItems, scratchpad) ??
     compressToolResult(content, toolName, budget, previewItems, scratchpad)

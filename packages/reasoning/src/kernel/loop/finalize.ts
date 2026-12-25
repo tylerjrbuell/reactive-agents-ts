@@ -24,6 +24,7 @@
 import { Effect } from "effect";
 import { LLMService } from "@reactive-agents/llm-provider";
 import { contentText } from "@reactive-agents/core";
+import { NO_OUTPUT_TEXT } from "../capabilities/act/tool-result-content.js";
 import { extractOutputFormat } from "../capabilities/comprehend/task-intent.js";
 import {
   validateOutputFormat,
@@ -92,13 +93,17 @@ export function decideSynthesisInput(
  * `exclude` drops results of the named tools (e.g. `META_TOOLS`: a `todo`
  * result carries call instructions like `todo({action:"done"})`, which a
  * tool-less synthesis call must never see; audit G4, 2026-11-18).
+ *
+ * A blank result adds nothing: its message is exactly {@link NO_OUTPUT_TEXT}.
+ * A tool that itself returned that text is skipped too; the model reads both
+ * the same way, and neither holds data to synthesize from.
  */
 export function collectToolData(messages: readonly KernelMessage[], exclude?: ReadonlySet<string>): string {
   const parts: string[] = [];
   for (const m of messages) {
     // contentText: a parts result must never stringify to "[object Object]".
     const text = m.role === "tool_result" && !m.isError && exclude?.has(m.toolName) !== true ? contentText(m.content) : "";
-    if (m.role === "tool_result" && text) {
+    if (m.role === "tool_result" && text && text !== NO_OUTPUT_TEXT) {
       parts.push(`[${m.toolName}] ${text}`);
     }
   }

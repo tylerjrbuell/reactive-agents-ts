@@ -38,6 +38,15 @@ describe("AnswerFlag", () => {
     expect(text(html)).toContain("Every tool call failed");
   });
 
+  test("a run whose only tool call returned nothing: the flag grades the run and names that cause", async () => {
+    const html = await renderComponent(file, {
+      runId: "r1",
+      receipt: { ...base, verdict: "partially-grounded", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 }, verifierVerdict: "pass" },
+    });
+    expect(html).toContain('data-kind="partially-grounded"');
+    expect(text(html)).toContain("The evidence trail of this run has a hole. The tool calls that succeeded returned nothing");
+  });
+
   test("a grounded run, an abstention and a failed run show no flag", async () => {
     for (const verdict of ["tool-grounded", "abstained", "failed"]) {
       const html = await renderComponent(file, { runId: "r1", receipt: { ...base, verdict, toolsUsed: ["file-read"], toolCallStats: { ok: 1, failed: 0 } } });
