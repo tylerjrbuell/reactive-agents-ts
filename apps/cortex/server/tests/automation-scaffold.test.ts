@@ -82,6 +82,7 @@ describe("automation-scaffold & ops registry parity", () => {
         autonomicId: "digest-bot",
         name: "Half-baked webhook",
         kind: "webhook",
+        config: { webhook: { allowUnsigned: true } },
         flowControl: { precheckEnabled: false },
         promptTemplate: "Handle webhook",
       }),

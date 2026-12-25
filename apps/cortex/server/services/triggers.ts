@@ -14,6 +14,13 @@ import type { AutonomicsDb } from "./autonomics.js";
 import type { BotInboxOptions } from "./bot-inbox.js";
 import { simulateBotInboxTriggers } from "./bot-inbox-simulate.js";
 import { sanitizeHeadersForStorage, scrubStimulusOutput } from "./stimulus/types.js";
+import {
+  applyWebhookSigningPolicy,
+  configuredWebhookSecretRef,
+  generatedWebhookSecretRef,
+  mintWebhookSecret,
+  removeGeneratedWebhookSecret,
+} from "./stimulus/webhook-secret.js";
 import { loadTriggerStatsMap, queryTriggerFirings, type FiringStatsRow } from "./triggers-stats.js";
 import {
   CreateTriggerInputSchema,
@@ -229,7 +236,11 @@ export const getTrigger = (
     return hydrateTriggerRow(row, stats.get(row.trigger_id));
   });
 
-/** Create a new trigger validated by `CreateTriggerInputSchema`. */
+/**
+ * Create a new trigger validated by `CreateTriggerInputSchema`. A webhook is signed by default: the
+ * result's `signingSecret` is the one-time plaintext of the secret minted for it. Only the REST
+ * routes forward it; chat and MCP ops must drop it so it never enters model context.
+ */
 export const createTrigger = (
   db: AutonomicsDb,
   rawInput: unknown,
@@ -259,6 +270,10 @@ export const createTrigger = (
     const validated = validateTriggerRuleFields(input.kind, input.config ?? {}, input.flowControl ?? {}, id);
     if (!validated.ok) return validated;
 
+    // Signed by default: mints the secret only after validation, before the row exists.
+    const signing = applyWebhookSigningPolicy({ triggerId: id, kind: input.kind, config: validated.config });
+    if (!signing.ok) return signing;
+
     const now = Date.now();
     const enabled = input.enabled ?? true;
     const matchers = input.matchers ?? DEFAULT_MATCHERS;
@@ -274,7 +289,7 @@ export const createTrigger = (
       name,
       input.kind,
       enabled ? 1 : 0,
-      JSON.stringify(validated.config),
+      JSON.stringify(signing.config),
       JSON.stringify(matchers),
       JSON.stringify(validated.flowControl),
       promptTemplate,
@@ -283,7 +298,11 @@ export const createTrigger = (
     );
 
     const row = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(id) as TriggerDbRow;
-    return { ok: true, trigger: hydrateTriggerRow(row) };
+    return {
+      ok: true,
+      trigger: hydrateTriggerRow(row),
+      ...(signing.signingSecret ? { signingSecret: signing.signingSecret } : {}),
+    };
   });
 
 /** Update an existing trigger by id. */
@@ -316,6 +335,15 @@ export const updateTrigger = (
     const validated = validateTriggerRuleFields(nextKind, nextConfig, nextFlowControl, triggerId);
     if (!validated.ok) return validated;
 
+    // Config is replaced wholesale: a patch that omits the signing fields keeps the existing secret.
+    const signing = applyWebhookSigningPolicy({
+      triggerId,
+      kind: nextKind,
+      config: validated.config,
+      previous: parseJsonSafe<TriggerConfig>(existing.config_json, {}),
+    });
+    if (!signing.ok) return signing;
+
     const now = Date.now();
     db.prepare(
       `UPDATE cortex_triggers
@@ -325,17 +353,65 @@ export const updateTrigger = (
       nextName,
       nextKind,
       nextEnabled ? 1 : 0,
-      JSON.stringify(validated.config),
+      JSON.stringify(signing.config),
       JSON.stringify(nextMatchers),
       JSON.stringify(validated.flowControl),
       nextPrompt,
       now,
       triggerId,
     );
+    if (signing.discardGenerated) removeGeneratedWebhookSecret(triggerId);
 
     const row = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(triggerId) as TriggerDbRow;
     const stats = loadTriggerStatsMap(db, row.autonomic_id);
-    return { ok: true, trigger: hydrateTriggerRow(row, stats.get(row.trigger_id)) };
+    return {
+      ok: true,
+      trigger: hydrateTriggerRow(row, stats.get(row.trigger_id)),
+      ...(signing.signingSecret ? { signingSecret: signing.signingSecret } : {}),
+    };
+  });
+
+/**
+ * Replace a webhook Reflex's signing secret with a new random one and return it once. Allowed when
+ * the Reflex has no secret, an opt-in unsigned config, or a Cortex-generated secret; a secret the
+ * user named themselves (`NOTION_WEBHOOK_SECRET`) is theirs to manage and is refused (400).
+ */
+export const rotateWebhookSecret = (
+  db: AutonomicsDb,
+  triggerId: string,
+): Effect.Effect<TriggerMutationResult, never> =>
+  Effect.sync(() => {
+    const row = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(triggerId) as TriggerDbRow | null;
+    if (!row) return { ok: false, status: 404, code: "not-found", error: `Trigger "${triggerId}" not found.` };
+    if (row.kind !== "webhook") {
+      return { ok: false, status: 400, code: "not-webhook", error: `Trigger "${triggerId}" is not a webhook trigger.` };
+    }
+    const config = parseJsonSafe<TriggerConfig>(row.config_json, {});
+    const ref = configuredWebhookSecretRef(config);
+    if (ref && ref !== generatedWebhookSecretRef(triggerId)) {
+      return {
+        ok: false,
+        status: 400,
+        code: "external-secret",
+        error: `This webhook is verified with the secret "${ref}", which you manage yourself. Change it where you saved it.`,
+      };
+    }
+    const minted = mintWebhookSecret(triggerId);
+    if (!minted.ok) return minted;
+    const { secretRef: _drop, allowUnsigned: _off, ...restWebhook } = config.webhook ?? {};
+    const { webhookSecretHint: _hint, ...restConfig } = config;
+    const next: TriggerConfig = {
+      ...restConfig,
+      webhook: { ...restWebhook, secretRef: minted.secretRef, allowUnsigned: false },
+    };
+    db.prepare("UPDATE cortex_triggers SET config_json = ?, updated_at = ? WHERE trigger_id = ?").run(
+      JSON.stringify(next),
+      Date.now(),
+      triggerId,
+    );
+    const fresh = db.prepare("SELECT * FROM cortex_triggers WHERE trigger_id = ?").get(triggerId) as TriggerDbRow;
+    const stats = loadTriggerStatsMap(db, fresh.autonomic_id);
+    return { ok: true, trigger: hydrateTriggerRow(fresh, stats.get(fresh.trigger_id)), signingSecret: minted.secret };
   });
 
 /** Enable or pause a trigger. */
@@ -359,6 +435,7 @@ export const deleteTrigger = (
       return { ok: false, status: 404, code: "not-found", error: `Trigger "${triggerId}" not found.` };
     }
     db.prepare("DELETE FROM cortex_triggers WHERE trigger_id = ?").run(triggerId);
+    removeGeneratedWebhookSecret(triggerId);
     return { ok: true, id: existing.trigger_id, autonomicId: existing.autonomic_id };
   });
 
