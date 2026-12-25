@@ -803,7 +803,9 @@ export type CoreAgentEvent =
         readonly deliverables?: readonly DeliverableReceipt[] | null;
         /** This run's own substantive tool calls from the run ledger (child-agent entries excluded), read from the kernel's
          *  `TerminalOutcome`. `ok` = the call succeeded; `target` = file path or URL when the ledger recorded one. */
-        readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string }>;
+        readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string;
+          /** The call succeeded but returned no content: `ok`, not evidence. Absent → content, or not recorded (older events; they grade as before). */
+          readonly empty?: true }>;
         /** Harness interventions on the run, read from the kernel's `TerminalOutcome`. */
         readonly interventions?: readonly InterventionReceipt[];
       };

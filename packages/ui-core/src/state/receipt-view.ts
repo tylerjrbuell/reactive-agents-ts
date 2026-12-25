@@ -172,7 +172,7 @@ const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone:
     label: "Partially grounded",
     tone: "warn",
     meaning:
-      "The evidence trail has a hole: a declared deliverable is missing, the verifier rejected the answer, a tool failure was left unresolved, or no tool call succeeded.",
+      "The evidence trail has a hole: a declared deliverable is missing, the verifier did not pass the answer, a tool failure was left unresolved, no tool call succeeded, the tool calls that succeeded returned nothing, or the run did not reach its goal.",
   },
   ungrounded: {
     label: "Ungrounded",
@@ -382,7 +382,7 @@ export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}
   };
 }
 
-/** Why an answer carries a flag: `ungrounded` = no tool call in the run, `partially-grounded` = a hole in the evidence trail, `verifier-did-not-pass` = the verifier rejected or escalated the answer. */
+/** Why an answer carries a flag: `ungrounded` = no tool call in the run, `partially-grounded` = a hole in the evidence trail of the run (a missing deliverable, a tool failure left unresolved, no successful tool call, successful tool calls that returned nothing, or a goal the run did not reach; the answer may still report that honestly), `verifier-did-not-pass` = the verifier rejected or escalated the answer. */
 export type AnswerFlagKind = "ungrounded" | "partially-grounded" | "verifier-did-not-pass";
 
 /** A short flag to draw on the answer itself, with the plain reason. */
@@ -436,8 +436,10 @@ export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
       ? "A deliverable the run declared was not produced."
       : stats.ok === 0 && (stats.failed ?? 0) > 0
         ? "Every tool call failed, so no tool result backs this answer."
-        : "The evidence trail has a hole: a tool failure was left unresolved, or a check on the answer failed.";
-    return { kind: "partially-grounded", tone: "warn", title: "Only part of this answer is backed by the run", reason };
+        : // The receipt does not say which of these it was. A verifier that did not pass returned above.
+          "The tool calls that succeeded returned nothing, a tool failure was left unresolved, or the run did not reach its goal.";
+    // The title grades the run, not the answer: an answer that honestly reports an empty or failed result is flagged too.
+    return { kind: "partially-grounded", tone: "warn", title: "The evidence trail of this run has a hole", reason };
   }
   return undefined;
 }

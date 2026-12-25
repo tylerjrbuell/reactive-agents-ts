@@ -21,7 +21,10 @@ import {
   collectToolData,
   enforceQualityGate,
 } from "../../../src/kernel/loop/finalize.js";
-import type { KernelMessage } from "../../../src/kernel/state/kernel-state.js";
+import { forceTerminalSynthesis } from "../../../src/kernel/loop/runner-helpers/pace-terminal.js";
+import { toolResultMessageContent } from "../../../src/kernel/capabilities/act/tool-result-content.js";
+import { initialKernelState, transitionState, type KernelMessage } from "../../../src/kernel/state/kernel-state.js";
+import { makeRunAssessment, makeRunContract } from "../../../src/testing/kernel-fixtures.js";
 
 // ── 1. decideSynthesisInput — pure decision rules ────────────────────────────
 
@@ -118,6 +121,61 @@ describe("collectToolData", () => {
       { role: "tool_result", toolCallId: "2", toolName: "ok", content: "X" },
     ];
     expect(collectToolData(msgs)).toBe("[ok] X");
+  });
+
+  it("skips a blank result as act renders it for the model, but keeps text that only contains that phrase", () => {
+    const msgs: readonly KernelMessage[] = [
+      { role: "tool_result", toolCallId: "1", toolName: "order-lookup", content: toolResultMessageContent("") },
+      { role: "tool_result", toolCallId: "2", toolName: "shell-execute", content: "(no output)\n\n[exit code 0]" },
+    ];
+    expect(collectToolData(msgs.slice(0, 1))).toBe("");
+    expect(collectToolData(msgs)).toBe("[shell-execute] (no output)\n\n[exit code 0]");
+  });
+});
+
+// The budget-terminal synthesis prefers tool data over the model's draft, so a
+// blank result that counted as tool data replaced the draft with "(no output)".
+describe("forceTerminalSynthesis when the only tool result was blank", () => {
+  const DRAFT = "DRAFT-ANSWER-41C";
+  const run = (output: string | null, llmTurns: { text: string; match?: string }[]) => {
+    const state = transitionState(
+      initialKernelState({ maxIterations: 9, strategy: "reactive", kernelType: "react" }),
+      {
+        output,
+        messages: [
+          { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "order-lookup", arguments: {} }] },
+          { role: "tool_result", toolCallId: "c1", toolName: "order-lookup", content: toolResultMessageContent("") },
+        ],
+      },
+    );
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const disposition = yield* forceTerminalSynthesis({
+          state,
+          task: "What is the order status?",
+          llm,
+          contract: makeRunContract(),
+          assessment: makeRunAssessment({
+            pace: { band: "terminal", burnRatio: 0.97 },
+            requirements: { outstanding: [] },
+            deliverables: { missing: [] },
+          }),
+          taskId: "blank-result",
+          emitLog: () => Effect.void,
+        });
+        return disposition.state.output;
+      }).pipe(Effect.provide(TestLLMServiceLayer(llmTurns))),
+    );
+  };
+
+  it("synthesizes from the model's draft", async () => {
+    const turns = [{ match: DRAFT, text: "FROM-DRAFT" }, { text: "FROM-PLACEHOLDER" }];
+    expect(await run(DRAFT, turns)).toBe("FROM-DRAFT");
+  });
+
+  it("never ships the placeholder when there is no draft", async () => {
+    expect(String(await run(null, [{ text: "" }]))).not.toContain("(no output)");
   });
 });
 

@@ -44,6 +44,22 @@ function toolNameFromContent(content: string): string {
 }
 
 /**
+ * Whether an observation is a tool's own successful result with no content.
+ * A media-only result has blank text but carries its parts, so it is evidence.
+ * A guard's or the tool gate's reply is not a tool result at all.
+ */
+function returnedNothing(step: ReasoningStep): boolean {
+  const meta = step.metadata;
+  return (
+    meta?.observationResult?.success === true &&
+    step.content.trim() === "" &&
+    meta.contentParts === undefined &&
+    meta.frameworkInstrumentation !== GUARD_OBSERVATION_TAG &&
+    meta.intervention?.actor !== TOOL_GATE_ACTOR
+  );
+}
+
+/**
  * Map ONE step to its ledger entry input(s). Returns 0..2 entries:
  *   - action           → [tool-invocation]
  *   - observation      → [tool-result] (+ [verdict] when metadata.verification present)
@@ -128,6 +144,7 @@ export function stepToEntries(step: ReasoningStep, iteration: number): LedgerEnt
           ...(ev.extractedFact !== undefined ? { extractedFact: ev.extractedFact } : {}),
           ...(meta?.frameworkInstrumentation === GUARD_OBSERVATION_TAG ? { harnessAuthored: true as const } : {}),
           ...(step.metadata?.intervention?.actor === TOOL_GATE_ACTOR ? { refused: true as const } : {}),
+          ...(returnedNothing(step) ? { empty: true as const } : {}),
           stepId: step.id,
         },
       ];

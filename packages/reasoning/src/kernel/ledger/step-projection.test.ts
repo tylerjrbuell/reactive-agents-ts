@@ -12,6 +12,8 @@ import type { ReasoningStep } from "../../types/index.js";
 import type { StepId } from "../../types/step.js";
 import { entriesOfKind } from "./run-ledger.js";
 import { projectStepsToLedger } from "./step-projection.js";
+import { GUARD_OBSERVATION_TAG, TOOL_GATE_ACTOR } from "../state/kernel-constants.js";
+import { makeObservationResult } from "../utils/observation-helpers.js";
 
 function step(
   type: ReasoningStep["type"],
@@ -106,6 +108,65 @@ describe("step-projection — steps[] → ledger dual-emit", () => {
     const base = projectStepsToLedger([], [step("harness_signal", "a")], 0);
     const grown = projectStepsToLedger(base, [step("harness_signal", "b")], 1);
     expect(grown.map((e) => e.seq)).toEqual([0, 1]);
+  });
+
+  // A successful call that returned nothing is not evidence for an answer. The
+  // tool-result entry is the one place that records it, so the receipt can tell.
+  describe("a successful tool result with no content is marked empty", () => {
+    const observed = (content: string, success = true, extra: ReasoningStep["metadata"] = {}) =>
+      entriesOfKind(
+        projectStepsToLedger(
+          [],
+          [
+            step("observation", content, {
+              toolCallId: "c1",
+              observationResult: makeObservationResult("order-lookup", success, content),
+              ...extra,
+            }),
+          ],
+          0,
+        ),
+        "tool-result",
+      )[0];
+
+    it.each(["", "  \n\t "])("blank content %j", (content) => {
+      expect(observed(content)?.empty).toBe(true);
+    });
+
+    it.each(["null", "[]", "{}", "no matches", "(no output)\n\n[exit code 0]"])(
+      "%j is an answer from the tool: the field is absent",
+      (content) => {
+        const entry = observed(content);
+        expect(entry?.success).toBe(true);
+        expect(entry !== undefined && "empty" in entry).toBe(false);
+      },
+    );
+
+    it("absent on an image-only result, whose text view is blank", () => {
+      const entry = observed("", true, {
+        contentParts: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "AA==" } }],
+      });
+      expect(entry !== undefined && "empty" in entry).toBe(false);
+    });
+
+    it("absent on a failed call, a guard reply and a tool-gate refusal", () => {
+      const refusal = {
+        intervention: {
+          actor: TOOL_GATE_ACTOR,
+          authorityClass: "deterministic" as const,
+          evidence: "e",
+          whatChanged: "refused",
+          iter: 0,
+        },
+      };
+      for (const entry of [
+        observed("", false),
+        observed("", true, { frameworkInstrumentation: GUARD_OBSERVATION_TAG }),
+        observed("", true, refusal),
+      ]) {
+        expect(entry !== undefined && "empty" in entry).toBe(false);
+      }
+    });
   });
 
   // ── Wave C.2: a sub-agent's ledger merges through the observation step ──────

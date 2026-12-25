@@ -71,21 +71,30 @@ const mergeAdjacentText = (parts: readonly ContentPart[]): ContentPart[] =>
     return acc;
   }, []);
 
+/** Result keys that carry no tool output of their own once `content` is empty. */
+const ENVELOPE_KEYS: ReadonlySet<string> = new Set(["content", "_meta", "isError"]);
+
 /**
  * Map an MCP call result to a tool value.
  *
- * - No `content` array: the raw result, as before.
- * - `isError`: the joined text of the text items, as before.
- * - Only text items: the text joined with "\n", as before.
+ * - No `content` array: the raw result.
+ * - `isError`: the joined text of the text items.
+ * - Empty `content` and no other payload (only `_meta` or a false `isError`
+ *   beside it): the empty string, so callers see an empty result by its value.
+ * - Only text items: the text joined with "\n".
  * - Any image, audio or resource item: `toolContent(parts)`, in item order,
  *   with adjacent text items merged into one part joined with "\n".
- * - No mappable items: the raw result, as before.
+ * - Otherwise (items that do not map, or empty `content` beside other payload
+ *   such as `structuredContent`): the raw result.
  */
 export const mapMcpToolResult = (result: unknown): McpToolResult => {
   if (!isRecord(result) || !Array.isArray(result.content)) return { kind: "value", value: result };
   const parts = result.content.filter(isRecord).map(itemToPart).filter((p) => p !== undefined);
   const texts = parts.flatMap((p) => (p.type === "text" ? [p.text] : []));
   if (result.isError) return { kind: "error", text: texts.join("\n") };
+  if (result.content.length === 0 && Object.keys(result).every((key) => ENVELOPE_KEYS.has(key))) {
+    return { kind: "value", value: "" };
+  }
   if (parts.some((p) => p.type !== "text")) return { kind: "value", value: toolContent(mergeAdjacentText(parts)) };
   return { kind: "value", value: texts.length > 0 ? texts.join("\n") : result };
 };

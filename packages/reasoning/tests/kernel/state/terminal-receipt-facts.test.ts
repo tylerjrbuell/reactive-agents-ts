@@ -125,6 +125,54 @@ describe("receiptToolCallsFromLedger (today's runtime deriveFromLedger rule)", (
     ]);
   });
 
+  describe("a call whose result was empty", () => {
+    const emptyRes = (id: string, name: string) => ({ ...res(id, name, true), empty: true as const });
+    const wrote = (id: string) => ({ kind: "artifact", seq: 0, iteration: 0, path: "a.txt", op: "write", toolCallId: id });
+
+    it("is still ok, and carries empty: true", () => {
+      expect(
+        receiptToolCallsFromLedger([
+          inv("c1", "order-lookup"),
+          emptyRes("c1", "order-lookup"),
+          inv("c2", "file-read"),
+          res("c2", "file-read", true),
+        ]),
+      ).toEqual([
+        { name: "order-lookup", ok: true, empty: true },
+        { name: "file-read", ok: true },
+      ]);
+    });
+
+    it("a blank result with an artifact entry of the same call is a proven write, not empty", () => {
+      expect(
+        receiptToolCallsFromLedger([inv("w1", "file-write"), emptyRes("w1", "file-write"), wrote("w1")]),
+      ).toEqual([{ name: "file-write", ok: true }]);
+    });
+
+    it("another call's artifact, or a delegated child's with the same id, proves nothing", () => {
+      expect(
+        receiptToolCallsFromLedger([
+          inv("call-0-0", "order-lookup"),
+          emptyRes("call-0-0", "order-lookup"),
+          wrote("other"),
+          { ...wrote("call-0-0"), pass: "sub-agent:kid" },
+        ]),
+      ).toEqual([{ name: "order-lookup", ok: true, empty: true }]);
+    });
+
+    it("a call id reused by another pass is not empty when either result had content", () => {
+      const calls = [inv("call-0-0", "order-lookup"), inv("call-0-0", "order-lookup")];
+      const full = res("call-0-0", "order-lookup", true);
+      const blank = emptyRes("call-0-0", "order-lookup");
+      const notEmpty = [
+        { name: "order-lookup", ok: true },
+        { name: "order-lookup", ok: true },
+      ];
+      expect(receiptToolCallsFromLedger([...calls, full, blank])).toEqual(notEmpty);
+      expect(receiptToolCallsFromLedger([...calls, blank, full])).toEqual(notEmpty);
+    });
+  });
+
   it("is empty on an absent or empty ledger", () => {
     expect(receiptToolCallsFromLedger(undefined)).toEqual([]);
     expect(receiptToolCallsFromLedger([])).toEqual([]);

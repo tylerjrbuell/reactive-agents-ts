@@ -11,6 +11,7 @@
  * - `extractGoalText(taskDescription)`  → goal-string normalizer
  * - `stripFinalAnswerPrefix(text)`      → "FINAL ANSWER:" prefix stripper
  * - `sanitizeToolOutput(name, raw, args)` → action-tool echo sanitizer
+ * - `noOutputStepText(name)`           → step result for a call that returned nothing
  * - `ACTION_TOOL_PATTERNS`              → regex used by the sanitizer (also
  *    re-exported so call sites that need to test individual tool names can
  *    do so without re-defining the pattern).
@@ -104,6 +105,17 @@ export function stripDeadStorageHints(content: string, toolName: string): string
     .trim();
 }
 
+/** The confirmation that stands in for a tool reply with no data of its own. */
+const toolCompletedText = (toolName: string): string =>
+  `✓ ${toolName.split("/").pop() ?? toolName} completed successfully`;
+
+/**
+ * A plan step's result when its tool call succeeded and returned nothing: the
+ * step is done, and the deliverable and later prompts say what happened.
+ */
+export const noOutputStepText = (toolName: string): string =>
+  `${toolCompletedText(toolName)} and returned no output`;
+
 /**
  * Sanitize tool output to prevent internal metadata from leaking into
  * downstream steps or final user-facing synthesis.
@@ -191,8 +203,7 @@ export function sanitizeToolOutput(
 
   if (isJsonEcho) {
     // Replace with clean confirmation — just the tool name and success
-    const friendlyName = toolName.split("/").pop() ?? toolName;
-    return `✓ ${friendlyName} completed successfully`;
+    return toolCompletedText(toolName);
   }
 
   return rawOutput;

@@ -55,6 +55,7 @@ function readToolCalls(v: unknown): readonly ReconciledToolCall[] | undefined {
       name: item.name,
       ok: item.ok,
       ...(item.target !== undefined ? { target: item.target } : {}),
+      ...(item.empty === true ? { empty: true as const } : {}),
     });
   }
   return out;

@@ -260,6 +260,20 @@ describe("receiptViewOf: run-level wording", () => {
     expect(meaning).toContain("expected for a question that needs no tools");
     expect(meaning).toContain("If the answer reports tool output, no tool call in this run backs it.");
   });
+
+  it("partially-grounded names every cause the grade can have", () => {
+    const { meaning } = present({ ...clean, verdict: "partially-grounded" }).verdict;
+    for (const cause of [
+      "a declared deliverable is missing",
+      "the verifier did not pass the answer",
+      "a tool failure was left unresolved",
+      "no tool call succeeded",
+      "the tool calls that succeeded returned nothing",
+      "the run did not reach its goal",
+    ]) {
+      expect(meaning).toContain(cause);
+    }
+  });
 });
 
 describe("answerFlagOf", () => {
@@ -277,6 +291,32 @@ describe("answerFlagOf", () => {
     expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 2 } })?.reason).toContain("Every tool call failed");
     expect(flag({ verdict: "partially-grounded" })?.kind).toBe("partially-grounded");
     expect(flag({ verdict: "partially-grounded" })?.tone).toBe("warn");
+  });
+
+  it("names empty tool results as a cause when the only call succeeded and the verifier passed", () => {
+    const f = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 } });
+    expect(f?.kind).toBe("partially-grounded");
+    expect(f?.reason).toContain("The tool calls that succeeded returned nothing");
+    expect(f?.reason).toContain("a tool failure was left unresolved");
+    expect(f?.reason).toContain("the run did not reach its goal");
+    // A verifier that did not pass has its own flag, so no failed check can be the cause here.
+    expect(f?.reason).not.toMatch(/check|verifier/i);
+  });
+
+  it("the partially-grounded title grades the run, so it holds for an invented answer and for an honest 'nothing came back'", () => {
+    for (const over of [
+      { toolCallStats: { ok: 1, failed: 0 }, verifierVerdict: "pass" },
+      { toolCallStats: { ok: 0, failed: 1 } },
+      { toolCallStats: { ok: 2, failed: 1 } },
+      { deliverables: [{ spec: "./a.md", produced: false }] },
+    ]) {
+      const f = flag({ verdict: "partially-grounded", ...over });
+      expect(f?.title).toBe("The evidence trail of this run has a hole");
+      expect(f?.title).not.toMatch(/answer/i);
+    }
+    expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 1 } })?.reason).toBe(
+      "Every tool call failed, so no tool result backs this answer.",
+    );
   });
 
   it("flags a verifier that rejected or escalated the answer, even when tools ran", () => {

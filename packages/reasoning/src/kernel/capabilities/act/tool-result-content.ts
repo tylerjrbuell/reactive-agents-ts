@@ -45,15 +45,26 @@ export const mediaPartsOf = (content: MessageContent): readonly ContentPart[] =>
   typeof content === "string" ? [] : content.filter((p) => p.type !== "text");
 
 /**
+ * What the model reads for a tool result with no content; blank text invites it
+ * to invent one. Package-internal: a reader that harvests message text as tool
+ * data must skip it (`collectToolData`, loop/finalize.ts).
+ */
+export const NO_OUTPUT_TEXT = "(no output)";
+
+/**
  * The tool-result message content for an observation.
  *
- * No parts: the text, unchanged. Text unchanged since the split (it equals
- * the parts' text view): the original parts, in order. Text rewritten by a
- * later stage (compression preview, fact extraction, recovery guidance): that
- * text first, then the media parts. The media always travels.
+ * No parts: the text, unchanged, or {@link NO_OUTPUT_TEXT} when it is blank.
+ * That text is for the message only: the observation step stays blank, which is
+ * how the ledger projection knows the result was empty.
+ *
+ * Text unchanged since the split (it equals the parts' text view): the original
+ * parts, in order. Text rewritten by a later stage (compression preview, fact
+ * extraction, recovery guidance): that text first, then the media parts. The
+ * media always travels.
  */
 export const toolResultMessageContent = (text: string, parts?: readonly ContentPart[]): MessageContent => {
-  if (parts === undefined) return text;
+  if (parts === undefined) return text.trim() === "" ? NO_OUTPUT_TEXT : text;
   if (text === partsText(parts)) return normalizeContent(parts);
   const media = mediaPartsOf(parts);
   return normalizeContent(text.length > 0 ? [{ type: "text", text }, ...media] : media);
