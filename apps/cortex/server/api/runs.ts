@@ -2,7 +2,7 @@ import { Elysia, t, type Static } from "elysia";
 import { Effect, Layer, Option } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { CortexRunnerService, type LaunchParams } from "../services/runner-service.js";
-import { CortexError, CortexNotFoundError } from "../errors.js";
+import { CortexConflictError, CortexError, CortexNotFoundError } from "../errors.js";
 import { makeRunCompareReader, type RunCompareReader } from "../services/run-compare.js";
 import {
   parseAgentToolEntries,
@@ -44,6 +44,15 @@ export const RunConfigBody = t.Object({
   variableValues: t.Optional(t.Record(t.String(), t.Union([t.String(), t.Number()]))),
   ...AgentConfigBodyFields,
 });
+
+/** Answer a `CortexConflictError` (a decision the chat cannot take right now) as 409 with its message. */
+const conflictAnswer =
+  (set: { status?: number | string }) =>
+  (e: CortexConflictError): Effect.Effect<{ error: string }> =>
+    Effect.sync(() => {
+      set.status = 409;
+      return { error: e.message };
+    });
 
 type ModelTier = "haiku" | "sonnet" | "opus";
 const MODEL_TIERS: readonly ModelTier[] = ["haiku", "sonnet", "opus"];
@@ -301,7 +310,7 @@ export const runsRouter = (
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          return await Effect.runPromise(program.pipe(Effect.catchTag("CortexConflictError", conflictAnswer(set)), Effect.provide(runnerLayer)));
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
@@ -315,18 +324,20 @@ export const runsRouter = (
       async ({ params, body, set }) => {
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
-          yield* runner.denyApproval(params.runId as RunId, body?.reason ?? "Denied from Cortex", body?.gateId);
+          // Answers once the decision is taken: the resumed run is never awaited here.
+          // `stop` is "Deny and stop": the turn ends and nothing resumes.
+          yield* runner.denyApproval(params.runId as RunId, body?.reason ?? "Denied from Cortex", body?.gateId, body?.stop === true ? { stop: true } : undefined);
           emitResourceChanged("approvals", "denied", params.runId);
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          return await Effect.runPromise(program.pipe(Effect.catchTag("CortexConflictError", conflictAnswer(set)), Effect.provide(runnerLayer)));
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
         }
       },
-      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), gateId: t.Optional(t.String()) })) },
+      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), gateId: t.Optional(t.String()), stop: t.Optional(t.Boolean()) })) },
     )
     // ── Durable interaction rail (Agentic-UI) — request_user_input pauses,
     // clone of the approval routes above. ──

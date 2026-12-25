@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { approvalArgRows, approvalFullArgs } from "@reactive-agents/ui-core";
-import { decideChatApproval, startChatApproval } from "./chat-approvals.js";
+import { decideChatApproval, denyAndStopChatApproval, startChatApproval } from "./chat-approvals.js";
+import { decideLiveApproval } from "./chat-live-approval.js";
 import { redactSecrets } from "./run-error.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -47,6 +48,34 @@ describe("decideChatApproval", () => {
       throw new Error("offline");
     });
     expect(down).toEqual({ ok: false, status: 0, error: "offline" });
+  });
+});
+
+describe("denyAndStopChatApproval", () => {
+  test("posts to the deny-stop route with a trimmed reason and answers stopped", async () => {
+    const seen: { url: string; body: string }[] = [];
+    const f = async (url: string, init?: RequestInit) => {
+      seen.push({ url, body: String(init?.body) });
+      return json({ ok: true, status: "stopped" });
+    };
+    expect(await denyAndStopChatApproval("s 1", "r1", "  wrong file ", f)).toEqual({ ok: true });
+    expect(seen[0]!.url).toContain("/api/chat/sessions/s%201/approvals/r1/deny-stop");
+    expect(seen[0]!.body).toBe(JSON.stringify({ reason: "wrong file" }));
+    expect(await denyAndStopChatApproval("s", "r", undefined, async () => json({ error: "gone" }, 404))).toEqual({ ok: false, status: 404, error: "gone" });
+  });
+});
+
+describe("decideLiveApproval stop", () => {
+  test("deny with stop sends stop: true to the shared desk route, by gate", async () => {
+    const bodies: string[] = [];
+    const f = (async (_u: string, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return json({ ok: true });
+    }) as typeof fetch;
+    expect(await decideLiveApproval("r", "deny", "no", f, "g1", true)).toEqual({ ok: true });
+    expect(JSON.parse(bodies[0]!)).toEqual({ reason: "no", gateId: "g1", stop: true });
+    await decideLiveApproval("r", "deny", "no", f, "g1");
+    expect(JSON.parse(bodies[1]!)).toEqual({ reason: "no", gateId: "g1" });
   });
 });
 

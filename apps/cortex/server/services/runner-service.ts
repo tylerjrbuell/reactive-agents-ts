@@ -8,9 +8,9 @@ import { Effect, Context, Layer, ParseResult, Ref } from "effect";
 import { emitErrorSwallowed, errorTag, generateTaskId } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { RunId } from "../types.js";
-import { CortexError } from "../errors.js";
+import { CortexConflictError, CortexError } from "../errors.js";
 import { CortexIngestService } from "./ingest-service.js";
-import { durableApprovals, type PendingApprovalRow } from "./durable-approvals.js";
+import { durableApprovals, type DecideOptions, type PendingApprovalRow } from "./durable-approvals.js";
 import { CortexStoreService } from "./store-service.js";
 import { cortexLog, cortexLogRunnerExecution, formatErrorDetails } from "../cortex-log.js";
 import type {
@@ -345,9 +345,9 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
     /** Pending durable approvals across all paused runs in this process. */
     readonly listPendingApprovals: () => Effect.Effect<readonly PendingApprovalRow[], never>;
     /** Approve a paused run's pending tool call; the run continues durably. `gateId` targets one request (parallel sub-agents share the run id). */
-    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string) => Effect.Effect<void, CortexError>;
-    /** Deny a paused run's pending tool call; the run is terminated. `gateId` targets one request. */
-    readonly denyApproval: (runId: RunId, reason: string, gateId?: string) => Effect.Effect<void, CortexError>;
+    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string) => Effect.Effect<void, CortexError | CortexConflictError>;
+    /** Deny a paused run's pending tool call (the run goes on, told no); `opts.stop` ends the turn. Answers once decided, never when the resumed run ends. */
+    readonly denyApproval: (runId: RunId, reason: string, gateId?: string, opts?: DecideOptions) => Effect.Effect<void, CortexError | CortexConflictError>;
     // ── Durable interaction rail (Agentic-UI) — `request_user_input` pauses,
     // clone of the approval rail above. ──
     /** Pending durable `request_user_input` pauses across all paused runs in this process. */
@@ -732,7 +732,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       // delegates chat-owned ones so the reply lands in the chat thread.
       approveApproval: (runId, reason, gateId) => decideApproval(runId, "approved", reason, gateId),
 
-      denyApproval: (runId, reason, gateId) => decideApproval(runId, "denied", reason, gateId),
+      denyApproval: (runId, reason, gateId, opts) => decideApproval(runId, "denied", reason, gateId, opts),
 
       // Reads the SHARED registry, same mechanism as listPendingApprovals —
       // both approval + interaction pauses register their agent handle there.
