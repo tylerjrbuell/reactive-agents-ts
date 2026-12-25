@@ -95,4 +95,12 @@ export class ChatTurnStops {
     turn.controller.abort();
     return true;
   }
+
+  /** Abort the session's in-flight turn without a person asking (its chat is deleted, the server shuts down). `false` when none is running. */
+  abandon(sessionId: string): boolean {
+    const turn = this.active.get(sessionId);
+    if (turn === undefined) return false;
+    turn.controller.abort();
+    return true;
+  }
 }

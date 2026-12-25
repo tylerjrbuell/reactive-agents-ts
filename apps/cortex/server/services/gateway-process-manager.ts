@@ -37,7 +37,7 @@ import type { Layer } from "effect";
 import { generateTaskId } from "@reactive-agents/core";
 import { buildCortexAgent, type BuildCortexAgentParams, type MCPServerConfig } from "./build-cortex-agent.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
-import { waitsLive, durableApprovals } from "./durable-approvals.js";
+import { durableApprovals } from "./durable-approvals.js";
 import { effectiveApprovalPolicy } from "./approval-policy.js";
 import { effectiveDurableRuns } from "./durable-default.js";
 import {
@@ -651,8 +651,8 @@ export class GatewayProcessManager {
       let paused = false;
       // Teardown waits for the run's RunCostFinalized (published after the debrief; `run-cost-settled.ts`).
       let costSettled: Promise<void> = Promise.resolve();
-      // A `detach` gate without durable runs waits live: listed and answered via the registry while it runs.
-      const unwatchLive = waitsLive(buildParams) ? durableApprovals.watchLive({ agentId: agentId_, agent }) : undefined;
+      // A `detach` gate without durable runs, and a sub-agent's gate always, waits live: listed and answered via the registry while it runs.
+      const unwatchLive = durableApprovals.watchLiveWaits(buildParams, { agentId: agentId_, agent });
       // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
       // none). Registered with a paused run too, so the resumed run's receipt is kept.
       const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
@@ -714,7 +714,7 @@ export class GatewayProcessManager {
         })
         .finally(() => {
           shellLease?.end();
-          unwatchLive?.();
+          unwatchLive();
           // Paused (awaiting-approval) runs keep their agent + subscription alive
           // for approve/deny via the shared registry; cleanup happens on resolve.
           if (paused) {

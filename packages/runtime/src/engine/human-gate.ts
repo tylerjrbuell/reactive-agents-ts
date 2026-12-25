@@ -142,31 +142,28 @@ interface Waiter {
   readonly deferred: Deferred.Deferred<HumanGateOutcome>;
 }
 
-/** Hook a runtime `RunController` exposes so a stop() releases a waiting gate. */
-interface StopHookable {
-  readonly onStopRequested: (listener: () => void) => () => void;
-}
-
-const hasStopHook = (ctl: RunControllerLike | null): ctl is RunControllerLike & StopHookable =>
-  ctl !== null && typeof (ctl as Partial<StopHookable>).onStopRequested === "function";
-
+/**
+ * Settles with the reason once the run is stopped or terminated, at once when
+ * it already is. A pause does not end the wait. `onInterruption` is the seam a
+ * sub-agent's controller forwards from its parent's; `signal` also covers a
+ * caller's own abort signal and controllers without `onInterruption`.
+ */
 const runEnded = (ctl: RunControllerLike | null): Effect.Effect<string> | undefined => {
   const signal = ctl?.signal;
-  const stoppable = hasStopHook(ctl) ? ctl : undefined;
-  if (signal === undefined && stoppable === undefined) return undefined;
+  if (ctl === null || (signal === undefined && ctl.onInterruption === undefined)) return undefined;
   return Effect.async<string>((resume) => {
+    const end = (how: "stopped" | "terminated") =>
+      resume(Effect.succeed(`the run was ${how} while waiting for a person`));
     if (signal?.aborted) {
-      resume(Effect.succeed("the run was terminated while waiting for a person"));
+      end("terminated");
       return;
     }
-    const onAbort = () => resume(Effect.succeed("the run was terminated while waiting for a person"));
+    const onAbort = () => end("terminated");
     signal?.addEventListener("abort", onAbort, { once: true });
-    const offStop = stoppable?.onStopRequested(() =>
-      resume(Effect.succeed("the run was stopped while waiting for a person")),
-    );
+    const offInterruption = ctl.onInterruption?.((kind) => end(kind === "terminate" ? "terminated" : "stopped"));
     return Effect.sync(() => {
       signal?.removeEventListener("abort", onAbort);
-      offStop?.();
+      offInterruption?.();
     });
   });
 };

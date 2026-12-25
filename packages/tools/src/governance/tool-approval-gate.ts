@@ -22,6 +22,7 @@
  */
 import { Cause, Context, Effect, Option } from "effect";
 import { canonicalToolArgsJson } from "@reactive-agents/core";
+import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import type { ToolDefinition } from "../types.js";
 
 export interface ToolApprovalRequest {
@@ -106,8 +107,12 @@ export const definitionRequiresApproval = (def: ToolDefinition): boolean =>
 interface PreApprovedCallGrant {
   readonly toolName: string;
   readonly argsKey: string;
+  /** Run the approval was given in; `null` outside a run. */
+  readonly runId: string | null;
   used: boolean;
 }
+
+const activeRunId = Effect.map(currentRunContext, (run) => run?.runId ?? null);
 
 class PreApprovedToolCallGrant extends Context.Tag("PreApprovedToolCallGrant")<
   PreApprovedToolCallGrant,
@@ -123,44 +128,55 @@ function canonicalArgsKey(args: unknown): string {
 }
 
 /**
- * Scope a one-shot per-call approval grant around a single `ToolService.execute`
- * invocation after the converged Kernel approval gate has already approved it.
+ * Attach a one-shot approval for exactly `(toolName, args)` to `effect`, after
+ * the kernel approval gate approved that call. `ToolService.execute` then runs
+ * the call without asking `ToolApprovalGate` again (and without the fail-closed
+ * denial when no gate is wired).
  *
- * Prevents double-prompting `ToolApprovalGate` (and prevents fail-closed denial
- * when `ToolApprovalGate` is absent) for the exact `(toolName, args)` pair that
- * just cleared the Kernel gate, without weakening direct `ToolService.execute`
- * calls or nested tool invocations.
+ * The approval covers one `execute` of that call that needs approval, while
+ * `effect` runs, in the run it was given in. It does not cover another tool,
+ * other arguments, a second `execute`, a fiber that outlives `effect`, or a
+ * sub-agent's run started inside `effect`. A policy deny still wins.
+ *
+ * A handler may forward its call: `execute` runs the handler of an approved
+ * call under a new one-shot approval for the same tool and the validated
+ * arguments, so a sub-agent's proxy can make the same call once on its parent's
+ * `ToolService`. A call nobody approved passes no approval on.
  *
  * @param toolName - Approved tool name
- * @param args - Approved call arguments
- * @returns Effect combinator attaching the one-shot grant to the scoped Effect
+ * @param args - Approved call arguments, read when this is called: a later change to the object is not approved
+ * @returns Effect combinator attaching the one-shot approval to the scoped Effect
  */
-export const withPreApprovedToolCall =
-  (toolName: string, args: unknown) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    Effect.suspend(() =>
-      Effect.provideService(effect, PreApprovedToolCallGrant, {
-        toolName,
-        argsKey: canonicalArgsKey(args),
-        used: false,
-      }),
-    );
+export const withPreApprovedToolCall = (toolName: string, args: unknown) => {
+  const argsKey = canonicalArgsKey(args);
+  return <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.flatMap(activeRunId, (runId) => {
+      const grant: PreApprovedCallGrant = { toolName, argsKey, runId, used: false };
+      return Effect.provideService(effect, PreApprovedToolCallGrant, grant).pipe(
+        // A fiber left behind by a handler keeps the context, so spend the grant here.
+        Effect.ensuring(Effect.sync(() => void (grant.used = true))),
+      );
+    });
+};
 
 /**
  * Consume a matching one-shot per-call approval grant set by
  * {@link withPreApprovedToolCall}. Returns `true` at most once for the exact
- * approved `(toolName, args)` call, and `false` for any other call or caller.
+ * approved `(toolName, args)` call in the run it was approved in, and `false`
+ * for any other call, run or caller.
  */
 export function consumePreApprovedToolCall(
   toolName: string,
   rawArgs: unknown,
   validatedArgs?: Record<string, unknown>,
 ): Effect.Effect<boolean, never> {
-  return Effect.serviceOption(PreApprovedToolCallGrant).pipe(
-    Effect.map((grantOpt) => {
+  return Effect.zipWith(
+    Effect.serviceOption(PreApprovedToolCallGrant),
+    activeRunId,
+    (grantOpt, runId) => {
       if (Option.isNone(grantOpt)) return false;
       const grant = grantOpt.value;
-      if (grant.used || grant.toolName !== toolName) {
+      if (grant.used || grant.toolName !== toolName || grant.runId !== runId) {
         return false;
       }
       const rawKey = canonicalArgsKey(rawArgs);
@@ -171,6 +187,6 @@ export function consumePreApprovedToolCall(
       }
       grant.used = true;
       return true;
-    }),
+    },
   );
 }

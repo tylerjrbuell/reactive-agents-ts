@@ -27,6 +27,7 @@ import {
   consumePreApprovedToolCall,
   definitionRequiresApproval,
   evaluateToolApprovalGate,
+  withPreApprovedToolCall,
 } from "./governance/tool-approval-gate.js";
 import {
   ToolPolicyGate,
@@ -592,10 +593,12 @@ export const ToolServiceLive = Layer.effect(
         const needsApproval =
           (definitionRequiresApproval(tool.definition) && !policyExplicitAllow) ||
           policyRequiresApproval;
-        const preApproved = needsApproval
+        // True only when somebody approved THIS call. A requiresApproval tool
+        // that runs because no gate is wired was approved by nobody.
+        let approved = needsApproval
           ? yield* consumePreApprovedToolCall(toolName, args, validatedArgs)
           : false;
-        if (needsApproval && !preApproved) {
+        if (needsApproval && !approved) {
           const gateOpt = yield* Effect.serviceOption(ToolApprovalGate);
           if (Option.isNone(gateOpt)) {
             if (policyRequiresApproval) {
@@ -631,6 +634,7 @@ export const ToolServiceLive = Layer.effect(
                 }),
               );
             }
+            approved = true;
           }
         }
 
@@ -674,7 +678,11 @@ export const ToolServiceLive = Layer.effect(
         // Step 3: Execute in sandbox with timeout. A tool that can change state
         // clears cached results when it ends, whatever the outcome: a failed or
         // timed-out write may still have written.
-        const run = sandbox.execute(
+        // An approved call may be forwarded once by its handler (a sub-agent's
+        // proxy to its parent's ToolService). Fixed before the handler is
+        // called, so arguments it changes in place are not covered.
+        const keepApproval = approved ? withPreApprovedToolCall(toolName, validatedArgs) : undefined;
+        const handled = sandbox.execute(
           () => tool.handler(validatedArgs),
           {
             // Raw-object tool registrations (`.withTools({ tools: [...] })`)
@@ -685,6 +693,7 @@ export const ToolServiceLive = Layer.effect(
             toolName,
           },
         );
+        const run = keepApproval === undefined ? handled : keepApproval(handled);
         const result = yield* Option.isSome(cacheOpt) && invalidatesCachedResults(tool.definition)
           ? Effect.ensuring(run, cacheOpt.value.clear())
           : run;

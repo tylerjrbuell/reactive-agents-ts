@@ -539,16 +539,15 @@ export class RunController implements RunControllerLike { // RunControllerLike f
         // Release any pending pause so checkpoint() can observe the stop
         this._releaseAnyPause();
         this._requestControl("stop");
-        // A run waiting for a person (engine/human-gate.ts) gives up its wait.
         for (const listener of [...this._stopListeners]) listener();
     }
 
     private readonly _stopListeners = new Set<() => void>();
 
     /**
-     * Call `listener` when stop() is requested. Returns the unsubscribe. The
-     * live human gate uses it so a stopped run does not keep waiting for a
-     * decision that will never matter.
+     * Call `listener` when stop() is requested. Returns the unsubscribe. It
+     * does not fire for a stop that already stands, and a sub-agent's
+     * controller does not carry it: prefer {@link onInterruption}.
      */
     onStopRequested(listener: () => void): () => void {
         this._stopListeners.add(listener);
