@@ -149,6 +149,8 @@ describe("a paused chat turn: listing, approve, deny, restart", () => {
 
     // The shared /api/runs/:runId/deny path goes through the registry, not the chat route.
     expect(await durableApprovals.decide(runId, "denied", "not now")).toEqual({ ok: true });
+    // The decision is taken and answered; the resumed run lands its reply on its own.
+    for (let i = 0; i < 200 && svc.getSession(id)!.turns.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(target)).toBe(false);
     const turns = svc.getSession(id)!.turns;
     expect(turns.map((t) => t.role)).toEqual(["user", "assistant"]);

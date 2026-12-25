@@ -10,7 +10,12 @@ export class CortexNotFoundError extends Data.TaggedError("CortexNotFoundError")
   readonly resource: string;
 }> {}
 
-export type CortexErrors = CortexError | CortexNotFoundError;
+/** A decision cannot be taken right now (the chat has a turn in flight); the caller may ask again. Routes answer 409. */
+export class CortexConflictError extends Data.TaggedError("CortexConflictError")<{
+  readonly message: string;
+}> {}
+
+export type CortexErrors =CortexError | CortexNotFoundError;
 
 /** A chat turn run by the server (goal segment, schedule or loop fire) ended without a usable result. */
 export class ChatTurnFailedError extends Data.TaggedError("ChatTurnFailedError")<{

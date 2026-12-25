@@ -31,7 +31,8 @@ import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
 import { decodePausedLeg, encodePausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
-import { durableApprovals, type ApprovalDecision, type PendingGate } from "./durable-approvals.js";
+import { durableApprovals, type ApprovalDecision, type DecideResult, type PendingGate } from "./durable-approvals.js";
+import { cortexLog } from "../cortex-log.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { checkInteractionAnswer, questionsOfPending } from "./interaction-answers.js";
 
@@ -108,6 +109,9 @@ export type ChatApprovalStart =
 
 /** Denial reason sent to the run when the user gives none. */
 export const DEFAULT_DENY_REASON = "Denied by the user in Cortex chat.";
+
+/** Reason sent to a gate released because its turn was dismissed or stopped. */
+const DISMISS_REASON = "The user ended this turn in Cortex.";
 
 interface Row {
   run_id: string;
@@ -342,13 +346,61 @@ export class ChatApprovals {
         kind: "chat",
         sessionId: p.sessionId,
         gate: { gateId: p.gateId, toolName: p.toolName, args: p.args },
-        decide: async (decision, reason) => {
-          const out = await this.resolve(p.sessionId, p.runId, decision, reason);
-          if (out.ok) return { ok: true };
-          return { ok: false, code: out.code === "not-found" ? "not-found" : "failed", message: out.message };
-        },
+        decide: (decision, reason, opts) =>
+          decision === "denied" && opts?.stop === true
+            ? this.denyAndStop(p.sessionId, p.runId, reason)
+            : this.decideInBackground(p.sessionId, p.runId, decision, reason),
       },
     });
+  }
+
+  /**
+   * Take a desk decision (`POST /api/runs/:runId/approve|deny`) and answer: the gate leaves the pending
+   * list now and the resumed run goes on by itself, landing its reply (or its next gate) when it ends.
+   * The request never waits for the run: a run can work for minutes after it is told no.
+   * `busy` when the chat has a turn in flight; the turn stays paused where it was.
+   */
+  private async decideInBackground(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string): Promise<DecideResult> {
+    const pending = this.get(sessionId, runId);
+    if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
+    if (this.resolving.has(runId)) return { ok: false, code: "busy", message: "This approval is already being carried out." };
+    let release: () => void;
+    try {
+      release = this.host.acquireTurn(sessionId);
+    } catch (e) {
+      return { ok: false, code: "busy", message: errorMessage(e) };
+    }
+    this.resolving.add(runId);
+    await durableApprovals.finalize(runId);
+    void (async () => {
+      try {
+        const out = await this.carryOut(pending, decision, reason);
+        // The run could not start: the turn is still paused where it was.
+        if (!out.ok && this.get(sessionId, runId)) this.register(pending);
+      } catch (e) {
+        cortexLog("warn", "chat", "desk decision could not be carried out", { runId, error: errorMessage(e) });
+        if (this.get(sessionId, runId)) this.register(pending);
+      } finally {
+        this.resolving.delete(runId);
+        release();
+      }
+    })();
+    return { ok: true };
+  }
+
+  /**
+   * Deny a paused turn and end it: no model call follows. The held exchange lands in the thread with a
+   * plain stop line, the run ends `stopped`, and any gate the session still holds is released.
+   */
+  async denyAndStop(sessionId: string, runId: string, reason?: string): Promise<DecideResult> {
+    const pending = this.get(sessionId, runId);
+    if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
+    if (this.resolving.has(runId)) return { ok: false, code: "busy", message: "This approval is already being carried out." };
+    await this.dismiss(sessionId, runId);
+    const why = reason?.trim() ? ` (${reason.trim()})` : "";
+    this.host.persistExchange(sessionId, pending.userMessage, `Stopped: you denied ${pending.toolName}${why}. The turn ended and the call did not run.`, undefined, []);
+    await this.host.evict(sessionId);
+    return { ok: true };
   }
 
   /** Drop a paused turn (approval or question) without resuming it (the user gave up on it). */
@@ -359,6 +411,8 @@ export class ChatApprovals {
     await durableApprovals.finalize(runId);
     // Nothing will resume it: the run ends `stopped` now, not at the next boot (`closeOrphanedChatRuns`).
     closeHeldChatRun(this.db, { sessionId, durableRunId: runId, heldAt: heldAt ?? this.now() }, "stopped", this.now());
+    // A gate the run still holds elsewhere (a sub-agent's live wait) ends with it, so nothing stays pending.
+    await durableApprovals.endLiveGatesOf(sessionId, DISMISS_REASON);
     return a.changes + i.changes > 0;
   }
 
@@ -388,21 +442,27 @@ export class ChatApprovals {
       return { ok: false, code: "busy", message: errorMessage(e) };
     }
     try {
-      let result: AgentResult;
-      try {
-        const agent = await this.host.agentFor(sessionId);
-        result =
-          decision === "approved"
-            ? await agent.approveRun(runId, reason ? { reason } : undefined)
-            : await agent.denyRun(runId, reason?.trim() ? reason : DEFAULT_DENY_REASON);
-      } catch (e) {
-        return { ok: false, code: "failed", message: errorMessage(e) };
-      }
-      // The gated tool ran only on approval; other tools the resumed run used are in its trace.
-      return await this.settle(sessionId, runId, pending.userMessage, result, decision === "approved" ? [pending.toolName] : []);
+      return await this.carryOut(pending, decision, reason);
     } finally {
       release();
     }
+  }
+
+  /** Resume the paused run with `decision` and land its end (the caller holds the session's turn). */
+  private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string): Promise<ChatApprovalOutcome> {
+    const { sessionId, runId } = pending;
+    let result: AgentResult;
+    try {
+      const agent = await this.host.agentFor(sessionId);
+      result =
+        decision === "approved"
+          ? await agent.approveRun(runId, reason ? { reason } : undefined)
+          : await agent.denyRun(runId, reason?.trim() ? reason : DEFAULT_DENY_REASON);
+    } catch (e) {
+      return { ok: false, code: "failed", message: errorMessage(e) };
+    }
+    // The gated tool ran only on approval; other tools the resumed run used are in its trace.
+    return await this.settle(sessionId, runId, pending.userMessage, result, decision === "approved" ? [pending.toolName] : []);
   }
 
   /**
