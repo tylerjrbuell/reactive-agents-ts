@@ -36,6 +36,12 @@ describe("orphanChatApprovals", () => {
     const out = orphanChatApprovals("s1", pending, new Set(), new Set([approvalCardKey({ runId: "root", gateId: "gate-b" })]), new Set());
     expect(out).toEqual([{ runId: "root", gateId: "gate-a", toolName: "risky", args: {}, subAgent: "alpha" }]);
   });
+
+  test("a sub-agent asking in a resumed durable run is shown although the run's own pause is still listed", () => {
+    const asked = { runId: "held", agentId: "a", gateId: "gate-kid", toolName: "risky", args: {}, chatSessionId: "s1", subAgent: "kid" };
+    const out = orphanChatApprovals("s1", [p("held", "s1"), asked], new Set(["held"]), new Set(), new Set());
+    expect(out).toEqual([{ runId: "held", gateId: "gate-kid", toolName: "risky", args: {}, subAgent: "kid" }]);
+  });
 });
 
 describe("approval by gate", () => {

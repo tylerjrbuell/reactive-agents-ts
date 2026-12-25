@@ -33,16 +33,23 @@ import type { EbLike } from "../../engine/runtime-context.js";
 import { RunController } from "../../run-controller.js";
 
 /**
+ * `onInterruption` and `signal` are required: without them a stop of the parent
+ * never reaches what the child waits on (a model call, a person's approval) and
+ * the run hangs.
+ */
+type ChildController = RunControllerLike & Required<Pick<RunControllerLike, "onInterruption" | "signal">>;
+
+/**
  * A child's controller: its own pause / stop / terminate / steering queue,
  * layered over the parent's. `own` is the RunController the registry hands out.
  * Pure construction, no effects.
  */
 export const makeChildController = (
   parent: RunControllerLike | null,
-): { readonly own: RunController; readonly controller: RunControllerLike } => {
+): { readonly own: RunController; readonly controller: ChildController } => {
   const own = new RunController(new AbortController());
   const signal = parent?.signal !== undefined ? AbortSignal.any([own.signal, parent.signal]) : own.signal;
-  const controller: RunControllerLike = {
+  const controller: ChildController = {
     drainSteering: () => own.drainSteering(),
     onSteeringQueued: (listener) => own.onSteeringQueued(listener),
     // The child's own verbs first (a pause blocks here), then the parent's.

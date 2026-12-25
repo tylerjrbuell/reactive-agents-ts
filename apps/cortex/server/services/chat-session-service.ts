@@ -33,7 +33,7 @@ import type { StoredCompaction, StoredTurnTrace } from "./chat-turn-trace.js";
 import { Effect, type Layer } from "effect";
 import { cortexLog } from "../cortex-log.js";
 import { buildCortexAgent, type BuildCortexAgentParams } from "./build-cortex-agent.js";
-import { waitsLive, durableApprovals } from "./durable-approvals.js";
+import { durableApprovals } from "./durable-approvals.js";
 import { attachChatIngest, type ChatIngestSink } from "./chat-ingest.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { applyDefaultChatPosture, resolveToolPosture, templateChatParams } from "./chat-tool-params.js";
@@ -53,6 +53,7 @@ import {
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
 import { ChatResume, chatDurableSource, type ResumableAgent } from "./chat-resume.js";
+import { endTurnBeforeDispose } from "./chat-run-control.js";
 import { ChatPlanRun, todoWithStatuses, type PlanRunnableAgent } from "./chat-plan-run.js";
 import { validateTodo } from "./chat-todo-validation.js";
 import { buildChatAgentParams, CHAT_DEFAULT_MAX_ITERATIONS } from "./chat-agent-params.js";
@@ -117,8 +118,8 @@ export class ChatSessionService {
   private readonly sessions = new Map<string, CachedChatSession>();
   /** Single-flight builds so two concurrent first turns never build (and leak) two agents. */
   private readonly building = new Map<string, Promise<CachedChatSession>>();
-  /** Session ids with a turn in flight — concurrent turns would interleave engine history. */
-  private readonly inFlight = new Set<string>();
+  /** Sessions with a turn in flight (concurrent turns would interleave engine history), and when each releases. */
+  private readonly inFlight = new Map<string, Promise<void>>();
   /** Sessions whose config changed mid-turn: evict the cached agent when the turn ends. */
   private readonly evictAfterTurn = new Set<string>();
   /** In-flight streamed turns: Stop vs disconnect, and `settleIfStopping` for the stop route (`chat-turn-stop.ts`). */
@@ -240,6 +241,7 @@ export class ChatSessionService {
 
   /** Dispose every cached agent (server shutdown). Never throws. */
   async disposeAll(): Promise<void> {
+    await Promise.all([...this.inFlight].map(([id, turn]) => endTurnBeforeDispose(this, id, turn)));
     const entries = [...this.sessions.values()];
     this.sessions.clear();
     await Promise.all(entries.map(disposeCachedSession));
@@ -284,9 +286,11 @@ export class ChatSessionService {
 
   private acquireTurn(sessionId: string): () => void {
     if (this.inFlight.has(sessionId)) throw new ChatSessionBusyError(sessionId);
-    this.inFlight.add(sessionId);
+    let released: () => void = () => {};
+    this.inFlight.set(sessionId, new Promise((resolve) => (released = resolve)));
     return () => {
       this.inFlight.delete(sessionId);
+      released();
       // A config PATCH during the turn deferred its eviction (updateSessionConfig): rebuild now.
       if (this.evictAfterTurn.delete(sessionId)) {
         void this.evictSession(sessionId).catch((e: unknown) =>
@@ -483,6 +487,8 @@ export class ChatSessionService {
   }
 
   async deleteSession(sessionId: string): Promise<boolean> {
+    const turn = this.inFlight.get(sessionId);
+    if (turn) await endTurnBeforeDispose(this, sessionId, turn);
     await this.approvals.forgetSession(sessionId);
     const evicted = this.sessions.get(sessionId);
     if (evicted) {
@@ -640,14 +646,12 @@ export class ChatSessionService {
       ? await attachChatIngest(agent, sink, { sessionId, ...(stableAgentId ? { stableAgentId } : {}) })
       : undefined;
     const { logs, unsubscribe: unRecorders } = await attachTurnRecorders(agent);
-    // A `detach` gate or a `request_user_input` question without durable runs waits live
-    // mid-turn: list and answer it (durable-approvals.ts).
-    const unLive = waitsLive(params)
-      ? durableApprovals.watchLive({ agentId: stableAgentId ?? sessionId, agent, chatSessionId: sessionId })
-      : undefined;
+    // A `detach` gate or a `request_user_input` question without durable runs, and a sub-agent's
+    // gate always, waits live mid-turn: list and answer it (durable-approvals.ts).
+    const unLive = durableApprovals.watchLiveWaits(params, { agentId: stableAgentId ?? sessionId, agent, chatSessionId: sessionId });
     const unsubscribe = () => {
       shellLease?.end();
-      unLive?.();
+      unLive();
       ingest?.detach();
       unRecorders();
       if (liveMcp.connectedNames.size > 0) {

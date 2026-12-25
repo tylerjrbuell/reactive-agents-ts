@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { CortexIngestService, CortexIngestServiceLive } from "../services/ingest-service.js";
 import { CortexEventBridgeLive } from "../services/event-bridge.js";
+import { installResourceEventEmitter } from "../services/resource-events.js";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
 
@@ -282,6 +283,25 @@ describe("CortexIngestService", () => {
       .all() as Array<{ agent_id: string }>;
     expect(rows).toHaveLength(1);
     expect(rows[0]?.agent_id).toBe("cli-agent-1");
+  });
+
+  it("an ApprovalRequested on the bus tells the open UI to refresh its approvals", async () => {
+    const changes: string[] = [];
+    installResourceEventEmitter((resource, action, id) => void changes.push(`${resource}:${action}:${id}`));
+    try {
+      const program = Effect.flatMap(CortexIngestService, (svc) =>
+        svc.handleEvent("a", "r-ask", {
+          v: 1,
+          agentId: "a",
+          runId: "r-ask",
+          event: { _tag: "ApprovalRequested", taskId: "r-ask", runId: "r-ask", gateId: "g", toolName: "file-write", args: {}, subAgent: "kid" } as never,
+        }),
+      );
+      await Effect.runPromise(program.pipe(Effect.provide(makeTestLayer(makeTestDb()))));
+    } finally {
+      installResourceEventEmitter(null);
+    }
+    expect(changes).toContain("approvals:ApprovalRequested:r-ask");
   });
 
   it("ignores known internal pseudo-runs", async () => {

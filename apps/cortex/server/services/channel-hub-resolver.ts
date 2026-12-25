@@ -40,8 +40,10 @@ import { clearPersistedHistory } from "./channel-hub-history.js";
 import { cortexAgentBuilder, type BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { narrowCortexParams, surfaceViolations } from "./channel-tool-surface.js";
 import { normalizeCortexAgentConfig } from "./cortex-agent-config.js";
+import { durableApprovals } from "./durable-approvals.js";
 import type { ToBuildParams } from "./gateway-channel-host.js";
 import { CortexIngestService } from "./ingest-service.js";
+import { stopIfSubAgentWaits } from "./run-interrupt.js";
 
 type Builder = Awaited<ReturnType<typeof cortexAgentBuilder>>;
 /** The built agent the resolver talks to. */
@@ -77,6 +79,8 @@ interface Built {
   readonly agentId: string;
   readonly agent: Promise<HubAgent>;
   unsubscribe: (() => void) | null;
+  /** Takes the agent off the live approval sources. */
+  unwatchLive?: () => void;
 }
 
 const resolveFailed = (req: OpenSessionRequest, message: string, cause?: unknown): RoutingError =>
@@ -114,6 +118,8 @@ export const makeHubResolver = (deps: HubResolverDeps): HubResolver => {
     deps.onAgent?.(agent);
     const ingest = await Effect.runPromise(CortexIngestService.pipe(Effect.provide(deps.ingestLayer)));
     const entry = built.get(`${req.routeId}:${req.role}`);
+    // A bot whose config asks a person (`detach`) can wait live in a channel turn: answered in Cortex.
+    if (entry) entry.unwatchLive = durableApprovals.watchLiveWaits(narrowed, { agentId, agent });
     const unsubscribe = await agent.subscribe((event) => {
       const runId = runIdOf(event);
       if (!runId) return;
@@ -231,7 +237,10 @@ export const makeHubResolver = (deps: HubResolverDeps): HubResolver => {
     await Promise.allSettled(
       entries.map(async (b) => {
         try { b.unsubscribe?.(); } catch { /* best effort */ }
-        await (await b.agent).dispose();
+        const agent = await b.agent;
+        if (b.unwatchLive) await stopIfSubAgentWaits(agent);
+        b.unwatchLive?.();
+        await agent.dispose();
       }),
     );
   };

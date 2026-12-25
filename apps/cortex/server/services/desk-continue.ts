@@ -24,6 +24,7 @@ import type { CortexIngestService } from "./ingest-service.js";
 import type { CortexStoreService } from "./store-service.js";
 import type { CrashedRun } from "./crashed-runs.js";
 import { continueOptions } from "./chat-resume.js";
+import { durableApprovals } from "./durable-approvals.js";
 import { errorText } from "./loop-stop-resume.js";
 import { cortexLog, cortexLogRunnerExecution, formatErrorDetails } from "../cortex-log.js";
 import type { ActiveEntry } from "./runner-service.js";
@@ -211,6 +212,8 @@ export const makeDeskDerived =
 
       cortexLog("info", "runner", kind.label, { agentId, runId: parentRunId, durableRunId });
       shellLease?.begin();
+      // Its sub-agents' approvals wait live, as in the run it continues (always a durable one).
+      const unwatchLive = durableApprovals.watchLive({ agentId, agent, durable: true });
       void kind
         .invoke(agent, durableRunId)
         .then((result) => {
@@ -226,6 +229,7 @@ export const makeDeskDerived =
           else Effect.runFork(ingestRunFailure(deps.ingest, agentId, childId, startedAt, err));
         })
         .finally(() => {
+          unwatchLive();
           shellLease?.end();
           markSettled();
           if (childId !== undefined) void Effect.runPromise(deps.finalizeRun(childId, unsubscribe, agent));

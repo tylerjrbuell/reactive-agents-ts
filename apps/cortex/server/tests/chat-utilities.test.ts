@@ -167,7 +167,7 @@ describe("chat utilities", () => {
     const { svc, db, cleanup } = setup();
     try {
       const id = await seeded(svc, db, 1);
-      (svc as unknown as { inFlight: Set<string> }).inFlight.add(id);
+      (svc as unknown as { acquireTurn: (id: string) => () => void }).acquireTurn(id);
       await expect(svc.clear(id)).rejects.toBeInstanceOf(ChatSessionBusyError);
     } finally {
       cleanup();
@@ -190,7 +190,7 @@ describe("chat utilities", () => {
       expect((await post("rewind", { turnId: 999999 })).status).toBe(404);
       expect((await post("compact", { keepLast: 1 })).status).toBe(200);
       expect((await post("clear")).status).toBe(200);
-      (svc as unknown as { inFlight: Set<string> }).inFlight.add(id);
+      (svc as unknown as { acquireTurn: (id: string) => () => void }).acquireTurn(id);
       expect((await post("clear")).status).toBe(409);
     } finally {
       cleanup();
