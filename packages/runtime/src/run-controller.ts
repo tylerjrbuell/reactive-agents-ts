@@ -34,7 +34,7 @@ export interface DurableCheckpointDeps {
     readonly runId: string;
     /** A `RunStoreLive(dbPath)` layer to provide on each fire-and-forget write. */
     readonly runStoreLayer: Layer.Layer<RunStoreService>;
-    /** Persist a checkpoint every N iterations (>=1). */
+    /** Persist a checkpoint every N iterations (>=1). The last one before a pause or an interruption is always persisted. */
     readonly checkpointEvery: number;
     /** The run's task, the goal of an interruption's stop record. */
     readonly task?: string;
@@ -58,12 +58,14 @@ export interface DurableCheckpointDeps {
  * etc.) without slowing down the per-iteration hot path.
  *
  * Returns:
- *  - `flush()` — awaits every write started so far (checkpoints + any
- *    in-flight status write). Never throws (writes already swallow their own
- *    errors); resolves once everything currently in flight has settled.
- *  - `finish(success)` — awaits `flush()` first (so the last checkpoint is
- *    durable before the run flips to a terminal status), then persists the
- *    `completed` / `failed` status row.
+ *  - `flush()` — for a run that ends to be resumed (paused, interrupted):
+ *    writes the kernel's newest checkpoint if `checkpointEvery` skipped it, then
+ *    awaits every write started so far (checkpoints + any in-flight status
+ *    write). Never throws (writes already swallow their own errors); resolves
+ *    once everything currently in flight has settled.
+ *  - `finish(success)` — awaits the writes started so far (so the last stored
+ *    checkpoint is durable before the run flips to a terminal status), then
+ *    persists the `completed` / `failed` status row.
  *
  * Only called when `.withDurableRuns()` was set, so absent that opt-in the
  * controller's `onCheckpoint` stays undefined and the kernel pays zero cost.
@@ -106,8 +108,21 @@ export function installDurableCheckpointing(
         return write;
     };
 
+    // The newest checkpoint, while `checkpointEvery` keeps it out of the store.
+    // The kernel's last one before a pause or a loop stop carries the state a
+    // resume needs, whatever its iteration number, so flush() writes it.
+    let skipped: RunSnapshot | undefined;
+
     controller.onCheckpoint = (serializedState: string, iteration: number): void => {
-        if (iteration % every !== 0) return;
+        if (iteration % every !== 0) {
+            skipped = { serialized: serializedState, iteration };
+            return;
+        }
+        skipped = undefined;
+        putCheckpoint(serializedState, iteration);
+    };
+
+    const putCheckpoint = (serializedState: string, iteration: number): void => {
         // The reasoning loop calls onCheckpoint synchronously and must never
         // await it — `void` makes the fire-and-forget intent explicit.
         // Durability is guaranteed via flush()/finish(), not here.
@@ -203,15 +218,24 @@ export function installDurableCheckpointing(
         }
     };
 
-    const flush = (): Promise<void> =>
+    const writesSettled = (): Promise<void> =>
         Promise.allSettled([...inflight]).then(() => undefined);
+
+    const flush = (): Promise<void> => {
+        if (skipped !== undefined) {
+            putCheckpoint(skipped.serialized, skipped.iteration);
+            skipped = undefined;
+        }
+        return writesSettled();
+    };
 
     const finish = async (success: boolean): Promise<void> => {
         // Await the last checkpoint's durability BEFORE flipping status —
         // otherwise a reader (resume, or agent.fork()) could observe a
         // `completed`/`failed` run whose latest checkpoint is still in
-        // flight or lost to a crash.
-        await flush();
+        // flight or lost to a crash. A finished run is not resumed, so a
+        // checkpoint `checkpointEvery` skipped stays skipped.
+        await writesSettled();
         const status: RunStoreStatus = success ? "completed" : "failed";
         await runWrite(
             Effect.gen(function* () {
@@ -253,9 +277,9 @@ export function installDurableCheckpointing(
 
 /** What {@link installDurableCheckpointing} hands the run's end. */
 export interface DurableCheckpointing {
-    /** Await every checkpoint / status write started so far. */
+    /** Store the kernel's newest checkpoint even if `checkpointEvery` skipped it, then await every write started so far. Call it when the run pauses. */
     readonly flush: () => Promise<void>;
-    /** Flush, then mark the run `completed` or `failed` (no stop record, no final snapshot). */
+    /** Await the writes started so far, then mark the run `completed` or `failed` (no stop record, no final snapshot). */
     readonly finish: (success: boolean) => Promise<void>;
     /**
      * Leave the run continuable: flush, persist the last noted state as the
