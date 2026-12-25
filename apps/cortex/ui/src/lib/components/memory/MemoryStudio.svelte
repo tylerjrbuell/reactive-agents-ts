@@ -25,6 +25,9 @@
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import { toast } from "$lib/stores/toast-store.js";
   import {
+    clearAllConfirmText,
+    clearAllMemory,
+    clearableCount,
     deleteMemoryEntry,
     fetchMemory,
     fetchMemoryAgents,
@@ -78,6 +81,10 @@
   let saving = $state(false);
   let confirmDelete = $state(false);
   let deleting = $state(false);
+  let confirmClear = $state(false);
+  let clearing = $state(false);
+  const clearable = $derived(clearableCount(listing));
+  const agentName = $derived(agents.find((a) => a.agentId === agentId)?.label || "this agent");
 
   const now = Date.now();
   const tabs = $derived(memoryLayerTabs(listing));
@@ -264,6 +271,21 @@
     }
   }
 
+  /** Bulk clear through `DELETE /api/memory/:agentId`, then reload the listing. */
+  async function clearAll() {
+    clearing = true;
+    try {
+      const r = await clearAllMemory(agentId);
+      confirmClear = false;
+      toast.success("Memory cleared", `${r.semantic} facts and ${r.procedural} workflows deleted`);
+      await load();
+    } catch (e) {
+      toast.error("Clear failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      clearing = false;
+    }
+  }
+
   function titleOf(row: Selected): string {
     if (row.layer === "procedural") return row.entry.name;
     if (row.layer === "semantic") return row.entry.summary || row.entry.content;
@@ -312,6 +334,7 @@
       {/if}
     </div>
     <div class="head-actions">
+      <Button icon="trash" variant="danger" disabled={!agentId || loading || clearable === 0} onclick={() => (confirmClear = true)}>Clear all memory</Button>
       <Button icon="retry" disabled={!agentId || loading} onclick={() => void load()}>Reload</Button>
     </div>
   </div>
@@ -481,6 +504,14 @@
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (confirmDelete = false)}>Keep it</Button>
     <Button variant="danger" icon="trash" disabled={deleting} onclick={() => void remove()}>{deleting ? "Deleting…" : "Delete"}</Button>
+  {/snippet}
+</Overlay>
+
+<Overlay open={confirmClear} title={`Clear all memory for ${agentName}?`} onclose={() => (confirmClear = false)}>
+  <p class="confirm">{clearAllConfirmText(agentName, listing)}</p>
+  {#snippet actions()}
+    <Button variant="ghost" onclick={() => (confirmClear = false)}>Keep it</Button>
+    <Button variant="danger" icon="trash" disabled={clearing} onclick={() => void clearAll()}>{clearing ? "Clearing…" : "Clear all memory"}</Button>
   {/snippet}
 </Overlay>
 
