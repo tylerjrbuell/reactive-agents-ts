@@ -3,10 +3,11 @@
    * The inspector's Tool surface tab: which tools the model could see and call on the run's latest
    * iteration (one model call), and why each other tool was left out. It answers "why can't the
    * agent see tool X". Rows come from ui-core `foldToolSurface` (the kernel's
-   * `ToolSurfaceResolvedEmitted` event); reasons are put in plain words there, and an unknown
+   * `ToolSurfaceResolvedEmitted` event); reasons are put in plain words by `lib/tool-surface-view.ts`, and an unknown
    * reason shows as recorded. A tool in neither list was never registered for the run.
    */
-  import { filterToolSurface, type ToolSurfaceRow, type ToolSurfaceStatus, type ToolSurfaceView } from "@reactive-agents/ui-core";
+  import type { ToolSurfaceRow, ToolSurfaceStatus, ToolSurfaceView } from "@reactive-agents/ui-core";
+  import { filterToolSurface, toolSurfaceReasonText } from "$lib/tool-surface-view.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Input from "$lib/components/kit/Input.svelte";
 
@@ -54,7 +55,7 @@
             {#each rows as row (row.name)}
               <li class="row" class:hidden={row.status === "hidden"} data-testid="tool-surface-row">
                 <code class="name">{row.name}</code>
-                {#if row.reasonText}<p class="why">{row.reasonText}</p>{/if}
+                {#if row.reason}<p class="why">{toolSurfaceReasonText(row.reason)}</p>{/if}
               </li>
             {/each}
           </ul>

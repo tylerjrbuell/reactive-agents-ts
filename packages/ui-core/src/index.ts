@@ -342,10 +342,7 @@ export {
   type ReceiptViewOptions,
 } from "./state/receipt-view.js";
 export {
-  TOOL_SURFACE_EVENT_TAG,
-  filterToolSurface,
   foldToolSurface,
-  toolSurfaceReasonText,
   type ToolSurfaceEventLike,
   type ToolSurfaceRow,
   type ToolSurfaceStatus,

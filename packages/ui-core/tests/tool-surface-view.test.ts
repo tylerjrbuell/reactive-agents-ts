@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { filterToolSurface, foldToolSurface, toolSurfaceReasonText, type ToolSurfaceEventLike } from "../src/index.js";
+import { foldToolSurface, type ToolSurfaceEventLike } from "../src/index.js";
 
 // Field names are those of core `ToolSurfaceResolvedEmitted` (`harness-events.ts`).
 const resolved = (iteration: number, extra: Record<string, unknown> = {}): ToolSurfaceEventLike => ({
@@ -35,7 +35,6 @@ describe("foldToolSurface", () => {
     expect(byName["file-read"]).toMatchObject({ status: "callable", reason: "" });
     expect(byName["recall"]).toMatchObject({ status: "listed" });
     expect(byName["shell-execute"]).toMatchObject({ status: "hidden", reason: "hidden: classification-pruned (not required/relevant/allowed/meta)" });
-    expect(byName["shell-execute"]?.reasonText).toContain("not required or relevant");
     expect(view?.counts).toEqual({ callable: 2, listed: 1, hidden: 2 });
   });
 
@@ -50,25 +49,5 @@ describe("foldToolSurface", () => {
   test("ignores a payload without lists instead of throwing", () => {
     const view = foldToolSurface([{ type: "ToolSurfaceResolvedEmitted", payload: { iteration: 1 }, ts: 1 }]);
     expect(view?.rows).toEqual([]);
-  });
-});
-
-describe("toolSurfaceReasonText", () => {
-  test("puts known reason codes in plain words and keeps an unknown reason as recorded", () => {
-    expect(toolSurfaceReasonText("hidden: forbidden-by-contract (declared deny-list)")).toContain("contract");
-    expect(toolSurfaceReasonText("hidden: withheld by plan posture")).toContain("plan posture");
-    expect(toolSurfaceReasonText("hidden: listed in the tool index (x; a call by name ships its full schema next turn)")).toContain("tool index");
-    expect(toolSurfaceReasonText("hidden: something new")).toBe("hidden: something new");
-    expect(toolSurfaceReasonText("")).toBe("");
-  });
-});
-
-describe("filterToolSurface", () => {
-  test("matches a tool name or its reason, ignoring case and blank queries", () => {
-    const rows = foldToolSurface([resolved(1)])?.rows ?? [];
-    expect(filterToolSurface(rows, "  ")).toHaveLength(rows.length);
-    expect(filterToolSurface(rows, "SHELL").map((r) => r.name)).toEqual(["shell-execute"]);
-    expect(filterToolSurface(rows, "overflow").map((r) => r.name)).toEqual(["recall"]);
-    expect(filterToolSurface(rows, "zzz")).toEqual([]);
   });
 });
