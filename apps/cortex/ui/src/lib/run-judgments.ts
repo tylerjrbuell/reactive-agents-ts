@@ -4,7 +4,7 @@
  * file only turns them into cell text and flags. Nothing here invents data the events lack:
  * no question text (the events carry the question id and kind only), no noul confidence.
  */
-import type { JudgmentBadge, JudgmentRow } from "@reactive-agents/ui-core";
+import type { ApprovalJudgmentRow, JudgmentBadge, JudgmentRow } from "@reactive-agents/ui-core";
 
 /** Badge tone of a flag. */
 export type JudgmentFlagTone = "warn" | "bad" | "ok";
@@ -37,7 +37,7 @@ export function answerText(row: JudgmentRow): string {
 }
 
 /** Confidence as a percent, or `-` when the answer carries none (Noul answers carry only a probability). */
-export function confidenceText(row: JudgmentRow): string {
+export function confidenceText(row: Pick<JudgmentRow, "confidence">): string {
   return row.confidence === undefined ? "-" : `${Math.round(row.confidence * 100)}%`;
 }
 
@@ -48,7 +48,7 @@ export function calibratedText(row: JudgmentRow): string {
 }
 
 /** Latency as `340 ms` or `1.2 s`; `-` when absent. */
-export function latencyText(row: JudgmentRow): string {
+export function latencyText(row: Pick<JudgmentRow, "latencyMs">): string {
   if (row.latencyMs === undefined) return "-";
   return row.latencyMs >= 1000 ? `${(row.latencyMs / 1000).toFixed(1)} s` : `${Math.round(row.latencyMs)} ms`;
 }
@@ -65,6 +65,23 @@ export function rowFlags(row: JudgmentRow): readonly JudgmentFlag[] {
   return out;
 }
 
+/** What the approval judge decided about a tool call, in words, with its badge tone. */
+export function approvalDecisionFlag(row: ApprovalJudgmentRow): JudgmentFlag {
+  switch (row.decision) {
+    case "approve":
+      return { label: "Approved", tone: "ok" };
+    case "deny":
+      return { label: "Denied", tone: "bad" };
+    case "escalate-to-human":
+      return { label: "Left to a person", tone: "warn" };
+  }
+}
+
+/** Who decided: the judge's model, or a fixed rule that asks no model. */
+export function approvalJudgeText(row: ApprovalJudgmentRow): string {
+  return row.tier === "redline" ? "fixed safety rule" : (row.model ?? "judge model not reported");
+}
+
 /** Kit tone of the run-header badge (`RunHeader` `judgments`). */
 export function judgmentBadgeTone(b: JudgmentBadge): "accent" | "warn" | "bad" {
   return b.tone === "bad" ? "bad" : b.tone === "warn" ? "warn" : "accent";
@@ -72,4 +89,4 @@ export function judgmentBadgeTone(b: JudgmentBadge): "accent" | "warn" | "bad" {
 
 /** Tab-empty copy: says what produces judgments, since a run that asked none is the common case. */
 export const JUDGMENTS_EMPTY =
-  "This run asked no judgments. They appear when the agent's code calls agent.judge(), when a judgment check runs (guardrail judgment battery, output screening), or when a shadow site samples one. Turn a backend on under Lab · Judgment.";
+  "This run asked no judgments. They appear when the agent's code calls agent.judge(), when the Answer for me tool posture has a judge look at a tool call, when a judgment check runs (guardrail judgment battery, output screening), or when a shadow site samples one. Turn a backend on under Lab · Judgment.";

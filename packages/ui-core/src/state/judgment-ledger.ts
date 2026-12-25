@@ -16,6 +16,10 @@
  *
  * None of these events carries a `taskId` or any id that ties it to a call, so rows are in
  * event order and an ask is not matched to its shadow comparison.
+ *
+ * What the approval judge decided about a tool call is a separate list,
+ * {@link foldApprovalJudgments}: it names the tool and the reason, which the ask's own
+ * `JudgmentEvaluated` answer does not.
  */
 
 /** Event tags the ledger reads. */
@@ -193,6 +197,76 @@ export function foldJudgments(events: readonly JudgmentEventLike[]): JudgmentLed
   });
 
   return { rows, judgments, failed, degraded, shadow, shadowDisagreements };
+}
+
+/** What the approval judge decided: run the call, refuse it, or leave it to a person. */
+export type ApprovalJudgmentDecision = "approve" | "deny" | "escalate-to-human";
+
+/** What decided it: the judge model (`system1`) or a fixed safety rule that never asks a model (`redline`). */
+export type ApprovalJudgmentTier = "system1" | "redline";
+
+/** One tool call the approval judge looked at. */
+export interface ApprovalJudgmentRow {
+  /** Stable within a run: the event's position plus the entry's position in it. */
+  readonly id: string;
+  readonly ts: number;
+  readonly toolName: string;
+  /** What the call does (`read`, `write`, `destructive`, `unknown`), when reported. */
+  readonly effect?: string;
+  readonly tier: ApprovalJudgmentTier;
+  /** The judge's model or backend; absent when a fixed rule decided. */
+  readonly model?: string;
+  readonly decision: ApprovalJudgmentDecision;
+  /** The judge's confidence (0-1); absent when it gave no answer (a timeout, a failure) or a fixed rule decided. */
+  readonly confidence?: number;
+  /** Why, in the framework's words. */
+  readonly rationale: string;
+  readonly latencyMs?: number;
+}
+
+const isDecision = (v: unknown): v is ApprovalJudgmentDecision => v === "approve" || v === "deny" || v === "escalate-to-human";
+const isTier = (v: unknown): v is ApprovalJudgmentTier => v === "system1" || v === "redline";
+
+/**
+ * The approval judgments of a run, in event order, from the `approval-judged` entries of its
+ * run ledger (`LedgerEntryAppended`). The ledger is the source, not the `ApprovalJudged` event,
+ * because the ledger also has the judgments that event misses: a judge cut off by the approval
+ * policy's own deadline, and one that crashed.
+ *
+ * Each judgment is one row. A resumed run announces its earlier ledger again (`restored`), and a
+ * parent run's ledger repeats its sub-agents' entries (`pass` starting `sub-agent:`); both are
+ * skipped, so a sub-agent's judgment shows on the sub-agent's own run. A malformed entry adds no row.
+ */
+export function foldApprovalJudgments(events: readonly JudgmentEventLike[]): readonly ApprovalJudgmentRow[] {
+  const rows: ApprovalJudgmentRow[] = [];
+  events.forEach((ev, i) => {
+    if (ev.type !== "LedgerEntryAppended" || !isRecord(ev.payload) || ev.payload.restored === true) return;
+    const entries: readonly unknown[] = Array.isArray(ev.payload.entries) ? ev.payload.entries : [];
+    entries.forEach((entry, j) => {
+      if (!isRecord(entry) || entry.kind !== "approval-judged") return;
+      if (str(entry.pass)?.startsWith("sub-agent:")) return;
+      const toolName = str(entry.toolName);
+      const { decision, tier } = entry;
+      if (toolName === undefined || !isDecision(decision) || !isTier(tier)) return;
+      const effect = str(entry.effect);
+      const model = str(entry.model);
+      const confidence = num(entry.confidence);
+      const latencyMs = num(entry.latencyMs);
+      rows.push({
+        id: `${i}:${j}`,
+        ts: ev.ts,
+        toolName,
+        ...(effect ? { effect } : {}),
+        tier,
+        ...(model ? { model } : {}),
+        decision,
+        ...(confidence !== undefined ? { confidence } : {}),
+        rationale: str(entry.rationale) ?? "",
+        ...(latencyMs !== undefined ? { latencyMs } : {}),
+      });
+    });
+  });
+  return rows;
 }
 
 /** The run-header badge: `N judgments, K failed or degraded`. */

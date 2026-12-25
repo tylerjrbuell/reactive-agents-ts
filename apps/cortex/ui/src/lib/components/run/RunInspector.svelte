@@ -28,7 +28,7 @@
   import RunReceipt from "./RunReceipt.svelte";
   import RunAssessmentCard from "./RunAssessmentCard.svelte";
   import { receiptReloadKey } from "$lib/run-receipt.js";
-  import type { JudgmentLedger, SafetyEntry } from "@reactive-agents/ui-core";
+  import { foldApprovalJudgments, type JudgmentLedger, type SafetyEntry } from "@reactive-agents/ui-core";
   import { tabPanelId, tabId } from "$lib/tablist.js";
   import { inspectorTabsOf, type InspectorTabId } from "$lib/run-view.js";
   import type { RunStatus, RunVitals } from "$lib/stores/run-store.js";
@@ -97,7 +97,11 @@
   }: Props = $props();
 
   const ID = "run-insp";
-  const tabs = $derived(inspectorTabsOf({ messages: messageCount, events: events.length, safety: safetyCount, judgments: judgments.rows.length }));
+  /** What the approval judge decided about the run's tool calls, listed first in the Judgments tab. */
+  const approvalJudgments = $derived(foldApprovalJudgments(events));
+  const tabs = $derived(
+    inspectorTabsOf({ messages: messageCount, events: events.length, safety: safetyCount, judgments: judgments.rows.length + approvalJudgments.length }),
+  );
   /** The Tabs kit reports a plain string id; the list above is the only source of ids. */
   function onchange(id: string) {
     const next = tabs.find((t) => t.id === id);
@@ -122,7 +126,7 @@
     {:else if tab === "safety"}
       <RunSafety entries={safety} loops={traceLoops} {onSelectLoop} />
     {:else if tab === "judgments"}
-      <RunJudgments ledger={judgments} />
+      <RunJudgments ledger={judgments} approvals={approvalJudgments} />
     {:else if tab === "decisions"}
       <DecisionLog {events} />
     {:else if tab === "signal"}

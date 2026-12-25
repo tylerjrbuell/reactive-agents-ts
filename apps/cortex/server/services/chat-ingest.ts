@@ -144,8 +144,10 @@ export async function attachChatIngest(
       const callId = str(e.callId);
       if (callId !== undefined) startedArgs.set(callId, e.args);
     }
-    // Judgment events carry no `taskId` (framework gap: core `judgment-events.ts`). A chat
-    // session runs one root at a time, so the turn's open root is the run that asked.
+    // `JudgmentEvaluated`, `JudgmentFailed` and `JudgmentShadow` carry no `taskId` (framework gap:
+    // core `judgment-events.ts`). A chat session runs one root at a time, so the turn's open root is
+    // the run that asked. `ApprovalJudged` names its run, a sub-agent's included, and is filed by
+    // that id like any run event; one without an id came from no run and is dropped, not guessed.
     const taskId = str(e.taskId) ?? (JUDGMENT_EVENT_TAGS.includes(e._tag) ? onlyOpenRoot() : undefined);
     // A direct-llm turn starts no run: the framework publishes its `ChatTurn` events with taskId ""
     // (`packages/runtime/src/chat/engine.ts` publishTurns), which `str` reads as no run, so they fall

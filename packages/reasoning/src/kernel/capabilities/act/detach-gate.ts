@@ -9,9 +9,12 @@
  * escalated call run this round; the escalated call and the calls behind it do
  * not (the run pauses at the end of the round, as the old pause dropped them).
  * Settled calls are handed to the dispatch primitive as pre-resolved outcomes,
- * so the judge's audit fact lands on the observation like the block path's.
+ * so the judge's audit fact lands on the observation like the block path's. The
+ * escalated call has no observation: its fact goes straight on the run ledger.
  */
 import { Cause, Effect, Option } from "effect";
+import type { ApprovalJudgedFact } from "@reactive-agents/tools";
+import { recordApprovalJudged } from "../../ledger/emit.js";
 import { transitionState, type KernelState, type ToolServiceInstance } from "../../state/kernel-state.js";
 import {
   decideCallApproval,
@@ -34,24 +37,58 @@ export interface DetachRound<C extends GateCall> {
   readonly outcomes?: ReadonlyMap<string, BlockApprovalOutcome>;
   /** The call the human must decide; the run pauses for it once `runnable` has run. */
   readonly pause?: C;
+  /** What the judge said about `pause`; absent when no judge was asked. */
+  readonly pauseJudgment?: ApprovalJudgedFact;
 }
 
-const ESCALATE: PreJudgeVerdict = { verdict: "escalate" };
-
-/** Ask the judge about one call; a defect or `timeoutMs` overrun escalates to the human. */
+/**
+ * Ask the judge about one call; a defect or `timeoutMs` overrun escalates to
+ * the human. Every escalation carries a judgment, so the pause it causes can
+ * always say what the judge did.
+ */
 const askJudge = (
   policy: ResolvedApprovalPolicy,
   pending: PendingApproval,
-): Effect.Effect<PreJudgeVerdict, never> => {
-  const judged = Effect.suspend(() => policy.preJudge!(pending));
-  const bounded =
-    policy.timeoutMs !== undefined && Number.isFinite(policy.timeoutMs) && policy.timeoutMs > 0
-      ? judged.pipe(Effect.timeoutTo({ duration: policy.timeoutMs, onSuccess: (v) => v, onTimeout: () => ESCALATE }))
-      : judged;
-  return bounded.pipe(
-    Effect.catchAllCause((cause) => (Cause.isInterruptedOnly(cause) ? Effect.failCause(cause) : Effect.succeed(ESCALATE))),
-  );
-};
+): Effect.Effect<PreJudgeVerdict, never> =>
+  Effect.suspend(() => {
+    const startedAt = Date.now();
+    const model = policy.answerForMe?.model;
+    const escalate = (rationale: string): PreJudgeVerdict => ({
+      verdict: "escalate",
+      judgment: {
+        toolName: pending.toolName,
+        effect: pending.effect ?? "unknown",
+        tier: "system1",
+        ...(model !== undefined ? { model } : {}),
+        decision: "escalate-to-human",
+        rationale,
+        latencyMs: Date.now() - startedAt,
+      },
+    });
+    const judged = Effect.suspend(() => policy.preJudge!(pending));
+    const bounded =
+      policy.timeoutMs !== undefined && Number.isFinite(policy.timeoutMs) && policy.timeoutMs > 0
+        ? judged.pipe(
+            Effect.timeoutTo({
+              duration: policy.timeoutMs,
+              onSuccess: (v) => v,
+              onTimeout: () => escalate(`Approval judge gave no answer within ${policy.timeoutMs}ms — escalating to a person.`),
+            }),
+          )
+        : judged;
+    return bounded.pipe(
+      Effect.map((v) =>
+        v.verdict === "escalate" && v.judgment === undefined
+          ? escalate(v.reason ?? "Approval judge escalated to a person and gave no rationale.")
+          : v,
+      ),
+      Effect.catchAllCause((cause) =>
+        Cause.isInterruptedOnly(cause)
+          ? Effect.failCause(cause)
+          : Effect.succeed(escalate(`Approval judge failed (${Cause.pretty(cause).split("\n")[0]}) — escalating to a person.`)),
+      ),
+    );
+  });
 
 /**
  * Decide this round's detach gate. Honors the policy deny (no judge call) and
@@ -88,11 +125,27 @@ export function gateDetachRound<C extends GateCall>(
       } else if (answer.verdict === "deny") {
         outcomes.set(c.id, { gated: true, approved: false, message: handlerDeniedMessage(c.name, answer.reason), ...withJudgment });
       } else {
-        return { runnable: calls.slice(0, i), pause: c, ...(outcomes.size > 0 ? { outcomes } : {}) };
+        return {
+          runnable: calls.slice(0, i),
+          pause: c,
+          ...(answer.judgment !== undefined ? { pauseJudgment: answer.judgment } : {}),
+          ...(outcomes.size > 0 ? { outcomes } : {}),
+        };
       }
     }
     return { runnable: calls, ...(outcomes.size > 0 ? { outcomes } : {}) };
   });
+}
+
+/**
+ * `state` with the paused call's judgment on the run ledger. A paused call has
+ * no observation to carry it, unlike a call that ran or was denied. Written on
+ * the state the round starts from, so every exit of the round keeps it; the
+ * runner's ledger tap publishes it with the iteration's other entries. Stamped
+ * with the iteration the round's own step entries get.
+ */
+export function recordPausedJudgment(state: KernelState, judgment: ApprovalJudgedFact): KernelState {
+  return transitionState(state, { ledger: recordApprovalJudged(state.ledger, judgment, state.iteration + 1) });
 }
 
 /**

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
-import { EventBus, EventBusLive, type ApprovalJudged } from "@reactive-agents/core";
+import {
+  EventBus,
+  EventBusLive,
+  childContext,
+  rootContext,
+  type ApprovalJudged,
+} from "@reactive-agents/core";
+import { childRunScope, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import {
   JudgmentService,
   JudgmentTimeout,
@@ -15,6 +22,7 @@ import {
   evaluateAnswerForMe,
   makeToolPolicyGateLayer,
   withPreApprovedToolCall,
+  type AnswerForMeOptions,
   type AnswerForMeRequest,
 } from "../src/index.js";
 
@@ -583,6 +591,138 @@ describe("answer-for-me 3-tier approval cascade", () => {
         expect(out.judgment.decision).toBe("escalate-to-human");
         expect(judgeCalls).toBe(0);
         expect(humanCalls).toBe(1);
+      }
+    });
+  });
+
+  // A consumer that files events per run (the Cortex chat trail) drops an
+  // ApprovalJudged that names no run, so every publishing branch must name it.
+  describe("ApprovalJudged names the run that asked", () => {
+    const req: AnswerForMeRequest = {
+      toolName: "shell-execute",
+      arguments: { command: "bun test" },
+      resolvedEffect: "unknown",
+      workspaceRoots: ["/workspace/app"],
+    };
+    const verdict = (value: string, confidence: number): Layer.Layer<JudgmentService> =>
+      makeFakeJudgmentLayer(() =>
+        Effect.succeed({
+          verdict: { kind: "choice", value, probabilities: {}, confidence, calibrated: true },
+        }),
+      );
+
+    interface Branch {
+      readonly name: string;
+      /** Text only this branch writes, so a row cannot pass through another branch. */
+      readonly rationale: string;
+      readonly decision: ApprovalJudged["decision"];
+      readonly req?: AnswerForMeRequest;
+      readonly options?: AnswerForMeOptions;
+      readonly judge?: Layer.Layer<JudgmentService>;
+    }
+
+    const branches: readonly Branch[] = [
+      {
+        name: "red line",
+        rationale: "force",
+        decision: "escalate-to-human",
+        req: { ...req, arguments: { command: "git push --force origin main" } },
+        judge: verdict("approve", 0.99),
+      },
+      {
+        name: "effect filter",
+        rationale: "allowed effects",
+        decision: "escalate-to-human",
+        options: { allowedEffects: ["write"] },
+        judge: verdict("approve", 0.99),
+      },
+      { name: "no service", rationale: "not configured", decision: "escalate-to-human" },
+      {
+        name: "backend is not System-1",
+        rationale: "is not a System-1 backend",
+        decision: "escalate-to-human",
+        options: { system1Only: true },
+        judge: verdict("approve", 0.99),
+      },
+      {
+        name: "timeout",
+        rationale: "timed out after 20ms",
+        decision: "escalate-to-human",
+        options: { timeoutMs: 20 },
+        judge: makeFakeJudgmentLayer(() => Effect.never),
+      },
+      {
+        name: "failure",
+        rationale: "judge failed (",
+        decision: "escalate-to-human",
+        judge: makeFakeJudgmentLayer(() =>
+          Effect.fail(new JudgmentTimeout({ message: "backend gave up", timeoutMs: 50 })),
+        ),
+      },
+      {
+        name: "malformed",
+        rationale: "malformed verdict",
+        decision: "escalate-to-human",
+        judge: verdict("maybe-later", 0.99),
+      },
+      {
+        name: "low confidence",
+        rationale: "with low confidence",
+        decision: "escalate-to-human",
+        judge: verdict("approve", 0.1),
+      },
+      {
+        name: "escalate",
+        rationale: ") escalated ",
+        decision: "escalate-to-human",
+        judge: verdict("escalate-to-human", 0.95),
+      },
+      { name: "deny", rationale: ") denied ", decision: "deny", judge: verdict("deny", 0.95) },
+      { name: "approve", rationale: ") approved ", decision: "approve", judge: verdict("approve", 0.95) },
+    ];
+
+    /** Judge one call under `scope` and return the single event it published. */
+    const judgedEvent = async (
+      branch: Branch,
+      scope: <A>(effect: Effect.Effect<A>) => Effect.Effect<A>,
+    ): Promise<ApprovalJudged> => {
+      const events: ApprovalJudged[] = [];
+      const asked = evaluateAnswerForMe(branch.req ?? req, branch.options);
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const bus = yield* EventBus;
+          yield* bus.on("ApprovalJudged", (ev) => Effect.sync(() => void events.push(ev)));
+          yield* scope(branch.judge ? asked.pipe(Effect.provide(branch.judge)) : asked);
+        }).pipe(Effect.provide(EventBusLive)),
+      );
+      expect(events).toHaveLength(1);
+      const event = events[0]!;
+      expect(event.rationale).toContain(branch.rationale);
+      expect(event.decision).toBe(branch.decision);
+      return event;
+    };
+
+    const parent = rootContext("task-parent", "agent-a");
+
+    for (const branch of branches) {
+      it(`${branch.name}: carries the run's task id`, async () => {
+        const event = await judgedEvent(branch, withRunScope(parent));
+        expect(event.taskId).toBe("task-parent");
+      });
+
+      it(`${branch.name}: has no taskId key outside a run`, async () => {
+        const event = await judgedEvent(branch, (effect) => effect);
+        expect(Object.hasOwn(event, "taskId")).toBe(false);
+      });
+    }
+
+    it("a sub-agent's judge names the sub-agent's own task, not the parent's or its run id", async () => {
+      const child = { ...childContext(parent, "sub"), taskId: "task-child" };
+      for (const branch of branches) {
+        const event = await judgedEvent(branch, (effect) =>
+          effect.pipe(childRunScope(child), withRunScope(parent)),
+        );
+        expect(event.taskId).toBe("task-child");
       }
     });
   });
