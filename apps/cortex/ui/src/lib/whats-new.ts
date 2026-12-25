@@ -48,6 +48,41 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
         detail: "The approval posture selector in Settings and the UI uses the framework's five postures, forwarded to chats, runs and gateway agents alike.",
       },
       {
+        kind: "new",
+        title: "Background commands",
+        detail: "Ask an agent to run a shell command in the background. It returns at once, shows in the Background processes popover, and stops when the server stops.",
+      },
+      {
+        kind: "improved",
+        title: "Clearer shell results",
+        detail: "Error output has its own collapsible section, a failed command shows its exit code, and long results keep both after a reload.",
+      },
+      {
+        kind: "improved",
+        title: "Approval judge trail",
+        detail: "When the judge hands a tool call to you, the run view lists its decision and reason.",
+      },
+      {
+        kind: "fixed",
+        title: "Approving a freshly loaded MCP tool",
+        detail: "Approving a tool of a server loaded in the same chat turn now resumes the run instead of failing.",
+      },
+      {
+        kind: "fixed",
+        title: "Saved defaults on first load",
+        detail: "Lab, the first chat and new-chat forms open on your saved provider and model.",
+      },
+      {
+        kind: "fixed",
+        title: "Destructive actions ask first",
+        detail: "Deleting or removing something now asks for confirmation before it runs.",
+      },
+      {
+        kind: "fixed",
+        title: "Edit and rerun restores the whole run",
+        detail: "Lab and the desk can pick a tool posture, and Edit and rerun now restores every run option, including posture, workspace and MCP servers.",
+      },
+      {
         kind: "fixed",
         title: "Long names no longer hide actions",
         detail: "A very long agent or reflex name now wraps inside its row, so Run, Pause, Edit and Export in Lab → Agents stay reachable. The New chat dialog keeps Cancel and Create pinned.",

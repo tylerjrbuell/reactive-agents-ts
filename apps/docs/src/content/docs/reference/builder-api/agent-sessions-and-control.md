@@ -38,6 +38,8 @@ console.log(reply2.toolsUsed) // ["web-search"]
 Failures differ by path. On the tool-capable path a failed run resolves with `failed: true` and the cause on `error`. On the direct LLM path a failed model call (for example a model that is not pulled) rejects with the provider's own error: `err.message` is the cause, with no `LLMError: ` prefix, and `err._tag` names the error class. The direct path is not a run, so it has no result to carry a failure in. `runStream()` reports the same model failure as a `StreamCompleted` with `success: false`.
 
 ```typescript
+import type { ToolPosture } from 'reactive-agents'
+
 interface ChatReply {
     message: string
     toolsUsed?: string[] // Set when tools were invoked
@@ -52,6 +54,7 @@ interface ChatOptions {
     useTools?: boolean // Override auto-routing
     maxIterations?: number // Cap for tool-capable path (default: 5) — honored by the engine
     extraContext?: string // Optional context prepended (direct-LLM path only)
+    toolPosture?: ToolPosture // Recorded on run-started; does not change the approval policy
 }
 ```
 

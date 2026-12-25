@@ -12,10 +12,10 @@ updated: 2026-12-24
 
 ---
 
-## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #600, `d57ea7b8e`)
+## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #627, `2b84755cf`)
 
-- **On `dev`, unreleased:** approval postures + `answer-for-me`, shell classifier + `coding` toolset, Cortex `/api/ops` + `rax cortex` client + Offer Cards, `rax reflex`, narrow-only fleet delegation, lazy MCP one-call connect (`#597`/`#600`), Anthropic `defer_loading` (adapter only), pluggable run/budget stores, opt-in Markdown memory sync (`#591`), observation masking/spillover, `postToolVerify`. Notes: `guides/whats-new.mdx`, `.changeset/`.
-- **Before tag:** merge `main` → `dev` (v0.23.0 release sync missing on `dev`; conflict in `apps/cortex/package.json`, owner approval first); `skills-system-prompt-separation` fails only in the per-package runtime suite (with CI Sentinel); rerun CI + release rehearsal.
+- **On `dev`, unreleased:** approval postures + `answer-for-me`, shell classifier + `coding` toolset, Cortex `/api/ops` + `rax cortex` client + Offer Cards, `rax reflex`, narrow-only fleet delegation, lazy MCP one-call connect (`#597`/`#600`), Anthropic `defer_loading` (adapter only), pluggable run/budget stores, opt-in Markdown memory sync (`#591`), observation masking/spillover, model escalation (`#598`), `<server>/*` allow-list, shell result contract, background shell in Cortex, stricter claim checks (`#606`–`#627`). `postToolVerify` removed (`#596`). Notes: `guides/whats-new.mdx`, `.changeset/`.
+- **Before tag:** merge `main` → `dev` (v0.23.0 release sync missing on `dev`; conflict in `apps/cortex/package.json`, owner approval first); the 36 changesets consumed by v0.23.0 are still on `dev` until that merge; rerun CI + release rehearsal. Issue `#628` (sub-agent approvals) open.
 - **Follow-ups:** no builder option or docs page for `markdownSync`; nothing sets `deferLoading` yet.
 
 ## 2026-12-22 — v0.23.0 tagged (`bf85b1a2d`, 2026-12-21); release notes stamped after the tag
