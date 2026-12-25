@@ -139,6 +139,19 @@ describe("plan recon: eligibility (effect === 'read' only)", () => {
     expect(reconEligibleSchemas(baseInput({ harness: RECON_ON, posture: "plan", allowedTools: ["x"] }))).toEqual([]);
   });
 
+  it("a '<server>/*' allow-list entry admits that server's read tools; an exact entry excludes its siblings", () => {
+    const allToolSchemas = [
+      read("umami/list_websites"),
+      read("umami/get_stats"),
+      { ...read("umami/delete_website"), effect: "write" as const },
+      read("github/list_commits"),
+    ];
+    const eligible = (allowedTools: readonly string[]) =>
+      reconEligibleSchemas(baseInput({ harness: RECON_ON, posture: "plan", allToolSchemas, allowedTools })).map((t) => t.name);
+    expect(eligible(["umami/*"])).toEqual(["umami/list_websites", "umami/get_stats"]);
+    expect(eligible(["umami/list_websites"])).toEqual(["umami/list_websites"]);
+  });
+
   it("the flag resolves default OFF and turns on by config", () => {
     expect(resolveHarnessConfig().planRecon).toBeUndefined();
     expect(resolveHarnessConfig({ planRecon: true }).planRecon).toBe(true);

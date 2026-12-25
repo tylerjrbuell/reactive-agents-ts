@@ -472,6 +472,7 @@ export {
   type ApprovalVerdict,
   type ApprovalVerdictInput,
 } from "./governance/approval-verdict.js";
+export { matchesAllowedTool } from "./governance/allowed-tools-match.js";
 export { ToolResultCache, ToolResultCacheLive } from "./caching/index.js";
 export type { ToolResultCacheConfig, ToolCacheStats } from "./caching/index.js";
 

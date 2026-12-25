@@ -1,30 +1,17 @@
 /**
- * allowed-tools-match.ts — Prefix-aware `allowedTools` matching and dynamic
- * expansion for MCP servers loaded mid-run via `load_mcp_server` (Item 289 / B6).
+ * allowed-tools-match.ts — dynamic `allowedTools` expansion for MCP servers
+ * loaded mid-run via `load_mcp_server` (Item 289 / B6). The matching rule itself
+ * is `matchesAllowedTool` in `@reactive-agents/tools`.
  *
- * Shared by `tool-observe.ts` (execution gate) and `tool-surface.ts` /
- * `resolve-think-surface.ts` (think-phase surface) so `visible`/`callable` and
- * the `allowedTools` execution gate always agree.
+ * Shared by `tool-observe.ts` (execution gate) and `resolve-think-surface.ts`
+ * (the tools a turn shows) so `visible`/`callable` and the `allowedTools`
+ * execution gate always agree.
  */
+import { matchesAllowedTool } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/step.js";
 
 /** Tool name used to hydrate a lazy MCP server mid-run. */
 const LOAD_MCP_SERVER_TOOL = "load_mcp_server";
-
-/**
- * Does `toolName` match any entry in `allowed`?
- * Supports exact matches and `<server>/*` prefix globs (matching `<server>/<tool>`).
- */
-export function matchesAllowedTool(toolName: string, allowed: readonly string[]): boolean {
-  for (const entry of allowed) {
-    if (entry === toolName) return true;
-    if (entry.endsWith("/*")) {
-      const prefix = entry.slice(0, -1); // keeps trailing "/"
-      if (toolName.startsWith(prefix) && toolName.length > prefix.length) return true;
-    }
-  }
-  return false;
-}
 
 function addServerPattern(target: Set<string>, server: unknown): void {
   if (typeof server !== "string") return;

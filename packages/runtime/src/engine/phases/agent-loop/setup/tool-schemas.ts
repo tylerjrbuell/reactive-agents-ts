@@ -29,6 +29,7 @@ import {
   resolveBuiltinNames,
   buildFinalAnswerDescription,
   buildFinalAnswerOutputDescription,
+  matchesAllowedTool,
   toolEffect,
 } from "@reactive-agents/tools";
 import type { ShellCommandPolicy, ToolDefinition, ToolEffect, ToolParameter } from "@reactive-agents/tools";
@@ -259,7 +260,7 @@ export const prepareReasoningToolSchemas = (
       );
     } else if (effectiveAllowedTools.length > 0) {
       availableToolSchemas = availableToolSchemas.filter(ts =>
-        effectiveAllowedTools.includes(ts.name)
+        matchesAllowedTool(ts.name, effectiveAllowedTools)
       );
     }
 
@@ -339,7 +340,7 @@ export const prepareReasoningToolSchemas = (
     const exposedToolSchemas = exposedAfterBuiltins.filter(
       (ts) =>
         !forbiddenSet.has(ts.name) &&
-        (effectiveAllowedTools.length === 0 || effectiveAllowedTools.includes(ts.name)),
+        (effectiveAllowedTools.length === 0 || matchesAllowedTool(ts.name, effectiveAllowedTools)),
     );
 
     return { availableToolSchemas, availableToolNames, exposedToolSchemas };

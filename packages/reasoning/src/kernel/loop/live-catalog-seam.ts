@@ -16,7 +16,8 @@
  * not change return at the first line: the input is untouched.
  */
 import { Effect, Option } from "effect";
-import { loadedMcpPatterns, matchesAllowedTool } from "../capabilities/act/allowed-tools-match.js";
+import { matchesAllowedTool } from "@reactive-agents/tools";
+import { loadedMcpPatterns } from "../capabilities/act/allowed-tools-match.js";
 import type { ReasoningStep } from "../../types/index.js";
 import { liveToolCatalog, type LiveToolSource } from "../capabilities/act/live-tool-catalog.js";
 import type { KernelContext, KernelInput } from "../state/kernel-state.js";

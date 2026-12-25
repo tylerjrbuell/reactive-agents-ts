@@ -12,7 +12,7 @@
  * `scripts/check-projection.sh`); this stage supplies its inputs.
  */
 import { Effect, Option, Ref } from "effect";
-import { ToolService, currentDiscoveredToolsStore } from "@reactive-agents/tools";
+import { ToolService, currentDiscoveredToolsStore, matchesAllowedTool } from "@reactive-agents/tools";
 import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
@@ -23,7 +23,7 @@ import { transitionState, asKernelStateLike, type KernelState, type KernelContex
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { liveToolCatalog } from "../act/live-tool-catalog.js";
-import { dynamicAllowedFromLoadedMcp, loadedMcpPatterns, matchesAllowedTool } from "../act/allowed-tools-match.js";
+import { dynamicAllowedFromLoadedMcp, loadedMcpPatterns } from "../act/allowed-tools-match.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
 import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
