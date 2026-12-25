@@ -165,7 +165,8 @@ const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone:
   "tool-grounded": {
     label: "Tool-grounded",
     tone: "ok",
-    meaning: "At least one tool call succeeded and no check on the evidence trail lowered the grade.",
+    meaning:
+      "At least one tool call succeeded and no check on the evidence trail lowered the grade. This grades the run as a whole: it does not show that each statement in the answer came from a tool result.",
   },
   "partially-grounded": {
     label: "Partially grounded",
@@ -176,7 +177,8 @@ const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone:
   ungrounded: {
     label: "Ungrounded",
     tone: "neutral",
-    meaning: "The run made no tool calls: the model answered from itself. That is expected for a question that needs no tools.",
+    meaning:
+      "The run made no tool calls: the model answered from itself. That is expected for a question that needs no tools. If the answer reports tool output, no tool call in this run backs it.",
   },
   abstained: { label: "Abstained", tone: "neutral", meaning: "The agent declined to answer." },
   failed: { label: "Failed", tone: "bad", meaning: "The run did not succeed." },
@@ -378,4 +380,64 @@ export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}
     footnote: RECEIPT_FOOTNOTE,
     rawJson: rawJsonOf(receipt),
   };
+}
+
+/** Why an answer carries a flag: `ungrounded` = no tool call in the run, `partially-grounded` = a hole in the evidence trail, `verifier-did-not-pass` = the verifier rejected or escalated the answer. */
+export type AnswerFlagKind = "ungrounded" | "partially-grounded" | "verifier-did-not-pass";
+
+/** A short flag to draw on the answer itself, with the plain reason. */
+export interface AnswerFlagView {
+  readonly kind: AnswerFlagKind;
+  /** `warn` for a hole or a verifier that did not pass, `neutral` for a run with no tool call. */
+  readonly tone: "warn" | "neutral";
+  /** Short label, for example "No tool call backs this answer". */
+  readonly title: string;
+  /** The plain reason, from fields the receipt already carries. */
+  readonly reason: string;
+}
+
+/**
+ * The flag an answer should wear, read from its receipt, or `undefined` when there is nothing to
+ * flag. Pure, and reads only fields the receipt already has (`verdict`, `verifierVerdict`,
+ * `deliverables`, `toolCallStats`, `replayed`): it adds no check of its own, and the receipt has
+ * no per-statement ledger, so it never says which statement failed.
+ *
+ * Flagged: an `ungrounded` run, a `partially-grounded` run, and any run whose verifier rejected
+ * or escalated the answer. Not flagged: `tool-grounded`, `abstained` and `failed` (the run
+ * ending note already says so), a replayed answer (no run produced it), and anything that is not
+ * a receipt.
+ */
+export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
+  const r = record(receipt);
+  const verdict = str(r?.["verdict"]);
+  if (r === undefined || verdict === undefined || r["replayed"] === true) return undefined;
+  if (verdict === "abstained" || verdict === "failed") return undefined;
+  const verifier = str(r["verifierVerdict"]);
+  if (verifier === "reject" || verifier === "escalate") {
+    return {
+      kind: "verifier-did-not-pass",
+      tone: "warn",
+      title: "The verifier did not pass this answer",
+      reason: "The verifier checked the answer and it did not pass. Open the receipt to see what the run did.",
+    };
+  }
+  if (verdict === "ungrounded") {
+    return {
+      kind: "ungrounded",
+      tone: "neutral",
+      title: "No tool call backs this answer",
+      reason: "The model answered from itself. If the answer reports tool output, no tool call in this run produced it.",
+    };
+  }
+  if (verdict === "partially-grounded") {
+    const missing = deliverablesOf(r).some((d) => !d.produced);
+    const stats = toolsOf(r);
+    const reason = missing
+      ? "A deliverable the run declared was not produced."
+      : stats.ok === 0 && (stats.failed ?? 0) > 0
+        ? "Every tool call failed, so no tool result backs this answer."
+        : "The evidence trail has a hole: a tool failure was left unresolved, or a check on the answer failed.";
+    return { kind: "partially-grounded", tone: "warn", title: "Only part of this answer is backed by the run", reason };
+  }
+  return undefined;
 }
