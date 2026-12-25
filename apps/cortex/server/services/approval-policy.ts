@@ -47,7 +47,10 @@ export interface CortexAnswerForMe {
   readonly enabled?: boolean;
   readonly model?: string;
   readonly minConfidence?: number;
-  /** Deadline for one judge call in ms (framework default 3000); past it the call goes to a person. */
+  /**
+   * Approval deadline in ms: past it the call goes to a person. Absent = the judgment setup's
+   * `timeoutMs`, else the backend's default (10000 for Ollama, 3000 for the others).
+   */
   readonly timeoutMs?: number;
   readonly allowedEffects?: readonly JudgedEffect[];
   readonly system1Only?: boolean;

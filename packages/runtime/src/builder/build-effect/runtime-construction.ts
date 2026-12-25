@@ -697,6 +697,12 @@ export const buildBaseRuntimeAndEngine = (
           state._approvalPolicy?.answerForMe?.model ??
           state._policy?.tools?.answerForMe?.model ??
           state._judgmentOptions?.model;
+        // Unset everywhere: the judge uses its backend's default (`defaultAnswerTimeoutMs`).
+        const timeoutMs = [
+          state._approvalPolicy?.answerForMe?.timeoutMs,
+          state._policy?.tools?.answerForMe?.timeoutMs,
+          state._judgmentOptions?.timeoutMs,
+        ].find((ms) => ms !== undefined && Number.isFinite(ms) && ms > 0);
         const mergedAnswerForMe =
           postureIsAnswerForMe ||
           state._approvalPolicy?.answerForMe !== undefined ||
@@ -705,6 +711,7 @@ export const buildBaseRuntimeAndEngine = (
                 ...(state._policy?.tools?.answerForMe ?? {}),
                 ...(state._approvalPolicy?.answerForMe ?? {}),
                 ...(model !== undefined ? { model } : {}),
+                ...(timeoutMs !== undefined ? { timeoutMs } : {}),
                 // Auto Stage-2: restrict judging to unknown-effect calls on System-1 backends only;
                 // destructive calls and non-System-1/session-LLM fallbacks always pause for a person.
                 ...(postureIsAuto

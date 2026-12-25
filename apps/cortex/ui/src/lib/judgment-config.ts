@@ -16,7 +16,7 @@ export interface JudgmentFormConfig {
   /** Absent = the framework default by presence: `jev` with a TypeSafe key, else `llm`. */
   readonly backend?: JudgmentBackendChoice;
   readonly model?: string;
-  /** Per-request timeout in ms. */
+  /** Request timeout in ms, and the Answer for me approval deadline ({@link judgmentTimeoutNote}). */
   readonly timeoutMs?: number;
   /** Backend base URL (jev: TypeSafe API root; ollama: server root). */
   readonly baseUrl?: string;
@@ -82,6 +82,22 @@ export function activeBackendOf(j: JudgmentFormConfig, key: TypesafeKeySource): 
 export function judgmentHeadOf(j: JudgmentFormConfig | undefined): string {
   if (!j || !j.enabled) return "off";
   return j.backend ? `on · ${j.backend}` : "on · automatic";
+}
+
+/**
+ * Hint under Timeout. One value sets two limits whose defaults differ: the request timeout and the
+ * approval deadline. The agent's own model (`llm`) has no request timeout here, so only the deadline applies.
+ */
+export function judgmentTimeoutNote(backend: JudgmentBackendChoice): string {
+  const deadline = "how long Answer for me waits for the judge before it asks a person";
+  switch (backend) {
+    case "ollama":
+      return `Limits each judgment request, and ${deadline}. Blank: 30 s per request, 10 s for Answer for me. Raise it for a slow or shared local GPU.`;
+    case "jev":
+      return `Limits each judgment request, and ${deadline}. Blank: 10 s per request, 3 s for Answer for me.`;
+    case "llm":
+      return `Sets ${deadline}. Blank: 3 s.`;
+  }
 }
 
 /** The Ollama System One model hints: the framework default and the vision models its docs name. */

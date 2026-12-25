@@ -644,6 +644,10 @@ const agent = await ReactiveAgents.create()
 
 With the default `"additive"` strictness, enabling the battery can never cause an input that passes today to start being blocked — it can only catch things the regex table misses (a paraphrased injection attempt, for example) or escalate a regex hit's severity when the battery agrees.
 
+### Approval judge
+
+With the opt-in `answer-for-me` tool posture, the judgment backend looks at a gated tool call before a person does. How long the run waits for it depends on the backend: see [Approval judge deadline](/reference/builder-api/safety-and-quality/#approval-judge-deadline).
+
 ## Observability
 
 Every judgment call emits `JudgmentEvaluated` (success) or `JudgmentFailed` (error) on the `EventBus`, tagged with a `site` name and the backend that answered. Shadow sites additionally emit `JudgmentShadow` events carrying the judgment's answer, the existing decision, an agreement verdict, and the answer's own `confidence` (`null` for Noul questions, which have no separate confidence value) — enough to bucket "high-confidence disagreement" (a real gap worth investigating) from "low-confidence disagreement" (noise) directly from event data, without re-running a fresh measurement each time.

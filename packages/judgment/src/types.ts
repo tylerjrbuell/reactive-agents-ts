@@ -167,6 +167,30 @@ export type JudgmentConfig = Schema.Schema.Type<typeof JudgmentConfig>;
 
 export const DEFAULT_TIMEOUT_MS = 3000;
 
+/** Names of the backends this package ships. `JudgmentBackend.name` stays `string`: a custom backend picks its own. */
+export type JudgmentBackendName = "jev" | "llm" | "ollama";
+
+const ANSWER_TIMEOUT_MS: Readonly<Record<JudgmentBackendName, number>> = {
+  jev: DEFAULT_TIMEOUT_MS,
+  // Unmeasured: no latency data for the `llm` backend yet.
+  llm: DEFAULT_TIMEOUT_MS,
+  // A shared local GPU answered in 3.9 to 4.4 s.
+  ollama: 10_000,
+};
+
+const isShippedBackend = (name: string): name is JudgmentBackendName => Object.hasOwn(ANSWER_TIMEOUT_MS, name);
+
+/**
+ * Default time in ms that a caller which blocks on an answer (such as the
+ * approval judge) waits before it takes its fallback. Pass `JudgmentService.backend`;
+ * an unknown or absent name gives `DEFAULT_TIMEOUT_MS`. The `llm` value is unmeasured.
+ *
+ * This is not the backend's own per-request timeout, which ends each request for
+ * every caller (30 s for `ollama`, long enough for a cold model load).
+ */
+export const defaultAnswerTimeoutMs = (backend: string | undefined): number =>
+  backend !== undefined && isShippedBackend(backend) ? ANSWER_TIMEOUT_MS[backend] : DEFAULT_TIMEOUT_MS;
+
 /** The three question primitives supported by the judgment interface. */
 export type JudgmentQuestionKind = "noul" | "choice" | "score";
 

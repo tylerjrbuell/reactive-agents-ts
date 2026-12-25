@@ -26,7 +26,12 @@ export interface CortexJudgmentConfig {
   readonly backend?: CortexJudgmentBackend;
   /** Backend model id (jev catalog name, Ollama model such as `nimble`). */
   readonly model?: string;
-  /** Per-request timeout in ms (framework default 3000 for jev, 30000 for Ollama). */
+  /**
+   * Request timeout in ms for jev and Ollama (default: 10000 per attempt for jev, 30000 for Ollama).
+   * On every backend also the approval deadline: how long an Answer for me run waits for the judge
+   * before the call goes to a person, unless `approvalPolicy.answerForMe.timeoutMs` is set
+   * (default: 10000 for Ollama, 3000 for the others).
+   */
   readonly timeoutMs?: number;
   /** Backend base URL (TypeSafe API root for jev, Ollama server root for ollama). */
   readonly baseUrl?: string;
