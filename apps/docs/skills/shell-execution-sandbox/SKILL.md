@@ -147,6 +147,24 @@ shellExecuteHandler({
 })
 ```
 
+### Background commands
+
+`shell-execute` with `background: true` returns a `processId` at once and the command keeps running. It needs a `BackgroundProcessService`:
+
+```ts
+import { BackgroundProcessServiceLive } from "@reactive-agents/tools";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withReasoning()
+  .withTools({ terminal: true })
+  .withLayers(BackgroundProcessServiceLive)
+  .build();
+```
+
+- Without the service, in the Docker sandbox or in the read-only shell (`readOnlyShellConfig()`), the call fails and the command does not run.
+- The model is not notified when the command ends. It uses `manage-processes` (`list`, `output`, `stop`) to read the status and output or to stop it.
+
 ### Audit logging
 
 ```ts

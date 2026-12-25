@@ -1,8 +1,9 @@
 /**
  * Runtime wiring for {@link BackgroundProcessService}. Connects process
- * lifecycle events to the runtime `EventBus` and delivers reactive wakeup
- * events (`process.completed:<processId>`) to `WaitService` when present,
- * waking waiting Bots at 0 LLM tokens.
+ * lifecycle events to the runtime `EventBus` and, when `WaitService` is
+ * present, resolves a wait registered under `process.completed:<processId>`
+ * when that process exits. The framework registers no such wait itself, so by
+ * default a process exit wakes no one.
  */
 import { Effect, Layer, Option } from "effect";
 import { EventBus } from "@reactive-agents/core";

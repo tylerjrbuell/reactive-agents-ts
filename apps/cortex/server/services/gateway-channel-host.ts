@@ -306,7 +306,14 @@ export class GatewayChannelHost {
       const mcpConfigs = getEnabledMcpConfigsByIds(this.db, mcpIds);
       const params = this.toBuildParams({ agentId, name, config, mcpConfigs });
       h.gateway = params.gateway;
-      const agent = await buildCortexAgent({ ...params, gateway: params.gateway ?? {}, channelAdapters: built.adapters });
+      const agent = await buildCortexAgent({
+        ...params,
+        gateway: params.gateway ?? {},
+        channelAdapters: built.adapters,
+        // Background processes only when no channel is hosted here: this one agent answers every sender
+        // it admits and knows no owner role (`channel-hub-resolver.ts` does), so they would share them.
+        ...(built.adapters.length === 0 ? { processOwner: { botId: agentId } } : {}),
+      });
       // (an empty adapter list leaves `.withChannels` off: only the gateway loop and its crons run)
       h.agent = agent;
 

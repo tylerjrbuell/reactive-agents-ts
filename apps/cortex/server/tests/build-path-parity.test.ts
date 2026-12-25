@@ -48,6 +48,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
   rawConfig: true, durableRuns: true, approvalPolicy: true, toolPolicy: true, builtinSkillPins: true, judgment: true, fastOllamaModel: true,
   gateway: true, channelAdapters: true, terminalShellReadOnly: true, terminalShellEnv: true,
+  processOwner: true,
 };
 
 /**
@@ -98,6 +99,10 @@ const PATH_SPECIFIC: Partial<Record<keyof BuildCortexAgentParams, { readonly pat
   terminalShellEnv: {
     paths: [],
     why: "the run token env (`run-shell-lease.ts`) is attached at build time, after the params exist, and only when the server holds token credentials; never part of the shared config",
+  },
+  processOwner: {
+    paths: [],
+    why: "the session, bot or run id that owns the shell's background processes, attached at build time beside terminalShellEnv; background-shell.test.ts covers it",
   },
   fastOllamaModel: {
     paths: [],

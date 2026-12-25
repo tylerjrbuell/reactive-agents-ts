@@ -246,7 +246,7 @@ export function createLivePeerBotExecutor(
           `${peerRow.name || peerRow.agent_id} (delegated)`,
         );
 
-        const agent = await buildAgent(buildParams);
+        const agent = await buildAgent({ ...buildParams, processOwner: { botId: peerRow.agent_id, runId: childRunId } });
         // With an ingest sink the child run's bus events are stored under its own run id, so the leg's
         // child run is a first-class run in Cortex (events, receipt) and not just a stats row. Without
         // a sink (unit overrides) nothing is forwarded.

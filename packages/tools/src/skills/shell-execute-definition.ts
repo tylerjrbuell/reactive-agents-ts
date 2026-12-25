@@ -137,7 +137,8 @@ export function shellExecuteToolFor(
         type: "boolean",
         description:
           "When true, start the command in the background and return immediately with { processId, status: 'running', message }. " +
-          "You will be notified automatically when it finishes; use manage-processes only to list, inspect output, or stop. Defaults to false.",
+          "You are not notified when it finishes: use manage-processes to see its output or stop it. " +
+          "Fails without running the command when this shell cannot run background processes. Defaults to false.",
         required: false,
       },
       {

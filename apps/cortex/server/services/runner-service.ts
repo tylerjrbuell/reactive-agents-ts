@@ -501,7 +501,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       // laid over it (a fork has no hash guard: a different config is the point).
       createShellLease: (crashed: CrashedRun, leaseKey: string) =>
         deskShellLease(options, crashed.launch, leaseKey),
-      buildAgent: ({ agentId, launch }: CrashedRun, shellEnv?: Record<string, string>) =>
+      buildAgent: ({ agentId, launch, runId }: CrashedRun, shellEnv?: Record<string, string>) =>
         Effect.gen(function* () {
           const providerRaw = launch.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";
           const mcpConfigs =
@@ -512,6 +512,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           const buildParams: BuildCortexAgentParams = {
             ...launchParamsToBuildParams(launch, providerRaw, mcpConfigs),
             agentId,
+            processOwner: { runId }, // the parent's: the new run has no id yet and carries on its processes
             ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
             ...(shellEnv !== undefined ? { terminalShellEnv: shellEnv } : {}),
           };
@@ -559,11 +560,12 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               : [];
 
           const fastOllamaModel = options.db ? settingsFastOllamaModel(options.db) : undefined;
+          const runId = generateTaskId();
           const buildParams: BuildCortexAgentParams = {
             ...launchParamsToBuildParams(params, providerRaw, mcpConfigs),
+            processOwner: { runId },
             ...(fastOllamaModel !== undefined ? { fastOllamaModel } : {}),
           };
-          const runId = generateTaskId();
           // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
           // Stored launchParamsJson stays unchanged; the directory is dropped when the run ends (`scratchRemover`).
           const { params: scopedBuildParams, scratchDir } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);

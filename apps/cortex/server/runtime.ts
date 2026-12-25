@@ -1,6 +1,7 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Scope } from "effect";
 import { dirname } from "node:path";
 import type { Database } from "bun:sqlite";
+import { makeBackgroundProcessService } from "@reactive-agents/tools";
 import { openDatabase } from "./db/schema.js";
 import { CortexIngestServiceLive, CortexIngestService } from "./services/ingest-service.js";
 import { CortexEventBridge, CortexEventBridgeLive } from "./services/event-bridge.js";
@@ -77,7 +78,17 @@ export function createCortexRuntime(config: CortexConfig): CortexRuntime {
   const gateway = new GatewayProcessManager(db, ingestLayer);
   // Not started here: `startCortexServer` attaches it to the gateway and starts it (a bare runtime in a test hosts nothing).
   const hub = new ChannelHub({ db, ingestLayer, toBuildParams: gatewayConfigToBuildParams });
+  // One background process service for the server's lifetime; every shell agent gets its owner's view of
+  // it (`processes.viewFor`), so evicting or rebuilding an agent leaves its processes running. The scope
+  // is never closed: its only finalizer is `stopAll`, which shutdown calls through the registry.
   const processes = new BackgroundProcessRegistry();
+  processes.attachService(
+    Effect.runSync(
+      Effect.flatMap(Scope.make(), (scope) =>
+        makeBackgroundProcessService({ onExit: (event) => void processes.recordCompleted(event) }).pipe(Scope.extend(scope)),
+      ),
+    ),
+  );
   installBackgroundProcessRegistry(processes);
 
   return {
