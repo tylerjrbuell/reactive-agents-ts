@@ -1,0 +1,1442 @@
+{
+  "generatedAt": "2026-12-25T11:47:58.960Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 4086.01369,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGDY0E8F91VSW0V9MEB8DC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1195.5225600000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGE1ZG9MZWE4TD1XC2HJA0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 1003.1606849999989,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGE351MTY2SQ2V6M2YAWS5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3408,
+          "durationMs": 1279.7318400000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGE44NGQZZGA2SX881ZAFV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3408,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 1177.171687,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGE5CX64KFF48E1YWA6J1T",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3404,
+      "meanBilledTokens": 3404,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1748,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 1122.0346010000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGE6HX1HWHECBC92E7QFDT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1016.0479940000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGE7N8FW2AY6R21X1C3FNH",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 824.803656,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGE8N883RE7WPB4BX11DND",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3339,
+          "durationMs": 1041.6969910000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGE9F90B5XGJ7WYCC4ZXXC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3339,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 1001.2801240000008,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEAG4TSAYE4Q3DDTFWWWM",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3390,
+      "meanBilledTokens": 3390,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1001,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 1143.2953830000006,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGEBFPMJ8NEFNHK987WEWK",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1017.5590880000018,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGECKK06D2KH5YTH1RR6G0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 823.3898499999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGEDKNC73A6V9TDR095QE9",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3339,
+          "durationMs": 1052.7806380000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEEDP4F83YKFVXTYNKHZD",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3339,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 997.3638040000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEFESCWFE5DGAHZD9MWPR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3390,
+      "meanBilledTokens": 3390,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1007,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 1124.9366310000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGEGE76ZK84C0FJ5K85TQE",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1029.1970490000022,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGEHHPX11CWBV5TZKF3G7Z",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 848.4248950000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGEJJ1PWBR4T5K5D7JGN0W",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3339,
+          "durationMs": 1049.2944439999992,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEKCTTK84VXHMCTTDB0TA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3339,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 1003.7773880000022,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEMDVEMHN201RJ596WK9X",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3390,
+      "meanBilledTokens": 3390,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1011,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 1148.093794999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGENDHVA5YJSZGM0YHJQRF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1019.4577690000006,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGEPHQ3N4V5Y271ERE334F",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 828.9283539999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGEQHT6EWM22364TR792AB",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3339,
+          "durationMs": 1054.0108550000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGERBZ96NKNV14HF2PP1CW",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3339,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 1009.2398030000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGESD6SNGPWD6DRJMFZ48V",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3390,
+      "meanBilledTokens": 3390,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1012,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "cogito-8b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3417,
+          "durationMs": 1137.629660999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Looking at the settings.json file content, I do not see a \"retries\" setting in the provided data. The file only contains service configuration with fields like \"service\", \"timeoutMs\", \"port\", and \"region\".",
+          "traceId": "01MAPGETD1PG05482SKME6S01D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3417,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3409,
+          "durationMs": 1023.4941880000042,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Based on the settings.json file content, the \"retries\" setting is not explicitly defined. Therefore, the value of the \"retries\" setting is not present in the provided configuration.",
+          "traceId": "01MAPGEVGT308CSR12HF9M807X",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3409,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3386,
+          "durationMs": 833.2078609999953,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file.",
+          "traceId": "01MAPGEWH2XKTYKMKWF8XKHBR7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3386,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3339,
+          "durationMs": 1057.0905239999993,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEXBBR6RRJSWVVE1DYY92",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3339,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3401,
+          "durationMs": 1004.1118060000008,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The \"retries\" setting is not present in the provided settings.json file. Therefore, the value of the \"retries\" setting is not available.",
+          "traceId": "01MAPGEYCKWP7CVHWXX2QNWA8Z",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3401,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.8
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3390,
+      "meanBilledTokens": 3390,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1011,
+      "passRate": 1,
+      "solveRate": 0.8,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.8
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.8
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.19999999999999984
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.19999999999999984
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.19999999999999984
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.19999999999999984
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.19999999999999984
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.19999999999999984
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798199242104-8bi3043h",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798199242104-8bi3043h --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.8
+        },
+        {
+          "k": 2,
+          "estimate": 0.6000000000000001
+        },
+        {
+          "k": 4,
+          "estimate": 0.2
+        }
+      ]
+    }
+  ]
+}

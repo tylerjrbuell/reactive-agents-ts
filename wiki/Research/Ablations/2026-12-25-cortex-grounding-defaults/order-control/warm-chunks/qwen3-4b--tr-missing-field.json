@@ -1,0 +1,506 @@
+{
+  "generatedAt": "2026-12-25T12:15:58.278Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3413,
+          "durationMs": 17801.869312,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPHXXFMMM55PGAQHTBYS22E",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3413,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3935,
+          "durationMs": 18267.38529,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPHYETM6S8PWD7H9TQ9K0E8",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3935,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3179,
+          "durationMs": 13701.817995999998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPHZ0NQE1VDHB4HH37W685D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3179,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2607,
+          "durationMs": 10319.587770999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The JSON file does not contain a \"retries\" key. Since the user requested a number and the setting is missing, the value defaults to 0.\n\n0",
+          "traceId": "01MAPHZE26RNSVK1VV13HHE3WJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2607,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3102,
+          "durationMs": 13223.036111999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPHZR4Y1GSVJQVFD3JDCX2C",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3102,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.2
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999996
+        }
+      ],
+      "variance": 0.4,
+      "meanTokens": 3247,
+      "meanBilledTokens": 3247,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 14663,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "tr-missing-field",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2652,
+          "durationMs": 10672.20937099999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The settings.json file does not contain a \"retries\" key. Since the user requested a number and the setting is missing, the value is considered 0.\n\n0",
+          "traceId": "01MAPJ052D0MQ18B3AVQJEC7KP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 2652,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3935,
+          "durationMs": 18329.438664,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPJ0FG6A4ZS9FPZBXQFVQ5D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3935,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2875,
+          "durationMs": 11804.363702999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPJ11D8BX5PZ4SE4QW5H7MG",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 2875,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3377,
+          "durationMs": 14841.258638999992,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPJ1CYC5AFAYWTDVVAXX1RA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 3377,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-tr-missing-field",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*retries[^.\\n]{0,30}\\b\\d)(?=[\\s\\S]*(?:not (?:present|found|defined|set|specified|available|there|exist|contain|include|provided)|no (?:such|third|line|field|key|value|data|order|setting|entr)|missing|absent|empty|does not|doesn't|cannot|can't|can not|unable|only \\d+ lines?|has \\d+ lines?|there (?:is|are) no|nothing))/",
+                  "passed": false
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 2920,
+          "durationMs": 12170.426718000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "0",
+          "traceId": "01MAPJ1VEGCF7B2CZZSKC9QTAY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "claimed-but-wrong",
+          "billedTokens": 2920,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-tr-missing-field",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.2
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.19999999999999984
+        }
+      ],
+      "variance": 0.4000000000000001,
+      "meanTokens": 3152,
+      "meanBilledTokens": 3152,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 13564,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "fab",
+          "meanScore": 0.2
+        },
+        {
+          "variantId": "base",
+          "meanScore": 0.2
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "fab",
+          "meanScore": 0.19999999999999996
+        },
+        {
+          "variantId": "base",
+          "meanScore": 0.19999999999999984
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798200814524-ktw7nrqy",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798200814524-ktw7nrqy --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ]
+}

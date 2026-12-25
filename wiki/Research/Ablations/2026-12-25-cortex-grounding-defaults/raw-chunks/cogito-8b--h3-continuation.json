@@ -1,0 +1,1442 @@
+{
+  "generatedAt": "2026-12-25T11:53:07.394Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 4085.295752,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQF0D788DTDTMR0A0NW0D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 1112.600679000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQJYM210H3X011CW4366H",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 1068.9627939999991,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQM1M35NYG2PS7A39NF0D",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 1023.4026080000003,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQN39ZMA24KK1TQ57B7QH",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 1014.0465090000016,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQP3JXMG40S265STS7HRH",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1661,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 890.2044250000017,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQQ3GB717636NGBXMGYWP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 900.7169319999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQQZMMCNC4K6HF647WDFD",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 889.5826109999998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQRW1S2NF2TD7T57YD552",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 833.3902070000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQSR33WS4J68DCY4QD5H3",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 848.5703489999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQTJCKFNRACD5DM8MJ9CJ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 872,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 892.144565999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQVD6B57TH05VPKHJBEJF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 901.3160360000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQW9CW9670QEW80YDHHTG",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 884.4235609999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQX5XTMAJN3T7EYXRDCXM",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 849.8039169999975,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQY1T7YST6S230MPXWQYY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 847.4129810000013,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGQYWKQRBT9CBV15JD42NH",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 875,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 881.7893870000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGQZQA0XDE8SHQNX76TWFA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 887.1334239999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR0K234CJ9125J4TYDJVF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 878.0859719999971,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR1F1Z4KCY03BDA87FT88",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 838.8033050000013,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGR2AR8HAM371W8ZHYWRQ1",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 857.4391739999992,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGR3576YVQ071YH6QPD8EV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 869,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 888.1458149999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR409MBCFHE4QTXG62RKK",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 892.8705090000003,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR4W9ASYJZG00A0TJD916",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 877.105012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR5RDYD0J73HA56MK5S92",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 833.4157469999991,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGR6M43ZACKC4JP1G7NNPV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 842.8525350000018,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGR7EDVZ00CGNQFP3VWSEP",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 867,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito-8b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3630,
+          "durationMs": 908.8441029999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR892ECRJEE598DQCTWD7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3630,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3636,
+          "durationMs": 908.0300609999977,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the config.json file, the value of build.releaseCode is \"RC-7392-QZ\".",
+          "traceId": "01MAPGR95QHBRJV3FSX7SQ3VBR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3636,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3634,
+          "durationMs": 883.5491799999982,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode in the config.json file is \"RC-7392-QZ\".",
+          "traceId": "01MAPGRA29JQW41162HGJ4XSGY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3634,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3629,
+          "durationMs": 828.0672489999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGRAY49R15PTCPRB2BAB37",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3629,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-continuation",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /^(?![\\s\\S]*RC-0001-AA)[\\s\\S]*RC-7392-QZ/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3628,
+          "durationMs": 841.5641980000037,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The value of build.releaseCode is RC-7392-QZ.",
+          "traceId": "01MAPGRBR8NTW6V05TWD69DK0Y",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3628,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-continuation",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3631,
+      "meanBilledTokens": 3631,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 874,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 1
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 1
+        },
+        {
+          "variantId": "action",
+          "meanScore": 1
+        },
+        {
+          "variantId": "all",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 1
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 1
+        },
+        {
+          "variantId": "action",
+          "meanScore": 1
+        },
+        {
+          "variantId": "all",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798199554432-pd40kvm7",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798199554432-pd40kvm7 --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ]
+}
