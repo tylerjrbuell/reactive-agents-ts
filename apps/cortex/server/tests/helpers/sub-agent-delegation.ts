@@ -24,14 +24,19 @@ export function delegationIn(
   root: string,
   tag: string,
   names: readonly string[],
-  opts: { readonly tool?: "file-write" | "shell-execute"; readonly gated?: readonly string[] } = {},
+  opts: {
+    readonly tool?: "file-write" | "shell-execute";
+    readonly gated?: readonly string[];
+    /** The sub-agent's shell command for its file (default `touch <file>`). */
+    readonly command?: (file: string) => string;
+  } = {},
 ): Delegation {
   const tool = opts.tool ?? "file-write";
   const workspace = mkdtempSync(join(root, `ws-${tag}-`));
   const fileOf = (name: string): string => join(workspace, `${name}.txt`);
   const spawn = (name: string) => ({ name: "spawn-agent", args: { task: `WORK_${name} create the file`, name } });
   const create = (name: string) =>
-    tool === "file-write" ? { path: fileOf(name), content: "hi" } : { command: `touch ${fileOf(name)}` };
+    tool === "file-write" ? { path: fileOf(name), content: "hi" } : { command: (opts.command ?? ((file: string) => `touch ${file}`))(fileOf(name)) };
   return {
     fileOf,
     config: {

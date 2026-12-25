@@ -19,6 +19,7 @@ import {
     buildBaseRuntimeAndEngine,
     type BuilderRuntimeStateView,
 } from '../build-effect/runtime-construction.js'
+import { resolveApprovalPolicy } from '../build-effect/approval-autofeed.js'
 import { buildRunConfigSnapshot } from '../build-effect/run-config-snapshot.js'
 import { fetchAndMergePricing } from '../build-effect/pricing-fetch.js'
 import { setupParentContext } from '../build-effect/parent-context.js'
@@ -188,7 +189,7 @@ export const runBuilderBuildEffect = <TOut>(
         const parentTaskContract = state._taskContract
         const parentFabricationGuard = state._fabricationGuard
         const parentGrounding = state._groundingConfig
-        const parentApprovalPolicy = state._approvalPolicy
+        const parentApprovalPolicy = resolveApprovalPolicy(state)
 
         for (const hook of hooks) {
             yield* engine.registerHook(hook)

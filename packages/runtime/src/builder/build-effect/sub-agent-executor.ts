@@ -137,7 +137,7 @@ export interface ParentSafetyRails {
   readonly parentFabricationGuard?: import("@reactive-agents/reasoning").FabricationGuardMode;
   /** Parent's evidence-grounding config. */
   readonly parentGrounding?: import("../types.js").GroundingOptions;
-  /** Parent's approval policy (coerced to block in the child, see buildLightRuntimeConfig). */
+  /** Parent's approval policy as `resolveApprovalPolicy` returns it, judge settings included (child mode: buildLightRuntimeConfig). */
   readonly parentApprovalPolicy?: import("../types.js").ApprovalPolicyConfig;
   /** Parent's user prices (`withModelPricing` / dynamic pricing): a strict child must price its calls the same. */
   readonly parentPricingRegistry?: LightRuntimeOptions["pricingRegistry"];
