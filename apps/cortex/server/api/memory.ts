@@ -7,6 +7,7 @@
  *   GET    /api/memory/:agentId?runId=              semantic / procedural / episodic (runId: what that run wrote)
  *   GET    /api/memory/:agentId/search?q=&runId=    full-text search over semantic memory
  *   PATCH  /api/memory/:agentId/semantic/:id        edit content, summary, importance, verified, tags
+ *   DELETE /api/memory/:agentId                     clear all facts + workflows (`inspector.clearAll`)
  *   DELETE /api/memory/:agentId/semantic/:id
  *   POST   /api/memory/:agentId/entries/:id/pin     pin/unpin semantic entry (`setPinned`)
  *   POST   /api/memory/:agentId/tidy                zero-token Tier-0 `tidyMemory` (dryRun or live)
@@ -214,6 +215,12 @@ export const memoryRouter = (inspector: MemoryInspector, db: Database) =>
         query: t.Object({ source: t.Optional(t.String()), target: t.Optional(t.String()) }),
       },
     )
+    .delete("/:agentId", async ({ params, set }) => {
+      const r = await inspector.clearAll(params.agentId);
+      if (!r.ok) return sendResult(r, set);
+      emitResourceChanged("memory", "clear", params.agentId);
+      return { cleared: true, ...r.value };
+    })
     .patch(
       "/:agentId/semantic/:id",
       async ({ params, body, set }) => {

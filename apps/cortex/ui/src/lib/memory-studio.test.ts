@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  clearAllConfirmText,
+  clearAllMemory,
+  clearableCount,
   deleteMemoryEntry,
   fetchMemory,
   filterEntries,
@@ -164,6 +167,22 @@ describe("API client", () => {
     const d = recorder({ deleted: true });
     await deleteMemoryEntry("a", "procedural", "p1", d.fn);
     expect(d.calls[0]?.init?.method).toBe("DELETE");
+  });
+  test("clearAllMemory DELETEs the agent root (the one bulk-clear route) and returns counts", async () => {
+    const r = recorder({ cleared: true, semantic: 4, procedural: 2 });
+    expect(await clearAllMemory("a b", r.fn)).toEqual({ semantic: 4, procedural: 2 });
+    expect(r.calls[0]?.url).toMatch(/\/api\/memory\/a%20b$/);
+    expect(r.calls[0]?.init?.method).toBe("DELETE");
+  });
+  test("clear-all confirm names the agent and the counts; count is zero when empty or unloaded", () => {
+    const listing: MemoryListing = { agentId: "a", available: true, dbPath: "", semantic: [sem, sem], procedural: [], episodic: [] };
+    expect(clearableCount(listing)).toBe(2);
+    expect(clearableCount(null)).toBe(0);
+    const text = clearAllConfirmText("Scout", listing);
+    expect(text).toContain("2 facts");
+    expect(text).toContain("0 workflows");
+    expect(text).toContain("Scout");
+    expect(clearAllConfirmText("Scout", { ...listing, semantic: [sem] })).toContain("1 fact ");
   });
   test("a failed call rejects with the server's error", async () => {
     const r = recorder({ error: "No memory database" }, 404);
