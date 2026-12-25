@@ -4,12 +4,17 @@
    * that failed, and shadow comparisons. Rows come from ui-core `foldJudgments`; wording from
    * `lib/run-judgments.ts`. The events carry no question text, so a row names its question by
    * id and kind. Low-confidence and uncalibrated answers are flagged.
+   *
+   * What the approval judge decided about each tool call comes first (ui-core
+   * `foldApprovalJudgments`): the tool, the decision, who decided and why.
    */
-  import type { JudgmentLedger } from "@reactive-agents/ui-core";
+  import type { ApprovalJudgmentRow, JudgmentLedger } from "@reactive-agents/ui-core";
   import Badge from "$lib/components/kit/Badge.svelte";
   import {
     JUDGMENTS_EMPTY,
     answerText,
+    approvalDecisionFlag,
+    approvalJudgeText,
     calibratedText,
     confidenceText,
     latencyText,
@@ -20,14 +25,37 @@
 
   interface Props {
     ledger: JudgmentLedger;
+    /** The run's approval judgments (ui-core `foldApprovalJudgments`). */
+    approvals: readonly ApprovalJudgmentRow[];
   }
-  let { ledger }: Props = $props();
+  let { ledger, approvals }: Props = $props();
 </script>
 
 <section class="jl" aria-label="Judgments">
-  {#if ledger.rows.length === 0}
+  {#if ledger.rows.length === 0 && approvals.length === 0}
     <p class="empty">{JUDGMENTS_EMPTY}</p>
-  {:else}
+  {/if}
+  {#if approvals.length > 0}
+    <p class="sum">Tool calls the approval judge looked at: {approvals.length}.</p>
+    <ul aria-label="Approval judgments">
+      {#each approvals as row (row.id)}
+        {@const decision = approvalDecisionFlag(row)}
+        <li class="row" class:flagged={row.decision !== "approve"} data-testid="approval-judgment">
+          <div class="top">
+            <Badge tone={decision.tone}>{decision.label}</Badge>
+            <code class="site">{row.toolName}</code>
+            <code class="be">{approvalJudgeText(row)}</code>
+          </div>
+          {#if row.rationale}<p class="msg">{row.rationale}</p>{/if}
+          <dl class="m">
+            <div><dt>Confidence</dt><dd>{confidenceText(row)}</dd></div>
+            <div><dt>Latency</dt><dd>{latencyText(row)}</dd></div>
+          </dl>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if ledger.rows.length > 0}
     <p class="sum" data-testid="judgments-summary">
       {ledger.judgments} judgment{ledger.judgments === 1 ? "" : "s"}{ledger.failed > 0 ? `, ${ledger.failed} failed` : ""}{ledger.degraded > 0 ? `, ${ledger.degraded} low confidence or uncalibrated` : ""}{ledger.shadow > 0 ? `. ${ledger.shadow} shadow comparison${ledger.shadow === 1 ? "" : "s"}, ${ledger.shadowDisagreements} disagreeing` : ""}.
     </p>

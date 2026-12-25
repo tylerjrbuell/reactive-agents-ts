@@ -176,7 +176,7 @@ export interface InspectorTab {
  * The run inspector's tabs, in order: Summary, Receipt (the run's stored
  * receipt: graded evidence about how the answer was produced), Safety (with the count of
  * safety events that fired, ui-core `safetySummaryOf`), Judgments (with the
- * ledger's row count, ui-core `foldJudgments`), Decisions, Signal,
+ * row count: ui-core `foldJudgments` plus `foldApprovalJudgments`), Decisions, Signal,
  * Context, Memory, Messages (with the message count) and Events (with the
  * event count). There is no Chat tab: a run continues in a chat session
  * instead (owner decision 5, `run-to-chat-session.ts`).

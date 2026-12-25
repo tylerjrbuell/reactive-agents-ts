@@ -344,8 +344,12 @@ export {
 export {
   JUDGMENT_EVENT_TAGS,
   LOW_JUDGMENT_CONFIDENCE,
+  foldApprovalJudgments,
   foldJudgments,
   judgmentBadgeOf,
+  type ApprovalJudgmentDecision,
+  type ApprovalJudgmentRow,
+  type ApprovalJudgmentTier,
   type JudgmentRowKind,
   type JudgmentQuestionKind,
   type JudgmentRow,

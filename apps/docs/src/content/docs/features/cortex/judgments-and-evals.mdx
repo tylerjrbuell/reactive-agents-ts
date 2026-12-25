@@ -14,6 +14,8 @@ The Lab builder has a **Judgment** section (`.withJudgment()`): turn on a backen
 
 A run's **Judgments** tab is the ledger of what the run asked: each answer with its question id and kind, the answer (a probability, a score or the choice), confidence, whether it is calibrated, the backend and latency, plus failures (with the error tag and message) and shadow comparisons. Low-confidence and uncalibrated answers are flagged, and the run header shows a badge such as "4 judgments, 1 failed or degraded". The events carry no question text, so rows name the question by id. Shadow comparisons appear only when observation-only auto-shadow was opted into (`.withJudgment({ shadow: true })` or `REACTIVE_AGENTS_AUTO_SHADOW=1`, with Ollama running and the shadow model installed). It is off by default; `.withJudgment(false)` or `REACTIVE_AGENTS_NO_AUTO_SHADOW=1` blocks it.
 
+With the **Answer for me** tool posture, the tab first lists each tool call the approval judge looked at. A row shows the decision (**Approved**, **Denied** or **Left to a person**), the model or fixed safety rule that decided, the confidence, the latency and the reason. A call that the judge leaves to a person is listed too, also when the judge failed or ran out of time; its confidence is `-` when the judge gave no answer.
+
 <CortexShot id="lab-judgment" />
 
 ## Keys

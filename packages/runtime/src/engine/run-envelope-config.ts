@@ -39,7 +39,8 @@ import { liveApprovalDecider, liveAskUser, withDecisionTimeout } from "./human-g
  * The `answer-for-me` judge as a durable-detach pre-pause check: settles one
  * gated call (`approve` / `deny`) or returns `escalate` (could not decide), in
  * which case the kernel pauses for the human card. Shape of
- * `ResolvedApprovalPolicy.preJudge` (reasoning).
+ * `ResolvedApprovalPolicy.preJudge` (reasoning). `answerForMe` goes with it: the
+ * kernel reads the judge's model there when the policy's `timeoutMs` cuts it off.
  */
 type PreApprovalJudge = (pending: PendingApproval) => Effect.Effect<{
   readonly verdict: "approve" | "deny" | "escalate";
@@ -235,7 +236,7 @@ export function buildRunEnvelopeFromConfig(
                       judgment: outcome.judgment,
                     })),
                   );
-                return { preJudge };
+                return { preJudge, answerForMe: afm };
               }
               const decide: BlockApprovalDecider = (pending) =>
                 evaluateAnswerForMe(

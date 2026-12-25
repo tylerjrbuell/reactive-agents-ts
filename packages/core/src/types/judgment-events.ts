@@ -84,6 +84,8 @@ export type JudgmentShadow = {
  */
 export type ApprovalJudged = {
   readonly _tag: "ApprovalJudged";
+  /** Id of the run whose tool call was judged; absent when the judge ran outside a run. */
+  readonly taskId?: string;
   /** Name of the tool call being evaluated. */
   readonly toolName: string;
   /** Resolved {@link ToolEffect} of the call (`"read" | "write" | "destructive" | "unknown"`). */

@@ -20,7 +20,8 @@
  */
 import path from "node:path";
 import { Cause, Effect, Option } from "effect";
-import { EventBus } from "@reactive-agents/core";
+import { EventBus, runTaskId } from "@reactive-agents/core";
+import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import {
   DEFAULT_TIMEOUT_MS,
   JudgmentService,
@@ -503,9 +504,12 @@ function publishApprovalJudged(fact: ApprovalJudgedFact): Effect.Effect<void, ne
   return Effect.gen(function* () {
     const busOpt = yield* Effect.serviceOption(EventBus);
     if (Option.isNone(busOpt)) return;
+    // The judge runs on the run's own fiber, so the active run scope names it.
+    const run = yield* currentRunContext;
     yield* busOpt.value
       .publish({
         _tag: "ApprovalJudged",
+        ...(run !== null ? { taskId: runTaskId(run) } : {}),
         toolName: fact.toolName,
         effect: fact.effect,
         tier: fact.tier,

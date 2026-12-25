@@ -22,7 +22,6 @@ import {
   type ProducesKind,
 } from "@reactive-agents/tools";
 import { handleUserInteraction } from "./user-interaction.js";
-import { deriveArtifactEntries } from "../../../kernel/ledger/artifact-projection.js";
 import {
   detectDuplicateGathers,
   buildDedupNudge,
@@ -56,7 +55,7 @@ import { contributeGuidance, textSignal } from "../../state/guidance-channel.js"
 import { closeRound } from "./round-hooks.js";
 import { emitToCompose, sentinelDeliverable } from "@reactive-agents/core";
 import { planNextMoveBatches } from "../decide/tool-gating.js";
-import { awaitingApprovalState, gateDetachRound } from "./detach-gate.js";
+import { awaitingApprovalState, gateDetachRound, recordPausedJudgment } from "./detach-gate.js";
 import { resolveTurnBlockApprovals } from "./batch-approval.js";
 import { terminate } from "../../../kernel/loop/terminate.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
@@ -255,6 +254,7 @@ export function handleActing(
       const detach = approvalPolicy?.mode === "detach" && !state.meta.approvalBypass
         ? yield* gateDetachRound(pendingCalls.map(normalizeToolCallArguments), approvalPolicy, state.iteration, toolService)
         : undefined;
+      if (detach?.pauseJudgment) state = recordPausedJudgment(state, detach.pauseJudgment);
       const pauseFor = (s: KernelState, call: ToolCallSpec) =>
         terminate(awaitingApprovalState(s, call), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
       if (detach?.pause && detach.runnable.length === 0) return pauseFor(state, detach.pause);
