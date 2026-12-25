@@ -62,6 +62,8 @@ const agent = await ReactiveAgents.create()
 
 The model is not notified when the command ends. It uses `manage-processes` (`list`, `output`, `stop`) to read the output or stop the process. Without the service, in the Docker sandbox or in the read-only shell, the call fails and the command does not run. The process gets the same minimal environment as a foreground command, so the host's provider keys are not passed.
 
+By default each process keeps only its most recent output: up to 200 lines or 32 KB, whichever limit is reached first, with stdout and stderr in one buffer. Older output is dropped, and `manage-processes` `list` and `output` then report `truncated: true`. When a command floods its output, the host pauses reading it for short intervals to stay responsive, which can slow that command.
+
 If you call the lower-level API yourself, these defaults matter:
 
 - **`inheritEnv`** on `StartBackgroundProcessRequest` (the `start` method of the service) defaults to `true`: `env` is merged onto `process.env`, host API keys included. With `inheritEnv: false`, `env` is the whole environment, so include `PATH` if the command needs it.

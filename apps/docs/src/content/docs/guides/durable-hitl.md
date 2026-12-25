@@ -395,6 +395,12 @@ Calling `approveRun`/`denyRun` on a run with no pending approval throws
 waiting live in this process is always answered first; the durable store is
 checked only when no live run matches.
 
+A [fork or `newRun` continuation](/guides/durable-execution/#stop-pause-and-continue-any-run)
+that starts from the paused state of a waiting run pauses at the same gate again,
+under its own run id. Answer it with that id (`result.runId`):
+`approveRun`/`denyRun` for an approval, `respondToInteraction` for a question. A
+fork from an earlier checkpoint runs on from there and may not reach that gate.
+
 ## Lifecycle
 
 <div data-ra-diagram="durable-approval"></div>

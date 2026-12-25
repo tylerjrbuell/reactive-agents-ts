@@ -51,17 +51,9 @@ Each Reflex card shows its stimulus kind, **Next run** schedule, **Last verdict*
 1. **Schedule:** Cron or interval cadences with timezone and quiet-hours support.
 2. **Connector watch:** Live discovery over connected MCP servers (Notion, GitHub, Linear, Slack, or any custom MCP server). Polls for deltas deterministically and suppresses the run at **0 tokens when unchanged**.
 3. **Event / Threshold:** Subscribes to framework and Cortex events (`BudgetThresholdReached`, run outcomes, failure rates, stale waits) with structured matcher conditions.
-4. **Webhook:** Inbound HTTP ingress (`POST /api/triggers/webhook/:id`) with payload scrubbing, [signed by default](#webhook-signing).
+4. **Webhook:** Signed inbound HTTP webhook ingress (`/api/reflexes/webhook/:id`) with secret verification and payload scrubbing.
 5. **File watch:** Local workspace file/directory change detection.
 6. **Manual:** On-demand stimulus with a reusable prompt template and delivery target.
-
-### Webhook signing
-
-A new webhook Reflex gets a random signing secret. Cortex seals it in its key store and shows the value once in the UI. **Rotate secret** issues a new one if you lose it. A Reflex created from chat or MCP never returns the value, so rotate its secret to get one.
-
-The sender puts the hex HMAC-SHA256 of the raw request body in the `x-cortex-signature-256` header (the default; a Reflex can name another header). On a signed Reflex, an unsigned or badly signed request gets `401` and cannot fire it. The only exception is a configured challenge handshake (`challengeField`), which answers `200`, echoes the challenge and fires nothing.
-
-To accept unsigned requests, opt in with `webhook.allowUnsigned`. Webhook Reflexes created before signing was required, with no secret, are marked as that opt-in at server start and show an **Unsigned** chip.
 
 ### The 2-Column Reflex Studio
 

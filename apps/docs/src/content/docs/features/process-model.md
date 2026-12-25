@@ -124,8 +124,11 @@ Deterministic rules, evaluated in order — first match wins:
 | --- | --- | --- |
 | `abstained` | the run ended by declining (`terminatedBy: "abstained"`) — wins over everything | 0.95 |
 | `failed` | the run did not succeed | 0.95 |
-| `tool-grounded` | ≥1 successful substantive tool call and the goal wasn't marked unachieved | 0.8 |
-| `partially-grounded` | tools were attempted but none succeeded | 0.6 |
+| `partially-grounded` | a declared deliverable was not produced, even if the run claimed completion | 0.6 |
+| `partially-grounded` | the terminal verifier's verdict on the answer is `reject` or `escalate` | 0.6 |
+| `partially-grounded` | a tool call failed, the same tool never later succeeded on the same target, and the run did not explicitly claim completion (`goalAchieved` is not `true`) | 0.6 |
+| `tool-grounded` | ≥1 successful substantive tool call and the goal wasn't marked unachieved | 0.8 (0.9 when the verifier passed) |
+| `partially-grounded` | any other run with substantive tool calls: none succeeded, or the goal was marked unachieved | 0.6 |
 | `ungrounded` | zero substantive tool calls — the model answered from itself. Fine for pure-knowledge tasks, and now *visible* | 0.8 |
 
 `confidence` is confidence in the **verdict itself**, not in the answer.

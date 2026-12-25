@@ -31,8 +31,7 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 - **Allow-lists are stricter at three edges:** a forbidden tool is refused even when `allowedTools` names it, a misspelled name cannot reach a tool outside the list, and the first call to an unconnected MCP server runs only the tool it names.
 - **More answers end as partial instead of success:** an answer that claims a tool ran, credits a value to a tool that never succeeded, or states an identifier that no source of the run holds gets one correction turn, then a labelled partial result. These checks cover those cases only, not every made-up statement.
 - **`rax autonomic` is a deprecated alias** of `rax reflex` and prints a notice on stderr.
-- **Cortex webhook Reflexes are signed by default:** an unsigned or badly signed request now gets `401`. Existing webhook Reflexes with no secret keep working as an explicit unsigned opt-in ([webhook signing](/features/cortex/autonomics-and-reflexes/#webhook-signing)).
-- **Cortex saved defaults apply at every start:** a chat created over the API no longer always uses Anthropic. New chats, Beacon runs, Lab runs and new Autonomics take the saved provider, model and tool posture when the request names none ([settings](/features/cortex/settings-and-keys/)).
+- **Cortex webhook Reflexes are signed by default:** an unsigned or badly signed request now gets `401`.- **Cortex saved defaults apply at every start:** a chat created over the API no longer always uses Anthropic. New chats, Beacon runs, Lab runs and new Autonomics take the saved provider, model and tool posture when the request names none ([settings](/features/cortex/settings-and-keys/)).
 
 ### Highlights
 
