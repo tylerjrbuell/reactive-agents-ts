@@ -43,7 +43,7 @@ The same picker is in the toolset and saved-prompt editors: a toolset can hold a
 
 ## Why can't the agent see a tool
 
-A run's **Tool surface** tab (in the run inspector) answers this. It lists the tools the model could call on the latest iteration (one model call), then each tool the kernel left out with its reason in plain words, for example "Pruned for this task" or "The run's contract forbids this tool". A search narrows the list by tool name or reason; a reason the tab does not know shows as recorded. A tool in neither list is not registered for the run, so check the run's tools, shell and approval posture. The tab reads the `ToolSurfaceResolvedEmitted` event a run already records. While tools are switched off, the chat shell chip reads `Shell off`, because no shell tool is built.
+A run's **Tool surface** tab (in the run inspector) answers this. It groups the tools of the latest iteration (one model call) as **Callable**, **Shown, not callable** (the model sees them but cannot call them that iteration) and **Hidden**. Each tool outside Callable carries its reason in plain words, for example "Pruned for this task" or "The run's contract forbids this tool". A search narrows the list by tool name or reason; a reason the tab does not know shows as recorded. A tool in neither list is not registered for the run, so check the run's tools, shell and approval posture. The tab reads the `ToolSurfaceResolvedEmitted` event a run already records. While tools are switched off, the chat shell chip reads `Shell off`, because no shell tool is built.
 
 ## Related
 
