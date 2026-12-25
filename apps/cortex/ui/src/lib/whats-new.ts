@@ -69,6 +69,16 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       },
       {
         kind: "fixed",
+        title: "Sub-agent approvals can be answered",
+        detail: "Approve and Deny now reach a sub-agent that waits for you in chats, desk runs and bots, instead of answering \"not found\", and an approved shell, MCP or custom tool call runs. Stopping the run or deleting the chat also ends the wait.",
+      },
+      {
+        kind: "fixed",
+        title: "Approval judge gets time to answer",
+        detail: "The approval judge now waits up to 10 s with Ollama (3 s with other backends) before it asks you. Timeout (ms) in the Lab's Judgment section now sets this wait too.",
+      },
+      {
+        kind: "fixed",
         title: "Saved defaults on first load",
         detail: "Lab, the first chat and new-chat forms open on your saved provider and model.",
       },

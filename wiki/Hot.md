@@ -12,10 +12,10 @@ updated: 2026-12-24
 
 ---
 
-## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #627, `2b84755cf`)
+## 2026-12-24 — v0.24.0 pre-release gate on `dev` (through PR #631, `fa743a8a7`)
 
-- **On `dev`, unreleased:** approval postures + `answer-for-me`, shell classifier + `coding` toolset, Cortex `/api/ops` + `rax cortex` client + Offer Cards, `rax reflex`, narrow-only fleet delegation, lazy MCP one-call connect (`#597`/`#600`), Anthropic `defer_loading` (adapter only), pluggable run/budget stores, opt-in Markdown memory sync (`#591`), observation masking/spillover, model escalation (`#598`), `<server>/*` allow-list, shell result contract, background shell in Cortex, stricter claim checks (`#606`–`#627`). `postToolVerify` removed (`#596`). Notes: `guides/whats-new.mdx`, `.changeset/`.
-- **Before tag:** merge `main` → `dev` (v0.23.0 release sync missing on `dev`; conflict in `apps/cortex/package.json`, owner approval first); the 36 changesets consumed by v0.23.0 are still on `dev` until that merge; rerun CI + release rehearsal. Issue `#628` (sub-agent approvals) open.
+- **On `dev`, unreleased:** approval postures + `answer-for-me`, shell classifier + `coding` toolset, Cortex `/api/ops` + `rax cortex` client + Offer Cards, `rax reflex`, narrow-only fleet delegation, lazy MCP one-call connect (`#597`/`#600`), Anthropic `defer_loading` (adapter only), pluggable run/budget stores, opt-in Markdown memory sync (`#591`), observation masking/spillover, model escalation (`#598`), `<server>/*` allow-list, shell result contract, background shell in Cortex, stricter claim checks (`#606`–`#627`), per-backend judge deadline (`#629`), sub-agent approvals (`#631`). `postToolVerify` removed (`#596`). Notes: `guides/whats-new.mdx`, `.changeset/`.
+- **Before tag:** merge `main` → `dev` (v0.23.0 release sync missing on `dev`; conflict in `apps/cortex/package.json`, owner approval first); the 36 changesets consumed by v0.23.0 are still on `dev` until that merge; rerun CI + release rehearsal. Issue `#628` still open; `#631` references it.
 - **Follow-ups:** no builder option or docs page for `markdownSync`; nothing sets `deferLoading` yet.
 
 ## 2026-12-22 — v0.23.0 tagged (`bf85b1a2d`, 2026-12-21); release notes stamped after the tag
