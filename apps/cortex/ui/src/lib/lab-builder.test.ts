@@ -18,6 +18,12 @@ describe("builderDefaults", () => {
   test("takes provider and model from settings", () => {
     expect(defaults()).toMatchObject({ provider: "ollama", model: "qwen3:14b" });
   });
+
+  test("inherits the saved default tool posture (the builder no longer starts as Explicit)", () => {
+    const cfg = builderDefaults({ defaultProvider: "ollama", defaultModel: "", defaultToolPosture: "answer-for-me" });
+    expect(cfg.toolPosture).toBe("answer-for-me");
+    expect(defaults().toolPosture).toBeUndefined();
+  });
 });
 
 describe("ad-hoc launch button", () => {

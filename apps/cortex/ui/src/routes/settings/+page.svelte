@@ -17,6 +17,7 @@
   import { THEME_OPTIONS, parseTheme } from "$lib/theme.js";
   import { providerModelsLink } from "$lib/provider-links.js";
   import { keyRowLabelOf } from "$lib/provider-keys.js";
+  import { CHOOSE_MODEL_LABEL, seedDefaultModel } from "$lib/settings-model.js";
   import {
     aboutVersionsOf,
     formatPrunedRunsToast,
@@ -82,9 +83,9 @@
       modelsError = error ?? null;
       modelsNote = note ?? null;
       modelsLoading = false;
-      // Show the framework's current default when the user hasn't pinned one.
+      // Show the framework's current default when the user hasn't pinned one; never the first listed model.
       if (!localSettings.defaultModel.trim()) {
-        const seed = def && options.some((o) => o.value === def) ? def : options[0]?.value;
+        const seed = seedDefaultModel(def, options);
         if (seed) localSettings = { ...localSettings, defaultModel: seed };
       }
     })();
@@ -189,7 +190,7 @@
     localSettings = { ...localSettings, defaultModel: "" };
     const p = localSettings.defaultProvider;
     const { options, default: def } = await fetchModelsForProvider(p, p === "ollama" ? localSettings.ollamaEndpoint : undefined);
-    const seed = def && options.some((o) => o.value === def) ? def : options[0]?.value;
+    const seed = seedDefaultModel(def, options);
     if (seed) localSettings = { ...localSettings, defaultModel: seed };
   }
 
@@ -262,7 +263,7 @@
       </nav>
 
       <div class="st-col">
-        <SettingsGroup id="defaults" title="Defaults" icon="sliders" description="Used by Beacon, new chats and the Lab builder until you pick something else.">
+        <SettingsGroup id="defaults" title="Defaults" icon="sliders" description="Provider, model and tool posture start from these in Beacon runs, Lab runs, new chats and new Autonomics, until you pick something else there.">
           <SettingsRow label="Provider" for="settings-default-provider">
             {#snippet help()}
               {#if providerKeyEnv}
@@ -308,6 +309,7 @@
                 <Select
                   id="settings-default-model"
                   options={modelOptions}
+                  placeholder={CHOOSE_MODEL_LABEL}
                   describedBy="settings-default-model-hint"
                   bind:value={localSettings.defaultModel}
                 />
@@ -324,7 +326,7 @@
           </SettingsRow>
           <SettingsRow label="Tool posture">
             {#snippet help()}
-              Default approval posture inherited by new chats and autonomics until you pick another.
+              Applies to Beacon runs, Lab runs, new chats and new Autonomics that do not choose a posture. Saved agents and existing Autonomics keep their own.
             {/snippet}
             {#snippet control()}
               <ToolPosturePicker

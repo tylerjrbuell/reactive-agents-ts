@@ -35,6 +35,7 @@ import {
   type AutonomicRunSummary,
 } from "./autonomics-summary.js";
 export type { AutonomicRunSummary } from "./autonomics-summary.js";
+import { savedRunDefaults } from "./run-defaults.js";
 import {
   autonomicAutonomyForPosture,
   parseToolPosture,
@@ -494,10 +495,12 @@ export async function createAutonomic(
   }
 
   const explicitProvider = asOptionalString(input.provider);
-  const model = asOptionalString(input.model);
-  const providerRes = resolveProviderForModel(explicitProvider, model, "anthropic");
+  const saved = savedRunDefaults(db);
+  const providerRes = resolveProviderForModel(explicitProvider, asOptionalString(input.model), saved.provider);
   if (!providerRes.ok) return providerRes;
   const provider = providerRes.provider;
+  // Saved Settings fill what the request left unset; a saved model only applies to the saved provider.
+  const model = asOptionalString(input.model) ?? savedRunDefaults(db, { provider }).model;
   const description = asOptionalString(input.description);
   const systemPrompt = asOptionalString(input.soul) ?? asOptionalString(input.systemPrompt);
   const prompt = asOptionalString(input.prompt);
@@ -541,7 +544,10 @@ export async function createAutonomic(
   const roleRes = validateBotRole(input.role);
   if (!roleRes.ok) return roleRes;
 
-  const requestedPosture = parseToolPosture(input.toolPosture);
+  // A posture the request names wins; with no autonomy or manifest either, the saved Settings posture applies.
+  const requestedPosture =
+    parseToolPosture(input.toolPosture) ??
+    (input.autonomy === undefined && !isRecord(input.manifest) ? saved.toolPosture : undefined);
   const autonomyInput =
     input.autonomy !== undefined
       ? input.autonomy
