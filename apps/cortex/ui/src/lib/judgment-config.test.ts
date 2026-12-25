@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { activeBackendOf, defaultJudgment, judgmentBodyOf, judgmentFrom, judgmentHeadOf, ollamaJudgmentNote } from "./judgment-config.js";
+import { join } from "node:path";
+import { renderComponent } from "./components/kit/test-render.js";
+import { activeBackendOf, defaultJudgment, judgmentBodyOf, judgmentFrom, judgmentHeadOf, judgmentTimeoutNote, ollamaJudgmentNote } from "./judgment-config.js";
+import { defaultConfig } from "./types/agent-config.js";
 
 describe("judgmentFrom", () => {
   it("reads a stored config back, keep_alive number included", () => {
@@ -59,6 +62,20 @@ describe("copy", () => {
     expect(judgmentHeadOf(undefined)).toBe("off");
     expect(judgmentHeadOf({ enabled: true })).toBe("on · automatic");
     expect(judgmentHeadOf({ enabled: true, backend: "jev" })).toBe("on · jev");
+  });
+  it("the Timeout hint tells the request limit from the approval deadline, per backend", () => {
+    expect(judgmentTimeoutNote("ollama")).toContain("30 s per request, 10 s for Answer for me");
+    expect(judgmentTimeoutNote("ollama")).toContain("slow or shared local GPU");
+    expect(judgmentTimeoutNote("jev")).toContain("10 s per request, 3 s for Answer for me");
+    // The agent's own model takes no request limit from this field.
+    expect(judgmentTimeoutNote("llm")).not.toContain("request");
+    expect(judgmentTimeoutNote("llm")).toContain("Blank: 3 s.");
+  });
+  it("the Judgment section shows that hint, and no single number as the default", async () => {
+    const file = join(import.meta.dir, "components/agent-config/sections/JudgmentSection.svelte");
+    const html = await renderComponent(file, { config: { ...defaultConfig(), judgment: { enabled: true, backend: "ollama" } }, open: true, onToggle: () => {} });
+    expect(html).toContain(judgmentTimeoutNote("ollama"));
+    expect(html).toContain('placeholder="backend default"');
   });
   it("the Ollama note says Ollama Cloud cannot score", () => {
     expect(ollamaJudgmentNote(true)).toContain("not available on Ollama Cloud");

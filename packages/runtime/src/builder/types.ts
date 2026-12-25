@@ -8,6 +8,7 @@
  * Lifted from builder.ts pre-W25 (6,232-LOC checkpoint).
  */
 import type { Effect } from 'effect'
+import type { JudgmentBackendName } from '@reactive-agents/judgment'
 import type {
     ToolDefinition,
     ToolParameter,
@@ -646,12 +647,7 @@ export interface JudgmentSites {
     readonly "tool-name-healing"?: boolean
 }
 
-/**
- * Supported judgment backends. `"jev"` uses the TypeSafe API; `"llm"`
- * emulates Choice/Score/Noul over the agent's own `LLMService`; `"ollama"`
- * routes to an Ollama-compatible server via the System One protocol.
- */
-export type JudgmentBackendName = "jev" | "llm" | "ollama";
+export type { JudgmentBackendName };
 
 /**
  * Options for `.withJudgment()` — wires an optional `JudgmentService` into
@@ -676,7 +672,11 @@ export interface JudgmentBuilderOptions {
     readonly shadow?: never
     /** Model identifier passed to the backend on each `ask()` call. */
     readonly model?: string
-    /** Per-request timeout in ms. Default: 3000 (jev-backend `DEFAULT_TIMEOUT_MS`). */
+    /**
+     * Timeout per backend request in ms. Default: 30000 for `ollama`, 10000 per attempt for `jev`; `llm` uses
+     * the agent's LLM timeout instead. Also how long an approval waits for the judge when `answerForMe.timeoutMs`
+     * is not set (approval default: 10000 for `ollama`, else 3000).
+     */
     readonly timeoutMs?: number
     /** @deprecated No harness site reads a default floor (each hardcodes its own); will be removed. */
     readonly defaultConfidenceFloor?: number

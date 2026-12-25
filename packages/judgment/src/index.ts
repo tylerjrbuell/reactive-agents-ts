@@ -5,6 +5,7 @@ export type {
   JudgmentAnswer,
   JudgmentAnswers,
   JudgmentBackend,
+  JudgmentBackendName,
   JudgmentCapabilities,
   JudgmentConfig,
   JudgmentEntry,
@@ -33,6 +34,7 @@ export {
   JudgmentUnsupported,
   NoulAnswerSchema,
   ScoreAnswerSchema,
+  defaultAnswerTimeoutMs,
   passes,
 } from "./types.js";
 

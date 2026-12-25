@@ -174,7 +174,7 @@ describe("a desk run through the real runner", () => {
       const cardAfterMs = Date.now() - startedAt;
       expect(listed.map((r) => r.toolName)).toEqual(["shell-execute"]);
       expect(judge.requests()).toBeGreaterThan(0);
-      // Framework default deadline is 3s: a card by 1s + 2s shows the configured deadline applied.
+      // The framework's Ollama default is 10s: a card by 1s + 2s shows the configured deadline applied.
       expect(cardAfterMs).toBeLessThan(3_000);
       expect(existsSync(target)).toBe(false);
       expect(seen.join("\n")).toContain("timed out after 1000ms");

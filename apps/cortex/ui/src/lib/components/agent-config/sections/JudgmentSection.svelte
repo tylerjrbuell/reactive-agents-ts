@@ -16,6 +16,7 @@
     OLLAMA_JUDGMENT_MODELS,
     activeBackendOf,
     judgmentHeadOf,
+    judgmentTimeoutNote,
     ollamaJudgmentNote,
     type JudgmentBackendChoice,
     type JudgmentFormConfig,
@@ -148,13 +149,15 @@
         type="number"
         min="1"
         class="config-input"
-        placeholder={active.backend === "ollama" ? "30000" : "3000"}
+        placeholder="backend default"
+        aria-describedby="judgment-timeout-note"
         value={j.timeoutMs ?? ""}
         oninput={(e) => {
           const n = Number((e.target as HTMLInputElement).value);
           patch({ timeoutMs: Number.isFinite(n) && n > 0 ? n : undefined });
         }}
       />
+      <p class="acp-hint mt-1" id="judgment-timeout-note">{judgmentTimeoutNote(active.backend)}</p>
     </div>
 
     <div>

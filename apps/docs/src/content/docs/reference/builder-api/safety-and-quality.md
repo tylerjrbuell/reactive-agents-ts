@@ -53,7 +53,7 @@ Re-run until `fn({ output }) === true`, up to 3 additional times. For domain-spe
 
 #### `withJudgment(options?)`
 
-Opt-in calibrated typed judgment (Choice/Score/Noul) via `@reactive-agents/judgment`: `{ backend?: "jev" | "llm" | "ollama", apiKey?, baseUrl?, model?, timeoutMs?, ollama?: { keepAlive? }, sites? }`. Backend auto-selects `"jev"` when a TypeSafe key resolves (`apiKey` or `TYPESAFE_API_KEY`), else `"llm"` (emulation over the agent's own `LLMService`, no key required). `"ollama"` runs the System One decision API on a local Ollama server (`ollama pull nimble`; no API key, calibrated distributions); `ollama.keepAlive` (for example `"10m"`, or `0` to unload after each request) keeps the model warm between calls. Exposes `agent.judge({ state, questions, images? })` directly (`images` is base64-only and requires a vision model such as `clef`); several internal sites (strategy selection, complexity routing, guardrails battery, …) can also opt in per-site. Throws if a judgment call is made without this method having been called. `withJudgment({ shadow: true, model?, baseUrl? })` is the separate observation-only form: auto-shadow is off by default, and this (or `REACTIVE_AGENTS_AUTO_SHADOW=1`) makes `build()` probe a local Ollama and, if the model (default `nimble`) is installed, sample shadow judgments; `agent.judge()` stays unavailable and `backend` or `apiKey` cannot be combined with `shadow`. `withJudgment(false)` turns judgment off and refuses auto-shadow even when the env var is set (`REACTIVE_AGENTS_NO_AUTO_SHADOW=1` blocks it everywhere). See [Judgment Layer](/features/judgment-layer/).
+Opt-in calibrated typed judgment (Choice/Score/Noul) via `@reactive-agents/judgment`: `{ backend?: "jev" | "llm" | "ollama", apiKey?, baseUrl?, model?, timeoutMs?, ollama?: { keepAlive? }, sites? }`. Backend auto-selects `"jev"` when a TypeSafe key resolves (`apiKey` or `TYPESAFE_API_KEY`), else `"llm"` (emulation over the agent's own `LLMService`, no key required). `"ollama"` runs the System One decision API on a local Ollama server (`ollama pull nimble`; no API key, calibrated distributions); `ollama.keepAlive` (for example `"10m"`, or `0` to unload after each request) keeps the model warm between calls. Exposes `agent.judge({ state, questions, images? })` directly (`images` is base64-only and requires a vision model such as `clef`); several internal sites (strategy selection, complexity routing, guardrails battery, …) can also opt in per-site. Throws if a judgment call is made without this method having been called. `withJudgment({ shadow: true, model?, baseUrl? })` is the separate observation-only form: auto-shadow is off by default, and this (or `REACTIVE_AGENTS_AUTO_SHADOW=1`) makes `build()` probe a local Ollama and, if the model (default `nimble`) is installed, sample shadow judgments; `agent.judge()` stays unavailable and `backend` or `apiKey` cannot be combined with `shadow`. `withJudgment(false)` turns judgment off and refuses auto-shadow even when the env var is set (`REACTIVE_AGENTS_NO_AUTO_SHADOW=1` blocks it everywhere). `timeoutMs` is the request timeout of the `jev` and `ollama` backends and, for every backend, the approval judge's deadline, unless `answerForMe.timeoutMs` is set (see [Approval judge deadline](#approval-judge-deadline)). See [Judgment Layer](/features/judgment-layer/).
 
 #### `withGrounding(options)`
 
@@ -73,7 +73,7 @@ Opt in to an **Ed25519 provenance signature** on every trust receipt (off by def
 
 #### `withApprovalPolicy(policy)`
 
-Human-in-the-loop approval gate for `requiresApproval` tools. `{ tools?, commands?, requireFor?, mode?, onApprove? }`. `commands` gates shell calls by command: `["git push"]` asks before any `shell-execute` call whose command has a segment starting with those words (see [Shell command rules](/guides/durable-hitl/#shell-command-rules)); in the read-only `git` preset a matched write then runs instead of being refused. `mode`, `tools` and `commands` round-trip in `toConfig()` as `approvalPolicy`; `requireFor` and `onApprove` are code-only. `mode: "detach"` hands each gated call to a person: `agent.approveRun`/`denyRun`/`listPendingApprovals`. Without `.withDurableRuns()` the run **waits live, in process**, and continues in the same run once answered (`runStream()` emits `ApprovalRequested`); with `.withDurableRuns()` it pauses, persists `awaiting-approval`, and can be answered from any process, even after a restart — see [Human-in-the-loop](/guides/durable-hitl/). `mode: "block"` (the default when no `mode` is given and `.withDurableRuns()` is not set) decides each gated call **in process** via `onApprove: ({ toolName, args, iteration }) => boolean | { approve, reason }` (sync or async) — **deny-by-default**: a gated call with no `onApprove` is refused, not executed. A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) always runs in block mode, inheriting the parent's policy.
+Human-in-the-loop approval gate for `requiresApproval` tools. `{ tools?, commands?, requireFor?, mode?, onApprove?, answerForMe? }`. `answerForMe` sets options of the opt-in approval judge, such as `timeoutMs` (see [Approval judge deadline](#approval-judge-deadline)). `commands` gates shell calls by command: `["git push"]` asks before any `shell-execute` call whose command has a segment starting with those words (see [Shell command rules](/guides/durable-hitl/#shell-command-rules)); in the read-only `git` preset a matched write then runs instead of being refused. `mode`, `tools` and `commands` round-trip in `toConfig()` as `approvalPolicy`; `requireFor` and `onApprove` are code-only. `mode: "detach"` hands each gated call to a person: `agent.approveRun`/`denyRun`/`listPendingApprovals`. Without `.withDurableRuns()` the run **waits live, in process**, and continues in the same run once answered (`runStream()` emits `ApprovalRequested`); with `.withDurableRuns()` it pauses, persists `awaiting-approval`, and can be answered from any process, even after a restart — see [Human-in-the-loop](/guides/durable-hitl/). `mode: "block"` (the default when no `mode` is given and `.withDurableRuns()` is not set) decides each gated call **in process** via `onApprove: ({ toolName, args, iteration }) => boolean | { approve, reason }` (sync or async) — **deny-by-default**: a gated call with no `onApprove` is refused, not executed. A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) always runs in block mode, inheriting the parent's policy.
 
 #### `withDurableRuns(options?)`
 
@@ -84,3 +84,31 @@ Persist run state so a crashed or paused run can resume from its last checkpoint
 Enable **agent-initiated** user interaction (Agentic UI). The model may call `request_user_input` to ask the human for a form / choice / confirmation; `agent.respondToInteraction(...)` answers it. Without `.withDurableRuns()` the question waits live in process (the stream shows `InteractionRequested`) and the same run continues with the answer; `opts.timeoutMs` bounds that wait (unanswered: the model reads "The user did not answer"). With `.withDurableRuns()` the run pauses durably and the answer resumes it. Round-trips in `toConfig()` as `userInteraction: true` (or `{ timeoutMs }`). **Distinct from `withApprovalPolicy()`,** which gates *tool calls* the model already chose (human approves/denies) — `withUserInteraction()` lets the *agent* proactively request input. Zero cost when not called.
 
 </div>
+
+## Approval judge deadline
+
+With the opt-in `answer-for-me` tool posture, the [judgment backend](/features/judgment-layer/#backends) looks at a gated tool call before a person does. The run waits for the judge only up to a deadline. A judge that runs out of time leaves the call to a person; when there is nobody to ask, the call is refused.
+
+| Backend | Default deadline |
+| --- | --- |
+| `ollama` | 10 s |
+| `jev`, `llm` and custom backends | 3 s |
+
+A slow or shared local GPU can need more. Raise the deadline with `timeoutMs`:
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withTools({ terminal: true })
+  .withPolicy({ tools: { posture: "answer-for-me", answerForMe: { timeoutMs: 20_000 } } })
+  .withJudgment({ backend: "ollama" })
+  .build();
+```
+
+The first value that is set wins:
+
+1. `answerForMe.timeoutMs`, in `.withApprovalPolicy()` or in `.withPolicy({ tools })` as above. It changes only the approval deadline.
+2. `.withJudgment({ timeoutMs })`. With `jev` and `ollama` it also changes the request timeout described below.
+3. The backend default from the table.
+
+The deadline is not the backend's request timeout, which ends each judgment request for every caller (30 s by default for `ollama`, to allow a cold model load). An approval deadline above the request timeout has no effect, so to wait longer than 30 s with `ollama`, set `.withJudgment({ timeoutMs })`.
