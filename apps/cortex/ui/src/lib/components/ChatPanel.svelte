@@ -95,8 +95,8 @@
   let desiredTraceW = $state(448);
   const layout = $derived(traceLayout(winW, rowW, desiredTraceW));
   let traceTurnId = $state<number | null>(null);
-  let inspectorInitialTab = $state<"context" | "steps" | "trace">("context");
-  const setTraceOpen = (open: boolean, tab?: "context" | "steps" | "trace") => {
+  let inspectorInitialTab = $state<"context" | "steps" | "trace" | "receipt">("context");
+  const setTraceOpen = (open: boolean, tab?: "context" | "steps" | "trace" | "receipt") => {
     if (tab) inspectorInitialTab = tab;
     traceOpen = open;
     writeStoredFlag(TRACE_OPEN_KEY, open);
@@ -621,7 +621,7 @@
     onEdit={editFrom}
     onRewind={rewindTo}
     onRerun={rerunLast}
-    onTrace={(id) => { traceTurnId = id; setTraceOpen(true, "steps"); }}
+    onTrace={(id, tab) => { traceTurnId = id; setTraceOpen(true, tab ?? "steps"); }}
     onFork={forkFrom}
   />
 
