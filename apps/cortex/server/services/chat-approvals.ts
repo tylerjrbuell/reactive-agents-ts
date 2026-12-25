@@ -73,7 +73,7 @@ export type ApprovableAgent = Pick<ReactiveAgent, "approveRun" | "denyRun" | "re
   /** Continue a loop-stopped run (`chat-resume.ts`): the same durable agent resumes it. */
   Pick<ReactiveAgent, "resumeRun"> &
   /** The agent's own event bus, followed while a decided run works (live turn). */
-  Partial<Pick<ReactiveAgent, "subscribe">>;
+  Partial<Pick<ReactiveAgent, "subscribe" | "listPendingApprovals">>;
 
 /** What chat approvals need from the chat session service (injected; no hidden globals). */
 export interface ChatApprovalHost {
@@ -453,6 +453,21 @@ export class ChatApprovals {
   ): AsyncGenerator<ChatStreamEvent> {
     const recorder = new TurnTraceRecorder();
     let landed = false;
+    // The decided run can block on a SUB-AGENT's own gate (a live wait under the root run id; the
+    // bus does not report it, and the decided parent gate is no longer registered). Offer only those
+    // waits: to the stream (as `ApprovalRequested`, the event a parent gate's live card reads) and to
+    // the desk list/routes, so the card shows now and its Approve reaches the waiting run.
+    const list = agent.listPendingApprovals?.bind(agent);
+    const subAgentGates = list
+      ? async () => (await list()).filter((r) => r.subAgent !== undefined && r.subAgent !== "" && r.gateId !== pending.gateId)
+      : undefined;
+    const unwatch = subAgentGates
+      ? durableApprovals.watchLive({
+          agentId: this.host.agentIdFor(pending.sessionId) ?? pending.sessionId,
+          agent: { listPendingApprovals: subAgentGates, approveRun: agent.approveRun.bind(agent), denyRun: agent.denyRun.bind(agent) },
+          chatSessionId: pending.sessionId,
+        })
+      : undefined;
     try {
       // The turn's first leg (what streamed before the pause) comes first, so the resumed turn
       // continues it instead of starting over; it is also what the stored trace is folded from.
@@ -466,11 +481,12 @@ export class ChatApprovals {
         landed = true;
         // Landed (reply stored, or held on the next gate): a re-pause shows as paused from here.
         this.resolving.delete(pending.runId);
-      }, steps)) {
+      }, steps, subAgentGates ? { list: subAgentGates } : undefined)) {
         recorder.record(event); // StepEvents too: the stored card is what the stream showed
         yield event;
       }
     } finally {
+      unwatch?.();
       this.resolving.delete(pending.runId);
       // The run failed before it landed: the turn is still paused where it was.
       if (!landed && this.get(pending.sessionId, pending.runId)) this.register(pending);
