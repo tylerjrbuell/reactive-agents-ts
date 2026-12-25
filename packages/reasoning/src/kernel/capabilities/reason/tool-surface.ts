@@ -14,6 +14,7 @@ import {
   allocateToolSchemas,
   toolNeedSignals,
   DEFAULT_TOOL_SCHEMA_BUDGET,
+  type AttachedTools,
   type SchemaCost,
   type ToolAllocationEntry,
   type ToolSchemaAllocation,
@@ -446,6 +447,8 @@ export interface AllocatorSettings {
    * every successfully called tool is pinned full.
    */
   readonly compactSuccess?: ReadonlySet<string>;
+  /** Under "auto": the loaded and attached MCP tools (allocator rule 3c). Absent: no slice. */
+  readonly attached?: AttachedTools;
 }
 
 export interface ResolvedToolSurface {
@@ -508,6 +511,7 @@ function visibleReason(
   autoMode: boolean,
   entry?: ToolAllocationEntry,
   namedSet: ReadonlySet<string> = new Set(),
+  sliced = false,
 ): string {
   if (inputs.requiredTools.includes(name) || (inputs.goalRequiredTools ?? []).includes(name)) return "required";
   if (META_TOOL_SET.has(name)) return "meta-floor";
@@ -525,7 +529,9 @@ function visibleReason(
   if ((inputs.owedTools ?? []).includes(name)) return "owed (the requested change names it or looks up its target; the exit gate demands it)";
   if ((inputs.allocator?.focused ?? []).includes(name)) return "focused";
   if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
-  if (autoMode && entry?.reason === "ranked") return "admitted in relevance rank within the tool-schema budget";
+  if (autoMode && entry?.reason === "ranked") {
+    return sliced ? "loaded or attached MCP server, within its own share of the tools array" : "admitted in relevance rank within the tool-schema budget";
+  }
   if (autoMode && entry?.reason === "floor") return "never-strand floor (no domain tool fit the tool-schema budget)";
   if (namedSet.has(name)) return "named in the task (pinned; permission still bounds it)";
   if (withinBudget) return `within-budget (at most ${inputs.pruneMinTools} domain tools: all disclosed)`;
@@ -666,6 +672,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     promoted: settings.argumentErrors ?? new Set(),
     ranked: change?.ranked ?? [],
     ...(change !== undefined || essential.size > 0 ? { essential } : {}),
+    ...(settings.attached !== undefined ? { attached: settings.attached } : {}),
     budget: settings.budget,
     tier: settings.tier,
     cost: settings.cost,
@@ -846,7 +853,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
         const why = entry.reason === "budget" ? "relevant, but past the tool-schema budget" : "not ranked relevant to the task";
         reasons.set(name, `hidden: listed in the tool index (${why}; a call by name ships its full schema next turn)`);
       } else if (autoAllocation !== undefined && entry === undefined && effectiveSchemas.some((ts) => ts.name === name)) {
-        reasons.set(name, "hidden: past the tool-schema budget (no room for its index stub; a call by name still resolves)");
+        const limit = autoAllocation.sliced?.has(name) === true ? "loaded/attached MCP tools' share of the tools array" : "tool-schema budget";
+        reasons.set(name, `hidden: past the ${limit} (no room for its index stub; a call by name still resolves)`);
       } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
@@ -865,7 +873,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       const entry = autoMode ? allocation.entries.get(name) : undefined;
       reasons.set(
         name,
-        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry, namedSet)}`,
+        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry, namedSet, allocation.sliced?.has(name) === true)}`,
       );
     }
   }
