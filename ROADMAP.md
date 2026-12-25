@@ -1,6 +1,6 @@
 # Reactive Agents — Roadmap
 
-> **Last updated:** 2026-12-24 (v0.23.0 tagged 2026-12-21; v0.22.0 released 2026-12-17; v0.21.0 released 2026-12-11; v0.20.1 released 2026-12-05; v0.20.0 released 2026-12-03).
+> **Last updated:** 2026-12-25 (v0.23.0 tagged 2026-12-21; v0.22.0 released 2026-12-17; v0.21.0 released 2026-12-11; v0.20.1 released 2026-12-05; v0.20.0 released 2026-12-03).
 > **Agents you can control, audit and improve.**
 
 This roadmap is the public-facing milestone tracker. The internal authoritative direction lives in `wiki/Architecture/Specs/09-UNIFIED-PROGRAM.md` (program sequencing + convergence rulings) over `wiki/Architecture/Specs/08-AGENTIC-OS-NORTH-STAR.md` (product-arc content, v6.0). When they disagree with this doc, the specs win and this doc is out of date — open an issue.

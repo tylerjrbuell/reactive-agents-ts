@@ -200,6 +200,8 @@ const agent = await ReactiveAgents.create()
 
 For a fail-closed read-only shell that refuses every command not proven `"read"` before execution (dropping `approvalCommands` and `trustedCommands`), use `readOnlyShellConfig()` / `createReadOnlyShellTool()` from `@reactive-agents/tools`. See [Host shell is a guardrail, not a sandbox](/guides/tools/scoping-and-policy/#host-shell-is-a-guardrail-not-a-sandbox) for the host-shell security boundary.
 
+To run a long command without blocking the turn, see [background commands](/guides/tools/execution-and-results/#background-commands).
+
 ### Kernel meta-tools (reasoning loop)
 
 These are registered by the kernel with live state — not part of the static `builtinTools` list:
