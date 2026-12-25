@@ -2,7 +2,7 @@
   /**
    * The run inspector (Bench spec section 8): a 420px tab list beside the
    * trace at ≥1360px, stacked under it below that. Tabs come from
-   * `inspectorTabsOf` (Summary, Receipt, Safety, Judgments, Decisions, Signal,
+   * `inspectorTabsOf` (Summary, Receipt, Safety, Judgments, Tool surface, Decisions, Signal,
    * Context, Memory, Messages, Events; no Chat tab). It replaces the old resizable bottom panel.
    */
   import Tabs from "$lib/components/kit/Tabs.svelte";
@@ -25,10 +25,11 @@
   import RawEventLog from "$lib/components/RawEventLog.svelte";
   import RunSafety from "./RunSafety.svelte";
   import RunJudgments from "./RunJudgments.svelte";
+  import RunToolSurface from "./RunToolSurface.svelte";
   import RunReceipt from "./RunReceipt.svelte";
   import RunAssessmentCard from "./RunAssessmentCard.svelte";
   import { receiptReloadKey } from "$lib/run-receipt.js";
-  import { foldApprovalJudgments, type JudgmentLedger, type SafetyEntry } from "@reactive-agents/ui-core";
+  import { foldApprovalJudgments, foldToolSurface, type JudgmentLedger, type SafetyEntry } from "@reactive-agents/ui-core";
   import { tabPanelId, tabId } from "$lib/tablist.js";
   import { inspectorTabsOf, type InspectorTabId } from "$lib/run-view.js";
   import type { RunStatus, RunVitals } from "$lib/stores/run-store.js";
@@ -99,8 +100,16 @@
   const ID = "run-insp";
   /** What the approval judge decided about the run's tool calls, listed first in the Judgments tab. */
   const approvalJudgments = $derived(foldApprovalJudgments(events));
+  /** The tools the model could call, and why each other tool is out: the Tool surface tab. */
+  const toolSurface = $derived(foldToolSurface(events));
   const tabs = $derived(
-    inspectorTabsOf({ messages: messageCount, events: events.length, safety: safetyCount, judgments: judgments.rows.length + approvalJudgments.length }),
+    inspectorTabsOf({
+      messages: messageCount,
+      events: events.length,
+      safety: safetyCount,
+      judgments: judgments.rows.length + approvalJudgments.length,
+      surface: toolSurface?.counts.callable ?? 0,
+    }),
   );
   /** The Tabs kit reports a plain string id; the list above is the only source of ids. */
   function onchange(id: string) {
@@ -127,6 +136,8 @@
       <RunSafety entries={safety} loops={traceLoops} {onSelectLoop} />
     {:else if tab === "judgments"}
       <RunJudgments ledger={judgments} approvals={approvalJudgments} />
+    {:else if tab === "surface"}
+      <RunToolSurface view={toolSurface} />
     {:else if tab === "decisions"}
       <DecisionLog {events} />
     {:else if tab === "signal"}

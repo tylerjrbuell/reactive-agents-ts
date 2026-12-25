@@ -111,6 +111,7 @@ describe("inspectorTabsOf", () => {
       "receipt",
       "safety",
       "judgments",
+      "surface",
       "decisions",
       "signal",
       "context",
@@ -128,6 +129,10 @@ describe("inspectorTabsOf", () => {
   it("counts judgment rows when there are any; none shows no count", () => {
     expect(inspectorTabsOf({ messages: 0, events: 9, judgments: 4 }).find((t) => t.id === "judgments")?.count).toBe(4);
     expect(inspectorTabsOf({ messages: 0, events: 9 }).find((t) => t.id === "judgments")?.count).toBeUndefined();
+  });
+  it("names the Tool surface tab and counts the tools the model could call; none shows no count", () => {
+    expect(inspectorTabsOf({ messages: 0, events: 9, surface: 5 }).find((t) => t.id === "surface")).toMatchObject({ label: "Tool surface", count: 5 });
+    expect(inspectorTabsOf({ messages: 0, events: 9 }).find((t) => t.id === "surface")?.count).toBeUndefined();
   });
   it("counts safety events that fired; none shows no count", () => {
     expect(inspectorTabsOf({ messages: 0, events: 9, safety: 2 }).find((t) => t.id === "safety")?.count).toBe(2);

@@ -41,6 +41,10 @@ The same picker is in the toolset and saved-prompt editors: a toolset can hold a
 - Tools of a switched-off server stay in the toolset, marked unavailable, until the server is enabled. A run skips a switched-off server.
 - A name that is not a custom toolset passes through to the framework, which reports it if it is unknown.
 
+## Why can't the agent see a tool
+
+A run's **Tool surface** tab (in the run inspector) answers this. It lists the tools the model could call on the latest iteration (one model call), then each tool the kernel left out with its reason in plain words, for example "Pruned for this task" or "The run's contract forbids this tool". A search narrows the list by tool name or reason; a reason the tab does not know shows as recorded. A tool in neither list is not registered for the run, so check the run's tools, shell and approval posture. The tab reads the `ToolSurfaceResolvedEmitted` event a run already records. While tools are switched off, the chat shell chip reads `Shell off`, because no shell tool is built.
+
 ## Related
 
 - [Tools, shell and workspace](/features/cortex/tools-and-workspace/) for the MCP server form, read-only options and credentials.

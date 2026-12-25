@@ -84,6 +84,17 @@ export function shellOffLabel(tools: readonly string[], presets: ShellPresets): 
   return programs === undefined ? "Shell off" : `Shell: ${programs} only`;
 }
 
+/**
+ * The quick-bar chip's shell label while a toolset limits the shell: up to four programs spelled out
+ * (`Shell: git · gh only`), a larger toolset such as `coding` as its first three and a count. The
+ * full list stays in the chip's tooltip (`shellPickReason`).
+ */
+export function shellChipLabel(tools: readonly string[], presets: ShellPresets): string {
+  const list = [...new Set(shellToolsetPicks(tools, presets).flatMap((p) => presets[p] ?? []))];
+  if (list.length <= 4) return shellOffLabel(tools, presets);
+  return `Shell: ${list.slice(0, 3).join(" · ")} +${list.length - 3} more`;
+}
+
 /** Detail for that row. */
 export function shellOffDetail(tools: readonly string[], presets: ShellPresets): string {
   const reason = shellPickReason(tools, presets);
