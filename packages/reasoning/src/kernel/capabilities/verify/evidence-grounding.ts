@@ -340,13 +340,24 @@ const TEST_SUCCESS_CLAIM_RE =
   /\ball\s+tests?\s+(?:have\s+)?(?:passed|pass(?:es|ing)?|succeed(?:ed)?)\b|tests?\s+(?:all\s+)?passed?\s+successfully\b|test\s+suite\s+passes?\b/i;
 /** Matches a JSON-shaped non-zero exit code from a code-execute/test-runner tool result. */
 const NONZERO_EXIT_CODE_RE = /"exitCode"\s*:\s*(-?[1-9]\d*)/;
+/**
+ * Matches a shell command that failed and printed nothing, as core
+ * `renderShellResult` writes it: a whole corpus chunk, with an optional
+ * one-paragraph note (a timeout) and an optional plan-step prefix. This result
+ * was JSON, so the pattern above matched it. A failure WITH output never
+ * matched and still does not: the check cannot tell a failed run that was fixed
+ * and re-run from the last one. `shell-stderr-on-success.test.ts` pins the
+ * pattern to the real renderer.
+ */
+const NO_OUTPUT_NONZERO_EXIT_RE =
+  /(?:^|\n\n)(?:\[EXEC [^\]\n]+\] ✓ )?\(no output\)\n\n(?:\[note\]\n(?:(?!\n\n)[\s\S])+\n\n)?\[exit code (-?[1-9]\d*)\](?=\n\n|$)/;
 
 export function detectContradictedTestClaim(
   output: string,
   evidence: string,
 ): { readonly ok: true } | { readonly ok: false; readonly violations: readonly string[] } {
   if (!TEST_SUCCESS_CLAIM_RE.test(output)) return { ok: true };
-  const exitMatch = evidence.match(NONZERO_EXIT_CODE_RE);
+  const exitMatch = evidence.match(NONZERO_EXIT_CODE_RE) ?? evidence.match(NO_OUTPUT_NONZERO_EXIT_RE);
   if (!exitMatch) return { ok: true };
   return {
     ok: false,

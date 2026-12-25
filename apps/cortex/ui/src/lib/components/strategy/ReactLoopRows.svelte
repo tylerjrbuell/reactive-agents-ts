@@ -9,7 +9,6 @@
   import Icon from "../kit/Icon.svelte";
   import { tooltip } from "../../actions/tooltip.js";
   import { splitToolName } from "../../tool-result-display.js";
-  import { parseShellResult } from "../../shell-exit-display.js";
 
   interface Props {
     loop: ReactLoop;
@@ -29,13 +28,13 @@
       <span class="main">
         {#if r.thought}<span class="thought" data-testid="loop-thought">{r.thought}</span>{/if}
         {#each r.actions as a (a.id)}
-          {@const shell = a.status === "done" ? parseShellResult(a.name, a.observation) : null}
-          {@const visualStatus = shell?.nonZero ? "warn" : a.status}
+          {@const badExit = a.status === "done" && a.exitCode ? `exit ${a.exitCode}` : undefined}
+          {@const visualStatus = badExit ? "warn" : a.status}
           <span class="action" data-status={visualStatus} data-testid="loop-action">
-            <span class="ico" role="img" aria-label={shell?.nonZero ? shell.badgeLabel : WORD[visualStatus]}><Icon name={ICON[visualStatus]} size="sm" /></span>
+            <span class="ico" role="img" aria-label={badExit ?? WORD[visualStatus]}><Icon name={ICON[visualStatus]} size="sm" /></span>
             <span class="call">
               <span class="name">{#if serverOf(a.name)}<span class="server">{serverOf(a.name)}/</span>{/if}<span class="tool">{a.shortName}</span></span>
-              {#if shell?.nonZero}<span class="exit-badge" data-testid="shell-exit-badge">{shell.badgeLabel}</span>{/if}
+              {#if badExit}<span class="exit-badge" data-testid="shell-exit-badge">{badExit}</span>{/if}
               {#if a.args}<span class="args" use:tooltip={a.args}>{a.args}</span>{/if}
               {#if a.durationMs !== undefined && a.status !== "running"}<span class="dur">{fmtMs(a.durationMs)}</span>{/if}
             </span>

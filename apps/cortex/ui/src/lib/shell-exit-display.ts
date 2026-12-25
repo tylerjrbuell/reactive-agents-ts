@@ -1,74 +1,88 @@
-import { splitToolName, stripResultWrapper } from "./tool-result-display.js";
+import { parseShellResultText } from "@reactive-agents/ui-core";
+import { splitToolName, stripResultWrapper, withCleanResults } from "./tool-result-display.js";
 
 /**
  * Parsed view of a `shell-execute` tool result for chat steps, ReAct rows, and trace cards.
- * Keeps structured `{ exitCode, stdout, stderr }` handling intact while letting UI surfaces
- * render an amber exit-code badge (e.g. `exit 1`, `exit 127`) and collapsible `stderr`
- * instead of a misleading green checkmark on non-zero exits.
+ * Lets UI surfaces render an amber exit-code badge (e.g. `exit 1`, `exit 127`) and collapsible
+ * `stderr` instead of a misleading green checkmark on non-zero exits. The parts come from ui-core's
+ * `parseShellResultText`; turns stored in an older format (a JSON object) are read here.
  */
 export interface ShellResultView {
   readonly exitCode: number;
   readonly nonZero: boolean;
   readonly stdout: string;
   readonly stderr: string;
+  /** A remark from the tool, for example that the command timed out. Empty when there is none. */
+  readonly note: string;
   readonly badgeLabel: string;
 }
 
 const EXIT_CODE_JSON_RE = /"exitCode"\s*:\s*(-?\d+)/;
-/** Kernel tool-execution tag appended to shell output: `\n\n[exit code N]` (no separator). */
-const EXIT_CODE_BRACKET_RE = /\[exit\s+code\s*[:=]?\s*(-?\d+)\s*\]/i;
-const EXIT_CODE_TEXT_RE =/\bexit(?:\s+code|Code)?\s*[:=]\s*(-?\d+)/i;
+const STREAM_JSON_RE = /"(?:stdout|output|stderr)"\s*:/;
 
 function isShellExecuteTool(toolName: string): boolean {
   return splitToolName(toolName).tool === "shell-execute";
 }
 
-function tryParseJsonObject(text: string): Record<string, unknown> | null {
-  const trimmed = text.trim();
-  const start = trimmed.indexOf("{");
-  const end = trimmed.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
+function viewOf(exitCode: number, stdout = "", stderr = "", note = ""): ShellResultView {
+  return { exitCode, nonZero: exitCode !== 0, stdout, stderr, note, badgeLabel: `exit ${exitCode}` };
+}
+
+/** A rendered shell result, or `null` when the text names no exit code. */
+function readRendered(text: string): ShellResultView | null {
+  const { exitCode, stdout, stderr, note } = parseShellResultText(text);
+  // A preview of a long result has the kernel's wrapper lines inside its stdout section.
+  return exitCode === null ? null : viewOf(exitCode, stripResultWrapper(stdout), stderr ?? "", note ?? "");
+}
+
+/**
+ * The result object older turns stored as JSON. Only a text that is that object counts: a command
+ * may print JSON of its own. An object that was cut gives its exit code alone.
+ */
+function readStoredJson(text: string): ShellResultView | null {
+  const json = text.trim();
+  if (!json.startsWith("{") || !STREAM_JSON_RE.test(json)) return null;
   try {
-    const parsed: unknown = JSON.parse(trimmed.slice(start, end + 1));
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
+    const parsed: unknown = JSON.parse(json);
+    if (parsed === null || typeof parsed !== "object") return null;
+    const field = (key: string): unknown => Reflect.get(parsed, key);
+    const str = (value: unknown): string => (typeof value === "string" ? value : "");
+    const exitCode = field("exitCode");
+    if (typeof exitCode !== "number" || !Number.isFinite(exitCode)) return null;
+    return viewOf(Math.trunc(exitCode), str(field("stdout") ?? field("output")), str(field("stderr")), str(field("note")));
   } catch {
-    return null;
+    const match = EXIT_CODE_JSON_RE.exec(json);
+    return match ? viewOf(Number(match[1])) : null;
   }
 }
 
 /**
- * Parse a `shell-execute` result string into structured exit code, stdout, and stderr.
- * Returns `null` for non-shell tools or results that carry no exit code.
+ * Parse a `shell-execute` result string into structured exit code, stdout, stderr and note.
+ * Returns `null` for non-shell tools and for results that name no exit code: stdout alone (the
+ * command exited 0), or a result whose end was cut.
  */
 export function parseShellResult(toolName: string, result: string | undefined): ShellResultView | null {
   if (!isShellExecuteTool(toolName) || !result) return null;
+  // The text as it arrived comes first: trimming it can turn a line of stdout into an exit code.
+  // `stripResultWrapper` trims, so it only runs for an older preview, where hints follow the exit code.
   const clean = stripResultWrapper(result);
-  const obj = tryParseJsonObject(clean);
-  if (obj && typeof obj.exitCode === "number" && Number.isFinite(obj.exitCode)) {
-    const exitCode = Math.trunc(obj.exitCode);
-    const stdout = typeof obj.stdout === "string" ? obj.stdout : "";
-    const stderr = typeof obj.stderr === "string" ? obj.stderr : "";
-    return {
-      exitCode,
-      nonZero: exitCode !== 0,
-      stdout,
-      stderr,
-      badgeLabel: `exit ${exitCode}`,
-    };
-  }
-  const match = EXIT_CODE_JSON_RE.exec(clean) ?? EXIT_CODE_BRACKET_RE.exec(clean) ?? EXIT_CODE_TEXT_RE.exec(clean);
-  if (!match) return null;
-  const exitCode = Number.parseInt(match[1] ?? "", 10);
-  if (!Number.isFinite(exitCode)) return null;
-  return {
-    exitCode,
-    nonZero: exitCode !== 0,
-    stdout: "",
-    stderr: "",
-    badgeLabel: `exit ${exitCode}`,
-  };
+  return readRendered(result) ?? (clean === result ? null : readRendered(clean)) ?? readStoredJson(clean);
+}
+
+/** True when a shell result was cut at the end, so an exit code or stderr section may be missing from it. */
+export function shellExitUnknown(call: { readonly name: string; readonly result?: string; readonly resultTruncated?: boolean }): boolean {
+  return call.resultTruncated === true && isShellExecuteTool(call.name) && parseShellResult(call.name, call.result) === null;
+}
+
+/**
+ * A turn's calls for the ReAct loop rows: each result as one plain line, plus the exit code read from
+ * the full result, because the one-line form no longer has the sections that carry it.
+ */
+export function loopCallsOf<T extends { readonly name: string; readonly result?: string }>(calls: readonly T[]): (T & { readonly exitCode?: number })[] {
+  return withCleanResults(calls, true).map((line, i) => {
+    const exitCode = parseShellResult(line.name, calls[i]?.result)?.exitCode;
+    return exitCode === undefined ? line : { ...line, exitCode };
+  });
 }
 
 /** Return the most recent non-zero `shell-execute` result in a list of completed calls, or `null`. */

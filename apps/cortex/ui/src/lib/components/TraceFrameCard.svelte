@@ -114,7 +114,7 @@
         {#if f.llmThought}{@render section("Reasoning", f.llmThought, "Reasoning copied")}{:else if summary.length > SUMMARY_MAX}{@render section("Summary", summary, "Summary copied", "10rem")}{/if}
         {#if f.action}{@render section("Action", f.action, "Action copied", "10rem")}{/if}
         {#if f.observation}
-          {#if shellExit && (shellExit.stdout !== "" || shellExit.stderr !== "")}
+          {#if shellExit && (shellExit.stdout !== "" || shellExit.stderr !== "" || shellExit.note !== "")}
             <section class="part">
               <div class="ph">
                 <h4 class="shell-head">Tool result {#if shellExit.nonZero}<Badge tone="warn" data>{shellExit.badgeLabel}</Badge>{/if}</h4>
@@ -129,6 +129,7 @@
                   <BoundedText text={shellExit.stderr} copy={false} maxHeight="12rem" />
                 </details>
               {/if}
+              {#if shellExit.note !== ""}<p class="shell-note" data-testid="shell-note">{shellExit.note}</p>{/if}
             </section>
           {:else}
             {@render section("Tool result", f.observation, "Tool result copied")}
@@ -224,6 +225,7 @@
   .shell-stderr { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }
   .shell-stderr summary { cursor: pointer; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
   .shell-stderr summary.warn { color: var(--cortex-warn); }
+  .shell-note { margin: 6px 0 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .meta { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); font-weight: 400; color: var(--cortex-text-3); }
   .answer { padding: 12px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-canvas); font-size: var(--cortex-t-md); line-height: var(--cortex-lh-read); }
   .thread { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--cortex-text-2); font: inherit; font-size: var(--cortex-t-xs); font-weight: 600; cursor: pointer; }

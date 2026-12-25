@@ -4,20 +4,29 @@
 // exit code. `bun test` prints its banner on stdout and its results on stderr,
 // so after a passing run the model saw only "bun test v1.3.10" and could not
 // confirm the pass (found while building the H3 rw-7b task: run tests, fix,
-// re-run). The observation now carries stderr and the exit code whenever
-// stderr is non-empty, whatever the exit code. With empty stderr, a non-zero
-// exit appends the exit code to stdout; exit 0 leaves stdout unchanged.
+// re-run). The observation is now the shared contract text
+// (`renderShellResult`, @reactive-agents/core): stderr and the exit code
+// whenever stderr is non-empty, the exit code on every non-zero exit, stdout
+// alone on a clean exit 0. Compression keeps the stderr section and the exit
+// code, so Cortex can read both back.
 //
-// RED-ON-CUT: in tool-execution.ts normalizeObservation, restore the old
-// `exitCode !== 0` condition on the `[stderr]` append and the act-path test
-// fails (the model-visible tool message lacks "3 pass" and "[exit code 0]").
+// RED-ON-CUT: in tool-execution.ts normalizeObservation, return stdout alone
+// when there is any, and the act-path test fails (the model-visible tool
+// message lacks "3 pass" and "[exit code 0]").
 import { describe, it, expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Effect, Option } from "effect";
-import { HarnessPipeline, RegistrationHarness } from "@reactive-agents/core";
+import { HarnessPipeline, RegistrationHarness, renderShellResult } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { TextParseDriver, type ToolCallSpec } from "@reactive-agents/tools";
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
-import { executeNativeToolCall } from "../../../src/kernel/capabilities/act/tool-execution.js";
+import { executeNativeToolCall, executeToolCall } from "../../../src/kernel/capabilities/act/tool-execution.js";
+import {
+  buildEvidenceCorpusFromSteps,
+  detectContradictedTestClaim,
+} from "../../../src/kernel/capabilities/verify/evidence-grounding.js";
+import { sanitizeToolOutput } from "../../../src/strategies/planning/plan-text.js";
 import {
   initialKernelState,
   noopHooks,
@@ -93,11 +102,187 @@ describe("shell-execute observation keeps stderr on success", () => {
     const { content } = await observe({ ...shellResult(BANNER, "cap", 0), fullStderr: RESULTS, stderrTruncated: true });
     expect(content).toContain("3 pass");
   });
+
+  it("no exit code (a refusal, a background start): the payload is shown as it is", async () => {
+    const refusal = { executed: false, error: "rm is blocked" };
+    expect((await observe(refusal)).content).toBe(JSON.stringify(refusal));
+    const started = { processId: "p1", pid: 7, status: "running", message: "Running in background" };
+    expect((await observe(started)).content).toBe(JSON.stringify(started));
+  });
+
+  it("an exit code without an output field: the payload is shown, never \"(no output)\"", async () => {
+    const other = { exitCode: 0, stdout: "hi" };
+    expect((await observe(other)).content).toBe(JSON.stringify(other));
+  });
+});
+
+// ── the shared text contract (core renderShellResult) ─────────────────────────
+
+interface ShellCase {
+  readonly name: string;
+  readonly result: Record<string, unknown>;
+  readonly text: string;
+}
+const CASES = (
+  JSON.parse(
+    readFileSync(join(import.meta.dir, "../../../../core/tests/fixtures/shell-result-cases.json"), "utf8"),
+  ) as { readonly cases: readonly ShellCase[] }
+).cases;
+
+describe("shell-execute observation is the contract text", () => {
+  it("the fixture has cases", () => expect(CASES.length).toBeGreaterThan(0));
+  for (const c of CASES) {
+    it(c.name, async () => {
+      expect((await observe(c.result)).content).toBe(c.text);
+      // A tool that returns its result as a JSON string reads the same.
+      const asString = await Effect.runPromise(
+        executeNativeToolCall(
+          { ...shellTools({}), execute: () => Effect.succeed({ success: true, result: JSON.stringify(c.result) }) },
+          { id: "c1", name: "shell-execute", arguments: {} },
+          "agent",
+          "session",
+        ),
+      );
+      expect(asString.content).toBe(c.text);
+    });
+  }
+});
+
+// ── compression keeps the stderr section and the exit code ────────────────────
+//
+// RED-ON-CUT: in tool-execution.ts, apply `compressed.finish` before the
+// "[preview only; ...]" line instead of after it, or drop the
+// `compressShellObservation` branch in delegation-result.ts: every case fails.
+
+const LONG_OUT = Array.from({ length: 400 }, (_, i) => `out line ${i} ${"x".repeat(i % 90)}`).join("\n");
+const LONG_ERR = `first error\n${Array.from({ length: 400 }, (_, i) => `err line ${i}`).join("\n")}\nlast error\n`;
+const NOTE = "Command timed out after 30000ms and was killed; output is partial. The exit code reflects the kill, not the command.";
+
+/** The fixture's parserRule: work from the end, the last marker wins. */
+function parseByRule(text: string): { exitCode?: number; stdout: string; stderr?: string; note?: string } {
+  const tag = /\n\n\[exit code (-?\d+)\]$/.exec(text);
+  if (tag === null) return { stdout: text };
+  let rest = text.slice(0, tag.index);
+  const take = (marker: string, before?: string): string | undefined => {
+    const at = rest.startsWith(marker) && rest.lastIndexOf(`\n\n${marker}`) < 0 ? 0 : rest.lastIndexOf(`\n\n${marker}`);
+    if (at < 0 || (before !== undefined && rest.lastIndexOf(before) > at)) return undefined;
+    const body = rest.slice(at + marker.length + (at === 0 ? 0 : 2));
+    rest = rest.slice(0, at);
+    return body;
+  };
+  const note = take("[note]\n", "\n\n[stderr]\n");
+  const stderr = take("[stderr]\n");
+  return { exitCode: Number(tag[1]), stdout: rest, ...(stderr !== undefined ? { stderr } : {}), ...(note !== undefined ? { note } : {}) };
+}
+
+describe("a compressed shell-execute observation still parses", () => {
+  const cases = [
+    { name: "long stdout, short stderr", result: shellResult(LONG_OUT, "warning: slow\n", 1), errHas: ["warning: slow\n"], outHas: ["out line 0"] },
+    { name: "short stdout, long stderr", result: shellResult(BANNER, LONG_ERR, 1), errHas: ["first error", "last error"], outHas: ["bun test v1.3.10"] },
+    { name: "long stdout and stderr, exit 0", result: shellResult(LONG_OUT, LONG_ERR, 0), errHas: ["first error", "last error"], outHas: ["out line 0"] },
+    { name: "long stderr only", result: shellResult("", LONG_ERR, 127), errHas: ["first error", "last error"], outHas: [] },
+    { name: "long stdout only, non-zero exit", result: shellResult(LONG_OUT, "", 2), errHas: undefined, outHas: ["out line 0"] },
+    { name: "timeout with a note", result: { ...shellResult(LONG_OUT, LONG_ERR, 137), timedOut: true, note: NOTE }, errHas: ["first error", "last error"], outHas: ["out line 0"], note: NOTE },
+    { name: "banner before long stdout", result: shellResult(`======\n${LONG_OUT}`, LONG_ERR, 1), errHas: ["first error", "last error"], outHas: ["out line 0"] },
+  ] as const;
+
+  for (const tier of ["local", "mid", "large", "frontier"] as const) {
+    for (const recall of [true, false]) {
+      for (const c of cases) {
+        it(`${tier}, recall ${recall ? "exposed" : "hidden"}: ${c.name}`, async () => {
+          const profile = CONTEXT_PROFILES[tier];
+          const budget = profile.toolResultMaxChars ?? 800;
+          const scratchpad = new Map<string, string>();
+          const whole = await observe(c.result);
+          const got = await Effect.runPromise(
+            executeNativeToolCall(
+              shellTools(c.result),
+              { id: "c1", name: "shell-execute", arguments: { command: "x" } },
+              "agent",
+              "session",
+              {
+                profile,
+                scratchpad,
+                compression: { budget, previewItems: profile.toolResultPreviewItems ?? 5, autoStore: true, codeTransform: true },
+                exposedToolNames: new Set(recall ? ["shell-execute", "recall"] : ["shell-execute"]),
+              },
+            ),
+          );
+          const parsed = parseByRule(got.content);
+          expect(parsed.exitCode).toBe(c.result.exitCode);
+          if (c.errHas === undefined) expect(parsed.stderr).toBeUndefined();
+          else for (const s of c.errHas) expect(parsed.stderr).toContain(s);
+          for (const s of c.outHas) expect(parsed.stdout).toContain(s);
+          expect(parsed.note).toBe("note" in c ? c.note : undefined);
+          // One way to the rest, in the stdout part, and the whole text stored.
+          expect(parsed.stdout).toContain("[shell-execute result — compressed preview]");
+          expect(parsed.stdout).toContain(`full result stored as "${got.storedKey}"`);
+          expect(parsed.stdout.includes(`recall("${got.storedKey}"`)).toBe(recall);
+          expect(scratchpad.get(got.storedKey!)).toBe(whole.content);
+          // Over budget, local and mid tiers swap the text for extracted facts.
+          expect(got.content.length).toBeLessThanOrEqual(budget);
+        });
+      }
+    }
+  }
+
+  it("the text-parse path keeps them too", async () => {
+    const got = await Effect.runPromise(
+      executeToolCall(
+        Option.some(shellTools(shellResult(LONG_OUT, LONG_ERR, 1))),
+        { tool: "shell-execute", input: '{"command":"x"}' },
+        { compression: { budget: 1200, previewItems: 5, autoStore: true }, scratchpad: new Map() },
+      ),
+    );
+    const parsed = parseByRule(got.content);
+    expect(parsed.exitCode).toBe(1);
+    expect(parsed.stderr).toContain("last error");
+  });
+
+  it("long stdout alone with exit 0 keeps the ordinary preview (no tag)", async () => {
+    const rows = JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ id: i, name: `row ${i}` })));
+    const got = await Effect.runPromise(
+      executeNativeToolCall(shellTools(shellResult(rows, "", 0)), { id: "c1", name: "shell-execute", arguments: {} }, "a", "s", {
+        scratchpad: new Map(),
+        compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
+      }),
+    );
+    expect(got.content).toContain("Type: Array(200)");
+    expect(parseByRule(got.content).exitCode).toBeUndefined();
+  });
+});
+
+// ── plan steps: a step result is data for later steps ─────────────────────────
+
+describe("sanitizeToolOutput for a shell plan step", () => {
+  const sanitize = (r: Record<string, unknown>) => sanitizeToolOutput("shell-execute", JSON.stringify(r), {});
+
+  it("stdout stays alone: a later step may write it to a file", () => {
+    expect(sanitize(shellResult("a,b\n", "curl progress\n", 0))).toBe("a,b\n");
+    expect(sanitize(shellResult("1c1\n", "", 1))).toBe("1c1\n");
+  });
+
+  it("stdout that is JSON with an exitCode field reaches the step result unchanged", async () => {
+    const stdout = '{"exitCode":1,"failures":["a"]}';
+    const got = await Effect.runPromise(
+      executeNativeToolCall(shellTools(shellResult(stdout, "", 0)), { id: "c1", name: "shell-execute", arguments: {} }, "a", "s", {
+        preprocess: (raw) => sanitizeToolOutput("shell-execute", raw, {}),
+      }),
+    );
+    expect(got.content).toBe(stdout);
+    expect(got.fullContent).toBe(stdout);
+  });
+
+  it("no stdout: the contract text", () => {
+    for (const c of CASES.filter((x) => String(x.result.fullOutput ?? x.result.output).trim() === "")) {
+      expect(sanitize(c.result)).toBe(c.text);
+    }
+  });
 });
 
 // ── through the real act path (scripted test provider) ────────────────────────
 
-function context(): KernelContext {
+function context(result: Record<string, unknown> = shellResult(BANNER, RESULTS, 0)): KernelContext {
   const profile = CONTEXT_PROFILES["mid"];
   return {
     input: {
@@ -107,7 +292,7 @@ function context(): KernelContext {
     } as KernelContext["input"],
     profile,
     compression: { budget: profile.toolResultMaxChars ?? 800, previewItems: 3, autoStore: true, codeTransform: true },
-    toolService: Option.some(shellTools(shellResult(BANNER, RESULTS, 0))),
+    toolService: Option.some(shellTools(result)),
     hooks: noopHooks,
     toolCallingDriver: new TextParseDriver(),
   };
@@ -123,16 +308,72 @@ function stateWith(pending: readonly ToolCallSpec[]): KernelState {
   };
 }
 
+/** The tool message and the observation step (what a UI reads) after one act round. */
+async function act(ctx: KernelContext): Promise<{ readonly message: string; readonly step: string }> {
+  const call: ToolCallSpec = { id: "c1", name: "shell-execute", arguments: { command: "bun test" } };
+  const next = await Effect.runPromise(handleActing(stateWith([call]), ctx).pipe(Effect.provide(TestLLMServiceLayer())));
+  const toolMessage = next.messages.find((m) => m.role === "tool_result" && m.toolCallId === "c1");
+  expect(toolMessage).toBeDefined();
+  const content = toolMessage!.content;
+  return {
+    message: typeof content === "string" ? content : JSON.stringify(content),
+    step: next.steps.find((s) => s.type === "observation" && s.metadata?.toolCallId === "c1")?.content ?? "",
+  };
+}
+
+/** The steps after one act round: what the evidence checks read. */
+const actSteps = async (ctx: KernelContext): Promise<KernelState["steps"]> => {
+  const call: ToolCallSpec = { id: "c1", name: "shell-execute", arguments: { command: "bun test" } };
+  return (await Effect.runPromise(handleActing(stateWith([call]), ctx).pipe(Effect.provide(TestLLMServiceLayer())))).steps;
+};
+
 describe("act path: the model-visible tool message after a passing bun test", () => {
   it("carries the pass summary and exit code 0", async () => {
-    const call: ToolCallSpec = { id: "c1", name: "shell-execute", arguments: { command: "bun test" } };
-    const next = await Effect.runPromise(
-      handleActing(stateWith([call]), context()).pipe(Effect.provide(TestLLMServiceLayer())),
-    );
-    const toolMessage = next.messages.find((m) => m.role === "tool_result" && m.toolCallId === "c1");
-    expect(toolMessage).toBeDefined();
-    const text = typeof toolMessage!.content === "string" ? toolMessage!.content : JSON.stringify(toolMessage!.content);
-    expect(text).toContain("3 pass");
-    expect(text).toContain("[exit code 0]");
+    const { message } = await act(context());
+    expect(message).toContain("3 pass");
+    expect(message).toContain("[exit code 0]");
+  });
+
+  // The test-claim check read this result as JSON before it was rendered as text.
+  // RED-ON-CUT: drop NO_OUTPUT_NONZERO_EXIT_RE in evidence-grounding.ts.
+  describe("'all tests passed' against the evidence of a shell call", () => {
+    const flagged = async (...results: readonly Record<string, unknown>[]): Promise<boolean> => {
+      const steps = [];
+      for (const r of results) steps.push(...(await actSteps(context(r))));
+      return !detectContradictedTestClaim("All tests passed.", buildEvidenceCorpusFromSteps(steps)).ok;
+    };
+
+    it("no output and a non-zero exit: flagged, also after a timeout and between other results", async () => {
+      expect(await flagged(shellResult("", "", 1))).toBe(true);
+      expect(await flagged({ ...shellResult("", "", 137), timedOut: true, note: NOTE })).toBe(true);
+      expect(await flagged(shellResult("a\n", "", 0), shellResult("", "", 1), shellResult("b\n", "", 0))).toBe(true);
+    });
+
+    it("a plan step's record of that result: flagged", () => {
+      const text = renderShellResult({ output: "", stderr: "", exitCode: 1, truncated: false });
+      expect(detectContradictedTestClaim("All tests passed.", `[EXEC s1] ✓ ${text}`).ok).toBe(false);
+    });
+
+    it("no output and exit 0: not flagged, also when a later call with output fails", async () => {
+      expect(await flagged(shellResult("", "", 0))).toBe(false);
+      expect(await flagged({ ...shellResult("", "", 0), note: NOTE }, shellResult("1 fail\n", "", 1))).toBe(false);
+    });
+
+    it("output and a non-zero exit: not flagged (the check cannot tell which run was last)", async () => {
+      expect(await flagged(shellResult("1 fail\n", "", 1))).toBe(false);
+      expect(await flagged(shellResult("", "1 fail\n", 1))).toBe(false);
+      expect(await flagged(shellResult(BANNER, "1 fail\n", 1))).toBe(false);
+    });
+  });
+
+  // The mid tier extracts facts from an observation over the budget; that text has no exit code.
+  it("a long failing run keeps its stderr section and exit code", async () => {
+    const { message, step } = await act(context(shellResult(LONG_OUT, LONG_ERR, 1)));
+    for (const text of [message, step]) {
+      const parsed = parseByRule(text);
+      expect(parsed.exitCode).toBe(1);
+      expect(parsed.stderr).toContain("first error");
+      expect(parsed.stderr).toContain("last error");
+    }
   });
 });

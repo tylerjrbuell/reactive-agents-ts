@@ -33,6 +33,7 @@ import {
   openLiveWorkerStream,
   pushLiveWorkerEvent,
   settleLiveWorkerStream,
+  storedToolResultText,
   type RecordedWorkerReasoningStep,
   type RecordedWorkerToolCall,
 } from "./bot-worker-live-stream.js";
@@ -56,7 +57,6 @@ interface PendingSpawnMeta {
 const MAX_PENDING_META = 128;
 const MAX_TRACKED_CALLS = 128;
 const MAX_RETAINED_SNAPSHOTS = 32;
-const STORED_TOOL_RESULT_CAP = 2_000;
 
 /** Bounded in-memory runtime snapshot retained after a subagent settles. */
 export interface RetainedWorkerRuntimeSnapshot {
@@ -463,12 +463,6 @@ function resolveParentBotIdForEvent(
   return null;
 }
 
-function truncateToolResult(raw: unknown): string | undefined {
-  if (raw === undefined || raw === null) return undefined;
-  const text = typeof raw === "string" ? raw : JSON.stringify(raw);
-  return text.length > STORED_TOOL_RESULT_CAP ? `${text.slice(0, STORED_TOOL_RESULT_CAP)}…` : text;
-}
-
 /**
  * Observe a bus event from `CortexIngestService.handleEvent` and bridge any
  * Bot-owned runtime subagent lifecycle events into `cortex_bot_workers`.
@@ -563,7 +557,7 @@ export function syncRuntimeSubAgentIngestEvent(
       const subId = asOptionalString(event.subAgentId) ?? runId;
       const childWorker = findBotWorkerBySubAgentId(db, subId);
       if (childWorker) {
-        const resStr = event.result !== undefined ? truncateToolResult(event.result) : undefined;
+        const resStr = storedToolResultText(toolName, event.result);
         recordSubAgentToolCall(subId, {
           id: asOptionalString(event.callId) ?? `${toolName}-${Date.now()}`,
           name: toolName,
@@ -696,7 +690,7 @@ export function syncChatSubAgentStreamEvent(
           name,
           status: "running",
         });
-        const resStr = inner.result !== undefined ? truncateToolResult(inner.result) : undefined;
+        const resStr = storedToolResultText(toolName, inner.result);
         recordSubAgentToolCall(subAgentId, {
           id: asOptionalString(inner.callId) ?? `${toolName}-${Date.now()}`,
           name: toolName,

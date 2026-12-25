@@ -15,6 +15,7 @@
  */
 import type { Context } from "effect";
 import { Effect } from "effect";
+import { clipToolResultText } from "@reactive-agents/ui-core";
 import type { CortexEventBridge } from "./event-bridge.js";
 import type { ChatStreamEvent, DetachedTurn, DetachedTurns } from "./chat-detached-turn.js";
 import { asOptionalString } from "./autonomics-config.js";
@@ -128,10 +129,14 @@ export function getLiveWorkerSessionId(subAgentId: string): string | undefined {
   return liveBySubAgent.get(subAgentId)?.sessionId;
 }
 
-function truncateToolResult(raw: unknown): string | undefined {
+/** A worker's tool result as stored text, cut to `STORED_TOOL_RESULT_CAP`. A shell result keeps its stderr and exit code. */
+export function storedToolResultText(toolName: string, raw: unknown): string | undefined {
   if (raw === undefined || raw === null) return undefined;
   const text = typeof raw === "string" ? raw : JSON.stringify(raw);
-  return text.length > STORED_TOOL_RESULT_CAP ? `${text.slice(0, STORED_TOOL_RESULT_CAP)}…` : text;
+  if (text.length <= STORED_TOOL_RESULT_CAP) return text;
+  const cut = clipToolResultText(toolName, text, STORED_TOOL_RESULT_CAP);
+  // Cut at the end: mark it. A shell result cut inside its sections says so itself and must end with its exit code.
+  return text.startsWith(cut) ? `${cut}…` : cut;
 }
 
 function emitToWorkerTurn(entry: LiveWorkerStreamEntry, event: ChatStreamEvent): void {
@@ -353,7 +358,7 @@ export function pushLiveWorkerEvent(
     entry.seenToolCompletions.add(callId);
     const success = tag === "ToolCallCompleted" && raw.success !== false;
     const iteration = typeof raw.iteration === "number" && raw.iteration > 0 ? raw.iteration : entry.currentIteration;
-    const resultStr = raw.result !== undefined ? truncateToolResult(raw.result) : undefined;
+    const resultStr = storedToolResultText(toolName, raw.result);
     const errorStr = !success ? (asOptionalString(raw.error) ?? resultStr ?? "Tool call failed") : undefined;
     const durationMs = typeof raw.durationMs === "number" ? raw.durationMs : 0;
 

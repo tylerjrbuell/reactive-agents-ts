@@ -1,11 +1,11 @@
 import { Effect } from "effect";
+import type { ShellResult } from "@reactive-agents/core";
 import { mkdirSync, existsSync } from "node:fs";
 import { join, resolve, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import * as os from "node:os";
 import { ToolExecutionError, toToolError } from "../errors.js";
-import { makeDockerSandbox, runSandboxEffect } from "../execution/docker-sandbox.js";
-import type { RunnerLanguage, DockerSandboxConfig } from "../execution/docker-sandbox.js";
+import { makeDockerSandbox, runSandboxEffect, type DockerSandboxConfig, type RunnerLanguage } from "../execution/docker-sandbox.js";
 import { sandboxDockerEnabled } from "../flags.js";
 import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-process.js";
 import { grantedForRun, pathForRun, resolveCommandDirectories } from "./shell-host-programs.js";
@@ -442,7 +442,7 @@ export function shellExecuteHandler(
           );
           return {
             executed: dockerResult.exitCode === 0,
-            output: dockerResult.output || "(no output)",
+            output: dockerResult.output,
             stderr: dockerResult.stderr,
             exitCode: dockerResult.exitCode,
             truncated: dockerResult.truncated,
@@ -451,7 +451,7 @@ export function shellExecuteHandler(
             ...(dockerResult.exitCode !== 0
               ? { error: dockerResult.stderr || `Process exited with code ${dockerResult.exitCode}` }
               : {}),
-          };
+          } satisfies ShellResult & { dockerSandboxed: true; image: string; error?: string };
         }
 
         // ── 4b. Docker escalation for runtime interpreters ──
@@ -477,7 +477,7 @@ export function shellExecuteHandler(
             );
             return {
               executed: dockerResult.exitCode === 0,
-              output: dockerResult.output || "(no output)",
+              output: dockerResult.output,
               stderr: dockerResult.stderr,
               exitCode: dockerResult.exitCode,
               truncated: dockerResult.truncated,
@@ -486,7 +486,7 @@ export function shellExecuteHandler(
               ...(dockerResult.exitCode !== 0
                 ? { error: dockerResult.stderr || `Process exited with code ${dockerResult.exitCode}` }
                 : {}),
-            };
+            } satisfies ShellResult & { dockerEscalated: true; image: string; error?: string };
           } catch (e) {
             if (signal.aborted) return { executed: false, success: false, error: "Cancelled" }; // Docker failed — fall through to host process execution, never after cancel
             audit({ command, allowed: true, reason: "docker-escalation-fallback" });
@@ -528,7 +528,7 @@ export function shellExecuteHandler(
           exitCode, ...timeoutMarker(timedOut, timeoutMs), // timed-out runs: timedOut + note
           truncated,
           stderrTruncated,
-        };
+        } satisfies ShellResult;
       },
       catch: toToolError("shell-execute", "Shell execution"),
     });

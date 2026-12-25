@@ -28,6 +28,8 @@ export interface LoopCallInput {
   readonly result?: string;
   readonly error?: string;
   readonly durationMs?: number;
+  /** Exit code of a shell command. The host reads it from the full result, because `result` is shown as one short line. */
+  readonly exitCode?: number;
 }
 
 /** Inputs of {@link reactLoopOf}. */
@@ -53,6 +55,8 @@ export interface LoopAction {
   /** One-line summary of the result (done) or the failure reason (failed); absent while running or when the tool returned nothing. */
   readonly observation?: string;
   readonly durationMs?: number;
+  /** Exit code of a shell command, when the call carried one. */
+  readonly exitCode?: number;
 }
 
 /** One iteration of the loop. */
@@ -124,6 +128,7 @@ function actionOf(call: LoopCallInput, ended: boolean, describe: (a: unknown) =>
     status,
     ...(observation !== undefined ? { observation } : {}),
     ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
+    ...(call.exitCode !== undefined ? { exitCode: call.exitCode } : {}),
   };
 }
 

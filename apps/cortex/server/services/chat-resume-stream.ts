@@ -12,7 +12,7 @@
  */
 import type { AgentEvent } from "@reactive-agents/core";
 import type { AgentResult, AgentStreamEvent, ResumeRunOptions } from "@reactive-agents/runtime";
-import { isUserStopResult, userInterruptOf } from "@reactive-agents/ui-core";
+import { clipToolResultText, isUserStopResult, userInterruptOf } from "@reactive-agents/ui-core";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
@@ -46,7 +46,7 @@ export function resumeProgressEvent(event: AgentEvent): AgentStreamEvent | undef
     case "ToolCallCompleted": {
       const text = typeof event.error === "string" ? event.error : event.result === undefined ? undefined : typeof event.result === "string" ? event.result : JSON.stringify(event.result);
       const cut = text !== undefined && text.length > RESUME_TOOL_RESULT_CAP;
-      const body = cut ? text.slice(0, RESUME_TOOL_RESULT_CAP) : text;
+      const body = cut ? clipToolResultText(event.toolName, text, RESUME_TOOL_RESULT_CAP) : text;
       return {
         _tag: "ToolCallCompleted",
         toolName: event.toolName,
