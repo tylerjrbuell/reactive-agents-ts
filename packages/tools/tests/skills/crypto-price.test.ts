@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { cryptoPriceHandler, cryptoPriceTool, clearPriceCache, setRetryBaseMs } from "../../src/skills/crypto-price.js";
 import { ToolExecutionError } from "../../src/errors.js";
@@ -276,5 +278,32 @@ describe("cryptoPriceHandler", () => {
       cryptoPriceHandler({ coins: ["BTC"] }).pipe(Effect.flip),
     );
     expect(err).toBeInstanceOf(ToolExecutionError);
+  });
+});
+
+// The docs page lists the symbols the tool takes; it had stopped at the first 29
+// while the tool grew to 50+ coins (BNB, USDT, XMR, XNO, ...).
+describe("crypto-price docs", () => {
+  const symbols = (text: string) => new Set(text.match(/\b[A-Z]{2,6}\b/g) ?? []);
+  const docs = readFileSync(
+    join(import.meta.dir, "../../../../apps/docs/src/content/docs/guides/tools/built-in-tools.mdx"),
+    "utf8",
+  );
+  const docsLine = docs.split("\n").find((l) => l.startsWith("**Supported symbols:**")) ?? "";
+  const toolList = cryptoPriceTool.description.split("Supported symbols:")[1]?.split(". ")[0] ?? "";
+
+  it("lists the same symbols as the tool description", () => {
+    expect(docsLine).not.toBe("");
+    expect([...symbols(docsLine.replace("**Supported symbols:**", ""))].sort()).toEqual([...symbols(toolList)].sort());
+  });
+
+  it("every listed symbol is priced, none comes back as not found", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+    const coins = [...symbols(docsLine.replace("**Supported symbols:**", ""))];
+    const result = await Effect.runPromise(cryptoPriceHandler({ coins, currency: "usd" }));
+    const notFound = result.prices.filter((p) => p.notFound).map((p) => p.symbol);
+    expect(notFound).toEqual([]);
+    expect(result.prices.map((p) => p.symbol)).toContain("XNO");
   });
 });
