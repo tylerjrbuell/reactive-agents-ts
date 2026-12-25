@@ -8,6 +8,7 @@ import { RunStoreLive, RunStoreService, type AgentResult } from "@reactive-agent
 import type { ChatStreamEvent } from "./../services/chat-detached-turn.js";
 import { ChatResume, type ChatResumeHost, type ResumableAgent } from "../services/chat-resume.js";
 import { resumeEventStream, resumeProgressEvent, resumeTerminalEvent, type ResumeStreamAgent } from "../services/chat-resume-stream.js";
+import { storedToolResultText } from "../services/bot-worker-live-stream.js";
 import { ResumeGuard } from "../services/loop-stop-resume.js";
 import { rmTmpDirs, tmpDir } from "./helpers/tmp-db.js";
 
@@ -63,6 +64,19 @@ describe("resumeProgressEvent", () => {
     const e = resumeProgressEvent({ ...bus.completed("c"), result: "x".repeat(9_000) } as AgentEvent);
     expect(e).toMatchObject({ _tag: "ToolCallCompleted", resultTruncated: true });
     expect(e?._tag === "ToolCallCompleted" ? e.result?.length : 0).toBe(8_000);
+  });
+
+  it("a long shell result keeps its stderr and exit code when it is cut", () => {
+    const text = `${"x".repeat(9_000)}\n\n[stderr]\nboom\n\n[exit code 2]`;
+    const e = resumeProgressEvent({ ...bus.completed("c"), toolName: "shell-execute", result: text } as AgentEvent);
+    const sent = e?._tag === "ToolCallCompleted" ? (e.result ?? "") : "";
+    expect(sent.length).toBeLessThanOrEqual(8_000);
+    expect(sent).toEndWith("\n\n[stderr]\nboom\n\n[exit code 2]");
+    // The same for a sub-agent worker's stored result; other tools are cut at the end and marked.
+    expect(storedToolResultText("shell-execute", text)).toEndWith("\n\n[stderr]\nboom\n\n[exit code 2]");
+    expect(storedToolResultText("file-read", text)).toBe(`${"x".repeat(2_000)}…`);
+    expect(storedToolResultText("shell-execute", "short")).toBe("short");
+    expect(storedToolResultText("shell-execute", undefined)).toBeUndefined();
   });
 });
 

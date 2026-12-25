@@ -248,6 +248,9 @@ export {
   mediaPartLabel,
 } from "./types/content-summary.js";
 export type { MediaPart, MediaLabelFacts } from "./types/content-summary.js";
+// Shell command result and its text form (read by the model, parsed by UIs).
+export { renderShellResult } from "./types/shell-result.js";
+export type { ShellResult } from "./types/shell-result.js";
 export { sha256Hex } from "./utils/sha256.js";
 export type { RunPosture } from "./types/posture.js";
 export { RUN_ORIGINS, isRunOrigin } from "./types/origin.js";

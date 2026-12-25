@@ -19,6 +19,8 @@
  * - `joinedStepResults(steps)` → completed steps' own results, no harness labels
  *    (plan-execute and blueprint terminals with no synthesized answer).
  */
+import { renderShellResult } from "@reactive-agents/core";
+import { asShellResult } from "../../kernel/capabilities/act/shell-observation.js";
 import type { PlanStep } from "../../types/plan.js";
 
 /**
@@ -156,7 +158,12 @@ export function sanitizeToolOutput(
         extractText(payload.stderr) ??
         "";
 
+      // A plan step's result is data: `{{from_step:sN:full}}` writes it into
+      // files and a one-step plan returns it as the answer. So stdout stays
+      // alone, without section markers, whenever there is any.
       if (output.trim().length > 0) return output;
+      const shell = asShellResult(normalized);
+      if (shell !== undefined) return renderShellResult(shell);
       if (stderr.trim().length > 0) return stderr;
     }
   }

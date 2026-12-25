@@ -100,6 +100,7 @@ export {
   type LoopStepInput,
   type LoopCallInput,
 } from "./state/react-loop.js";
+export { clipToolResultText, parseShellResultText, type ShellResultParts } from "./state/shell-result.js";
 export {
   buildTurnTranscript,
   turnTranscriptOf,

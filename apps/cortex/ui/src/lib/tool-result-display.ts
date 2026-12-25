@@ -20,6 +20,8 @@ const HINT_RES: readonly RegExp[] = [
   /\s*Use (?:segmented )?recall\([^\n]*/g,
   /\s*✓ Preview (?:covers|includes)[^\n]*/g,
   /\s*\.{3}\d+ more(?: lines)?\s*$/g,
+  // Last, so a `...N more lines` before this line stays: it tells the reader the output was cut.
+  /\s*\[preview only; full result stored as [^\n]*/g,
 ];
 
 /** A tool result without the kernel's wrapper. Text with no wrapper is returned unchanged. */

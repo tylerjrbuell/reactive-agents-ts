@@ -1,0 +1,146 @@
+{
+  "about": [
+    "Contract between renderShellResult (packages/core/src/types/shell-result.ts) and every parser of its text.",
+    "The renderer must turn each `result` into `text`. A parser must turn each `text` into `parsed`.",
+    "In `parsed`, exitCode, stderr and note are null when the text has no such section. stdout is always a string, empty when there was none.",
+    "`ambiguous` marks a text that two different results render to. `parsed` is then what the parser rule returns, and it differs from `result`."
+  ],
+  "parserRule": [
+    "Do not trim the text first. Work from the end; the last marker wins.",
+    "1. If the text does not end exactly with \\n\\n[exit code N], all of it is stdout. Otherwise remove that tag.",
+    "2. The last [stderr]\\n that starts the text or follows \\n\\n starts stderr.",
+    "3. The last [note]\\n that starts the text or follows \\n\\n starts the note, but only when no stderr marker comes after it.",
+    "4. The rest is stdout, without the \\n\\n that joined it to the next section. If it is exactly (no output) and there is no stderr, stdout is empty."
+  ],
+  "cases": [
+    {
+      "name": "stdout only, exit 0: stdout alone, no tag",
+      "result": { "output": "hello\n", "stderr": "", "exitCode": 0, "truncated": false },
+      "text": "hello\n",
+      "parsed": { "exitCode": null, "stdout": "hello\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "stdout only, exit 1",
+      "result": { "output": "2 files differ\n", "stderr": "", "exitCode": 1, "truncated": false },
+      "text": "2 files differ\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "2 files differ\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "stdout and stderr, exit 0",
+      "result": { "output": "bun test v1.3.10\n", "stderr": " 3 pass\n 0 fail\n", "exitCode": 0, "truncated": false, "executed": true, "stderrTruncated": false },
+      "text": "bun test v1.3.10\n\n\n[stderr]\n 3 pass\n 0 fail\n\n\n[exit code 0]",
+      "parsed": { "exitCode": 0, "stdout": "bun test v1.3.10\n", "stderr": " 3 pass\n 0 fail\n", "note": null }
+    },
+    {
+      "name": "stdout and stderr, exit 2",
+      "result": { "output": "a.txt", "stderr": "ls: cannot access 'b.txt': No such file or directory", "exitCode": 2, "truncated": false },
+      "text": "a.txt\n\n[stderr]\nls: cannot access 'b.txt': No such file or directory\n\n[exit code 2]",
+      "parsed": { "exitCode": 2, "stdout": "a.txt", "stderr": "ls: cannot access 'b.txt': No such file or directory", "note": null }
+    },
+    {
+      "name": "stderr only",
+      "result": { "output": "", "stderr": "sh: 1: foo: not found\n", "exitCode": 127, "truncated": false },
+      "text": "[stderr]\nsh: 1: foo: not found\n\n\n[exit code 127]",
+      "parsed": { "exitCode": 127, "stdout": "", "stderr": "sh: 1: foo: not found\n", "note": null }
+    },
+    {
+      "name": "multi-line stderr with blank lines",
+      "result": { "output": "building\n", "stderr": "error: first\n\n  at a.ts:1\n\nerror: second\n", "exitCode": 1, "truncated": false },
+      "text": "building\n\n\n[stderr]\nerror: first\n\n  at a.ts:1\n\nerror: second\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "building\n", "stderr": "error: first\n\n  at a.ts:1\n\nerror: second\n", "note": null }
+    },
+    {
+      "name": "nothing, exit 0",
+      "result": { "output": "", "stderr": "", "exitCode": 0, "truncated": false },
+      "text": "(no output)\n\n[exit code 0]",
+      "parsed": { "exitCode": 0, "stdout": "", "stderr": null, "note": null }
+    },
+    {
+      "name": "nothing, exit 1",
+      "result": { "output": "", "stderr": "", "exitCode": 1, "truncated": false },
+      "text": "(no output)\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "", "stderr": null, "note": null }
+    },
+    {
+      "name": "timeout with partial stdout",
+      "result": { "output": "step 1\n", "stderr": "", "exitCode": 137, "truncated": false, "timedOut": true, "note": "Command timed out after 30000ms and was killed; output is partial." },
+      "text": "step 1\n\n\n[note]\nCommand timed out after 30000ms and was killed; output is partial.\n\n[exit code 137]",
+      "parsed": { "exitCode": 137, "stdout": "step 1\n", "stderr": null, "note": "Command timed out after 30000ms and was killed; output is partial." }
+    },
+    {
+      "name": "timeout with partial stdout and stderr",
+      "result": { "output": "step 1\n", "stderr": "warning: slow\n", "exitCode": 137, "truncated": false, "timedOut": true, "note": "Command timed out after 30000ms and was killed; output is partial." },
+      "text": "step 1\n\n\n[stderr]\nwarning: slow\n\n\n[note]\nCommand timed out after 30000ms and was killed; output is partial.\n\n[exit code 137]",
+      "parsed": { "exitCode": 137, "stdout": "step 1\n", "stderr": "warning: slow\n", "note": "Command timed out after 30000ms and was killed; output is partial." }
+    },
+    {
+      "name": "timeout with no output",
+      "result": { "output": "", "stderr": "", "exitCode": 137, "truncated": false, "timedOut": true, "note": "Command timed out after 30000ms and was killed; output is partial." },
+      "text": "(no output)\n\n[note]\nCommand timed out after 30000ms and was killed; output is partial.\n\n[exit code 137]",
+      "parsed": { "exitCode": 137, "stdout": "", "stderr": null, "note": "Command timed out after 30000ms and was killed; output is partial." }
+    },
+    {
+      "name": "truncated: the full stdout and stderr are rendered",
+      "result": { "output": "out", "fullOutput": "out, all of it", "stderr": "err", "fullStderr": "err, all of it", "exitCode": 1, "truncated": true, "stderrTruncated": true },
+      "text": "out, all of it\n\n[stderr]\nerr, all of it\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "out, all of it", "stderr": "err, all of it", "note": null }
+    },
+    {
+      "name": "stdout contains a [stderr] section, exit 0, no stderr: no tag ends the text, so all of it is stdout",
+      "result": { "output": "saved log:\n\n[stderr]\nold error\n", "stderr": "", "exitCode": 0, "truncated": false },
+      "text": "saved log:\n\n[stderr]\nold error\n",
+      "parsed": { "exitCode": null, "stdout": "saved log:\n\n[stderr]\nold error\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "stdout contains a [stderr] section, real stderr follows: the last marker wins",
+      "result": { "output": "saved log:\n\n[stderr]\nold error\n", "stderr": "new error\n", "exitCode": 1, "truncated": false },
+      "text": "saved log:\n\n[stderr]\nold error\n\n\n[stderr]\nnew error\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "saved log:\n\n[stderr]\nold error\n", "stderr": "new error\n", "note": null }
+    },
+    {
+      "name": "stdout contains a [stderr] line with no blank line before it, exit 1: not a marker",
+      "result": { "output": "saved log:\n[stderr]\nold error\n", "stderr": "", "exitCode": 1, "truncated": false },
+      "text": "saved log:\n[stderr]\nold error\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "saved log:\n[stderr]\nold error\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "stdout contains a [note] section, real stderr follows: the note marker is stdout",
+      "result": { "output": "saved log:\n\n[note]\nold note\n", "stderr": "new error\n", "exitCode": 1, "truncated": false },
+      "text": "saved log:\n\n[note]\nold note\n\n\n[stderr]\nnew error\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "saved log:\n\n[note]\nold note\n", "stderr": "new error\n", "note": null }
+    },
+    {
+      "name": "stdout contains an [exit code 3] line, exit 1: the last tag wins",
+      "result": { "output": "saved log:\n\n[exit code 3]\ndone\n", "stderr": "", "exitCode": 1, "truncated": false },
+      "text": "saved log:\n\n[exit code 3]\ndone\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "saved log:\n\n[exit code 3]\ndone\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "stdout ends with an [exit code 3] line and a newline, exit 0: the text does not end with the tag",
+      "result": { "output": "saved log:\n\n[exit code 3]\n", "stderr": "", "exitCode": 0, "truncated": false },
+      "text": "saved log:\n\n[exit code 3]\n",
+      "parsed": { "exitCode": null, "stdout": "saved log:\n\n[exit code 3]\n", "stderr": null, "note": null }
+    },
+    {
+      "name": "ambiguous: stdout ends exactly with an [exit code 3] tag, exit 0",
+      "ambiguous": true,
+      "result": { "output": "saved log:\n\n[exit code 3]", "stderr": "", "exitCode": 0, "truncated": false },
+      "text": "saved log:\n\n[exit code 3]",
+      "parsed": { "exitCode": 3, "stdout": "saved log:", "stderr": null, "note": null }
+    },
+    {
+      "name": "ambiguous: stdout contains a [stderr] section, exit 1, no stderr",
+      "ambiguous": true,
+      "result": { "output": "saved log:\n\n[stderr]\nold error\n", "stderr": "", "exitCode": 1, "truncated": false },
+      "text": "saved log:\n\n[stderr]\nold error\n\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "saved log:", "stderr": "old error\n", "note": null }
+    },
+    {
+      "name": "ambiguous: stderr contains a [stderr] section",
+      "ambiguous": true,
+      "result": { "output": "out", "stderr": "first\n\n[stderr]\nsecond", "exitCode": 1, "truncated": false },
+      "text": "out\n\n[stderr]\nfirst\n\n[stderr]\nsecond\n\n[exit code 1]",
+      "parsed": { "exitCode": 1, "stdout": "out\n\n[stderr]\nfirst", "stderr": "second", "note": null }
+    }
+  ]
+}

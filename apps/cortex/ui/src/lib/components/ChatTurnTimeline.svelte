@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { ChatTurn } from "$lib/stores/chat-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { prettyArgs, turnSteps, turnSummary } from "$lib/stores/chat-timeline.js";
   import { loopArgs, splitToolName, stripResultWrapper } from "$lib/tool-result-display.js";
-  import { parseShellResult, stderrSummaryLabel } from "$lib/shell-exit-display.js";
+  import { parseShellResult, shellExitUnknown, stderrSummaryLabel } from "$lib/shell-exit-display.js";
   import type { ChatToolCall } from "$lib/stores/chat-store.js";
   import { groupToolNames } from "$lib/tool-groups.js";
   import ChatSubAgentCards from "$lib/components/ChatSubAgentCards.svelte";
@@ -23,8 +24,10 @@
      * already shows as prose.
      */
     only?: readonly TurnStep<ChatToolCall>[];
+    /** Step keys and call ids that start open; the viewer's clicks then decide. */
+    initialOpen?: readonly string[];
   }
-  const { turn, compact = false, only }: Props = $props();
+  const { turn, compact = false, only, initialOpen = [] }: Props = $props();
 
   // Action-first steps (ui-core): titled by what the agent did, retries grouped,
   // narration secondary, thinking collapsed, repeats collapsed to "same as step N".
@@ -34,7 +37,7 @@
   // Open/closed overrides keyed by step key / call id. Absent ⇒ default: the step
   // still running stays open; finished steps collapse to their one-line summary;
   // tool cards start collapsed.
-  let overrides = $state<Record<string, boolean>>({});
+  let overrides = $state<Record<string, boolean>>(untrack(() => Object.fromEntries(initialOpen.map((key) => [key, true]))));
   const stepDefault = (i: number) =>
     embedded ? steps[i]?.status === "running" : turn.streaming === true && i === steps.length - 1;
   const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
@@ -96,9 +99,10 @@
                 </div>
                 {#if call.status === "running"}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">running…</span>
-                {:else if shell && (shell.stdout !== "" || shell.stderr !== "")}
+                {:else if shell && (shell.stdout !== "" || shell.stderr !== "" || shell.note !== "")}
+                  <!-- A cut inside stdout or stderr is marked in that text (ui-core `clipToolResultText`). -->
                   {#if shell.stdout !== ""}
-                    <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug text-[var(--cortex-text)] {text}">{shell.stdout}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
+                    <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug text-[var(--cortex-text)] {text}">{shell.stdout}</pre>
                   {:else}
                     <span class="font-mono italic text-[var(--cortex-text-2)] {text}">no stdout</span>
                   {/if}
@@ -108,8 +112,11 @@
                       <pre class="m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug text-[var(--cortex-text)] {text}">{shell.stderr}</pre>
                     </details>
                   {/if}
+                  {#if shell.note !== ""}
+                    <p class="m-0 mt-1.5 whitespace-pre-wrap break-words leading-snug text-[var(--cortex-text-2)] {text}" data-testid="shell-note">{shell.note}</p>
+                  {/if}
                 {:else if (call.status === "failed" ? call.error : call.result) !== undefined}
-                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
+                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? (call.status !== "failed" && shellExitUnknown(call) ? "\n… (truncated: any exit code or stderr was in the missing part)" : "\n… (truncated)") : ""}</pre>
                 {:else}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">no output</span>
                 {/if}

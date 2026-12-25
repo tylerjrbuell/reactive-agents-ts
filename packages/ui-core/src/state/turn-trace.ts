@@ -1,6 +1,7 @@
 import type { ChecklistSnapshotWire, ExitGateDecision, SubAgentRunInfoWire, UiStreamEvent } from "../protocol/events.js";
 import { pressureWindowOf } from "../context/context-pressure.js";
 import { foldSubAgentActivity, type SubAgentFolder, type SubAgentTrace } from "./sub-agent-fold.js";
+import { clipToolResultText } from "./shell-result.js";
 import { foldStructured, type TurnStructured } from "./structured-output.js";
 import { summarizeUsage, type TurnUsage } from "./token-usage.js";
 import { turnOutcomeOf, type TurnEnding, type TurnOutcome } from "./turn-outcome.js";
@@ -359,14 +360,15 @@ export function finishTurnTrace(s: TurnTraceState, opts: { readonly resultCap?: 
   const clip = (text: string | undefined): { text?: string; cut: boolean } =>
     text === undefined ? { cut: false } : text.length > cap ? { text: text.slice(0, cap), cut: true } : { text, cut: false };
   const toolCalls = s.calls.map((c): TraceToolCall => {
-    const r = clip(c.result);
+    // A shell result keeps its exit code and stderr, which come last in the text.
+    const result = c.result === undefined ? undefined : clipToolResultText(c.name, c.result, cap);
     const e = clip(c.error);
     return {
       ...c,
       status: c.status === "running" ? "done" : c.status,
-      ...(r.text !== undefined ? { result: r.text } : {}),
+      ...(result !== undefined ? { result } : {}),
       ...(e.text !== undefined ? { error: e.text } : {}),
-      ...(r.cut || e.cut ? { resultTruncated: true } : {}),
+      ...(result !== c.result || e.cut ? { resultTruncated: true } : {}),
     };
   });
   const reasoningSteps = visibleIterations(s).map((v): PersistedReasoningStep => ({

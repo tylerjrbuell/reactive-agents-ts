@@ -446,6 +446,22 @@ export interface CompressResult {
    * result always names a way to the rest (trace 01M94N20KBZXPEPF9SWPAXRF0A).
    */
   continuation?: string;
+  /**
+   * Set when sections must stay last (a shell result's stderr and exit code):
+   * the caller passes the text it would show, its own lines included, and shows
+   * the return value instead.
+   */
+  finish?: (shown: string) => string;
+}
+
+/**
+ * Simple head+tail truncation for when structured compression is not available.
+ */
+export function truncateForDisplay(result: string, maxChars: number): string {
+  if (result.length <= maxChars) return result;
+  const half = Math.floor(maxChars / 2);
+  const omitted = result.length - maxChars;
+  return `${result.slice(0, half)}\n[...${omitted} chars omitted...]\n${result.slice(-half)}`;
 }
 
 /** A `recall` read of stored entry `key` with `args` (the gate-matched `recall("<key>"` shape). */
@@ -810,13 +826,27 @@ export function compressToolResult(
     // Not JSON — plain text preview
   }
 
-  // Plain text: skip box-drawing banners (common in CLIs) and prefer Usage/flags lines
-  const lines = result.split("\n");
-  const { previewStart, previewText, bannerLinesSkipped } = buildPlainTextToolPreview(
+  return { ...previewPlainText(result, toolName, key, previewItems), stored: { key, value: result } };
+}
+
+/**
+ * The line preview of plain text stored under `key`: skips box-drawing banners
+ * (common in CLIs) and prefers Usage/flags lines. Shows at most `previewItems`
+ * lines, fewer when they would pass `maxChars` (one line always shows).
+ */
+export function previewPlainText(
+  text: string,
+  toolName: string,
+  key: string,
+  previewItems: number,
+  maxChars = Number.POSITIVE_INFINITY,
+): { readonly content: string; readonly continuation: string } {
+  const lines = text.split("\n");
+  const { previewStart, previewText, shownLineCount, bannerLinesSkipped } = buildPlainTextToolPreview(
     lines,
     previewItems,
+    maxChars,
   );
-  const shownLineCount = Math.min(previewItems, Math.max(0, lines.length - previewStart));
   const remaining = lines.length - previewStart - shownLineCount;
   const bannerNote =
     bannerLinesSkipped > 0
@@ -836,7 +866,7 @@ export function compressToolResult(
     remaining > 0
       ? recallCall(key, `lineStart: ${previewStart + shownLineCount}, lineCount: 40`)
       : recallCall(key, "full: true");
-  return { content, stored: { key, value: result }, continuation };
+  return { content, continuation };
 }
 
 /** Box-drawing and block characters used in CLI banners / tables */
@@ -867,7 +897,8 @@ function looksLikeCliHelpLine(line: string): boolean {
 function buildPlainTextToolPreview(
   lines: readonly string[],
   previewItems: number,
-): { previewStart: number; previewText: string; bannerLinesSkipped: number } {
+  maxChars: number,
+): { previewStart: number; previewText: string; shownLineCount: number; bannerLinesSkipped: number } {
   let i = 0;
   while (i < lines.length && isMostlyBannerLine(lines[i]!)) {
     i++;
@@ -885,9 +916,15 @@ function buildPlainTextToolPreview(
       break;
     }
   }
-  const slice = lines.slice(previewStart, previewStart + previewItems);
-  const previewText = slice.map((l) => (l.length > 120 ? `${l.slice(0, 120)}…` : l)).join("\n");
-  return { previewStart, previewText, bannerLinesSkipped: previewStart };
+  const shown: string[] = [];
+  let used = 0;
+  for (const l of lines.slice(previewStart, previewStart + previewItems)) {
+    const line = l.length > 120 ? `${l.slice(0, 120)}…` : l;
+    used += line.length + 1;
+    if (shown.length > 0 && used > maxChars) break;
+    shown.push(line);
+  }
+  return { previewStart, previewText: shown.join("\n"), shownLineCount: shown.length, bannerLinesSkipped: previewStart };
 }
 
 /**

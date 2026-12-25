@@ -189,7 +189,8 @@ export function createTraceStore(runState: Readable<RunState>) {
         case "ReasoningStepCompleted": {
           const thought = typeof p.thought === "string" ? capFrameText(p.thought.trim()) : "";
           const action = typeof p.action === "string" ? capFrameText(p.action.trim()) : "";
-          const obs = typeof p.observation === "string" ? capFrameText(p.observation.trim()) : "";
+          // Not trimmed: a shell result is read by its exact section breaks (ui-core `parseShellResultText`).
+          const obs = typeof p.observation === "string" && p.observation.trim() !== "" ? capFrameText(p.observation) : "";
           const raw = typeof p.rawResponse === "string" ? capFrameText(p.rawResponse.trim()) : "";
           const msgs = safeMessages(p.messages);
 

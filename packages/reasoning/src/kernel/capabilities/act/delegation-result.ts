@@ -1,5 +1,6 @@
 import { subAgentResultForDisplay } from "@reactive-agents/tools";
 import { compressToolResult, type CompressResult } from "../attend/tool-formatting.js";
+import { compressShellObservation } from "./shell-observation.js";
 
 /**
  * True when a delegation result says its child run failed: a `SubAgentResult`
@@ -39,7 +40,9 @@ export function delegationResultBudget(budget: number, windowTokens?: number): n
 /**
  * The act-time compression step for one tool result: a delegation payload
  * (`raw`) goes through {@link delegationResultForDisplay}, never the preview
- * compressor; any other result is `compressToolResult` exactly as before.
+ * compressor; a rendered shell result is cut per stream
+ * ({@link compressShellObservation}); any other result is `compressToolResult`.
+ * A caller must apply `CompressResult.finish` to the text it shows.
  */
 export function compressOrDelegation(
   raw: unknown,
@@ -51,7 +54,11 @@ export function compressOrDelegation(
   windowTokens?: number,
 ): CompressResult {
   const delegated = delegationResultForDisplay(raw, delegationResultBudget(budget, windowTokens));
-  return delegated !== undefined ? { content: delegated } : compressToolResult(content, toolName, budget, previewItems, scratchpad);
+  if (delegated !== undefined) return { content: delegated };
+  return (
+    compressShellObservation(raw, content, toolName, budget, previewItems, scratchpad) ??
+    compressToolResult(content, toolName, budget, previewItems, scratchpad)
+  );
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

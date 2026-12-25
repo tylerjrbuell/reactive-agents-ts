@@ -35,7 +35,7 @@ import {
 import type { ResultCompressionConfig, SubAgentChildEnvelope } from "@reactive-agents/tools";
 import { evaluateTransform } from "../../utils/tool-parsing.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
-import { compressToolResult, nextToolResultKey, toolResultBudget, type ToolSchema } from "../attend/tool-formatting.js";
+import { nextToolResultKey, toolResultBudget, truncateForDisplay, type ToolSchema } from "../attend/tool-formatting.js";
 import { gatewayComplete } from "../../llm-gateway.js";
 import { extractDeliverableContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
@@ -44,6 +44,7 @@ import { EXTRACTION_SKIP_META_TOOLS, emitErrorSwallowed, emitLoadBearingFailure,
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
 import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
+import { shellObservationText } from "./shell-observation.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
 
@@ -118,15 +119,8 @@ function extractSubAgentLedger(result: unknown): RunLedger | undefined {
   return entries.length > 0 ? (entries as RunLedger) : undefined;
 }
 
-/**
- * Simple head+tail truncation for when structured compression is not available.
- */
-export function truncateForDisplay(result: string, maxChars: number): string {
-  if (result.length <= maxChars) return result;
-  const half = Math.floor(maxChars / 2);
-  const omitted = result.length - maxChars;
-  return `${result.slice(0, half)}\n[...${omitted} chars omitted...]\n${result.slice(-half)}`;
-}
+// Lives in attend/tool-formatting.ts; re-exported for the package index and tests.
+export { truncateForDisplay };
 
 /**
  * Single-line truncation for the status renderer's `→ tool ✗ ... — <error>`
@@ -374,42 +368,12 @@ function normalizeObservation(toolName: string, result: string, exposedTools?: R
     }
 
     if (toolName === "shell-execute" && typeof parsed === "object" && parsed !== null) {
-      const shell = parsed as {
-        output?: unknown;
-        fullOutput?: unknown;
-        stderr?: unknown;
-        fullStderr?: unknown;
-        exitCode?: unknown;
-      };
-
-      const mainOutput =
-        typeof shell.fullOutput === "string"
-          ? shell.fullOutput
-          : typeof shell.output === "string"
-            ? shell.output
-            : "";
-      const errOutput =
-        typeof shell.fullStderr === "string"
-          ? shell.fullStderr
-          : typeof shell.stderr === "string"
-            ? shell.stderr
-            : "";
-      const exitCode =
-        typeof shell.exitCode === "number" ? shell.exitCode : undefined;
-
       // Stderr is part of a command's outcome on success too: `bun test`
       // prints its banner on stdout and its results on stderr, so dropping
-      // stderr on exit 0 left the model unable to confirm a pass. When stderr
-      // is non-empty it is kept, with the exit code, whatever the exit code.
-      // With empty stderr, a non-zero exit code is still named so the model
-      // can tell the command failed; exit 0 leaves stdout alone (no growth).
-      // The compression step after this one bounds the combined text.
-      const hasOut = mainOutput.trim().length > 0;
-      const exitTag = exitCode !== undefined ? `\n\n[exit code ${exitCode}]` : "";
-      if (errOutput.trim().length > 0) {
-        return hasOut ? `${mainOutput}\n\n[stderr]\n${errOutput}${exitTag}` : `${errOutput}${exitTag}`;
-      }
-      if (hasOut) return exitCode !== undefined && exitCode !== 0 ? `${mainOutput}${exitTag}` : mainOutput;
+      // stderr on exit 0 left the model unable to confirm a pass. The text is
+      // the shared shell result contract (core `renderShellResult`); the
+      // compression step after this one bounds it per stream.
+      return shellObservationText(parsed) ?? result;
     }
 
     if (typeof parsed.subAgentName === "string" && typeof parsed.summary === "string") {
@@ -612,7 +576,7 @@ export function executeToolCall(
               sessionId ?? "reasoning-session",
             );
           }
-          const content = compressed.content;
+          const content = compressed.finish?.(compressed.content) ?? compressed.content;
           return {
             content,
             observationResult: makeObservationResult(toolRequest.tool, resultOk, content, {
@@ -834,6 +798,8 @@ export function executeNativeToolCall(
                 ? `\n[preview only; full result stored as "${storedKey}". Read the rest with ${compressed.continuation}]`
                 : `\n[preview only; full result stored as "${storedKey}"]`;
           }
+          // Last, so a shell result still ends with its stderr section and exit code.
+          if (compressed.finish !== undefined) content = compressed.finish(content);
         }
 
         // The tool's own report that nothing ran (open-work.ts owes no work for it).
