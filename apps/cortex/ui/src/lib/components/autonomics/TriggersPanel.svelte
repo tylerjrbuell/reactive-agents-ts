@@ -29,6 +29,7 @@
     type TriggerRecord,
   } from "$lib/triggers.js";
   import { triggersStore } from "$lib/stores/triggers-store.js";
+  import { webhookUnsignedChip } from "$lib/webhook-signing.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
@@ -262,6 +263,12 @@
                             onclick={() => void copyWebhookUrl(t)}
                             data-testid="trigger-copy-webhook-{t.id}"
                           />
+                        {/if}
+                        {#if webhookUnsignedChip(t)}
+                          {@const chip = webhookUnsignedChip(t)}
+                          <span data-testid="trigger-unsigned-{t.id}" use:tooltip={chip?.hint ?? ""}>
+                            <Badge tone="warn">{chip?.label}</Badge>
+                          </span>
                         {/if}
                         {#if t.matchers.conditions.length > 0}
                           <Badge tone="io" data>

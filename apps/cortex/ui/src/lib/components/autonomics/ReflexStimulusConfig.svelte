@@ -31,6 +31,7 @@
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import ConnectorTriggerSection from "./ConnectorTriggerSection.svelte";
+  import WebhookSigningFields from "./WebhookSigningFields.svelte";
 
   interface Props {
     open: boolean;
@@ -270,9 +271,7 @@
         {copiedWebhook ? "Copied" : "Copy"}
       </Button>
     </div>
-    <Field id="tb-wh-secret" label="Signing secret ref (optional)">
-      <Input id="tb-wh-secret" bind:value={draft.webhookSecretRef} mono placeholder="WEBHOOK_SECRET" />
-    </Field>
+    <WebhookSigningFields {draft} editingTriggerId={editingTriggerId ?? ""} />
   {:else if activeMode === "local-watch"}
     <Field id="tb-watch-paths" label="Paths (comma-separated)">
       <Input id="tb-watch-paths" bind:value={draft.watchPathsText} mono placeholder="./notes, ./inbox" />

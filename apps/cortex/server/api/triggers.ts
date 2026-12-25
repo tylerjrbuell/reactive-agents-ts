@@ -17,6 +17,7 @@ import {
   getTrigger,
   listTriggerFirings,
   listTriggers,
+  rotateWebhookSecret,
   simulateTrigger,
   toggleTrigger,
   updateTrigger,
@@ -25,6 +26,7 @@ import { HttpDeltaPoller } from "../services/stimulus/http-delta-poller.js";
 import { McpToolDeltaPoller, type McpToolInvoker } from "../services/stimulus/mcp-tool-delta-poller.js";
 import { TRIGGER_PRESETS } from "../services/stimulus/presets.js";
 import { handleWebhookIngress } from "../services/stimulus/webhook-ingress.js";
+import { markLegacyWebhooksUnsigned } from "../services/stimulus/webhook-secret.js";
 import { scrubStimulusOutput, type FetchFn, type SecretResolver, type Stimulus } from "../services/stimulus/types.js";
 
 export interface TriggersRouterIngressOptions {
@@ -93,6 +95,13 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
   ingressOpts: TriggersRouterIngressOptions = {},
 ) => {
   const includeReflexKeys = prefix === "/api/reflexes";
+  // Server start: rows from before signing was required become a visible explicit opt-in (idempotent).
+  markLegacyWebhooksUnsigned(db);
+  /** Mutation response; `signingSecret` is present only on the call that minted it (shown once). */
+  const mutationBody = (trigger: TriggerRecord, signingSecret: string | undefined) => ({
+    ...(includeReflexKeys ? { reflex: trigger, trigger } : { trigger }),
+    ...(signingSecret ? { signingSecret } : {}),
+  });
   const poller = new HttpDeltaPoller(db, {
     fetchFn: ingressOpts.fetchFn,
     secretResolver: ingressOpts.secretResolver,
@@ -309,7 +318,7 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
       set.status = 201;
       emitResourceChanged("autonomics", "trigger-create", res.trigger.id);
       ingressOpts.onTriggersChanged?.();
-      return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
+      return mutationBody(res.trigger, res.signingSecret);
     })
     .patch("/:id", async ({ params, body, set }) => {
       if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -324,7 +333,17 @@ export const createStimulusRouter = <const P extends "/api/triggers" | "/api/ref
       }
       emitResourceChanged("autonomics", "trigger-update", res.trigger.id);
       ingressOpts.onTriggersChanged?.();
-      return includeReflexKeys ? { reflex: res.trigger, trigger: res.trigger } : { trigger: res.trigger };
+      return mutationBody(res.trigger, res.signingSecret);
+    })
+    .post("/:id/webhook-secret", async ({ params, set }) => {
+      const res = await Effect.runPromise(rotateWebhookSecret(db, params.id));
+      if (!res.ok) {
+        set.status = res.status;
+        return { error: res.error, code: res.code };
+      }
+      emitResourceChanged("autonomics", "trigger-update", res.trigger.id);
+      ingressOpts.onTriggersChanged?.();
+      return mutationBody(res.trigger, res.signingSecret);
     })
     .post("/:id/toggle", async ({ params, body, set }) => {
       const raw = typeof body === "object" && body !== null && !Array.isArray(body)
