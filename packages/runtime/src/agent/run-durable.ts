@@ -22,7 +22,7 @@ import { RunController, installDurableCheckpointing } from '../run-controller.js
 import { RunStoreService, type RunStore } from '../services/run-store.js'
 import { durableStoreRef, runStoreLayerFor } from '../services/run-store-layer.js'
 import type { DurableRetention } from '../services/run-store-retention.js'
-import { createDurableRun, persistApprovalPauseAt, persistInteractionPauseAt } from '../engine/durable-resume.js'
+import { checkpointCap, createDurableRun, persistApprovalPauseAt, persistInteractionPauseAt, seedFirstCheckpoint } from '../engine/durable-resume.js'
 import { workspaceCarry } from '../engine/start-run.js'
 import type { ActiveRuns } from '../engine/active-runs.js'
 import type { SteerableRuns } from '../engine/steerable-runs.js'
@@ -74,8 +74,9 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
     const ref = durableStoreRef(deps.durableResume)
     const runStoreLayer = runStoreLayerFor(ref)
 
-    // 1. Create (or replace) the run row.
-    await Effect.runPromise(
+    // 1. Create (or replace) the run row. `row` holds what the record says now,
+    //    so a leg started by an answer still names the run's lineage.
+    const row = await Effect.runPromise(
         createDurableRun({
             ...ref,
             runId: params.runId,
@@ -89,6 +90,12 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
             ...(params.orgId !== undefined ? { orgId: params.orgId } : {}),
         }),
     )
+    const taskId = params.taskId ?? String(generateTaskId())
+    if (params.resume !== undefined) {
+        await Effect.runPromise(
+            seedFirstCheckpoint({ ...ref, runId: params.runId, taskId, stateJson: params.resume.stateJson }),
+        )
+    }
 
     // Bound the store: prune finished runs (fail-soft, resumable runs untouched).
     await Effect.runPromise(
@@ -107,7 +114,6 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         checkpointEvery: 1,
         task: params.task,
     })
-    const taskId = params.taskId ?? String(generateTaskId())
     let release: () => void = () => undefined
     let releaseSteer: () => void = () => undefined
 
@@ -122,12 +128,15 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
     //    is bound into the run scope by the run entry.
     const resume = params.resume
     const recovered = resume?.recovered
+    const derived = row.forkedFrom !== undefined || row.continuedFrom !== undefined
+    const answered = resume?.decision !== undefined || resume?.interaction !== undefined
+    const cap = params.maxIterations === undefined && derived && answered ? checkpointCap(resume.stateJson) : params
     const pipeline = deps.buildRunTaskEffect(params.input, {
         taskId,
         durableRunId: params.runId,
-        ...(params.forkedFrom !== undefined ? { forkedFrom: params.forkedFrom } : {}),
-        ...(params.continuedFrom !== undefined ? { continuedFrom: params.continuedFrom } : {}),
-        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...workspaceCarry(params.workspace), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(params),
+        ...(row.forkedFrom !== undefined ? { forkedFrom: row.forkedFrom } : {}),
+        ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
+        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...workspaceCarry(params.workspace), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
         ...(recovered !== undefined && recovered.receiptEffects.length > 0 ? { recoveredToolEffects: recovered.receiptEffects } : {}),
         runState: {
             runController: controller,

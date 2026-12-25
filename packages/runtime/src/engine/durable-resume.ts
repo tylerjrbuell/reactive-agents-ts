@@ -214,6 +214,22 @@ export const forkStart = (
   return { stateJson: serializeKernelState(withResumedCap(zeroed, maxIterations)), maxIterations };
 };
 
+/**
+ * The iteration cap a checkpoint's run was under (`meta.maxIterations`). An
+ * answer to a derived run continues under it: {@link forkStart} and a
+ * continuation's resume raise the cap past the iterations the origin spent, and
+ * the agent's plain cap would end the answered run early. `{}` when the state
+ * cannot be read or names none.
+ */
+export const checkpointCap = (stateJson: string): { readonly maxIterations?: number } => {
+  try {
+    const cap = deserializeKernelState(stateJson).meta.maxIterations;
+    return cap !== undefined ? { maxIterations: cap } : {};
+  } catch {
+    return {};
+  }
+};
+
 /** Enumerate persisted runs (newest-updated first), optionally filtered by status/userId. */
 export const listDurableRuns = (params: DurableStoreRef & {
   readonly status?: RunStatus;
@@ -264,41 +280,83 @@ export const getPendingApprovalAt = (params: DurableStoreRef & {
     return yield* store.getPendingApproval(params.runId);
   }).pipe(Effect.provide(runStoreLayerFor(params)));
 
+/** What a run row says for the whole life of the run: its owner, its lineage and its working directory. */
+export type KeptRunFields = Pick<
+  RunRecord,
+  "userId" | "orgId" | "forkedFrom" | "forkedAtIteration" | "continuedFrom" | "workspace"
+>;
+
+/** The {@link KeptRunFields} `from` names; an unset one is left out, so a spread never clears it. */
+const keptFields = (from: KeptRunFields): KeptRunFields => ({
+  ...(from.userId !== undefined ? { userId: from.userId } : {}),
+  ...(from.orgId !== undefined ? { orgId: from.orgId } : {}),
+  ...(from.forkedFrom !== undefined ? { forkedFrom: from.forkedFrom } : {}),
+  ...(from.forkedAtIteration !== undefined ? { forkedAtIteration: from.forkedAtIteration } : {}),
+  ...(from.continuedFrom !== undefined ? { continuedFrom: from.continuedFrom } : {}),
+  ...(from.workspace !== undefined ? { workspace: from.workspace } : {}),
+});
+
 /**
  * Durable HITL (Phase D): create (or replace) a run row for the non-streaming
  * `run()` durable path. Mirrors execute-stream's createRun so `run()` and
  * `runStream()` produce identical run rows (same config-hash guard on resume).
- * Idempotent (INSERT OR REPLACE) — safe to call again when resuming the same id.
+ * Idempotent (INSERT OR REPLACE) — safe to call again when resuming the same id:
+ * the owner, lineage and workspace an existing row names stay unless the caller
+ * gives new ones (status and stop record are reset, as a resume means them to
+ * be). Returns those fields as the row now holds them.
  */
-export const createDurableRun = (params: DurableStoreRef & {
+export const createDurableRun = (params: DurableStoreRef & KeptRunFields & {
   readonly runId: string;
   readonly agentId: string;
   readonly task: string;
   readonly configHash: string;
-  readonly forkedFrom?: string;
-  readonly forkedAtIteration?: number;
-  /** Continuation provenance (`resumeRun` with `newRun`) — see {@link RunRecord.continuedFrom}. */
-  readonly continuedFrom?: string;
-  readonly workspace?: string;
-  /** The run's owner, kept when a resume recreates the row. */
-  readonly userId?: string;
-  readonly orgId?: string;
-}): Effect.Effect<void, never> =>
+}): Effect.Effect<KeptRunFields, never> =>
   Effect.gen(function* () {
     const store = yield* RunStoreService;
+    const existing = yield* store.getRun(params.runId);
+    const kept = {
+      ...(existing !== undefined ? keptFields(existing) : {}),
+      ...keptFields(params),
+      // Absolute, so a resume from another process/cwd lands in the same directory.
+      ...(params.workspace !== undefined ? { workspace: resolvePath(params.workspace) } : {}),
+    };
     yield* store.createRun({
       runId: params.runId,
       agentId: params.agentId,
       task: params.task,
       configHash: params.configHash,
-      ...(params.userId !== undefined ? { userId: params.userId } : {}),
-      ...(params.orgId !== undefined ? { orgId: params.orgId } : {}),
-      ...(params.forkedFrom !== undefined ? { forkedFrom: params.forkedFrom } : {}),
-      ...(params.forkedAtIteration !== undefined ? { forkedAtIteration: params.forkedAtIteration } : {}),
-      ...(params.continuedFrom !== undefined ? { continuedFrom: params.continuedFrom } : {}),
-      // Absolute, so a resume from another process/cwd lands in the same directory.
-      ...(params.workspace !== undefined ? { workspace: resolvePath(params.workspace) } : {}),
+      ...kept,
     });
+    return kept;
+  }).pipe(Effect.provide(runStoreLayerFor(params)));
+
+/**
+ * Give a run that starts from a restored state its first checkpoint, when it
+ * has none under its own id: a fork or a `newRun` continuation. The kernel
+ * checkpoints at pass boundaries, but a state restored at an open gate pauses
+ * again before any pass, so nothing could load that run to answer it. A run
+ * resumed under its own id already has checkpoints and is left alone.
+ *
+ * Keyed by the state's own iteration, so the kernel's first pass boundary
+ * replaces it, and stamped with this run's task id, which its later legs run
+ * under ({@link ResumePayload.taskId}). An unreadable state is not written; the
+ * run entry reports it.
+ */
+export const seedFirstCheckpoint = (params: DurableStoreRef & {
+  readonly runId: string;
+  readonly taskId: string;
+  readonly stateJson: string;
+}): Effect.Effect<void, never> =>
+  Effect.gen(function* () {
+    const store = yield* RunStoreService;
+    if ((yield* store.latestCheckpoint(params.runId)) !== undefined) return;
+    let state: ReturnType<typeof deserializeKernelState>;
+    try {
+      state = deserializeKernelState(params.stateJson);
+    } catch {
+      return;
+    }
+    yield* store.putCheckpoint(params.runId, state.iteration, serializeKernelState({ ...state, taskId: params.taskId }));
   }).pipe(Effect.provide(runStoreLayerFor(params)));
 
 /**

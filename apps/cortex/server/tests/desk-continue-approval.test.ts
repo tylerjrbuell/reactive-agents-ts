@@ -133,8 +133,8 @@ const sourceOf = async (s: Space, run: { runId: string; agentId: string }, scena
   launch: s.launch(scenario),
 });
 const continueRun = (source: CrashedRun) => Effect.runPromise(runner.resumeCrashed(source, { note: "Go on." }));
-const forkRun = (source: CrashedRun) =>
-  Effect.runPromise(runner.forkRun!(source, { at: 0, lineage: { kind: "fork", of: source.runId, atIteration: 0, changes: {} } }));
+const forkRun = (source: CrashedRun, at = 0) =>
+  Effect.runPromise(runner.forkRun!(source, { at, lineage: { kind: "fork", of: source.runId, atIteration: at, changes: {} } }));
 
 /** Start a run of `kind` on `scenario`; `durableRunId` is what its pause is answered by. */
 const launchAs = async (kind: Kind, s: Space, scenario: Scenario) => {
@@ -352,27 +352,37 @@ describe("the paused run a desk run comes from", () => {
     await answer(child.runId);
   }, 30_000);
 
-  // Known framework gap: a run derived from a checkpoint taken AT an open gate pauses at that gate again without
-  // a checkpoint of its own (runtime `agent/durable-facade.ts` `fork`, `resumeRun`), so answering it fails with
-  // `DurableRunNotFoundError`. A fork from an earlier step is not affected. Drop `.failing` once it can be answered.
-  it.failing("a fork from the latest step of a paused run can be approved", async () => {
-    const s = space("fork-at-gate");
-    const { source } = await pausedOrigin(s, [{ text: "child done" }]);
-    try {
-      const lineage = { kind: "fork" as const, of: source.runId, atIteration: 2, changes: {} };
-      const child = await Effect.runPromise(runner.forkRun!(source, { at: 2, lineage }));
+  // The latest step of a waiting run is its open gate, so the fork asks for the origin's own call again. The origin
+  // gets the opposite answer afterwards: each answer must count for its own run only.
+  for (const [childAnswer, originAnswer] of [["approved", "denied"], ["denied", "approved"]] as const) {
+    it(`a fork from the latest step of a waiting run can be ${childAnswer}, and its origin still answered`, async () => {
+      const s = space(`fork-at-gate-${childAnswer}`);
+      const { origin, source } = await pausedOrigin(s, [{ text: "child done" }]);
+      const latest = await Effect.runPromise(
+        Effect.flatMap(RunStoreService, (store) => store.latestCheckpoint(source.durableRunId)).pipe(Effect.provide(RunStoreLive(s.store))),
+      );
+      const child = await forkRun(source, latest!.iteration);
       await inactive(child.runId);
-      await gateOf(child.runId);
-      expect(await durableApprovals.decide(child.runId, "approved")).toEqual({ ok: true });
-    } finally {
-      for (const e of durableApprovals.list()) await durableApprovals.finalize(e.durableRunId);
-    }
-  }, 30_000);
+      expect((await gateOf(child.runId)).args).toEqual({ path: s.file("origin"), content: "origin" });
+      expect((await durableApprovals.listPending()).map((r) => r.runId).sort()).toEqual([source.durableRunId, child.runId].sort());
 
-  // Known framework gap: approving, denying or answering a run writes its durable record again without
-  // `continuedFrom` (runtime `agent/durable-facade.ts` `decideAndResumeRun`, `respondToInteraction`), so the
-  // run it continued reads as never continued. Drop `.failing` once the record keeps it.
-  it.failing("a run that was continued is not offered for Continue again after the new run was approved", async () => {
+      const ended = async (run: { runId: string }, answered: "approved" | "denied") => {
+        await until(() => (statusOf(run.runId) === "completed" ? true : undefined), `${run.runId} to end (it is ${statusOf(run.runId)})`);
+        expect(writesOf(run.runId)).toBe(answered === "approved" ? 1 : 0);
+      };
+      expect(await durableApprovals.decide(child.runId, childAnswer, "Asked twice.")).toEqual({ ok: true });
+      await ended(child, childAnswer);
+      expect(existsSync(s.file("origin"))).toBe(childAnswer === "approved");
+
+      expect((await durableApprovals.listPending()).map((r) => r.runId)).toEqual([source.durableRunId]);
+      expect(writesOf(origin.runId)).toBe(0);
+      expect(await durableApprovals.decide(source.durableRunId, originAnswer, "Asked twice.")).toEqual({ ok: true });
+      await ended(origin, originAnswer);
+      expect(existsSync(s.file("origin"))).toBe(true);
+    }, 30_000);
+  }
+
+  it("after the new run was approved, neither it nor the run it continued is offered for Continue", async () => {
     const s = space("parent-offered");
     const run = await launchAs("continue", s, [s.write("a"), { text: "wrote it" }]);
     await gateOf(run.durableRunId);
@@ -380,5 +390,9 @@ describe("the paused run a desk run comes from", () => {
     await until(() => (statusOf(run.runId) === "completed" ? true : undefined), "the run to end");
     const offered = await Effect.runPromise(findLoopStoppedRuns(runtime.rawDb, { activeRunIds: new Set() }));
     expect(offered.map((r) => r.runId).filter((id) => id === run.runId || id === run.parent)).toEqual([]);
+    // The answer writes the new run's durable record again; it must still name the run it continues.
+    const records = await Effect.runPromise(listDurableRuns({ dbPath: s.store }));
+    const record = records.find((r) => r.runId === run.durableRunId);
+    expect(record).toMatchObject({ status: "completed", continuedFrom: run.durableRunId.replace(/-cont-[0-9a-f]{8}$/, "") });
   }, 30_000);
 });
