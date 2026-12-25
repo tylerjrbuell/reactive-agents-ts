@@ -34,7 +34,7 @@ import type { ReasoningOptions, CalibrationMode } from "../../types.js";
 import type { TestTurn, LLMService } from "@reactive-agents/llm-provider";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import { builtinTools, shellExecuteTool } from "@reactive-agents/tools";
-import { configureApprovalPolicy } from "./approval-autofeed.js";
+import { configureApprovalPolicy, resolveApprovalPolicy } from "./approval-autofeed.js";
 import type { RunConfigSnapshotFields } from "./run-config-snapshot.js";
 import { withCalibrationTiers, type CalibrationOptions } from "../withers/calibration.js";
 import type { TelemetryConfig } from "@reactive-agents/observability";
@@ -682,49 +682,12 @@ export const buildBaseRuntimeAndEngine = (
       // always; the terminal/shell tool only when enabled; custom tools as
       // provided). `commands` rides along: the same list reaches every shell
       // via `approvalCommandsOf` (tool-mcp-registrations).
+      // `resolveApprovalPolicy` is also what this agent's sub-agents inherit;
+      // the durable default mode below is this agent's alone.
       approvalPolicy: (() => {
-        const posture = state._policy?.tools?.posture;
-        const postureIsAnswerForMe = posture === "answer-for-me";
-        const postureIsAuto = posture === "auto";
-        const autoAnswerForMeConfigured =
-          postureIsAuto &&
-          (state._approvalPolicy?.answerForMe !== undefined ||
-            state._policy?.tools?.answerForMe !== undefined);
-        if (!state._approvalPolicy && !postureIsAnswerForMe && !autoAnswerForMeConfigured) {
-          return undefined;
-        }
-        const model =
-          state._approvalPolicy?.answerForMe?.model ??
-          state._policy?.tools?.answerForMe?.model ??
-          state._judgmentOptions?.model;
-        // Unset everywhere: the judge uses its backend's default (`defaultAnswerTimeoutMs`).
-        const timeoutMs = [
-          state._approvalPolicy?.answerForMe?.timeoutMs,
-          state._policy?.tools?.answerForMe?.timeoutMs,
-          state._judgmentOptions?.timeoutMs,
-        ].find((ms) => ms !== undefined && Number.isFinite(ms) && ms > 0);
-        const mergedAnswerForMe =
-          postureIsAnswerForMe ||
-          state._approvalPolicy?.answerForMe !== undefined ||
-          autoAnswerForMeConfigured
-            ? {
-                ...(state._policy?.tools?.answerForMe ?? {}),
-                ...(state._approvalPolicy?.answerForMe ?? {}),
-                ...(model !== undefined ? { model } : {}),
-                ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-                // Auto Stage-2: restrict judging to unknown-effect calls on System-1 backends only;
-                // destructive calls and non-System-1/session-LLM fallbacks always pause for a person.
-                ...(postureIsAuto
-                  ? { allowedEffects: ["unknown" as const], system1Only: true }
-                  : {}),
-              }
-            : undefined;
-        const authored = {
-          ...(state._approvalPolicy ?? {}),
-          ...(mergedAnswerForMe !== undefined ? { answerForMe: mergedAnswerForMe } : {}),
-        };
-        const mode = state._approvalPolicy?.mode ?? (state._durableRuns ? "detach" : "block");
-        return configureApprovalPolicy(authored, mode, [
+        const policy = resolveApprovalPolicy(state);
+        if (policy === undefined) return undefined;
+        return configureApprovalPolicy(policy, policy.mode ?? (state._durableRuns ? "detach" : "block"), [
           ...builtinTools.map((t) => t.definition),
           ...(state._toolsOptions?.terminal ? [shellExecuteTool] : []),
           ...(state._toolsOptions?.tools ?? []).map((t) => t.definition),
