@@ -31,32 +31,91 @@ export interface WebhookIngressOptions {
   readonly secretResolver?: SecretResolver | undefined;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   readonly onStimulus?: ((stimulus: Stimulus) => void) | undefined;
+  /** Clock in epoch ms (tests); defaults to `Date.now`. */
+  readonly now?: (() => number) | undefined;
 }
 
 export type WebhookIngressResponse =
   | { readonly status: 200; readonly body: Readonly<Record<string, unknown>> }
-  | { readonly status: 400 | 401 | 404; readonly body: { readonly ok: false; readonly error: string; readonly code: string } };
+  | { readonly status: 400 | 401 | 404 | 409; readonly body: { readonly ok: false; readonly error: string; readonly code: string } };
 
-function verifyHmacSignature(params: {
-  readonly rawBody: string;
-  readonly providedHeader: string | null;
-  readonly secret: string;
-  readonly algorithm: "sha256" | "sha1" | "sha512";
-  readonly prefix?: string | undefined;
-}): boolean {
-  if (!params.providedHeader) return false;
-  let provided = params.providedHeader.trim();
-  const explicitPrefix = params.prefix?.trim();
+/** Optional header carrying the signed unix-seconds timestamp. */
+export const WEBHOOK_TIMESTAMP_HEADER = "x-cortex-timestamp";
+/** Accepted clock skew either side of now for a signed timestamp. */
+export const WEBHOOK_TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
+/** How long a body-only (no timestamp) signature is remembered; such requests have no window of their own. */
+export const WEBHOOK_LEGACY_REPLAY_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/** Returns the normalized lowercase-hex signature value, or null when the header is absent. */
+function normalizeProvidedSignature(header: string | null, prefix?: string | undefined): string | null {
+  if (!header) return null;
+  let provided = header.trim();
+  const explicitPrefix = prefix?.trim();
   if (explicitPrefix && provided.startsWith(explicitPrefix)) {
     provided = provided.slice(explicitPrefix.length);
   } else {
     provided = provided.replace(/^(sha256|sha1|sha512)=/i, "");
   }
-  const expected = crypto.createHmac(params.algorithm, params.secret).update(params.rawBody).digest("hex");
-  const a = Buffer.from(provided, "utf8");
+  return provided;
+}
+
+function verifyHmacSignature(params: {
+  /** The signed material: `rawBody` (legacy) or `${timestamp}.${rawBody}`. */
+  readonly signedPayload: string;
+  readonly provided: string | null;
+  readonly secret: string;
+  readonly algorithm: "sha256" | "sha1" | "sha512";
+}): boolean {
+  if (params.provided === null) return false;
+  const expected = crypto.createHmac(params.algorithm, params.secret).update(params.signedPayload).digest("hex");
+  const a = Buffer.from(params.provided, "utf8");
   const b = Buffer.from(expected, "utf8");
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+const replayTableReady = new WeakSet<object>();
+
+/**
+ * Create the replay table on first use per connection. Kept out of `db/schema.ts`
+ * (a size-ledger giant); `sig_hash` is a sha256 of the accepted signed request and
+ * rows are pruned after `expires_at`.
+ */
+function ensureReplayTable(db: AutonomicsDb): void {
+  if (replayTableReady.has(db)) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cortex_webhook_replays (
+      trigger_id  TEXT    NOT NULL,
+      sig_hash    TEXT    NOT NULL,
+      seen_at     INTEGER NOT NULL,
+      expires_at  INTEGER NOT NULL,
+      PRIMARY KEY (trigger_id, sig_hash)
+    );
+    CREATE INDEX IF NOT EXISTS idx_cortex_webhook_replays_expiry ON cortex_webhook_replays(expires_at);
+  `);
+  replayTableReady.add(db);
+}
+
+/**
+ * Atomically record an accepted signed request. Returns false when the same
+ * signature was already accepted for this trigger inside its retention window
+ * (a replay). Expired rows are pruned on every call.
+ */
+function claimSignature(
+  db: AutonomicsDb,
+  triggerId: string,
+  sigHash: string,
+  nowMs: number,
+  expiresAt: number,
+): boolean {
+  ensureReplayTable(db);
+  db.prepare("DELETE FROM cortex_webhook_replays WHERE expires_at <= ?").run(nowMs);
+  const res = db
+    .prepare(
+      "INSERT OR IGNORE INTO cortex_webhook_replays (trigger_id, sig_hash, seen_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .run(triggerId, sigHash, nowMs, expiresAt);
+  return res.changes > 0;
 }
 
 /** Handle an incoming webhook HTTP request for trigger `:id`. */
@@ -139,23 +198,61 @@ export function handleWebhookIngress(
         };
       }
       const sigHeader = whCfg?.signatureHeader?.trim() || trigger.config.webhookSigningHeader?.trim() || "x-cortex-signature-256";
+      const nowMs = (opts.now ?? Date.now)();
+      const tsHeader = headers.get(WEBHOOK_TIMESTAMP_HEADER)?.trim() || null;
+      let tsMs: number | null = null;
+      if (tsHeader !== null) {
+        const tsSec = /^\d{1,12}$/.test(tsHeader) ? Number(tsHeader) : Number.NaN;
+        tsMs = tsSec * 1000;
+        if (!Number.isFinite(tsMs) || Math.abs(nowMs - tsMs) > WEBHOOK_TIMESTAMP_TOLERANCE_MS) {
+          return {
+            status: 401 as const,
+            body: {
+              ok: false as const,
+              error: `Timestamp in "${WEBHOOK_TIMESTAMP_HEADER}" is missing, malformed or outside the ${WEBHOOK_TIMESTAMP_TOLERANCE_MS / 60000} minute tolerance.`,
+              code: "stale-timestamp",
+            },
+          };
+        }
+      } else if (whCfg?.requireTimestamp === true) {
+        return {
+          status: 401 as const,
+          body: {
+            ok: false as const,
+            error: `This trigger requires a signed "${WEBHOOK_TIMESTAMP_HEADER}" header.`,
+            code: "timestamp-required",
+          },
+        };
+      }
+      const provided = normalizeProvidedSignature(headers.get(sigHeader), whCfg?.signaturePrefix);
       const valid = verifyHmacSignature({
-        rawBody,
-        providedHeader: headers.get(sigHeader),
+        signedPayload: tsHeader !== null ? `${tsHeader}.${rawBody}` : rawBody,
+        provided,
         secret: resolvedSecret,
         algorithm: whCfg?.hmacAlgorithm ?? "sha256",
-        prefix: whCfg?.signaturePrefix,
       });
-      if (!valid) {
+      if (!valid || provided === null) {
         return {
           status: 401 as const,
           body: { ok: false as const, error: `Invalid HMAC signature in "${sigHeader}".`, code: "invalid-signature" },
         };
       }
+      // Replay guard: only a verified request is recorded, so forged traffic cannot poison it.
+      const sigHash = crypto.createHash("sha256").update(`${tsHeader ?? ""}:${provided}`).digest("hex");
+      const expiresAt =
+        tsMs !== null
+          ? Math.max(nowMs, tsMs) + WEBHOOK_TIMESTAMP_TOLERANCE_MS
+          : nowMs + WEBHOOK_LEGACY_REPLAY_RETENTION_MS;
+      if (!claimSignature(db, trigger.id, sigHash, nowMs, expiresAt)) {
+        return {
+          status: 409 as const,
+          body: { ok: false as const, error: "This signed request was already accepted (replay).", code: "replay" },
+        };
+      }
     }
 
     // 3) Extract event type (header -> JSON dot-path -> default eventName), evaluate matchers/flow-control, log firing, emit Stimulus
-    const now = Date.now();
+    const now = (opts.now ?? Date.now)();
     const headerEventType = whCfg?.eventTypeHeader?.trim()
       ? headers.get(whCfg.eventTypeHeader.trim())?.trim()
       : undefined;

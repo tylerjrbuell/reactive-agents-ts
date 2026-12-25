@@ -51,9 +51,78 @@ Each Reflex card shows its stimulus kind, **Next run** schedule, **Last verdict*
 1. **Schedule:** Cron or interval cadences with timezone and quiet-hours support.
 2. **Connector watch:** Live discovery over connected MCP servers (Notion, GitHub, Linear, Slack, or any custom MCP server). Polls for deltas deterministically and suppresses the run at **0 tokens when unchanged**.
 3. **Event / Threshold:** Subscribes to framework and Cortex events (`BudgetThresholdReached`, run outcomes, failure rates, stale waits) with structured matcher conditions.
-4. **Webhook:** Signed inbound HTTP webhook ingress (`/api/reflexes/webhook/:id`) with secret verification and payload scrubbing.
+4. **Webhook:** Inbound HTTP webhook ingress (`/api/reflexes/webhook/:id`) with HMAC signature verification, replay protection and payload scrubbing. See [Signing and replay protection](#signing-and-replay-protection).
 5. **File watch:** Local workspace file/directory change detection.
 6. **Manual:** On-demand stimulus with a reusable prompt template and delivery target.
+
+### Signing and replay protection
+
+A webhook is signed by default. A request must carry an HMAC over its body, or Cortex refuses it with `401`.
+
+- **Generated secret (default).** When you save a new webhook in Reflex Studio, Cortex generates a signing secret, stores it in the Cortex key store and shows it once in a dialog. Copy it then. Cortex never displays it again. If you lose it, use **Rotate secret** on the saved Reflex: the old secret stops working at once. A Reflex with no secret shows **Generate secret** instead.
+- **Your own secret.** Set `secretRef` to the name of an environment variable that holds the secret. Cortex reads the secret from that variable and never displays it.
+- **Unsigned (explicit opt-in).** Turn on **Allow unsigned requests** (`webhook.allowUnsigned: true`). Cortex then accepts any POST that reaches the endpoint. Studio warns about this: use it only on a loopback or private network, or behind your own authentication. Studio rejects a draft that sets both a `secretRef` and `allowUnsigned`.
+
+<Aside type="caution" title="No secret and no opt-in means every request is refused">
+A webhook with no secret and no `allowUnsigned` returns `401` with `unsigned-not-allowed`. A `secretRef` that does not resolve to a secret returns `401` with `missing-secret`. Rotate the secret to fix the first case.
+</Aside>
+
+**Request headers**
+
+- `x-cortex-timestamp` (optional): Unix time in seconds.
+- Signature header: the trigger's `signatureHeader`, default `x-cortex-signature-256`. The value is the hex HMAC, with an optional `sha256=` prefix. The default algorithm is sha256.
+
+**Signed string**
+
+- With a timestamp: `${timestamp}.${rawBody}`.
+- Without the timestamp header (legacy): `rawBody` only.
+
+**Timestamp rules**
+
+- The tolerance is 5 minutes either side of server time.
+- A malformed, stale or future timestamp returns `401` with `stale-timestamp`.
+- A missing timestamp returns `401` with `timestamp-required` when `webhook.requireTimestamp` is `true`. Reflex Studio turns it on by default for new signed drafts, including ones with a generated secret. It is off for the Notion preset and for existing webhooks, so those still accept body-only signatures. Studio never sends it with `allowUnsigned`.
+- A signature that does not match returns `401` with `invalid-signature`.
+
+**Event type**
+
+Cortex names the event from the header set in `webhook.eventTypeHeader`, if present on the request. Otherwise it uses the JSON path in `eventTypePath`, then `eventName`, then `webhook.received`.
+
+**Replay protection**
+
+Cortex rejects a second request with the same verified signature for the same trigger. The response is `409` with `{ "ok": false, "code": "replay" }`, and nothing fires. Only requests that pass signature verification are recorded. The record is persisted, so it survives a restart. Requests accepted under `allowUnsigned` have no signature, so they are never recorded and never rejected as replays.
+
+| Signature type | Retention |
+|---|---|
+| Timestamped | 5 minutes |
+| Legacy body-only | 24 hours |
+
+A legacy body-only signature has no timestamp, so the same body sent twice within 24 hours is rejected as a replay. Use a timestamp, or make each body unique.
+
+**Example (Node)**
+
+```ts
+import { createHmac } from "node:crypto";
+
+// The generated secret shown once in Studio, or the value of the env var named by your own secretRef.
+const secret = process.env.MY_WEBHOOK_SECRET!;
+const body = JSON.stringify({ event: "deploy.finished" });
+const timestamp = Math.floor(Date.now() / 1000).toString();
+
+const signature = createHmac("sha256", secret)
+  .update(`${timestamp}.${body}`)
+  .digest("hex");
+
+await fetch("http://localhost:4321/api/reflexes/webhook/<id>", {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    "x-cortex-timestamp": timestamp,
+    "x-cortex-signature-256": `sha256=${signature}`,
+  },
+  body, // send the exact bytes you signed
+});
+```
 
 ### The 2-Column Reflex Studio
 
