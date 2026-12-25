@@ -4,8 +4,8 @@
  *
  * Instead of eagerly resolving and connecting every enabled MCP server at agent
  * build time (which dumps dozens/hundreds of tool schemas and spawns idle MCP
- * processes), `auto`/`read-only` sessions expose a compact server catalog
- * (name + cached tool count) and a single `load_mcp_server` tool. Only a server
+ * processes), `auto`/`read-only` sessions name the enabled servers in one
+ * system-prompt line and expose a single `load_mcp_server` tool. Only a server
  * explicitly requested via `load_mcp_server` (or explicitly listed in
  * `agentConfig.mcpServerIds`) is connected for that session.
  *
@@ -23,6 +23,7 @@ import {
 import { errorMessage } from "@reactive-agents/core";
 import type { ToolPosture } from "./tool-posture.js";
 import { getChatTurns, type ChatTurnRow } from "../db/chat-queries.js";
+import { heldToolCalls, type HeldToolCall } from "./chat-paused-leg.js";
 import {
   getMcpServer,
   listCachedToolsForServer,
@@ -282,27 +283,28 @@ export function availableLazyServers(
 }
 
 /**
- * Format a compact system-prompt line listing enabled MCP servers not yet
- * connected for this session. Returns `undefined` when none remain unloaded.
+ * The system-prompt line naming every enabled MCP server, or `undefined` when none is enabled.
+ *
+ * It says nothing about what this session has loaded and gives no tool counts. The framework refuses
+ * to resume a durable run whose system prompt changed (`DurableConfigMismatchError`), and a load or a
+ * refreshed tool cache during the run would change such text before the approval; it would also be
+ * stale for the rest of the run. What is loaded is on the tool list, which every model call gets fresh.
  */
 export function formatMcpCatalogSystemLine(
   db: LazyMcpDb,
-  loadedServerIds: ReadonlySet<string> = new Set(),
   opts?: { readonly liveHydration?: boolean | undefined; readonly toolDiscovery?: boolean | undefined },
 ): string | undefined {
-  const available = buildMcpServerCatalog(db).filter(
-    (s) => s.enabled && !loadedServerIds.has(s.serverId),
-  );
-  if (available.length === 0) return undefined;
-  const list = available.map((s) => `${s.name} (${s.toolCount} tools)`).join(", ");
+  const names = listMcpServers(db).filter((s) => s.enabled !== 0).map((s) => s.name);
+  if (names.length === 0) return undefined;
+  const discoverTools = opts?.toolDiscovery !== false;
   const timing = opts?.liveHydration
-    ? opts.toolDiscovery === false
-      ? "newly loaded servers connect live and their tools become callable by name on the next step."
-      : "newly loaded servers connect live and become searchable via discover-tools on the next step."
-    : "newly loaded servers become available on the next turn.";
+    ? discoverTools
+      ? "it connects live and its tools become searchable via discover-tools on the next step."
+      : "it connects live and its tools become callable by name on the next step."
+    : "its tools become available on the next turn.";
   return (
-    `Available MCP servers (lazy — not connected yet): ${list}. ` +
-    `Call ${LOAD_MCP_SERVER_TOOL_NAME} with the server name only when the task needs tools from that server; ${timing}`
+    `MCP servers: ${names.join(", ")}. When the task needs a server whose tools are not on your tool list` +
+    `${discoverTools ? " or found by discover-tools" : ""}, call ${LOAD_MCP_SERVER_TOOL_NAME} with its name; ${timing}`
   );
 }
 
@@ -472,17 +474,21 @@ export function makeLoadMcpServerTool(params: {
   });
 }
 
+/** True when a `load_mcp_server` result says the server connected (a failed load is a successful call that says `loaded: false`). */
+const saysLoaded = (result: string | undefined): boolean => result?.includes('"loaded":true') === true;
+
 /**
- * Inspect persisted turns for MCP servers that were already pulled or used by
- * this session (so loaded servers survive server restarts without re-eager-loading
- * every sibling server).
+ * Inspect persisted turns, and the calls of turns held on an approval (`held`), for MCP
+ * servers that were already pulled or used by this session (so loaded servers survive
+ * server restarts without re-eager-loading every sibling server).
  */
 export function persistedLoadedMcpServerIds(
   turns: readonly ChatTurnRow[],
   db: LazyMcpDb,
+  held: readonly HeldToolCall[] = [],
 ): string[] {
   const enabled = listMcpServers(db).filter((s) => s.enabled !== 0);
-  if (enabled.length === 0 || turns.length === 0) return [];
+  if (enabled.length === 0 || (turns.length === 0 && held.length === 0)) return [];
   const byName = new Map(enabled.map((s) => [s.name.toLowerCase(), s.server_id]));
   const byId = new Set(enabled.map((s) => s.server_id));
   const matched = new Set<string>();
@@ -495,32 +501,34 @@ export function persistedLoadedMcpServerIds(
     }
   };
 
-  for (const turn of turns) {
-    if (turn.toolsUsed) {
-      for (const name of turn.toolsUsed) recordToolName(name);
-    }
-    const calls = turn.trace?.toolCalls;
-    if (calls) {
-      for (const call of calls) {
-        recordToolName(call.name);
-        if (call.name === LOAD_MCP_SERVER_TOOL_NAME && call.args && typeof call.args === "object") {
-          const ref = (call.args as { server?: unknown }).server;
-          if (typeof ref === "string") {
-            const trimmed = ref.trim();
-            if (byId.has(trimmed)) matched.add(trimmed);
-            const sid = byName.get(trimmed.toLowerCase());
-            if (sid) matched.add(sid);
-          }
-        }
+  const recordCall = (call: { readonly name: string; readonly args?: unknown }): void => {
+    recordToolName(call.name);
+    if (call.name === LOAD_MCP_SERVER_TOOL_NAME && call.args && typeof call.args === "object") {
+      const ref = (call.args as { server?: unknown }).server;
+      if (typeof ref === "string") {
+        const trimmed = ref.trim();
+        if (byId.has(trimmed)) matched.add(trimmed);
+        const sid = byName.get(trimmed.toLowerCase());
+        if (sid) matched.add(sid);
       }
     }
+  };
+
+  for (const turn of turns) {
+    for (const name of turn.toolsUsed ?? []) recordToolName(name);
+    for (const call of turn.trace?.toolCalls ?? []) recordCall(call);
+  }
+  // A restored server connects when the agent is built and a failed connect fails that build, so a
+  // server the held turn could not load must not be restored: it would block the approval.
+  for (const call of held) {
+    if (call.name !== LOAD_MCP_SERVER_TOOL_NAME || saysLoaded(call.result)) recordCall(call);
   }
   return [...matched];
 }
 
 /**
  * Tracks per-session on-demand loaded MCP server IDs in memory and rehydrates
- * from persisted session turns after a restart.
+ * from persisted session turns, held ones included, after a restart.
  */
 export class McpLazyTurnState {
   private readonly loaded = new Map<string, Set<string>>();
@@ -531,7 +539,7 @@ export class McpLazyTurnState {
   loadedIds(sessionId: string, db?: LazyMcpDb): string[] {
     if (db && !this.hydrated.has(sessionId)) {
       this.hydrated.add(sessionId);
-      const restored = persistedLoadedMcpServerIds(getChatTurns(db, sessionId), db);
+      const restored = persistedLoadedMcpServerIds(getChatTurns(db, sessionId), db, heldToolCalls(db, sessionId));
       if (restored.length > 0) {
         const set = this.loaded.get(sessionId) ?? new Set<string>();
         for (const id of restored) set.add(id);
@@ -583,7 +591,7 @@ export class McpLazyTurnState {
 }
 
 /**
- * Compose the `load_mcp_server` tool and compact unloaded-server prompt hint
+ * Compose the `load_mcp_server` tool and the prompt line naming the enabled MCP servers
  * for `auto`/`read-only` sessions when enabled MCP servers exist.
  */
 export function composeLazyMcpExtensions(params: {
@@ -605,12 +613,11 @@ export function composeLazyMcpExtensions(params: {
     ...(params.connectedServerIds ?? []),
   ]);
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
-  const systemLine = formatMcpCatalogSystemLine(params.db, loadedSet, {
+  const systemLine = formatMcpCatalogSystemLine(params.db, {
     liveHydration: live,
     toolDiscovery: params.toolDiscovery !== false,
   });
-  const enabledCount = buildMcpServerCatalog(params.db).filter((s) => s.enabled).length;
-  if (enabledCount === 0) return { extraTools: [], systemLines: [] };
+  if (systemLine === undefined) return { extraTools: [], systemLines: [] };
   return {
     extraTools: [
       makeLoadMcpServerTool({
@@ -631,6 +638,6 @@ export function composeLazyMcpExtensions(params: {
         onAttached: (serverId, tools) => params.state.recordAttached(params.sessionId, serverId, tools),
       }),
     ],
-    systemLines: systemLine ? [systemLine] : [],
+    systemLines: [systemLine],
   };
 }
