@@ -28,6 +28,8 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 
 - **New `TerminatedBy` case:** `budget_exceeded` is now reported when a budget limit stops a run. Add the case if you switch exhaustively on `TerminatedBy`.
 - **Cortex `Auto` and `Answer for me` now have a shell:** they run a lean coding core with a classified host shell and workspace writes. Destructive and unknown commands pause for approval. The shell is a guardrail, not a sandbox ([host shell](/guides/tools/scoping-and-policy/#host-shell-is-a-guardrail-not-a-sandbox)).
+- **Allow-lists are stricter at three edges:** a forbidden tool is refused even when `allowedTools` names it, a misspelled name cannot reach a tool outside the list, and the first call to an unconnected MCP server runs only the tool it names.
+- **More answers end as partial instead of success:** an answer that claims a tool ran, credits a value to a tool that never succeeded, or states an identifier that no source of the run holds gets one correction turn, then a labelled partial result. These checks cover those cases only, not every made-up statement.
 - **`rax autonomic` is a deprecated alias** of `rax reflex` and prints a notice on stderr.
 
 ### Highlights
@@ -38,10 +40,17 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 - **Cortex bots and delegation:** delegation never raises a child's posture above its parent, a fleet leg request can only narrow its policy, `peer.send` / `peer.reply` and `team.delegate` ops are audited, and delegated child runs store their events.
 - **Lazy MCP servers connect on first call:** a cold `<server>/<tool>` call connects a registered server in one hop (`ToolService.registerLazyMCPServer`), after a policy deny check and before the normal approval gate. Cortex chat registers enabled servers this way under `Auto` and `Read-only`.
 - **Anthropic deferred tool loading (adapter only):** the adapter sends `defer_loading` for a `ToolDefinition` that sets `deferLoading: true` and reports `tool_reference` results. The harness does not set it for you yet.
-- **Opt-in additions, off by default:** Markdown memory sync (`MemoryConfig.markdownSync`), observation masking with restorable spillover, and a zero-token `postToolVerify` hook.
+- **Opt-in additions, off by default:** Markdown memory sync (`MemoryConfig.markdownSync`), observation masking with restorable spillover, and model escalation (`.withReasoning({ modelEscalation })`), which continues a troubled run on a stronger model of the same provider ([reasoning](/guides/reasoning/)). Its entropy trigger needs reactive intelligence.
 - **Pluggable run and budget stores:** `.withDurableRuns({ store })` and `.withCostTracking({ store })` accept your own store, with contract test suites for adapter authors. No Postgres or Redis adapter ships yet.
 - **Truthful outcomes and costs:** structured output that breaks the schema returns `objectError` instead of being rewritten, extraction and retry calls are counted in cost, and user pricing is honored for local models.
-- **Kernel and streaming fixes:** prose examples of tool calls are no longer executed, mid-run MCP tools are callable, tools named in the task are visible from the first iteration, and a sub-agent's `StreamCompleted` is now its last stream chunk.
+- **Kernel and streaming fixes:** prose examples of tool calls are no longer executed, mid-run MCP tools are callable, tools named in the task are visible from the first iteration, a tool of a loaded MCP server reaches the next tool list even when pinned tools fill the schema budget (up to 1,500 extra tokens under disclosure `auto`), and a sub-agent's `StreamCompleted` is now its last stream chunk.
+- **`<server>/*` in `allowedTools`:** grants a loaded MCP server's tools, including a server loaded mid-run or connected on its first call ([scoping and policy](/guides/tools/scoping-and-policy/)).
+- **Shell results and background commands:** stderr and the exit code survive from the shell tool to the UI (`ShellResult` and `renderShellResult` in core, `parseShellResultText` in `@reactive-agents/ui-core`). `shell-execute` with `background: true` starts a real background process with a minimal environment, or fails and says why. The read-only shell refuses it.
+- **Approval judge:** an interrupted judge call aborts its request, a durable `answer-for-me` run pauses with an approval card when the judge cannot decide, and the judge's escalation is recorded in the run ledger before the pause. The default wait is 10 s for the `ollama` backend and 3 s for the others, and a `timeoutMs` set with `.withJudgment()` now applies to approvals too (`answerForMe.timeoutMs` still wins).
+- **Sub-agent approvals:** a person can answer a sub-agent's approval request and the answer takes effect, and stopping the run ends the wait.
+- **`toolPosture` run option:** records which posture a run or chat turn used on `run-started`. It does not change what the approval policy decides.
+- **Automation scaffolds:** `rax reflex scaffold` and `rax reflex validate` build and check a bot and trigger from a standard blueprint.
+- **Cortex:** background commands work in chats, desk runs and gateway agents; approving a tool of an MCP server loaded in the same turn resumes the run; Settings defaults apply on first load; destructive actions ask first; Lab and desk carry the tool posture, and Edit and rerun restores the run's recorded agent settings.
 
 ---
 
