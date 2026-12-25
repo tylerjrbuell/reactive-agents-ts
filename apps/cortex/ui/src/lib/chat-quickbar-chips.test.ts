@@ -99,6 +99,23 @@ describe("quickBarChips", () => {
     expect(noModel.find((c) => c.cmd === "/terminal ")?.on).toBe(false);
   });
 
+  test("tools switched off: the shell chip says Shell off even with a shell toolset picked (no shell-execute is built)", () => {
+    const shellPresets = { coding: ["git", "ls", "cat", "grep"] };
+    const shell = (cfg: Record<string, unknown>) => quickBarChips(cfg, ctx({ shellPresets })).find((c) => c.cmd === "/terminal ");
+    const off = shell({ tools: ["coding"], enableTools: false });
+    expect(off).toMatchObject({ text: "Shell off", on: false });
+    expect(off?.title).toContain("Tools are off");
+    // the full host shell is no shell either while tools are off
+    expect(shell({ tools: ["coding"], enableTools: false, terminalTools: true })?.text).toBe("Shell off");
+    // tools on with the toolset: the programs are shown
+    expect(shell({ tools: ["coding"] })?.text).toBe("Shell: git · ls · cat · grep only");
+    // a large toolset is a count, with every program in the tooltip
+    const many = { coding: ["git", "ls", "cat", "grep", "find", "echo"] };
+    const big = quickBarChips({ tools: ["coding"] }, ctx({ shellPresets: many })).find((c) => c.cmd === "/terminal ");
+    expect(big?.text).toBe("Shell: git · ls · cat +3 more");
+    expect(big?.title).toContain("git · ls · cat · grep · find · echo only");
+  });
+
   test("shell off but the git toolset picked: the shell chip says the toolset brings it", () => {
     const shellPresets = { git: ["git", "gh"] };
     const chip = quickBarChips({ tools: ["git"] }, ctx({ shellPresets })).find((c) => c.cmd === "/terminal ");

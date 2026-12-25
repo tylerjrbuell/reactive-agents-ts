@@ -10,7 +10,7 @@ import { disabledInUseText } from "./mcp-servers-view.js";
 import type { McpDiscoveryState } from "./mcp-tool-discovery.js";
 import { directoriesChip } from "./chat-directories.js";
 import { workspaceLabel } from "./workspace-api.js";
-import { shellOffLabel, shellPickReason, shellState, type ShellPresets } from "./shell-from-picks.js";
+import { shellChipLabel, shellPickReason, shellState, type ShellPresets } from "./shell-from-picks.js";
 import type { IconName } from "./icons.js";
 
 /** One quick-bar chip; clicking it puts `cmd` in the composer. `on` marks a setting that is switched on (a workspace set, tools picked). */
@@ -95,13 +95,15 @@ export function toolsChip(
 
 /** Shell chip, same three states as the builder checkbox: off, toolset-only (`Shell: git · gh only`), or the full shell's choice. */
 function shellChip(cfg: Record<string, unknown>, presets: ShellPresets): QuickBarChip {
+  // Tools off builds no tools at all: no `shell-execute`, whatever toolset or host-shell setting is still stored.
+  if (!toolsOn(cfg)) return { text: "Shell off", icon: "shell", cmd: "/terminal ", title: "Tools are off, so the agent has no shell. Turn tools on with /tools", on: false };
   const choice = terminalChoice(cfg);
   const tools = selectedTools(cfg);
   if (shellState(choice !== "off", tools, presets) !== "toolset") {
     return { text: terminalLabel[choice], icon: "shell", cmd: "/terminal ", title: "Shell: off, this machine, or Docker sandbox", on: choice !== "off" };
   }
   return {
-    text: shellOffLabel(tools, presets),
+    text: shellChipLabel(tools, presets),
     icon: "shell",
     on: true,
     cmd: "/terminal ",

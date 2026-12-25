@@ -345,6 +345,13 @@ export {
   type ReceiptViewOptions,
 } from "./state/receipt-view.js";
 export {
+  foldToolSurface,
+  type ToolSurfaceEventLike,
+  type ToolSurfaceRow,
+  type ToolSurfaceStatus,
+  type ToolSurfaceView,
+} from "./state/tool-surface-view.js";
+export {
   JUDGMENT_EVENT_TAGS,
   LOW_JUDGMENT_CONFIDENCE,
   foldApprovalJudgments,
