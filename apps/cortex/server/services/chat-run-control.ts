@@ -5,7 +5,9 @@
  * run at its next step with a saved place to continue from. The reply of that turn
  * is then a failed, resumable one: `chat-resume.ts` lists it and Continue resumes it.
  */
-import { interruptLiveRun, type InterruptableAgent, type InterruptKind, type InterruptOutcome } from "./run-interrupt.js";
+import { Effect } from "effect";
+import { STOP_SETTLE_MS } from "./chat-turn-stop.js";
+import { interruptLiveRun, settledWithin, type InterruptableAgent, type InterruptKind, type InterruptOutcome } from "./run-interrupt.js";
 
 /** What chat pause / stop need from the chat session service (injected). */
 export interface ChatRunControlHost {
@@ -50,6 +52,22 @@ export interface ChatTurnInterruptPorts {
   readonly resume: { readonly control: ChatRunControl };
   /** Abort the session's streamed turn as the user (`false` when none is in flight); `kind` makes the thread read paused or stopped. */
   stopTurn(sessionId: string, kind?: InterruptKind): boolean;
+}
+
+/**
+ * End the turn a session is running before its agent is disposed (chat deleted, server
+ * shutdown), and wait, bounded, for it to let go. Disposing alone does not end a run that waits
+ * for a person: the turn hung forever. A streamed turn is aborted; an approved or continued run
+ * has no stream of its own to abort, so the framework stops it. `turn` settles when the turn
+ * released the session. Work that is neither (a compaction) is left to finish on its own.
+ */
+export async function endTurnBeforeDispose(
+  svc: { readonly resume: ChatTurnInterruptPorts["resume"]; readonly turnStops: { abandon(sessionId: string): boolean } },
+  sessionId: string,
+  turn: Promise<void>,
+): Promise<void> {
+  const ending = svc.turnStops.abandon(sessionId) || (await svc.resume.control.interrupt(sessionId, "stop")) !== "not-live";
+  if (ending) await Effect.runPromise(settledWithin(turn, STOP_SETTLE_MS));
 }
 
 /** What Pause / Stop answers: whether a turn was ended and how the run's end was saved. */

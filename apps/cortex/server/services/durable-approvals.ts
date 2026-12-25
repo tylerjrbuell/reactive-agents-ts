@@ -21,10 +21,15 @@
  * Live waits (no durable runs): a `detach` approval policy without durable runs
  * makes the run wait IN PROCESS for a person (runtime `engine/human-gate.ts`): the
  * run stays alive and `approveRun`/`denyRun` answer the waiter. Every path that
- * runs such an agent registers it as a live source ({@link durableApprovals.watchLive})
- * while it runs. Listing asks each source's `listPendingApprovals()` (live waits
- * only: the agent has no store); approve/deny of a run not registered above go to
+ * runs such an agent registers it as a live source ({@link durableApprovals.watchLiveWaits})
+ * while it runs. Listing asks each source's `listPendingApprovals()`; approve/deny go to
  * the source that holds the wait. The run's own caller still owns its result.
+ *
+ * Sub-agents wait live with durable runs too: a sub-agent has no durable store, so its
+ * gate waits in process under the ROOT run's id. An agent with durable runs is therefore a
+ * live source as well, but only for the rows that name a `subAgent`: its other rows are
+ * paused runs read from the durable store, which other chats and runs can share, and
+ * whoever registered such a run above keeps answering it.
  */
 import type { ReactiveAgent } from "@reactive-agents/runtime";
 import type { InteractionQuestion } from "@reactive-agents/core";
@@ -113,24 +118,23 @@ export interface LiveInteractionRow {
   readonly chatSessionId?: string;
 }
 
-/** A running agent whose `detach` approvals wait live (no durable store). */
+/** A running agent that can hold a live wait. */
 export interface LiveApprovalSource {
   /** The agent id rows report (the Cortex agent's, or the chat session's stable id). */
   readonly agentId: string;
   readonly agent: LiveApprovableAgent;
   /** Set when the agent backs a chat session, so the row links back to it. */
   readonly chatSessionId?: string;
+  /** The agent has durable runs: only its sub-agents' approvals wait live, its other rows come from the store. */
+  readonly durable?: boolean;
 }
 
 /**
- * True when a build's `detach` approvals wait live: a gate in `detach` mode and
- * no durable runs (with durable runs the run pauses durably instead).
+ * True when some approval of a build can wait live: a gate in `detach` mode. Without
+ * durable runs every one does; with them only those of its sub-agents.
  */
-export function approvalsWaitLive(p: {
-  readonly durableRuns?: { readonly enabled?: boolean };
-  readonly approvalPolicy?: { readonly mode: string };
-}): boolean {
-  return p.approvalPolicy?.mode === "detach" && p.durableRuns?.enabled !== true;
+export function approvalsWaitLive(p: { readonly approvalPolicy?: { readonly mode: string } }): boolean {
+  return p.approvalPolicy?.mode === "detach";
 }
 
 /**
@@ -153,16 +157,26 @@ export const waitsLive = (p: Parameters<typeof approvalsWaitLive>[0] & Parameter
 const pending = new Map<string, PendingApprovalEntry>();
 const liveSources = new Set<LiveApprovalSource>();
 
-/** A source's live waits; an agent that cannot list them lists none. */
+/** A source's live waits (a durable agent's: its sub-agents'); an agent that cannot list them lists none. */
 const liveRowsOf = async (
   source: LiveApprovalSource,
 ): Promise<readonly { runId: string; gateId: string; toolName: string; args: unknown; subAgent?: string }[]> => {
   try {
-    return await source.agent.listPendingApprovals();
+    const rows = await source.agent.listPendingApprovals();
+    return source.durable === true ? rows.filter((r) => subAgentOf(r) !== undefined) : rows;
   } catch {
     return [];
   }
 };
+
+/**
+ * Every agent that can hold a live approval now: the watched ones, plus the agents retained for a
+ * paused run. Resuming such a run can start a sub-agent, after the run that watched it has ended.
+ */
+const approvalSources = (): readonly LiveApprovalSource[] => [
+  ...liveSources,
+  ...[...pending.values()].flatMap((e) => (e.agent ? [{ agentId: e.agentId, agent: e.agent, durable: true }] : [])),
+];
 
 export const durableApprovals = {
   /** Retain a paused run keyed by its durable runId (re-registering replaces). */
@@ -248,20 +262,32 @@ export const durableApprovals = {
     };
   },
   /**
+   * {@link watchLive} for an agent of this build: a no-op when nothing it does can wait
+   * live. Chats, desk runs and bots all register through it.
+   */
+  watchLiveWaits(
+    build: Parameters<typeof waitsLive>[0],
+    source: Omit<LiveApprovalSource, "durable">,
+  ): () => void {
+    if (!waitsLive(build)) return () => undefined;
+    return durableApprovals.watchLive({ ...source, durable: build.durableRuns?.enabled === true });
+  },
+  /**
    * Answer a run waiting live in this process. `not-found` when no live source
    * holds a wait for `runId`. The decision is delivered, not awaited to the
    * run's end: the run continues on its own caller, which reports how it ends.
    */
   async decideLive(runId: string, decision: ApprovalDecision, reason?: string, gateId?: string): Promise<DecideResult> {
-    for (const source of liveSources) {
-      const rows = await liveRowsOf(source);
-      if (!rows.some((r) => r.runId === runId && (gateId === undefined || r.gateId === gateId))) continue;
-      // `gateId` targets ONE request: parallel sub-agents share the root run id, and an answer
-      // by run id alone always takes the oldest waiter.
+    for (const source of approvalSources()) {
+      const row = (await liveRowsOf(source)).find((r) => r.runId === runId && (gateId === undefined || r.gateId === gateId));
+      if (!row) continue;
+      // Always aimed at the wait found here (the oldest one without a `gateId`): parallel sub-agents
+      // share the root run id, and a wait that ended meanwhile must not hand the answer to a paused run.
+      const target = { gateId: row.gateId };
       const answered =
         decision === "approved"
-          ? source.agent.approveRun(runId, { ...(reason ? { reason } : {}), ...(gateId !== undefined ? { gateId } : {}) })
-          : source.agent.denyRun(runId, reason?.trim() ? reason : "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
+          ? source.agent.approveRun(runId, { ...(reason ? { reason } : {}), ...target })
+          : source.agent.denyRun(runId, reason?.trim() ? reason : "Denied in Cortex", target);
       // Resolves (or rejects) when the run ends; its own caller handles that.
       void answered.catch((e: unknown) => {
         cortexLog("debug", "approvals", "live run ended with an error after a decision", {
@@ -279,12 +305,14 @@ export const durableApprovals = {
     };
   },
   /**
-   * Questions the live sources are waiting on (the agent's `listPendingInteractions()`:
-   * live waits only, the sources have no durable store here). Oldest first per source.
+   * Questions the live sources are waiting on (the agent's `listPendingInteractions()`).
+   * Oldest first per source. An agent with durable runs is skipped: its questions pause
+   * durably, and what it lists are paused runs of a store other chats can share.
    */
   async listLiveInteractions(): Promise<readonly LiveInteractionRow[]> {
     const out: LiveInteractionRow[] = [];
     for (const source of liveSources) {
+      if (source.durable === true) continue;
       let rows: Awaited<ReturnType<NonNullable<LiveApprovableAgent["listPendingInteractions"]>>> = [];
       try {
         rows = (await source.agent.listPendingInteractions?.()) ?? [];
@@ -312,7 +340,7 @@ export const durableApprovals = {
    */
   async answerLiveInteraction(runId: string, interactionId: string, value: unknown): Promise<DecideResult> {
     for (const source of liveSources) {
-      if (!source.agent.respondToInteraction) continue;
+      if (source.durable === true || !source.agent.respondToInteraction) continue;
       const rows = await durableApprovals.listLiveInteractions();
       if (!rows.some((r) => r.runId === runId && r.interactionId === interactionId && r.agentId === source.agentId)) continue;
       void source.agent.respondToInteraction(runId, interactionId, value).catch((e: unknown) => {
@@ -329,8 +357,14 @@ export const durableApprovals = {
   /**
    * Approve or deny a registered run. Agent-owned: resume via the agent, keep it
    * registered if it re-paused, otherwise finalize. Owner-managed: delegate.
+   * A `gateId` that names a live wait goes to that wait: a sub-agent started by the
+   * resumed run can wait under the same run id, and the registered entry stays as it is.
    */
   async decide(durableRunId: string, decision: ApprovalDecision, reason?: string, gateId?: string): Promise<DecideResult> {
+    if (gateId !== undefined) {
+      const live = await durableApprovals.decideLive(durableRunId, decision, reason, gateId);
+      if (live.ok) return live;
+    }
     const entry = pending.get(durableRunId);
     if (!entry) return durableApprovals.decideLive(durableRunId, decision, reason, gateId);
     if (entry.owner) {

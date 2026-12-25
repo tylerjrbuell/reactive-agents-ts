@@ -23,8 +23,8 @@ import { Cause, Effect, Option } from "effect";
 import { EventBus, runTaskId } from "@reactive-agents/core";
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import {
-  DEFAULT_TIMEOUT_MS,
   JudgmentService,
+  defaultAnswerTimeoutMs,
   type ChoiceAnswer,
   type JudgmentEntry,
 } from "@reactive-agents/judgment";
@@ -89,7 +89,11 @@ export interface AnswerForMeOptions {
   readonly model?: string;
   /** Minimum confidence in `[0, 1]` required to accept a System-1 verdict. Default: `0.7`. */
   readonly minConfidence?: number;
-  /** Per-call timeout in milliseconds for `JudgmentService.ask`. Default: `3000`. */
+  /**
+   * How long to wait for `JudgmentService.ask`, in milliseconds, before the call
+   * escalates to a human. Default: what the backend in use normally needs
+   * (`defaultAnswerTimeoutMs`): `10000` for `"ollama"`, `3000` for any other backend.
+   */
   readonly timeoutMs?: number;
   /**
    * Explicit sandbox override allowing red-line actions to be evaluated by System-1
@@ -695,7 +699,7 @@ export function evaluateAnswerForMe(
       Number.isFinite(options.timeoutMs) &&
       options.timeoutMs > 0
         ? options.timeoutMs
-        : DEFAULT_TIMEOUT_MS;
+        : defaultAnswerTimeoutMs(judgmentSvc.backend);
     const minConfidence =
       options.minConfidence !== undefined &&
       Number.isFinite(options.minConfidence) &&

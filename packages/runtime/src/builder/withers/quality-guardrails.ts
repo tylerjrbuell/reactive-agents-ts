@@ -110,7 +110,7 @@ export const applyWithVerification = (state: BuilderState, options?: Verificatio
  * @param options.apiKey - TypeSafe API key. Falls back to TYPESAFE_API_KEY env var
  * @param options.baseUrl - Backend base URL override (TypeSafe root or Ollama server root)
  * @param options.model - Model identifier passed to the backend on each ask() call
- * @param options.timeoutMs - Per-request timeout in ms. Default: 3000
+ * @param options.timeoutMs - Timeout per backend request in ms, and the approval judge's deadline unless `answerForMe.timeoutMs` is set. Defaults per backend: see `JudgmentBuilderOptions.timeoutMs`
  * @param options.defaultConfidenceFloor - @deprecated Not consumed by any site; will be removed
  * @param options.backend - Force a backend: "jev" | "llm" | "ollama"
  * @param options.ollama - Ollama-specific options: { keepAlive }

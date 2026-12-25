@@ -10,7 +10,7 @@ import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { RunId } from "../types.js";
 import { CortexError } from "../errors.js";
 import { CortexIngestService } from "./ingest-service.js";
-import { waitsLive, durableApprovals, type PendingApprovalRow } from "./durable-approvals.js";
+import { durableApprovals, type PendingApprovalRow } from "./durable-approvals.js";
 import { CortexStoreService } from "./store-service.js";
 import { cortexLog, cortexLogRunnerExecution, formatErrorDetails } from "../cortex-log.js";
 import type {
@@ -645,9 +645,9 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           // approveRun/denyRun (no dispose). Teardown waits for RunCostFinalized (`run-cost-settled.ts`).
           let paused = false;
           let costSettled: Promise<void> = Promise.resolve();
-          // A `detach` gate without durable runs waits live while this run runs:
-          // list and answer its waits through the shared registry until it ends.
-          const unwatchLive = waitsLive(buildParams) ? durableApprovals.watchLive({ agentId, agent }) : undefined;
+          // A `detach` gate without durable runs, and a sub-agent's gate always, waits live while
+          // this run runs: list and answer its waits through the shared registry until it ends.
+          const unwatchLive = durableApprovals.watchLiveWaits(buildParams, { agentId, agent });
           // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
           // none). The same writer is registered with a paused run, so the resumed run's receipt is kept too.
           const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId, runId }, res);
@@ -709,7 +709,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             })
             .finally(() => {
               shellLease?.end();
-              unwatchLive?.();
+              unwatchLive();
               markSettled();
               // Paused (awaiting-approval) durable runs keep their agent + event
               // subscription alive so approveRun/denyRun can resume the SAME

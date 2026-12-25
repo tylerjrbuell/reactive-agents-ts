@@ -29,10 +29,12 @@ import { mountWebhookIngress } from "./channel-ingress.js";
 import { enabledChannels, parseCortexChannels, parseCortexGatewayConfig, type CortexChannelEntry, type CortexGatewayConfig } from "./channel-config.js";
 import { installedChannelCredentials } from "./channel-credentials.js";
 import { normalizeCortexAgentConfig } from "./cortex-agent-config.js";
+import { durableApprovals } from "./durable-approvals.js";
 import type { HubStatus } from "./channel-hub.js";
 import { hubActivityFor, hubChannelState, hubDenied, hubHostPhase, mergeActivity } from "./gateway-hub-overlay.js";
 import { GatewayEventTracker, type GatewayTrackerSnapshot } from "./gateway-status.js";
 import { CortexIngestService } from "./ingest-service.js";
+import { stopIfSubAgentWaits } from "./run-interrupt.js";
 
 type Agent = Awaited<ReturnType<typeof buildCortexAgent>>;
 
@@ -117,6 +119,8 @@ interface Hosted {
   stopLoop: (() => Promise<unknown>) | null;
   unsubscribe: (() => void) | null;
   ingress: Scope.CloseableScope | null;
+  /** Takes the agent off the live approval sources. */
+  unwatchLive: (() => void) | null;
 }
 
 const defaultMakeAdapters = (entries: readonly CortexChannelEntry[]): BuiltChannels => {
@@ -291,7 +295,7 @@ export class GatewayChannelHost {
       phase: "starting", error: null, startedAt: null,
       skipped: new Map(built.skipped.map((s) => [s.id, s.reason])),
       adapters: built.adapters, gateway: undefined, agent: null,
-      stopLoop: null, unsubscribe: null, ingress: null,
+      stopLoop: null, unsubscribe: null, ingress: null, unwatchLive: null,
     };
     this.hosted.set(agentId, h);
 
@@ -316,6 +320,8 @@ export class GatewayChannelHost {
       });
       // (an empty adapter list leaves `.withChannels` off: only the gateway loop and its crons run)
       h.agent = agent;
+      // A bot whose config asks a person (`detach`) can wait live in a channel turn or a cron: answered in Cortex.
+      h.unwatchLive = durableApprovals.watchLiveWaits(params, { agentId: agent.agentId, agent });
 
       const ingest = await Effect.runPromise(CortexIngestService.pipe(Effect.provide(this.ingestLayer)));
       h.unsubscribe = await agent.subscribe((event) => {
@@ -358,10 +364,12 @@ export class GatewayChannelHost {
     try { await h.stopLoop?.(); } catch { /* best effort */ }
     try { h.unsubscribe?.(); } catch { /* best effort */ }
     if (h.ingress) await Effect.runPromise(Scope.close(h.ingress, Exit.void)).catch(() => undefined);
+    if (h.agent && h.unwatchLive) await stopIfSubAgentWaits(h.agent);
+    h.unwatchLive?.();
     try { await h.agent?.dispose(); } catch (e) {
       cortexLog("warn", "gateway", "agent.dispose() failed for a hosted gateway agent", { ...formatErrorDetails(e) });
     }
-    h.stopLoop = null; h.unsubscribe = null; h.ingress = null;
+    h.stopLoop = null; h.unsubscribe = null; h.ingress = null; h.unwatchLive = null;
   }
 
   private async teardown(agentId: string): Promise<void> {

@@ -35,9 +35,10 @@ afterAll(async () => {
 });
 
 describe("approvalsWaitLive", () => {
-  it("is true for a detach gate without durable runs only", () => {
+  it("is true for a detach gate only, durable runs or not (a sub-agent's gate always waits live)", () => {
     expect(approvalsWaitLive({ approvalPolicy: { mode: "detach" } })).toBe(true);
-    expect(approvalsWaitLive({ approvalPolicy: { mode: "detach" }, durableRuns: { enabled: true } })).toBe(false);
+    const durable = { approvalPolicy: { mode: "detach" }, durableRuns: { enabled: true } };
+    expect(approvalsWaitLive(durable)).toBe(true);
     expect(approvalsWaitLive({ approvalPolicy: { mode: "block" } })).toBe(false);
     expect(approvalsWaitLive({})).toBe(false);
   });

@@ -30,6 +30,7 @@ import { isRecord } from "./autonomics-config.js";
 import { buildCortexAgent } from "./build-cortex-agent.js";
 import { normalizeCortexAgentConfig } from "./cortex-agent-config.js";
 import type { FleetTeamDb } from "./fleet-team.js";
+import { durableApprovals } from "./durable-approvals.js";
 import { gatewayConfigToBuildParams } from "./gateway-process-manager.js";
 import { receiptOfResult, storeRunReceipt } from "./run-receipt.js";
 import type { RunEventSink } from "./structured-output-event.js";
@@ -251,6 +252,8 @@ export function createLivePeerBotExecutor(
         // child run is a first-class run in Cortex (events, receipt) and not just a stats row. Without
         // a sink (unit overrides) nothing is forwarded.
         let unsubscribe: (() => void) | undefined;
+        // A peer whose config asks a person (`detach`) can wait live: answered in Cortex while it runs.
+        const unwatchLive = durableApprovals.watchLiveWaits(buildParams, { agentId: peerRow.agent_id, agent });
         try {
           if (ingest) {
             const agentId = peerRow.agent_id;
@@ -332,6 +335,7 @@ export function createLivePeerBotExecutor(
           });
           throw err;
         } finally {
+          unwatchLive();
           try { unsubscribe?.(); } catch { /* fire-and-forget: unsubscribe errors must not block teardown */ }
           await agent.dispose().catch(() => {});
         }

@@ -22,6 +22,9 @@ import { ReactiveAgents } from "../src/builder.js";
 
 type StubMode = "hang" | "stall-body";
 
+/** How long an approval waits for an ollama judge when no timeout is set (`defaultAnswerTimeoutMs`). */
+const OLLAMA_DEFAULT_MS = 10_000;
+
 const servers: Server[] = [];
 const sockets = new Set<{ destroy: () => void }>();
 
@@ -194,18 +197,19 @@ describe("answer-for-me judge that never responds fails closed to the human", ()
       expect(result.pendingApproval?.toolName).toBe("danger_tool");
       expect(stub.requests()).toBeGreaterThan(0);
       expect(executed).toBe(0);
-      expect(elapsedMs).toBeLessThan(3_000 + 2_000);
+      expect(elapsedMs).toBeLessThan(OLLAMA_DEFAULT_MS + 5_000);
     } finally {
       await agent.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it("block mode, hang, default answerForMe timeout: bounded well below the 30s backend default", async () => {
+  it("block mode, hang, no timeout set: human asked after the 10 s ollama default, well below the 30 s request timeout", async () => {
     const r = await runAgainstStub("hang", undefined);
     console.log("[afm-hang] default timeout", JSON.stringify(r));
     expect(r.humanAsked).toBeGreaterThan(0);
     expect(r.executed).toBe(0);
-    expect(r.elapsedMs).toBeLessThan(3_000 + 2_000);
+    expect(r.elapsedMs).toBeGreaterThanOrEqual(OLLAMA_DEFAULT_MS - 10);
+    expect(r.elapsedMs).toBeLessThan(OLLAMA_DEFAULT_MS + 5_000);
   }, 30_000);
 });

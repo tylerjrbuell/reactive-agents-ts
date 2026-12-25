@@ -1,6 +1,6 @@
 // A chat turn waiting LIVE on an approval (no durable store) whose answer-for-me judge never
 // answers must still reach a human approval card within the CONFIGURED judge deadline
-// (`approvalPolicy.answerForMe.timeoutMs`), not the framework's 3s default. The judge backend is
+// (`approvalPolicy.answerForMe.timeoutMs`), not the framework's 10s Ollama default. The judge backend is
 // a local stub that accepts the request and never writes (no Ollama involved).
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -117,7 +117,7 @@ describe("live detach + answer-for-me judge that never answers (Cortex chat)", (
     });
     expect(judge.requests()).toBeGreaterThan(0);
     expect(cardAfterMs).toBeDefined();
-    // The framework default deadline is 3s: a card by timeoutMs + 2s proves the configured one applied.
+    // The framework's Ollama default is 10s: a card by timeoutMs + 2s proves the configured one applied.
     expect(cardAfterMs!).toBeLessThan(timeoutMs + 2_000);
     expect(existsSync(target)).toBe(false);
     // The judge's abandoned requests must be aborted, not left to the backend's own 30s timeout:

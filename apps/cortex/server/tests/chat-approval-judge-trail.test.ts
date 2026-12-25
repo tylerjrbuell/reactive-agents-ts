@@ -2,7 +2,7 @@
 // judge said. The run is real (ChatSessionService, durable run, scripted model, `answer-for-me`
 // tool posture); only the judge's backend is a local HTTP stub. What is checked is what the run
 // view reads: the events Cortex stored for the run, and ui-core's list of its approval judgments.
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -27,6 +27,11 @@ beforeAll(() => {
   applySchema(db);
   svc = new ChatSessionService(db, { ingestLayer: CortexIngestServiceLive(db).pipe(Layer.provide(CortexEventBridgeLive)) });
 });
+// A paused run sits in a registry the whole test process shares, and disposing the service leaves it
+// there. Deleting its chat drops it, also when the test failed before it answered the run.
+afterEach(async () => {
+  for (const { sessionId } of svc.listSessions()) await svc.deleteSession(sessionId);
+});
 afterAll(async () => {
   await svc.disposeAll();
   for (const s of servers) {
@@ -37,8 +42,8 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** The judge's reply to the approval question: a verdict, or `hang` to never answer. */
-type JudgeReply = { readonly choice: "approve" | "deny" | "escalate-to-human"; readonly confidence: number } | "hang";
+/** The judge's reply to the approval question: a verdict (after `afterMs`), or `hang` to never answer. */
+type JudgeReply = { readonly choice: "approve" | "deny" | "escalate-to-human"; readonly confidence: number; readonly afterMs?: number } | "hang";
 
 /** A judgment endpoint that answers the approval question only; every other judgment gets a 503. */
 const startJudge = (reply: JudgeReply): Promise<string> =>
@@ -54,7 +59,7 @@ const startJudge = (reply: JudgeReply): Promise<string> =>
         }
         if (reply === "hang") return;
         const verdict = { type: "choice", choice: reply.choice, probabilities: { [reply.choice]: reply.confidence }, confidence: reply.confidence };
-        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ answers: { verdict } }));
+        setTimeout(() => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ answers: { verdict } })), reply.afterMs ?? 0);
       });
     });
     servers.push(server);
@@ -85,8 +90,19 @@ const judgedEntries = (events: readonly StoredEvent[], restored: boolean): Recor
     .flatMap((e) => e.payload.entries as Record<string, unknown>[])
     .filter((e) => e.kind === "approval-judged");
 
-/** A chat turn whose one shell command asks for approval; resolves once the run is stored as paused. */
-async function pausedTurn(reply: JudgeReply, deadlineMs: number): Promise<{ readonly sessionId: string; readonly approvalRunId: string; readonly taskId: string }> {
+interface JudgedTurn {
+  readonly sessionId: string;
+  readonly taskId: string;
+  /** Set when the run paused for a person. */
+  readonly approvalRunId?: string;
+}
+
+/** A chat turn whose one shell command goes to the approval judge; `judgment` and `approvalPolicy` as a user would set them. */
+async function judgedTurn(
+  reply: JudgeReply,
+  judgment: { readonly backend?: "ollama" | "jev"; readonly timeoutMs?: number } = {},
+  approvalPolicy?: Record<string, unknown>,
+): Promise<JudgedTurn> {
   const baseUrl = await startJudge(reply);
   const dir = mkdtempSync(join(root, "chat-"));
   const sessionId = await svc.createSession({
@@ -97,20 +113,19 @@ async function pausedTurn(reply: JudgeReply, deadlineMs: number): Promise<{ read
       tools: ["shell-execute"],
       workspace: dir,
       toolPosture: "answer-for-me",
-      approvalPolicy: { mode: "detach", answerForMe: { timeoutMs: deadlineMs } },
+      ...(approvalPolicy ? { approvalPolicy } : {}),
       durableRuns: { enabled: true, dir: join(dir, "durable") },
-      judgment: { enabled: true, backend: "ollama", model: "stub-judge", baseUrl },
+      judgment: { enabled: true, backend: "ollama", model: "stub-judge", ...judgment, baseUrl },
       testScenario: [{ toolCall: { name: "shell-execute", args: { command: 'python3 -c "print(2+2)"' } } }, { text: "done" }],
     },
   });
   let approvalRunId: string | undefined;
   for await (const ev of svc.chatStream(sessionId, "run the script")) if (ev._tag === "StreamCompleted") approvalRunId = ev.pendingApproval?.runId;
-  if (approvalRunId === undefined) throw new Error("the run did not pause for an approval");
   const started = db.prepare("SELECT run_id FROM cortex_events WHERE type = 'AgentStarted' AND session_id = ?").all(sessionId) as { run_id: string }[];
   expect(started).toHaveLength(1);
   const taskId = started[0]!.run_id;
-  await untilStored(taskId, "RunPaused");
-  return { sessionId, approvalRunId, taskId };
+  await untilStored(taskId, approvalRunId === undefined ? "AgentCompleted" : "RunPaused");
+  return { sessionId, taskId, ...(approvalRunId !== undefined ? { approvalRunId } : {}) };
 }
 
 interface JudgeCase {
@@ -132,7 +147,8 @@ const cases: readonly JudgeCase[] = [
 describe("a chat run paused by the approval judge keeps what the judge said", () => {
   for (const c of cases) {
     it(`${c.name}: one ledger entry and one event on the run, still one after the user ${c.then === "approved" ? "approves" : "denies"}`, async () => {
-      const { sessionId, approvalRunId, taskId } = await pausedTurn(c.reply, c.deadlineMs);
+      const { sessionId, approvalRunId, taskId } = await judgedTurn(c.reply, {}, { mode: "detach", answerForMe: { timeoutMs: c.deadlineMs } });
+      if (approvalRunId === undefined) throw new Error("the run did not pause for an approval");
 
       const expectSaid = (said: Readonly<Record<string, unknown>>): void => {
         expect([said.toolName, said.tier, said.model, said.decision, said.confidence]).toEqual([
@@ -172,4 +188,48 @@ describe("a chat run paused by the approval judge keeps what the judge said", ()
       expect(check(after)).toEqual(paused);
     }, 30_000);
   }
+});
+
+// The judge approves, but only after 4 s: about what a shared local GPU takes. Whether the command
+// runs or a person is asked therefore depends on the approval deadline alone; nothing is timed here.
+describe("how long a chat run waits for a judge that needs 4 s", () => {
+  const slow: JudgeReply = { choice: "approve", confidence: 0.95, afterMs: 4_000 };
+  const shellResults = (events: readonly StoredEvent[]): unknown[] =>
+    events.filter((e) => e.type === "ToolCallCompleted" && e.payload.toolName === "shell-execute").map((e) => e.payload.success);
+
+  /** The judge settled the call: the command ran, no person was asked. */
+  const expectRan = ({ taskId, approvalRunId }: JudgedTurn): void => {
+    expect(approvalRunId).toBeUndefined();
+    const events = storedEvents(taskId);
+    expect(foldApprovalJudgments(events).map((r) => r.decision)).toEqual(["approve"]);
+    expect(shellResults(events)).toEqual([true]);
+  };
+
+  it("Ollama's default deadline is enough: the command runs and no person is asked", async () => {
+    expectRan(await judgedTurn(slow));
+  }, 30_000);
+
+  it("a judgment timeout of 1000 ms is too short: a person is asked, and the run says the judge ran out of time", async () => {
+    const { taskId, approvalRunId } = await judgedTurn(slow, { timeoutMs: 1_000 });
+    expect(approvalRunId).toBeDefined();
+    const events = storedEvents(taskId);
+    const [row, ...more] = foldApprovalJudgments(events);
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ toolName: "shell-execute", decision: "escalate-to-human" });
+    // The request limit and the approval deadline are both 1000 ms, so either may end the wait.
+    expect(row?.rationale).toMatch(/timed out after 1000ms|JudgmentTimeout/);
+    expect(row?.confidence).toBeUndefined();
+    expect(shellResults(events)).toEqual([]);
+  }, 30_000);
+
+  it("a judgment timeout above the backend's 3 s default gives the judge the time it needs", async () => {
+    const key = process.env.TYPESAFE_API_KEY;
+    process.env.TYPESAFE_API_KEY = "test-key"; // jev needs a key; the requests go to the local stub
+    try {
+      expectRan(await judgedTurn(slow, { backend: "jev", timeoutMs: 8_000 }));
+    } finally {
+      if (key === undefined) delete process.env.TYPESAFE_API_KEY;
+      else process.env.TYPESAFE_API_KEY = key;
+    }
+  }, 30_000);
 });

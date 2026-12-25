@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Context, Effect, Fiber, Layer, Option, TestClock, TestContext } from "effect";
 import {
   EventBus,
   EventBusLive,
@@ -23,6 +23,7 @@ import {
   makeToolPolicyGateLayer,
   withPreApprovedToolCall,
   type AnswerForMeOptions,
+  type AnswerForMeOutcome,
   type AnswerForMeRequest,
 } from "../src/index.js";
 
@@ -592,6 +593,87 @@ describe("answer-for-me 3-tier approval cascade", () => {
         expect(judgeCalls).toBe(0);
         expect(humanCalls).toBe(1);
       }
+    });
+  });
+
+  // A shared local GPU answers in about 4 s, so one 3 s default for every backend
+  // meant the ollama judge never approved a safe command.
+  describe("default deadline follows the backend in use", () => {
+    const req: AnswerForMeRequest = {
+      toolName: "shell-execute",
+      arguments: { command: "bun test" },
+      resolvedEffect: "unknown",
+      workspaceRoots: ["/workspace/app"],
+    };
+
+    /** A judge that approves after `answerMs` of test-clock time. */
+    const slowJudge = (backend: string | undefined, answerMs: number): Layer.Layer<JudgmentService> => {
+      const layer = makeFakeJudgmentLayer(
+        () =>
+          Effect.succeed({
+            verdict: {
+              kind: "choice" as const,
+              value: "approve",
+              probabilities: {},
+              confidence: 0.95,
+              calibrated: true,
+            },
+          }).pipe(Effect.delay(answerMs)),
+        backend,
+      );
+      if (backend !== undefined) return layer;
+      return Layer.map(layer, (context) => {
+        const { backend: _name, ...unnamed } = Context.get(context, JudgmentService);
+        return Context.make(JudgmentService, unnamed);
+      });
+    };
+
+    /**
+     * Judge one call and move the clock to 1 ms before `settlesAtMs`, then onto it:
+     * the call must still be waiting at the first stop and be settled at the second.
+     */
+    const settleAt = (
+      judge: Layer.Layer<JudgmentService>,
+      settlesAtMs: number,
+      options?: AnswerForMeOptions,
+    ): Promise<AnswerForMeOutcome> =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.fork(evaluateAnswerForMe(req, options));
+          yield* TestClock.adjust(settlesAtMs - 1);
+          expect(Option.isNone(yield* Fiber.poll(fiber))).toBe(true);
+          yield* TestClock.adjust(1);
+          expect(Option.isSome(yield* Fiber.poll(fiber))).toBe(true);
+          return yield* Fiber.join(fiber);
+        }).pipe(Effect.provide(Layer.merge(judge, TestContext.TestContext))),
+      );
+
+    it("ollama: an answer after 4 s approves", async () => {
+      const outcome = await settleAt(slowJudge("ollama", 4_000), 4_000);
+      expect(outcome.approve).toBe(true);
+      expect(outcome.judgment.decision).toBe("approve");
+    });
+
+    it.each([["jev"], ["llm"], [undefined]])("%p: escalates at 3 s, before a 4 s answer", async (backend) => {
+      const outcome = await settleAt(slowJudge(backend, 4_000), 3_000);
+      expect(outcome.approve).toBe(false);
+      expect(outcome.judgment.decision).toBe("escalate-to-human");
+      expect(outcome.judgment.rationale).toContain("timed out after 3000ms");
+      expect(outcome.judgment.model).toBe(backend);
+    });
+
+    it("ollama: an explicit timeoutMs wins over the backend default", async () => {
+      const outcome = await settleAt(slowJudge("ollama", 4_000), 1_000, { timeoutMs: 1_000 });
+      expect(outcome.approve).toBe(false);
+      expect(outcome.judgment.decision).toBe("escalate-to-human");
+      expect(outcome.judgment.rationale).toContain("timed out after 1000ms");
+    });
+
+    it("ollama: escalates after 10 s when no answer comes", async () => {
+      const outcome = await settleAt(slowJudge("ollama", 60_000), 10_000);
+      expect(outcome.approve).toBe(false);
+      expect(outcome.judgment.decision).toBe("escalate-to-human");
+      expect(outcome.judgment.rationale).toContain("timed out after 10000ms");
     });
   });
 

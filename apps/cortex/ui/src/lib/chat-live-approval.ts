@@ -59,7 +59,8 @@ export function hideApprovalCard(a: { readonly runId: string; readonly gateId: s
 /**
  * The live approvals of an open chat that no streaming turn shows: a wait the
  * app-wide list knows for `sessionId` (e.g. after a reload, when the turn's stream
- * is gone) that is neither a held durable pause (`durableRunIds`, its own card)
+ * is gone) that is neither a held durable pause (`durableRunIds`, its own card; a
+ * sub-agent's request is never that pause, also when the resumed run keeps its id)
  * nor a streaming turn's `liveApproval` (`streamingCards`, by {@link approvalCardKey}:
  * parallel sub-agents hold several gates under one run id, so a run id alone would
  * hide the ones the turn does not show), and not hidden.
@@ -75,7 +76,7 @@ export function orphanChatApprovals(
     .filter(
       (p) =>
         p.chatSessionId === sessionId &&
-        !durableRunIds.has(p.runId) &&
+        (p.subAgent !== undefined || !durableRunIds.has(p.runId)) &&
         !streamingCards.has(approvalCardKey(p)) &&
         !hidden.has(approvalCardKey(p)),
     )

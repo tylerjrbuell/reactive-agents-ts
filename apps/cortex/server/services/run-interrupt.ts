@@ -57,6 +57,16 @@ export async function interruptLiveRun(
   }
 }
 
+/**
+ * Before a channel bot's agent is disposed: stop the runs held at a sub-agent's approval gate.
+ * Nobody can answer that gate once the agent is gone, and disposing alone leaves the run waiting
+ * forever. An agent whose runs wait for nobody is left as it is. Never throws.
+ */
+export async function stopIfSubAgentWaits(agent: InterruptableAgent & Pick<ReactiveAgent, "listPendingApprovals">): Promise<void> {
+  const rows = await agent.listPendingApprovals().catch(() => []);
+  if (rows.some((r) => r.subAgent)) await interruptLiveRun(agent, "stop");
+}
+
 /** `true` when `settled` resolves within `ms`, `false` on timeout (no `settled`: `true`). */
 export const settledWithin = (settled: Promise<void> | undefined, ms: number): Effect.Effect<boolean> =>
   settled
