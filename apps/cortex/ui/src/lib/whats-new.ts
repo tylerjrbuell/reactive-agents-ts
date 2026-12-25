@@ -35,7 +35,7 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       {
         kind: "new",
         title: "Offer cards in chat",
-        detail: "When chat proposes creating or configuring something, it shows a Create / Dismiss card; the proposal is validated first and nothing changes until you accept.",
+        detail: "When chat proposes creating or configuring something, it shows a card you can accept or dismiss; the proposal is validated first and nothing changes until you accept.",
       },
       {
         kind: "new",
@@ -45,7 +45,7 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       {
         kind: "improved",
         title: "Five approval postures",
-        detail: "The approval posture selector in Settings and the UI uses the framework's five postures, forwarded to chats, runs and gateway agents alike.",
+        detail: "The posture selector in Settings and across the UI offers the framework's five approval postures plus Explicit, forwarded to chats, runs and gateway agents alike.",
       },
       {
         kind: "new",
@@ -79,8 +79,8 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       },
       {
         kind: "fixed",
-        title: "Edit and rerun restores the whole run",
-        detail: "Lab and the desk can pick a tool posture, and Edit and rerun now restores every run option, including posture, workspace and MCP servers.",
+        title: "Edit and rerun restores run settings",
+        detail: "Lab and the desk can pick a tool posture, and Edit and rerun now restores the run's recorded agent settings, including posture, workspace and MCP servers.",
       },
       {
         kind: "fixed",

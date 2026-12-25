@@ -49,7 +49,7 @@ Full list: `CHANGELOG.md`. The previous release, v0.23.0, is archived in the [v0
 - **Approval judge:** an interrupted judge call aborts its request, a durable `answer-for-me` run pauses with an approval card when the judge cannot decide, and the judge's escalation is recorded in the run ledger before the pause.
 - **`toolPosture` run option:** records which posture a run or chat turn used on `run-started`. It does not change what the approval policy decides.
 - **Automation scaffolds:** `rax reflex scaffold` and `rax reflex validate` build and check a bot and trigger from a standard blueprint.
-- **Cortex:** background commands work in chats, desk runs and gateway agents; approving a tool of an MCP server loaded in the same turn resumes the run; Settings defaults apply on first load; destructive actions ask first; Lab and desk carry the tool posture, and Edit and rerun restores every run option.
+- **Cortex:** background commands work in chats, desk runs and gateway agents; approving a tool of an MCP server loaded in the same turn resumes the run; Settings defaults apply on first load; destructive actions ask first; Lab and desk carry the tool posture, and Edit and rerun restores the run's recorded agent settings.
 
 ---
 
