@@ -95,6 +95,12 @@ export interface DerivedRunKind {
   readonly rowOpts: (parentRunId: string) => { readonly continuedFrom?: string };
   /** Runs once the new run's row exists (a Fork files its lineage here). */
   readonly onAttach?: (childRunId: string) => Effect.Effect<void>;
+  /**
+   * The new run carries on the parent (Continue): once it has started, a paused entry still held for the
+   * parent is dropped, so nobody answers the run that was left. Only that one: the agent id is shared with
+   * forks of the same run, and each of those can still be answered. A Fork leaves its origin answerable.
+   */
+  readonly replacesParent?: true;
   /** For the log line. */
   readonly label: string;
 }
@@ -104,6 +110,7 @@ export const continueKind = (resumeOpts?: ResumeRunOptions): DerivedRunKind => (
   suffix: "cont",
   invoke: (agent, durableRunId) => agent.resumeRun(durableRunId, continueOptions(resumeOpts ?? {})),
   rowOpts: (parentRunId) => ({ continuedFrom: parentRunId }),
+  replacesParent: true,
   label: "continuing interrupted run as a new linked run",
 });
 
@@ -177,6 +184,7 @@ export const makeDeskDerived =
             .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/desk-continue.ts:row", tag: errorTag(err) }))),
         );
         if (kind.onAttach) Effect.runSync(kind.onAttach(id));
+        if (kind.replacesParent) void durableApprovals.finalize(durableRunId);
         Effect.runSync(
           Ref.update(deps.activeRef, (m) =>
             new Map(m).set(id, {
@@ -214,14 +222,19 @@ export const makeDeskDerived =
       shellLease?.begin();
       // Its sub-agents' approvals wait live, as in the run it continues (always a durable one).
       const unwatchLive = durableApprovals.watchLive({ agentId, agent, durable: true });
+      let paused = false;
       void kind
         .invoke(agent, durableRunId)
         .then((result) => {
           // A run that ended without any event we could key: the result still names it.
           if (childId === undefined && typeof result.runId === "string") attach(result.runId);
-          if (childId === undefined) markReady({ ok: false, error: new CortexError({ message: "The continued run reported no run id" }) });
-          // The receipt is on the result and on no bus event: keep it under the new run (run-receipt.ts).
-          else storeRunReceipt(deps.ingest, { agentId, runId: childId }, result);
+          const runId = childId;
+          if (runId === undefined) return markReady({ ok: false, error: new CortexError({ message: "The continued run reported no run id" }) });
+          // The receipt is on the result and on no bus event: keep it under the new run (run-receipt.ts). A paused
+          // result has none; registered with the paused run, so the receipt of the answered run is kept too.
+          const onResult = (res: unknown) => storeRunReceipt(deps.ingest, { agentId, runId }, res);
+          paused = durableApprovals.keepIfPaused({ agentId, agent, startedAt, onResult }, result) !== undefined;
+          onResult(result);
         })
         .catch((err) => {
           cortexLogRunnerExecution(kind.suffix === "fork" ? "agent.fork rejected" : "agent.resumeRun rejected", { agentId, runId: parentRunId, durableRunId, ...formatErrorDetails(err) });
@@ -232,7 +245,8 @@ export const makeDeskDerived =
           unwatchLive();
           shellLease?.end();
           markSettled();
-          if (childId !== undefined) void Effect.runPromise(deps.finalizeRun(childId, unsubscribe, agent));
+          // Paused: it only leaves the active list. Its agent and subscription stay for the answer.
+          if (childId !== undefined) void Effect.runPromise(paused ? deps.finalizeRun(childId) : deps.finalizeRun(childId, unsubscribe, agent));
           else {
             unsubscribe();
             void agent.dispose().catch(() => undefined);

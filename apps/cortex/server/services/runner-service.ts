@@ -657,34 +657,17 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             .run(params.prompt, { taskId: runId, ...toolPostureRunOption(params.toolPosture) })
             .then((result) => {
               costSettled = runCostSettled(result);
-              const r = result as {
-                status?: string;
-                pendingApproval?: { runId: string };
-                pendingInteraction?: { runId: string };
-              };
               // Stopped from Cortex and did not finish anyway: the stop is the ending.
               if (result.success !== true) Effect.runFork(endAsStopped());
-              if (r.status === "awaiting-approval" && r.pendingApproval) {
+              // Keyed by the DURABLE run id, which differs from the Cortex task id (runDurable mints its own).
+              const pausedRunId = durableApprovals.keepIfPaused({ agentId, agent, startedAt, onResult }, result);
+              if (pausedRunId !== undefined) {
                 paused = true;
-                // Retain the agent in the SHARED registry keyed by the DURABLE
-                // runId (what listPendingApprovals surfaces + approve/deny use;
-                // it differs from the cortex taskId — runDurable mints its own).
-                const durableRunId = r.pendingApproval.runId;
-                cortexLog("info", "runner", "durable run paused — awaiting approval", { agentId, runId, durableRunId });
-                durableApprovals.register({ agentId, durableRunId, agent, startedAt, onResult });
-                void durableApprovals.supersedeForAgent(agentId, durableRunId).then((dropped) => {
+                void durableApprovals.supersedeForAgent(agentId, pausedRunId).then((dropped) => {
                   if (dropped.length > 0) {
                     cortexLog("info", "runner", "superseded earlier paused runs of the same agent", { agentId, dropped });
                   }
                 });
-              } else if (r.status === "awaiting-interaction" && r.pendingInteraction) {
-                paused = true;
-                // Same SHARED registry, keyed by the DURABLE runId — the
-                // interaction rail (listPendingInteractions/respondToInteraction)
-                // reuses the exact agent-handle mechanism the approval rail uses.
-                const durableRunId = r.pendingInteraction.runId;
-                cortexLog("info", "runner", "durable run paused — awaiting interaction", { agentId, runId, durableRunId });
-                durableApprovals.register({ agentId, durableRunId, agent, startedAt, onResult });
               }
               // No DebriefCompleted from `result.debrief` here: the framework
               // publishes it on the agent's bus (runtime `debrief-synthesis.ts`)
@@ -711,19 +694,9 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               shellLease?.end();
               unwatchLive();
               markSettled();
-              // Paused (awaiting-approval) durable runs keep their agent + event
-              // subscription alive so approveRun/denyRun can resume the SAME
-              // instance. Cleanup happens when the approval is resolved.
-              if (paused) {
-                void Effect.runPromise(
-                  Ref.update(activeRef, (m) => {
-                    const copy = new Map(m);
-                    copy.delete(runId);
-                    return copy;
-                  }),
-                ).finally(() => settledBus.notify(runId));
-                return;
-              }
+              // A paused run only leaves the active list: its agent and event subscription stay, so the
+              // answer resumes the SAME instance. The registry disposes it once the run ends.
+              if (paused) return void Effect.runPromise(finalizeRun(runId));
               // Shared teardown (unsubscribe, dispose, drop from active; idempotent with terminate()), then the scratch dir.
               void costSettled.then(() => Effect.runPromise(finalizeRun(runId, unsubscribe, agent))).finally(removeRunScratch);
             });
