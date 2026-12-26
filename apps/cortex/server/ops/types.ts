@@ -23,6 +23,7 @@ import {
   type ResourceChangeEmitter,
 } from "../services/resource-events.js";
 import type { RunCauseReader } from "../services/run-cause.js";
+import type { RunEventSink } from "../services/structured-output-event.js";
 import type { RunFactsReader } from "../services/run-facts-reader.js";
 import type { CortexRunnerService } from "../services/runner-service.js";
 import type { CortexStoreService } from "../services/store-service.js";
@@ -120,6 +121,8 @@ export interface CortexOpDeps {
   readonly calibrationReader?: ModelCalibrationReader;
   /** Optional interactive Offer Card store shared across HTTP `/api/ops` and in-chat `cortex` tool. */
   readonly offerStore?: CortexOpOfferStore;
+  /** Optional ingest sink so delegated peer runs launched via `team.delegate` persist their events. */
+  readonly ingest?: RunEventSink;
 }
 
 /** Single typed Cortex control-plane operation definition. */

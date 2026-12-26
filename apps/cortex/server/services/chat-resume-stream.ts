@@ -58,6 +58,31 @@ export function resumeProgressEvent(event: AgentEvent): AgentStreamEvent | undef
         ...(cut ? { resultTruncated: true } : {}),
       };
     }
+    case "LLMRequestCompleted": {
+      if (typeof event.tokensUsed !== "number" || !Number.isFinite(event.tokensUsed)) return undefined;
+      if (typeof event.requestId !== "string" || event.requestId.length === 0) return undefined;
+      const tokensIn = typeof event.tokensIn === "number" ? event.tokensIn : undefined;
+      const tokensOut = typeof event.tokensOut === "number" ? event.tokensOut : undefined;
+      return {
+        _tag: "TokenUsage",
+        callId: event.requestId,
+        tokensTotal: event.tokensUsed,
+        ...(tokensIn !== undefined ? { tokensIn } : {}),
+        ...(tokensOut !== undefined ? { tokensOut } : {}),
+        estimated: tokensIn === undefined || tokensOut === undefined,
+        ...(typeof event.cacheReadTokensIn === "number" ? { cacheReadTokensIn: event.cacheReadTokensIn } : {}),
+        ...(typeof event.cacheCreationTokensIn === "number" ? { cacheCreationTokensIn: event.cacheCreationTokensIn } : {}),
+        ...(typeof event.billedTokens === "number" ? { billedTokens: event.billedTokens } : {}),
+        ...(typeof event.reasoningTokens === "number" ? { reasoningTokens: event.reasoningTokens } : {}),
+        model: typeof event.model === "string" ? event.model : "",
+        provider: typeof event.provider === "string" ? event.provider : "",
+        durationMs: typeof event.durationMs === "number" ? event.durationMs : 0,
+        ...(typeof event.firstTokenMs === "number" && Number.isFinite(event.firstTokenMs) ? { firstTokenMs: event.firstTokenMs } : {}),
+        ...(typeof event.estimatedCost === "number" && Number.isFinite(event.estimatedCost) ? { costUsd: event.estimatedCost } : {}),
+        ...(event.priceSource !== undefined ? { priceSource: event.priceSource } : {}),
+        ...(typeof event.iteration === "number" ? { iteration: event.iteration } : {}),
+      };
+    }
     default:
       return undefined;
   }

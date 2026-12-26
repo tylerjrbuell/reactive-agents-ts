@@ -310,6 +310,7 @@ describe("a desk run with durable runs whose sub-agent needs approval", () => {
       const asked = await subAgentRow("desk-late");
       expect(await durableApprovals.decide(asked.runId, "approved", undefined, asked.gateId)).toEqual({ ok: true });
       expect(await resumed).toEqual({ ok: true });
+      await until(() => (existsSync(d.fileOf("desk-late")) ? true : undefined), "desk-late file written");
       expect(existsSync(d.fileOf("desk-late"))).toBe(true);
       expect(durableApprovals.get(paused.runId)).toBeUndefined();
     }), 30_000);

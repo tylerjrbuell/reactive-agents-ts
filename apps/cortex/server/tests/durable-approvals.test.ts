@@ -50,12 +50,57 @@ describe("durableApprovals.decide waits for the resumed run's final cost", () =>
         dispose: async () => void log.push("dispose"),
       } as unknown as ReactiveAgent;
       durableApprovals.register({ agentId: "a", durableRunId: `rc-${decision}`, agent, startedAt: 0 });
-      const decided = durableApprovals.decide(`rc-${decision}`, decision);
+      expect(await durableApprovals.decide(`rc-${decision}`, decision)).toEqual({ ok: true });
       await new Promise((r) => setTimeout(r, 20));
       expect(log).toEqual([]);
       release();
-      expect(await decided).toEqual({ ok: true });
+      await new Promise((r) => setTimeout(r, 20));
       expect(log).toEqual(["cost-final", "dispose"]);
     });
   }
+});
+
+describe("durableApprovals.decide detaches desk resume & resolves Cortex runId", () => {
+  for (const decision of ["approved", "denied"] as const) {
+    it(`${decision}: returns promptly without awaiting the full resumed LLM run and drops pending gate immediately`, async () => {
+      let releaseResume: () => void = () => undefined;
+      const resumeGate = new Promise<void>((r) => (releaseResume = r));
+      const log: string[] = [];
+      const agent = {
+        approveRun: async () => {
+          await resumeGate;
+          log.push("resumed-approved");
+          return { status: "completed" };
+        },
+        denyRun: async () => {
+          await resumeGate;
+          log.push("resumed-denied");
+          return { status: "completed" };
+        },
+        dispose: async () => void log.push("dispose"),
+      } as unknown as ReactiveAgent;
+      const durableId = `detach-${decision}-durable`;
+      const cortexId = `detach-${decision}-cortex`;
+      durableApprovals.register({ agentId: "a-detach", durableRunId: durableId, cortexRunId: cortexId, agent, startedAt: 0 });
+      // Must return before resumeGate resolves!
+      const out = await Promise.race([
+        durableApprovals.decide(cortexId, decision),
+        new Promise<"timed-out">((r) => setTimeout(() => r("timed-out"), 150)),
+      ]);
+      expect(out).toEqual({ ok: true });
+      // Pending gate is dropped immediately so duplicate clicks / listPending don't see it.
+      expect(durableApprovals.get(durableId)).toBeUndefined();
+      // Background resume has not finished yet.
+      expect(log).toEqual([]);
+      releaseResume();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(log).toEqual([`resumed-${decision}`, "dispose"]);
+    });
+  }
+
+  it("unknown runId returns not-found", async () => {
+    const out = await durableApprovals.decide("no-such-run-id-xyz", "denied");
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.code).toBe("not-found");
+  });
 });

@@ -57,11 +57,18 @@ describe("resolveJudgmentFallback order", () => {
     expect(r).toEqual({ source: "ollama", options: { backend: "ollama", model: "nimble", baseUrl: "http://h:11434" } });
   });
 
-  it("ollama with the session's own Ollama model and endpoint when no fast model is set", () => {
+  it("ollama with the session's own System-1 decision model (e.g. nimble, clef) when no fast model is set", () => {
+    const r = resolveJudgmentFallback(
+      base({ session: { provider: "ollama", model: " nimble:latest ", ollamaEndpoint: "http://localhost:11434" } }),
+    );
+    expect(r).toEqual({ source: "ollama", options: { backend: "ollama", model: "nimble:latest", baseUrl: "http://localhost:11434" } });
+  });
+
+  it("falls back to llm when the Ollama session model is not a dedicated System-1 decision model (e.g. qwen3:4b)", () => {
     const r = resolveJudgmentFallback(
       base({ session: { provider: "ollama", model: " qwen3:4b ", ollamaEndpoint: "http://localhost:11434" } }),
     );
-    expect(r).toEqual({ source: "ollama", options: { backend: "ollama", model: "qwen3:4b", baseUrl: "http://localhost:11434" } });
+    expect(r).toEqual({ source: "llm", options: { backend: "llm" } });
   });
 
   it("llm on a non-Ollama session provider", () => {
@@ -124,11 +131,16 @@ describe("the build funnel applies the fallback", () => {
     expect(JSON.stringify(b.toConfig())).not.toContain("ts-fake-layer-0123456789");
   });
 
-  it("an Ollama session picks the ollama backend with its model on the effective endpoint", async () => {
+  it("an Ollama session with a non-System-1 model (qwen3:4b) falls back to the llm backend", async () => {
     const b = await cortexAgentBuilder({ provider: "ollama", model: "qwen3:4b", toolPolicy: afm });
+    expect(judgmentOf(b)).toEqual({ backend: "llm" });
+  });
+
+  it("an Ollama session with a System-1 decision model (nimble) picks the ollama backend on the effective endpoint", async () => {
+    const b = await cortexAgentBuilder({ provider: "ollama", model: "nimble", toolPolicy: afm });
     const o = judgmentOf(b);
     expect(o?.backend).toBe("ollama");
-    expect(o?.model).toBe("qwen3:4b");
+    expect(o?.model).toBe("nimble");
     expect(typeof o?.baseUrl).toBe("string");
   });
 

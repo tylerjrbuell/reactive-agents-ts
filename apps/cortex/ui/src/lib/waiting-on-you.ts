@@ -173,18 +173,39 @@ export function waitingRunsOf<R extends WaitingRunRef>(
     return best;
   };
   const out = new Map<string, WaitingFor>();
-  for (const a of approvals) {
-    const run =
-      byId.get(a.runId) ??
-      (a.chatSessionId ? newest((r) => r.chatSessionId === a.chatSessionId) : newest((r) => r.agentId === a.agentId));
-    if (!run) continue;
-    const prev = out.get(run.runId);
+  const exactMatchedRuns = new Set<string>();
+  const unmatched: PendingApprovalWire[] = [];
+
+  const attachApproval = (runId: string, a: PendingApprovalWire): void => {
+    const prev = out.get(runId);
     if (prev === undefined) {
-      out.set(run.runId, { kind: "approval", approval: a });
+      out.set(runId, { kind: "approval", approval: a });
     } else if (prev.kind === "approval" && a.gateId !== prev.approval.gateId && !(prev.also ?? []).some((x) => x.gateId === a.gateId)) {
       // Another gate of the same run (a parallel sub-agent): kept, so each can be answered.
-      out.set(run.runId, { ...prev, also: [...(prev.also ?? []), a] });
+      out.set(runId, { ...prev, also: [...(prev.also ?? []), a] });
     }
+  };
+
+  // Pass 1: exact runId matches across all approvals first so a fork's own
+  // approval is bound before any older sibling/origin approval falls back by agentId.
+  for (const a of approvals) {
+    const exact = byId.get(a.runId);
+    if (exact) {
+      exactMatchedRuns.add(exact.runId);
+      attachApproval(exact.runId, a);
+    } else {
+      unmatched.push(a);
+    }
+  }
+
+  // Pass 2: fallback by chatSessionId / agentId for unmatched approvals only,
+  // never overwriting or attaching to a run that already matched by exact runId.
+  for (const a of unmatched) {
+    const run = a.chatSessionId
+      ? newest((r) => r.chatSessionId === a.chatSessionId && !exactMatchedRuns.has(r.runId))
+      : newest((r) => r.agentId === a.agentId && !exactMatchedRuns.has(r.runId));
+    if (!run) continue;
+    attachApproval(run.runId, a);
   }
   for (const i of interactions) {
     const run = byId.get(i.runId);

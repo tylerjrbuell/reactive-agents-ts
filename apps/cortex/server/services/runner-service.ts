@@ -8,7 +8,7 @@ import { Effect, Context, Layer, ParseResult, Ref } from "effect";
 import { emitErrorSwallowed, errorTag, generateTaskId } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { RunId } from "../types.js";
-import { CortexConflictError, CortexError } from "../errors.js";
+import { CortexConflictError, CortexError, CortexNotFoundError } from "../errors.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { durableApprovals, type DecideOptions, type PendingApprovalRow } from "./durable-approvals.js";
 import { CortexStoreService } from "./store-service.js";
@@ -345,9 +345,9 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
     /** Pending durable approvals across all paused runs in this process. */
     readonly listPendingApprovals: () => Effect.Effect<readonly PendingApprovalRow[], never>;
     /** Approve a paused run's pending tool call; the run continues durably. `gateId` targets one request (parallel sub-agents share the run id). */
-    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string) => Effect.Effect<void, CortexError | CortexConflictError>;
+    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string) => Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError>;
     /** Deny a paused run's pending tool call (the run goes on, told no); `opts.stop` ends the turn. Answers once decided, never when the resumed run ends. */
-    readonly denyApproval: (runId: RunId, reason: string, gateId?: string, opts?: DecideOptions) => Effect.Effect<void, CortexError | CortexConflictError>;
+    readonly denyApproval: (runId: RunId, reason: string, gateId?: string, opts?: DecideOptions) => Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError>;
     // ── Durable interaction rail (Agentic-UI) — `request_user_input` pauses,
     // clone of the approval rail above. ──
     /** Pending durable `request_user_input` pauses across all paused runs in this process. */
@@ -660,7 +660,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
               // Stopped from Cortex and did not finish anyway: the stop is the ending.
               if (result.success !== true) Effect.runFork(endAsStopped());
               // Keyed by the DURABLE run id, which differs from the Cortex task id (runDurable mints its own).
-              const pausedRunId = durableApprovals.keepIfPaused({ agentId, agent, startedAt, onResult }, result);
+              const pausedRunId = durableApprovals.keepIfPaused({ agentId, cortexRunId: runId, agent, startedAt, onResult }, result);
               if (pausedRunId !== undefined) {
                 paused = true;
                 void durableApprovals.supersedeForAgent(agentId, pausedRunId).then((dropped) => {

@@ -310,7 +310,16 @@ export const runsRouter = (
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.catchTag("CortexConflictError", conflictAnswer(set)), Effect.provide(runnerLayer)));
+          return await Effect.runPromise(
+            program.pipe(
+              Effect.catchTag("CortexConflictError", conflictAnswer(set)),
+              Effect.catchTag("CortexNotFoundError", (err) => {
+                set.status = 404;
+                return Effect.succeed({ error: `Run ${err.id} is not pending approval`, code: "not-found" as const });
+              }),
+              Effect.provide(runnerLayer),
+            ),
+          );
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
@@ -331,7 +340,16 @@ export const runsRouter = (
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.catchTag("CortexConflictError", conflictAnswer(set)), Effect.provide(runnerLayer)));
+          return await Effect.runPromise(
+            program.pipe(
+              Effect.catchTag("CortexConflictError", conflictAnswer(set)),
+              Effect.catchTag("CortexNotFoundError", (err) => {
+                set.status = 404;
+                return Effect.succeed({ error: `Run ${err.id} is not pending approval`, code: "not-found" as const });
+              }),
+              Effect.provide(runnerLayer),
+            ),
+          );
         } catch (e) {
           set.status = 500;
           return { error: String(e) };

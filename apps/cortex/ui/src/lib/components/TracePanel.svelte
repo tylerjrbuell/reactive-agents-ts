@@ -8,6 +8,7 @@
    * the same in the ~340px Inspector as in the run view's column.
    */
   import type { CortexTraceFrame } from "../stores/trace-store.js";
+  import Button from "$lib/components/kit/Button.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import TimelineRow from "./TimelineRow.svelte";
@@ -22,7 +23,7 @@
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import { untrack } from "svelte";
   import type { SafetyLoopMark } from "@reactive-agents/ui-core";
-  import { canForkFrom, type ForkPoints } from "$lib/rerun-lineage.js";
+  import { canForkFrom, iterationOfCheckpoint, type ForkPoints } from "$lib/rerun-lineage.js";
 
   interface Props {
     frame: CortexTraceFrame | null;
@@ -193,7 +194,15 @@
         <p class="empty">No events match the active filters.</p>
       {/if}
     {:else if traceRows.length === 0}
-      <p class="empty">{status === "loading" ? "Loading the run…" : status === "live" ? "Iterations appear here as the agent runs." : "This run recorded no iterations."}</p>
+      {@const emptyForkIter = forkPoints?.available ? iterationOfCheckpoint(forkPoints.latestIteration) : undefined}
+      <div class="empty-wrap">
+        <p class="empty">{status === "loading" ? "Loading the run…" : status === "live" ? "Iterations appear here as the agent runs." : "This run recorded no iterations."}</p>
+        {#if onFork && emptyForkIter !== undefined && canForkFrom(forkPoints, emptyForkIter)}
+          <div class="empty-fork">
+            <Button size="sm" icon="steps" onclick={() => onFork(emptyForkIter)} title="Start a new run from this run's saved state">Fork from here</Button>
+          </div>
+        {/if}
+      </div>
     {:else}
       {#each traceRows as f, idx (idx)}
         <TraceFrameCard
@@ -254,5 +263,7 @@
     font-size: var(--cortex-t-2xs);
     color: var(--cortex-text-3);
   }
+  .empty-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px; }
+  .empty-wrap .empty { padding: 0; }
   .empty { margin: 0; padding: 24px 16px; text-align: center; font-size: var(--cortex-t-sm); color: var(--cortex-text-3); }
 </style>

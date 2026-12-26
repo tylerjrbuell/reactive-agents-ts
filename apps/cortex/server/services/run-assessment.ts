@@ -14,16 +14,22 @@ import {
 } from "@reactive-agents/core";
 import { isModelTier, type ModelTier } from "@reactive-agents/reasoning";
 
-/** Minimal stored run row fields needed to project C5 RunAssessment facts. */
+/** Minimal stored run row fields needed to project C5 RunAssessment facts (supports both camelCase RunSummary and snake_case DB rows). */
 export interface RunAssessmentRowLike {
   readonly status?: string | null;
   readonly started_at?: number | null;
+  readonly startedAt?: number | null;
   readonly completed_at?: number | null;
+  readonly completedAt?: number | null;
   readonly iteration_count?: number | null;
+  readonly iterationCount?: number | null;
   readonly tokens_used?: number | null;
+  readonly tokensUsed?: number | null;
   readonly cost_usd?: number | null;
+  readonly cost?: number | null;
   readonly strategy?: string | null;
   readonly launch_params_json?: string | null;
+  readonly launchParams?: Record<string, unknown> | null;
 }
 
 /** Minimal stored event shape read from `CortexStoreService.getRunEvents`. */
@@ -86,7 +92,9 @@ function extractStrategyAndTier(
   runRow: RunAssessmentRowLike | null,
   events: readonly RunAssessmentEventLike[],
 ): { readonly strategy: string | null; readonly tierProfile: ModelTier | null } {
-  const launch = runRow?.launch_params_json ? asRecord(runRow.launch_params_json) : null;
+  const launch =
+    (runRow?.launchParams ? asRecord(runRow.launchParams) : null) ??
+    (runRow?.launch_params_json ? asRecord(runRow.launch_params_json) : null);
   let strategy: string | null =
     (typeof runRow?.strategy === "string" && runRow.strategy.trim() ? runRow.strategy.trim() : null) ??
     (typeof launch?.strategy === "string" && launch.strategy.trim() ? launch.strategy.trim() : null);
@@ -145,16 +153,17 @@ export function buildRunAssessment(input: {
         : null;
 
   const outcome = rowOutcome ?? eventOutcome;
+  const startedAt = asFiniteNum(runRow?.startedAt) ?? asFiniteNum(runRow?.started_at);
+  const completedAt = asFiniteNum(runRow?.completedAt) ?? asFiniteNum(runRow?.completed_at);
   const durationMs =
-    typeof runRow?.started_at === "number" &&
-    typeof runRow?.completed_at === "number" &&
-    runRow.completed_at >= runRow.started_at
-      ? runRow.completed_at - runRow.started_at
+    startedAt !== null && completedAt !== null && completedAt >= startedAt
+      ? completedAt - startedAt
       : asFiniteNum(completedPayload?.durationMs);
+  const rowIterations = asFiniteNum(runRow?.iterationCount) ?? asFiniteNum(runRow?.iteration_count);
   const iterations =
-    typeof runRow?.iteration_count === "number" && runRow.iteration_count > 0
-      ? runRow.iteration_count
-      : asFiniteNum(completedPayload?.iterations);
+    rowIterations !== null && rowIterations > 0
+      ? rowIterations
+      : asFiniteNum(completedPayload?.totalIterations) ?? asFiniteNum(completedPayload?.iterations);
 
   const trace =
     outcome !== null
@@ -172,12 +181,19 @@ export function buildRunAssessment(input: {
       : null;
 
   const toolsUsedArr = Array.isArray(storedReceipt?.toolsUsed) ? storedReceipt.toolsUsed : null;
+  const toolCallStats = asRecord(storedReceipt?.toolCallStats);
   const deliverablesArr = Array.isArray(storedReceipt?.deliverables) ? storedReceipt.deliverables : null;
   const producedCount = deliverablesArr
-    ? deliverablesArr.filter((d) => asRecord(d)?.status === "produced").length
+    ? deliverablesArr.filter((d) => {
+        const rec = asRecord(d);
+        return rec?.status === "produced" || rec?.produced === true;
+      }).length
     : asFiniteNum(storedReceipt?.deliverablesProduced);
   const missingCount = deliverablesArr
-    ? deliverablesArr.filter((d) => asRecord(d)?.status === "missing").length
+    ? deliverablesArr.filter((d) => {
+        const rec = asRecord(d);
+        return rec?.status === "missing" || rec?.produced === false;
+      }).length
     : asFiniteNum(storedReceipt?.deliverablesMissing);
 
   const receipt =
@@ -187,18 +203,26 @@ export function buildRunAssessment(input: {
           confidence: asFiniteNum(storedReceipt?.confidence),
           toolsUsedCount:
             asFiniteNum(storedReceipt?.toolsUsedCount) ?? (toolsUsedArr ? toolsUsedArr.length : null),
-          toolCallsOk: asFiniteNum(storedReceipt?.toolCallsOk),
-          toolCallsFailed: asFiniteNum(storedReceipt?.toolCallsFailed),
+          toolCallsOk: asFiniteNum(storedReceipt?.toolCallsOk) ?? asFiniteNum(toolCallStats?.ok),
+          toolCallsFailed: asFiniteNum(storedReceipt?.toolCallsFailed) ?? asFiniteNum(toolCallStats?.failed),
           deliverablesProduced: producedCount,
           deliverablesMissing: missingCount,
-          interventionsCount: asFiniteNum(storedReceipt?.interventionsCount),
+          interventionsCount:
+            asFiniteNum(storedReceipt?.interventionsCount) ??
+            (Array.isArray(storedReceipt?.interventions) ? storedReceipt.interventions.length : null),
         }
       : null;
 
+  const rowTokens = asFiniteNum(runRow?.tokensUsed) ?? asFiniteNum(runRow?.tokens_used);
   const totalTokens =
-    typeof runRow?.tokens_used === "number" && runRow.tokens_used > 0 ? runRow.tokens_used : null;
-  const costUsd =
-    typeof runRow?.cost_usd === "number" && runRow.cost_usd > 0 ? runRow.cost_usd : null;
+    rowTokens !== null && rowTokens > 0
+      ? rowTokens
+      : (() => {
+          const completedTokens = asFiniteNum(completedPayload?.totalTokens);
+          return completedTokens !== null && completedTokens > 0 ? completedTokens : null;
+        })();
+  const rowCost = asFiniteNum(runRow?.cost) ?? asFiniteNum(runRow?.cost_usd);
+  const costUsd = rowCost !== null && rowCost > 0 ? rowCost : null;
   const btps =
     totalTokens !== null || costUsd !== null
       ? {

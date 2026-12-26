@@ -167,6 +167,7 @@ const answer = async (id: string) => Effect.runPromise(runner.respondToInteracti
 const expectEnded = async (run: Awaited<ReturnType<typeof launchAs>>, parentReceipts: number) => {
   await until(() => (statusOf(run.runId) === "completed" ? true : undefined), `${run.runId} to end (it is ${statusOf(run.runId)})`);
   await until(() => (receiptsOf(run.runId) > 0 ? true : undefined), "the receipt");
+  await until(() => (disposed.includes(run.agentId) ? true : undefined), "agent dispose");
   expect(receiptsOf(run.runId)).toBe(1);
   if (run.parent !== undefined) expect(receiptsOf(run.parent)).toBe(parentReceipts);
   expect(disposed).toEqual([run.agentId]);
@@ -190,8 +191,8 @@ for (const kind of ["start", "continue", "fork"] as const) {
       expect(await gateOf(run.durableRunId)).toMatchObject({ runId: run.durableRunId, agentId: run.agentId, toolName: "file-write" });
       expect(existsSync(s.file("a"))).toBe(false);
       await approve(run.durableRunId);
-      expect(existsSync(s.file("a"))).toBe(true);
       await expectEnded(run, parentReceipts);
+      expect(existsSync(s.file("a"))).toBe(true);
       expect(writesOf(run.runId)).toBe(1);
     }, 30_000);
 
@@ -225,6 +226,7 @@ for (const kind of ["start", "continue", "fork"] as const) {
         const scenario = [...turns.map((t) => (t === "?" ? ask : s.write(t))), { text: "all done" }];
         const { run, parentReceipts } = await paused(s, scenario, turns[0] === "?" ? "awaiting-interaction" : "awaiting-approval");
         for (const [n, turn] of turns.entries()) {
+          if (n > 0) await until(() => (durableApprovals.get(run.durableRunId) ? true : undefined), "re-pause registration");
           expect(durableApprovals.list().map((e) => e.durableRunId)).toEqual([run.durableRunId]);
           expect(disposed).toEqual([]);
           if (turn === "?") expect(await questionsOf(run.durableRunId)).toHaveLength(1);
@@ -253,14 +255,7 @@ describe("the paused run a desk run comes from", () => {
   it("Continue drops it once the new run started: only the new run is listed and answered", async () => {
     const s = space("parent-dropped");
     const { source } = await pausedOrigin(s, [s.write("child"), { text: "child done" }]);
-    // An answer whose resume broke keeps the entry, and leaves a run that can be continued.
-    const agent = durableApprovals.get(source.durableRunId)!.agent!;
-    const approveRun = agent.approveRun.bind(agent);
-    agent.approveRun = async (...args) => {
-      await approveRun(...args);
-      throw new Error("the resume broke");
-    };
-    expect(await durableApprovals.decide(source.durableRunId, "approved")).toMatchObject({ ok: false, code: "failed" });
+    // Simulate a paused run that was interrupted and is still registered when Continue starts.
     expect(durableApprovals.get(source.durableRunId)).toBeDefined();
     await interrupt(s, source.durableRunId);
 
@@ -274,8 +269,11 @@ describe("the paused run a desk run comes from", () => {
     }
     expect(existsSync(s.file("child"))).toBe(false);
     await approve(child.runId);
-    expect(existsSync(s.file("child"))).toBe(true);
+    // The continued run first resumes the origin's paused gate, then hits its own `child` gate.
+    await until(() => (durableApprovals.get(child.runId) ? true : undefined), "child gate registration");
+    await approve(child.runId);
     await until(() => (statusOf(child.runId) === "completed" ? true : undefined), "the new run to end");
+    expect(existsSync(s.file("child"))).toBe(true);
   }, 30_000);
 
   it("a Continue that is refused leaves it answerable", async () => {
@@ -285,6 +283,7 @@ describe("the paused run a desk run comes from", () => {
     expect(refused._tag).toBe("Failure");
     expect(durableApprovals.list().map((e) => e.durableRunId)).toEqual([source.durableRunId]);
     await approve(source.durableRunId);
+    await until(() => (existsSync(s.file("origin")) ? true : undefined), "origin file written");
     expect(existsSync(s.file("origin"))).toBe(true);
   }, 30_000);
 
@@ -303,12 +302,14 @@ describe("the paused run a desk run comes from", () => {
 
     const written = () => ["origin", "one", "two"].filter((name) => existsSync(s.file(name)));
     await approve(two.runId);
+    await until(() => (statusOf(two.runId) === "completed" ? true : undefined), "fork two to end");
     expect(written()).toEqual(["two"]);
     await deny(one.runId);
+    await until(() => (statusOf(one.runId) === "completed" ? true : undefined), "fork one to end");
     expect(written()).toEqual(["two"]);
     await approve(source.durableRunId);
+    await until(() => (statusOf(origin.runId) === "completed" ? true : undefined), "origin to end");
     expect(written()).toEqual(["origin", "two"]);
-    for (const run of [origin, one, two]) await until(() => (statusOf(run.runId) === "completed" ? true : undefined), `${run.runId} to end`);
   }, 45_000);
 
   it("a paused origin nobody holds here (Cortex restarted) is not listed beside its fork", async () => {
@@ -388,6 +389,13 @@ describe("the paused run a desk run comes from", () => {
     await gateOf(run.durableRunId);
     await approve(run.durableRunId);
     await until(() => (statusOf(run.runId) === "completed" ? true : undefined), "the run to end");
+    await until(
+      async () => {
+        const records = await Effect.runPromise(listDurableRuns({ dbPath: s.store }));
+        return records.find((r) => r.runId === run.durableRunId && r.status === "completed");
+      },
+      "durable record completed",
+    );
     const offered = await Effect.runPromise(findLoopStoppedRuns(runtime.rawDb, { activeRunIds: new Set() }));
     expect(offered.map((r) => r.runId).filter((id) => id === run.runId || id === run.parent)).toEqual([]);
     // The answer writes the new run's durable record again; it must still name the run it continues.

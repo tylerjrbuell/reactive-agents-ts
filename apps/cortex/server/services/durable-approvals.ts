@@ -74,8 +74,10 @@ export interface PendingApprovalOwner {
 
 interface PendingApprovalBase {
   readonly agentId: string;
-  /** The DURABLE runId (runDurable mints it) — the key approve/deny use. */
+  /** The DURABLE runId (runDurable mints it) — the primary key approve/deny use. */
   readonly durableRunId: string;
+  /** The Cortex runId the run's events are filed under, when it differs from `durableRunId`. */
+  readonly cortexRunId?: string;
   readonly startedAt: number;
   /**
    * Told every result a resume of an agent-owned run returns (approve, deny, an answered
@@ -169,6 +171,16 @@ export const waitsLive = (p: Parameters<typeof approvalsWaitLive>[0] & Parameter
 
 const pending = new Map<string, PendingApprovalEntry>();
 const liveSources = new Set<LiveApprovalSource>();
+
+/** Resolve a pending entry by its durable runId OR its Cortex runId. */
+function resolvePendingEntry(runId: string): PendingApprovalEntry | undefined {
+  const direct = pending.get(runId);
+  if (direct) return direct;
+  for (const entry of pending.values()) {
+    if (entry.cortexRunId === runId) return entry;
+  }
+  return undefined;
+}
 
 /** What a run paused for (an approval gate or a question) and its durable run id. */
 interface PausedRun {
@@ -444,13 +456,18 @@ export const durableApprovals = {
    * A `gateId` that names a live wait goes to that wait: a sub-agent started by the
    * resumed run can wait under the same run id, and the registered entry stays as it is.
    */
-  async decide(durableRunId: string, decision: ApprovalDecision, reason?: string, gateId?: string, opts?: DecideOptions): Promise<DecideResult> {
+  async decide(runId: string, decision: ApprovalDecision, reason?: string, gateId?: string, opts?: DecideOptions): Promise<DecideResult> {
     if (gateId !== undefined) {
+      const live = await durableApprovals.decideLive(runId, decision, reason, gateId, opts);
+      if (live.ok) return live;
+    }
+    const entry = resolvePendingEntry(runId);
+    if (!entry) return durableApprovals.decideLive(runId, decision, reason, gateId, opts);
+    const durableRunId = entry.durableRunId;
+    if (gateId !== undefined && durableRunId !== runId) {
       const live = await durableApprovals.decideLive(durableRunId, decision, reason, gateId, opts);
       if (live.ok) return live;
     }
-    const entry = pending.get(durableRunId);
-    if (!entry) return durableApprovals.decideLive(durableRunId, decision, reason, gateId, opts);
     if (entry.owner) {
       // A held chat turn has one gate; an answer aimed at a different gate takes nothing.
       if (gateId !== undefined && entry.owner.gate.gateId !== gateId) {
@@ -464,30 +481,57 @@ export const durableApprovals = {
     if (opts?.stop === true) {
       return { ok: false, code: "failed", message: "Deny and stop applies to chat turns and live waits; deny this run instead." };
     }
+    // Drop the pending gate immediately and detach the resumed desk/gateway run so HTTP
+    // /approve and /deny return promptly instead of blocking on the full resumed LLM run.
+    pending.delete(durableRunId);
+    emitResourceChanged("approvals", decision, durableRunId);
+    emitResourceChanged("interactions", decision, durableRunId);
     const agent = entry.agent;
-    // The resumed run's RunCostFinalized fires after its debrief: it is forwarded before the dispose.
-    let costSettled: Promise<void> = Promise.resolve();
-    try {
-      const result =
-        decision === "approved"
-          ? await agent.approveRun(durableRunId, {
-              ...(reason ? { reason } : {}),
-              ...(gateId !== undefined ? { gateId } : {}),
-            })
-          : await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
-      // Either decision resumes the run, and it can pause again, at a gate or at a question: keep its agent.
-      if (pauseOf(result) !== undefined) {
-        emitResourceChanged("approvals", "re-paused", durableRunId);
-        emitResourceChanged("interactions", "re-paused", durableRunId);
-        return { ok: true };
+    // Keep the resumed agent watched as a live sub-agent approval source while it runs in the background.
+    const unwatchLive = durableApprovals.watchLive({ agentId: entry.agentId, agent, durable: true });
+    void (async () => {
+      // The resumed run's RunCostFinalized fires after its debrief: it is forwarded before the dispose.
+      let costSettled: Promise<void> = Promise.resolve();
+      let repaused = false;
+      try {
+        const result =
+          decision === "approved"
+            ? await agent.approveRun(durableRunId, {
+                ...(reason ? { reason } : {}),
+                ...(gateId !== undefined ? { gateId } : {}),
+              })
+            : await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
+        // Either decision resumes the run, and it can pause again, at a gate or at a question: keep its agent.
+        const nextPause = pauseOf(result);
+        if (nextPause !== undefined) {
+          repaused = true;
+          const nextId = nextPause.durableRunId ?? durableRunId;
+          pending.set(nextId, nextId === durableRunId ? entry : { ...entry, durableRunId: nextId });
+          emitResourceChanged("approvals", "re-paused", nextId);
+          emitResourceChanged("interactions", "re-paused", nextId);
+          return;
+        }
+        entry.onResult?.(result);
+        costSettled = runCostSettled(result);
+      } catch (e) {
+        cortexLog("warn", "approvals", `resumed durable run (${decision}) failed`, {
+          durableRunId,
+          ...(entry.cortexRunId ? { cortexRunId: entry.cortexRunId } : {}),
+          error: e instanceof Error ? e.message : String(e),
+        });
+      } finally {
+        unwatchLive();
       }
-      entry.onResult?.(result);
-      costSettled = runCostSettled(result);
-    } catch (e) {
-      return { ok: false, code: "failed", message: e instanceof Error ? e.message : String(e) };
-    }
-    await costSettled;
-    await durableApprovals.finalize(durableRunId);
+      if (repaused) return;
+      await costSettled;
+      emitResourceChanged("approvals", "finalized", durableRunId);
+      emitResourceChanged("interactions", "finalized", durableRunId);
+      try {
+        await agent.dispose();
+      } catch {
+        /* dispose is best-effort */
+      }
+    })();
     return { ok: true };
   },
   /**

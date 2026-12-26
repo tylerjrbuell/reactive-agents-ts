@@ -429,7 +429,9 @@
   let lineageInfo = $state<RunLineageInfo | null>(null);
   $effect(() => {
     // Wait until the run load settles and skip missing runs (avoids duplicate/404 lineage fetches).
+    // Re-fetch when a live run transitions into a waiting state so fork points appear immediately.
     const status = $runStore.status;
+    void waiting?.kind;
     if (status === "loading" || $runStore.notFound) return;
     void fetchRunLineage(runId).then((i) => (lineageInfo = i));
   });
@@ -613,7 +615,7 @@
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
       <RunChildren {runId} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
-      <TracePanel forkPoints={isRunSettled($runStore.status) ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
+      <TracePanel forkPoints={isRunSettled($runStore.status) || lineageInfo?.fork?.available ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
     </div>
     <RunInspector
       bind:tab
