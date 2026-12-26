@@ -511,6 +511,17 @@ export function resolveToolPostureBundle(
   const isOrchestrator =
     agentConfig.botRole === "orchestrator" || agentConfig.role === "orchestrator";
   const gate = postureGateOf(posture);
+  const rawApprovalPolicy = gate.asksApproval ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined;
+  const approvalPolicy =
+    rawApprovalPolicy &&
+    (posture === "auto" || posture === "answer-for-me") &&
+    rawApprovalPolicy.tools?.includes(SHELL_TOOL_NAME)
+      ? (() => {
+          const filtered = rawApprovalPolicy.tools.filter((t) => t !== SHELL_TOOL_NAME);
+          const { tools: _dropped, ...rest } = rawApprovalPolicy;
+          return filtered.length > 0 ? { ...rest, tools: filtered } : rest;
+        })()
+      : rawApprovalPolicy;
 
   return {
     posture,
@@ -534,7 +545,7 @@ export function resolveToolPostureBundle(
     // `unknown` require approval) and its explicit `allow` lifts a tool's static `requiresApproval`
     // (`ToolPolicyDecision.explicit`), so workspace writes run without a prompt while the gate pauses
     // the calls the posture holds for a person. Headless agents get `block` (refused and told).
-    approvalPolicy: gate.asksApproval ? effectiveApprovalPolicy(agentConfig, { headless }) : undefined,
+    approvalPolicy,
   };
 }
 

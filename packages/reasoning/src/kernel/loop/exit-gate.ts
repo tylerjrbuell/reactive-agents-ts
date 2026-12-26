@@ -93,7 +93,7 @@ import {
   commitDeliverable,
   passthroughOutputDeliverable,
 } from "./runner-helpers/deliverable.js";
-import { answerGap, evidenceAfter, hasHandoffMaterial, latestModelDraft } from "./exit-gate-answer.js";
+import { answerGap, evidenceAfter, hasHandoffMaterial, latestModelDraft, salvagedEvidenceSummary } from "./exit-gate-answer.js";
 // The answer-shape reads live in exit-gate-answer.ts; importers keep reaching them here.
 export { hasHandoffMaterial, latestModelDraft };
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
@@ -360,7 +360,10 @@ export interface UnfinishedEvidence {
  * no kernel-state copy.
  */
 export function unfinishedEvidence(state: KernelState): readonly UnfinishedEvidence[] | undefined {
-  if (state.status !== "failed" || lastExitGateRecord(state.steps)?.gateDecision !== "handoff") return undefined;
+  const isSalvageableFailure =
+    lastExitGateRecord(state.steps)?.gateDecision === "handoff" ||
+    state.meta.terminatedBy === "thinking_runaway";
+  if (state.status !== "failed" || !isSalvageableFailure) return undefined;
   const evidence = collectValidatedObservations(state).map((o) => ({
     toolName: o.toolName,
     content: o.content.slice(0, EVIDENCE_CHARS),
@@ -806,12 +809,17 @@ export function proposeExit(args: {
         transitionState(shipped, { meta: { ...shipped.meta, terminatedBy: unfinishedReason(proposal) } }),
       );
     }
+    const salvaged =
+      proposal.proposedBy === "stall_deliverable" && missingRequiredToolsForInput(state, args.input).length === 0
+        ? salvagedEvidenceSummary(state)
+        : undefined;
     state = transitionState(state, {
       status: "failed",
       error:
         `${proposal.failure?.error ?? `The run stopped (${proposal.proposedBy}) before the model wrote a final answer.`}\n` +
         `Outstanding: ${outstanding.join("; ")}\n` +
-        "The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).",
+        "The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence)." +
+        (salvaged ? `\n\n${salvaged}` : ""),
       meta: { ...state.meta, ...(proposal.extraMeta ?? {}), terminatedBy: unfinishedReason(proposal) },
     });
     return disposed(decision, state);

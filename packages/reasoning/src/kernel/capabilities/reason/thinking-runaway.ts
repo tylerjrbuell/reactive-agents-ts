@@ -13,9 +13,12 @@
  * honest failure.
  */
 import { Effect } from "effect";
+import { modelSynthesisDeliverable } from "@reactive-agents/core";
 import { extractThinking } from "../../utils/stream-parser.js";
 import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { transitionState, type KernelState, type KernelMessage } from "../../../kernel/state/kernel-state.js";
+import { commitDeliverable } from "../../loop/runner-helpers/deliverable.js";
+import { salvagedEvidenceSummary } from "../../loop/exit-gate-answer.js";
 
 /** Retries a runaway gets before the run fails (shares maxOutputTokensRecoveryCount). */
 export const THINKING_RUNAWAY_RETRIES = 1;
@@ -88,13 +91,21 @@ export function recoverThinkingRunaway(
       metadata: { cause, thinkingChars, ...(outputTokens !== undefined ? { outputTokens } : {}), attempt, exhausted, ...(exhausted ? {} : { retryThinking: false }) },
     });
     if (exhausted) {
-      return transitionState(state, {
+      const failed = transitionState(state, {
         status: "failed",
         error:
           cause === "max-tokens"
             ? "thinking runaway: the model spent its output budget reasoning and produced no answer"
             : "thinking-only reply: the model returned reasoning with no answer and no tool call, again after a retry with thinking off",
       });
+      const salvaged = salvagedEvidenceSummary(state);
+      return salvaged !== undefined
+        ? commitDeliverable(
+            failed,
+            modelSynthesisDeliverable({ type: "thought", content: salvaged, iteration: state.iteration }),
+            { terminatedBy: "thinking_runaway" },
+          )
+        : failed;
     }
     const recovery: KernelMessage = { role: "user", content: RECOVERY_MESSAGE[cause] };
     return transitionState(state, {
