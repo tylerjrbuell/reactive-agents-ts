@@ -163,7 +163,7 @@ export const cryptoPriceTool: ToolDefinition = {
   description:
     "Get current cryptocurrency prices from CoinGecko's free public API. No API key required. " +
     "IMPORTANT: Pass ALL coins you need in ONE call — do not call this tool multiple times for different coins. " +
-    "Supported symbols: BTC, ETH, XRP, XLM, SOL, ADA, DOGE, DOT, AVAX, MATIC, LINK, LTC, " +
+    "Supported symbols: BTC, ETH, XRP, XLM, SOL, ADA, DOGE, DOT, AVAX, MATIC (also POL), LINK, LTC, " +
     "BCH, UNI, ATOM, NEAR, ARB, OP, SUI, APT, TRX, TON, SHIB, PEPE, FIL, ICP, VET, ALGO, HBAR, " +
     "BNB, USDT, USDC, XMR, XNO (also NANO, XRB), ETC, AAVE, MKR, CRO, BONK, WIF, FLOKI, INJ, SEI, TIA, WLD, FET, JUP, " +
     "ONDO, SAND, MANA, AXS, GALA, GRT, IMX, STX. Symbols are case-insensitive. " +
