@@ -275,7 +275,15 @@ export const buildRunTaskEffect = (
                 debrief?: AgentDebrief
                 evidenceDelta?: number
                 outcome?: AgentOutcome
-                awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown }
+                awaitingApprovalFor?: {
+                    gateId: string
+                    toolName: string
+                    args: unknown
+                    pauseReasonKind?: import('@reactive-agents/core').PauseReasonKind
+                    effect?: string
+                    reason?: string
+                    batch?: import('@reactive-agents/core').PendingApprovalBatch
+                }
                 awaitingInteractionFor?: { interactionId: string; kind: string; prompt: string; schemaJson: string }
             }
             // Derive toolCalls from reasoning steps so consumers don't
@@ -384,6 +392,18 @@ export const buildRunTaskEffect = (
                               gateId: r.awaitingApprovalFor.gateId,
                               toolName: r.awaitingApprovalFor.toolName,
                               args: r.awaitingApprovalFor.args,
+                              ...(r.awaitingApprovalFor.pauseReasonKind !== undefined
+                                  ? { pauseReasonKind: r.awaitingApprovalFor.pauseReasonKind }
+                                  : {}),
+                              ...(r.awaitingApprovalFor.effect !== undefined
+                                  ? { effect: r.awaitingApprovalFor.effect }
+                                  : {}),
+                              ...(r.awaitingApprovalFor.reason !== undefined
+                                  ? { reason: r.awaitingApprovalFor.reason }
+                                  : {}),
+                              ...(r.awaitingApprovalFor.batch !== undefined
+                                  ? { batch: r.awaitingApprovalFor.batch }
+                                  : {}),
                           },
                       }
                     : {}),

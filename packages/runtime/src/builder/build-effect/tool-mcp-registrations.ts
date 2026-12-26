@@ -141,6 +141,7 @@ export const buildToolMcpRegistrations = (
         ...(deps.parentFabricationGuard !== undefined ? { parentFabricationGuard: deps.parentFabricationGuard } : {}),
         ...(deps.parentGrounding !== undefined ? { parentGrounding: deps.parentGrounding } : {}),
         ...(deps.parentApprovalPolicy !== undefined ? { parentApprovalPolicy: deps.parentApprovalPolicy } : {}),
+        ...(deps.parentToolPolicy !== undefined ? { parentToolPolicy: deps.parentToolPolicy } : {}),
         ...(deps.parentPricingRegistry !== undefined ? { parentPricingRegistry: deps.parentPricingRegistry } : {}),
         ...(deps.parentBudgetLimits !== undefined ? { parentBudgetLimits: deps.parentBudgetLimits } : {}),
       };

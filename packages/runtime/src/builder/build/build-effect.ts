@@ -32,6 +32,8 @@ import { agentAdditionalRootsLayer } from '../withers/additional-roots.js'
 import { normalizeRoots } from '@reactive-agents/tools'
 import { agentWorkspaceContextLayer } from '../../engine/workspace-context.js'
 import { HumanGateLive, humanGateLayer } from '../../engine/human-gate.js'
+import { ensureTrustGrantStoreLayer } from '../../runtime-policy-layer.js'
+import { shouldAutoEnableDynamicSubAgents } from '../build-effect/sub-agent-trust-narrowing.js'
 import { composeHealthLayer } from '../build-effect/health-layer.js'
 import { composeTracingLayer } from '../build-effect/tracing-layer.js'
 import { instantiateAgent } from '../build-effect/agent-instantiation.js'
@@ -164,7 +166,13 @@ export const runBuilderBuildEffect = <TOut>(
         const promptsOptions = state._promptsOptions
         const gatewayOptions = state._gatewayOptions
         const agentTools = state._agentTools
-        const allowDynamicSubAgents = state._allowDynamicSubAgents
+        const allowDynamicSubAgents =
+            state._allowDynamicSubAgents ||
+            shouldAutoEnableDynamicSubAgents({
+                enableTools: state._enableTools,
+                policy: state._policy,
+                allowedTools: toolsOptions?.allowedTools,
+            })
         const dynamicSubAgentOptions = state._dynamicSubAgentOptions
         const parentProvider = state._provider
         const parentModel = state._model
@@ -190,6 +198,10 @@ export const runBuilderBuildEffect = <TOut>(
         const parentFabricationGuard = state._fabricationGuard
         const parentGrounding = state._groundingConfig
         const parentApprovalPolicy = resolveApprovalPolicy(state)
+        const parentToolPolicy =
+            state._policy?.egress !== undefined
+                ? { ...state._policy.tools, egress: state._policy.egress }
+                : state._policy?.tools
 
         for (const hook of hooks) {
             yield* engine.registerHook(hook)
@@ -263,6 +275,7 @@ export const runBuilderBuildEffect = <TOut>(
                 ...(parentFabricationGuard !== undefined ? { parentFabricationGuard } : {}),
                 ...(parentGrounding !== undefined ? { parentGrounding } : {}),
                 ...(parentApprovalPolicy !== undefined ? { parentApprovalPolicy } : {}),
+                ...(parentToolPolicy !== undefined ? { parentToolPolicy } : {}),
                 ...(state._budgetLimits !== undefined ? { parentBudgetLimits: state._budgetLimits } : {}),
                 ...(Object.keys(state._pricingRegistry).length > 0 ? { parentPricingRegistry: state._pricingRegistry } : {}),
             })
@@ -315,6 +328,7 @@ export const runBuilderBuildEffect = <TOut>(
             fullRuntime,
             interactionTimeoutMs !== undefined ? humanGateLayer({ interactionTimeoutMs }) : HumanGateLive,
         )
+        fullRuntime = ensureTrustGrantStoreLayer(fullRuntime)
 
         // ManagedRuntime + ReactiveAgent construction extracted to
         // ./builder/build-effect/agent-instantiation.ts (W26-B step 4).
@@ -364,7 +378,7 @@ export const runBuilderBuildEffect = <TOut>(
                         toolsOptions: state._toolsOptions,
                         requiredTools: mergeContractRequiredTools(state._requiredToolsConfig, state._taskContract)?.tools,
                         hasMcpServers: state._mcpServers.length > 0,
-                        hasAgentTools: state._agentTools.length > 0 || state._allowDynamicSubAgents,
+                        hasAgentTools: state._agentTools.length > 0 || allowDynamicSubAgents,
                         hasDocuments: state._documents.length > 0,
                     }),
             },

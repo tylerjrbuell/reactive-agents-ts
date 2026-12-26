@@ -10,8 +10,13 @@
  */
 import { Cause, Effect, Either, Layer, Option } from "effect";
 import {
+  TrustGrantStore,
+  makeTrustGrantStore,
+} from "@reactive-agents/core";
+import {
   ToolApprovalGate,
   ToolPolicyGate,
+  currentFileRoot,
   makeToolPolicyGate,
   matchToolPolicyPattern,
   type AnswerForMeOptions,
@@ -464,7 +469,9 @@ function invokeOnApprove(
 export function buildToolPolicyLayer(
   options?: RuntimeToolPolicyOptions,
 ):
+  | Layer.Layer<ToolPolicyGate | ToolApprovalGate | TrustGrantStore>
   | Layer.Layer<ToolPolicyGate | ToolApprovalGate>
+  | Layer.Layer<ToolPolicyGate | TrustGrantStore>
   | Layer.Layer<ToolPolicyGate>
   | Layer.Layer<never> {
   if (options === undefined) {
@@ -651,10 +658,21 @@ export function buildToolPolicyLayer(
 
           // 3. Base per-tool policy rules and atomic call/cost budgets
           const matchedRule = resolvePolicyRule(options.rules, req.toolName);
+          const ambientWorkspaceRoot =
+            req.workspaceRoot !== undefined
+              ? req.workspaceRoot
+              : yield* currentFileRoot;
+          const enrichedReq: ToolPolicyRequest = {
+            ...req,
+            ...(ambientWorkspaceRoot !== undefined && ambientWorkspaceRoot.length > 0
+              ? { workspaceRoot: ambientWorkspaceRoot }
+              : {}),
+            ...(req.botId === undefined ? { botId: req.agentId } : {}),
+          };
           const baseDecision =
             budgetNeutral && baseGate.inspect !== undefined
-              ? yield* baseGate.inspect(req)
-              : yield* baseGate.evaluate(req);
+              ? yield* baseGate.inspect(enrichedReq)
+              : yield* baseGate.evaluate(enrichedReq);
           return {
             rule: matchedRule?.pattern ?? "default",
             decision: baseDecision,
@@ -716,8 +734,15 @@ export function buildToolPolicyLayer(
     }),
   );
 
+  const trustStoreOptLayer =
+    options.trustGrantStore !== undefined
+      ? Layer.succeed(TrustGrantStore, options.trustGrantStore)
+      : undefined;
+
   if (options.onApprove === undefined) {
-    return policyLayer;
+    return trustStoreOptLayer !== undefined
+      ? Layer.merge(policyLayer, trustStoreOptLayer)
+      : policyLayer;
   }
 
   const onApprove = options.onApprove;
@@ -762,5 +787,29 @@ export function buildToolPolicyLayer(
       ),
   });
 
-  return Layer.merge(policyLayer, approvalLayer);
+  const policyAndApproval = Layer.merge(policyLayer, approvalLayer);
+  return trustStoreOptLayer !== undefined
+    ? Layer.merge(policyAndApproval, trustStoreOptLayer)
+    : policyAndApproval;
+}
+
+/**
+ * Ensure a {@link TrustGrantStore} service is available in `base`.
+ *
+ * Preserves any ambient `TrustGrantStore` already provided by `base` (such as
+ * `.withLayers(makeTrustGrantStoreLayer(...))` or `toolPolicy.trustGrantStore`),
+ * and falls back to a fresh in-memory `makeTrustGrantStore()` for the agent
+ * runtime when absent.
+ */
+export function ensureTrustGrantStoreLayer(
+  base: Layer.Layer<unknown, unknown, unknown>,
+): Layer.Layer<unknown, unknown, unknown> {
+  const fallback = Layer.effect(
+    TrustGrantStore,
+    Effect.gen(function* () {
+      const existing = yield* Effect.serviceOption(TrustGrantStore);
+      return Option.isSome(existing) ? existing.value : yield* makeTrustGrantStore();
+    }),
+  ).pipe(Layer.provide(base));
+  return Layer.merge(base, fallback);
 }

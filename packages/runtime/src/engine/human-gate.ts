@@ -29,7 +29,14 @@
 import { Context, Deferred, Effect, Exit, Layer, Option } from "effect";
 import type { AskUserRail, BlockApprovalDecider } from "@reactive-agents/reasoning";
 import { currentRunContext, getRunSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
-import type { InteractionQuestion, RunControllerLike } from "@reactive-agents/core";
+import type {
+  InteractionQuestion,
+  PauseReasonKind,
+  PendingApprovalBatch,
+  RunControllerLike,
+  TrustGrantApprovalPayload,
+} from "@reactive-agents/core";
+import type { ToolEffect } from "@reactive-agents/tools";
 import type { AgentResult } from "../builder/agent-result.js";
 import type { AgentStreamEvent } from "../stream-types.js";
 import { ExecutionError } from "../errors.js";
@@ -42,6 +49,14 @@ export type HumanGateRequest =
       readonly gateId: string;
       readonly toolName: string;
       readonly args: unknown;
+      /** Structured reason why this call paused for human approval. */
+      readonly pauseReasonKind?: PauseReasonKind;
+      /** Classified tool effect (`read`, `write`, `destructive`, `unknown`), when known. */
+      readonly effect?: ToolEffect;
+      /** Human-readable explanation of why approval is required. */
+      readonly reason?: string;
+      /** Batch of gated calls collected within the same iteration, when applicable. */
+      readonly batch?: PendingApprovalBatch;
       /**
        * The sub-agent asking, when the gated call runs inside one (its name).
        * Absent for the agent's own calls. A sub-agent asks under its ROOT run's
@@ -86,6 +101,8 @@ export type HumanGateAnswer =
       readonly reason?: string;
       /** Target ONE waiting request (parallel sub-agents share the root run id). Absent: the oldest. */
       readonly gateId?: string;
+      /** Optional scoped TrustGrant to persist alongside an approval. */
+      readonly grant?: TrustGrantApprovalPayload;
     }
   | { readonly kind: "interaction"; readonly interactionId: string; readonly value: unknown };
 
@@ -323,6 +340,9 @@ export const liveApprovalDecider =
           gateId: crypto.randomUUID(),
           toolName: pending.toolName,
           args: pending.args,
+          ...(pending.pauseReasonKind !== undefined ? { pauseReasonKind: pending.pauseReasonKind } : {}),
+          ...(pending.effect !== undefined ? { effect: pending.effect } : {}),
+          ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
           ...(ctx.depth > 0 ? { subAgent: ctx.agentId } : {}),
           ...(options.task !== undefined ? { task: options.task } : {}),
           requestedAt: Date.now(),
@@ -330,7 +350,11 @@ export const liveApprovalDecider =
         timeoutOf(pending.timeoutMs ?? options.timeoutMs),
       );
       if (outcome.kind === "approval") {
-        return { approve: outcome.approve, ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}) };
+        return {
+          approve: outcome.approve,
+          ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+          ...(outcome.grant !== undefined ? { grant: outcome.grant } : {}),
+        };
       }
       if (outcome.kind === "abandoned") return { approve: false, reason: outcome.reason };
       return { approve: false, reason: "an interaction answer cannot approve a tool call" };
@@ -429,7 +453,14 @@ export type LiveApprovalCallback = (pending: {
   readonly gateId: string;
   readonly toolName: string;
   readonly args: unknown;
-}) => boolean | { approve: boolean; reason?: string } | Promise<boolean | { approve: boolean; reason?: string }>;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly effect?: ToolEffect;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatch;
+}) =>
+  | boolean
+  | { approve: boolean; reason?: string; grant?: TrustGrantApprovalPayload }
+  | Promise<boolean | { approve: boolean; reason?: string; grant?: TrustGrantApprovalPayload }>;
 
 /**
  * Answer `runId`'s live approval waits with `onApproval` for the duration of
@@ -451,16 +482,28 @@ export const withLiveApprover =
               gateId: request.gateId,
               toolName: request.toolName,
               args: request.args,
+              ...(request.pauseReasonKind !== undefined ? { pauseReasonKind: request.pauseReasonKind } : {}),
+              ...(request.effect !== undefined ? { effect: request.effect } : {}),
+              ...(request.reason !== undefined ? { reason: request.reason } : {}),
+              ...(request.batch !== undefined ? { batch: request.batch } : {}),
             }),
           ),
         ).pipe(
-          Effect.map((d) => (typeof d === "boolean" ? { approve: d } : d)),
-          Effect.orElseSucceed(() => ({ approve: false, reason: "onApproval threw - denied (fail-closed)" })),
+          Effect.map((d): { approve: boolean; reason?: string; grant?: TrustGrantApprovalPayload } =>
+            typeof d === "boolean" ? { approve: d } : d,
+          ),
+          Effect.orElseSucceed(
+            (): { approve: boolean; reason?: string; grant?: TrustGrantApprovalPayload } => ({
+              approve: false,
+              reason: "onApproval threw - denied (fail-closed)",
+            }),
+          ),
           Effect.flatMap((d) =>
             gate.value.answer(request.runId, {
               kind: "approval",
               approve: d.approve,
               ...(d.reason !== undefined ? { reason: d.reason } : {}),
+              ...(d.grant !== undefined ? { grant: d.grant } : {}),
             }),
           ),
           Effect.asVoid,
@@ -524,6 +567,10 @@ export const watchLiveGate = (
               toolName: request.toolName,
               args: request.args,
               ...(request.subAgent !== undefined ? { subAgent: request.subAgent } : {}),
+              ...(request.pauseReasonKind !== undefined ? { pauseReasonKind: request.pauseReasonKind } : {}),
+              ...(request.effect !== undefined ? { effect: request.effect } : {}),
+              ...(request.reason !== undefined ? { reason: request.reason } : {}),
+              ...(request.batch !== undefined ? { batch: request.batch } : {}),
             }
           : {
               _tag: "InteractionRequested",

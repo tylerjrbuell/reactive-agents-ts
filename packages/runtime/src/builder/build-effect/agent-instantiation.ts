@@ -7,7 +7,7 @@
  *
  * Extracted from builder.ts:2258-2317.
  */
-import { Layer, ManagedRuntime, type Effect } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
 import { ReactiveAgent } from "../../reactive-agent.js";
 import type { DurableResumeConfig } from "../../agent/run-durable.js";
 import { bindGatewayOptions } from "../../agent/gateway-runner.js";
@@ -157,11 +157,21 @@ export interface AgentInstantiationDeps {
  * memory is still open, and its timeout event reaches the agent's EventBus.
  */
 export const instantiateAgent = (deps: AgentInstantiationDeps): ReactiveAgent => {
-  const managedRuntime = ManagedRuntime.make(
+  const parkedChildrenCleanupLayer =
+    deps.durableResume?.activeRuns !== undefined
+      ? Layer.scopedDiscard(
+          Effect.acquireRelease(Effect.void, () =>
+            Effect.promise(() => deps.durableResume!.activeRuns!.closeAllChildren()),
+          ),
+        )
+      : Layer.empty;
+  const runtimeWithCleanup = Layer.merge(
     BackgroundWorkLive.pipe(
       Layer.provideMerge(deps.fullRuntime as unknown as Layer.Layer<any, never, never>),
     ),
+    parkedChildrenCleanupLayer,
   );
+  const managedRuntime = ManagedRuntime.make(runtimeWithCleanup);
 
   const taskDescriptionSetter = deps.hasParentCallbacks
     ? (desc: string) => {

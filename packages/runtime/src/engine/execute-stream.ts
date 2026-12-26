@@ -14,7 +14,7 @@ import { toContextPressureStreamEvent } from "./context-pressure-stream.js";
 import { toTokenUsageStreamEvent } from "./token-usage-stream.js";
 import { subscribeChecklistStream } from "./checklist-stream.js";
 import { makeThoughtProjection, toExitGateStreamEvent } from "./strategy-neutral-stream.js";
-import { Effect, Either, Fiber, Layer, Option, Queue, Stream as EStream } from "effect";
+import { Effect, Either, Exit, Fiber, Layer, Option, Queue, Stream as EStream } from "effect";
 import type { Task, TaskResult, RunControllerLike, AgentEvent, TerminatedBy } from "@reactive-agents/core";
 import { projectAbstention } from "./abstention-projection.js";
 import {
@@ -195,6 +195,7 @@ export const makeExecuteStream =
     return Effect.succeed(EStream.unwrapScoped(inRun(Effect.gen(function* () {
       const queue = yield* Queue.unbounded<AgentStreamEvent>();
       const runChildren = yield* getRunSlot(childAgentsSlot);
+      let pausedForHuman = false;
       const density = options?.density ?? config.streamDensity ?? "tokens";
       const startMs = Date.now();
 
@@ -590,10 +591,26 @@ export const makeExecuteStream =
         ),
         withPostRunCost(String(task.id), options?.outputSchemaContract !== undefined),
         Effect.tap(({ taskResult, extra: schemaExtra }) => {
-          const gate = (taskResult as { awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown } }).awaitingApprovalFor;
+          const gate = (taskResult as {
+            awaitingApprovalFor?: {
+              gateId: string;
+              toolName: string;
+              args: unknown;
+              pauseReasonKind?: import("@reactive-agents/core").PauseReasonKind;
+              effect?: string;
+              reason?: string;
+              batch?: import("@reactive-agents/core").PendingApprovalBatch;
+            };
+          }).awaitingApprovalFor;
           const paused = gate !== undefined && runStoreCtx !== undefined;
           const interaction = (taskResult as { awaitingInteractionFor?: { interactionId: string; kind: string; prompt: string; schemaJson: string } }).awaitingInteractionFor;
           const pausedInteraction = interaction !== undefined && runStoreCtx !== undefined;
+          if (paused || pausedInteraction) {
+            pausedForHuman = true;
+            if (runStoreCtx !== undefined) {
+              options?.activeRuns?.parkChildren(runStoreCtx.runId, runChildren);
+            }
+          }
 
           const debriefToolsUsed = (taskResult as { debrief?: { toolsUsed?: Array<{ name: string; calls: number; successRate: number }> } })
             .debrief?.toolsUsed;
@@ -706,6 +723,10 @@ export const makeExecuteStream =
                     gateId: gate!.gateId,
                     toolName: gate!.toolName,
                     args: gate!.args,
+                    ...(gate!.pauseReasonKind !== undefined ? { pauseReasonKind: gate!.pauseReasonKind } : {}),
+                    ...(gate!.effect !== undefined ? { effect: gate!.effect } : {}),
+                    ...(gate!.reason !== undefined ? { reason: gate!.reason } : {}),
+                    ...(gate!.batch !== undefined ? { batch: gate!.batch } : {}),
                   },
                 }
               : {}),
@@ -844,7 +865,7 @@ export const makeExecuteStream =
         Effect.interruptible,
         Effect.ensuring(runTerminal?.release ?? Effect.void),
         Effect.ensuring(Effect.sync(() => { releaseActive(); unbindSteering(); })),
-        Effect.ensuring(runChildren.close()),
+        Effect.onExit((exit) => (Exit.isSuccess(exit) && pausedForHuman ? Effect.void : runChildren.close())),
         Effect.onInterrupt(() => cleanupCut),
         // Owned by the stream's scope: closing the stream for any reason interrupts the run.
         Effect.forkScoped,

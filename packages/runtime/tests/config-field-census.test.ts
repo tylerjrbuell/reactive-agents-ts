@@ -138,6 +138,10 @@ const KIND_PRODUCERS: Readonly<Record<string, string>> = {
   "approval-judged": "packages/reasoning/src/kernel/ledger/emit.ts (recordApprovalJudged)",
   "observation-spillover": "packages/reasoning/src/kernel/ledger/emit.ts (recordObservationSpillover)",
   "model-escalation": "packages/reasoning/src/kernel/ledger/emit.ts (recordModelEscalation)",
+  "grant-created": "packages/reasoning/src/kernel/ledger/emit.ts (recordGrantCreated)",
+  "grant-matched": "packages/reasoning/src/kernel/ledger/emit.ts (recordGrantMatched)",
+  "grant-expired": "packages/reasoning/src/kernel/ledger/emit.ts (recordGrantExpired)",
+  "grant-revoked": "packages/reasoning/src/kernel/ledger/emit.ts (recordGrantRevoked)",
 };
 
 describe("config-field census (6.4)", () => {
