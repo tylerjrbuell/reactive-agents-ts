@@ -22,6 +22,10 @@ import {
   appendEntry,
   entriesOfKind,
   type ChecklistProvenance,
+  type GrantCreatedEntry,
+  type GrantExpiredEntry,
+  type GrantMatchedEntry,
+  type GrantRevokedEntry,
   type LedgerEntryInput,
   type ModelEscalationEntry,
   type RunLedger,
@@ -586,5 +590,89 @@ export function recordApprovalJudged(
     ...(fact.confidence !== undefined ? { confidence: fact.confidence } : {}),
     rationale: fact.rationale,
     latencyMs: fact.latencyMs,
+  });
+}
+
+/**
+ * Record creation or update of a scoped TrustGrant onto the append-only RunLedger.
+ * Pure — returns a NEW ledger.
+ */
+export function recordGrantCreated(
+  ledger: RunLedger | undefined,
+  fact: Omit<GrantCreatedEntry, "kind" | "seq" | "iteration" | "pass">,
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, {
+    kind: "grant-created",
+    iteration,
+    grantId: fact.grantId,
+    scope: fact.scope,
+    target: fact.target,
+    ...(fact.scopeOwnerId !== undefined ? { scopeOwnerId: fact.scopeOwnerId } : {}),
+    ...(fact.workspaceRoot !== undefined ? { workspaceRoot: fact.workspaceRoot } : {}),
+    ...(fact.expiresAt !== undefined ? { expiresAt: fact.expiresAt } : {}),
+    ...(fact.maxCalls !== undefined ? { maxCalls: fact.maxCalls } : {}),
+    ...(fact.maxCost !== undefined ? { maxCost: fact.maxCost } : {}),
+  });
+}
+
+/**
+ * Record a tool call authorized by an active scoped TrustGrant onto the RunLedger.
+ * Pure — returns a NEW ledger.
+ */
+export function recordGrantMatched(
+  ledger: RunLedger | undefined,
+  fact: Omit<GrantMatchedEntry, "kind" | "seq" | "iteration" | "pass">,
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, {
+    kind: "grant-matched",
+    iteration,
+    grantId: fact.grantId,
+    scope: fact.scope,
+    target: fact.target,
+    toolName: fact.toolName,
+    ...(fact.toolCallId !== undefined ? { toolCallId: fact.toolCallId } : {}),
+  });
+}
+
+/**
+ * Record an expired or exhausted TrustGrant that triggered re-approval onto the RunLedger.
+ * Pure — returns a NEW ledger.
+ */
+export function recordGrantExpired(
+  ledger: RunLedger | undefined,
+  fact: Omit<GrantExpiredEntry, "kind" | "seq" | "iteration" | "pass">,
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, {
+    kind: "grant-expired",
+    iteration,
+    grantId: fact.grantId,
+    scope: fact.scope,
+    target: fact.target,
+    toolName: fact.toolName,
+    expiredReason: fact.expiredReason,
+    ...(fact.callsUsed !== undefined ? { callsUsed: fact.callsUsed } : {}),
+    ...(fact.maxCalls !== undefined ? { maxCalls: fact.maxCalls } : {}),
+  });
+}
+
+/**
+ * Record revocation of a scoped TrustGrant onto the append-only RunLedger.
+ * Pure — returns a NEW ledger.
+ */
+export function recordGrantRevoked(
+  ledger: RunLedger | undefined,
+  fact: Omit<GrantRevokedEntry, "kind" | "seq" | "iteration" | "pass">,
+  iteration: number,
+): RunLedger {
+  return appendEntry(ledger, {
+    kind: "grant-revoked",
+    iteration,
+    grantId: fact.grantId,
+    ...(fact.scope !== undefined ? { scope: fact.scope } : {}),
+    ...(fact.target !== undefined ? { target: fact.target } : {}),
+    ...(fact.reason !== undefined ? { reason: fact.reason } : {}),
   });
 }
