@@ -110,12 +110,14 @@ const TOKEN_RATE_EXCEEDED = /request too large for\b.*\b(tokens per min(ute)?|[I
 /** Output-side budget (OTPM): the fix is a smaller `max_tokens`, not a smaller prompt. */
 export const OUTPUT_TOKEN_RATE = /output tokens per min|\bOTPM\b/i;
 /**
- * The provider failed to parse or validate the model's own output. Contains
- * tokens NETWORK_FAULT also matches ("XML syntax error ...: unexpected EOF"),
- * so it MUST be tested before NETWORK_FAULT.
+ * The provider failed to parse or validate the model's own output (e.g. Ollama
+ * Go xml.UnmarshalError "expected element type <function> but have <parameter>",
+ * or llama-server "invalid tool call arguments"). Contains tokens NETWORK_FAULT
+ * also matches ("XML syntax error ...: unexpected EOF"), so it MUST be tested
+ * before NETWORK_FAULT.
  */
 export const MALFORMED_OUTPUT =
-  /XML syntax error|error parsing tool call|failed to parse tool call|invalid arguments in call to tool\b|repair failed to produce valid json arguments|tool call validation failed|tool_use_failed|failed to call a function/i;
+  /XML syntax error|expected element type <[^>]+> but have <[^>]+>|error parsing tool call|failed to parse tool call|invalid arguments in call to tool\b|invalid tool call arguments\b|repair failed to produce valid json arguments|tool call validation failed|tool_use_failed|failed to call a function/i;
 
 /**
  * Deterministically classify a provider failure.
