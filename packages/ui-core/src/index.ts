@@ -477,6 +477,7 @@ export * from "./composer/create-composer.js";
 
 // Cards: approval and question card rules, structured questions, list editing.
 export * from "./cards/approval-card.js";
+export * from "./cards/trust-approval.js";
 export * from "./cards/question-card.js";
 export * from "./cards/structured-questions.js";
 export * from "./cards/list-edit.js";

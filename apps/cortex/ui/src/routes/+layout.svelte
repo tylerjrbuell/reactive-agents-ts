@@ -37,6 +37,7 @@
   import { refreshBudgets } from "$lib/stores/budget-watcher.js";
   import { BUDGET_ALERT_TYPE } from "$lib/budgets.js";
   import { createWsClient } from "$lib/stores/ws-client.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
   import { createAgentStore, beaconDeskRunLabel } from "$lib/stores/agent-store.js";
   import { createStageStore } from "$lib/stores/stage-store.js";
   import type { AgentStore } from "$lib/stores/agent-store.js";
@@ -185,6 +186,24 @@
     stopInteractionWatcher = startInteractionWatcher();
     // Background processes: WS-driven live projection for FloatingRunningPill (zero polling).
     stopProcessWatcher = startProcessWatcher();
+    const stopCanonicalSync = agentStore.subscribe((nodes) => {
+      if (nodes.length === 0) return;
+      canonicalRunsStore.hydrateFromRunRows(
+        nodes.map((n) => ({
+          runId: n.runId,
+          agentId: n.agentId,
+          status: n.runStatus ?? n.state,
+          startedAt: n.connectedAt,
+          ...(n.runStatus && n.runStatus !== "live" && n.lastEventAt >= n.connectedAt
+            ? { durationMs: n.lastEventAt - n.connectedAt }
+            : {}),
+          tokensUsed: n.tokensUsed,
+          iterationCount: n.loopIteration,
+          costUsd: n.cost,
+          ...(n.costComplete !== undefined ? { costComplete: n.costComplete } : {}),
+        })),
+      );
+    });
     setNotificationNavigator((href) => void goto(href));
     stopDesktopNotifier = startDesktopNotifier();
     window.addEventListener("keydown", handleGlobalKeydown);
@@ -252,6 +271,12 @@
         payload?: Record<string, unknown>;
       };
       if (!msg?.agentId || !msg.runId || !msg.type) return;
+      canonicalRunsStore.reconcileEvent({
+        type: msg.type,
+        runId: msg.runId,
+        agentId: msg.agentId,
+        payload: msg.payload,
+      });
       // A new budget alert: re-read the budgets (toast + banner); it is not an agent event.
       if (msg.type === BUDGET_ALERT_TYPE) {
         void refreshBudgets();
@@ -322,6 +347,7 @@
 
     return () => {
       stopMotion();
+      stopCanonicalSync();
       darkQuery.removeEventListener("change", paintTheme);
       window.removeEventListener("keydown", handleGlobalKeydown);
       window.removeEventListener("cortex:toggle-theme", toggleTheme as EventListener);

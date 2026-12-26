@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
-import type { ToolDefinition, ToolEffect, ToolParameter } from "@reactive-agents/tools";
+import type { MCPToolAnnotations, ToolDefinition, ToolEffect, ToolParameter } from "@reactive-agents/tools";
 import {
   builtinTools,
+  classifyMCPToolMutation,
   mcpInputSchemaToParameters,
+  mcpToolAnnotationsHash,
   metaToolDefinitions,
+  pickMCPToolAnnotations,
   shellExecuteTool,
   toolEffect,
 } from "@reactive-agents/tools";
@@ -35,6 +38,10 @@ export type CortexToolCatalogEntry = {
   serverId?: string;
   serverName?: string;
   disabled?: boolean;
+  /** Advisory MCP ToolAnnotations cached from the server, when present. */
+  annotations?: MCPToolAnnotations;
+  /** Deterministic SHA-256 fingerprint of annotations + effect for rug-pull checks. */
+  annotationsHash?: string;
   metrics: {
     callCount: number;
     successRatePct: number | null;
@@ -197,9 +204,34 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
     const bareName = registryName.startsWith(`${serverName}/`)
       ? registryName.slice(serverName.length + 1)
       : registryName;
-    const ro = serverCfg?.readOnly;
-    const declaredReadOnly = ro === true || (Array.isArray(ro) && ro.includes(bareName));
-    const effect: ToolEffect = declaredReadOnly ? "read" : "unknown";
+    let parsedAnnotations: MCPToolAnnotations | undefined;
+    if (row.annotations_json) {
+      try {
+        parsedAnnotations = pickMCPToolAnnotations(JSON.parse(row.annotations_json));
+      } catch {
+        parsedAnnotations = undefined;
+      }
+    }
+    const mutates = classifyMCPToolMutation(
+      {
+        ...(serverCfg?.readOnly !== undefined ? { readOnly: serverCfg.readOnly } : {}),
+        ...(serverCfg?.trustAnnotations !== undefined
+          ? { trustAnnotations: serverCfg.trustAnnotations }
+          : {}),
+        ...(serverCfg?.trustMode !== undefined ? { trustMode: serverCfg.trustMode } : {}),
+      },
+      bareName,
+      parsedAnnotations,
+    );
+    const effect: ToolEffect =
+      mutates === false
+        ? "read"
+        : mutates === true
+          ? parsedAnnotations?.destructiveHint === true
+            ? "destructive"
+            : "write"
+          : "unknown";
+    const annotationsHash = mcpToolAnnotationsHash(parsedAnnotations, effect);
     const schema = parseStoredInputSchema(row.input_schema_json);
     const parameters = schema ? toCatalogParams(mcpInputSchemaToParameters(schema)) : [];
     out.push({
@@ -211,6 +243,8 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       displayName: registryName,
       description: row.description ?? `MCP tool on ${serverName}`,
       effect,
+      ...(parsedAnnotations !== undefined ? { annotations: parsedAnnotations } : {}),
+      annotationsHash,
       parameters,
       executable: true,
       ...(schema

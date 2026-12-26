@@ -51,6 +51,7 @@ export const CORTEX_OP_NOUNS = [
   "lab",
   "eval",
   "settings",
+  "trust",
 ] as const;
 
 /** Union of canonical `CortexOp` nouns. */

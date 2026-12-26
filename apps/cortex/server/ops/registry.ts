@@ -18,6 +18,7 @@ import { LAB_EVAL_OPS } from "./lab-eval-ops.js";
 import { REFLEX_OPS } from "./reflex-ops.js";
 import { RUNS_OPS } from "./runs-ops.js";
 import { SETTINGS_OPS } from "./settings-ops.js";
+import { TRUST_OPS } from "./trust-ops.js";
 import {
   CORTEX_OP_NOUNS,
   CortexOpError,
@@ -82,6 +83,7 @@ export const CORTEX_OPS: readonly AnyCortexOp[] = [
   ...WORKSPACE_OPS,
   ...LAB_EVAL_OPS,
   ...SETTINGS_OPS,
+  ...TRUST_OPS,
 ];
 
 const OPS_BY_ID = new Map<string, AnyCortexOp>(CORTEX_OPS.map((op) => [op.id, op]));

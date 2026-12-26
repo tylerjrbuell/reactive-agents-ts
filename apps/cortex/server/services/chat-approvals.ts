@@ -22,19 +22,26 @@
  * thread as their own exchange, so history alternation holds and the next turn sees
  * them. Pauses chain: an approval can resume into a question and back.
  */
+import { Effect } from "effect";
 import type { Database } from "bun:sqlite";
 import type { AgentResult, ReactiveAgent } from "@reactive-agents/runtime";
-import type { InteractionQuestion } from "@reactive-agents/core";
+import type {
+  InteractionQuestion,
+  PauseReasonKind,
+  PendingApprovalBatch,
+  TrustGrantApprovalPayload,
+} from "@reactive-agents/core";
 import { closeHeldChatRun } from "../db/held-run-close.js";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
 import { decodePausedLeg, encodePausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
-import { durableApprovals, type ApprovalDecision, type DecideResult, type PendingGate } from "./durable-approvals.js";
+import { durableApprovals, type ApprovalDecision, type DecideOptions, type DecideResult, type PendingGate } from "./durable-approvals.js";
 import { cortexLog } from "../cortex-log.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { checkInteractionAnswer, questionsOfPending } from "./interaction-answers.js";
+import { makeSqliteTrustGrantStore } from "./sqlite-trust-grant-store.js";
 
 /** A paused chat turn, as the REST API returns it. */
 export interface ChatPendingApproval {
@@ -45,6 +52,14 @@ export interface ChatPendingApproval {
   readonly toolName: string;
   readonly args: unknown;
   readonly createdAt: number;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly effect?: string;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatch;
+  readonly expiredGrantId?: string;
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+  readonly judgeRationale?: string;
 }
 
 /** A chat turn paused on `request_user_input`, as the REST API returns it. */
@@ -123,7 +138,14 @@ interface Row {
   created_at: number;
   /** The paused turn's first-leg stream events (JSON), absent on rows held without them. */
   leg_events_json?: string | null;
+  /** Structured pause metadata (pauseReasonKind, effect, reason, batch, expiredGrantId, judgeRationale). */
+  meta_json?: string | null;
 }
+
+type PendingMeta = Pick<
+  ChatPendingApproval,
+  "pauseReasonKind" | "effect" | "reason" | "batch" | "expiredGrantId" | "callsUsed" | "maxCalls" | "judgeRationale"
+>;
 
 const rowToPending = (r: Row): ChatPendingApproval => {
   let args: unknown = null;
@@ -131,6 +153,15 @@ const rowToPending = (r: Row): ChatPendingApproval => {
     args = JSON.parse(r.args_json) as unknown;
   } catch {
     args = r.args_json;
+  }
+  let meta: PendingMeta = {};
+  if (r.meta_json) {
+    try {
+      const parsed = JSON.parse(r.meta_json) as PendingMeta;
+      if (parsed && typeof parsed === "object") meta = parsed;
+    } catch {
+      meta = {};
+    }
   }
   return {
     runId: r.run_id,
@@ -140,6 +171,14 @@ const rowToPending = (r: Row): ChatPendingApproval => {
     toolName: r.tool_name,
     args,
     createdAt: r.created_at,
+    ...(meta.pauseReasonKind !== undefined ? { pauseReasonKind: meta.pauseReasonKind } : {}),
+    ...(meta.effect !== undefined ? { effect: meta.effect } : {}),
+    ...(meta.reason !== undefined ? { reason: meta.reason } : {}),
+    ...(meta.batch !== undefined ? { batch: meta.batch } : {}),
+    ...(meta.expiredGrantId !== undefined ? { expiredGrantId: meta.expiredGrantId } : {}),
+    ...(meta.callsUsed !== undefined ? { callsUsed: meta.callsUsed } : {}),
+    ...(meta.maxCalls !== undefined ? { maxCalls: meta.maxCalls } : {}),
+    ...(meta.judgeRationale !== undefined ? { judgeRationale: meta.judgeRationale } : {}),
   };
 };
 
@@ -316,15 +355,27 @@ export class ChatApprovals {
 
   /** Record a paused turn and register it for the desk approval list. */
   onPaused(sessionId: string, userMessage: string, gate: PendingGate & { readonly runId: string }, legEvents?: readonly ChatStreamEvent[]): ChatPendingApproval {
+    const meta: PendingMeta = {
+      ...(gate.pauseReasonKind !== undefined ? { pauseReasonKind: gate.pauseReasonKind } : {}),
+      ...(gate.effect !== undefined ? { effect: gate.effect } : {}),
+      ...(gate.reason !== undefined ? { reason: gate.reason } : {}),
+      ...(gate.batch !== undefined ? { batch: gate.batch } : {}),
+      ...(gate.expiredGrantId !== undefined ? { expiredGrantId: gate.expiredGrantId } : {}),
+      ...(gate.callsUsed !== undefined ? { callsUsed: gate.callsUsed } : {}),
+      ...(gate.maxCalls !== undefined ? { maxCalls: gate.maxCalls } : {}),
+      ...(gate.judgeRationale !== undefined ? { judgeRationale: gate.judgeRationale } : {}),
+    };
+    const metaJson = Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
     // A hold without events (the blocking paths) keeps what an earlier hold of the same run stored.
     this.db
       .prepare(
-        `INSERT INTO chat_pending_approvals (run_id, session_id, user_message, gate_id, tool_name, args_json, created_at, leg_events_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO chat_pending_approvals (run_id, session_id, user_message, gate_id, tool_name, args_json, created_at, leg_events_json, meta_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(run_id) DO UPDATE SET gate_id = excluded.gate_id, tool_name = excluded.tool_name, args_json = excluded.args_json,
-           leg_events_json = COALESCE(excluded.leg_events_json, leg_events_json)`,
+           leg_events_json = COALESCE(excluded.leg_events_json, leg_events_json),
+           meta_json = COALESCE(excluded.meta_json, meta_json)`,
       )
-      .run(gate.runId, sessionId, userMessage, gate.gateId, gate.toolName, JSON.stringify(gate.args ?? null), this.now(), legEvents ? (encodePausedLeg(legEvents) ?? null) : null);
+      .run(gate.runId, sessionId, userMessage, gate.gateId, gate.toolName, JSON.stringify(gate.args ?? null), this.now(), legEvents ? (encodePausedLeg(legEvents) ?? null) : null, metaJson);
     const pending = this.get(sessionId, gate.runId)!;
     this.register(pending);
     return pending;
@@ -345,11 +396,23 @@ export class ChatApprovals {
       owner: {
         kind: "chat",
         sessionId: p.sessionId,
-        gate: { gateId: p.gateId, toolName: p.toolName, args: p.args },
+        gate: {
+          gateId: p.gateId,
+          toolName: p.toolName,
+          args: p.args,
+          ...(p.pauseReasonKind !== undefined ? { pauseReasonKind: p.pauseReasonKind } : {}),
+          ...(p.effect !== undefined ? { effect: p.effect } : {}),
+          ...(p.reason !== undefined ? { reason: p.reason } : {}),
+          ...(p.batch !== undefined ? { batch: p.batch } : {}),
+          ...(p.expiredGrantId !== undefined ? { expiredGrantId: p.expiredGrantId } : {}),
+          ...(p.callsUsed !== undefined ? { callsUsed: p.callsUsed } : {}),
+          ...(p.maxCalls !== undefined ? { maxCalls: p.maxCalls } : {}),
+          ...(p.judgeRationale !== undefined ? { judgeRationale: p.judgeRationale } : {}),
+        },
         decide: (decision, reason, opts) =>
           decision === "denied" && opts?.stop === true
             ? this.denyAndStop(p.sessionId, p.runId, reason)
-            : this.decideInBackground(p.sessionId, p.runId, decision, reason),
+            : this.decideInBackground(p.sessionId, p.runId, decision, reason, opts),
       },
     });
   }
@@ -360,7 +423,35 @@ export class ChatApprovals {
    * The request never waits for the run: a run can work for minutes after it is told no.
    * `busy` when the chat has a turn in flight; the turn stays paused where it was.
    */
-  private async decideInBackground(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string): Promise<DecideResult> {
+  private async persistGrant(sessionId: string, grant: TrustGrantApprovalPayload | undefined): Promise<void> {
+    if (!grant) return;
+    const store = makeSqliteTrustGrantStore(this.db);
+    const ownerFallback = grant.scope === "bot" ? (this.host.agentIdFor(sessionId) ?? sessionId) : sessionId;
+    const id = await Effect.runPromise(
+      store
+        .upsert({
+          scope: grant.scope,
+          scopeOwnerId: grant.scopeOwnerId ?? ownerFallback,
+          ...(grant.workspaceRoot !== undefined ? { workspaceRoot: grant.workspaceRoot } : {}),
+          target: grant.target,
+          ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
+          ...(grant.annotationsHash !== undefined ? { annotationsHash: grant.annotationsHash } : {}),
+          ...(grant.mcpTrustMode !== undefined ? { mcpTrustMode: grant.mcpTrustMode } : {}),
+          ...(grant.expiresAt !== undefined ? { expiresAt: grant.expiresAt } : {}),
+          ...(grant.ttlMs !== undefined ? { ttlMs: grant.ttlMs } : {}),
+          ...(grant.maxCalls !== undefined ? { maxCalls: grant.maxCalls } : {}),
+          ...(grant.maxCost !== undefined ? { maxCost: grant.maxCost } : {}),
+          ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
+        })
+        .pipe(
+          Effect.map((g) => g.id),
+          Effect.catchAll(() => Effect.succeed(undefined)),
+        ),
+    );
+    if (id) emitResourceChanged("trust", "grant", id);
+  }
+
+  private async decideInBackground(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: DecideOptions): Promise<DecideResult> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
     if (this.resolving.has(runId)) return { ok: false, code: "busy", message: "This approval is already being carried out." };
@@ -374,7 +465,7 @@ export class ChatApprovals {
     await durableApprovals.finalize(runId);
     void (async () => {
       try {
-        const out = await this.carryOut(pending, decision, reason);
+        const out = await this.carryOut(pending, decision, reason, opts);
         // The run could not start: the turn is still paused where it was.
         if (!out.ok && this.get(sessionId, runId)) this.register(pending);
       } catch (e) {
@@ -432,7 +523,7 @@ export class ChatApprovals {
    * Approve or deny a paused turn. The run resumes from its checkpoint; a re-pause on
    * another gate updates the row, completion lands the reply in the thread.
    */
-  async resolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string): Promise<ChatApprovalOutcome> {
+  async resolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
     let release: () => void;
@@ -442,21 +533,32 @@ export class ChatApprovals {
       return { ok: false, code: "busy", message: errorMessage(e) };
     }
     try {
-      return await this.carryOut(pending, decision, reason);
+      return await this.carryOut(pending, decision, reason, opts);
     } finally {
       release();
     }
   }
 
   /** Resume the paused run with `decision` and land its end (the caller holds the session's turn). */
-  private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string): Promise<ChatApprovalOutcome> {
+  private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
     const { sessionId, runId } = pending;
     let result: AgentResult;
     try {
+      if (decision === "approved" && opts?.grant) {
+        await this.persistGrant(sessionId, opts.grant);
+      }
       const agent = await this.host.agentFor(sessionId);
+      const approveOpts =
+        reason || opts?.grant || opts?.batchItemDecisions
+          ? {
+              ...(reason ? { reason } : {}),
+              ...(opts?.grant ? { grant: opts.grant } : {}),
+              ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+            }
+          : undefined;
       result =
         decision === "approved"
-          ? await agent.approveRun(runId, reason ? { reason } : undefined)
+          ? await agent.approveRun(runId, approveOpts)
           : await agent.denyRun(runId, reason?.trim() ? reason : DEFAULT_DENY_REASON);
     } catch (e) {
       return { ok: false, code: "failed", message: errorMessage(e) };
@@ -474,7 +576,7 @@ export class ChatApprovals {
    * turn is no longer listed as paused (one card, the live thread) and the desk list does
    * not offer it a second time; a run that cannot start is held again as it was.
    */
-  async startResolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string): Promise<ChatApprovalStart> {
+  async startResolve(sessionId: string, runId: string, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalStart> {
     const pending = this.get(sessionId, runId);
     if (!pending) return { ok: false, code: "not-found", message: `No paused turn ${runId} in session ${sessionId}` };
     if (this.resolving.has(runId)) return { ok: false, code: "busy", message: "This approval is already being carried out." };
@@ -486,6 +588,9 @@ export class ChatApprovals {
     }
     let agent: ApprovableAgent;
     try {
+      if (decision === "approved" && opts?.grant) {
+        await this.persistGrant(sessionId, opts.grant);
+      }
       agent = await this.host.agentFor(sessionId);
     } catch (e) {
       release();
@@ -493,9 +598,17 @@ export class ChatApprovals {
     }
     this.resolving.add(runId);
     await durableApprovals.finalize(runId);
+    const approveOpts =
+      reason || opts?.grant || opts?.batchItemDecisions
+        ? {
+            ...(reason ? { reason } : {}),
+            ...(opts?.grant ? { grant: opts.grant } : {}),
+            ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+          }
+        : undefined;
     const start = (): Promise<AgentResult> =>
       decision === "approved"
-        ? agent.approveRun(runId, reason ? { reason } : undefined)
+        ? agent.approveRun(runId, approveOpts)
         : agent.denyRun(runId, reason?.trim() ? reason : DEFAULT_DENY_REASON);
     const row = this.db.prepare(`SELECT leg_events_json FROM chat_pending_approvals WHERE run_id = ?`).get(runId) as { leg_events_json: string | null } | null;
     return { ok: true, message: pending.userMessage, events: this.followDecision(agent, start, pending, decision, release, this.host.strategyStepsOf?.(sessionId), decodePausedLeg(row?.leg_events_json)) };

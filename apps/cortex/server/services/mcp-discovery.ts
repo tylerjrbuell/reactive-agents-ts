@@ -3,7 +3,7 @@
  * Disconnects after discovery so the desk does not hold long-lived MCP transports.
  */
 import { Effect } from "effect";
-import { makeMCPClient } from "@reactive-agents/tools";
+import { makeMCPClient, pickMCPToolAnnotations, type MCPToolAnnotations } from "@reactive-agents/tools";
 import type { MCPServerConfig } from "@reactive-agents/runtime";
 import { cortexLog } from "../cortex-log.js";
 import { toMcpConnectConfig } from "./mcp-connect-config.js";
@@ -13,6 +13,8 @@ export type DiscoveredMcpTool = {
   description?: string;
   /** The tool's JSON Schema input as the server reported it. */
   inputSchema?: Record<string, unknown>;
+  /** Advisory MCP ToolAnnotations reported by the server (`readOnlyHint`, `destructiveHint`, etc.). */
+  annotations?: MCPToolAnnotations;
 };
 
 export function discoverMcpTools(config: MCPServerConfig): Promise<DiscoveredMcpTool[]> {
@@ -30,10 +32,12 @@ export function discoverMcpTools(config: MCPServerConfig): Promise<DiscoveredMcp
         const toolName = `${server.name}/${raw}`;
         const description = schemas[i]?.description;
         const inputSchema = schemas[i]?.inputSchema;
+        const annotations = pickMCPToolAnnotations(schemas[i]?.annotations);
         out.push({
           toolName,
           ...(description !== undefined && description !== "" ? { description } : {}),
           ...(inputSchema !== undefined && inputSchema !== null ? { inputSchema } : {}),
+          ...(annotations !== undefined ? { annotations } : {}),
         });
       }
       yield* client.disconnect(server.name);

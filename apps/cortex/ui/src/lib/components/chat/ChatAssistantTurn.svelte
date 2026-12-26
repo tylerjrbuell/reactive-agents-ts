@@ -92,7 +92,9 @@
     {/if}
     {#if strategy}<span class="chip" use:tooltip={strategy.title} data-testid="turn-strategy">{strategy.label}</span>{/if}
     <RunContinuation from={continuedFromLink(turn)} />
-    {#if turn.streaming}
+    {#if turn.streaming && (turn.liveApproval !== undefined || turn.liveInteraction !== undefined)}
+      <Status tone="attention" label="Paused — waiting on you" />
+    {:else if turn.streaming}
       <!-- The elapsed "Running 12s" sits in the action row below. -->
       <Status tone="running" label="Running" />
     {/if}

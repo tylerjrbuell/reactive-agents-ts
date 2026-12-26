@@ -1,37 +1,65 @@
 <script lang="ts">
-  // A streaming chat turn whose run waits LIVE on an approval (no durable runs): the
-  // gated call and Approve / Deny. The run stays open; the decision goes to the shared
-  // approval routes and the same turn continues (or tells the agent it was refused).
-  // The card is `ApprovalCard` (@reactive-agents/svelte), the same one the durable pause shows;
-  // this adapter owns the request and the "answered" clearing. Dismiss and "Deny and stop" deny the wait
-  // and stop the run, so nothing stays pending (run header, Runs "Waiting on you").
-  import { ApprovalCard } from "@reactive-agents/svelte/components";
-  import { approvalCardKey, type ApprovalDecision } from "@reactive-agents/ui-core";
-  import { decideLiveApproval, hiddenApprovalCards, type LiveApproval } from "$lib/chat-live-approval.js";
-  import ApprovalStopButton from "$lib/components/ApprovalStopButton.svelte";
+  // A streaming chat turn whose run waits LIVE on an approval (no durable runs):
+  // renders the revamped `CortexApprovalCard` with one clean 3-action footer row
+  // (`Approve once ▾`, `Deny`, `Stop turn`) — zero duplicate Dismiss or stop controls.
+  import {
+    approvalCardKey,
+    type ApprovalDecision,
+    type TrustGrantApprovalPayloadWire,
+  } from "@reactive-agents/ui-core";
+  import {
+    decideLiveApproval,
+    hiddenApprovalCards,
+    type LiveApproval,
+  } from "$lib/chat-live-approval.js";
+  import type { BatchItemDecisionsWire } from "$lib/chat-approvals.js";
+  import CortexApprovalCard from "$lib/components/CortexApprovalCard.svelte";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
+  import { chatStore } from "$lib/stores/chat-store.js";
   import { redactSecrets } from "$lib/run-error.js";
-  import { approvalLabelsForTool } from "$lib/mcp-approval-copy.js";
 
   interface Props {
     approval: LiveApproval;
+    /** Optional callback to open/drill into the sub-agent that requested approval. */
+    onInspectSubAgent?: ((subAgentName: string) => void) | undefined;
   }
-  const { approval }: Props = $props();
+  const { approval, onInspectSubAgent }: Props = $props();
 
   let busy = $state<ApprovalDecision | "dismiss" | undefined>(undefined);
   let error = $state<string | undefined>(undefined);
   let answered = $state(false);
   const hidden = $derived($hiddenApprovalCards.has(approvalCardKey(approval)));
+  const activeSession = $derived(
+    $chatStore.activeSessionId
+      ? $chatStore.sessions.find((s) => s.sessionId === $chatStore.activeSessionId)
+      : undefined,
+  );
+  const workspaceRoot = $derived.by(() => {
+    const raw = activeSession?.agentConfig?.workspace;
+    return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
+  });
 
-  /** `stop` (Dismiss, or Deny and stop) ends the run with the wait; plain Deny tells the agent no and the turn goes on. */
-  async function decide(verb: ApprovalDecision, reason?: string, stop = false) {
+  async function decide(
+    verb: ApprovalDecision,
+    reason?: string,
+    stop = false,
+    opts?: {
+      readonly grant?: TrustGrantApprovalPayloadWire;
+      readonly batchItemDecisions?: BatchItemDecisionsWire;
+    },
+  ) {
     busy = stop ? "dismiss" : verb;
     error = undefined;
-    // By gate: parallel sub-agents share the run id, and this card answers only its own request.
-    const out = await decideLiveApproval(approval.runId, verb, reason, fetch, approval.gateId, stop);
+    const out = await decideLiveApproval(
+      approval.runId,
+      verb,
+      reason,
+      fetch,
+      approval.gateId,
+      stop,
+      opts,
+    );
     if (out.ok) {
-      // Answered: clear it everywhere (toast, Runs strip, run header) and drop this card;
-      // the running tool row shows what the call is doing from here.
       clearApproval(approval.runId, approval.gateId);
       answered = true;
       return;
@@ -42,22 +70,19 @@
 </script>
 
 {#if !hidden && !answered}
-  <ApprovalCard
+  <CortexApprovalCard
     {approval}
     {busy}
-    busyText={busy === "approve" ? `Running ${approval.toolName}…` : undefined}
+    busyText={busy === "approve" ? `Running ${approval.toolName}…` : busy === "dismiss" ? "Stopping turn…" : undefined}
     {error}
     mask={redactSecrets}
-    labels={approvalLabelsForTool(approval.toolName, { note: "Deny: the agent is told no and the turn goes on. Dismiss: ends the turn." })}
-    onApprove={() => void decide("approve")}
-    onDeny={(reason) => void decide("deny", reason)}
-    onDismiss={() => void decide("deny", "Dismissed in Cortex chat.", true)}
-  />
-  <ApprovalStopButton
-    disabled={busy !== undefined}
-    onStop={async () => {
-      await decide("deny", "Denied and stopped in Cortex chat.", true);
-      return error;
+    scopeContext={{
+      ...(activeSession?.sessionId ? { sessionId: activeSession.sessionId } : {}),
+      ...(workspaceRoot ? { workspaceRoot } : {}),
     }}
+    onApprove={(opts) => void decide("approve", undefined, false, opts)}
+    onDeny={(reason) => void decide("deny", reason, false)}
+    onStopTurn={() => void decide("deny", "Stopped turn in Cortex chat.", true)}
+    {onInspectSubAgent}
   />
 {/if}

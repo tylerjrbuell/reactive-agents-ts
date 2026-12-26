@@ -108,3 +108,7 @@ When calling `reflex.create` (with `offer: true` for creation cards):
 - `op: settings.calibration` — inspect local model calibration profile and metrics. Input fields: `modelId`.
 - `op: settings.update` (write) — update non-secret Cortex preferences. Input fields: `patch`.
 - `op: settings.setBudget` (write) — create or update a spend budget limit. Input fields: `scope`, `period`, `limitUsd`, optional `budgetId`, `target`, `enabled`.
+- `op: trust.list` — list scoped trust grants and recent-run suggestions. Optional input fields: `scope`, `scopeOwnerId`, `workspaceRoot`, `includeExpired`, `includeRevoked`, `includeSuggestions`.
+- `op: trust.grant` (write) — create or update a scoped trust grant (`session`, `bot`, `workspace`, or `global`). Input fields: `scope`, `scopeOwnerId`, `target`, `effectCeiling`, optional `workspaceRoot`, `ttlMs`, `expiresAt`, `maxCalls`, `maxCostUsd`, `mcpTrustMode`, `annotationsHash`, `reason`.
+- `op: trust.revoke` (destructive, approval-gated) — revoke a scoped trust grant by ID. Input fields: `grantId`, optional `reason`.
+- `op: trust.check` — dry-run check whether a tool call would be allowed, denied, or paused under active trust grants. Input fields: `toolName`, optional `args`, `effect`, `sessionId`, `botId`, `workspaceRoot`, `mcpTrustMode`, `annotationsHash`.

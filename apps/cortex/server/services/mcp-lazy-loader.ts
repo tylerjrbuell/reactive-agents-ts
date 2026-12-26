@@ -18,6 +18,7 @@ import {
   ToolService,
   currentDiscoveredToolsStore,
   defineTool,
+  pickMCPToolAnnotations,
   type AvailableLazyServer,
   type DefinedTool,
 } from "@reactive-agents/tools";
@@ -31,6 +32,7 @@ import {
   listCachedToolsForServers,
   listMcpServers,
   parseMcpConfig,
+  replaceMcpCachedTools,
   type McpServerRow,
 } from "../db/mcp-queries.js";
 import { toMcpConnectConfig, type McpConnectConfig } from "./mcp-connect-config.js";
@@ -62,6 +64,7 @@ function buildServerConnectConfig(cfg: ReturnType<typeof parseMcpConfig>): McpCo
     ...(cfg.readOnly !== undefined ? { readOnly: cfg.readOnly } : {}),
     ...(cfg.defaultRiskLevel !== undefined ? { defaultRiskLevel: cfg.defaultRiskLevel } : {}),
     ...(cfg.trustAnnotations !== undefined ? { trustAnnotations: cfg.trustAnnotations } : {}),
+    ...(cfg.trustMode !== undefined ? { trustMode: cfg.trustMode } : {}),
   };
 }
 
@@ -126,6 +129,21 @@ export async function hydrateMcpServerLive(
     const server = await runOnRuntime(
       Effect.flatMap(ToolService, (ts) => ts.connectMCPServer(serverConnectCfg)),
     );
+    if (Array.isArray(server.toolSchemas) && server.toolSchemas.length > 0) {
+      replaceMcpCachedTools(
+        db,
+        serverId,
+        server.toolSchemas.map((schema) => {
+          const annotations = pickMCPToolAnnotations(schema.annotations);
+          return {
+            toolName: `${server.name}/${schema.name}`,
+            ...(schema.description ? { description: schema.description } : {}),
+            ...(schema.inputSchema ? { inputSchema: schema.inputSchema } : {}),
+            ...(annotations !== undefined ? { annotations } : {}),
+          };
+        }),
+      );
+    }
     return { ok: true, serverName: server.name, tools: server.tools };
   } catch (err) {
     const authRequired = isMcpAuthRequired(err);

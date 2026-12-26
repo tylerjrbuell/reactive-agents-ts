@@ -28,6 +28,7 @@
   } from "$lib/bot-inbox.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { canonicalRunsStore, resolveCanonicalAutonomousRun } from "$lib/stores/canonical-runs.js";
   import { buildPolicyBudgetSummary } from "$lib/policy-budget-summary.js";
   import {
     botWorkspaceInspectorContext,
@@ -57,7 +58,22 @@
 
   const inbox = $derived($botInboxStore);
   const chat = $derived($chatStore);
-  const focusedRun = $derived($inspectedAutonomousRun);
+  const canonicalRuns = $derived($canonicalRunsStore);
+  const focusedRun = $derived(
+    $inspectedAutonomousRun
+      ? resolveCanonicalAutonomousRun($inspectedAutonomousRun, canonicalRuns)
+      : null,
+  );
+  const focusedTokensLabel = $derived.by(() => {
+    const t = focusedRun?.tokensUsed;
+    if (t === undefined || t <= 0) return null;
+    return t >= 1000 ? `${(t / 1000).toFixed(1)}k tok` : `${t} tok`;
+  });
+  const focusedCallsLabel = $derived.by(() => {
+    if (!focusedRun) return null;
+    const count = focusedRun.toolCalls ?? focusedRun.iterations;
+    return count !== undefined && count > 0 ? String(count) : null;
+  });
   const botCtx = $derived($botWorkspaceInspectorContext);
   const activeSession = $derived(
     chat.activeSessionId ? chat.sessions.find((s) => s.sessionId === chat.activeSessionId) : undefined,
@@ -117,12 +133,24 @@
           </div>
           <div class="pb-stat">
             <dt>Duration</dt>
-            <dd>{formatRunDuration(focusedRun.durationMs)}</dd>
+            <dd data-testid="inspector-run-duration">{formatRunDuration(focusedRun.durationMs)}</dd>
           </div>
           <div class="pb-stat">
             <dt>Cost</dt>
             <dd>{formatRunCost(focusedRun.costUsd, focusedRun.costComplete)}</dd>
           </div>
+          {#if focusedCallsLabel}
+            <div class="pb-stat">
+              <dt>Calls</dt>
+              <dd data-testid="inspector-run-calls">{focusedCallsLabel}</dd>
+            </div>
+          {/if}
+          {#if focusedTokensLabel}
+            <div class="pb-stat">
+              <dt>Tokens</dt>
+              <dd data-testid="inspector-run-tokens">{focusedTokensLabel}</dd>
+            </div>
+          {/if}
         </dl>
         <div class="mt-2 flex items-center justify-between gap-2">
           <span class="font-mono text-[11px] text-[var(--cortex-text-3)]">{focusedRun.runId}</span>
@@ -145,15 +173,15 @@
         <dl class="pb-grid">
           <div class="pb-stat">
             <dt>Calls</dt>
-            <dd>{policyBudget.callsLabel}</dd>
+            <dd>{focusedCallsLabel ?? policyBudget.callsLabel}</dd>
           </div>
           <div class="pb-stat">
             <dt>Tokens</dt>
-            <dd>{policyBudget.tokensLabel}</dd>
+            <dd>{focusedTokensLabel ?? policyBudget.tokensLabel}</dd>
           </div>
           <div class="pb-stat">
             <dt>Cost</dt>
-            <dd>{policyBudget.costLabel}</dd>
+            <dd>{focusedRun ? formatRunCost(focusedRun.costUsd, focusedRun.costComplete) : policyBudget.costLabel}</dd>
           </div>
         </dl>
         {#if policyBudget.policy.show}

@@ -4,7 +4,11 @@
  * `request_user_input` question (`GET /api/runs/pending-interactions`), as one
  * list. The strip only renders when the list is non-empty. Pure.
  */
-import type { PendingInteractionWire } from "@reactive-agents/ui-core";
+import type {
+  PauseReasonKindWire,
+  PendingApprovalBatchWire,
+  PendingInteractionWire,
+} from "@reactive-agents/ui-core";
 import { RUN_SOURCE_LABEL, runNameOf, runSourceOf, type RunRow } from "./runs-table.js";
 import { redactSecrets } from "./run-error.js";
 
@@ -18,6 +22,14 @@ export interface PendingApprovalWire {
   readonly chatSessionId?: string;
   /** The sub-agent asking (its name), when the gated call runs inside one. */
   readonly subAgent?: string;
+  readonly pauseReasonKind?: PauseReasonKindWire;
+  readonly effect?: string;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatchWire;
+  readonly expiredGrantId?: string;
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+  readonly judgeRationale?: string;
 }
 
 /** One item waiting on the user. */

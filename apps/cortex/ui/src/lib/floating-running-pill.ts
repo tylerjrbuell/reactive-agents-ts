@@ -14,6 +14,11 @@ import { formatWaitingWorkersLabel, type ActiveWorkerWait } from "./bot-worker-w
 import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { ChatSubAgent } from "./sub-agent-view.js";
 import type { BackgroundProcessWire } from "./stores/process-watcher.js";
+import type { PendingApprovalWire } from "./waiting-on-you.js";
+import {
+  resolveCanonicalAutonomousRun,
+  type CanonicalRunRecord,
+} from "./stores/canonical-runs.js";
 
 export type FloatingRunningTarget =
   | { readonly kind: "worker"; readonly workerId: string }
@@ -33,6 +38,10 @@ export interface FloatingWorkerPopoverRow {
   readonly active: boolean;
   readonly elapsedLabel: string;
   readonly summary: string;
+  /** True when a child-origin or run-level approval gate is paused waiting on the user. */
+  readonly needsApproval?: boolean;
+  /** Optional compact token badge (e.g. `12.4k tok`). */
+  readonly tokensLabel?: string;
   readonly target: FloatingRunningTarget;
 }
 
@@ -84,9 +93,14 @@ function toneForStatus(status: string): PopoverStatusTone {
   if (LIVE_STATUSES.has(status)) return "running";
   if (status === "completed" || status === "done") return "done";
   if (status === "failed" || status === "error" || status === "timed_out") return "failed";
-  if (status === "waiting") return "attention";
+  if (status === "waiting" || status === "awaiting-approval" || status === "paused") return "attention";
   if (status === "stopped") return "stopped";
   return "idle";
+}
+
+function formatCompactTokens(tokens: number | undefined): string | undefined {
+  if (tokens === undefined || tokens <= 0) return undefined;
+  return tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k tok` : `${tokens} tok`;
 }
 
 function liveStepSummaryForSubAgent(sa: ChatSubAgent | undefined, worker?: BotWorkerRecord): string {
@@ -124,6 +138,8 @@ export function floatingRunningSummary(input: {
   readonly subAgents?: readonly ChatSubAgent[];
   readonly activeWorkerWaits?: readonly ActiveWorkerWait[];
   readonly processes?: readonly BackgroundProcessWire[];
+  readonly pendingApprovals?: readonly PendingApprovalWire[];
+  readonly canonicalRuns?: Readonly<Record<string, CanonicalRunRecord>>;
   readonly now?: number;
 }): FloatingRunningSummary {
   const now = input.now ?? Date.now();
@@ -131,7 +147,13 @@ export function floatingRunningSummary(input: {
   const subAgents = input.subAgents ?? [];
   const activeWorkerWaits = input.activeWorkerWaits ?? [];
   const processes = input.processes ?? [];
+  const pendingApprovals = input.pendingApprovals ?? [];
+  const canonicalRuns = input.canonicalRuns ?? {};
   const waitingWorkerIds = new Set(activeWorkerWaits.map((w) => w.workerId));
+  const pendingSubAgentNames = new Set(
+    pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s)),
+  );
+  const pendingRunIds = new Set(pendingApprovals.map((a) => a.runId));
   const agentRows: FloatingWorkerPopoverRow[] = [];
 
   // Map subAgents to their persisted BotWorkerRecord so live tool steps appear on the worker row.
@@ -178,36 +200,54 @@ export function floatingRunningSummary(input: {
   let runningStandaloneSubAgents = 0;
   const standaloneSubAgents = subAgents.filter((sa) => !matchedSubAgentKeys.has(sa.key));
   for (const sa of standaloneSubAgents.slice(0, 8)) {
-    const active = LIVE_STATUSES.has(sa.status);
+    const needsApproval = pendingSubAgentNames.has(sa.name);
+    const active = !needsApproval && LIVE_STATUSES.has(sa.status);
     if (active) runningStandaloneSubAgents += 1;
     const elapsedMs =
       sa.startedAt > 0
         ? Math.max(0, (active ? now : (sa.endedAt ?? now)) - sa.startedAt)
         : 0;
+    const tokensLabel = formatCompactTokens(sa.tokens);
     agentRows.push({
       id: `subagent:${sa.key}`,
       kind: "subagent",
       name: sa.name,
-      status: sa.status,
-      tone: toneForStatus(sa.status),
+      status: needsApproval ? "awaiting-approval" : sa.status,
+      tone: needsApproval ? "attention" : toneForStatus(sa.status),
       active,
       elapsedLabel: formatPopoverElapsed(elapsedMs),
-      summary: liveStepSummaryForSubAgent(sa),
+      summary: needsApproval ? "Paused — waiting on you" : liveStepSummaryForSubAgent(sa),
+      ...(needsApproval ? { needsApproval: true } : {}),
+      ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "subagent", key: sa.key, name: sa.name },
     });
   }
 
-  const activeRuns = input.autonomousRuns.filter((r) => LIVE_STATUSES.has(r.status));
+  const reconciledRuns = input.autonomousRuns.map((r) =>
+    resolveCanonicalAutonomousRun(r, canonicalRuns),
+  );
+  const activeRuns = reconciledRuns.filter(
+    (r) => LIVE_STATUSES.has(r.status) || r.status === "awaiting-approval" || pendingRunIds.has(r.runId),
+  );
+  let liveAutonomousCount = 0;
   for (const run of activeRuns) {
+    const needsApproval = run.status === "awaiting-approval" || pendingRunIds.has(run.runId);
+    const active = !needsApproval && LIVE_STATUSES.has(run.status);
+    if (active) liveAutonomousCount += 1;
+    const tokensLabel = formatCompactTokens(run.tokensUsed);
     agentRows.push({
       id: `run:${run.runId}`,
       kind: "run",
       name: run.triggerLabel || "Autonomous run",
-      status: run.status,
-      tone: toneForStatus(run.status),
-      active: true,
+      status: needsApproval ? "awaiting-approval" : run.status,
+      tone: needsApproval ? "attention" : toneForStatus(run.status),
+      active,
       elapsedLabel: formatPopoverElapsed(run.durationMs ?? now - run.startedAt),
-      summary: run.summary || "Autonomous run in progress",
+      summary: needsApproval
+        ? "Paused — waiting on you"
+        : run.summary || "Autonomous run in progress",
+      ...(needsApproval ? { needsApproval: true } : {}),
+      ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "run", run },
     });
   }
@@ -264,7 +304,8 @@ export function floatingRunningSummary(input: {
 
   const runningWorkers = workers.filter((w) => LIVE_STATUSES.has(w.status)).length;
   const runningAgentCount =
-    runningWorkers + runningStandaloneSubAgents + activeRuns.length + activeLegCount;
+    runningWorkers + runningStandaloneSubAgents + liveAutonomousCount + activeLegCount;
+  const pausedApprovalCount = agentRows.filter((r) => r.needsApproval === true).length;
   const runningProcessCount = processes.filter((p) => p.status === "running").length;
   const runningCount = runningAgentCount + runningProcessCount;
   const hasBothSections = agentRows.length > 0 && processRows.length > 0;
@@ -289,15 +330,17 @@ export function floatingRunningSummary(input: {
   const totalRows = agentRows.length + processRows.length;
   const count = runningCount > 0 ? runningCount : totalRows;
   const label =
-    runningCount > 0
-      ? `${runningCount} running`
-      : activeWorkerWaits.length > 0
-        ? formatWaitingWorkersLabel(activeWorkerWaits)
-        : hasBothSections
-          ? `${totalRows} recent`
-          : processRows.length > 0
-            ? `${processRows.length} ${processRows.length === 1 ? "process" : "processes"}`
-            : `${agentRows.length} ${agentRows.length === 1 ? "worker" : "workers"}`;
+    pausedApprovalCount > 0 && runningCount === 0
+      ? `${pausedApprovalCount} waiting on you`
+      : runningCount > 0
+        ? `${runningCount} running`
+        : activeWorkerWaits.length > 0
+          ? formatWaitingWorkersLabel(activeWorkerWaits)
+          : hasBothSections
+            ? `${totalRows} recent`
+            : processRows.length > 0
+              ? `${processRows.length} ${processRows.length === 1 ? "process" : "processes"}`
+              : `${agentRows.length} ${agentRows.length === 1 ? "worker" : "workers"}`;
 
   const target: FloatingRunningTarget | null =
     agentRows[0]?.target ??

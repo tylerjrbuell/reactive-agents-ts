@@ -28,6 +28,7 @@
     type AboutVersions,
   } from "$lib/settings-page.js";
   import BudgetsSection from "$lib/components/budgets/BudgetsSection.svelte";
+  import TrustRulesPanel from "$lib/components/settings/TrustRulesPanel.svelte";
   import OllamaEndpointRow from "$lib/components/settings/OllamaEndpointRow.svelte";
   import ProviderKeysPanel from "$lib/components/settings/ProviderKeysPanel.svelte";
   import VoiceSettingsPanel from "$lib/components/settings/VoiceSettingsPanel.svelte";
@@ -431,6 +432,10 @@
                 }}
               />            {/snippet}
           </SettingsRow>
+        </SettingsGroup>
+
+        <SettingsGroup id="trust-rules" title="Trust rules" icon="shield" description="Scoped approvals remembered across sessions, bots, workspaces, and global runs. Destructive actions always pause." bare>
+          <TrustRulesPanel />
         </SettingsGroup>
 
         <SettingsGroup id="budgets" title="Budgets" icon="dollar" description="Spend limits per run, day or month, with a warning threshold. The same budgets are on the Costs page." bare>

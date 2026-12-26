@@ -20,6 +20,7 @@
   import type { AutonomicEntry } from "$lib/autonomics.js";
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
   import { pendingReflexChatDraft } from "$lib/reflexes.js";
   import BotHomeDelegations from "$lib/components/autonomics/BotHomeDelegations.svelte";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
@@ -88,6 +89,7 @@
     loadedBotId = botId;
     homeSessionId = res.data.homeSessionId;
     delegationBatches = res.data.delegationBatches ?? [];
+    canonicalRunsStore.hydrateFromAutonomousRuns(res.data.autonomousRuns);
     onHomeChatLoaded?.({
       homeSessionId: res.data.homeSessionId,
       autonomousRuns: res.data.autonomousRuns,
@@ -185,7 +187,12 @@
     if (typeof window === "undefined") return;
     const onResourceChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<{ resource?: string; action?: string; id?: string }>).detail;
-      if (!detail || detail.resource !== "chat") return;
+      if (!detail) return;
+      if ((detail.resource === "runs" || detail.resource === "bot-workers") && entry.configured && homeSessionId) {
+        void loadHomeChat(entry.id, true);
+        return;
+      }
+      if (detail.resource !== "chat") return;
       const sid = targetSessionId;
       if (!sid) return;
       if (detail.id && detail.id !== sid) return;

@@ -91,6 +91,8 @@ import type { TriggerRecord } from "./services/triggers-eval.js";
 import { processesRouter } from "./api/processes.js";
 import { externalMcpRouter } from "./api/external-mcp.js";
 import { opsRouter } from "./api/ops.js";
+import { trustRouter } from "./api/trust.js";
+import { useTrustGrantDatabase } from "./services/sqlite-trust-grant-store.js";
 import { createBridgeOfferBroadcaster, createCortexOpOfferStore } from "./ops/offer-store.js";
 import type { ExternalMcpDeps } from "./services/external-mcp-server.js";
 import { createRunTokenService, ensureUserTokenFile, type RunTokenService } from "./services/run-tokens.js";
@@ -213,6 +215,8 @@ export async function startCortexServer(
   useVariableDatabase(runtime.rawDb);
   // Spend budgets: the start check and the per-run cap read them (services/budget-gate.ts).
   useBudgetDatabase(runtime.rawDb);
+  // Scoped TrustGrants: shared SQLite store injected into every built agent (services/sqlite-trust-grant-store.ts).
+  useTrustGrantDatabase(runtime.rawDb);
 
   // Provider keys saved in Settings live in the per-user key store shared with `rax`
   // (services/provider-key-store.ts); every build path reads them through `providerKeyForAgent`.
@@ -601,6 +605,7 @@ export async function startCortexServer(
           }),
         )
         .use(processesRouter(runtime.processes))
+        .use(trustRouter(opDeps))
         .use(externalMcpRouter({ config: mcpConfig, deps: opDeps }))
         .use(opsRouter({ tokens: runTokens, deps: opDeps, offers: offerStore, hasAccessToken: token !== undefined })),
     )

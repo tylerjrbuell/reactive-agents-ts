@@ -32,6 +32,7 @@ describe("settings page", () => {
       "Web search",
       "Voice",
       "Notifications",
+      "Trust rules",
       "Budgets",
       "Appearance",
       "Storage",

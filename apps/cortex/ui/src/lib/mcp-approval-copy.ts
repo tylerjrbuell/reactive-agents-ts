@@ -1,25 +1,38 @@
-import type { ApprovalCardLabels } from "@reactive-agents/ui-core";
+import {
+  pauseReasonCalloutOf,
+  type ApprovalCardLabels,
+  type PauseReasonKindWire,
+} from "@reactive-agents/ui-core";
 import { splitToolName } from "./tool-result-display.js";
 
 /**
- * Explicit F8(a) approval copy for MCP tools (`<server>/<tool>`): tells the operator why an
- * unannotated MCP tool paused for approval and names the 1-click toggle on that server.
+ * Explicit approval copy for MCP tools (`<server>/<tool>`): honors structured
+ * `pauseReasonKind` when present (so read-only-hinted or rug-pull tools never
+ * show a false "Unannotated" claim), falling back to the F8(a) unannotated copy
+ * for legacy untyped requests.
  */
-export function unannotatedMcpApprovalDetail(toolName: string): string | undefined {
+export function unannotatedMcpApprovalDetail(
+  toolName: string,
+  pauseReasonKind?: PauseReasonKindWire,
+): string | undefined {
+  if (pauseReasonKind !== undefined) {
+    return pauseReasonCalloutOf({ toolName, pauseReasonKind });
+  }
   const { server } = splitToolName(toolName);
   if (!server) return undefined;
   return `Unannotated MCP tool — approve or enable 'Trust read-only hints' on ${server}.`;
 }
 
 /**
- * Merge MCP F8(a) approval detail copy into an `ApprovalCard` `labels` override.
- * Non-MCP tools keep `base` unchanged.
+ * Merge structured `pauseReasonKind` / MCP approval detail copy into an
+ * `ApprovalCard` `labels` override.
  */
 export function approvalLabelsForTool(
   toolName: string,
   base?: Partial<ApprovalCardLabels>,
+  pauseReasonKind?: PauseReasonKindWire,
 ): Partial<ApprovalCardLabels> | undefined {
-  const mcpDetail = unannotatedMcpApprovalDetail(toolName);
+  const mcpDetail = unannotatedMcpApprovalDetail(toolName, pauseReasonKind);
   if (!mcpDetail) return base;
   const detail = base?.detail ? `${mcpDetail} ${base.detail}` : mcpDetail;
   return { ...base, detail };

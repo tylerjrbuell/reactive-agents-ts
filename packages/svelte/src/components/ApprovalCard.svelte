@@ -20,6 +20,7 @@
   import type { Snippet } from "svelte";
   import {
     approvalCardMode,
+    approvalToneOf,
     cardDismissKind,
     denyReasonOf,
     type ApprovalDecision,
@@ -45,6 +46,8 @@
     onHide?: (() => void) | undefined;
     /** Dismiss is a decision the host sends. Wins over `onHide`. */
     onDismiss?: (() => void) | undefined;
+    /** Deny and end the turn (clean 3rd action replacing duplicate Dismiss + Stop controls). */
+    onStopTurn?: (() => void) | undefined;
     /** The decision in flight: the buttons are replaced by its status line. */
     busy?: ApprovalDecision | "dismiss" | undefined;
     /** The status line while `busy`, in the host's wording; defaults to the label for the verb. */
@@ -77,6 +80,7 @@
     onDeny,
     onHide,
     onDismiss,
+    onStopTurn,
     busy,
     busyText,
     error,
@@ -95,6 +99,11 @@
   let denying = $state(false);
   let reason = $state("");
   const mode = $derived(approvalCardMode({ busy, denying }));
+  const tone = $derived(
+    approval.effect !== undefined || approval.pauseReasonKind !== undefined
+      ? approvalToneOf(approval)
+      : undefined,
+  );
   const dismissKind = $derived(cardDismissKind({ onHide, onDismiss }));
   const dismiss = $derived(dismissKind === "dismiss" ? onDismiss : dismissKind === "hide" ? onHide : undefined);
   const busyLine = $derived(busyText ?? (busy === "approve" ? labels.busyApprove : busy === "deny" ? labels.busyDeny : labels.busyDismiss));
@@ -113,6 +122,7 @@
   class="card {className}"
   data-ra-approval
   data-ra-tool={approval.toolName}
+  data-tone={tone}
   data-mode={mode}
   data-testid="approval-card"
   data-run-id={approval.runId}
@@ -147,7 +157,7 @@
     <div class="acts" data-testid="approval-actions">
       <RaButton variant="primary" data-action="approve" onclick={() => onApprove()}>{@render buttonIcon("check")}{labels.approve}</RaButton>
       <RaButton variant="danger" data-action="deny" onclick={() => (denying = true)}>{labels.deny}</RaButton>
-      {#if dismiss}<RaButton variant="ghost" data-action={dismissKind} onclick={() => dismiss?.()}>{labels.dismiss}</RaButton>{/if}
+      {#if onStopTurn}<RaButton variant="ghost" data-action="stop-turn" onclick={() => onStopTurn()}>Stop turn</RaButton>{:else if dismiss}<RaButton variant="ghost" data-action={dismissKind} onclick={() => dismiss?.()}>{labels.dismiss}</RaButton>{/if}
       {#if labels.note}<span class="note">{labels.note}</span>{/if}
     </div>
   {/if}
@@ -172,6 +182,15 @@
     width: 2px;
     border-radius: 2px;
     background: var(--ra-card-rail, var(--ra-warn));
+  }
+  .card[data-tone="calm"]::before {
+    background: var(--ra-card-rail-calm, var(--ra-accent, #6366f1));
+  }
+  .card[data-tone="warn"]::before {
+    background: var(--ra-card-rail-warn, var(--ra-warn, #f59e0b));
+  }
+  .card[data-tone="danger"]::before {
+    background: var(--ra-card-rail-danger, var(--ra-bad, #ef4444));
   }
   .h, .what, .busy, .err { margin: 0; }
   .what { color: var(--ra-fg); }

@@ -31,17 +31,32 @@
  * paused runs read from the durable store, which other chats and runs can share, and
  * whoever registered such a run above keeps answering it.
  */
+import { Effect } from "effect";
 import type { ReactiveAgent } from "@reactive-agents/runtime";
-import type { InteractionQuestion } from "@reactive-agents/core";
+import type {
+  InteractionQuestion,
+  PauseReasonKind,
+  PendingApprovalBatch,
+  TrustGrantApprovalPayload,
+} from "@reactive-agents/core";
 import { cortexLog } from "../cortex-log.js";
 import { emitResourceChanged } from "./resource-events.js";
 import { runCostSettled } from "./run-cost-settled.js";
+import { getTrustGrantStore } from "./sqlite-trust-grant-store.js";
 
 /** The paused gate as the framework reports it (`AgentResult.pendingApproval`). */
 export interface PendingGate {
   readonly gateId: string;
   readonly toolName: string;
   readonly args: unknown;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly effect?: string;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatch;
+  readonly expiredGrantId?: string;
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+  readonly judgeRationale?: string;
 }
 
 /** A human decision on a paused gate. */
@@ -55,9 +70,17 @@ export type DecideResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: "not-found" | "busy" | "failed"; readonly message: string };
 
-/** How a denial ends: `stop` ends the turn (the run is stopped, nothing resumes); without it the agent is told no and goes on. */
+/**
+ * Decision options: `stop` ends the turn (deny only); `grant` persists a scoped
+ * TrustGrant atomically on approval; `batchItemDecisions` carries per-item
+ * approve/deny overrides for a `PendingApprovalBatch`.
+ */
 export interface DecideOptions {
   readonly stop?: boolean;
+  readonly grant?: TrustGrantApprovalPayload;
+  readonly batchItemDecisions?: Readonly<
+    Record<string, { readonly approve: boolean; readonly reason?: string }>
+  >;
 }
 
 /** Owner of a paused run whose agent the registry must not drive or dispose. */
@@ -107,6 +130,46 @@ export interface PendingApprovalRow {
   readonly args: unknown;
   readonly chatSessionId?: string;
   readonly subAgent?: string;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly effect?: string;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatch;
+  readonly expiredGrantId?: string;
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+  readonly judgeRationale?: string;
+}
+
+/** Persist a `TrustGrantApprovalPayload` once to the shared SQLite TrustGrantStore when installed. */
+async function persistGrantIfPresent(
+  grant: TrustGrantApprovalPayload | undefined,
+  fallbackOwnerId: string,
+): Promise<void> {
+  if (!grant) return;
+  const store = getTrustGrantStore();
+  if (!store) return;
+  const result = await Effect.runPromise(
+    store
+      .upsert({
+        scope: grant.scope,
+        scopeOwnerId: grant.scopeOwnerId ?? fallbackOwnerId,
+        ...(grant.workspaceRoot !== undefined ? { workspaceRoot: grant.workspaceRoot } : {}),
+        target: grant.target,
+        ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
+        ...(grant.annotationsHash !== undefined ? { annotationsHash: grant.annotationsHash } : {}),
+        ...(grant.mcpTrustMode !== undefined ? { mcpTrustMode: grant.mcpTrustMode } : {}),
+        ...(grant.expiresAt !== undefined ? { expiresAt: grant.expiresAt } : {}),
+        ...(grant.ttlMs !== undefined ? { ttlMs: grant.ttlMs } : {}),
+        ...(grant.maxCalls !== undefined ? { maxCalls: grant.maxCalls } : {}),
+        ...(grant.maxCost !== undefined ? { maxCost: grant.maxCost } : {}),
+        ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
+      })
+      .pipe(
+        Effect.map((saved) => saved.id),
+        Effect.catchAll(() => Effect.succeed(undefined)),
+      ),
+  );
+  if (result) emitResourceChanged("trust", "grant", result);
 }
 
 /** Row identity: a run can hold several gates at once (parallel sub-agents). */
@@ -279,6 +342,14 @@ export const durableApprovals = {
           toolName: gate.toolName,
           args: gate.args,
           chatSessionId: sessionId,
+          ...(gate.pauseReasonKind !== undefined ? { pauseReasonKind: gate.pauseReasonKind } : {}),
+          ...(gate.effect !== undefined ? { effect: gate.effect } : {}),
+          ...(gate.reason !== undefined ? { reason: gate.reason } : {}),
+          ...(gate.batch !== undefined ? { batch: gate.batch } : {}),
+          ...(gate.expiredGrantId !== undefined ? { expiredGrantId: gate.expiredGrantId } : {}),
+          ...(gate.callsUsed !== undefined ? { callsUsed: gate.callsUsed } : {}),
+          ...(gate.maxCalls !== undefined ? { maxCalls: gate.maxCalls } : {}),
+          ...(gate.judgeRationale !== undefined ? { judgeRationale: gate.judgeRationale } : {}),
         });
         continue;
       }
@@ -356,9 +427,17 @@ export const durableApprovals = {
       // Always aimed at the wait found here (the oldest one without a `gateId`): parallel sub-agents
       // share the root run id, and a wait that ended meanwhile must not hand the answer to a paused run.
       const target = { gateId: row.gateId };
+      if (decision === "approved" && opts?.grant) {
+        await persistGrantIfPresent(opts.grant, source.chatSessionId ?? source.agentId);
+      }
       const answered =
         decision === "approved"
-          ? source.agent.approveRun(runId, { ...(reason ? { reason } : {}), ...target })
+          ? source.agent.approveRun(runId, {
+              ...(reason ? { reason } : {}),
+              ...target,
+              ...(opts?.grant ? { grant: opts.grant } : {}),
+              ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+            })
           : source.agent.denyRun(runId, reason?.trim() ? reason : "Denied in Cortex", target);
       // Resolves (or rejects) when the run ends; its own caller handles that.
       void answered.catch((e: unknown) => {
@@ -494,11 +573,16 @@ export const durableApprovals = {
       let costSettled: Promise<void> = Promise.resolve();
       let repaused = false;
       try {
+        if (decision === "approved" && opts?.grant) {
+          await persistGrantIfPresent(opts.grant, entry.agentId);
+        }
         const result =
           decision === "approved"
             ? await agent.approveRun(durableRunId, {
                 ...(reason ? { reason } : {}),
                 ...(gateId !== undefined ? { gateId } : {}),
+                ...(opts?.grant ? { grant: opts.grant } : {}),
+                ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
               })
             : await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
         // Either decision resumes the run, and it can pause again, at a gate or at a question: keep its agent.
