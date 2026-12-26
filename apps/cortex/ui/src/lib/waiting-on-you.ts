@@ -138,7 +138,11 @@ export interface WaitingRunRef {
   readonly chatSessionId?: string;
   /** Sub-agent runs never take a parent's approval. */
   readonly parentRunId?: string;
+  /** Run lifecycle status; settled runs (`completed`, `failed`, `cancelled`, `error`) are skipped in Pass 2 fallback. */
+  readonly status?: string;
 }
+
+const SETTLED_RUN_STATUSES: ReadonlySet<string> = new Set(["completed", "failed", "cancelled", "error"]);
 
 /** What a waiting run waits for. */
 export type WaitingFor =
@@ -199,11 +203,13 @@ export function waitingRunsOf<R extends WaitingRunRef>(
   }
 
   // Pass 2: fallback by chatSessionId / agentId for unmatched approvals only,
-  // never overwriting or attaching to a run that already matched by exact runId.
+  // never overwriting or attaching to a run that already matched by exact runId,
+  // and skipping already-settled runs so a completed fork never inherits a pending origin approval.
+  const isSettled = (r: R): boolean => r.status !== undefined && SETTLED_RUN_STATUSES.has(r.status);
   for (const a of unmatched) {
     const run = a.chatSessionId
-      ? newest((r) => r.chatSessionId === a.chatSessionId && !exactMatchedRuns.has(r.runId))
-      : newest((r) => r.agentId === a.agentId && !exactMatchedRuns.has(r.runId));
+      ? newest((r) => r.chatSessionId === a.chatSessionId && !exactMatchedRuns.has(r.runId) && !isSettled(r))
+      : newest((r) => r.agentId === a.agentId && !exactMatchedRuns.has(r.runId) && !isSettled(r));
     if (!run) continue;
     attachApproval(run.runId, a);
   }
