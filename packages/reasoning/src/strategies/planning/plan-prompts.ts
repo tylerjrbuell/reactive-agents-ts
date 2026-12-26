@@ -10,9 +10,10 @@
  * All functions are pure (no Effect, no LLM calls) — string template assembly only.
  */
 
-import type { ShellCommandPolicy } from "@reactive-agents/tools";
+import type { AvailableLazyServer, ShellCommandPolicy } from "@reactive-agents/tools";
 import type { PlanStep } from "../../types/plan.js";
 import { renderCatalog, renderPlanProducerContext, type PlanProducerContext } from "../../kernel/policy/plan-producer-context.js";
+import { buildPreActOrientation } from "../../kernel/capabilities/attend/pre-act-orientation.js";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -48,6 +49,8 @@ export interface PlanGenerationInput {
   modelTier: ModelTier;
   /** Per-tool minimum call counts from the classifier (e.g. { "web-search": 4 }). */
   requiredToolQuantities?: Readonly<Record<string, number>>;
+  /** Optional unloaded lazy MCP servers for Pre-Act Orientation. */
+  lazyServers?: readonly AvailableLazyServer[];
 }
 
 export interface StepExecutionInput {
@@ -244,6 +247,14 @@ export function buildPlanGenerationPrompt(input: PlanGenerationInput): string {
   // Section 1b: the rest of the shared planner context (today's date and argument rule, tool effects, interaction), when it applies.
   const contextLines = input.context ? renderPlanProducerContext(input.context) : "";
   if (contextLines) sections.push(contextLines);
+
+  // Section 1c: Pre-Act Orientation (only when specialized tools or unloaded lazy MCP servers exist).
+  const orientationBlock = buildPreActOrientation({
+    schemas: input.tools.map((t) => ({ name: t.name })),
+    ...(input.lazyServers ? { lazyServers: input.lazyServers } : {}),
+    tier: input.modelTier,
+  });
+  if (orientationBlock) sections.push(orientationBlock);
 
   // Section 2: Available Tools — render description + per-param detail when
   // available so the planner sees tool semantics (not just a bare signature).

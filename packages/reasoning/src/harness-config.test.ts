@@ -34,7 +34,7 @@ describe("resolveHarnessConfig — precedence", () => {
 // drop the explicit-mode short-circuit in defaultToolDisclosureMode ->
 // "explicit auto on large" fails.
 describe("per-tier disclosure default", () => {
-  const AUTO = { lazy: true, index: true, discovery: false };
+  const AUTO = { lazy: true, index: true, discovery: true };
   const DISCOVER = { lazy: true, index: false, discovery: true };
   const EXPECTED = { local: "auto", mid: "auto", large: "discover", frontier: "discover" } as const;
   const switches = (r: ReturnType<typeof resolveHarnessConfig>) => ({ lazy: r.lazyDisclosure, index: r.toolIndex, discovery: r.toolDiscovery });
@@ -131,9 +131,9 @@ describe("fromDisclosureMode — the profile field becomes real", () => {
     });
   });
 
-  it("auto = the tool schema allocator (prune plus its index), no discovery round trips", () => {
+  it("auto = the tool schema allocator (prune plus its index), keeping toolDiscovery available when lazy/deferred tools exist", () => {
     expect(fromDisclosureMode("auto")).toEqual({
-      lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "auto",
+      lazyDisclosure: true, toolIndex: true, disclosureMode: "auto",
     });
   });
 

@@ -3,11 +3,12 @@
 // A caller-supplied plan (core or strategy shape) replaces the planner LLM call
 // in blueprint and plan-execute. The plan is validated first: a bad dependency
 // graph or an empty plan is a typed ExecutionError, never a half-run.
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { LLMService } from "@reactive-agents/llm-provider";
 import { findPlanDependencyProblem } from "@reactive-agents/core";
 import type { Plan as CorePlan } from "@reactive-agents/core";
 import { ExecutionError } from "../../errors/errors.js";
+import { RunEnvelope } from "../../kernel/envelope/run-envelope.js";
 import { LLMPlanOutputSchema, hydratePlan } from "../../types/plan.js";
 import type { Plan, PlanContext } from "../../types/plan.js";
 import { fromCorePlan, isCorePlan, toCorePlan } from "../../types/plan-adapters.js";
@@ -100,6 +101,8 @@ export const obtainPlan = (
     return adoptInputPlan(p.input.plan, ctx, p.strategy).pipe(Effect.flatMap((plan) => grounded(plan, "", false)));
   }
   return Effect.gen(function* () {
+    const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+    const lazyServers = envelope?.rails.availableLazyServers?.();
     const planPrompt = buildPlanGenerationPrompt({
       goal: p.goal,
       tools: [...producer.tools],
@@ -107,6 +110,7 @@ export const obtainPlan = (
       pastPatterns: [...p.pastPatterns],
       modelTier: resolveProfile(p.input.modelId ?? "mid").tier,
       requiredToolQuantities: p.input.requiredToolQuantities,
+      ...(lazyServers && lazyServers.length > 0 ? { lazyServers } : {}),
     });
     const planResult = yield* extractStructuredOutput({
       schema: LLMPlanOutputSchema,

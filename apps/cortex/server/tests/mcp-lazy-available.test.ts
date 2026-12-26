@@ -35,7 +35,7 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
     setMcpServerEnabled(db, "srv-disabled", false);
 
     const lazy = availableLazyServers(db);
-    expect(lazy).toEqual([
+    expect(lazy).toMatchObject([
       {
         name: "notion",
         toolCount: 2,
@@ -159,7 +159,7 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
       },
     });
 
-    expect(ext.availableLazyServers?.()).toEqual([
+    expect(ext.availableLazyServers?.()).toMatchObject([
       {
         name: "airbnb",
         toolCount: 1,

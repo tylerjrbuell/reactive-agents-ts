@@ -58,8 +58,22 @@ describe("availableLazyServers", () => {
     ]);
 
     expect(availableLazyServers(db)).toEqual([
-      { name: "airbnb", toolCount: 1, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
-      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
+      {
+        name: "airbnb",
+        toolCount: 1,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+        summary: "Search listings",
+        sampleTools: ["search_listings"],
+      },
+      {
+        name: "notion",
+        toolCount: 2,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+        summary: "Fetch page; Search pages",
+        sampleTools: ["get_page", "search"],
+      },
     ]);
 
     const state = new McpLazyTurnState();
@@ -67,7 +81,14 @@ describe("availableLazyServers", () => {
     const loaded = new Set(state.loadedIds("sess-1", db));
 
     expect(availableLazyServers(db, loaded)).toEqual([
-      { name: "notion", toolCount: 2, loadToolName: LOAD_MCP_SERVER_TOOL_NAME, loadToolParam: "server" },
+      {
+        name: "notion",
+        toolCount: 2,
+        loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
+        loadToolParam: "server",
+        summary: "Fetch page; Search pages",
+        sampleTools: ["get_page", "search"],
+      },
     ]);
   });
 
@@ -94,7 +115,7 @@ describe("availableLazyServers", () => {
       await Effect.runPromise(discover({ query: "notion search pages" })),
     );
     expect(before).toContain(
-      "Lazy MCP server 'notion' (2 tools) is available but NOT loaded yet.",
+      "Lazy MCP server 'notion' (2 tools: get_page, search) is available but NOT loaded yet.",
     );
     expect(before).toContain("load_mcp_server({ server: 'notion' })");
 
@@ -351,7 +372,7 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     expect(failed.status).toBe("needs-sign-in");
     expect(String(failed.message)).toContain("could not connect mid-run");
     expect(state.loadedIds("sess-live", db)).toEqual([]);
-    expect(availableLazyServers(db, new Set(), { failedServers: new Map([["srv-notion", "401 unauthorized"]]) })).toEqual([
+    expect(availableLazyServers(db, new Set(), { failedServers: new Map([["srv-notion", "401 unauthorized"]]) })).toMatchObject([
       {
         name: "notion",
         toolCount: 20,

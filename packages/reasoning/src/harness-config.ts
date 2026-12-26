@@ -982,7 +982,7 @@ export function fromDisclosureMode(mode: ToolDisclosureMode): HarnessConfig {
       return { lazyDisclosure: true, toolDiscovery: true, toolIndex: false, disclosureMode: mode };
     case "auto":
     case "index":
-      return { lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "auto" };
+      return { lazyDisclosure: true, toolIndex: true, disclosureMode: "auto" };
   }
 }
 

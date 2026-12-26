@@ -9,6 +9,7 @@ import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 import type { SkillsContext } from "../kernel/state/kernel-state.js";
 import type { RunAssessment } from "../kernel/assessment/assess.js";
 import type { ResolvedHarness } from "../harness-config.js";
+import type { AvailableLazyServer } from "@reactive-agents/tools";
 
 export interface AssemblyInput {
   readonly log: EventLog;
@@ -111,6 +112,10 @@ export interface AssemblyInput {
      * this; absent ⇒ no tools array is billed (a request with no allocator).
      */
     schemaTokens?: number;
+    /** Unloaded lazy MCP servers for Turn-0 Pre-Act Orientation (absent = none). */
+    lazyServers?: readonly AvailableLazyServer[];
+    /** True when additional tools exist beyond the visible surface (deferred / indexed). */
+    hasDeferredTools?: boolean;
   };
 }
 

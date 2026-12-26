@@ -154,7 +154,13 @@ export const resolveRunSkills = (args: {
 
     const loaded = new Set(resolved.autoActivate.map((s) => s.name));
     const unloaded = resolved.catalog.filter((s) => !loaded.has(s.name));
-    const catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
+    let catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
+    if (catalogXml && loaded.size > 0 && catalogXml.endsWith("</available_skills>")) {
+      const activeTags = [...loaded]
+        .map((n) => `  <skill status="active"><name>${n}</name><description>already active in context — do not re-activate</description></skill>`)
+        .join("\n");
+      catalogXml = catalogXml.replace("</available_skills>", `${activeTags}\n</available_skills>`);
+    }
     const scanRoot = root ?? process.cwd();
     const scanOptions = {
       agentId: config.agentId,

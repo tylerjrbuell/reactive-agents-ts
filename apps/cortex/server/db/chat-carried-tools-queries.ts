@@ -32,3 +32,25 @@ export function setChatCarriedTools(db: Database, sessionId: string, names: read
     sessionId,
   );
 }
+
+/** The session's stored activated skill names; empty for none, a legacy row (NULL) or a corrupt value. */
+export function getChatActivatedSkills(db: Database, sessionId: string): string[] {
+  const row = db.prepare(`SELECT activated_skills_json FROM cortex_chat_sessions WHERE session_id = ?`).get(sessionId) as
+    | { activated_skills_json: string | null }
+    | undefined;
+  if (!row?.activated_skills_json) return [];
+  try {
+    const raw: unknown = JSON.parse(row.activated_skills_json);
+    return Array.isArray(raw) ? raw.filter((n): n is string => typeof n === "string" && n !== "") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Replace the session's carried activated skill names (an empty list stores NULL). */
+export function setChatActivatedSkills(db: Database, sessionId: string, names: readonly string[]): void {
+  db.prepare(`UPDATE cortex_chat_sessions SET activated_skills_json = ? WHERE session_id = ?`).run(
+    names.length > 0 ? JSON.stringify(names) : null,
+    sessionId,
+  );
+}

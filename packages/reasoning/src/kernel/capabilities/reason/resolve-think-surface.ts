@@ -225,6 +225,15 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     );
     const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, [...loaded]);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
+    const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+    const lazyServers = envelope?.rails.availableLazyServers?.() ?? [];
+    const unloadedLazyLoadTools = [
+      ...new Set(
+        lazyServers
+          .filter((s) => (s.status ?? "unloaded") === "unloaded")
+          .map((s) => s.loadToolName ?? "load_mcp_server"),
+      ),
+    ];
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema([...augmentedToolSchemas, ...hydrated], input.allToolSchemas, offload),
       finalAnswerSchema: {
@@ -261,6 +270,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       // Consumer-intent floor, carried separately from classifier relevance so
       // `hasClassification` above stays honest.
       floorTools: offload ? [...(input.builtinFloorTools ?? []), COMPUTE_TOOL] : (input.builtinFloorTools ?? []),
+      ...(unloadedLazyLoadTools.length > 0 ? { lazyLoadTools: unloadedLazyLoadTools } : {}),
       harness: h,
       iteration: state.iteration,
       withheld,
@@ -281,7 +291,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
           tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
           nativeFC: context.toolCallingDriver.mode === "native-fc",
         }),
-        focused: Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope))?.rails.focusedTools ?? [],
+        focused: envelope?.rails.focusedTools ?? [],
         calledOk: calledOkTools(state.steps),
         argumentErrors: argumentErrorTools(state.steps),
         compactSuccess: compactSuccessTools(state.steps),
@@ -382,6 +392,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       : rawSystemPrompt;
 
 
+    const hasDeferredTools =
+      liveCatalog.length > promptSchemas.length ||
+      toolSurface.allocation?.entries !== undefined &&
+      [...toolSurface.allocation.entries.values()].some((e) => e.presentation === "index");
+
     // Payload seam — inputs the request core and downstream stages need.
     return {
       state,
@@ -395,6 +410,8 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       surfaceGateNarrowed,
       deniedToolNames,
       h,
+      lazyServers,
+      hasDeferredTools,
     };
   });
 }

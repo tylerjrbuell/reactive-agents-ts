@@ -283,6 +283,12 @@ export interface SessionOptions {
    */
   initialCarriedTools?: readonly string[];
   /**
+   * Skill names activated in earlier turns of this conversation, read back from
+   * `session.activatedSkills()` before the session was dropped. Re-seeded into
+   * subsequent turns (LRU newest 5 kept) so models do not re-call `activate-skill`.
+   */
+  initialActivatedSkills?: readonly string[];
+  /**
    * Live environment facts (model, tools, skills, docs, goal...) read at each turn
    * boundary. When supplied, a change between two turns publishes one
    * `EnvironmentChanged` event and tells the model what changed. Absent ⇒ no
@@ -535,6 +541,16 @@ export class AgentSession {
    */
   carriedTools(): readonly string[] {
     return this.engine?.carry.discovered.names ?? [];
+  }
+
+  /**
+   * Skill names the conversation carries into its next turn (activated via
+   * `activate-skill` in earlier turns, LRU newest 5 kept). Persist them and pass
+   * them back as `initialActivatedSkills` when rebuilding the session.
+   * Empty for legacy (non-engine) sessions.
+   */
+  activatedSkills(): readonly string[] {
+    return this.engine?.carry.activatedSkills.names ?? [];
   }
 
   private _planMeta?: SessionPlanMeta;
