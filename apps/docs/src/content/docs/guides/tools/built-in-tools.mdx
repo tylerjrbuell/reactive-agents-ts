@@ -26,7 +26,7 @@ These tools are registered internally as soon as you call `.withTools()`, but ea
 | `file-write` | file | Write file contents (requires approval) | — |
 | `file-edit` | file | Replace text in existing files (use instead of `file-write` for edits; requires approval) | — |
 | `code-execute` | code | Execute JavaScript/TypeScript (Bun, the default) or Python 3 (`language: "python"`) in a host subprocess (`cwd: "/tmp"`, minimal env). Not isolated; no shell commands. See [code-execute](#code-execute) | Python needs `python3` on the host `PATH` |
-| `crypto-price` | data | Get current prices for 30+ cryptocurrencies via CoinGecko's free public API | — |
+| `crypto-price` | data | Get current prices for 50+ cryptocurrencies via CoinGecko's free public API | — |
 
 `http-get` only fetches public addresses. It resolves the host once, checks every answer, and connects to that checked address (and re-checks each redirect hop), so a hostname that later resolves to a private or metadata address (DNS rebinding) is never reached. Credentials you pass in `headers` are dropped when a redirect leaves the original origin. Set `RA_HTTP_ALLOW_PRIVATE=1` to allow trusted local targets. A 4xx or 5xx response, or a 200 whose body is a short (under 2 KB) "not found" page, is returned as a tool failure that names the status and URL, not as a success.
 
@@ -95,7 +95,7 @@ Fetches current cryptocurrency prices from [CoinGecko's free public API](https:/
 | `coins` | `string[]` | yes | Array of coin symbols, e.g. `["BTC", "ETH", "SOL"]`. Case-insensitive. Always batch multiple coins into a single call. |
 | `currency` | `string` | no | Quote currency. Default: `"usd"`. Also accepts: `eur`, `gbp`, `jpy`, `btc`, `eth`. |
 
-**Supported symbols:** BTC, ETH, XRP, XLM, SOL, ADA, DOGE, DOT, AVAX, MATIC/POL, LINK, LTC, BCH, UNI, ATOM, NEAR, ARB, OP, SUI, APT, TRX, TON, SHIB, PEPE, FIL, ICP, VET, ALGO, HBAR.
+**Supported symbols:** BTC, ETH, XRP, XLM, SOL, ADA, DOGE, DOT, AVAX, MATIC/POL, LINK, LTC, BCH, UNI, ATOM, NEAR, ARB, OP, SUI, APT, TRX, TON, SHIB, PEPE, FIL, ICP, VET, ALGO, HBAR, BNB, USDT, USDC, XMR, XNO (also NANO, XRB), ETC, AAVE, MKR, CRO, BONK, WIF, FLOKI, INJ, SEI, TIA, WLD, FET, JUP, ONDO, SAND, MANA, AXS, GALA, GRT, IMX, STX.
 
 Prices are cached for 60 seconds — rapid repeated calls within a session return immediately without hitting the network. Responses include a `notFound: true` flag for any unrecognized symbol rather than failing the whole call.
 
