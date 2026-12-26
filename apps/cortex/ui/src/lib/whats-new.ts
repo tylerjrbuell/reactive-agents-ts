@@ -35,17 +35,87 @@ export const WHATS_NEW_RELEASES: readonly WhatsNewRelease[] = [
       {
         kind: "new",
         title: "Offer cards in chat",
-        detail: "When chat proposes creating or configuring something, it shows a Create / Dismiss card; the proposal is validated first and nothing changes until you accept.",
+        detail: "When chat proposes creating or configuring something, it shows a card you can accept or dismiss; the proposal is validated first and nothing changes until you accept.",
+      },
+      {
+        kind: "improved",
+        title: "Webhook Reflexes are signed by default",
+        detail: "A webhook Reflex you create in the UI gets a signing secret, shown once, unless you name your own secret or allow unsigned requests. An unsigned or badly signed request cannot fire a Reflex that has not opted in. Existing webhooks with no secret keep accepting unsigned requests and show an Unsigned chip.",
+      },
+      {
+        kind: "new",
+        title: "Tool surface tab",
+        detail: "The run Inspector shows, for the latest iteration, which tools the model could call, which it saw but could not call, and which were hidden, with the reasons. You can search by tool name or reason.",
+      },
+      {
+        kind: "new",
+        title: "Weak evidence is flagged on the answer",
+        detail: "A chat answer or a desk run's Answer panel shows a flag when the run made no tool call, its evidence trail has a hole, or the verifier did not pass. It grades the whole run, not single statements, and Open receipt shows the details.",
       },
       {
         kind: "new",
         title: "Scratch workspace per unattached chat",
-        detail: "Chats and desk runs with no workspace attached get their own scratch directory instead of writing into the working tree.",
+        detail: "Chats and desk runs that use tools with no workspace attached work in their own scratch directory instead of the working tree.",
       },
       {
         kind: "improved",
         title: "Five approval postures",
-        detail: "The approval posture selector in Settings and the UI uses the framework's five postures, forwarded to chats, runs and gateway agents alike.",
+        detail: "The posture selector in Settings and across the UI offers the framework's five approval postures plus Explicit, forwarded to chats, runs and gateway agents alike.",
+      },
+      {
+        kind: "new",
+        title: "Background commands",
+        detail: "Ask an agent to run a shell command in the background. It returns at once, shows in the Background processes popover, and stops when the server stops.",
+      },
+      {
+        kind: "improved",
+        title: "Clearer shell results",
+        detail: "Error output has its own collapsible section, a failed command shows its exit code, and long results keep both after a reload.",
+      },
+      {
+        kind: "improved",
+        title: "Approval judge trail",
+        detail: "When the judge hands a tool call to you, the run view lists its decision and reason.",
+      },
+      {
+        kind: "fixed",
+        title: "Approving a freshly loaded MCP tool",
+        detail: "Approving a tool of a server loaded in the same chat turn now resumes the run instead of failing.",
+      },
+      {
+        kind: "fixed",
+        title: "Sub-agent approvals can be answered",
+        detail: "Approve and Deny now reach a sub-agent that waits for you in chats, desk runs and bots, instead of answering \"not found\", and an approved shell, MCP or custom tool call runs. Stopping the run or deleting the chat also ends the wait. A sub-agent's calls also meet the same approval judge as its parent's, with the same model and timeout.",
+      },
+      {
+        kind: "fixed",
+        title: "Approval judge gets time to answer",
+        detail: "The approval judge now waits up to 10 s with Ollama (3 s with other backends) before it asks you. Timeout (ms) in the Lab's Judgment section now sets this wait too.",
+      },
+      {
+        kind: "fixed",
+        title: "Saved defaults apply to new runs and chats",
+        detail: "Lab, the first chat and new-chat forms open on your saved provider and model. Beacon runs, Lab runs, new chats and new Autonomics that do not choose their own use your saved provider, model and tool posture. The Settings model picker no longer picks the first listed model for you.",
+      },
+      {
+        kind: "fixed",
+        title: "Paused continued and forked runs can be answered",
+        detail: "A continued or forked desk run that pauses for an approval or a question can now be answered, even when it came from a run that was still waiting.",
+      },
+      {
+        kind: "fixed",
+        title: "Flooding background commands",
+        detail: "A background command that floods output no longer starves the server, and Stop still answers promptly. The kept output stays capped and marked truncated.",
+      },
+      {
+        kind: "fixed",
+        title: "Destructive actions ask first",
+        detail: "Deleting a chat, eval case or saved prompt, removing a saved voice key or goal schedule, and resetting Settings now ask first.",
+      },
+      {
+        kind: "fixed",
+        title: "Edit and rerun restores run settings",
+        detail: "Lab and the desk can pick a tool posture, and Edit and rerun now restores the run's recorded agent settings, including posture, workspace and MCP servers.",
       },
       {
         kind: "fixed",

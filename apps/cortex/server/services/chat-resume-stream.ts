@@ -58,6 +58,31 @@ export function resumeProgressEvent(event: AgentEvent): AgentStreamEvent | undef
         ...(cut ? { resultTruncated: true } : {}),
       };
     }
+    case "LLMRequestCompleted": {
+      if (typeof event.tokensUsed !== "number" || !Number.isFinite(event.tokensUsed)) return undefined;
+      if (typeof event.requestId !== "string" || event.requestId.length === 0) return undefined;
+      const tokensIn = typeof event.tokensIn === "number" ? event.tokensIn : undefined;
+      const tokensOut = typeof event.tokensOut === "number" ? event.tokensOut : undefined;
+      return {
+        _tag: "TokenUsage",
+        callId: event.requestId,
+        tokensTotal: event.tokensUsed,
+        ...(tokensIn !== undefined ? { tokensIn } : {}),
+        ...(tokensOut !== undefined ? { tokensOut } : {}),
+        estimated: tokensIn === undefined || tokensOut === undefined,
+        ...(typeof event.cacheReadTokensIn === "number" ? { cacheReadTokensIn: event.cacheReadTokensIn } : {}),
+        ...(typeof event.cacheCreationTokensIn === "number" ? { cacheCreationTokensIn: event.cacheCreationTokensIn } : {}),
+        ...(typeof event.billedTokens === "number" ? { billedTokens: event.billedTokens } : {}),
+        ...(typeof event.reasoningTokens === "number" ? { reasoningTokens: event.reasoningTokens } : {}),
+        model: typeof event.model === "string" ? event.model : "",
+        provider: typeof event.provider === "string" ? event.provider : "",
+        durationMs: typeof event.durationMs === "number" ? event.durationMs : 0,
+        ...(typeof event.firstTokenMs === "number" && Number.isFinite(event.firstTokenMs) ? { firstTokenMs: event.firstTokenMs } : {}),
+        ...(typeof event.estimatedCost === "number" && Number.isFinite(event.estimatedCost) ? { costUsd: event.estimatedCost } : {}),
+        ...(event.priceSource !== undefined ? { priceSource: event.priceSource } : {}),
+        ...(typeof event.iteration === "number" ? { iteration: event.iteration } : {}),
+      };
+    }
     default:
       return undefined;
   }
@@ -105,6 +130,23 @@ export async function* resumeEventStream(
   yield* runEventStream(agent, () => agent.resumeRun(runId, options), onSettled, steps);
 }
 
+/** How often a followed run's agent is asked for gates the bus does not report (milliseconds). */
+const GATE_POLL_MS = 150;
+
+/** A gate a followed run waits on, as the agent lists it. */
+export interface WaitingGate {
+  readonly runId: string;
+  readonly gateId: string;
+  readonly toolName: string;
+  readonly args: unknown;
+  readonly subAgent?: string | undefined;
+}
+
+/** Where a followed run's extra gates come from (see {@link runEventStream}). */
+export interface GateWatch {
+  readonly list: () => Promise<readonly WaitingGate[]>;
+}
+
 /** What a followed run ended with: its result, or the failure that stopped it. */
 export type RunSettled = { readonly result: AgentResult } | { readonly error: unknown };
 
@@ -122,11 +164,36 @@ export async function* runEventStream(
   start: () => Promise<AgentResult>,
   onSettled: (outcome: RunSettled) => void | Promise<void>,
   steps?: StrategyStepLog,
+  gates?: GateWatch,
 ): AsyncGenerator<ChatStreamEvent> {
   const queue: AgentStreamEvent[] = [];
   let wake: (() => void) | undefined;
   let iterations = 0;
   steps?.beginTurn();
+  // A resumed run can block on a gate the bus never reports (a sub-agent's live wait): poll the
+  // agent's own list and announce each gate once, as the framework's stream does.
+  const announced = new Set<string>();
+  let polling = false;
+  const poll = gates
+    ? setInterval(() => {
+        if (polling) return;
+        polling = true;
+        void gates
+          .list()
+          .then((rows) => {
+            for (const r of rows) {
+              if (announced.has(r.gateId)) continue;
+              announced.add(r.gateId);
+              queue.push({ _tag: "ApprovalRequested", runId: r.runId, gateId: r.gateId, toolName: r.toolName, args: r.args, ...(r.subAgent !== undefined ? { subAgent: r.subAgent } : {}) });
+              wake?.();
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            polling = false;
+          });
+      }, GATE_POLL_MS)
+    : undefined;
   const onEvent = (event: AgentEvent): void => {
     if (event._tag === "ReasoningStepCompleted") wake?.();
     const projected = resumeProgressEvent(event);
@@ -162,6 +229,7 @@ export async function* runEventStream(
     }
   } finally {
     detach?.();
+    if (poll) clearInterval(poll);
   }
   yield* steps?.drain() ?? [];
   while (queue.length > 0) yield queue.shift()!;

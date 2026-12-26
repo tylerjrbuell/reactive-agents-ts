@@ -38,6 +38,10 @@ import { terminatedByOfIntent, type ModelAnswerIntent } from "./intent-terminate
 import { guardDisabled } from "../../../harness-config.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
 import { tryAutoJoinBackgroundChildren } from "../../utils/background-children.js";
+import { detectZeroCallFabrication } from "./zero-call-fabrication.js";
+import { transitionState } from "../../state/kernel-state.js";
+import { appendGuidanceText } from "../../state/guidance-channel.js";
+import { makeStep } from "../sense/step-utils.js";
 
 /** The gate's decision on a model proposal and the next state. `arbiter` = the Arbitrator owned it outright. */
 export interface ModelExitDisposition {
@@ -77,6 +81,34 @@ export function disposeModelExit(
       return { decision: "deny", state: autoJoined };
     }
     const origin = proposalOrigin(intent);
+    // Zero-token calls===0 fabrication guard: when tools are available, zero
+    // tools have been called, and the model answers a workspace/repo/live-data
+    // task with concrete repo/commit/live-data claims or an unexecuted tool
+    // snippet, reject ONCE with a corrective retry instructing it to call a tool.
+    const ZERO_CALL_GUARD_PREFIX = "⚠️ zero-call fabrication guard:";
+    if (
+      origin.proposedBy === "model" &&
+      state.toolsUsed.size === 0 &&
+      !state.steps.some((s) => s.type === "harness_signal" && s.content.startsWith(ZERO_CALL_GUARD_PREFIX))
+    ) {
+      const availableNames = (input.availableToolSchemas ?? []).map((t) => t.name);
+      const fab = detectZeroCallFabrication(input.task, intent.output, availableNames);
+      if (fab !== null) {
+        const toolHint = fab.suggestedTools.join(", ");
+        const guidance = `Do not answer from memory or print unexecuted tool calls. ${fab.reason} Invoke the appropriate tool (${toolHint}) now to verify the facts before answering.`;
+        return {
+          decision: "deny",
+          state: transitionState(state, {
+            status: "thinking",
+            pendingGuidance: appendGuidanceText(state.pendingGuidance, "errorRecovery", guidance),
+            steps: [
+              ...state.steps,
+              makeStep("harness_signal", `${ZERO_CALL_GUARD_PREFIX} ${fab.reason}`),
+            ],
+          }),
+        };
+      }
+    }
     const deliverable = modelSynthesisDeliverable({
       type: "thought",
       content: intent.output,

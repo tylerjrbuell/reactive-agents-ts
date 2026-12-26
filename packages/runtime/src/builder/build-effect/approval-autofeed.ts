@@ -22,6 +22,7 @@ import type {
   AuthoredApprovalPolicy,
   ConfiguredApprovalPolicy,
 } from "@reactive-agents/reasoning";
+import type { BuilderState } from "../withers/_state.js";
 
 /** The slice of a tool definition that decides whether it needs approval. */
 export interface ApprovalFlaggable {
@@ -87,6 +88,53 @@ export function approvalCommandsOf(
 ): readonly string[] | undefined {
   const commands = policy?.commands;
   return commands !== undefined && commands.length > 0 ? [...commands] : undefined;
+}
+
+/**
+ * The approval policy an agent runs under, from every builder surface that sets
+ * a part of it: `.withApprovalPolicy()`, the tool posture and judge settings of
+ * `.withPolicy({ tools })`, and `.withJudgment()` (judge model and timeout).
+ * `undefined` when none of them asks for an approval gate. Pure.
+ *
+ * The ONE merge: the agent and its sub-agents both take their policy from here,
+ * so a sub-agent's gated call meets the same judge. The result is still
+ * author-stage: `mode` is set only when the author set it. Each runtime decides
+ * an unset mode and folds in its own tools with {@link configureApprovalPolicy}.
+ * A durable agent's default, `detach`, is not a sub-agent's: a sub-agent has no
+ * run store, so it would wait live, without a limit, for a person.
+ */
+export function resolveApprovalPolicy(
+  state: Pick<BuilderState, "_approvalPolicy" | "_policy" | "_judgmentOptions">,
+): AuthoredApprovalPolicy | undefined {
+  const authored = state._approvalPolicy;
+  const toolPolicy = state._policy?.tools;
+  const postureIsAuto = toolPolicy?.posture === "auto";
+  const judged =
+    toolPolicy?.posture === "answer-for-me" ||
+    authored?.answerForMe !== undefined ||
+    (postureIsAuto && toolPolicy?.answerForMe !== undefined);
+  if (authored === undefined && !judged) return undefined;
+  if (!judged) return authored;
+  const model =
+    authored?.answerForMe?.model ?? toolPolicy?.answerForMe?.model ?? state._judgmentOptions?.model;
+  // Unset everywhere: the judge uses its backend's default (`defaultAnswerTimeoutMs`).
+  const timeoutMs = [
+    authored?.answerForMe?.timeoutMs,
+    toolPolicy?.answerForMe?.timeoutMs,
+    state._judgmentOptions?.timeoutMs,
+  ].find((ms) => ms !== undefined && Number.isFinite(ms) && ms > 0);
+  return {
+    ...authored,
+    answerForMe: {
+      ...toolPolicy?.answerForMe,
+      ...authored?.answerForMe,
+      ...(model !== undefined ? { model } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      // Auto Stage-2: restrict judging to unknown-effect calls on System-1 backends only;
+      // destructive calls and non-System-1/session-LLM fallbacks always pause for a person.
+      ...(postureIsAuto ? { allowedEffects: ["unknown" as const], system1Only: true } : {}),
+    },
+  };
 }
 
 /**

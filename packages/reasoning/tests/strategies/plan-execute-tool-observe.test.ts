@@ -14,6 +14,7 @@ import { Effect, Layer } from "effect";
 import { LLMService, TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { HarnessPipeline, RegistrationHarness } from "@reactive-agents/core";
+import { executeBlueprint } from "../../src/strategies/blueprint.js";
 import { executePlanExecute } from "../../src/strategies/plan-execute.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -444,6 +445,95 @@ describe("plan-execute plan steps are checklist rows", () => {
   });
 });
 
+// A tool may do its work and reply with nothing (an MCP result with `content: []`).
+// The plan step is done; the ledger still marks the result empty for the receipt.
+describe.each([
+  ["plan-execute", executePlanExecute],
+  ["blueprint", executeBlueprint],
+] as const)("%s: a tool_call step that succeeded and returned nothing is done", (_name, execute) => {
+  const tool = (name: string) => ({ ...WEB_SEARCH_SCHEMA, name });
+  const call = (toolName: string, query = "q", dependsOn?: string[]) => ({
+    title: `Call ${toolName}`, instruction: `call ${toolName}`, type: "tool_call", toolName,
+    toolArgs: { query }, rationale: { why: "asked", confidence: 0.9 }, ...(dependsOn ? { dependsOn } : {}),
+  });
+
+  const run = async (steps: readonly unknown[], replies: Readonly<Record<string, string>>, answer = "Synthesized answer.") => {
+    const executed: { toolName: string; query: unknown }[] = [];
+    const prompts: string[] = [];
+    // Consumed in call order; blueprint makes no reflect call and skips that turn.
+    const turns = TestLLMServiceLayer([
+      { json: { steps } },
+      { match: "GOAL:", text: "SATISFIED: complete." },
+      { match: "Execution results", text: answer },
+    ]);
+    const llm = Layer.effect(LLMService, Effect.map(LLMService, (inner) => LLMService.of({
+      ...inner,
+      complete: (req) => {
+        prompts.push(req.messages.map((m) => String(m.content)).join("\n"));
+        return inner.complete(req);
+      },
+    }))).pipe(Layer.provide(turns));
+    const tools = mockToolServiceLayer({
+      execute: (req: { toolName: string; arguments?: Record<string, unknown> }) => {
+        executed.push({ toolName: req.toolName, query: req.arguments?.query });
+        return Effect.succeed({ success: true, result: replies[req.toolName] });
+      },
+      getTool: (name: string) => Effect.succeed(tool(name)),
+      register: () => Effect.void,
+      listTools: () => Effect.succeed([]),
+      deregister: () => Effect.void,
+    });
+    const names = Object.keys(replies);
+    const result = await Effect.runPromise(provideTestEnvelope(
+      execute({ ...baseInput, taskDescription: "Do the calls", availableTools: names, availableToolSchemas: names.map(tool) })
+        .pipe(Effect.provide(Layer.merge(llm, tools))),
+    ));
+    const meta = result.metadata as {
+      runLedger?: readonly { kind: string; toolName?: string; empty?: true }[];
+      extensions?: { terminalOutcome?: { toolCalls?: readonly { name: string; ok: boolean; empty?: true }[] } };
+    };
+    return {
+      result,
+      executed,
+      synthesis: prompts.filter((p) => p.includes("Execution results")),
+      emptyResults: (meta.runLedger ?? []).filter((e) => e.kind === "tool-result" && e.empty === true).map((e) => e.toolName),
+      credited: (meta.extensions?.terminalOutcome?.toolCalls ?? []).map(({ name, ok, empty }) => ({ name, ok, empty: empty === true })),
+    };
+  };
+
+  it.each(["", " \n "])("as the only step (reply %j): completed, says so, credited once", async (reply) => {
+    // An empty synthesis ships the step's own result (blueprint ships it without a synthesis call).
+    const r = await run([call("send-note")], { "send-note": reply }, "");
+    expect(r.result.status).toBe("completed");
+    expect(r.result.output).toBe("✓ send-note completed successfully and returned no output");
+    expect(r.emptyResults).toEqual(["send-note"]);
+    expect(r.credited).toEqual([{ name: "send-note", ok: true, empty: true }]);
+    expect(r.executed).toHaveLength(1);
+  });
+
+  it("beside a step that returned text: synthesis is told, only the blank result is empty", async () => {
+    const r = await run([call("send-note"), call("web-search")], { "send-note": "", "web-search": "ZETA-DATA" });
+    expect(r.synthesis).toHaveLength(1);
+    expect(r.synthesis[0]).toContain("send-note completed successfully and returned no output");
+    expect(r.synthesis[0]).toContain("ZETA-DATA");
+    expect(r.result.status).toBe("completed");
+    expect(r.result.output).toBe("Synthesized answer.");
+    expect(r.emptyResults).toEqual(["send-note"]);
+    // Blueprint runs the read before the send, so the order differs per strategy.
+    expect(r.credited).toHaveLength(2);
+    expect(r.credited).toContainEqual({ name: "send-note", ok: true, empty: true });
+    expect(r.credited).toContainEqual({ name: "web-search", ok: true, empty: false });
+  });
+
+  it("a later step's reference to it resolves to nothing, never to the harness's text", async () => {
+    const r = await run(
+      [call("send-note"), call("web-search", "a{{from_step:s1}}b|{{from_step:s1:full}}c|{{from_step:s1:summary}}d", ["s1"])],
+      { "send-note": "", "web-search": "ZETA-DATA" },
+    );
+    expect(r.executed.map((e) => e.query)).toEqual(["q", "ab|c|d"]);
+  });
+});
+
 describe("plan-execute tool_call → executeToolAndObserve (#195)", () => {
   it("fires observation.tool-result for a tool_call step", async () => {
     const { pipeline, observations } = recordingPipeline();
@@ -462,6 +552,31 @@ describe("plan-execute tool_call → executeToolAndObserve (#195)", () => {
     expect(obs.type).toBe("observation");
     expect(obs.metadata?.observationResult?.toolName).toBe("web-search");
     expect(obs.metadata?.observationResult?.success).toBe(true);
+  });
+
+  it("a tool_call step that returned nothing is recorded empty on the ledger and the receipt facts", async () => {
+    const toolLayer = mockToolServiceLayer({
+      execute: () => Effect.succeed({ success: true, result: "" }),
+      getTool: (name: string) => Effect.succeed({ ...WEB_SEARCH_SCHEMA, name }),
+      register: () => Effect.void,
+      listTools: () => Effect.succeed([]),
+      deregister: () => Effect.void,
+    });
+    const result = await Effect.runPromise(provideTestEnvelope(
+      executePlanExecute({ ...baseInput, harnessPipeline: recordingPipeline().pipeline }).pipe(
+        Effect.provide(Layer.merge(planExecuteTurns("web-search"), toolLayer)),
+      ),
+    ));
+    const meta = result.metadata as {
+      runLedger?: readonly { kind: string; toolName?: string; empty?: true }[];
+      extensions?: { terminalOutcome?: { toolCalls?: readonly { name: string; ok: boolean; empty?: true }[] } };
+    };
+    const entries = (meta.runLedger ?? []).filter((e) => e.kind === "tool-result" && e.toolName === "web-search");
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every((e) => e.empty === true)).toBe(true);
+    const calls = meta.extensions?.terminalOutcome?.toolCalls ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((c) => c.name === "web-search" && c.ok && c.empty === true)).toBe(true);
   });
 
   it("applies healing — a misspelled tool name is repaired before dispatch", async () => {

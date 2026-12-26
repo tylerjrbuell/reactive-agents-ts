@@ -31,6 +31,8 @@
   import { contextWindowOf } from "$lib/context-attribution.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
+  import AnswerFlag from "$lib/components/answer/AnswerFlag.svelte";
+  import { receiptReloadKey } from "$lib/run-receipt.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
@@ -181,7 +183,7 @@
   // stays `live` in the store and reads "Waiting on you" here (same resolver as Runs and Beacon).
   const waiting = $derived(
     waitingRunsOf(
-      [{ runId, agentId: $runStore.agentId, startedAt: 0, ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}) }],
+      [{ runId, agentId: $runStore.agentId, startedAt: 0, status: $runStore.status, ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}) }],
       $pendingApprovals,
       $pendingInteractions,
     ).get(runId),
@@ -427,7 +429,9 @@
   let lineageInfo = $state<RunLineageInfo | null>(null);
   $effect(() => {
     // Wait until the run load settles and skip missing runs (avoids duplicate/404 lineage fetches).
+    // Re-fetch when a live run transitions into a waiting state so fork points appear immediately.
     const status = $runStore.status;
+    void waiting?.kind;
     if (status === "loading" || $runStore.notFound) return;
     void fetchRunLineage(runId).then((i) => (lineageInfo = i));
   });
@@ -598,6 +602,7 @@
         structuredSchema={$runStore.launchParams?.outputSchema}
         calls={deliverableCalls}
       />
+      <AnswerFlag {runId} reloadKey={receiptReloadKey($runStore.status, panelEvents)} onOpenReceipt={() => (tab = "receipt")} />
       <RunCauseCard
         {runId}
         settled={isRunSettled($runStore.status)}
@@ -610,7 +615,7 @@
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
       <RunChildren {runId} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
-      <TracePanel forkPoints={isRunSettled($runStore.status) ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
+      <TracePanel forkPoints={isRunSettled($runStore.status) || lineageInfo?.fork?.available ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
     </div>
     <RunInspector
       bind:tab

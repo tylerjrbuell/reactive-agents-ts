@@ -97,3 +97,121 @@ describe("computeTrustReceipt", () => {
     expect(f.verdict).toBe("failed");
   });
 });
+
+// ── An empty tool result is not evidence (2026-12-25) ──
+//
+// Empirical origin: run 01MAPYS429QMCSF0Y6KEWPWT3Y. The only tool call
+// succeeded and returned nothing, the model invented an order status, and the
+// receipt said `tool-grounded` @0.9: the rule read "a call succeeded" and never
+// whether anything came back.
+describe("computeTrustReceipt: calls that succeeded and returned nothing", () => {
+  const emptyCall = { name: "order-status", ok: true, empty: true, target: "order-1" } as const;
+
+  test("every successful call empty is partially-grounded at 0.6", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: null, toolCalls: [emptyCall] });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBe(0.6);
+  });
+  test("a verifier pass does not lift an all-empty run", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: null, verifierVerdict: "pass", toolCalls: [emptyCall] });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBe(0.6);
+  });
+  test("goalAchieved true does not lift an all-empty run", () => {
+    const r = computeTrustReceipt({ ...base, goalAchieved: true, toolCalls: [emptyCall, { ...emptyCall, target: "order-2" }] });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBe(0.6);
+  });
+  test("an empty call still counts as ok and still names its tool", () => {
+    const r = computeTrustReceipt({ ...base, toolCalls: [emptyCall] });
+    expect(r.toolCallStats).toEqual({ ok: 1, failed: 0 });
+    expect(r.toolsUsed).toEqual(["order-status"]);
+  });
+
+  // goalAchieved is null here so the unresolved-failure rule is live: counting
+  // the empty call as a failure would turn this partially-grounded.
+  test("one empty and one non-empty call is tool-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      goalAchieved: null,
+      toolCalls: [emptyCall, { name: "calculator", ok: true }],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+    expect(r.confidence).toBe(0.8);
+  });
+  // The third call supplies the evidence, so only the failure's resolution
+  // decides the verdict.
+  test("an empty success resolves an earlier failure on the same target", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      goalAchieved: null,
+      toolCalls: [
+        { name: "order-status", ok: false, target: "order-1" },
+        emptyCall,
+        { name: "calculator", ok: true },
+      ],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+  });
+
+  test("without `empty` the receipt is byte-identical to before the field existed", () => {
+    const r = computeTrustReceipt({ ...base, verifierVerdict: "pass", toolCalls: [{ name: "calculator", ok: true }] });
+    expect(JSON.stringify(r)).toBe(
+      '{"verdict":"tool-grounded","method":"heuristic","confidence":0.9,"toolsUsed":["calculator"],' +
+        '"toolCallStats":{"ok":1,"failed":0},"terminatedBy":"final_answer_tool","verifierVerdict":"pass",' +
+        '"modelId":"qwen3:4b","computedAt":1000}',
+    );
+  });
+
+  test("the earlier rules still win in their order", () => {
+    const missing = [{ spec: "produce the file ./x.md", produced: false }];
+    const all = { ...base, toolCalls: [emptyCall], deliverables: missing };
+    expect(computeTrustReceipt({ ...all, abstained: true, success: false }).verdict).toBe("abstained");
+    expect(computeTrustReceipt({ ...all, success: false }).verdict).toBe("failed");
+    // A non-empty call is present, so the missing deliverable alone lowers it.
+    const r = computeTrustReceipt({ ...all, toolCalls: [emptyCall, { name: "calculator", ok: true }] });
+    expect(r.verdict).toBe("partially-grounded");
+  });
+});
+
+// ── Harness/meta plumbing tools are not domain grounding evidence (QA R6) ──
+describe("computeTrustReceipt: plumbing tools excluded from returnedContent grounding", () => {
+  const emptyDomainCall = { name: "mcp_orders_lookup", ok: true, empty: true, target: "order-42" } as const;
+
+  test("load_mcp_server ok + empty MCP domain tool is NOT tool-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "load_mcp_server", ok: true }, emptyDomainCall],
+    });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBe(0.6);
+    expect(r.toolsUsed).toEqual(["load_mcp_server", "mcp_orders_lookup"]);
+    expect(r.toolCallStats).toEqual({ ok: 2, failed: 0 });
+  });
+
+  test("plumbing-only calls (discover-tools, activate-skill, todo, context-status, recall) are not tool-grounded", () => {
+    for (const plumbingName of ["load_mcp_server", "discover-tools", "activate-skill", "todo", "context-status", "recall"]) {
+      const r = computeTrustReceipt({
+        ...base,
+        verifierVerdict: "pass",
+        toolCalls: [{ name: plumbingName, ok: true }],
+      });
+      expect(r.verdict).toBe("partially-grounded");
+      expect(r.confidence).toBe(0.6);
+    }
+  });
+
+  test("legitimate domain tool result alongside plumbing tool remains tool-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [
+        { name: "load_mcp_server", ok: true },
+        { name: "mcp_orders_lookup", ok: true },
+      ],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+    expect(r.confidence).toBe(0.9);
+  });
+});

@@ -100,12 +100,18 @@ export function shellExecuteToolFor(
       ? ESCALATABLE.filter((c) => allowed.includes(c))
       : [];
 
+  const classifierMode = inputPolicy.allowlistMode === "classifier";
   const description = [
     `Execute a shell command. ${describeShellLocation(config, surface, docker)}`,
+    classifierMode
+      ? "Invoke shell-execute as a tool function call (it is not a shell binary — never write $(shell-execute ...) inside prose or commands)."
+      : "",
     "Paths must stay inside the working directory: absolute paths elsewhere, `..` escapes and ~ are refused. " +
       "Each call is a fresh shell starting there (cd does not persist).",
-    `Allowed commands: ${allowed.join(", ")}.`,
-    notEnabled.length > 0 ? `Not enabled (developer opt-in required): ${notEnabled.join(", ")}.` : "",
+    classifierMode
+      ? "Supports standard CLI tools (git, gh, rg, jq, awk, sed, find, curl GET, etc.), pipes (|), && / ; chaining, for/while loops, local variables ($v, \"$v\", ${v} bound in the same command), and $(...) read chains."
+      : `Allowed commands: ${allowed.join(", ")}.`,
+    !classifierMode && notEnabled.length > 0 ? `Not enabled (developer opt-in required): ${notEnabled.join(", ")}.` : "",
     escalated.length > 0
       ? `Inline code for ${escalated.join(", ")} (-e/--eval/-c) runs in an isolated Docker container with no host files.`
       : "",
@@ -113,7 +119,9 @@ export function shellExecuteToolFor(
       ? "Commands matching the configured block-list are refused."
       : "Always blocked: rm, sudo, chmod 7xx, chown, kill, mkfs, dd, eval, piping into a shell, " +
         "find -exec/-delete, git -c, trailing &.",
-    "No shell expansion ($VAR, ${...}, $(...), backticks) or process substitution.",
+    classifierMode
+      ? "Unbound environment variables ($SECRET), backticks, process substitution, and writes outside the workspace remain blocked."
+      : "No shell expansion ($VAR, ${...}, $(...), backticks) or process substitution.",
     "Returns { executed, output, exitCode, stderr, truncated }.",
   ]
     .filter((s) => s !== "")
@@ -126,10 +134,13 @@ export function shellExecuteToolFor(
       {
         name: "command",
         type: "string",
-        description:
-          "The shell command to execute. Every piped or chained segment must start with an allowed command. " +
-          "Use paths relative to the working directory. " +
-          "Examples: 'git log --oneline -5', 'ls -la', 'cat README.md'.",
+        description: classifierMode
+          ? "The shell command to execute. Compose multi-step inspection with pipes (|), &&/;, for/while loops, local variables, and $(...) read chains. " +
+            "Use paths relative to the working directory. " +
+            "Examples: 'git log --oneline -5', 'for d in packages/*; do echo \"$d: $(git log -1 --oneline -- \"$d\")\"; done'."
+          : "The shell command to execute. Every piped or chained segment must start with an allowed command. " +
+            "Use paths relative to the working directory. " +
+            "Examples: 'git log --oneline -5', 'ls -la', 'cat README.md'.",
         required: true,
       },
       {

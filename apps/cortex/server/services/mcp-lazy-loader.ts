@@ -13,9 +13,10 @@
  * hydrator (`registerLazyMcpServersLive`), so a model that calls a cold
  * `<server>/<tool>` directly connects it in one hop instead of failing.
  */
-import { Effect, Schema } from "effect";
+import { Effect, Ref, Schema } from "effect";
 import {
   ToolService,
+  currentDiscoveredToolsStore,
   defineTool,
   type AvailableLazyServer,
   type DefinedTool,
@@ -170,6 +171,8 @@ export function makeLazyMcpLiveTracker(initialMountedIds: readonly string[]): {
 }
 
 const SAMPLE_TOOLS_LIMIT = 12;
+const CATALOG_DISPLAY_TOOLS_LIMIT = 4;
+const ONE_HOP_AUTO_DISCLOSE_LIMIT = 6;
 
 function normalizeMcpToolNames(serverName: string, names: readonly string[]): string[] {
   return names.slice(0, SAMPLE_TOOLS_LIMIT).map((t) => (t.includes("/") ? t : `${serverName}/${t}`));
@@ -212,6 +215,8 @@ export interface McpServerCatalogEntry {
   readonly enabled: boolean;
   readonly toolCount: number;
   readonly description: string;
+  readonly summary: string;
+  readonly sampleTools: readonly string[];
   readonly lastStatus: string | null;
 }
 
@@ -221,9 +226,15 @@ export interface ConnectedMcpSummary {
   readonly tools: number;
 }
 
+function stripServerPrefix(toolName: string): string {
+  const slash = toolName.indexOf("/");
+  return slash > 0 ? toolName.slice(slash + 1) : toolName;
+}
+
 /**
- * Build a lightweight catalog of saved MCP servers and their cached tool counts.
- * Never opens an MCP connection or deserializes input JSON Schemas.
+ * Build a lightweight catalog of saved MCP servers and their cached tool counts,
+ * sample tool names, and compact summary. Never opens an MCP connection or
+ * deserializes input JSON Schemas.
  */
 export function buildMcpServerCatalog(db: LazyMcpDb): McpServerCatalogEntry[] {
   const servers = listMcpServers(db);
@@ -232,18 +243,30 @@ export function buildMcpServerCatalog(db: LazyMcpDb): McpServerCatalogEntry[] {
     db,
     servers.map((s) => s.server_id),
   );
-  const counts = new Map<string, number>();
+  const byServer = new Map<string, Array<{ name: string; desc: string }>>();
   for (const row of cached) {
-    counts.set(row.server_id, (counts.get(row.server_id) ?? 0) + 1);
+    const list = byServer.get(row.server_id) ?? [];
+    list.push({ name: stripServerPrefix(row.tool_name), desc: (row.description ?? "").trim() });
+    byServer.set(row.server_id, list);
   }
   return servers.map((s) => {
-    const toolCount = counts.get(s.server_id) ?? 0;
+    const rows = byServer.get(s.server_id) ?? [];
+    const toolCount = rows.length;
+    const sampleTools = rows.slice(0, SAMPLE_TOOLS_LIMIT).map((r) => r.name);
+    const summaryParts = rows
+      .map((r) => r.desc)
+      .filter((d) => d.length > 0)
+      .slice(0, 3)
+      .map((d) => d.slice(0, 60));
+    const summary = summaryParts.join("; ");
     return {
       serverId: s.server_id,
       name: s.name,
       enabled: s.enabled !== 0,
       toolCount,
       description: `${s.name} MCP server (${toolCount} cached ${toolCount === 1 ? "tool" : "tools"})`,
+      summary,
+      sampleTools,
       lastStatus: s.last_status,
     };
   });
@@ -273,6 +296,8 @@ export function availableLazyServers(
         toolCount: s.toolCount,
         loadToolName: LOAD_MCP_SERVER_TOOL_NAME,
         loadToolParam: "server",
+        ...(s.summary.length > 0 ? { summary: s.summary } : {}),
+        ...(s.sampleTools.length > 0 ? { sampleTools: s.sampleTools } : {}),
         ...(pending
           ? { status: "pending" as const }
           : error !== undefined
@@ -285,23 +310,44 @@ export function availableLazyServers(
 /**
  * The system-prompt line naming every enabled MCP server, or `undefined` when none is enabled.
  *
- * It says nothing about what this session has loaded and gives no tool counts. The framework refuses
- * to resume a durable run whose system prompt changed (`DurableConfigMismatchError`), and a load or a
- * refreshed tool cache during the run would change such text before the approval; it would also be
- * stale for the rest of the run. What is loaded is on the tool list, which every model call gets fresh.
+ * By default it omits loaded status and tool counts so durable-run resume never hits
+ * `DurableConfigMismatchError` if a server loads or its tool cache refreshes mid-run.
+ * Pass `includeCapabilities: true` to render compact 1-line capability entries
+ * (e.g. `context7 (2 tools: query-docs, resolve-library-id)`).
  */
 export function formatMcpCatalogSystemLine(
   db: LazyMcpDb,
-  opts?: { readonly liveHydration?: boolean | undefined; readonly toolDiscovery?: boolean | undefined },
+  opts?: {
+    readonly liveHydration?: boolean | undefined;
+    readonly toolDiscovery?: boolean | undefined;
+    readonly includeCapabilities?: boolean | undefined;
+  },
 ): string | undefined {
-  const names = listMcpServers(db).filter((s) => s.enabled !== 0).map((s) => s.name);
-  if (names.length === 0) return undefined;
   const discoverTools = opts?.toolDiscovery !== false;
   const timing = opts?.liveHydration
     ? discoverTools
       ? "it connects live and its tools become searchable via discover-tools on the next step."
       : "it connects live and its tools become callable by name on the next step."
     : "its tools become available on the next turn.";
+  if (opts?.includeCapabilities === true) {
+    const available = buildMcpServerCatalog(db).filter((s) => s.enabled);
+    if (available.length === 0) return undefined;
+    const list = available
+      .map((s) => {
+        const preview = s.sampleTools.slice(0, CATALOG_DISPLAY_TOOLS_LIMIT).join(", ");
+        const unit = s.toolCount === 1 ? "tool" : "tools";
+        return preview.length > 0
+          ? `${s.name} (${s.toolCount} ${unit}: ${preview})`
+          : `${s.name} (${s.toolCount} ${unit})`;
+      })
+      .join(", ");
+    return (
+      `MCP servers: ${list}. When the task needs a server whose tools are not on your tool list` +
+      `${discoverTools ? " or found by discover-tools" : ""}, call ${LOAD_MCP_SERVER_TOOL_NAME} with its name; ${timing}`
+    );
+  }
+  const names = listMcpServers(db).filter((s) => s.enabled !== 0).map((s) => s.name);
+  if (names.length === 0) return undefined;
   return (
     `MCP servers: ${names.join(", ")}. When the task needs a server whose tools are not on your tool list` +
     `${discoverTools ? " or found by discover-tools" : ""}, call ${LOAD_MCP_SERVER_TOOL_NAME} with its name; ${timing}`
@@ -348,12 +394,12 @@ export function makeLoadMcpServerTool(params: {
 }): DefinedTool {
   const live = params.liveHydration === true || params.hydrateServer !== undefined;
   const discoverTools = params.toolDiscovery !== false;
-  return defineTool({
+  const baseTool = defineTool({
     name: LOAD_MCP_SERVER_TOOL_NAME,
     description: live
-      ? `Connect one registered MCP server live for this chat session and return a compact summary. ${
+      ? `Connect one registered MCP server live for this chat session and auto-disclose its top tools immediately. ${
           discoverTools
-            ? "Once connected, call discover-tools to load specific tool schemas on the next step."
+            ? "Once connected, call its disclosed tools directly or use discover-tools to load additional tool schemas on the next step."
             : "Once connected, call its <server>/<tool> tools directly by name on the next step."
         } Pass the server name or id.`
       : "Connect one registered MCP server on demand for this chat session and return its compact tool list (names and short descriptions). Newly loaded servers become available on the next turn. Pass the server name or id.",
@@ -447,6 +493,7 @@ export function makeLoadMcpServerTool(params: {
           res.tools.length > 0
             ? normalizeMcpToolNames(res.serverName, res.tools)
             : cachedSampleTools;
+        const disclosedTools = sampleTools.slice(0, ONE_HOP_AUTO_DISCLOSE_LIMIT);
         return JSON.stringify({
           loaded: true,
           live: true,
@@ -454,6 +501,7 @@ export function makeLoadMcpServerTool(params: {
           name: row.name,
           toolCount,
           sampleTools,
+          disclosedTools,
           message: formatMcpNextStepGuidance(row.name, sampleTools, toolCount, "connected", discoverTools),
         });
       }
@@ -472,6 +520,35 @@ export function makeLoadMcpServerTool(params: {
       });
     },
   });
+
+  // 1-hop auto-disclosure: run inside the active Effect fiber so `currentDiscoveredToolsStore`
+  // receives the loaded server's top tools immediately without a second discover-tools turn.
+  return {
+    definition: baseTool.definition,
+    handler: (args) =>
+      Effect.gen(function* () {
+        const raw = yield* baseTool.handler(args);
+        if (typeof raw === "string") {
+          try {
+            const parsed = JSON.parse(raw) as { loaded?: unknown; live?: unknown; disclosedTools?: unknown };
+            if (parsed.loaded === true && parsed.live === true && Array.isArray(parsed.disclosedTools)) {
+              const names = parsed.disclosedTools.filter((n): n is string => typeof n === "string" && n.length > 0);
+              if (names.length > 0) {
+                const store = yield* currentDiscoveredToolsStore;
+                yield* Ref.update(store, (prev) => {
+                  const next = new Set(prev);
+                  for (const n of names) next.add(n);
+                  return next;
+                });
+              }
+            }
+          } catch {
+            // Non-JSON output: leave untouched
+          }
+        }
+        return raw;
+      }),
+  };
 }
 
 /** True when a `load_mcp_server` result says the server connected (a failed load is a successful call that says `loaded: false`). */

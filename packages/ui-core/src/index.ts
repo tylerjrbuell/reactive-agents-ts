@@ -327,6 +327,9 @@ export {
 export {
   RECEIPT_FOOTNOTE,
   receiptViewOf,
+  answerFlagOf,
+  type AnswerFlagKind,
+  type AnswerFlagView,
   type ReceiptSignatureState,
   type ReceiptTone,
   type ReceiptRow,
@@ -341,6 +344,13 @@ export {
   type ReceiptView,
   type ReceiptViewOptions,
 } from "./state/receipt-view.js";
+export {
+  foldToolSurface,
+  type ToolSurfaceEventLike,
+  type ToolSurfaceRow,
+  type ToolSurfaceStatus,
+  type ToolSurfaceView,
+} from "./state/tool-surface-view.js";
 export {
   JUDGMENT_EVENT_TAGS,
   LOW_JUDGMENT_CONFIDENCE,

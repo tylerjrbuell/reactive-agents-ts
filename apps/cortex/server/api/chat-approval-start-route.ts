@@ -16,7 +16,20 @@ import { DetachedTurns } from "../services/chat-detached-turn.js";
  * carried out, 422 the run could not start.
  */
 export const chatApprovalStartRoute = (svc: ChatSessionService, detachedTurns: DetachedTurns = new DetachedTurns()) =>
-  new Elysia({ prefix: "/api/chat" }).post(
+  new Elysia({ prefix: "/api/chat" })
+    // Deny and stop: deny the gate AND end the turn (no further model call). Shares its backend with the
+    // desk deny's `stop` option and with Dismiss (`ChatApprovals.denyAndStop` -> `dismiss`).
+    .post(
+      "/sessions/:sessionId/approvals/:runId/deny-stop",
+      async ({ params, body, set }) => {
+        const out = await svc.approvals.denyAndStop(params.sessionId, params.runId, body?.reason);
+        if (out.ok) return { ok: true as const, status: "stopped" as const };
+        set.status = out.code === "not-found" ? 404 : out.code === "busy" ? 409 : 422;
+        return { error: out.message };
+      },
+      { body: t.Optional(t.Object({ reason: t.Optional(t.String()) })) },
+    )
+    .post(
     "/sessions/:sessionId/approvals/:runId/:decision/start",
     async ({ params, body, set }) => {
       if (!svc.getSession(params.sessionId)) {

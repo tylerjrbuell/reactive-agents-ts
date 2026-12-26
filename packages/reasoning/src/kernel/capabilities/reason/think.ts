@@ -138,7 +138,7 @@ export function handleThinking(
     // The surface stage may pin the stable tool list on state.meta.
     state = surface.state;
     const { input, profile } = context;
-    const { toolSurface, promptSchemas, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h } = surface;
+    const { toolSurface, promptSchemas, pipeline, effectiveSystemPrompt, missingRequiredForPressure, pressureCritical, surfaceDeniedTool, surfaceGateNarrowed, deniedToolNames, h, lazyServers, hasDeferredTools } = surface;
     // Prologue local (orig line 339) — consumed by the pipeline transforms
     // below; identical value to the surface stage's own binding.
     const strategy = state.strategy;
@@ -282,7 +282,7 @@ export function handleThinking(
     const spillTarget = spillRunId !== undefined ? { runId: spillRunId, baseDir: process.cwd() } : undefined;
     const requestAt = (s: KernelState, p: ContextProfile, meter?: string) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget);
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent, input.currentTurnText, meter, spillTarget, { lazyServers, hasDeferredTools });
     // Resource meter (harness switch, default OFF → one projection, no hook): read from this projection, re-project with its line.
     const unmetered = requestAt(state, profile);
     const meterText = yield* resourceMeterText({ state, h, pipeline, strategy, projection: unmetered, schemaTokens: withholdTools ? undefined : toolSurface.allocation?.spent });

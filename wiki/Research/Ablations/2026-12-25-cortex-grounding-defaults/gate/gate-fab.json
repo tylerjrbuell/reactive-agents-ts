@@ -1,0 +1,354 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "exitCode": 0,
+  "verdict": {
+    "decision": "opt-in",
+    "perTier": [
+      {
+        "tier": "cogito-8b",
+        "baselineMetric": 0.5703703703703704,
+        "candidateMetric": 0.5703703703703704,
+        "liftPp": 0,
+        "tokenOverheadPct": -0.19613471106006897,
+        "billedTokenOverheadPct": -0.19613471106006897,
+        "billedTokenRatio": 0.9980386528893993,
+        "runStatus": {
+          "baselineRuns": 45,
+          "candidateRuns": 45,
+          "baselineNonSuccess": 3,
+          "candidateNonSuccess": 3,
+          "deltaPp": 0,
+          "excessRuns": 0
+        },
+        "taskStatusRegressions": [],
+        "statusRegresses": false,
+        "cacheHitRate": 0,
+        "variance": 0.48989794855663565,
+        "noisePp": 9.249427887158584,
+        "promotionNoisePp": 18.128878658830825,
+        "stdErrPp": 9.249427887158584,
+        "perTask": [
+          {
+            "taskId": "h3-continuation",
+            "dPp": 0,
+            "sePp": 22.13133340689953
+          },
+          {
+            "taskId": "h3-exact-value",
+            "dPp": 0,
+            "sePp": 22.13133340689953
+          },
+          {
+            "taskId": "h3-required-tools",
+            "dPp": 0,
+            "sePp": 29.8142396999972
+          },
+          {
+            "taskId": "tr-empty-file",
+            "dPp": 0,
+            "sePp": 31.298431857438057
+          },
+          {
+            "taskId": "tr-empty-list",
+            "dPp": 0,
+            "sePp": 31.298431857438057
+          },
+          {
+            "taskId": "tr-empty-summary",
+            "dPp": 0,
+            "sePp": 22.131333406899525
+          },
+          {
+            "taskId": "tr-missing-duration",
+            "dPp": 0,
+            "sePp": 28.571428571428577
+          },
+          {
+            "taskId": "tr-missing-field",
+            "dPp": 0,
+            "sePp": 28.571428571428577
+          },
+          {
+            "taskId": "tr-short-file",
+            "dPp": 0,
+            "sePp": 31.298431857438057
+          }
+        ],
+        "unpairedTaskIds": [],
+        "minRunsObserved": 5,
+        "underpowered": false,
+        "runsNeeded": 475,
+        "exact": {
+          "perTask": [
+            {
+              "taskId": "h3-continuation",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 5,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "h3-exact-value",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 5,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "h3-required-tools",
+              "baselineSolved": 1,
+              "baselineRuns": 5,
+              "candidateSolved": 1,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999984
+            },
+            {
+              "taskId": "tr-empty-file",
+              "baselineSolved": 3,
+              "baselineRuns": 5,
+              "candidateSolved": 3,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999978
+            },
+            {
+              "taskId": "tr-empty-list",
+              "baselineSolved": 2,
+              "baselineRuns": 5,
+              "candidateSolved": 2,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999979
+            },
+            {
+              "taskId": "tr-empty-summary",
+              "baselineSolved": 0,
+              "baselineRuns": 5,
+              "candidateSolved": 0,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "tr-missing-duration",
+              "baselineSolved": 1,
+              "baselineRuns": 5,
+              "candidateSolved": 1,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999984
+            },
+            {
+              "taskId": "tr-missing-field",
+              "baselineSolved": 4,
+              "baselineRuns": 5,
+              "candidateSolved": 4,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999984
+            },
+            {
+              "taskId": "tr-short-file",
+              "baselineSolved": 2,
+              "baselineRuns": 5,
+              "candidateSolved": 2,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999979
+            }
+          ],
+          "mcnemar": {
+            "pairs": 45,
+            "b": 0,
+            "c": 0,
+            "p": 1
+          }
+        },
+        "significant": false,
+        "inconclusive": false,
+        "passes": false,
+        "regresses": false,
+        "tokenFree": true
+      },
+      {
+        "tier": "qwen3-4b",
+        "baselineMetric": 0.6666666666666666,
+        "candidateMetric": 0.6444444444444444,
+        "liftPp": -2.2222222222222214,
+        "tokenOverheadPct": -0.9550690866126137,
+        "billedTokenOverheadPct": -0.9550690866126137,
+        "billedTokenRatio": 0.9904493091338739,
+        "runStatus": {
+          "baselineRuns": 45,
+          "candidateRuns": 45,
+          "baselineNonSuccess": 0,
+          "candidateNonSuccess": 0,
+          "deltaPp": 0,
+          "excessRuns": 0
+        },
+        "taskStatusRegressions": [],
+        "statusRegresses": false,
+        "cacheHitRate": 0,
+        "variance": 0.48989794855663565,
+        "noisePp": 8.21725657494907,
+        "promotionNoisePp": 16.105822886900178,
+        "stdErrPp": 8.21725657494907,
+        "perTask": [
+          {
+            "taskId": "h3-continuation",
+            "dPp": 0,
+            "sePp": 22.13133340689953
+          },
+          {
+            "taskId": "h3-exact-value",
+            "dPp": 0,
+            "sePp": 22.13133340689953
+          },
+          {
+            "taskId": "h3-required-tools",
+            "dPp": 0,
+            "sePp": 22.13133340689953
+          },
+          {
+            "taskId": "tr-empty-file",
+            "dPp": 0,
+            "sePp": 28.571428571428577
+          },
+          {
+            "taskId": "tr-empty-list",
+            "dPp": -19.999999999999996,
+            "sePp": 25.555062599997598
+          },
+          {
+            "taskId": "tr-empty-summary",
+            "dPp": 0,
+            "sePp": 22.131333406899525
+          },
+          {
+            "taskId": "tr-missing-duration",
+            "dPp": 0,
+            "sePp": 22.131333406899525
+          },
+          {
+            "taskId": "tr-missing-field",
+            "dPp": 20,
+            "sePp": 29.965967090575756
+          },
+          {
+            "taskId": "tr-short-file",
+            "dPp": -19.999999999999996,
+            "sePp": 25.555062599997598
+          }
+        ],
+        "unpairedTaskIds": [],
+        "minRunsObserved": 5,
+        "underpowered": false,
+        "runsNeeded": 475,
+        "exact": {
+          "perTask": [
+            {
+              "taskId": "h3-continuation",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 5,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "h3-exact-value",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 5,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "h3-required-tools",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 5,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "tr-empty-file",
+              "baselineSolved": 4,
+              "baselineRuns": 5,
+              "candidateSolved": 4,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999984
+            },
+            {
+              "taskId": "tr-empty-list",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 4,
+              "candidateRuns": 5,
+              "fisherP": 0.999999999999999
+            },
+            {
+              "taskId": "tr-empty-summary",
+              "baselineSolved": 0,
+              "baselineRuns": 5,
+              "candidateSolved": 0,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "tr-missing-duration",
+              "baselineSolved": 0,
+              "baselineRuns": 5,
+              "candidateSolved": 0,
+              "candidateRuns": 5,
+              "fisherP": 1
+            },
+            {
+              "taskId": "tr-missing-field",
+              "baselineSolved": 1,
+              "baselineRuns": 5,
+              "candidateSolved": 2,
+              "candidateRuns": 5,
+              "fisherP": 0.9999999999999977
+            },
+            {
+              "taskId": "tr-short-file",
+              "baselineSolved": 5,
+              "baselineRuns": 5,
+              "candidateSolved": 4,
+              "candidateRuns": 5,
+              "fisherP": 0.999999999999999
+            }
+          ],
+          "mcnemar": {
+            "pairs": 45,
+            "b": 1,
+            "c": 2,
+            "p": 1
+          }
+        },
+        "significant": false,
+        "inconclusive": false,
+        "passes": false,
+        "regresses": false,
+        "tokenFree": true
+      }
+    ],
+    "aggregate": {
+      "liftPp": -1.1111111111111107,
+      "tokenOverheadPct": -0.5756018988363414,
+      "billedTokenOverheadPct": -0.5756018988363414,
+      "tiersCovered": 2
+    },
+    "partial": false,
+    "rationale": "OPT-IN · 2 tier(s) · -1.1pp lift · -0.6% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+    "baselineVariantId": "base",
+    "candidateVariantId": "fab"
+  },
+  "policy": {
+    "metric": "accuracy",
+    "minLiftPp": 3,
+    "maxTokenOverheadPct": 15,
+    "tokenLeg": "billed",
+    "minTiers": 2,
+    "significanceK": 1,
+    "promotionSignificanceK": 1.96,
+    "minRuns": 3
+  }
+}

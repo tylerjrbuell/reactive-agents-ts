@@ -53,6 +53,88 @@ describe("trigger-builder-draft (declarative presets & generic transports)", () 
     expect(payload.config?.webhook?.signatureHeader).toBe("x-notion-signature");
   });
 
+  it("webhook signing: allowUnsigned round-trips both ways and is always sent explicitly", () => {
+    const base = { defaultAutonomicId: "inbox-bot", firstAutonomicId: "inbox-bot", catalog: DEFAULT_EVENT_CATALOG };
+    const fresh = createTriggerDraft({ editing: null, ...base });
+    fresh.kind = "webhook";
+    fresh.name = "Hook";
+    expect(fresh.webhookAllowUnsigned).toBe(false);
+    expect(buildTriggerPayload(fresh).config?.webhook?.allowUnsigned).toBe(false);
+
+    fresh.webhookAllowUnsigned = true;
+    const sent = buildTriggerPayload(fresh);
+    expect(sent.config?.webhook?.allowUnsigned).toBe(true);
+    expect(sent.config?.webhook?.secretRef).toBeUndefined();
+
+    const editing = {
+      id: "wh-1", autonomicId: "inbox-bot", name: "Hook", kind: "webhook", enabled: true,
+      config: { webhook: { allowUnsigned: true } }, matchers: { logic: "and", conditions: [] }, flowControl: {}, promptTemplate: "",
+    } as unknown as Parameters<typeof createTriggerDraft>[0]["editing"];
+    expect(createTriggerDraft({ editing, ...base }).webhookAllowUnsigned).toBe(true);
+  });
+
+  it("webhook signing: a Cortex-generated secretRef is hidden from the draft and not re-sent; a user's own is kept", () => {
+    const base = { defaultAutonomicId: "inbox-bot", firstAutonomicId: "inbox-bot", catalog: DEFAULT_EVENT_CATALOG };
+    const mk = (secretRef: string) =>
+      ({
+        id: "wh-1", autonomicId: "inbox-bot", name: "Hook", kind: "webhook", enabled: true,
+        config: { webhook: { secretRef, allowUnsigned: false } }, matchers: { logic: "and", conditions: [] }, flowControl: {}, promptTemplate: "",
+      }) as unknown as Parameters<typeof createTriggerDraft>[0]["editing"];
+    const generated = createTriggerDraft({ editing: mk("webhook-wh-1"), ...base });
+    expect(generated.webhookSecretRef).toBe("");
+    expect(buildTriggerPayload(generated).config?.webhook?.secretRef).toBeUndefined();
+    const own = createTriggerDraft({ editing: mk("MY_SECRET"), ...base });
+    expect(buildTriggerPayload(own).config?.webhook?.secretRef).toBe("MY_SECRET");
+  });
+
+  it("webhook signing: choosing both an own secret and unsigned is refused", () => {
+    const draft = createTriggerDraft({ editing: null, defaultAutonomicId: "inbox-bot", firstAutonomicId: "inbox-bot", catalog: DEFAULT_EVENT_CATALOG });
+    draft.kind = "webhook";
+    draft.name = "Hook";
+    draft.webhookSecretRef = "MY_SECRET";
+    draft.webhookAllowUnsigned = true;
+    expect(validateTriggerDraft(draft)).toContain("Choose one");
+    draft.webhookAllowUnsigned = false;
+    expect(validateTriggerDraft(draft)).toBeNull();
+  });
+
+  it("requires a signed timestamp on new signed webhooks but never on third-party presets", () => {
+    const fresh = createTriggerDraft({
+      editing: null,
+      defaultAutonomicId: "inbox-bot",
+      firstAutonomicId: "inbox-bot",
+      catalog: DEFAULT_EVENT_CATALOG,
+    });
+    fresh.kind = "webhook";
+    fresh.webhookSecretRef = "HOOK_SECRET";
+    expect(buildTriggerPayload(fresh).config?.webhook?.requireTimestamp).toBe(true);
+    fresh.webhookRequireTimestamp = false;
+    expect(buildTriggerPayload(fresh).config?.webhook?.requireTimestamp).toBeUndefined();
+
+    const notion = createTriggerDraft({
+      editing: null,
+      defaultAutonomicId: "inbox-bot",
+      firstAutonomicId: "inbox-bot",
+      catalog: DEFAULT_EVENT_CATALOG,
+    });
+    applyPresetToDraft(notion, DEFAULT_TRIGGER_PRESETS.find((p) => p.id === "notion-webhook")!, DEFAULT_TRIGGER_PRESETS);
+    expect(buildTriggerPayload(notion).config?.webhook?.requireTimestamp).toBeUndefined();
+  });
+
+  it("requires a signed timestamp on a Cortex-generated secret (no own secretRef) but never on unsigned opt-in", () => {
+    const fresh = createTriggerDraft({
+      editing: null,
+      defaultAutonomicId: "inbox-bot",
+      firstAutonomicId: "inbox-bot",
+      catalog: DEFAULT_EVENT_CATALOG,
+    });
+    fresh.kind = "webhook";
+    expect(fresh.webhookSecretRef).toBe("");
+    expect(buildTriggerPayload(fresh).config?.webhook?.requireTimestamp).toBe(true);
+    fresh.webhookAllowUnsigned = true;
+    expect(buildTriggerPayload(fresh).config?.webhook?.requireTimestamp).toBeUndefined();
+  });
+
   it("validates required transport fields for delta_poll, socket, and local_watch", () => {
     const draft = createTriggerDraft({
       editing: null,

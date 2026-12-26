@@ -70,6 +70,8 @@ export function buildSanitizedReverseMap(
   return { map, collisions };
 }
 
+import { buildPreActOrientation, type PreActOrientationInput } from "./pre-act-orientation.js";
+
 // ── buildSystemPrompt ─────────────────────────────────────────────────────────
 
 /**
@@ -111,29 +113,45 @@ export function buildSystemPrompt(
    * and it is not tool guidance.
    */
   hasTools = true,
+  /**
+   * Optional Pre-Act Orientation inputs (specialized/lazy/discoverable tools).
+   * When absent or when no specialized/lazy tools exist, adds 0 tokens.
+   */
+  orientation?: Omit<PreActOrientationInput, "tier">,
 ): string {
+  const t = tier ?? "mid";
+  const orientationBlock =
+    hasTools && orientation ? buildPreActOrientation({ ...orientation, tier: t }) : "";
+  const withOrientation = (base: string): string =>
+    orientationBlock ? `${base}\n\n${orientationBlock}` : base;
+
   // Use custom system prompt if provided (no task appended — task is in messages[0])
-  if (systemPrompt) return systemPrompt;
+  if (systemPrompt) return withOrientation(systemPrompt);
 
   // Lean tier-adaptive instruction — NO task, NO tool schemas, NO format rules
   // The task is seeded as state.messages[0] by the execution engine.
-  const t = tier ?? "mid";
   if (t === "local") {
-    return hasTools
-      ? "You are a helpful assistant. Use the provided tools when needed to complete tasks."
-      : "You are a helpful assistant.";
+    return withOrientation(
+      hasTools
+        ? "You are a helpful assistant. Use the provided tools when needed to complete tasks."
+        : "You are a helpful assistant.",
+    );
   }
   const PARALLEL_HINT = ` ${PARALLEL_CALLS_SENTENCE}`;
 
   if (t === "frontier" || t === "large") {
-    return hasTools
-      ? `You are an expert reasoning agent. Think step by step. Use tools precisely and efficiently. Prefer concise, direct answers once you have sufficient information.${PARALLEL_HINT}`
-      : "You are an expert reasoning agent. Think step by step. Prefer concise, direct answers once you have sufficient information.";
+    return withOrientation(
+      hasTools
+        ? `You are an expert reasoning agent. Think step by step. Use tools precisely and efficiently. Prefer concise, direct answers once you have sufficient information.${PARALLEL_HINT}`
+        : "You are an expert reasoning agent. Think step by step. Prefer concise, direct answers once you have sufficient information.",
+    );
   }
   // mid tier
-  return hasTools
-    ? `You are a reasoning agent. Think step by step and use available tools when needed.${PARALLEL_HINT}`
-    : "You are a reasoning agent. Think step by step.";
+  return withOrientation(
+    hasTools
+      ? `You are a reasoning agent. Think step by step and use available tools when needed.${PARALLEL_HINT}`
+      : "You are a reasoning agent. Think step by step.",
+  );
 }
 
 // toProviderMessage deleted (Plan 9 Phase 4 typed-parts stage A, 2026-11-06):

@@ -60,6 +60,41 @@ describe("resumeProgressEvent", () => {
     expect(resumeProgressEvent({ _tag: "AgentStarted", taskId: "t1", agentId: "a", provider: "p", model: "m", timestamp: 0 } as AgentEvent)).toBeUndefined();
   });
 
+  it("projects LLMRequestCompleted to TokenUsage so resumed runs report post-approval billed tokens", () => {
+    const ev: AgentEvent = {
+      _tag: "LLMRequestCompleted",
+      taskId: "t1",
+      requestId: "req-post-approval-1",
+      model: "claude-sonnet-4-20250514",
+      provider: "anthropic",
+      durationMs: 420,
+      tokensUsed: 1500,
+      tokensIn: 1100,
+      tokensOut: 400,
+      cacheReadTokensIn: 200,
+      billedTokens: 1300,
+      estimatedCost: 0.0045,
+      priceSource: "price-book",
+      iteration: 2,
+    };
+    expect(resumeProgressEvent(ev)).toEqual({
+      _tag: "TokenUsage",
+      callId: "req-post-approval-1",
+      tokensTotal: 1500,
+      tokensIn: 1100,
+      tokensOut: 400,
+      estimated: false,
+      cacheReadTokensIn: 200,
+      billedTokens: 1300,
+      model: "claude-sonnet-4-20250514",
+      provider: "anthropic",
+      durationMs: 420,
+      costUsd: 0.0045,
+      priceSource: "price-book",
+      iteration: 2,
+    });
+  });
+
   it("caps a long tool result", () => {
     const e = resumeProgressEvent({ ...bus.completed("c"), result: "x".repeat(9_000) } as AgentEvent);
     expect(e).toMatchObject({ _tag: "ToolCallCompleted", resultTruncated: true });

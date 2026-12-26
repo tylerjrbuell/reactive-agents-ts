@@ -39,7 +39,7 @@ Methods that shape how the agent thinks and acts: the reasoning strategy and its
 
 #### `allowedTools`
 
-If set, only these tool names are exposed to the model (others filtered) — and the allowlist is enforced at execution on every strategy: a call outside it is blocked, never run. A toolset name grants only that toolset: `["git"]` without `"shell-execute"` limits the shell to `git` and `gh`, even with `terminal` on. Name `"shell-execute"` to allow the full terminal
+If set, only these tool names are exposed to the model (others filtered) — and the allowlist is enforced at execution on every strategy: a call outside it is blocked, never run. A toolset name grants only that toolset: `["git"]` without `"shell-execute"` limits the shell to `git` and `gh`, even with `terminal` on. Name `"shell-execute"` to allow the full terminal. `"<server>/*"` grants every tool of that MCP server; no other wildcard matches
 
 #### `focusedTools`
 

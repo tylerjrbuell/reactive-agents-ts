@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "300d3c80-e48b-48ed-9241-2baa9a41ba01",
+      "createdAt": "2026-12-25T11:57:29.900Z",
+      "weakness": "ground vs base",
+      "hypothesis": "ground",
+      "baselineVariantId": "base",
+      "candidateVariantId": "ground",
+      "decision": "opt-in",
+      "liftPp": -2.2222222222222214,
+      "tokenOverheadPct": -0.5673968379547948,
+      "rationale": "OPT-IN · 2 tier(s) · -2.2pp lift · -0.6% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
+    },
+    {
+      "id": "e03a68b7-30a5-4acd-bff5-89b45d06ce9e",
+      "createdAt": "2026-12-25T11:57:30.308Z",
+      "weakness": "fab vs base",
+      "hypothesis": "fab",
+      "baselineVariantId": "base",
+      "candidateVariantId": "fab",
+      "decision": "opt-in",
+      "liftPp": -1.1111111111111107,
+      "tokenOverheadPct": -0.5756018988363414,
+      "rationale": "OPT-IN · 2 tier(s) · -1.1pp lift · -0.6% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
+    },
+    {
+      "id": "1c90db14-6fae-4259-8992-7d187fe6733f",
+      "createdAt": "2026-12-25T11:57:30.695Z",
+      "weakness": "verify vs base",
+      "hypothesis": "verify",
+      "baselineVariantId": "base",
+      "candidateVariantId": "verify",
+      "decision": "opt-in",
+      "liftPp": -2.2222222222222214,
+      "tokenOverheadPct": 4.202271818701332,
+      "rationale": "OPT-IN · 2 tier(s) · -2.2pp lift · 4.2% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
+    },
+    {
+      "id": "3a9daa28-01ff-43ac-9c0a-0851959f6a58",
+      "createdAt": "2026-12-25T11:57:31.082Z",
+      "weakness": "action vs base",
+      "hypothesis": "action",
+      "baselineVariantId": "base",
+      "candidateVariantId": "action",
+      "decision": "opt-in",
+      "liftPp": -1.1111111111111107,
+      "tokenOverheadPct": -0.5756018988363414,
+      "rationale": "OPT-IN · 2 tier(s) · -1.1pp lift · -0.6% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
+    },
+    {
+      "id": "eecf3cfd-f3ec-4e1d-ad95-570c716176b7",
+      "createdAt": "2026-12-25T11:57:31.470Z",
+      "weakness": "all vs base",
+      "hypothesis": "all",
+      "baselineVariantId": "base",
+      "candidateVariantId": "all",
+      "decision": "opt-in",
+      "liftPp": -2.2222222222222214,
+      "tokenOverheadPct": 4.267022168121364,
+      "rationale": "OPT-IN · 2 tier(s) · -2.2pp lift · 4.3% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
+    }
+  ]
+}

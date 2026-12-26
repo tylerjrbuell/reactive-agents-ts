@@ -93,7 +93,12 @@ export interface TrustReceipt {
    * that stayed on one model, so existing receipts are byte-identical.
    */
   readonly modelEscalation?: ModelEscalationFact;
-  /** Evidence grade for the final answer. */
+  /**
+   * Evidence grade for the final answer. `"tool-grounded"` needs at least one
+   * successful tool call that returned content: a run whose successful calls
+   * all came back empty is `"partially-grounded"`. Full rules, in order:
+   * {@link computeTrustReceipt}.
+   */
   readonly verdict: "tool-grounded" | "partially-grounded" | "ungrounded" | "abstained" | "failed";
   /** How the verdict was computed. v1 ships heuristic only. */
   readonly method: "heuristic";
@@ -101,7 +106,11 @@ export interface TrustReceipt {
   readonly confidence: number;
   /** Distinct tool names with ≥1 successful substantive call — "substantive" excludes kernel META/termination/memory-retrieval tools (final-answer, task-complete, recall, checkpoint, abstain, etc.; see `isSubstantiveReceiptTool` in runtime/builder/helpers.ts). */
   readonly toolsUsed: readonly string[];
-  /** Successful / total tool calls. */
+  /**
+   * Successful and failed tool calls. `ok` means the call ran without an error,
+   * including a call that returned nothing, so `ok > 0` alone does not mean the
+   * answer has evidence; read `verdict` for that.
+   */
   readonly toolCallStats: { readonly ok: number; readonly failed: number };
   /**
    * Declared deliverables and whether each was produced (B2 / meta-loop 4a).
@@ -196,13 +205,20 @@ export interface TrustReceipt {
  *   4. a tool call failed against a target it never afterwards succeeded on,
  *      AND the run never claimed a final answer (`goalAchieved !== true`)
  *      → `"partially-grounded"` (confidence 0.6).
- *   5. ≥1 ok tool call AND `goalAchieved !== false` → `"tool-grounded"`
- *      (confidence 0.8; 0.9 when `verifierVerdict === "pass"`).
- *   6. ≥1 tool call but none ok → `"partially-grounded"` (confidence 0.6).
+ *   5. ≥1 ok tool call that returned content (not marked `empty`) AND
+ *      `goalAchieved !== false` → `"tool-grounded"` (confidence 0.8; 0.9 when
+ *      `verifierVerdict === "pass"`).
+ *   6. ≥1 tool call, but rule 5 did not match → `"partially-grounded"`
+ *      (confidence 0.6): no call succeeded, every successful call returned
+ *      nothing, or `goalAchieved === false`.
  *   7. zero tool calls → `"ungrounded"` (confidence 0.8) — the model answered
  *      from itself; fine for pure-knowledge tasks, and now VISIBLE.
  *
- * Rule 3 exists because rule 4 asked only "did ANY tool succeed", which is a
+ * An `empty` call is not a failure. It stays in `toolCallStats.ok` and
+ * `toolsUsed`, never triggers rule 4, and resolves an earlier failure on the
+ * same target. It only cannot satisfy rule 5 by itself.
+ *
+ * Rule 4 exists because rule 5 asked only "did ANY tool succeed", which is a
  * non sequitur: a successful read of `orders.json` says nothing about the
  * exchange rate the answer also needed. Measured 2026-07-09 — agents whose
  * `file-read` of `rates.json` returned ENOENT invented a rate (claude-haiku-4-5
@@ -255,6 +271,21 @@ function countUnresolvedFailures(
   return unresolved;
 }
 
+/**
+ * Harness/meta plumbing tools whose output is control-plane metadata rather
+ * than domain evidence. Excluded from `returnedContent` grounding checks so
+ * plumbing-only output (e.g. `load_mcp_server` returning `{"loaded":true}`)
+ * never masks an empty or missing domain tool result.
+ */
+const RECEIPT_PLUMBING_TOOLS: ReadonlySet<string> = new Set([
+  "load_mcp_server",
+  "discover-tools",
+  "activate-skill",
+  "todo",
+  "context-status",
+  "recall",
+]);
+
 export function computeTrustReceipt(input: {
   readonly toolCalls: readonly {
     readonly name: string;
@@ -266,6 +297,14 @@ export function computeTrustReceipt(input: {
      * which is the conservative direction.
      */
     readonly target?: string;
+    /**
+     * The call succeeded and returned no content, so it is not evidence for the
+     * answer. The caller decides what counts as empty. Absent → the call
+     * returned content, or the caller recorded nothing about it. It is still an
+     * `ok` call: it counts in `toolCallStats.ok` and `toolsUsed`, and it
+     * resolves an earlier failure on the same `target`.
+     */
+    readonly empty?: true;
   }[];
   readonly terminatedBy?: string;
   readonly verifierVerdict?: string;
@@ -327,6 +366,9 @@ export function computeTrustReceipt(input: {
   }
 
   const unresolvedFailures = countUnresolvedFailures(input.toolCalls);
+  const returnedContent = input.toolCalls.some(
+    (tc) => tc.ok && tc.empty !== true && !RECEIPT_PLUMBING_TOOLS.has(tc.name),
+  );
 
   const verdict = ((): TrustReceipt["verdict"] => {
     if (input.abstained) return "abstained";
@@ -355,7 +397,11 @@ export function computeTrustReceipt(input: {
     // An open tool failure AND no claim of completion. Either alone is
     // ordinary; together they are the fabrication signature (see JSDoc).
     if (unresolvedFailures > 0 && input.goalAchieved !== true) return "partially-grounded";
-    if (ok > 0 && input.goalAchieved !== false) return "tool-grounded";
+    // A call that succeeded and returned nothing backs no answer. Measured
+    // 2026-12-25 (run 01MAPYS429QMCSF0Y6KEWPWT3Y): the only call came back
+    // empty, the model invented an order status, and `ok > 0` certified it
+    // `tool-grounded` @0.9.
+    if (returnedContent && input.goalAchieved !== false) return "tool-grounded";
     if (input.toolCalls.length > 0) return "partially-grounded";
     return "ungrounded";
   })();

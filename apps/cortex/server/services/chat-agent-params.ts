@@ -97,7 +97,7 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
   const provider = (agentConfig.provider as string | undefined) ?? "test";
   const hasCortexPin = cortexTurnPins.hasCortexPin(sessionId);
   const posture = chatPostureParams(agentConfig, db, { activeMcpServerIds: mcpLazy.loadedIds(sessionId, db) });
-  // `discover-tools` is registered only under `discover`; the lazy-MCP wording must match the effective mode.
+  // `discover-tools` is registered under `discover` and `auto` (when unloaded lazy MCP servers exist).
   const effectiveDisclosure = resolveEffectiveToolDisclosure(
     agentConfig.rawConfig && typeof agentConfig.rawConfig === "object" && !Array.isArray(agentConfig.rawConfig)
       ? (agentConfig.rawConfig as Record<string, unknown>)
@@ -114,7 +114,10 @@ export function buildChatAgentParams(ctx: BuildChatAgentParamsContext): BuildCor
       db,
       state: mcpLazy,
       agentConfig,
-      toolDiscovery: effectiveDisclosure === "discover",
+      toolDiscovery:
+        effectiveDisclosure === "discover" ||
+        effectiveDisclosure === "auto" ||
+        effectiveDisclosure === undefined,
       onLoaded: onLazyMcpLoaded,
       ...(hydrateMcpServer ? { hydrateServer: hydrateMcpServer } : {}),
       ...(onMcpHydrationStatus ? { onHydrationStatus: onMcpHydrationStatus } : {}),

@@ -47,8 +47,12 @@ export const listPendingInteractionRows = (): Effect.Effect<readonly PendingInte
         Effect.catchAll(() => Effect.succeed([] as readonly unknown[])),
       );
       for (const p of pendings as readonly ReportedInteraction[]) {
+        // An agent lists every question of its durable store, and runs share stores (a continued or forked run
+        // uses its origin's): an entry counts only for its own run, so each question is one row, and only of a
+        // run held here. A question of any other run could not be answered in this process.
+        if ((p.runId ?? entry.durableRunId) !== entry.durableRunId) continue;
         out.push({
-          runId: p.runId ?? entry.durableRunId,
+          runId: entry.durableRunId,
           interactionId: p.interactionId ?? "",
           kind: p.kind ?? "",
           prompt: p.prompt ?? "",

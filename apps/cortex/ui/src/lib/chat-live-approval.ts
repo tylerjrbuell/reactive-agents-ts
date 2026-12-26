@@ -92,6 +92,7 @@ export function orphanChatApprovals(
 /**
  * Approve or deny a live wait. `gateId` answers exactly that request (parallel
  * sub-agents share the run id); without it the server answers the oldest wait.
+ * `stop` (deny only) also ends the run: Deny and stop, and what Dismiss does for a live wait.
  * `ok: false` carries the reason it was not delivered.
  */
 export async function decideLiveApproval(
@@ -100,6 +101,7 @@ export async function decideLiveApproval(
   reason?: string,
   fetchFn: typeof fetch = fetch,
   gateId?: string,
+  stop?: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/${verb}`, {
@@ -108,6 +110,7 @@ export async function decideLiveApproval(
       body: JSON.stringify({
         ...(verb === "deny" ? { reason: reason?.trim() ? reason.trim() : "Denied in Cortex chat." } : {}),
         ...(gateId !== undefined ? { gateId } : {}),
+        ...(verb === "deny" && stop === true ? { stop: true } : {}),
       }),
     });
     if (!res.ok) return { ok: false, error: `Server returned ${res.status}` };

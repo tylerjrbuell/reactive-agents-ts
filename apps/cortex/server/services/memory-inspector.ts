@@ -349,6 +349,34 @@ export class MemoryInspector {
     });
   }
 
+  /**
+   * Clear all of an agent's facts (semantic, pinned ones included) and workflows (procedural).
+   * The single bulk-clear service: `DELETE /api/memory/:agentId` and the Memory studio's
+   * "Clear all memory" button both end here. The episodic log has no delete in the
+   * `agent.memory()` facade and is left alone. Deletes in list-sized batches until none remain.
+   */
+  clearAll(agentId: string): Promise<MemoryResult<{ readonly semantic: number; readonly procedural: number }>> {
+    return this.call(agentId, async (m) => {
+      const drain = async (
+        list: () => Promise<readonly { readonly id: string }[]>,
+        del: (id: string) => Promise<void>,
+      ): Promise<number> => {
+        const removed = new Set<string>();
+        for (;;) {
+          const fresh = (await list()).filter((e) => !removed.has(e.id));
+          if (fresh.length === 0) return removed.size;
+          for (const e of fresh) {
+            await del(e.id);
+            removed.add(e.id);
+          }
+        }
+      };
+      const semantic = await drain(() => m.semantic.list({ limit: this.limits.semantic }), (id) => m.semantic.delete(id));
+      const procedural = await drain(() => m.procedural.list({ limit: this.limits.procedural }), (id) => m.procedural.delete(id));
+      return { semantic, procedural };
+    });
+  }
+
   /** Run a dbPath-backed `@reactive-agents/memory` operation without creating a missing database. */
   private async withExistingDb<A>(agentId: string, f: (dbPath: string) => Promise<A>): Promise<MemoryResult<A>> {
     if (!isSafeAgentId(agentId)) {

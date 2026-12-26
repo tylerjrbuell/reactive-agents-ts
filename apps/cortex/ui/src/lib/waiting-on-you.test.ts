@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { statusOfRun } from "@reactive-agents/ui-core";
-import { approvalDetail, choiceOptions, formFields, runApprovalOf, runApprovalsOf, waitingItemsOf, waitingRunsOf, waitingStatusOf, withWaitingStatus } from "./waiting-on-you.js";
+import { approvalDetail, choiceOptions, formFields, runApprovalOf, runApprovalsOf, waitingItemsOf, waitingRunsOf, waitingStatusOf, withWaitingStatus, type PendingApprovalWire } from "./waiting-on-you.js";
 import { filterRuns, type RunRow } from "./runs-table.js";
 
 const run = (over: Partial<RunRow> & { runId: string }): RunRow => ({
@@ -133,5 +133,73 @@ describe("runApprovalOf", () => {
     expect(runApprovalOf(undefined)).toBeUndefined();
     const interaction = { runId: "r", interactionId: "i", kind: "confirmation", prompt: "ok?" } as unknown as Parameters<typeof waitingRunsOf>[2][number];
     expect(runApprovalOf({ kind: "question", interaction })).toBeUndefined();
+  });
+
+  it("fork + origin sharing agentId: exact runId match wins over older fallback approval (two-pass)", () => {
+    const originApproval = {
+      runId: "origin-durable-uuid",
+      agentId: "shared-agent",
+      gateId: "gate-origin",
+      toolName: "file-write",
+      args: { path: "origin.txt" },
+    };
+    const forkApproval = {
+      runId: "origin-durable-uuid-fork-abcd1234",
+      agentId: "shared-agent",
+      gateId: "gate-fork",
+      toolName: "file-write",
+      args: { path: "fork.txt" },
+    };
+    // Both runs in list (Beacon / Runs): origin gets originApproval, fork gets ONLY forkApproval.
+    const runs = [
+      run({ runId: "origin-cortex-id", agentId: "shared-agent", startedAt: 1, status: "live" }),
+      run({ runId: "origin-durable-uuid-fork-abcd1234", agentId: "shared-agent", startedAt: 5, status: "live" }),
+    ];
+    const waiting = waitingRunsOf(runs, [originApproval, forkApproval], []);
+    expect(runApprovalsOf(waiting.get("origin-durable-uuid-fork-abcd1234")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid-fork-abcd1234",
+    ]);
+    expect(runApprovalsOf(waiting.get("origin-cortex-id")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid",
+    ]);
+
+    // Single-run RunDetail view on /run/<forkId>: must match ONLY forkApproval, never originApproval.
+    const singleFork = waitingRunsOf(
+      [{ runId: "origin-durable-uuid-fork-abcd1234", agentId: "shared-agent", startedAt: 0 }],
+      [originApproval, forkApproval],
+      [],
+    );
+    expect(runApprovalsOf(singleFork.get("origin-durable-uuid-fork-abcd1234")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid-fork-abcd1234",
+    ]);
+  });
+
+  it("Pass 2 agentId/chatSessionId fallback skips already-settled runs (completed, failed, cancelled, error)", () => {
+    const originApproval: PendingApprovalWire = {
+      runId: "origin-durable-uuid",
+      agentId: "shared-agent",
+      gateId: "gate-origin",
+      toolName: "shell-execute",
+      args: { command: "rm -rf build" },
+    };
+    for (const settled of ["completed", "failed", "cancelled", "error"] as const) {
+      const singleCompletedFork = waitingRunsOf(
+        [{ runId: "fork-settled-1", agentId: "shared-agent", startedAt: 10, status: settled }],
+        [originApproval],
+        [],
+      );
+      expect(singleCompletedFork.get("fork-settled-1")).toBeUndefined();
+    }
+    // A still-live origin run alongside a newer completed fork must receive the fallback approval.
+    const mixed = waitingRunsOf(
+      [
+        run({ runId: "origin-cortex-id", agentId: "shared-agent", startedAt: 1, status: "live" }),
+        run({ runId: "fork-completed-id", agentId: "shared-agent", startedAt: 5, status: "completed" }),
+      ],
+      [originApproval],
+      [],
+    );
+    expect(mixed.get("fork-completed-id")).toBeUndefined();
+    expect(runApprovalOf(mixed.get("origin-cortex-id"))?.approvalRunId).toBe("origin-durable-uuid");
   });
 });

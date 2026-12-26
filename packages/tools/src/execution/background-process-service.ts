@@ -153,7 +153,24 @@ class BoundedLineBuffer {
   ) {}
 
   pushChunk(chunk: Buffer | string): void {
-    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    // A flooding child can deliver multi-megabyte chunks; only the last `maxBytes` can survive
+    // eviction, so decode and split just a bounded window (2x, to keep whole lines) of the
+    // chunk. The cut head is dropped up to its first newline, and the truncation is recorded.
+    const window = this.maxBytes * 2;
+    if (chunk.length > window) {
+      const head = typeof chunk === "string" ? chunk.slice(chunk.length - window) : chunk.subarray(chunk.length - window).toString("utf8");
+      const nl = head.indexOf("\n");
+      this.lines.length = 0;
+      this.totalBytes = 0;
+      this.partial = "";
+      this._truncated = true;
+      this.pushText(nl === -1 ? head : head.slice(nl + 1));
+      return;
+    }
+    this.pushText(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+  }
+
+  private pushText(text: string): void {
     const combined = this.partial + text;
     const parts = combined.split(/\r?\n/);
     this.partial = parts.pop() ?? "";
@@ -239,11 +256,43 @@ function sendSignal(record: ProcessRecord, sig: NodeJS.Signals): void {
   }
 }
 
+/**
+ * Output backpressure: after this much handler time in one burst the stream is paused.
+ * A child that floods stdout (`seq 1 900000000`) otherwise keeps the host event loop busy
+ * in `data` handlers (line splitting dominates, not bytes), starving timers, Stop and the
+ * exit event. A time budget bounds the loop's duty cycle whatever the chunk shape.
+ */
+const FLOOD_BURST_MS = 4;
+/** How long a paused stream rests before it is resumed; the loop serves other work meanwhile. */
+const FLOOD_PAUSE_MS = 20;
+
 function attachStream(stream: Readable | null, buffer: BoundedLineBuffer): void {
   if (!stream) return;
+  let burstMs = 0;
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearResume = (): void => {
+    if (resumeTimer !== undefined) {
+      clearTimeout(resumeTimer);
+      resumeTimer = undefined;
+    }
+  };
   stream.on("data", (chunk: Buffer) => {
+    const startedAt = performance.now();
     buffer.pushChunk(chunk);
+    burstMs += performance.now() - startedAt;
+    if (burstMs >= FLOOD_BURST_MS && resumeTimer === undefined) {
+      burstMs = 0;
+      stream.pause();
+      resumeTimer = setTimeout(() => {
+        resumeTimer = undefined;
+        stream.resume();
+      }, FLOOD_PAUSE_MS);
+    }
   });
+  // A paused stream must never outlive the pipe: clear the timer so close is observed.
+  stream.once("end", clearResume);
+  stream.once("close", clearResume);
+  stream.once("error", clearResume);
 }
 
 function runCallbackSafely(

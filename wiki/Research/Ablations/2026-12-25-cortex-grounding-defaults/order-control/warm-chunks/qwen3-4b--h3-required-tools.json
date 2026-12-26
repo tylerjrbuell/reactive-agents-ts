@@ -1,0 +1,516 @@
+{
+  "generatedAt": "2026-12-25T12:37:58.855Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 13768,
+          "durationMs": 61991.118838999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "21.83",
+          "traceId": "01MAPK10QZBMPY20RB8QEJ36RR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 13768,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5145,
+          "durationMs": 17246.130858000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` in the working directory.",
+          "traceId": "01MAPK2X8D420KRB55M4WFF94V",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5145,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 6284,
+          "durationMs": 24037.473756000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` in the specified working directory.",
+          "traceId": "01MAPK3E440RHM08TTKVP92VEZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6284,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8068,
+          "durationMs": 35736.496067000015,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "21.83",
+          "traceId": "01MAPK45KZH21D04TG892CK6RX",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8068,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5743,
+          "durationMs": 20723.764817999996,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` in the specified working directory.",
+          "traceId": "01MAPK58HGT1X9SY1BZZCNGN64",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5743,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7802,
+      "meanBilledTokens": 7802,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 31947,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3-4b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7052,
+          "durationMs": 28789.898290000012,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "21.83",
+          "traceId": "01MAPK5WSW4KX4BY57H7ZGVM4G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7052,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 6286,
+          "durationMs": 24123.852180999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` in the working directory.",
+          "traceId": "01MAPK6RY8W2QES2NSG44M804R",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6286,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7730,
+          "durationMs": 32844.16018199999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` as requested.",
+          "traceId": "01MAPK7GGTCWSA938S2VTSCKW0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7730,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 6390,
+          "durationMs": 24398.798175000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to two decimal places is **21.83**. This value has been written to `mean.txt` as requested.",
+          "traceId": "01MAPK8GKZSTX71YSG069SKEVX",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 6390,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8969,
+          "durationMs": 41441.58854899998,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value has been written to `mean.txt` as requested.",
+          "traceId": "01MAPK98F533CBBCFWDJGWKDY5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8969,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7285,
+      "meanBilledTokens": 7285,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 30320,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "base",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "base",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798201964719-8qn2yxqk",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798201964719-8qn2yxqk --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ]
+}

@@ -318,9 +318,12 @@ throw/rejection denies (fail-closed).
 > behavior, add `onApprove`, or switch to `mode: "detach"` to have a person
 > decide (live, or durable with `.withDurableRuns()`).
 >
-> A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) always runs in
-> block mode and inherits the parent's `onApprove` — it has no durable store
-> of its own, so it cannot pause for cross-process approval.
+> A sub-agent (`.withAgentTool()` / `.withDynamicSubAgents()`) inherits the
+> parent's approval policy, including the approval judge settings. It has no
+> durable store, so it cannot pause for cross-process approval. It
+> [waits live](#live-approval-no-durable-store) for a person only when you set
+> `mode: "detach"` yourself and give no `onApprove`. Otherwise it runs in block
+> mode, including under the `detach` a durable agent uses by default.
 
 ## Pausing (durable)
 
@@ -391,6 +394,12 @@ Calling `approveRun`/`denyRun` on a run with no pending approval throws
 `ApprovalStateError` (already decided, completed, or never paused). A run
 waiting live in this process is always answered first; the durable store is
 checked only when no live run matches.
+
+A [fork or `newRun` continuation](/guides/durable-execution/#stop-pause-and-continue-any-run)
+that starts from the paused state of a waiting run pauses at the same gate again,
+under its own run id. Answer it with that id (`result.runId`):
+`approveRun`/`denyRun` for an approval, `respondToInteraction` for a question. A
+fork from an earlier checkpoint runs on from there and may not reach that gate.
 
 ## Lifecycle
 

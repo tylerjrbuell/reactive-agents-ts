@@ -22,10 +22,12 @@ import { ENVIRONMENT_UPDATE_CONTEXT_KEY, type EnvironmentUpdateOption } from "./
 import { skillsCarry, type SkillsRunOption } from "../runtime-skills-layer.js";
 import { planExecCarry, type PlanExecOption } from "../agent/plan-executor.js";
 import { DiscoveredToolsCarry, discoveredToolsCarry, type DiscoveredToolsOption } from "./discovered-tools-carry.js";
+import { ActivatedSkillsCarry, activatedSkillNamesOfResult, mergeTurnSkills, type InitialActivatedSkillsOption } from "./activated-skills-carry.js";
 
 /** Re-exported for the turn entries that forward the carry next to the other turn options. */
-export { discoveredToolsCarry };
+export { discoveredToolsCarry, mergeTurnSkills };
 export type { InitialCarriedToolsOption } from "./discovered-tools-carry.js";
+export type { InitialActivatedSkillsOption };
 
 /**
  * One to-do row persisted between turns. Structurally identical to the
@@ -192,15 +194,19 @@ export class TodoCarry {
   readonly #onChange: ((before: readonly TodoSeedItem[], after: readonly TodoSeedItem[]) => void) | undefined;
   /** Tool names the conversation discovered with `discover-tools` or used; each turn seeds its run from them. */
   readonly discovered: DiscoveredToolsCarry;
+  /** Skill names activated in earlier turns (LRU cap 5); each turn seeds its run pins from them. */
+  readonly activatedSkills: ActivatedSkillsCarry;
   /**
    * @param onChange called with the list before and after each turn-driven update (not on `replace`).
    * @param initialDiscoveredTools carried tool names restored from storage (newest 20 kept).
+   * @param initialActivatedSkills carried skill names restored from storage (newest 5 kept).
    */
-  constructor(initial?: readonly TodoSeedItem[], onChange?: (before: readonly TodoSeedItem[], after: readonly TodoSeedItem[]) => void, initialFindings?: unknown, initialDiscoveredTools?: readonly string[]) {
+  constructor(initial?: readonly TodoSeedItem[], onChange?: (before: readonly TodoSeedItem[], after: readonly TodoSeedItem[]) => void, initialFindings?: unknown, initialDiscoveredTools?: readonly string[], initialActivatedSkills?: readonly string[]) {
     this.#items = initial ?? [];
     this.#findings = validPlanFindings(initialFindings);
     this.#onChange = onChange;
     this.discovered = new DiscoveredToolsCarry(initialDiscoveredTools);
+    this.activatedSkills = new ActivatedSkillsCarry(initialActivatedSkills);
   }
   /** Current list (oldest id first). */
   get items(): readonly TodoSeedItem[] {
@@ -231,7 +237,19 @@ export class TodoCarry {
   /** Fold one stream event; checklist events replace the list, plan-finding ledger entries add findings, the rest are ignored. */
   observe(event: AgentStreamEvent): void {
     if (event._tag === "ChecklistUpdated") this.update(snapshotToTodoSeed(event.checklist));
-    else if (event._tag === "LedgerEntry") this.addFindings(findingsOfEntries([event.entry], Date.now()));
+    else if (event._tag === "LedgerEntry") {
+      if (event.entry.kind === "skill-activated" && typeof event.entry.name === "string") {
+        this.activatedSkills.add(event.entry.name);
+      } else {
+        this.addFindings(findingsOfEntries([event.entry], Date.now()));
+      }
+    } else if (event._tag === "StreamCompleted") {
+      this.observeRunResult(event);
+    }
+  }
+  /** Record skills activated during a buffered run result (reads `metadata.runLedger`). */
+  observeRunResult(result: unknown): void {
+    for (const name of activatedSkillNamesOfResult(result)) this.activatedSkills.add(name);
   }
 }
 

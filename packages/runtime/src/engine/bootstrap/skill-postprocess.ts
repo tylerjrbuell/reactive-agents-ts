@@ -26,6 +26,7 @@ import type { EbLike, ObsLike } from "../runtime-context.js";
 import { extractIntentText } from "../util.js";
 import { bootstrapSkillActivations, type RunSkills } from "./skill-resolve.js";
 import { ACTIVATABLE_SKILLS_KEY, PINNED_SKILLS_KEY } from "./skill-activatable.js";
+import { fitActivatedSkillBlocks } from "../../chat/activated-skills-carry.js";
 
 export interface SkillPostprocessArgs {
   readonly ctx: ExecutionContext;
@@ -105,25 +106,28 @@ export const runBootstrapSkillPostprocess = (
             instructions?: string;
             contentVariants?: { full?: string | null };
           }[];
-          const activatedSkillsXml = activatedSkills
-            .map((s) =>
+          const { kept: keptActivatedSkills, xml: activatedSkillsXml } = fitActivatedSkillBlocks(
+            activatedSkills,
+            (s) =>
               buildSkillContentXml({
                 name: s.name,
                 version: s.version ?? 1,
                 source: s.source ?? "installed",
                 instructions: s.instructions ?? s.contentVariants?.full ?? "",
               }),
-            )
-            .join("\n\n");
+          );
+          const keptNames = new Set(keptActivatedSkills.map((s) => s.name));
+          const keptBootstrapNames = (args.runSkills.bootstrapAutoActivated ?? []).filter((n) => keptNames.has(n));
           ctx = {
             ...ctx,
             metadata: {
               ...ctx.metadata,
               resolvedSkills: resolved.all,
-              autoActivateSkills: resolved.autoActivate,
+              autoActivateSkills: keptActivatedSkills,
               skillCatalogXml: catalogXml,
+              ...(keptBootstrapNames.length > 0 ? { bootstrapActivatedSkills: keptBootstrapNames } : {}),
               ...(activatedSkillsXml.trim().length > 0
-                ? { activatedSkillsXml, [PINNED_SKILLS_KEY]: activatedSkills.map((s) => s.name) }
+                ? { activatedSkillsXml, [PINNED_SKILLS_KEY]: keptActivatedSkills.map((s) => s.name) }
                 : {}),
               ...(args.runSkills.activatable.length > 0
                 ? { [ACTIVATABLE_SKILLS_KEY]: args.runSkills.activatable }

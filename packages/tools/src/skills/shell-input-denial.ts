@@ -232,25 +232,199 @@ export function findDisallowedCommand(
   return hasCommand ? null : "";
 }
 
+const EXPANSION_CONTROL_KEYWORDS: ReadonlySet<string> = new Set([
+  "if", "then", "else", "elif", "do", "while", "until", "!", "{",
+]);
+const EXPANSION_WRAPPERS: ReadonlySet<string> = new Set([
+  "env", "command", "exec", "time", "nice", "nohup", "timeout", "xargs", "stdbuf", "setsid",
+]);
+const EXPANSION_FORBIDDEN_CMDS: ReadonlySet<string> = new Set([
+  "eval", "sh", "bash", "zsh", "dash", "ksh", "fish",
+]);
+const READ_VALUE_FLAGS = new Set(["p", "t", "n", "N", "d", "u", "i"]);
+const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Collect variable names explicitly bound in the same command:
+ * `for <v> in ...`, `while ... read ... <v>`, and non-forbidden local
+ * `<v>=...` / `local <v>=...` assignments.
+ */
+function collectBoundVariables(command: string): ReadonlySet<string> {
+  const bound = new Set<string>();
+  const add = (name: string): void => {
+    if (IDENT_RE.test(name) && isAllowedShellEnvKey(name)) bound.add(name);
+  };
+  for (const seg of splitCommandSegments(command)) {
+    const words = shellWords(seg);
+    let i = 0;
+    while (i < words.length && EXPANSION_CONTROL_KEYWORDS.has(words[i]!)) i++;
+    if (i >= words.length) continue;
+
+    if (words[i] === "for") {
+      const name = words[i + 1];
+      if (name !== undefined) add(name);
+      continue;
+    }
+
+    if (words[i] === "local" || words[i] === "export" || words[i] === "readonly") {
+      for (const w of words.slice(i + 1)) {
+        if (w.startsWith("-")) continue;
+        const eq = w.indexOf("=");
+        add(eq === -1 ? w : w.slice(0, eq));
+      }
+      continue;
+    }
+
+    while (i < words.length) {
+      const w = words[i]!;
+      const eq = w.indexOf("=");
+      if (eq <= 0) break;
+      const key = w.slice(0, eq);
+      if (!IDENT_RE.test(key)) break;
+      add(key);
+      i++;
+    }
+
+    if (words[i] === "read") {
+      for (let j = i + 1; j < words.length; j++) {
+        const w = words[j]!;
+        if (w === "--") {
+          for (const rest of words.slice(j + 1)) add(rest);
+          break;
+        }
+        if (w.startsWith("-") && w.length > 1) {
+          const flags = w.slice(1);
+          const last = flags[flags.length - 1]!;
+          if (flags.includes("a")) {
+            const arr = flags.slice(flags.indexOf("a") + 1) || words[++j];
+            if (arr !== undefined) add(arr);
+          } else if (READ_VALUE_FLAGS.has(last)) {
+            j++;
+          }
+          continue;
+        }
+        add(w);
+      }
+    }
+  }
+  return bound;
+}
+
+/**
+ * Validate a `${...}` parameter expansion starting at `braceIdx` (`{`).
+ * Returns the closing `}` index if it references a lexically bound variable
+ * with only safe slicing/defaulting (no indirect `!`, no assignment `=`/`:=`,
+ * no nested `$` or backticks), or `-1` if unsafe.
+ */
+function safeBoundBraceExpansionEnd(command: string, braceIdx: number, bound: ReadonlySet<string>): number {
+  let j = braceIdx + 1;
+  if (j >= command.length) return -1;
+  // Reject indirect expansion `${!v}`
+  if (command[j] === "!") return -1;
+  // Length form `${#v}`
+  if (command[j] === "#") {
+    j++;
+    const start = j;
+    while (j < command.length && /[A-Za-z0-9_]/.test(command[j]!)) j++;
+    const name = command.slice(start, j);
+    return name.length > 0 && bound.has(name) && command[j] === "}" ? j : -1;
+  }
+  const start = j;
+  if (!/[A-Za-z_]/.test(command[j]!)) return -1;
+  while (j < command.length && /[A-Za-z0-9_]/.test(command[j]!)) j++;
+  const name = command.slice(start, j);
+  if (!bound.has(name)) return -1;
+  if (command[j] === "}") return j;
+
+  // Check operator: allow `#`, `##`, `%`, `%%`, `:-`, `-`, `:+`, `+`, `/`, `//`, `:offset`
+  // Reject assignment (`=`, `:=`), error (`?`, `:?`), or unknown operators.
+  const op = command[j]!;
+  const opNext = command[j + 1] ?? "";
+  const safeOp =
+    op === "#" ||
+    op === "%" ||
+    op === "/" ||
+    op === "-" ||
+    op === "+" ||
+    (op === ":" && (opNext === "-" || opNext === "+" || /[0-9 ]/.test(opNext)));
+  if (!safeOp) return -1;
+
+  // Scan to matching `}` — reject nested `$`, backticks, or unbalanced braces.
+  for (let k = j + 1; k < command.length; k++) {
+    const c = command[k]!;
+    if (c === "\\") {
+      k++;
+      continue;
+    }
+    if (c === "$" || c === "`" || c === "{") return -1;
+    if (c === "}") return k;
+  }
+  return -1;
+}
+
 /**
  * Detect shell expansion / substitution that this tool does not support.
  *
- * shell-execute runs commands literally inside a sandbox; parameter expansion
- * (`$VAR`, `${VAR}`), command substitution (`$(…)`, backticks), and process
- * substitution (`<(…)`, `>(…)`) are all injection vectors with no legitimate
- * use here. This scan is **quote-aware**: single quotes suppress every form of
- * shell expansion, so `awk '{print $NF}'` and `echo 'costs $5'` are allowed,
- * while `cat $VAR`, `cat "$VAR"`, and `cat <(id)` are rejected structurally
- * (a policy on the expansion class, not an enumerated blocklist of commands).
+ * In `strict` mode, all parameter expansion (`$VAR`, `${VAR}`), command
+ * substitution (`$(…)`), backticks, and process substitution (`<(…)`, `>(…)`)
+ * are refused.
  *
- * Returns an error message if unsafe, or `null` if safe.
+ * In `classifier` mode (`allowCommandSubstitution` + `allowBoundVariables`),
+ * `$(...)` and `$v` / `"$v"` / `${v}` / safe parameter slicing are permitted
+ * ONLY for variables lexically bound in the same command and ONLY in argument
+ * position (never position-0 command word, never inside `eval`/`sh -c`).
+ * Unbound `$VAR` (e.g. `$OPENAI_API_KEY`) remains hard-blocked.
  */
 function detectShellExpansion(
   command: string,
-  options?: { readonly allowCommandSubstitution?: boolean },
+  options?: { readonly allowCommandSubstitution?: boolean; readonly allowBoundVariables?: boolean },
 ): string | null {
+  const allowBound = options?.allowBoundVariables === true;
+  const bound = allowBound ? collectBoundVariables(command) : new Set<string>();
   let inSingle = false;
   let inDouble = false;
+
+  // Track statement position so position-0 dynamic commands (`$cmd`, `$(echo rm)`)
+  // and expansions inside `eval`/`sh` are always refused.
+  let inCmdPos = true;
+  let currentCmd = "";
+  let currentWord = "";
+  let inWord = false;
+  let wordHasEquals = false;
+  const substStack: Array<{
+    inSingle: boolean;
+    inDouble: boolean;
+    inCmdPos: boolean;
+    currentCmd: string;
+    currentWord: string;
+    inWord: boolean;
+    wordHasEquals: boolean;
+    parenDepth: number;
+  }> = [];
+
+  const finishWord = (): void => {
+    if (!inWord) return;
+    if (inCmdPos) {
+      const stripped = currentWord.replace(/^["']|["']$/g, "");
+      if (EXPANSION_CONTROL_KEYWORDS.has(stripped) || EXPANSION_WRAPPERS.has(stripped.split("/").pop() ?? "")) {
+        // Stay in command position for the next word
+      } else if (wordHasEquals && IDENT_RE.test(stripped.slice(0, stripped.indexOf("=")))) {
+        // Leading VAR=val assignment: stay in command position
+      } else {
+        currentCmd = stripped.split("/").pop() ?? "";
+        inCmdPos = false;
+      }
+    }
+    currentWord = "";
+    inWord = false;
+    wordHasEquals = false;
+  };
+
+  const resetStatement = (): void => {
+    finishWord();
+    inCmdPos = true;
+    currentCmd = "";
+  };
 
   for (let i = 0; i < command.length; i++) {
     const ch = command[i]!;
@@ -258,19 +432,130 @@ function detectShellExpansion(
 
     if (ch === "'" && !inDouble) {
       inSingle = !inSingle;
+      inWord = true;
       continue;
     }
     if (ch === '"' && !inSingle) {
       inDouble = !inDouble;
+      inWord = true;
       continue;
     }
     // Single quotes suppress all shell expansion — skip their contents.
-    if (inSingle) continue;
+    if (inSingle) {
+      currentWord += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      if (!inDouble || '"\\$`'.includes(next)) {
+        i++;
+        inWord = true;
+        currentWord += next;
+        continue;
+      }
+    }
+
+    // Track word/statement boundaries outside double quotes
+    if (!inDouble) {
+      if (/\s/.test(ch)) {
+        if (ch === "\n") resetStatement();
+        else finishWord();
+        continue;
+      }
+      if (ch === ";" || ch === "|") {
+        resetStatement();
+        if (ch === "|" && (next === "|" || next === "&")) i++;
+        continue;
+      }
+      if (ch === "(" || ch === ")" || ch === "{" || ch === "}") {
+        if (ch === "(" && (i > 0 && (command[i - 1] === "<" || command[i - 1] === ">"))) {
+          // handled below
+        } else if (ch === "(" && substStack.length > 0) {
+          substStack[substStack.length - 1]!.parenDepth++;
+          resetStatement();
+          continue;
+        } else if (ch === ")" && substStack.length > 0) {
+          const top = substStack[substStack.length - 1]!;
+          if (top.parenDepth > 0) {
+            top.parenDepth--;
+            resetStatement();
+          } else {
+            substStack.pop();
+            inSingle = top.inSingle;
+            inDouble = top.inDouble;
+            inCmdPos = top.inCmdPos;
+            currentCmd = top.currentCmd;
+            currentWord = top.currentWord;
+            inWord = top.inWord;
+            wordHasEquals = top.wordHasEquals;
+          }
+          continue;
+        } else {
+          resetStatement();
+          continue;
+        }
+      }
+    }
 
     // $VAR / ${VAR} / $(...) — variable and command substitution.
     // A `$` followed by a digit (e.g. `$5`) is not a shell variable, so allow it.
     if (ch === "$" && /[A-Za-z_{(]/.test(next)) {
-      if (next === "(" && options?.allowCommandSubstitution === true) continue;
+      const atPositionZero = inCmdPos && !wordHasEquals;
+      if (next === "(") {
+        if (options?.allowCommandSubstitution === true) {
+          if (atPositionZero) {
+            return "command substitution $(...) in command position is not supported by shell-execute";
+          }
+          // Push outer quote & statement state and reset for inside $(...) so inner
+          // whitespace and position-0 checks work even when $(...) is inside "...".
+          substStack.push({
+            inSingle,
+            inDouble,
+            inCmdPos,
+            currentCmd,
+            currentWord,
+            inWord: true,
+            wordHasEquals,
+            parenDepth: 0,
+          });
+          inSingle = false;
+          inDouble = false;
+          inCmdPos = true;
+          currentCmd = "";
+          currentWord = "";
+          inWord = false;
+          wordHasEquals = false;
+          i++; // consume '('
+          continue;
+        }
+        return "shell variable/command expansion ($…) is not supported by shell-execute";
+      }
+      if (allowBound) {
+        if (atPositionZero) {
+          return "dynamic variable expansion in command position is not supported by shell-execute";
+        }
+        if (EXPANSION_FORBIDDEN_CMDS.has(currentCmd)) {
+          return `shell variable expansion inside "${currentCmd}" is not supported by shell-execute`;
+        }
+        if (next === "{") {
+          const end = safeBoundBraceExpansionEnd(command, i + 1, bound);
+          if (end !== -1) {
+            inWord = true;
+            i = end;
+            continue;
+          }
+          return "unbound or unsafe ${...} parameter expansion is not supported by shell-execute";
+        }
+        // Plain $VAR
+        let j = i + 1;
+        while (j < command.length && /[A-Za-z0-9_]/.test(command[j]!)) j++;
+        const name = command.slice(i + 1, j);
+        if (bound.has(name)) {
+          inWord = true;
+          i = j - 1;
+          continue;
+        }
+        return `unbound shell variable "$${name}" is not supported by shell-execute`;
+      }
       return "shell variable/command expansion ($…) is not supported by shell-execute";
     }
     // Backtick command substitution.
@@ -286,6 +571,7 @@ function detectShellExpansion(
     // redirect (`2>&1`, `>&2`, `&>f`, `|&`): see isRedirectAmpersand.
     if (ch === "&" && !inDouble) {
       if (next === "&") {
+        resetStatement();
         i++; // consume the second '&' of a legitimate && chain
         continue;
       }
@@ -293,6 +579,10 @@ function detectShellExpansion(
         return "background operator '&' is not supported by shell-execute (use background: true instead)";
       }
     }
+
+    inWord = true;
+    currentWord += ch;
+    if (ch === "=" && !inDouble && !wordHasEquals) wordHasEquals = true;
   }
 
   return null;
@@ -479,7 +769,11 @@ export function checkShellInput(
   const maskedScanned = policy.customBlocklist ? command : maskQuotedForBlocklist(rawScanned);
   const blocked = policy.blockedRules.find(
     (rule) =>
-      !(classifierMode && !policy.customBlocklist && rule.reason.startsWith("$(...)")) &&
+      !(
+        classifierMode &&
+        !policy.customBlocklist &&
+        (rule.reason.startsWith("$(...)") || rule.reason.startsWith("${...}"))
+      ) &&
       (policy.customBlocklist
         ? rule.pattern.test(rawScanned)
         : patternMatchesCommand(rule.pattern, rawScanned, maskedScanned)),
@@ -492,7 +786,9 @@ export function checkShellInput(
   // A heredoc body is data to `sh`, so the quote-aware scan covers the command line only;
   // an unquoted body is scanned for the expansions `sh` performs there.
   const heredoc = command.includes("\n") ? parseHeredoc(command) : null;
-  const expansionOpts = classifierMode ? { allowCommandSubstitution: true } : undefined;
+  const expansionOpts = classifierMode
+    ? { allowCommandSubstitution: true, allowBoundVariables: true }
+    : undefined;
   const expansionIssue =
     heredoc === null
       ? detectShellExpansion(command, expansionOpts)

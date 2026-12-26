@@ -16,6 +16,7 @@ import type { ContextProfile } from "../../../context/context-profile.js";
 import type { KernelState } from "../../../kernel/state/kernel-state.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
 import type { RunPosture } from "@reactive-agents/core";
+import type { AvailableLazyServer } from "@reactive-agents/tools";
 
 /**
  * Assemble the think-phase ProviderRequest via the canonical project() seam.
@@ -76,6 +77,11 @@ export function buildThinkProviderRequest(
   resourceMeter?: string,
   /** Run id + base directory for `observationMasking.spillover`; absent ⇒ previews carry no path. */
   spillover?: { readonly runId: string; readonly baseDir: string },
+  /** Optional Turn-0 orientation context (unloaded lazy MCP servers + deferred tools flag). */
+  orientationContext?: {
+    readonly lazyServers?: readonly AvailableLazyServer[];
+    readonly hasDeferredTools?: boolean;
+  },
 ): Projection {
   // A withheld call offers no tools, so the prompt shows none either: the
   // text-parse tool reference ("Required tools (call these)") would otherwise
@@ -85,7 +91,16 @@ export function buildThinkProviderRequest(
     ...ts,
     name: sanitizeToolName(ts.name),
   }));
-  const tools = { schemas: displaySchemas, ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}) };
+  const tools = {
+    schemas: displaySchemas,
+    ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}),
+    ...(!toolsWithheld && orientationContext?.lazyServers && orientationContext.lazyServers.length > 0
+      ? { lazyServers: orientationContext.lazyServers }
+      : {}),
+    ...(!toolsWithheld && orientationContext?.hasDeferredTools === true
+      ? { hasDeferredTools: true }
+      : {}),
+  };
   const projected = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture, currentTurnText);
   const metered = resourceMeter !== undefined && resourceMeter.length > 0 ? { ...projected, resourceMeter } : projected;
   const input = spillover !== undefined ? { ...metered, spillover } : metered;

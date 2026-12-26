@@ -754,7 +754,7 @@ export class ReactiveAgent<TOut = unknown> {
                       input: taskInput,
                       runId: crypto.randomUUID(),
                       task: taskInputText(taskInput),
-                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...workspaceCarry(options?.workspace), ...seedCarry(options), ...planPosture(options?.posture),
+                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...seedCarry(options), ...planPosture(options?.posture),
                   })
                 : await this.runtime.runPromise(
                       this.buildRunTaskEffect(taskInput, taskIdOpt),
@@ -1527,7 +1527,7 @@ export class ReactiveAgent<TOut = unknown> {
             {
                 sessionId,
                 onOverflow: options?.onOverflow,
-                initialHistory: options?.initialHistory, initialTodo: options?.initialTodo, initialPlanFindings: options?.initialPlanFindings, initialCarriedTools: options?.initialCarriedTools, ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...(options?.mode ? { mode: options.mode } : {}),
+                initialHistory: options?.initialHistory, initialTodo: options?.initialTodo, initialPlanFindings: options?.initialPlanFindings, initialCarriedTools: options?.initialCarriedTools, initialActivatedSkills: options?.initialActivatedSkills, ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...(options?.mode ? { mode: options.mode } : {}),
                 ...sessionEnvironmentOption(self.runtime, options),
             },
         );

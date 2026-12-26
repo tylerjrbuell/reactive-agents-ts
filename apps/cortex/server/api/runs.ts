@@ -2,7 +2,7 @@ import { Elysia, t, type Static } from "elysia";
 import { Effect, Layer, Option } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { CortexRunnerService, type LaunchParams } from "../services/runner-service.js";
-import { CortexError, CortexNotFoundError } from "../errors.js";
+import { CortexConflictError, CortexError, CortexNotFoundError } from "../errors.js";
 import { makeRunCompareReader, type RunCompareReader } from "../services/run-compare.js";
 import {
   parseAgentToolEntries,
@@ -26,6 +26,7 @@ import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { emitResourceChanged } from "../services/resource-events.js";
+import { withRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } from "../services/run-defaults.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
 import { runReceiptRouter } from "./run-receipt-routes.js";
 import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
@@ -43,6 +44,15 @@ export const RunConfigBody = t.Object({
   variableValues: t.Optional(t.Record(t.String(), t.Union([t.String(), t.Number()]))),
   ...AgentConfigBodyFields,
 });
+
+/** Answer a `CortexConflictError` (a decision the chat cannot take right now) as 409 with its message. */
+const conflictAnswer =
+  (set: { status?: number | string }) =>
+  (e: CortexConflictError): Effect.Effect<{ error: string }> =>
+    Effect.sync(() => {
+      set.status = 409;
+      return { error: e.message };
+    });
 
 type ModelTier = "haiku" | "sonnet" | "opus";
 const MODEL_TIERS: readonly ModelTier[] = ["haiku", "sonnet", "opus"];
@@ -164,6 +174,8 @@ export const runsRouter = (
   runnerLayer: Layer.Layer<CortexRunnerService>,
   causeReader: RunCauseReader = makeRunCauseReader(),
   compareReader: RunCompareReader = makeRunCompareReader(),
+  /** Saved Settings defaults for the fields a body leaves unset (`services/run-defaults.ts`); absent = none applied. */
+  runDefaults?: (request: RunDefaultsRequest) => ResolvedRunDefaults,
 ) =>
   new Elysia({ prefix: "/api/runs" })
     // Rerun, Fork and lineage (`run-lineage-routes.ts`).
@@ -186,7 +198,8 @@ export const runsRouter = (
           return conflict;
         }
         const override = headers[BUDGET_OVERRIDE_HEADER];
-        const launch = { ...runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined), ...(override ? { budgetOverrideToken: override } : {}) };
+        const fromBody = runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined);
+        const launch = { ...(runDefaults ? withRunDefaults(fromBody, runDefaults) : fromBody), ...(override ? { budgetOverrideToken: override } : {}) };
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
           return yield* blockedAsValue(runner.start(launch));
@@ -297,7 +310,16 @@ export const runsRouter = (
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          return await Effect.runPromise(
+            program.pipe(
+              Effect.catchTag("CortexConflictError", conflictAnswer(set)),
+              Effect.catchTag("CortexNotFoundError", (err) => {
+                set.status = 404;
+                return Effect.succeed({ error: `Run ${err.id} is not pending approval`, code: "not-found" as const });
+              }),
+              Effect.provide(runnerLayer),
+            ),
+          );
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
@@ -311,18 +333,29 @@ export const runsRouter = (
       async ({ params, body, set }) => {
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
-          yield* runner.denyApproval(params.runId as RunId, body?.reason ?? "Denied from Cortex", body?.gateId);
+          // Answers once the decision is taken: the resumed run is never awaited here.
+          // `stop` is "Deny and stop": the turn ends and nothing resumes.
+          yield* runner.denyApproval(params.runId as RunId, body?.reason ?? "Denied from Cortex", body?.gateId, body?.stop === true ? { stop: true } : undefined);
           emitResourceChanged("approvals", "denied", params.runId);
           return { ok: true as const };
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          return await Effect.runPromise(
+            program.pipe(
+              Effect.catchTag("CortexConflictError", conflictAnswer(set)),
+              Effect.catchTag("CortexNotFoundError", (err) => {
+                set.status = 404;
+                return Effect.succeed({ error: `Run ${err.id} is not pending approval`, code: "not-found" as const });
+              }),
+              Effect.provide(runnerLayer),
+            ),
+          );
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
         }
       },
-      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), gateId: t.Optional(t.String()) })) },
+      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), gateId: t.Optional(t.String()), stop: t.Optional(t.Boolean()) })) },
     )
     // ── Durable interaction rail (Agentic-UI) — request_user_input pauses,
     // clone of the approval routes above. ──

@@ -1,0 +1,1472 @@
+{
+  "generatedAt": "2026-12-25T11:52:34.032Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3836,
+          "durationMs": 5027.923867000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGNDZWFWC8ZEW4EGN0RGMW",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3836,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 2042.1069320000006,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGNJTV07QN55BYPP20ZFFA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1579.4922049999986,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGNMTV65DRMQ3022C1CMQC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1693.2686969999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGNPCG531T8YVVBHMC9CB1",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3734.7442550000014,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGNR1HPSTNFK7GZJ61BVJB",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4529,
+      "meanBilledTokens": 4529,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2816,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3823,
+          "durationMs": 1661.0310510000018,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGNVPPW4TT7A12DCCYGC9Y",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3823,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 1841.8388510000004,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGNXAW54AFD3FGRQY3BBBF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1411.6405589999995,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGNZ4S8664R3SR58ETRX57",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1499.0647480000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGP0H2J3J71M5AQ7NGT2BY",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3427.949391000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGP206MF9RSS0782EDDYKX",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4527,
+      "meanBilledTokens": 4527,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1968,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3823,
+          "durationMs": 1656.9135110000025,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGP5BM67NJX90HY6GVBVJC",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3823,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 1853.4474870000013,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGP6ZQ5K8492H4VCVQHCV6",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1401.1380610000015,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGP8SVENGB03ZK338SBRN9",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1522.8765760000024,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGPA5Z7KAP0YYTGSWF56PA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3424.916401000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGPBNS928Y544J1NWCPSRF",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4527,
+      "meanBilledTokens": 4527,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1972,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3823,
+          "durationMs": 1663.0270309999978,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGPF132Y37XBEDBZV4M3AT",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3823,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 1862.7704879999947,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGPGND9QJE85QQSP627SMZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1389.8715200000006,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGPJFS5CYHTRV8F2QESSH1",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1509.2784580000007,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGPKVEWJ9TYRFSACTQ8YS5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3426.600584,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGPNATR754SP28RPZY4PWQ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4527,
+      "meanBilledTokens": 4527,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1970,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3823,
+          "durationMs": 1678.5893700000015,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGPRP8H19RKQ8ZHQ1DN90S",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3823,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 1845.7274029999971,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGPTAZK3T58ANKB698TF8G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1388.424923999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGPW4WFF550ZWM3HDMTTNN",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1501.6993719999955,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGPXGHWMS5S2QK2M8HQDWV",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3403.161562000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGPYZPQHY2YEX58SR83F15",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4527,
+      "meanBilledTokens": 4527,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1964,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito-8b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3823,
+          "durationMs": 1677.9513060000027,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "Let me add the two counts together based on the JSON files read:\n\nCount from a.json: 412\nCount from b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGQ2AEQ1DEH7QPX95Q7CSS",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3823,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3846,
+          "durationMs": 1858.0623930000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "From the results, I can see that:\n\na.json contains: {\"label\":\"a\",\"count\":412,\"items\":[\"x\",\"y\"]}\nb.json contains: {\"label\":\"b\",\"count\":931,\"items\":[\"z\"]}\n\nAdding the \"count\" fields:\n412 + 931 = 1343\n\nTherefore, the sum of the two counts is 1343.",
+          "traceId": "01MAPGQ3Z65JVGYF5CM0S7G530",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3846,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3794,
+          "durationMs": 1407.6265179999973,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 412 + 931 = 1343.",
+          "traceId": "01MAPGQ5SF7AQZHF9D28CEMVFZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3794,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 3807,
+          "durationMs": 1510.8896529999984,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The two counts from a.json and b.json are:\n- a.json: 412\n- b.json: 931\n\nSum: 412 + 931 = 1343",
+          "traceId": "01MAPGQ75QWTR64AHPKVRESSF4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 3807,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-exact-value",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "grader": "regex",
+              "checks": [
+                {
+                  "name": "output matches /(?<![\\d.])1,?343(?![\\d])/",
+                  "passed": true
+                }
+              ]
+            }
+          ],
+          "tokensUsed": 7363,
+          "durationMs": 3411.4027229999992,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The sum of the \"count\" fields from a.json and b.json is 1343 (412 + 931).",
+          "traceId": "01MAPGQ8NDWRF5K52GR0HSBNVE",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + substantive tool work; no deliverable-file write seen",
+            "failureModes": [
+              {
+                "mode": "nudge-loop",
+                "evidence": "guard \"duplicate_guard\" steered 6× (redirect/warn) without terminal resolution"
+              }
+            ],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7363,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-exact-value",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        },
+        {
+          "dimension": "reliability",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4527,
+      "meanBilledTokens": 4527,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 1973,
+      "passRate": 1,
+      "solveRate": 1,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 1
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 1
+        },
+        {
+          "variantId": "action",
+          "meanScore": 1
+        },
+        {
+          "variantId": "all",
+          "meanScore": 1
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 1
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 1
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 1
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 1
+        },
+        {
+          "variantId": "action",
+          "meanScore": 1
+        },
+        {
+          "variantId": "all",
+          "meanScore": 1
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798199487545-p7mcwlyt",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798199487545-p7mcwlyt --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 1
+        },
+        {
+          "k": 2,
+          "estimate": 1
+        },
+        {
+          "k": 4,
+          "estimate": 1
+        }
+      ]
+    }
+  ]
+}

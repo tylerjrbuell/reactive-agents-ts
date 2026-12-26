@@ -23,7 +23,8 @@ import { modelEscalationFactOf } from './model-escalation-fact.js'
  * recompiling the run contract or scanning `reasoningSteps`.
  */
 export interface TaskOutcome {
-    readonly toolCalls: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string }>
+    /** `empty`: the call succeeded and returned no content, so it is no evidence for the answer. */
+    readonly toolCalls: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string; readonly empty?: true }>
     readonly deliverables: readonly DeliverableReceipt[] | undefined
     readonly goalAchieved: boolean | null
     readonly receipt: TrustReceipt

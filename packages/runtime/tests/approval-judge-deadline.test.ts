@@ -13,7 +13,7 @@
 // `.withPolicy` tools.answerForMe, `.withJudgment`, the backend's default
 // (10 s for ollama, else 3 s).
 //
-// RED-ON-CUT: drop the `timeoutMs` merge in runtime-construction.ts and the
+// RED-ON-CUT: drop the `timeoutMs` merge in approval-autofeed.ts and the
 // "raised with .withJudgment()" and the invalid-value cells fail.
 import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";

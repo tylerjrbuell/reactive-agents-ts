@@ -56,6 +56,11 @@ export interface RunSkills {
    * resolver's `activatable` map: every catalog skill, learned ones included.
    */
   readonly activatable: readonly ActivatableSkillEntry[];
+  /**
+   * Skill names auto-activated by the resolver at bootstrap (relevance-matched
+   * or builder-pinned), excluding explicit per-turn `options.skills.activate` pins.
+   */
+  readonly bootstrapAutoActivated?: readonly string[];
 }
 
 const EMPTY: ResolvedSkills = { all: [], autoActivate: [], catalog: [], activatable: new Map() };
@@ -139,6 +144,8 @@ export const resolveRunSkills = (args: {
     const root = bound ?? settings?.fallbackRoot;
     const runPins = readRunSkillPins(task);
 
+    let bootstrapAutoActivated: readonly string[] = [];
+    const runPinsLower = new Set(runPins.map((n) => n.toLowerCase()));
     const resolved = yield* resolver
       .resolve({
         taskDescription: extractIntentText(task.input, task.metadata),
@@ -148,13 +155,24 @@ export const resolveRunSkills = (args: {
         ...(settings ? { includeGlobal: settings.global } : {}),
       })
       .pipe(
-        Effect.map((r) => withRunPins(r, runPins)),
+        Effect.map((r) => {
+          bootstrapAutoActivated = r.autoActivate
+            .map((s) => s.name)
+            .filter((n) => !runPinsLower.has(n.toLowerCase()));
+          return withRunPins(r, runPins);
+        }),
         Effect.catchAll(() => Effect.succeed(EMPTY)),
       );
 
     const loaded = new Set(resolved.autoActivate.map((s) => s.name));
     const unloaded = resolved.catalog.filter((s) => !loaded.has(s.name));
-    const catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
+    let catalogXml = unloaded.length > 0 ? resolver.generateCatalogXml(unloaded) : "";
+    if (catalogXml && loaded.size > 0 && catalogXml.endsWith("</available_skills>")) {
+      const activeTags = [...loaded]
+        .map((n) => `  <skill status="active"><name>${n}</name><description>already active in context — do not re-activate</description></skill>`)
+        .join("\n");
+      catalogXml = catalogXml.replace("</available_skills>", `${activeTags}\n</available_skills>`);
+    }
     const scanRoot = root ?? process.cwd();
     const scanOptions = {
       agentId: config.agentId,
@@ -175,6 +193,6 @@ export const resolveRunSkills = (args: {
       name,
       ...s,
     }));
-    return { resolved, catalogXml, activatable, ...(record ? { record } : {}) };
+    return { resolved, catalogXml, activatable, bootstrapAutoActivated, ...(record ? { record } : {}) };
   });
 };

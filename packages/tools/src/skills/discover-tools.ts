@@ -10,6 +10,7 @@ import { todoTool } from "./todo.js";
 import { checkpointTool } from "./checkpoint.js";
 import { relateTool } from "./relate.js";
 import { expandServerGlobs } from "./discover-tools-glob.js";
+import { lazyServerHints } from "./lazy-server-hints.js";
 
 /**
  * Minimal tool descriptor needed by the discovery listing. Lets the kernel
@@ -44,6 +45,10 @@ export interface AvailableLazyServer {
   readonly status?: "unloaded" | "pending" | "failed";
   /** Optional concise error detail when `status === "failed"`. */
   readonly error?: string;
+  /** Optional compact capability summary used for semantic/lexical discovery matching. */
+  readonly summary?: string;
+  /** Optional sample tool names (without or with server prefix) for capability-token discovery matching. */
+  readonly sampleTools?: readonly string[];
 }
 
 /**
@@ -699,64 +704,6 @@ function alreadyDiscoveredNotice(
   return [
     `ALREADY DISCOVERED & CALLABLE: ${names.join(", ")} — call those directly now (do NOT call discover-tools again for them). Newly loaded tools are shown below.`,
   ];
-}
-
-/**
- * Hint lines for unloaded/pending/failed lazy MCP servers matching the query
- * or requested names, plus any `loadToolName`s to auto-disclose into `discoveredRef`.
- */
-function lazyServerHints(
-  state: DiscoverToolsState,
-  inputs: readonly string[],
-  all: readonly DiscoverableTool[] = [],
-  matchedTools: readonly DiscoverableTool[] = [],
-  includeAllPendingOrFailed = false,
-): { readonly lines: readonly string[]; readonly autoDisclose: readonly string[]; readonly hasPendingOrFailed: boolean } {
-  const servers = state.availableLazyServers?.() ?? [];
-  if (servers.length === 0) return { lines: [], autoDisclose: [], hasPendingOrFailed: false };
-  const catalogNames = new Set(all.map((t) => t.name));
-  const loadedPrefixes = new Set(all.flatMap((t) => { const i = t.name.indexOf("/"); return i > 0 ? [t.name.slice(0, i).toLowerCase()] : []; }));
-  const matchedPrefixes = new Set(matchedTools.flatMap((t) => {
-    const lower = t.name.toLowerCase();
-    const out = lower.length > 0 ? [lower] : [];
-    const slash = lower.indexOf("/");
-    if (slash > 0) out.push(lower.slice(0, slash));
-    const dash = lower.search(/[-_]/);
-    if (dash > 0) out.push(lower.slice(0, dash));
-    return out;
-  }));
-  const needles = new Set<string>();
-  for (const raw of inputs) {
-    const lower = raw.toLowerCase().trim();
-    if (!lower) continue;
-    needles.add(lower);
-    const slash = lower.indexOf("/");
-    if (slash > 0) needles.add(lower.slice(0, slash));
-    for (const tok of lower.split(/[\s,/_\-*]+/)) if (tok.length >= 2) needles.add(tok);
-  }
-  const lines: string[] = [], autoDisclose: string[] = [], seen = new Set<string>();
-  let hasPendingOrFailed = false;
-  for (const s of servers) {
-    const key = s.name.toLowerCase().trim();
-    if (!key || seen.has(key) || loadedPrefixes.has(key) || matchedPrefixes.has(key)) continue;
-    const status = s.status ?? "unloaded";
-    if (!needles.has(key) && !(includeAllPendingOrFailed && (status === "pending" || status === "failed"))) continue;
-    seen.add(key);
-    const countPart = s.toolCount !== undefined ? ` (${s.toolCount} tools)` : "";
-    const loadTool = s.loadToolName ?? "load_mcp_server";
-    const loadParam = s.loadToolParam ?? "name";
-    if (status === "pending") {
-      hasPendingOrFailed = true;
-      lines.push(`Lazy MCP server '${s.name}'${countPart} was requested via ${loadTool} but is NOT mounted in the live tool catalog yet (pending hydration).`);
-    } else if (status === "failed") {
-      hasPendingOrFailed = true;
-      lines.push(`Lazy MCP server '${s.name}'${countPart} failed to connect mid-run${s.error ? `: ${s.error}` : ""}. Inform the user rather than retrying nonexistent tools.`);
-    } else {
-      lines.push(`Lazy MCP server '${s.name}'${countPart} is available but NOT loaded yet. Call ${loadTool}({ ${loadParam}: '${s.name}' }) to load it so its tools become available.`);
-      if (catalogNames.has(loadTool) && !autoDisclose.includes(loadTool)) autoDisclose.push(loadTool);
-    }
-  }
-  return { lines, autoDisclose, hasPendingOrFailed };
 }
 
 function lazyServerHintsWithAutoDisclose(

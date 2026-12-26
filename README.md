@@ -135,7 +135,7 @@ Build on a transparent harness that you can control and adapts to your use-case.
 
 <div align="center">
   <img src="apps/docs/public/screens/cortex/chat-inspector-studio--crop.webp" alt="Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation. Cropped to show: The Chat thread side by side with the live Inspector panel." width="800" />
-  <p><em>Glass-Box Studio: multi-turn Chat paired with the live Inspector showing Context pressure, Receipt, Entropy, and Run trace. <a href="https://docs.reactiveagents.dev/features/cortex/">Cortex Studio showcase</a> · <a href="https://docs.reactiveagents.dev/features/cortex/autonomics-and-reflexes/">Autonomics &amp; Reflexes</a>.</em></p>
+  <p><em>Glass-Box Studio: multi-turn Chat paired with the live Inspector and its Context, Steps, Trace, Receipt and Ledger tabs. <a href="https://docs.reactiveagents.dev/features/cortex/">Cortex Studio showcase</a> · <a href="https://docs.reactiveagents.dev/features/cortex/autonomics-and-reflexes/">Autonomics &amp; Reflexes</a>.</em></p>
 </div>
 
 <div align="center">
@@ -165,7 +165,7 @@ Everything else lives on the [documentation site](https://docs.reactiveagents.de
 
 ```bash
 bun install              # Install dependencies
-bun test                 # Run full test suite (20,700+ tests / 3,200+ files)
+bun test                 # Run full test suite (20,700+ tests / 3,300+ files)
 bun run build            # Build all packages
 ```
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { RECEIPT_FOOTNOTE, receiptViewOf, type ReceiptPresentView } from "../src/state/receipt-view.js";
+import { RECEIPT_FOOTNOTE, answerFlagOf, receiptViewOf, type ReceiptPresentView } from "../src/state/receipt-view.js";
 import type { TrustReceiptWire } from "../src/protocol/events.js";
 
 /** A clean run: the fields `computeTrustReceipt` always writes, nothing optional. */
@@ -245,5 +245,106 @@ describe("receiptViewOf: no receipt and malformed input", () => {
     expect(view.effects).toEqual([]);
     expect(view.provenance).toEqual([]);
     expect(view.signature.state).toBe("unsigned");
+  });
+});
+
+describe("receiptViewOf: run-level wording", () => {
+  it("tool-grounded says it grades the run, not each statement of the answer", () => {
+    const { meaning } = present(clean).verdict;
+    expect(meaning).toContain("grades the run as a whole");
+    expect(meaning).toContain("each statement in the answer");
+  });
+
+  it("ungrounded no longer stops at 'expected': it says tool output in the answer has no call behind it", () => {
+    const { meaning } = present({ ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } }).verdict;
+    expect(meaning).toContain("expected for a question that needs no tools");
+    expect(meaning).toContain("If the answer reports tool output, no tool call in this run backs it.");
+  });
+
+  it("partially-grounded names every cause the grade can have", () => {
+    const { meaning } = present({ ...clean, verdict: "partially-grounded" }).verdict;
+    for (const cause of [
+      "a declared deliverable is missing",
+      "the verifier did not pass the answer",
+      "a tool failure was left unresolved",
+      "no tool call succeeded",
+      "the tool calls that succeeded returned nothing",
+      "the run did not reach its goal",
+    ]) {
+      expect(meaning).toContain(cause);
+    }
+  });
+});
+
+describe("answerFlagOf", () => {
+  const flag = (over: Record<string, unknown>) => answerFlagOf({ ...clean, ...over });
+
+  it("flags an ungrounded run quietly, and says what that means for reported tool output", () => {
+    const f = flag({ verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 } });
+    expect(f?.kind).toBe("ungrounded");
+    expect(f?.tone).toBe("neutral");
+    expect(f?.reason).toContain("no tool call in this run produced it");
+  });
+
+  it("flags a partially grounded run with the reason the receipt gives", () => {
+    expect(flag({ verdict: "partially-grounded", deliverables: [{ spec: "./a.md", produced: false }] })?.reason).toContain("deliverable");
+    expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 2 } })?.reason).toContain("Every tool call failed");
+    expect(flag({ verdict: "partially-grounded" })?.kind).toBe("partially-grounded");
+    expect(flag({ verdict: "partially-grounded" })?.tone).toBe("warn");
+  });
+
+  it("names empty tool results as a cause when the only call succeeded and the verifier passed", () => {
+    const f = flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolsUsed: ["order-status"], toolCallStats: { ok: 1, failed: 0 } });
+    expect(f?.kind).toBe("partially-grounded");
+    expect(f?.reason).toContain("The tool calls that succeeded returned nothing");
+    expect(f?.reason).toContain("a tool failure was left unresolved");
+    expect(f?.reason).toContain("the run did not reach its goal");
+    // A verifier that did not pass has its own flag, so no failed check can be the cause here.
+    expect(f?.reason).not.toMatch(/check|verifier/i);
+  });
+
+  it("the partially-grounded title grades the run, so it holds for an invented answer and for an honest 'nothing came back'", () => {
+    for (const over of [
+      { toolCallStats: { ok: 1, failed: 0 }, verifierVerdict: "pass" },
+      { toolCallStats: { ok: 0, failed: 1 } },
+      { toolCallStats: { ok: 2, failed: 1 } },
+      { deliverables: [{ spec: "./a.md", produced: false }] },
+    ]) {
+      const f = flag({ verdict: "partially-grounded", ...over });
+      expect(f?.title).toBe("The evidence trail of this run has a hole");
+      expect(f?.title).not.toMatch(/answer/i);
+    }
+    expect(flag({ verdict: "partially-grounded", toolCallStats: { ok: 0, failed: 1 } })?.reason).toBe(
+      "Every tool call failed, so no tool result backs this answer.",
+    );
+  });
+
+  it("flags a verifier that rejected or escalated the answer, even when tools ran", () => {
+    for (const verifierVerdict of ["reject", "escalate"]) {
+      const f = flag({ verdict: "partially-grounded", verifierVerdict });
+      expect(f?.kind).toBe("verifier-did-not-pass");
+      expect(f?.tone).toBe("warn");
+    }
+  });
+
+  it("does not flag a grounded run, a passing verifier, an abstention, a failed run or a replay", () => {
+    expect(flag({})).toBeUndefined();
+    expect(flag({ verifierVerdict: "pass" })).toBeUndefined();
+    expect(flag({ verdict: "abstained" })).toBeUndefined();
+    expect(flag({ verdict: "failed" })).toBeUndefined();
+    expect(flag({ verdict: "ungrounded", replayed: true })).toBeUndefined();
+  });
+
+  it("does not flag what is not a receipt", () => {
+    expect(answerFlagOf(null)).toBeUndefined();
+    expect(answerFlagOf("tool-grounded")).toBeUndefined();
+    expect(answerFlagOf({ confidence: 1 })).toBeUndefined();
+  });
+
+  it("never claims the answer is true, correct or verified", () => {
+    for (const over of [{ verdict: "ungrounded" }, { verdict: "partially-grounded" }, { verifierVerdict: "reject" }]) {
+      const f = flag(over);
+      expect(`${f?.title} ${f?.reason}`).not.toMatch(/\b(true|correct|accurate|verified|proven)\b/i);
+    }
   });
 });

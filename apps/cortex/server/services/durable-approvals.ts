@@ -47,22 +47,37 @@ export interface PendingGate {
 /** A human decision on a paused gate. */
 export type ApprovalDecision = "approved" | "denied";
 
-/** Result of applying a decision: `not-found` when the run is not registered. */
-export type DecideResult = { readonly ok: true } | { readonly ok: false; readonly code: "not-found" | "failed"; readonly message: string };
+/**
+ * Result of applying a decision: `not-found` when the run is not registered, `busy` when the
+ * decision cannot be taken right now (the chat has a turn in flight; ask again), `failed` otherwise.
+ */
+export type DecideResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: "not-found" | "busy" | "failed"; readonly message: string };
+
+/** How a denial ends: `stop` ends the turn (the run is stopped, nothing resumes); without it the agent is told no and goes on. */
+export interface DecideOptions {
+  readonly stop?: boolean;
+}
 
 /** Owner of a paused run whose agent the registry must not drive or dispose. */
 export interface PendingApprovalOwner {
   readonly kind: "chat";
   readonly sessionId: string;
   readonly gate: PendingGate;
-  /** Apply the decision. Resolves once the owner has resumed the run, or with the reason it could not. */
-  readonly decide: (decision: ApprovalDecision, reason?: string) => Promise<DecideResult>;
+  /**
+   * Record the decision. Resolves once it is taken (the resumed run goes on by itself and lands its
+   * own reply), or with the reason it could not be taken. Never waits for the resumed run to end.
+   */
+  readonly decide: (decision: ApprovalDecision, reason?: string, opts?: DecideOptions) => Promise<DecideResult>;
 }
 
 interface PendingApprovalBase {
   readonly agentId: string;
-  /** The DURABLE runId (runDurable mints it) — the key approve/deny use. */
+  /** The DURABLE runId (runDurable mints it) — the primary key approve/deny use. */
   readonly durableRunId: string;
+  /** The Cortex runId the run's events are filed under, when it differs from `durableRunId`. */
+  readonly cortexRunId?: string;
   readonly startedAt: number;
   /**
    * Told every result a resume of an agent-owned run returns (approve, deny, an answered
@@ -103,7 +118,7 @@ const subAgentOf = (row: { readonly subAgent?: string | undefined }): string | u
 
 /** The agent surface a live wait is read and answered through. */
 export type LiveApprovableAgent = Pick<ReactiveAgent, "listPendingApprovals" | "approveRun" | "denyRun"> &
-  Partial<Pick<ReactiveAgent, "listPendingInteractions" | "respondToInteraction">>;
+  Partial<Pick<ReactiveAgent, "listPendingInteractions" | "respondToInteraction" | "stopRun">>;
 
 /** One question a running agent is waiting on (`request_user_input` without durable runs). */
 export interface LiveInteractionRow {
@@ -157,6 +172,42 @@ export const waitsLive = (p: Parameters<typeof approvalsWaitLive>[0] & Parameter
 const pending = new Map<string, PendingApprovalEntry>();
 const liveSources = new Set<LiveApprovalSource>();
 
+/** Resolve a pending entry by its durable runId OR its Cortex runId. */
+function resolvePendingEntry(runId: string): PendingApprovalEntry | undefined {
+  const direct = pending.get(runId);
+  if (direct) return direct;
+  for (const entry of pending.values()) {
+    if (entry.cortexRunId === runId) return entry;
+  }
+  return undefined;
+}
+
+/** What a run paused for (an approval gate or a question) and its durable run id. */
+interface PausedRun {
+  readonly waitsFor: "approval" | "interaction";
+  readonly durableRunId: string | undefined;
+}
+
+/** The pause a run result reports, or `undefined` when the run ended. */
+function pauseOf(result: unknown): PausedRun | undefined {
+  if (typeof result !== "object" || result === null) return undefined;
+  const r = result as {
+    readonly status?: unknown;
+    readonly pendingApproval?: { readonly runId?: string };
+    readonly pendingInteraction?: { readonly runId?: string };
+  };
+  if (r.status === "awaiting-approval") return { waitsFor: "approval", durableRunId: r.pendingApproval?.runId };
+  if (r.status === "awaiting-interaction") return { waitsFor: "interaction", durableRunId: r.pendingInteraction?.runId };
+  return undefined;
+}
+
+/** Ask a live source to end `runId` at its next iteration boundary (best-effort, never awaited: it waits for the boundary). */
+const stopLiveRun = (source: LiveApprovalSource, runId: string): void => {
+  void source.agent.stopRun?.(runId)?.catch((e: unknown) => {
+    cortexLog("debug", "approvals", "stopRun failed", { runId, error: String(e) });
+  });
+};
+
 /** A source's live waits (a durable agent's: its sub-agents'); an agent that cannot list them lists none. */
 const liveRowsOf = async (
   source: LiveApprovalSource,
@@ -185,6 +236,23 @@ export const durableApprovals = {
     emitResourceChanged("approvals", "registered", entry.durableRunId);
     emitResourceChanged("interactions", "registered", entry.durableRunId);
   },
+  /**
+   * The one place a desk run's result is checked for a pause. A run that paused for a person (an
+   * approval gate or a question) is registered with its agent, so it can be listed and answered, and
+   * its durable run id is returned. `undefined` when the run ended. A caller that gets an id must keep
+   * the agent and its event subscription: the answer resumes that agent, and the registry disposes it
+   * once the run ends. Fresh starts, Continue and Fork all use it.
+   */
+  keepIfPaused(
+    run: Omit<PendingApprovalBase, "durableRunId"> & { readonly agent: ReactiveAgent },
+    result: unknown,
+  ): string | undefined {
+    const pause = pauseOf(result);
+    if (pause?.durableRunId === undefined) return undefined;
+    cortexLog("info", "approvals", `durable run paused, awaiting ${pause.waitsFor}`, { agentId: run.agentId, durableRunId: pause.durableRunId });
+    durableApprovals.register({ ...run, durableRunId: pause.durableRunId });
+    return pause.durableRunId;
+  },
   get(durableRunId: string): PendingApprovalEntry | undefined {
     return pending.get(durableRunId);
   },
@@ -194,8 +262,10 @@ export const durableApprovals = {
   /**
    * Pending gates across every registered run. Agent-owned entries are read from
    * the agent's durable store; owner-managed entries from their gate snapshot.
-   * Deduped by run + gate: two agents sharing a durable dir both list every paused run
-   * in that store, and parallel sub-agents hold several gates under one run id.
+   * An agent lists every paused run of its store, and runs share stores (a continued or forked
+   * run uses its origin's), so an entry counts only for its own run and its sub-agents' gates: a
+   * paused run nobody registered here could not be answered. Rows are deduped by run + gate,
+   * because parallel sub-agents hold several gates under one run id.
    */
   async listPending(): Promise<readonly PendingApprovalRow[]> {
     const out = new Map<string, PendingApprovalRow>();
@@ -221,8 +291,8 @@ export const durableApprovals = {
       for (const p of rows) {
         const runId = p.runId ?? entry.durableRunId;
         const key = rowKey(runId, p.gateId ?? "");
-        if (out.has(key)) continue;
         const subAgent = subAgentOf(p);
+        if (out.has(key) || (runId !== entry.durableRunId && subAgent === undefined)) continue;
         out.set(key, {
           runId,
           agentId: entry.agentId,
@@ -277,10 +347,12 @@ export const durableApprovals = {
    * holds a wait for `runId`. The decision is delivered, not awaited to the
    * run's end: the run continues on its own caller, which reports how it ends.
    */
-  async decideLive(runId: string, decision: ApprovalDecision, reason?: string, gateId?: string): Promise<DecideResult> {
+  async decideLive(runId: string, decision: ApprovalDecision, reason?: string, gateId?: string, opts?: DecideOptions): Promise<DecideResult> {
     for (const source of approvalSources()) {
       const row = (await liveRowsOf(source)).find((r) => r.runId === runId && (gateId === undefined || r.gateId === gateId));
       if (!row) continue;
+      // Deny-and-stop: end the run at its next iteration boundary, then release the wait with the denial.
+      if (decision === "denied" && opts?.stop === true) stopLiveRun(source, runId);
       // Always aimed at the wait found here (the oldest one without a `gateId`): parallel sub-agents
       // share the root run id, and a wait that ended meanwhile must not hand the answer to a paused run.
       const target = { gateId: row.gateId };
@@ -303,6 +375,30 @@ export const durableApprovals = {
       code: "not-found",
       message: `Run ${runId} is not waiting for approval${gateId !== undefined ? ` (gate ${gateId})` : ""} in this process`,
     };
+  },
+  /**
+   * End every live wait a chat session still holds (dismissing or stopping its turn): each run is asked
+   * to stop at its next iteration boundary and each waiting gate is released with a denial, so nothing
+   * of the session stays in {@link durableApprovals.listPending}. Returns how many gates were released.
+   */
+  async endLiveGatesOf(chatSessionId: string, reason: string): Promise<number> {
+    let ended = 0;
+    for (const source of liveSources) {
+      if (source.chatSessionId !== chatSessionId) continue;
+      const rows = await liveRowsOf(source);
+      for (const runId of new Set(rows.map((r) => r.runId))) stopLiveRun(source, runId);
+      for (const r of rows) {
+        void source.agent.denyRun(r.runId, reason, { gateId: r.gateId }).catch((e: unknown) => {
+          cortexLog("debug", "approvals", "live run ended with an error after its gate was released", {
+            runId: r.runId,
+            error: String(e),
+          });
+        });
+        emitResourceChanged("approvals", "denied", r.runId);
+        ended++;
+      }
+    }
+    return ended;
   },
   /**
    * Questions the live sources are waiting on (the agent's `listPendingInteractions()`).
@@ -360,54 +456,91 @@ export const durableApprovals = {
    * A `gateId` that names a live wait goes to that wait: a sub-agent started by the
    * resumed run can wait under the same run id, and the registered entry stays as it is.
    */
-  async decide(durableRunId: string, decision: ApprovalDecision, reason?: string, gateId?: string): Promise<DecideResult> {
+  async decide(runId: string, decision: ApprovalDecision, reason?: string, gateId?: string, opts?: DecideOptions): Promise<DecideResult> {
     if (gateId !== undefined) {
-      const live = await durableApprovals.decideLive(durableRunId, decision, reason, gateId);
+      const live = await durableApprovals.decideLive(runId, decision, reason, gateId, opts);
       if (live.ok) return live;
     }
-    const entry = pending.get(durableRunId);
-    if (!entry) return durableApprovals.decideLive(durableRunId, decision, reason, gateId);
+    const entry = resolvePendingEntry(runId);
+    if (!entry) return durableApprovals.decideLive(runId, decision, reason, gateId, opts);
+    const durableRunId = entry.durableRunId;
+    if (gateId !== undefined && durableRunId !== runId) {
+      const live = await durableApprovals.decideLive(durableRunId, decision, reason, gateId, opts);
+      if (live.ok) return live;
+    }
     if (entry.owner) {
       // A held chat turn has one gate; an answer aimed at a different gate takes nothing.
       if (gateId !== undefined && entry.owner.gate.gateId !== gateId) {
         return { ok: false, code: "not-found", message: `Run ${durableRunId} is not waiting at gate ${gateId}` };
       }
-      const res = await entry.owner.decide(decision, reason);
+      const res = await entry.owner.decide(decision, reason, opts);
       if (res.ok) emitResourceChanged("approvals", decision, durableRunId);
       return res;
     }
+    // A paused desk or gateway run has no turn to end: its denial is the decision the run resumes with.
+    if (opts?.stop === true) {
+      return { ok: false, code: "failed", message: "Deny and stop applies to chat turns and live waits; deny this run instead." };
+    }
+    // Drop the pending gate immediately and detach the resumed desk/gateway run so HTTP
+    // /approve and /deny return promptly instead of blocking on the full resumed LLM run.
+    pending.delete(durableRunId);
+    emitResourceChanged("approvals", decision, durableRunId);
+    emitResourceChanged("interactions", decision, durableRunId);
     const agent = entry.agent;
-    // The resumed run's RunCostFinalized fires after its debrief: it is forwarded before the dispose.
-    let costSettled: Promise<void> = Promise.resolve();
-    try {
-      if (decision === "approved") {
-        const result = await agent.approveRun(durableRunId, {
-          ...(reason ? { reason } : {}),
-          ...(gateId !== undefined ? { gateId } : {}),
-        });
-        if (result.status === "awaiting-approval") {
-          emitResourceChanged("approvals", "re-paused", durableRunId);
-          return { ok: true };
+    // Keep the resumed agent watched as a live sub-agent approval source while it runs in the background.
+    const unwatchLive = durableApprovals.watchLive({ agentId: entry.agentId, agent, durable: true });
+    void (async () => {
+      // The resumed run's RunCostFinalized fires after its debrief: it is forwarded before the dispose.
+      let costSettled: Promise<void> = Promise.resolve();
+      let repaused = false;
+      try {
+        const result =
+          decision === "approved"
+            ? await agent.approveRun(durableRunId, {
+                ...(reason ? { reason } : {}),
+                ...(gateId !== undefined ? { gateId } : {}),
+              })
+            : await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
+        // Either decision resumes the run, and it can pause again, at a gate or at a question: keep its agent.
+        const nextPause = pauseOf(result);
+        if (nextPause !== undefined) {
+          repaused = true;
+          const nextId = nextPause.durableRunId ?? durableRunId;
+          pending.set(nextId, nextId === durableRunId ? entry : { ...entry, durableRunId: nextId });
+          emitResourceChanged("approvals", "re-paused", nextId);
+          emitResourceChanged("interactions", "re-paused", nextId);
+          return;
         }
         entry.onResult?.(result);
         costSettled = runCostSettled(result);
-      } else {
-        const result = await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
-        entry.onResult?.(result);
-        costSettled = runCostSettled(result);
+      } catch (e) {
+        cortexLog("warn", "approvals", `resumed durable run (${decision}) failed`, {
+          durableRunId,
+          ...(entry.cortexRunId ? { cortexRunId: entry.cortexRunId } : {}),
+          error: e instanceof Error ? e.message : String(e),
+        });
+      } finally {
+        unwatchLive();
       }
-    } catch (e) {
-      return { ok: false, code: "failed", message: e instanceof Error ? e.message : String(e) };
-    }
-    await costSettled;
-    await durableApprovals.finalize(durableRunId);
+      if (repaused) return;
+      await costSettled;
+      emitResourceChanged("approvals", "finalized", durableRunId);
+      emitResourceChanged("interactions", "finalized", durableRunId);
+      try {
+        await agent.dispose();
+      } catch {
+        /* dispose is best-effort */
+      }
+    })();
     return { ok: true };
   },
   /**
    * Drop + dispose every OTHER paused run of `agentId`. A relaunch of the same
    * agent supersedes its earlier paused run (the user retried instead of
    * answering it); keeping both stacks identical approval prompts forever.
-   * Returns the superseded durable runIds.
+   * Returns the superseded durable runIds. Not for Continue or Fork: they reuse the
+   * agent id of the run they come from, so this would drop a paused origin or a paused
+   * sibling fork that a person can still answer.
    */
   async supersedeForAgent(agentId: string, keepDurableRunId: string): Promise<readonly string[]> {
     const stale = [...pending.values()].filter((e) => !e.owner && e.agentId === agentId && e.durableRunId !== keepDurableRunId);

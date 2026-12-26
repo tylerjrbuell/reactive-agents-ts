@@ -35,12 +35,13 @@ describe("Cortex consumes the approval and question cards from @reactive-agents/
 });
 
 describe("which Dismiss each Cortex card wires", () => {
-  test("approval cards (durable and live) only HIDE: the approval stays pending elsewhere", () => {
+  test("approval cards (durable and live) Dismiss is a DECISION that ends the turn, with a Deny and stop beside it", () => {
     for (const file of ["ChatApprovalCards.svelte", "ChatLiveApproval.svelte"]) {
       const s = src(file);
       expect(s).toContain("<ApprovalCard");
-      expect(s).toContain("onHide={() => hideApprovalCard(");
-      expect(s).not.toContain("onDismiss");
+      expect(s).toContain("onDismiss={() => void ");
+      expect(s).toContain("<ApprovalStopButton");
+      expect(s).not.toContain("onHide");
     }
   });
 

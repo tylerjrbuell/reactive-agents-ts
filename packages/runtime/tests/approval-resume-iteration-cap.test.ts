@@ -7,10 +7,12 @@
 //
 // Pin (pre-v0.19.0 QA, with-approval-gates template): a model that kept
 // proposing a gated call while the host denied it ran six legs on one runId.
-// That was the cap (6) holding: the pause lands mid-pass, so `state.iteration`
-// never advances on a paused leg, and the cap is enforced by the restored
-// `llmCalls` count instead. Resetting the carried `llmCalls` on resume turns
-// both tests red (verified by mutation in durable-facade's decideAndResumeRun).
+// That was the cap (6) holding. `state.iteration` cannot enforce it: a paused leg
+// advances it only when calls ahead of the paused one ran first, so it counts
+// the pieces of a split tool batch, not model calls. A resumed leg is capped by
+// the restored `llmCalls` count instead. Resetting the carried `llmCalls` on
+// resume turns both tests red (verified by mutation in durable-facade's
+// decideAndResumeRun).
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

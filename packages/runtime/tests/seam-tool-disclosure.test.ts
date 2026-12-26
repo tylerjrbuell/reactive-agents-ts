@@ -59,7 +59,7 @@ const switches = (c: ReactiveAgentsConfig) => {
 const disclosureOf = (c: ReactiveAgentsConfig, env: NodeJS.ProcessEnv = {}) =>
   buildRunConfigSnapshot({ config: c, provider: "test", model: "m", lean: false, env }).disclosure;
 
-const AUTO = { lazy: true, discovery: false, index: true };
+const AUTO = { lazy: true, discovery: true, index: true };
 
 describe("disclosure mapping onto the internal modes", () => {
   it("auto → auto, all → full, discover → discover, index → auto", () => {

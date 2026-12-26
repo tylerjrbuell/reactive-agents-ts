@@ -6,12 +6,14 @@
   // Approve and Deny record the decision and answer at once; the run goes on in the background and
   // the thread attaches to it (the gated call, its progress and result stream in like any tool
   // call), so this card goes away immediately. If the run reaches another gate the card comes back
-  // for that gate. Dismiss HIDES the card only (`onHide`: the turn stays paused and pending).
+  // for that gate. Deny tells the agent no and the turn goes on; Dismiss and "Deny and stop" end the
+  // turn (server `ChatApprovals.dismiss` / `denyAndStop`): the gate leaves every pending list.
   import { chatStore } from "$lib/stores/chat-store.js";
   import { ApprovalCard } from "@reactive-agents/svelte/components";
   import { approvalCardKey, type ApprovalDecision } from "@reactive-agents/ui-core";
-  import { startChatApproval, type ChatPendingApprovalWire } from "$lib/chat-approvals.js";
-  import { hiddenApprovalCards, hideApprovalCard } from "$lib/chat-live-approval.js";
+  import { decideChatApproval, denyAndStopChatApproval, startChatApproval, type ChatPendingApprovalWire } from "$lib/chat-approvals.js";
+  import ApprovalStopButton from "$lib/components/ApprovalStopButton.svelte";
+  import { hiddenApprovalCards } from "$lib/chat-live-approval.js";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
   import { redactSecrets } from "$lib/run-error.js";
   import { approvalLabelsForTool } from "$lib/mcp-approval-copy.js";
@@ -33,7 +35,7 @@
   );
 
   /** runId -> the verb in flight. */
-  let busy = $state<Record<string, ApprovalDecision>>({});
+  let busy = $state<Record<string, ApprovalDecision | "dismiss">>({});
   let errors = $state<Record<string, string>>({});
 
   async function decide(p: ChatPendingApprovalWire, verb: ApprovalDecision, reason?: string) {
@@ -60,16 +62,38 @@
     }
   }
 
+  /** Dismiss: drop the paused turn for good (the run ends stopped and the gate leaves every pending list). */
+  async function dismiss(p: ChatPendingApprovalWire) {
+    busy = { ...busy, [p.runId]: "dismiss" };
+    const out = await decideChatApproval(sessionId, p.runId, "dismiss");
+    const { [p.runId]: _done, ...stillBusy } = busy;
+    busy = stillBusy;
+    if (!out.ok) {
+      errors = { ...errors, [p.runId]: out.error };
+      return;
+    }
+    clearApproval(p.runId);
+    await chatStore.refreshActive();
+  }
+
+  /** Deny and stop: the turn ends with the gate; resolves with the refusal, if any. */
+  async function denyAndStop(p: ChatPendingApprovalWire): Promise<string | undefined> {
+    const out = await denyAndStopChatApproval(sessionId, p.runId);
+    if (!out.ok) return out.error;
+    clearApproval(p.runId);
+    await chatStore.refreshActive();
+    return undefined;
+  }
+
   /** The word shown while a decision is on its way to the server (a moment: the run then streams live). */
-  const busyText = (verb: ApprovalDecision | undefined): string | undefined => (verb === "approve" ? "Starting the run…" : undefined);
+  const busyText = (verb: ApprovalDecision | "dismiss" | undefined): string | undefined => (verb === "approve" ? "Starting the run…" : undefined);
 </script>
 
 {#each pending as p (p.runId)}
   <div class="pause" data-testid="chat-approval" data-run-id={p.runId}>
     <div class="ask-user"><div class="bubble">{p.userMessage}</div></div>
-    <!-- Waiting on you: the amber rail (spec: one status vocabulary). Dismiss hides the card
-         only: the paused turn stays pending (run header, Runs "Waiting on you"). A re-pause keeps
-         the run id but has a new gate id, so the keyed card starts clean. -->
+    <!-- Waiting on you: the amber rail (spec: one status vocabulary). A re-pause keeps the run id
+         but has a new gate id, so the keyed card starts clean. -->
     {#if !$hiddenApprovalCards.has(approvalCardKey(p))}
       {#key approvalCardKey(p)}
         <ApprovalCard
@@ -78,11 +102,12 @@
           busyText={busyText(busy[p.runId])}
           error={errors[p.runId]}
           mask={redactSecrets}
-          labels={approvalLabelsForTool(p.toolName, { detail: "The run is paused until you decide; approve to continue.", note: "Nothing runs until you approve. New messages wait until you decide." })}
+          labels={approvalLabelsForTool(p.toolName, { detail: "The run is paused until you decide; approve to continue.", note: "Deny: the agent is told no and the turn goes on. Dismiss: ends the turn, nothing runs." })}
           onApprove={() => void decide(p, "approve")}
           onDeny={(reason) => void decide(p, "deny", reason)}
-          onHide={() => hideApprovalCard(p)}
+          onDismiss={() => void dismiss(p)}
         />
+        <ApprovalStopButton onStop={() => denyAndStop(p)} disabled={busy[p.runId] !== undefined} />
       {/key}
     {/if}
   </div>

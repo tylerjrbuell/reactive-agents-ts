@@ -81,6 +81,11 @@ export interface ToolResultEntry extends LedgerEntryBase {
   readonly harnessAuthored?: true;
   /** The tool gate refused the call (it never ran): not a failure, not a success. */
   readonly refused?: true;
+  /**
+   * The call succeeded and returned no content (blank text, no media parts), so
+   * it is no evidence for an answer. `null`, `[]` and `{}` are answers, not empty.
+   */
+  readonly empty?: true;
   readonly stepId?: string;
 }
 

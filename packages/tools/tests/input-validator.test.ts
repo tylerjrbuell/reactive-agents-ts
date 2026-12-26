@@ -419,3 +419,70 @@ describe("validateToolInput: did-you-mean for a near-miss parameter name", () =>
     expect(error.message).toContain('Did you mean "block_id" instead of "id"?');
   });
 });
+
+describe("validateToolInput: compact 1-line typed arg-schema hint for MCP/structured args", () => {
+  const notionCreatePages: ToolDefinition = {
+    name: "notion/notion-create-pages",
+    description: "Create one or more Notion pages.",
+    parameters: [
+      {
+        name: "parent",
+        type: "object",
+        description: "Parent page or database",
+        required: false,
+        jsonSchema: {
+          type: "object",
+          properties: {
+            page_id: { type: "string", description: "Parent page ID" },
+            database_id: { type: "string", description: "Parent database ID" },
+          },
+        },
+      },
+      {
+        name: "pages",
+        type: "array",
+        description: "Pages to create",
+        required: true,
+        items: {
+          type: "object",
+          description: "Page payload",
+          properties: {
+            properties: { type: "object", description: "Page properties" },
+            content: { type: "string", description: "Markdown content" },
+          },
+        },
+      },
+    ],
+    riskLevel: "medium",
+    timeoutMs: 10000,
+    requiresApproval: false,
+    source: "mcp",
+  };
+
+  it("returns a compact 1-line typed schema hint when an array-of-objects arg is double-stringified JSON", async () => {
+    const doubleStringified = JSON.stringify(JSON.stringify([{ properties: { title: "Hi" }, content: "Body" }]));
+    const error = await Effect.runPromise(
+      validateToolInput(notionCreatePages, { pages: doubleStringified }).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.message).not.toContain("\n");
+    expect(error.message).toContain("pages");
+    expect(error.message).toContain("JSON array");
+    expect(error.message).toContain("properties");
+    expect(error.message).toContain("content");
+  });
+
+  it("returns a compact 1-line typed schema hint when an object arg is passed as a JSON string", async () => {
+    const error = await Effect.runPromise(
+      validateToolInput(notionCreatePages, {
+        parent: '{"page_id":"abc"}',
+        pages: [{ properties: { title: "Hi" }, content: "Body" }],
+      }).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.message).not.toContain("\n");
+    expect(error.message).toContain("parent");
+    expect(error.message).toContain("raw JSON object");
+    expect(error.message).toContain("page_id");
+  });
+});

@@ -160,13 +160,14 @@ describe("a chat turn with durable runs whose sub-agent needs approval", () => {
     const paused = events.find((e): e is Extract<ChatStreamEvent, { _tag: "StreamCompleted" }> => e._tag === "StreamCompleted")?.pendingApproval;
     expect(paused?.toolName).toBe("spawn-agent");
 
-    // Approved from the desk: resolves when the resumed run ends, so the sub-agent is answered meanwhile.
-    const resumed = durableApprovals.decide(paused!.runId, "approved", undefined, paused!.gateId);
+    // Approved from the desk: the decision is taken at once and the resumed run goes on by itself,
+    // so the sub-agent it starts is answered meanwhile and the thread catches up when the run ends.
+    expect(await durableApprovals.decide(paused!.runId, "approved", undefined, paused!.gateId)).toEqual({ ok: true });
     const asked = await subAgentRow("alpha");
     expect(asked).toMatchObject({ toolName: "file-write", chatSessionId: id });
     expect(await durableApprovals.decide(asked.runId, "approved", undefined, asked.gateId)).toEqual({ ok: true });
-    expect(await resumed).toEqual({ ok: true });
-    expect(existsSync(fileOf("alpha"))).toBe(true);
+    await until(() => existsSync(fileOf("alpha")) || undefined, "alpha's file");
+    await until(() => (svc.getSession(id)!.turns.length === 2 ? true : undefined), "the resumed turn's reply");
     expect(svc.getSession(id)!.turns.map((t) => t.role)).toEqual(["user", "assistant"]);
     expect(svc.getSession(id)!.pendingApprovals).toEqual([]);
     await svc.deleteSession(id);
@@ -309,6 +310,7 @@ describe("a desk run with durable runs whose sub-agent needs approval", () => {
       const asked = await subAgentRow("desk-late");
       expect(await durableApprovals.decide(asked.runId, "approved", undefined, asked.gateId)).toEqual({ ok: true });
       expect(await resumed).toEqual({ ok: true });
+      await until(() => (existsSync(d.fileOf("desk-late")) ? true : undefined), "desk-late file written");
       expect(existsSync(d.fileOf("desk-late"))).toBe(true);
       expect(durableApprovals.get(paused.runId)).toBeUndefined();
     }), 30_000);

@@ -357,13 +357,13 @@ export const EVENT_CATALOG: readonly EventCatalogItem[] = [
 
 export type TriggerServiceError = {
   readonly ok: false;
-  readonly status: 400 | 404 | 409;
+  readonly status: 400 | 404 | 409 | 503;
   readonly code: string;
   readonly error: string;
 };
 
 export type TriggerMutationResult =
-  | { readonly ok: true; readonly trigger: TriggerRecord }
+  | { readonly ok: true; readonly trigger: TriggerRecord; readonly signingSecret?: string }
   | TriggerServiceError;
 
 export const DEFAULT_MATCHERS: TriggerMatcherGroup = { logic: "and", conditions: [] };

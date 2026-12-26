@@ -58,6 +58,31 @@ export async function startChatApproval(
   }
 }
 
+/**
+ * Deny a paused chat turn and end it: the server drops the pending gate, ends the run and lands a stop
+ * line in the thread, with no further model call (so the agent cannot ask again). Never throws.
+ */
+export async function denyAndStopChatApproval(
+  sessionId: string,
+  runId: string,
+  reason?: string,
+  fetchFn: Fetch = (url, init) => fetch(url, init),
+): Promise<ApprovalStartResult> {
+  const url = `${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(runId)}/deny-stop`;
+  try {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}),
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) return { ok: false, status: res.status, error: body.error ?? `Request failed (${res.status})` };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, status: 0, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /** POST a decision for a paused chat turn. Never throws; network errors come back as `ok: false`. */
 export async function decideChatApproval(
   sessionId: string,

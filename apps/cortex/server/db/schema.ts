@@ -631,10 +631,9 @@ export function applySchema(db: Database): void {
   if (!chatSessionCols.includes("plan_meta_json")) {
     db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN plan_meta_json TEXT");
   }
-  // Tool names the conversation carries into its next turn (AgentSession.carriedTools()): db/chat-carried-tools-queries.ts.
-  if (!chatSessionCols.includes("carried_tools_json")) {
-    db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN carried_tools_json TEXT");
-  }
+  // Carried tools and activated skills (db/chat-carried-tools-queries.ts).
+  if (!chatSessionCols.includes("carried_tools_json")) db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN carried_tools_json TEXT");
+  if (!chatSessionCols.includes("activated_skills_json")) db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN activated_skills_json TEXT");
   // Session mode (plan | execute): legacy rows read as execute.
   if (!chatSessionCols.includes("mode")) {
     db.exec("ALTER TABLE cortex_chat_sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'execute'");

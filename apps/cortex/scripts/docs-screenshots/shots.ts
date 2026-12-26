@@ -899,7 +899,7 @@ export const SHOTS: readonly Shot[] = [
     status: "stable",
     dataset: "chat",
     route: "/chat",
-    caption: "Glass-Box Studio: multi-turn Chat paired with the live Inspector showing Context pressure, Receipt, Entropy, and Run trace.",
+    caption: "Glass-Box Studio: multi-turn Chat paired with the live Inspector and its Context, Steps, Trace, Receipt and Ledger tabs.",
     alt: "Cortex Chat view with the right-hand Inspector open alongside a tool-calling conversation.",
     crop: {
       x: 220,

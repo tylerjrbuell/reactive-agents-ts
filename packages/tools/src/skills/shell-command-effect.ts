@@ -32,6 +32,8 @@ import { RUNNER_PROGRAMS, segmentMatchesCommandRules } from "./shell-command-rul
 import { isRedirectAmpersand, pathCandidateTokens, shellWords, splitCommandSegments } from "./shell-command-segments.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 import { heredocBodyExpansion, parseHeredoc } from "./shell-heredoc.js";
+import { awkDenial, sedDenial } from "./shell-program-guard.js";
+import { isAllowedShellEnvKey } from "./shell-run-config.js";
 
 /** What the caller grants the classifier. Every field is optional. */
 export interface ShellCommandEffectGrants {
@@ -43,6 +45,8 @@ export interface ShellCommandEffectGrants {
   readonly readSafeCommands?: readonly string[];
   /** Effect of each `rax cortex <noun> <verb>` operation, keyed `"<noun> <verb>"`. An operation not listed is `"unknown"`. */
   readonly cortexOpEffects?: Readonly<Record<string, ToolEffect>>;
+  /** Allow pure read-only network GET/HEAD (`curl`/`wget`) to classify as `"read"`. Default `true`; set `false` to classify as `"unknown"`. */
+  readonly allowNetworkRead?: boolean;
 }
 
 /** The typed result of {@link classifyShellCommand}. */
@@ -68,8 +72,12 @@ interface Verdict {
 interface Ctx {
   readonly grants: ShellCommandEffectGrants;
   readonly roots: readonly string[];
+  readonly depth: number;
+  readonly inCommandSub: boolean;
   cwdOutside: boolean;
 }
+
+const MAX_NESTING_DEPTH = 3;
 
 const RANK: Readonly<Record<ToolEffect, number>> = { read: 0, write: 1, unknown: 2, destructive: 3 };
 const verdict = (effect: ToolEffect, rule: string, reason: string, liftable = false): Verdict => ({ effect, rule, reason, liftable });
@@ -84,7 +92,8 @@ const DESTRUCTIVE_PROGRAMS: ReadonlySet<string> = new Set([
 
 const READ_PROGRAMS: ReadonlySet<string> = new Set([
   "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "diff", "jq", "cut", "tr", "pwd", "which", "basename",
-  "dirname", "stat", "file", "du", "df", "echo", "printf", "test", "[", "true", "false", ":", "seq", "whoami", "uname",
+  "dirname", "stat", "file", "du", "df", "echo", "printf", "test", "[", "[[", "]]", "read", "break", "continue",
+  "true", "false", ":", "seq", "whoami", "uname",
   "hostname", "id", "uptime", "nproc", "free", "tree", "realpath", "readlink", "nl", "tac", "rev", "column", "fold",
   "paste", "comm", "join", "md5sum", "sha1sum", "sha256sum", "cksum", "type",
 ]);
@@ -147,26 +156,186 @@ function splitLines(command: string): string[] {
   return lines;
 }
 
-/** Split one segment on a lone `&` (background) outside quotes. */
+/** Split one line into top-level segments, respecting quotes and balanced `$(...)`/`(...)` spans. */
+function splitTopLevelSegments(line: string): Array<{ readonly text: string; readonly pipedFromPrev: boolean }> {
+  const segments: Array<{ readonly text: string; readonly pipedFromPrev: boolean }> = [];
+  let current = "";
+  let pipedFromPrev = false;
+  let q: "'" | '"' | null = null;
+  let parenDepth = 0;
+
+  const push = (nextPiped: boolean): void => {
+    const trimmed = current.trim();
+    if (trimmed !== "") segments.push({ text: trimmed, pipedFromPrev });
+    current = "";
+    pipedFromPrev = nextPiped;
+  };
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    const next = i + 1 < line.length ? line[i + 1]! : "";
+    if (q === "'") {
+      if (ch === "'") q = null;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < line.length) {
+      current += ch + line[++i]!;
+      continue;
+    }
+    if (ch === "$" && next === "(") {
+      parenDepth++;
+      current += "$(";
+      i++;
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      q = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth++;
+      current += ch;
+      continue;
+    }
+    if (ch === ")") {
+      if (parenDepth > 0) parenDepth--;
+      current += ch;
+      continue;
+    }
+    if (parenDepth === 0) {
+      if (ch === "|" && line[i - 1] === ">") {
+        current += ch;
+        continue;
+      }
+      if (ch === "|" && next === "&") {
+        push(true);
+        i++;
+        continue;
+      }
+      if (ch === "|" && next === "|") {
+        push(false);
+        i++;
+        continue;
+      }
+      if (ch === "|") {
+        push(true);
+        continue;
+      }
+      if (ch === ";") {
+        push(false);
+        continue;
+      }
+      if (ch === "&" && next === "&") {
+        push(false);
+        i++;
+        continue;
+      }
+    }
+    current += ch;
+  }
+  push(false);
+  return segments;
+}
+
+/** Find matching `)` for an opening `(` at `openIdx`, respecting quotes and nested parens. Returns `-1` if unbalanced. */
+function findBalancedParenEnd(seg: string, openIdx: number): number {
+  let depth = 1;
+  let q: "'" | '"' | null = null;
+  for (let i = openIdx + 1; i < seg.length; i++) {
+    const ch = seg[i]!;
+    if (q === "'") {
+      if (ch === "'") q = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < seg.length) {
+      i++;
+      continue;
+    }
+    if (ch === "$" && seg[i + 1] === "(") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      else if (ch === ")") {
+        depth--;
+        if (depth === 0) return i;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      q = ch;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** True when a `$(...)` starting at `idx` in `seg` occupies position-0 command position. */
+function isSubstitutionPositionZero(seg: string, idx: number): boolean {
+  const prefix = seg.slice(0, idx);
+  // Strip any unclosed opening double quote right before `$(`
+  const cleaned = prefix.replace(/"$/, "");
+  const words = shellWords(cleaned);
+  let i = 0;
+  while (i < words.length && CONTROL_KEYWORDS.has(words[i]!)) i++;
+  // Leading VAR=val words stay before command position, unless the current token itself has `=`
+  while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]!)) {
+    // If `$(...)` is glued to the end of `VAR=...`, it is in value position, not position-0
+    if (i === words.length - 1 && !/\s$/.test(cleaned)) return false;
+    i++;
+  }
+  return i >= words.length;
+}
+
+/** Split one segment on a lone `&` (background) outside quotes and parens. */
 function splitBackground(segment: string): { readonly parts: string[]; readonly background: boolean } {
   const parts: string[] = [];
   let current = "";
   let background = false;
   let q: "'" | '"' | null = null;
+  let parenDepth = 0;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i]!;
-    if (q !== null) {
-      if (ch === q) q = null;
-      else if (q === '"' && ch === "\\") current += segment[i++]!;
+    if (q === "'") {
+      if (ch === "'") q = null;
       current += ch;
       continue;
     }
-    if (ch === "\\") {
-      current += ch + (segment[++i] ?? "");
+    if (ch === "\\" && i + 1 < segment.length) {
+      current += ch + segment[++i]!;
+      continue;
+    }
+    if (ch === "$" && segment[i + 1] === "(") {
+      parenDepth++;
+      current += "$(";
+      i++;
+      continue;
+    }
+    if (q === '"') {
+      if (ch === '"') q = null;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      current += ch;
       continue;
     }
     if (ch === "'" || ch === '"') q = ch;
-    if (ch === "&" && q === null && !isRedirectAmpersand(segment, i)) {
+    else if (ch === "(") parenDepth++;
+    else if (ch === ")" && parenDepth > 0) parenDepth--;
+    if (ch === "&" && q === null && parenDepth === 0 && !isRedirectAmpersand(segment, i)) {
       background = true;
       parts.push(current);
       current = "";
@@ -182,20 +351,22 @@ interface Scan {
   /** The segment with every redirect (and fd dup) blanked out. */
   readonly stripped: string;
   readonly hazard?: Verdict;
+  readonly hadSubshell: boolean;
   readonly outTargets: readonly string[];
   readonly inTargets: readonly string[];
 }
 
 /**
- * One quote- and escape-aware pass: finds expansions that run code, groups,
- * here-documents and background-free redirects, and blanks the redirects so the
- * program words can be read on their own.
+ * One quote- and escape-aware pass: recursively classifies balanced `$(...)`
+ * and `(...)` spans (max nesting depth 3), flags backticks/process-substitution/
+ * heredocs, and blanks redirects so the program words can be read on their own.
  */
-function scanSegment(seg: string): Scan {
+function scanSegment(seg: string, ctx: Ctx): Scan {
   const chars = seg.split("");
   const outTargets: string[] = [];
   const inTargets: string[] = [];
   let hazard: Verdict | undefined;
+  let hadSubshell = false;
   const flag = (effect: ToolEffect, rule: string, reason: string): void => {
     hazard = worse(hazard, verdict(effect, rule, reason));
   };
@@ -210,8 +381,28 @@ function scanSegment(seg: string): Scan {
       i++;
       continue;
     }
-    if (ch === "`" || (ch === "$" && seg[i + 1] === "(")) {
-      flag("destructive", "command-substitution", "command substitution runs a command the classifier cannot see");
+    if (ch === "`") {
+      flag("destructive", "command-substitution", "backtick command substitution is destructive");
+      continue;
+    }
+    if (ch === "$" && seg[i + 1] === "(") {
+      const end = findBalancedParenEnd(seg, i + 1);
+      if (end === -1) {
+        flag("destructive", "unbalanced-substitution", "unbalanced command substitution $(...)");
+        break;
+      }
+      if (ctx.depth >= MAX_NESTING_DEPTH) {
+        flag("destructive", "nesting-depth-exceeded", "command substitution nesting exceeds max depth 3");
+      } else if (isSubstitutionPositionZero(seg, i)) {
+        flag("destructive", "dynamic-command-word", "command substitution in command position");
+      } else {
+        const inner = seg.slice(i + 2, end).trim();
+        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, true);
+        flag(innerRes.effect, innerRes.matchedRule ?? "command-substitution", innerRes.reason);
+      }
+      chars[i] = "_";
+      for (let k = i + 1; k <= end && k < chars.length; k++) chars[k] = " ";
+      i = end;
       continue;
     }
     if (q === '"') {
@@ -226,8 +417,26 @@ function scanSegment(seg: string): Scan {
       flag("destructive", "process-substitution", "process substitution runs a command the classifier cannot see");
       continue;
     }
-    if (ch === "(" || ch === ")") {
-      flag("unknown", "subshell-group", "a subshell or group hides its commands");
+    if (ch === "(") {
+      const end = findBalancedParenEnd(seg, i);
+      if (end === -1) {
+        flag("destructive", "unbalanced-subshell", "unbalanced subshell group (...)");
+        break;
+      }
+      if (ctx.depth >= MAX_NESTING_DEPTH) {
+        flag("destructive", "nesting-depth-exceeded", "subshell nesting exceeds max depth 3");
+      } else {
+        hadSubshell = true;
+        const inner = seg.slice(i + 1, end).trim();
+        const innerRes = classifyShellCommandInternal(inner, ctx.grants, ctx.depth + 1, ctx.inCommandSub);
+        flag(innerRes.effect, innerRes.matchedRule ?? "subshell-group", innerRes.reason);
+      }
+      for (let k = i; k <= end && k < chars.length; k++) chars[k] = " ";
+      i = end;
+      continue;
+    }
+    if (ch === ")") {
+      flag("destructive", "unbalanced-subshell", "unmatched closing parenthesis");
       continue;
     }
     if (ch === "<" && seg[i + 1] === "<") {
@@ -278,7 +487,7 @@ function scanSegment(seg: string): Scan {
     for (let k = start; k < Math.min(we, chars.length); k++) chars[k] = " ";
     i = we - 1;
   }
-  return { stripped: chars.join(""), hazard, outTargets, inTargets };
+  return { stripped: chars.join(""), hazard, hadSubshell, outTargets, inTargets };
 }
 
 type PathStatus = "in" | "out" | "dynamic" | "git";
@@ -378,6 +587,42 @@ function gitVerdict(args: readonly string[], ctx: Ctx): Verdict {
       return has("-f", "--force", "--discard-changes", "-C", "--force-create") ? destructive("it discards changes") : write();
     case "add": case "restore": case "mv":
       return worse(write(), writePaths(pathArgs(rest), ctx, `git ${sub}`));
+    case "clone": {
+      if (
+        rest.some(
+          (w) =>
+            w === "-c" ||
+            /^-c./.test(w) ||
+            w === "--config" ||
+            w.startsWith("--config=") ||
+            w === "-u" ||
+            /^-[lsqvn]*u/.test(w) ||
+            w.startsWith("--template") ||
+            w.startsWith("--separate-git-dir"),
+        )
+      ) {
+        return destructive("git clone config/upload-pack/template option runs code or redirects git dir");
+      }
+      const clonePositional: string[] = [];
+      const valueFlags = new Set([
+        "-b", "--branch", "--depth", "-o", "--origin", "--filter", "-j", "--jobs",
+        "--shallow-since", "--shallow-exclude", "--reference", "--reference-if-able",
+      ]);
+      for (let k = 0; k < rest.length; k++) {
+        const w = rest[k]!;
+        if (w === "--") {
+          clonePositional.push(...rest.slice(k + 1));
+          break;
+        }
+        if (w.startsWith("-")) {
+          if (valueFlags.has(w)) k++;
+          continue;
+        }
+        clonePositional.push(w);
+      }
+      const targetDir = clonePositional[1] ?? ".";
+      return writePaths([targetDir], ctx, "git clone");
+    }
     case "commit": case "init":
       return write();
     default:
@@ -396,20 +641,28 @@ function ghVerdict(args: readonly string[]): Verdict {
 }
 
 function sedVerdict(args: readonly string[], ctx: Ctx): Verdict {
-  const scripts: string[] = [];
+  const denial = sedDenial(args);
+  if (denial !== null) return verdict("unknown", "sed-script", denial);
   const files: string[] = [];
   let inPlace = false;
   let haveScriptFlag = false;
+  let endOfOptions = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
+    if (endOfOptions || !a.startsWith("-") || a === "-") {
+      files.push(a);
+      continue;
+    }
+    if (a === "--") {
+      endOfOptions = true;
+      continue;
+    }
     if (a === "--in-place" || a.startsWith("--in-place=")) inPlace = true;
-    else if (a === "--expression" || a === "--file") {
-      if (a === "--file") return verdict("unknown", "sed-script-file", "sed -f reads a script the classifier cannot see");
+    else if (a === "--expression") {
       haveScriptFlag = true;
-      scripts.push(args[++i] ?? "");
+      i++;
     } else if (a.startsWith("--expression=")) {
       haveScriptFlag = true;
-      scripts.push(a.slice(13));
     } else if (a.startsWith("--")) continue;
     else if (a.startsWith("-") && a.length > 1) {
       for (let c = 1; c < a.length; c++) {
@@ -418,27 +671,26 @@ function sedVerdict(args: readonly string[], ctx: Ctx): Verdict {
           inPlace = true;
           break;
         }
-        if (f === "e" || f === "f") {
-          if (f === "f") return verdict("unknown", "sed-script-file", "sed -f reads a script the classifier cannot see");
+        if (f === "e") {
           haveScriptFlag = true;
-          scripts.push(a.length > c + 1 ? a.slice(c + 1) : (args[++i] ?? ""));
+          if (c === a.length - 1) i++;
+          break;
+        }
+        if (f === "l") {
+          if (c === a.length - 1) i++;
           break;
         }
       }
-    } else files.push(a);
+    }
   }
-  if (!haveScriptFlag && files.length > 0) scripts.push(files.shift()!);
-  const safe = (s: string): boolean =>
-    /^[0-9,$\s;!{}pPdnq=]*$/.test(s) || /^[0-9,$\s]*s(.)(?:(?!\1).)*\1(?:(?!\1).)*\1[gGpIi0-9]*$/.test(s);
-  if (!scripts.every(safe)) return verdict("unknown", "sed-script", "sed script has a command that can run code or write (e, w)");
+  if (!haveScriptFlag && files.length > 0) files.shift();
   return inPlace ? worse(verdict("write", "sed-in-place", "sed -i edits files"), writePaths(files, ctx, "sed -i")) : verdict("read", "read-allowlist:sed", "sed prints to stdout");
 }
 
 function awkVerdict(args: readonly string[]): Verdict {
-  const text = args.filter((a) => !a.startsWith("-")).join(" ").replace(/\|\||>=|<=/g, " ");
-  const unsafe = args.some((a) => a === "-f" || a === "-i" || a.startsWith("--file") || a.startsWith("--include")) || /system|getline|[>|]|@include|\bclose\b/.test(text);
-  return unsafe
-    ? verdict("unknown", "awk-script", "awk script can run commands or write files")
+  const denial = awkDenial(args);
+  return denial !== null
+    ? verdict("unknown", "awk-script", denial)
     : verdict("read", "read-allowlist:awk", "awk prints to stdout");
 }
 
@@ -451,19 +703,24 @@ function findVerdict(args: readonly string[]): Verdict {
     : verdict("read", "read-allowlist:find", "find only lists paths");
 }
 
-function curlVerdict(name: string, args: readonly string[]): Verdict {
+function curlVerdict(name: string, args: readonly string[], ctx: Ctx): Verdict {
   const bad = args.some((a, i) => {
-    if (/^--(data|form|upload-file|output|remote-name|json|post|request|method|post-data|post-file|output-document|directory-prefix)/.test(a)) {
+    if (a.startsWith("@") || /=@/.test(a)) return true;
+    if (/^--(data|form|upload-file|output|remote-name|json|post|request|method|post-data|post-file|output-document|directory-prefix|config|netrc|cookie-jar|dump-header|trace|input-file)/.test(a)) {
       const m = /^--(?:request|method)(?:=(.*))?$/.exec(a);
       return m === null || !/^(get|head)$/i.test(m[1] ?? args[i + 1] ?? "");
     }
     if (a.startsWith("--") || !a.startsWith("-")) return false;
     const x = a.indexOf("X");
     if (x > 0) return !/^(get|head)$/i.test(a.slice(x + 1) || args[i + 1] || "");
-    return name === "curl" ? /^-[A-Za-z]*[dFToO]/.test(a) : /^-[A-Za-z]*[OPrm]/.test(a);
+    return name === "curl" ? /^-[A-Za-z]*[dFToOKncD]/.test(a) : /^-[A-Za-z]*[OPrmi]/.test(a);
   });
-  return bad
-    ? verdict("destructive", `network-write:${name}`, `${name} sends data or writes a file`)
+  if (bad) return verdict("destructive", `network-write:${name}`, `${name} sends data, reads a file, or writes a file`);
+  if (ctx.inCommandSub) {
+    return verdict("destructive", `command-substitution-network:${name}`, `${name} inside command substitution injects untrusted remote text`);
+  }
+  return ctx.grants.allowNetworkRead !== false
+    ? verdict("read", `network-read:${name}`, `${name} performs a read-only GET/HEAD request`)
     : verdict("unknown", `network:${name}`, `${name} reaches the network`, true);
 }
 
@@ -518,18 +775,24 @@ function programName(word: string): string | undefined {
 }
 
 /** Classify the words of one command (no redirects). */
-function classifyWords(words: readonly string[], ctx: Ctx): Verdict {
+function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false): Verdict {
   const first = words[0]!;
   const name = programName(first);
-  if (name === undefined) return verdict("unknown", "dynamic-command-word", `command word "${first}" is built by expansion or is a local script`);
+  if (name === undefined) {
+    return /[$`]/.test(first)
+      ? verdict("destructive", "dynamic-command-word", `command word "${first}" is built by shell expansion`)
+      : verdict("unknown", "dynamic-command-word", `command word "${first}" is a local script or unmodelled path`);
+  }
   const args = words.slice(1);
   let result: Verdict;
   if (DESTRUCTIVE_PROGRAMS.has(name) || name.startsWith("mkfs")) {
     result = verdict("destructive", `destructive-program:${name}`, `${name} deletes, changes permissions, or runs with elevated rights`);
   } else if (SHELLS.has(name)) {
-    result = args.some((a) => /^-[A-Za-z]*c/.test(a))
-      ? verdict("destructive", `shell-dash-c:${name}`, `${name} -c runs a command string the classifier cannot see`)
-      : unlisted(name);
+    result = pipedFromPrev
+      ? verdict("destructive", `pipe-to-shell:${name}`, `piping into ${name} executes arbitrary piped commands`)
+      : args.some((a) => /^-[A-Za-z]*c/.test(a))
+        ? verdict("destructive", `shell-dash-c:${name}`, `${name} -c runs a command string the classifier cannot see`)
+        : unlisted(name);
   } else if (RUNNER_PROGRAMS.has(name)) {
     result = wrapperVerdict(name, words, ctx);
   } else if (name === "git") {
@@ -548,7 +811,7 @@ function classifyWords(words: readonly string[], ctx: Ctx): Verdict {
   } else if (["sort", "uniq", "date", "rg"].includes(name)) {
     result = simpleReadVerdict(name, args, ctx);
   } else if (name === "curl" || name === "wget") {
-    result = curlVerdict(name, args);
+    result = curlVerdict(name, args, ctx);
   } else if (name === "cd" || name === "pushd" || name === "popd") {
     const target = args.find((a) => !a.startsWith("-"));
     if (target === undefined || pathStatus(target, ctx) !== "in") ctx.cwdOutside = true;
@@ -577,8 +840,8 @@ function classifyWords(words: readonly string[], ctx: Ctx): Verdict {
 }
 
 /** Classify one segment (no `&&`, `||`, `;`, `|` or `&`). `undefined` for a bare block-closing keyword. */
-function classifySegment(seg: string, ctx: Ctx): Verdict | undefined {
-  const scan = scanSegment(seg);
+function classifySegment(seg: string, ctx: Ctx, pipedFromPrev = false): Verdict | undefined {
+  const scan = scanSegment(seg, ctx);
   if (scan.hazard !== undefined && scan.hazard.effect === "destructive") return scan.hazard;
 
   let redirect: Verdict | undefined;
@@ -596,18 +859,40 @@ function classifySegment(seg: string, ctx: Ctx): Verdict | undefined {
   }
   while (words.length > 0 && CONTROL_KEYWORDS.has(words[0]!)) words = words.slice(1);
   if (words.length === 0) {
+    if (scan.hadSubshell) return redirect !== undefined ? worse(scan.hazard, redirect) : scan.hazard;
     if (redirect !== undefined) return worse(scan.hazard, redirect);
     return NEUTRAL_KEYWORDS.has(shellWords(seg)[0] ?? "") ? undefined : worse(scan.hazard, verdict("unknown", "empty-segment", "segment has no command"));
   }
   let program: Verdict;
-  let leading = 0;
-  while (leading < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[leading]!)) leading++;
-  if (leading > 0) {
-    program = leading === words.length
-      ? verdict("unknown", "env-assignment", "a variable assignment can change how later commands run")
-      : worse(verdict("unknown", "env-assignment", "a variable assignment before a command can change how it runs"), classifyWords(words.slice(leading), ctx));
+  if (words[0] === "local") {
+    const rest = words.slice(1).filter((w) => !w.startsWith("-"));
+    const forbidden = rest
+      .map((w) => (w.includes("=") ? w.slice(0, w.indexOf("=")) : w))
+      .find((k) => !isAllowedShellEnvKey(k));
+    program = forbidden !== undefined
+      ? verdict("destructive", "forbidden-env", `assignment to forbidden environment variable "${forbidden}"`)
+      : verdict("read", "local-assignment", "local variable assignment inherits RHS effect");
   } else {
-    program = classifyWords(words, ctx);
+    let leading = 0;
+    while (leading < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[leading]!)) leading++;
+    if (leading > 0) {
+      const forbidden = words
+        .slice(0, leading)
+        .map((w) => w.slice(0, w.indexOf("=")))
+        .find((k) => !isAllowedShellEnvKey(k));
+      if (forbidden !== undefined) {
+        program = verdict("destructive", "forbidden-env", `assignment to forbidden environment variable "${forbidden}"`);
+      } else if (leading === words.length) {
+        program = verdict("read", "local-assignment", "local variable assignment inherits RHS effect");
+      } else {
+        program = worse(
+          verdict("unknown", "env-assignment", "a variable assignment before a command can change how it runs"),
+          classifyWords(words.slice(leading), ctx, pipedFromPrev),
+        );
+      }
+    } else {
+      program = classifyWords(words, ctx, pipedFromPrev);
+    }
   }
   if (program.liftable === true) {
     const { readSafeCommands, trustedCommands } = ctx.grants;
@@ -620,24 +905,24 @@ function classifySegment(seg: string, ctx: Ctx): Verdict | undefined {
   return worse(worse(scan.hazard, program), redirect ?? verdict("read", "none", ""));
 }
 
-/**
- * Classify a shell command line by what it could do. Pure and deterministic:
- * same command and grants, same answer, no model call.
- *
- * @param command - the full command line as the model wrote it
- * @param grants - workspace roots, trusted rules and `rax cortex` operation effects
- * @returns the worst effect across segments with the segment and rule that decided it
- *
- * @example
- * classifyShellCommand("git status && ls | wc -l").effect; // "read"
- * classifyShellCommand("mkdir -p out && cp a out/b").effect; // "write"
- * classifyShellCommand("find . -name '*.tmp' -exec rm {} +").effect; // "destructive"
- * classifyShellCommand("bun test").effect; // "unknown"
- */
-export function classifyShellCommand(command: string, grants: ShellCommandEffectGrants = {}): ShellCommandClassification {
+function classifyShellCommandInternal(
+  command: string,
+  grants: ShellCommandEffectGrants,
+  depth: number,
+  inCommandSub: boolean,
+): ShellCommandClassification {
+  if (depth > MAX_NESTING_DEPTH) {
+    return {
+      effect: "destructive",
+      reason: "command substitution or subshell nesting exceeds max depth 3",
+      matchedRule: "nesting-depth-exceeded",
+    };
+  }
   const ctx: Ctx = {
     grants,
     roots: (grants.workspaceRoots ?? []).map((r) => posix.normalize(r)),
+    depth,
+    inCommandSub,
     cwdOutside: false,
   };
   let worst: Verdict | undefined;
@@ -673,14 +958,33 @@ export function classifyShellCommand(command: string, grants: ShellCommandEffect
     return { effect: decided.effect, reason: decided.reason, matchedSegment: decided.segment, matchedRule: decided.rule };
   }
   for (const line of splitLines(normalized)) {
-    for (const raw of splitCommandSegments(line.trim())) {
-      if (raw === "") continue;
-      const { parts, background } = splitBackground(raw);
-      if (background) take(verdict("unknown", "background", "a background command outlives the call and cannot be observed"), raw);
-      for (const part of parts) take(classifySegment(part, ctx), part);
+    for (const seg of splitTopLevelSegments(line.trim())) {
+      const { parts, background } = splitBackground(seg.text);
+      if (background) take(verdict("unknown", "background", "a background command outlives the call and cannot be observed"), seg.text);
+      for (let pi = 0; pi < parts.length; pi++) {
+        take(classifySegment(parts[pi]!, ctx, pi === 0 && seg.pipedFromPrev), parts[pi]!);
+      }
     }
   }
   const decided: Verdict | undefined = worst;
   if (decided === undefined) return { effect: "unknown", reason: "the command has no segment to classify", matchedRule: "empty-command" };
   return { effect: decided.effect, reason: decided.reason, matchedSegment: decided.segment, matchedRule: decided.rule };
+}
+
+/**
+ * Classify a shell command line by what it could do. Pure and deterministic:
+ * same command and grants, same answer, no model call.
+ *
+ * @param command - the full command line as the model wrote it
+ * @param grants - workspace roots, trusted rules and `rax cortex` operation effects
+ * @returns the worst effect across segments with the segment and rule that decided it
+ *
+ * @example
+ * classifyShellCommand("git status && ls | wc -l").effect; // "read"
+ * classifyShellCommand("mkdir -p out && cp a out/b").effect; // "write"
+ * classifyShellCommand("find . -name '*.tmp' -exec rm {} +").effect; // "destructive"
+ * classifyShellCommand("bun test").effect; // "unknown"
+ */
+export function classifyShellCommand(command: string, grants: ShellCommandEffectGrants = {}): ShellCommandClassification {
+  return classifyShellCommandInternal(command, grants, 0, false);
 }

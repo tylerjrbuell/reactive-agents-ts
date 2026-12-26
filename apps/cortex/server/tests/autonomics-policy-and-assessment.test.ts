@@ -348,6 +348,47 @@ describe("Item 167: Strategy / Tier Profile, Egress / Audit Policy, SkillGuard, 
       expect(res.strategy).toBe("plan-execute-reflect");
       expect(res.tierProfile).toBe("mid");
     });
+
+    it("extracts real tool calls, iterations, billed tokens, and deliverables from camelCase RunSummary + TrustReceipt", () => {
+      const res = buildRunAssessment({
+        runId: "run-camel-99",
+        runRow: {
+          status: "completed",
+          startedAt: 1000,
+          completedAt: 5200,
+          iterationCount: 4,
+          tokensUsed: 2450,
+          cost: 0.0082,
+          strategy: "reactive",
+          launchParams: { strategy: "reactive", tierProfile: "local" },
+        },
+        events: [],
+        storedReceipt: {
+          verdict: "tool-grounded",
+          confidence: 0.9,
+          toolsUsed: ["file-read", "calculator"],
+          toolCallStats: { ok: 3, failed: 1 },
+          deliverables: [
+            { spec: "write summary", produced: true },
+            { spec: "write appendix", produced: false },
+          ],
+          interventions: [{ kind: "loop-nudge" }],
+        },
+      });
+      expect(res.evaluated).toBe(true);
+      expect(res.assessment.durationMs).toBe(4200);
+      expect(res.assessment.iterations).toBe(4);
+      expect(res.assessment.toolCalls.ok).toBe(3);
+      expect(res.assessment.toolCalls.failed).toBe(1);
+      expect(res.assessment.toolCalls.total).toBe(4);
+      expect(res.assessment.deliverables.produced).toBe(1);
+      expect(res.assessment.deliverables.missing).toBe(1);
+      expect(res.assessment.efficiency.totalBilledTokens).toBe(2450);
+      expect(res.assessment.efficiency.estimatedCostUsd).toBe(0.0082);
+      expect(res.assessment.interventionsCount).toBe(1);
+      expect(res.strategy).toBe("reactive");
+      expect(res.tierProfile).toBe("local");
+    });
   });
 
   describe("Chat tool parity", () => {

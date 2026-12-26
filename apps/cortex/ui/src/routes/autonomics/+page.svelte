@@ -19,6 +19,7 @@
   import CreateAutonomicModal from "$lib/components/autonomics/CreateAutonomicModal.svelte";
   import TriggerBuilder from "$lib/components/autonomics/TriggerBuilder.svelte";
   import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
+  import WebhookSecretDialog from "$lib/components/autonomics/WebhookSecretDialog.svelte";
   import { AUTONOMICS_LABEL, AUTONOMIC_SINGULAR } from "$lib/activity-rail.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import {
@@ -512,6 +513,8 @@
     actionNotice = { tone: "ok", text: `Saved reflex "${saved.name}".` };
   }}
 />
+
+<WebhookSecretDialog />
 
 <style>
   .daemons-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--cortex-canvas); color: var(--cortex-text); }

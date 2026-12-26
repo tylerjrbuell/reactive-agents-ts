@@ -297,6 +297,33 @@ export async function deleteMemoryEntry(
   await readJson<{ deleted: boolean }>(await fetchFn(memoryUrl(agentId, `/${layer}/${encodeURIComponent(id)}`), { method: "DELETE" }));
 }
 
+/** Counts the server removed by `DELETE /api/memory/:agentId` (the one bulk-clear service). */
+export interface ClearedMemory {
+  readonly semantic: number;
+  readonly procedural: number;
+}
+
+/** Clear every fact and workflow an agent stored (the episodic log stays). */
+export async function clearAllMemory(agentId: string, fetchFn: typeof fetch = fetch): Promise<ClearedMemory> {
+  const r = await readJson<{ cleared: boolean; semantic: number; procedural: number }>(
+    await fetchFn(memoryUrl(agentId, ""), { method: "DELETE" }),
+  );
+  return { semantic: r.semantic, procedural: r.procedural };
+}
+
+/** Facts plus workflows in a listing: what "Clear all memory" would remove. */
+export function clearableCount(listing: MemoryListing | null): number {
+  return listing ? listing.semantic.length + listing.procedural.length : 0;
+}
+
+/** Confirm-dialog sentence for "Clear all memory": names the agent (Autonomic) and the count. */
+export function clearAllConfirmText(agentName: string, listing: MemoryListing | null): string {
+  const facts = listing?.semantic.length ?? 0;
+  const flows = listing?.procedural.length ?? 0;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return `This permanently deletes ${plural(facts, "fact")} and ${plural(flows, "workflow")} that ${agentName} remembers, pinned ones included. The run log stays. This cannot be undone.`;
+}
+
 // ── Pinned Core, Tier-0 Tidy & Zettelkasten Graph API ────────────────────
 
 /** Structured summary returned by `POST /api/memory/:agentId/tidy`. */

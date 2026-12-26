@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import type { ReactiveAgent } from "@reactive-agents/runtime";
-import { durableApprovals } from "../services/durable-approvals.js";
+import { durableApprovals, type PendingApprovalEntry } from "../services/durable-approvals.js";
 
 const fakeAgent = (log: string[], name: string) => ({ dispose: async () => void log.push(name) }) as unknown as ReactiveAgent;
 
@@ -8,17 +8,29 @@ describe("durableApprovals.supersedeForAgent", () => {
   it("drops + disposes earlier paused runs of the same agent only", async () => {
     const log: string[] = [];
     const entry = (agentId: string, durableRunId: string) => ({ agentId, durableRunId, agent: fakeAgent(log, durableRunId), startedAt: 0 });
-    durableApprovals.register(entry("a1", "r1"));
-    durableApprovals.register(entry("a1", "r2"));
-    durableApprovals.register(entry("a2", "r3"));
-    durableApprovals.register(entry("a1", "r4"));
+    // The registry is process-wide: another test file (or a chat turn) may hold a paused run in it,
+    // so this test asserts on its own ids only. `held` stands for such a run, under the same agent.
+    const held: PendingApprovalEntry = {
+      agentId: "a1",
+      durableRunId: "held",
+      startedAt: 0,
+      owner: { kind: "chat", sessionId: "s", gate: { gateId: "g", toolName: "t", args: null }, decide: async () => ({ ok: true }) },
+    };
+    const own = ["held", "r1", "r2", "r3", "r4"];
+    const listed = () => durableApprovals.list().map((e) => e.durableRunId);
+    try {
+      durableApprovals.register(held);
+      durableApprovals.register(entry("a1", "r1"));
+      durableApprovals.register(entry("a1", "r2"));
+      durableApprovals.register(entry("a2", "r3"));
+      durableApprovals.register(entry("a1", "r4"));
 
-    expect(await durableApprovals.supersedeForAgent("a1", "r4")).toEqual(["r1", "r2"]);
-    expect(durableApprovals.list().map((e) => e.durableRunId).sort()).toEqual(["r3", "r4"]);
-    expect(log.sort()).toEqual(["r1", "r2"]);
-
-    await durableApprovals.finalize("r3");
-    await durableApprovals.finalize("r4");
+      expect(await durableApprovals.supersedeForAgent("a1", "r4")).toEqual(["r1", "r2"]);
+      expect(listed().filter((id) => own.includes(id)).sort()).toEqual(["held", "r3", "r4"]);
+      expect(log.sort()).toEqual(["r1", "r2"]);
+    } finally {
+      for (const id of own) await durableApprovals.finalize(id);
+    }
   });
 });
 
@@ -38,12 +50,57 @@ describe("durableApprovals.decide waits for the resumed run's final cost", () =>
         dispose: async () => void log.push("dispose"),
       } as unknown as ReactiveAgent;
       durableApprovals.register({ agentId: "a", durableRunId: `rc-${decision}`, agent, startedAt: 0 });
-      const decided = durableApprovals.decide(`rc-${decision}`, decision);
+      expect(await durableApprovals.decide(`rc-${decision}`, decision)).toEqual({ ok: true });
       await new Promise((r) => setTimeout(r, 20));
       expect(log).toEqual([]);
       release();
-      expect(await decided).toEqual({ ok: true });
+      await new Promise((r) => setTimeout(r, 20));
       expect(log).toEqual(["cost-final", "dispose"]);
     });
   }
+});
+
+describe("durableApprovals.decide detaches desk resume & resolves Cortex runId", () => {
+  for (const decision of ["approved", "denied"] as const) {
+    it(`${decision}: returns promptly without awaiting the full resumed LLM run and drops pending gate immediately`, async () => {
+      let releaseResume: () => void = () => undefined;
+      const resumeGate = new Promise<void>((r) => (releaseResume = r));
+      const log: string[] = [];
+      const agent = {
+        approveRun: async () => {
+          await resumeGate;
+          log.push("resumed-approved");
+          return { status: "completed" };
+        },
+        denyRun: async () => {
+          await resumeGate;
+          log.push("resumed-denied");
+          return { status: "completed" };
+        },
+        dispose: async () => void log.push("dispose"),
+      } as unknown as ReactiveAgent;
+      const durableId = `detach-${decision}-durable`;
+      const cortexId = `detach-${decision}-cortex`;
+      durableApprovals.register({ agentId: "a-detach", durableRunId: durableId, cortexRunId: cortexId, agent, startedAt: 0 });
+      // Must return before resumeGate resolves!
+      const out = await Promise.race([
+        durableApprovals.decide(cortexId, decision),
+        new Promise<"timed-out">((r) => setTimeout(() => r("timed-out"), 150)),
+      ]);
+      expect(out).toEqual({ ok: true });
+      // Pending gate is dropped immediately so duplicate clicks / listPending don't see it.
+      expect(durableApprovals.get(durableId)).toBeUndefined();
+      // Background resume has not finished yet.
+      expect(log).toEqual([]);
+      releaseResume();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(log).toEqual([`resumed-${decision}`, "dispose"]);
+    });
+  }
+
+  it("unknown runId returns not-found", async () => {
+    const out = await durableApprovals.decide("no-such-run-id-xyz", "denied");
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.code).toBe("not-found");
+  });
 });

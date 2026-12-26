@@ -70,10 +70,14 @@ export interface WebhookIngressConfig {
   readonly hmacAlgorithm?: "sha256" | "sha1" | "sha512";
   readonly signaturePrefix?: string;
   readonly secretRef?: string;
+  /** Explicit opt-in to accept requests with no signature. Never on by default. */
+  readonly allowUnsigned?: boolean;
   readonly challengeField?: string;
   readonly eventTypeHeader?: string;
   readonly eventTypePath?: string;
   readonly eventName?: string;
+  /** Reject body-only signatures; sender must send `x-cortex-timestamp` and sign `${timestamp}.${body}`. */
+  readonly requireTimestamp?: boolean;
 }
 
 export type CorrelationMode = "all" | "sequence";
@@ -628,11 +632,20 @@ export async function fetchTriggerFiringsApi(
   }
 }
 
+/**
+ * A create/update/rotate response. `signingSecret` is present only on the call that generated a
+ * webhook secret: show it once, keep it in memory only.
+ */
+export interface TriggerMutationData {
+  readonly trigger: TriggerRecord;
+  readonly signingSecret?: string;
+}
+
 export async function createTriggerApi(
   payload: TriggerUpsertPayload,
   baseUrl = CORTEX_SERVER_URL,
   fetcher: ApiFetcher = fetch,
-): Promise<TriggerApiResult<{ trigger: TriggerRecord }>> {
+): Promise<TriggerApiResult<TriggerMutationData>> {
   try {
     const res = await fetcher(`${baseUrl}/api/triggers`, {
       method: "POST",
@@ -640,7 +653,7 @@ export async function createTriggerApi(
       body: JSON.stringify(payload),
     });
     if (!res.ok) return { ok: false, status: res.status, ...(await parseError(res)) };
-    const data = (await res.json()) as { trigger: TriggerRecord };
+    const data = (await res.json()) as TriggerMutationData;
     return { ok: true, data };
   } catch (err) {
     return { ok: false, status: 0, error: String(err) };
@@ -652,7 +665,7 @@ export async function updateTriggerApi(
   payload: Partial<TriggerUpsertPayload>,
   baseUrl = CORTEX_SERVER_URL,
   fetcher: ApiFetcher = fetch,
-): Promise<TriggerApiResult<{ trigger: TriggerRecord }>> {
+): Promise<TriggerApiResult<TriggerMutationData>> {
   try {
     const res = await fetcher(`${baseUrl}/api/triggers/${encodeURIComponent(id)}`, {
       method: "PATCH",
@@ -660,7 +673,23 @@ export async function updateTriggerApi(
       body: JSON.stringify(payload),
     });
     if (!res.ok) return { ok: false, status: res.status, ...(await parseError(res)) };
-    const data = (await res.json()) as { trigger: TriggerRecord };
+    const data = (await res.json()) as TriggerMutationData;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err) };
+  }
+}
+
+/** Replace a webhook Reflex's signing secret; the new plaintext comes back once in `signingSecret`. */
+export async function rotateWebhookSecretApi(
+  id: string,
+  baseUrl = CORTEX_SERVER_URL,
+  fetcher: ApiFetcher = fetch,
+): Promise<TriggerApiResult<TriggerMutationData>> {
+  try {
+    const res = await fetcher(`${baseUrl}/api/triggers/${encodeURIComponent(id)}/webhook-secret`, { method: "POST" });
+    if (!res.ok) return { ok: false, status: res.status, ...(await parseError(res)) };
+    const data = (await res.json()) as TriggerMutationData;
     return { ok: true, data };
   } catch (err) {
     return { ok: false, status: 0, error: String(err) };

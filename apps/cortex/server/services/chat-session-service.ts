@@ -37,7 +37,8 @@ import { durableApprovals } from "./durable-approvals.js";
 import { attachChatIngest, type ChatIngestSink } from "./chat-ingest.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { applyDefaultChatPosture, resolveToolPosture, templateChatParams } from "./chat-tool-params.js";
-import { shellLeaseForBuild, type RunShellCredentials } from "./run-shell-lease.js";
+import { savedRunDefaults } from "./run-defaults.js";
+import { shellLeaseForBuild,type RunShellCredentials } from "./run-shell-lease.js";
 import { completedTurnCostOf } from "./chat-turn-cost.js";
 import { ChatTurnStops } from "./chat-turn-stop.js";
 import { CortexTurnPinState } from "./cortex-chat-extensions.js";
@@ -50,6 +51,7 @@ import {
   type HydrateMcpServerResult,
   type LazyMcpLiveStatus,
 } from "./mcp-lazy-loader.js";
+import { preHydrateMatchedMcpServers } from "./mcp-pre-hydrate.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
 import { ChatResume, chatDurableSource, type ResumableAgent } from "./chat-resume.js";
@@ -341,7 +343,7 @@ export class ChatSessionService {
     seedTurns?: Array<{ role: "user" | "assistant"; content: string }>;
   }): Promise<string> {
     const stableAgentId = generateTaskId();
-    const normalizedAgentConfig = applyDefaultChatPosture(normalizeCortexAgentConfig(opts.agentConfig));
+    const normalizedAgentConfig = applyDefaultChatPosture(normalizeCortexAgentConfig(opts.agentConfig), savedRunDefaults(this.db).toolPosture);
     const sessionId = await createChatSession(this.db, { ...opts, agentConfig: normalizedAgentConfig, stableAgentId });
     if (opts.seedTurns?.length) {
       for (const turn of opts.seedTurns) {
@@ -670,7 +672,22 @@ export class ChatSessionService {
         ).catch(() => {});
       }
     };
-    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
+    const explicitDiscover =
+      (agentConfig.rawConfig as { tools?: { disclosure?: unknown } } | undefined)?.tools?.disclosure === "discover";
+    const preHydrateMcpForTurn = async (message: string): Promise<readonly string[]> => {
+      if (!hydrateRef.current || explicitDiscover) return [];
+      const res = await preHydrateMatchedMcpServers({
+        db: this.db,
+        sessionId,
+        task: message,
+        state: this.mcpLazy,
+        loadedServerIds: liveMcp.mounted,
+        hydrateServer: hydrateRef.current,
+        onHydrationStatus: liveMcp.onStatus,
+      });
+      return res.tools;
+    };
+    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {

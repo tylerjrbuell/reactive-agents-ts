@@ -71,6 +71,12 @@ export type AgentSourceResult = ServerResult<AgentSource>;
 type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
 const defaultFetch: FetchImpl = (u, i) => fetch(u, i);
 
+/** Settings provider/model only: an export names what the config says, not the saved posture a run would inherit. */
+function exportDefaults(): BuilderAgentConfig {
+  const { defaultProvider, defaultModel } = settings.get();
+  return builderDefaults({ defaultProvider, defaultModel });
+}
+
 /**
  * The one normalization every export entry point shares: a stored (sparse, possibly
  * legacy-shaped) or Builder config becomes the full config the Lab edit screen holds
@@ -78,7 +84,7 @@ const defaultFetch: FetchImpl = (u, i) => fetch(u, i);
  * Idempotent, so the Saved agents card (raw stored config) and the edit screen
  * (already normalized) export identical code and files.
  */
-export function exportableConfig(config: AgentConfig, defaults: BuilderAgentConfig = builderDefaults(settings.get())): AgentConfig {
+export function exportableConfig(config: AgentConfig, defaults: BuilderAgentConfig = exportDefaults()): AgentConfig {
   return hydrateAgentConfig({ ...builderConfigFromAgent(defaults, config as BuilderAgentConfig) });
 }
 

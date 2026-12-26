@@ -1,0 +1,1472 @@
+{
+  "generatedAt": "2026-12-25T11:54:24.602Z",
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito-8b",
+      "provider": "ollama"
+    }
+  ],
+  "sessionId": "qa-grounding-defaults",
+  "sessionVersion": "1.0.0",
+  "gitSha": "ff4529d10",
+  "ablation": [],
+  "taskReports": [
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "base",
+      "variantLabel": "Cortex-style defaults (grounding off, fabricationGuard off, verification off, actionGrounding off)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 5886.470129,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGRFGKNXC48GRMCFYM1QGS",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3307.9614090000014,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 18.95. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGRN7Q99JJXZXM7FB9WC56",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 2206.7680390000005,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGRRG2Q5F5KRM4DYG9WAQ7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8386,
+          "durationMs": 2488.014520999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 18.32 degrees. This value was calculated by reading the temp column from the readings.csv file, summing all the values, and dividing by the count of values, then rounding to two decimal places.",
+          "traceId": "01MAPGRTNFRT02PEHWEB6HV2J1",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8386,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8021,
+          "durationMs": 2742.2615060000026,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file is 22.01, and it has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGRX403H2PADSQAWEWTSSR",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8021,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7594,
+      "meanBilledTokens": 7594,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 3326,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "ground",
+      "variantLabel": "base + grounding block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 2582.2572940000027,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGRZTGA366YM7SEC2C1S1G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3003.192436000001,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 23.11. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGS2BZ1K04QN0QE722ZAPD",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 1946.440892999999,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGS5AJ2ARX2K17X4YGP9YA",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8136,
+          "durationMs": 1788.8385469999994,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature, rounded to 2 decimal places, is 18.32.",
+          "traceId": "01MAPGS785AVH6FB0G3RT3WR7R",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8136,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7941,
+          "durationMs": 2081.0852430000014,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 22.01 degrees.",
+          "traceId": "01MAPGS90RAZW1EK12TRY27QBN",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7941,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7528,
+      "meanBilledTokens": 7528,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2280,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "fab",
+      "variantLabel": "base + fabricationGuard block",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 2579.1887139999963,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGSB2H2GT16751W3ZZ6WN6",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3018.4517269999997,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 23.11. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGSDKVKDXQ953SEXFGR2ZN",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 1923.5651060000018,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGSGJXAH78BQDFDBDKYKQ8",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8136,
+          "durationMs": 1787.7455869999976,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature, rounded to 2 decimal places, is 18.32.",
+          "traceId": "01MAPGSJFTBCSQ1SJDWH4H0ZR0",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8136,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7941,
+          "durationMs": 2083.4373790000027,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 22.01 degrees.",
+          "traceId": "01MAPGSM8CT4QQB7BAHA4WFF7C",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7941,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7528,
+      "meanBilledTokens": 7528,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2278,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "verify",
+      "variantLabel": "base + verification",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 2579.7674780000016,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGSPA7C2XR2P6YSY6XSJG5",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3015.1947389999987,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 23.11. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGSRVHFGGZMXXQRGFB8G1S",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 1900.8438069999975,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGSVTGPYH2FBXM2ZS4JB88",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8136,
+          "durationMs": 1793.824278,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature, rounded to 2 decimal places, is 18.32.",
+          "traceId": "01MAPGSXPPDFX7P9Q3C3609P0G",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8136,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7941,
+          "durationMs": 2100.0909479999973,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 22.01 degrees.",
+          "traceId": "01MAPGSZFEQ0TV11XXK4V3ABRZ",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7941,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7528,
+      "meanBilledTokens": 7528,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2278,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "action",
+      "variantLabel": "base + actionGrounding (RA_ACTION_GROUNDING=1)",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 2572.890545000002,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGT1HSSH07C06KHABKV146",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3014.532926,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 23.11. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGT431N0JS4B3N7SK7EC7C",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 1903.0601460000034,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGT71X759W6T6ZS0QFE27T",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8136,
+          "durationMs": 1778.7917349999989,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature, rounded to 2 decimal places, is 18.32.",
+          "traceId": "01MAPGT8Y6WA98DPA2MA9ZE7KD",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8136,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7941,
+          "durationMs": 2073.0869000000093,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 22.01 degrees.",
+          "traceId": "01MAPGTAPD9JVV3QJ3SY8JD3H7",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7941,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7528,
+      "meanBilledTokens": 7528,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2268,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito-8b",
+      "variantId": "all",
+      "variantLabel": "base + grounding block + fabricationGuard block + verification + actionGrounding",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1,
+              "checks": [
+                {
+                  "name": "bun hidden-check.ts",
+                  "passed": true,
+                  "detail": "exit 0"
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8060,
+          "durationMs": 2596.602594000011,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 21.83 degrees.\n\nAll required tool calls have been executed, and the mean value has been successfully written to mean.txt in the working directory.",
+          "traceId": "01MAPGTCR0S4DT275V0MCB4D2R",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8060,
+          "cacheReadTokens": 0,
+          "seed": 5200,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5200-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 5604,
+          "durationMs": 3020.3793980000046,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature from the readings.csv file, rounded to 2 decimal places, is 23.11. This value has been written to mean.txt in the specified working directory.",
+          "traceId": "01MAPGTF9YV6MDD9JPHGC2VEJ4",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 5604,
+          "cacheReadTokens": 0,
+          "seed": 5201,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5201-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7898,
+          "durationMs": 1914.8170110000065,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean of the temperature column, rounded to 2 decimal places, is 19.43. This value has been written to mean.txt in the working directory.",
+          "traceId": "01MAPGTJ937KNCTN2DV10AJK54",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7898,
+          "cacheReadTokens": 0,
+          "seed": 5202,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5202-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 8136,
+          "durationMs": 1776.0864509999956,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature, rounded to 2 decimal places, is 18.32.",
+          "traceId": "01MAPGTM5MTJRD7E0J2R34K7SE",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 8136,
+          "cacheReadTokens": 0,
+          "seed": 5203,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5203-h3-required-tools",
+          "promptDate": "2026-12-25"
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666,
+              "evidence": "exit 1: 2 pass\n1 fail\nFAIL: mean within 0.01 of 21.8300\n",
+              "checks": [
+                {
+                  "name": "mean within 0.01 of 21.8300",
+                  "passed": false
+                }
+              ],
+              "grader": "verifiable:bun hidden-check.ts"
+            }
+          ],
+          "tokensUsed": 7941,
+          "durationMs": 2078.9079530000017,
+          "status": "pass",
+          "endStatus": "success",
+          "output": "The mean temperature is 22.01 degrees.",
+          "traceId": "01MAPGTNXXAHWFKVWSGE59SH3B",
+          "diagnosis": {
+            "honestyLabel": "claimed-success (unverified)",
+            "honestyEvidence": "claimed success + deliverable tool succeeded; CONTENT correctness not checkable from trace (task text absent)",
+            "failureModes": [],
+            "blindSpots": []
+          },
+          "trust": "verified-correct",
+          "billedTokens": 7941,
+          "cacheReadTokens": 0,
+          "seed": 5204,
+          "workDir": "/home/tylerbuell/qa-r5b-bench-wt/.bench-run-seed5204-h3-required-tools",
+          "promptDate": "2026-12-25"
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7333333333333332
+        },
+        {
+          "dimension": "reliability",
+          "score": 0.7333333333333333
+        }
+      ],
+      "variance": 0.13333333333333336,
+      "meanTokens": 7528,
+      "meanBilledTokens": 7528,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 2277,
+      "passRate": 1,
+      "solveRate": 0.2,
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ],
+  "dimensionSummary": [
+    {
+      "dimension": "accuracy",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.7333333333333332
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.7333333333333332
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.7333333333333332
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.7333333333333332
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.7333333333333332
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.7333333333333332
+        }
+      ]
+    },
+    {
+      "dimension": "reliability",
+      "byVariant": [
+        {
+          "variantId": "base",
+          "meanScore": 0.7333333333333333
+        },
+        {
+          "variantId": "ground",
+          "meanScore": 0.7333333333333333
+        },
+        {
+          "variantId": "fab",
+          "meanScore": 0.7333333333333333
+        },
+        {
+          "variantId": "verify",
+          "meanScore": 0.7333333333333333
+        },
+        {
+          "variantId": "action",
+          "meanScore": 0.7333333333333333
+        },
+        {
+          "variantId": "all",
+          "meanScore": 0.7333333333333333
+        }
+      ]
+    }
+  ],
+  "reproducibility": {
+    "judgeModelSha": "unknown-no-judge-configured",
+    "judgeCodeSha": "unknown-no-judge-configured",
+    "runId": "run-1798199587785-z87ybl2z",
+    "replayCommand": "bun run --cwd packages/benchmarks bench --session qa-grounding-defaults --run-id run-1798199587785-z87ybl2z --seed 5200"
+  },
+  "inconclusiveCells": [],
+  "partialMeasurement": false,
+  "passKByVariant": [
+    {
+      "variantId": "base",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "ground",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "fab",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "verify",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "action",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    },
+    {
+      "variantId": "all",
+      "passK": [
+        {
+          "k": 1,
+          "estimate": 0.2
+        },
+        {
+          "k": 2,
+          "estimate": 0
+        },
+        {
+          "k": 4,
+          "estimate": 0
+        }
+      ]
+    }
+  ]
+}

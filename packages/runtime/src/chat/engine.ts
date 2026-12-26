@@ -15,7 +15,7 @@ import { EnvironmentTracker, type EnvironmentSeedOption, type EnvironmentSnapsho
 import { ChatEngineCapabilityError } from "./engine-errors.js";
 import { TurnGate } from "./turn-gate.js";
 import { turnPosture, announceModeChange, DEFAULT_CHAT_MODE, type ChatMode } from "./session-mode.js";
-import { TodoCarry, planPosture, originCarry, toolPostureCarry, todoTurnPorts, todoSeedOf, type InitialPlanFindingsOption, type InitialCarriedToolsOption, type OriginOption, type ToolPostureOption, type ToolPosture, type PostureOption, type TodoReportOption, type TodoSeedItem, type TodoSeedOption } from "./todo-seed.js";
+import { TodoCarry, planPosture, originCarry, toolPostureCarry, todoTurnPorts, todoSeedOf, mergeTurnSkills, type InitialPlanFindingsOption, type InitialCarriedToolsOption, type InitialActivatedSkillsOption, type OriginOption, type ToolPostureOption, type ToolPosture, type PostureOption, type TodoReportOption, type TodoSeedItem, type TodoSeedOption } from "./todo-seed.js";
 import { announceSteps } from "./plan-step-events.js";
 
 // ─── Engine defaults (spec A7: engine-optional capabilities carry engine defaults) ──
@@ -146,7 +146,7 @@ export interface ChatEngineCapabilities {
  * Engine options. Every field a host may pin (canonically all optional); every omitted
  * field falls back to the engine's own default (spec A7 inheritance law).
  */
-export interface ChatEngineOptions extends EnvironmentSeedOption, InitialPlanFindingsOption, InitialCarriedToolsOption {
+export interface ChatEngineOptions extends EnvironmentSeedOption, InitialPlanFindingsOption, InitialCarriedToolsOption, InitialActivatedSkillsOption {
   /**
    * Canonical session id, `sess_<scope>_<unique>` (`agent | session | gateway` scope).
    * Hosts generate via the engine module's id helper (Task 3) rather than pinning
@@ -289,7 +289,7 @@ export class ChatEngine {
     this.#history = [...healShapedAssistantTurns(initialHistory)];
     // Load-once latch: a non-empty seed means the loader NEVER runs.
     this.#loaded = initialHistory.length > 0;
-    this.#todo = new TodoCarry(options?.initialTodo, announceSteps(deps.publishPlan, this.#sessionId, (e) => swallowError(e, "chat/engine.ts:publishPlan")), options?.initialPlanFindings, options?.initialCarriedTools); this.#mode = options?.mode ?? DEFAULT_CHAT_MODE;
+    this.#todo = new TodoCarry(options?.initialTodo, announceSteps(deps.publishPlan, this.#sessionId, (e) => swallowError(e, "chat/engine.ts:publishPlan")), options?.initialPlanFindings, options?.initialCarriedTools, options?.initialActivatedSkills); this.#mode = options?.mode ?? DEFAULT_CHAT_MODE;
     this.#env = new EnvironmentTracker(this.#sessionId, {
       ...deps, onPublishError: (err) => swallowError(err, "chat/engine.ts:publishEnvironment"),
     }, options?.environmentUpdates !== false, options?.initialEnvironment);
@@ -359,11 +359,11 @@ export class ChatEngine {
         history,
         maxIterations: options?.maxIterations,
         ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(this.#mode, options?.posture)), ...originCarry(options?.origin ?? this.#origin), ...toolPostureCarry(options?.toolPosture ?? this.#toolPosture),
-        ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...todoTurnPorts(this.#todo),
+        ...workspaceCarry(options?.workspace), ...mergeTurnSkills(this.#todo.activatedSkills.names, options?.skills), ...todoTurnPorts(this.#todo),
       });
       const reply = assembleToolReply(result, options ?? {}, this.#deps.scratchpadEntries?.() ?? {});
       const userText = options?.recordUserText ?? message, assistant = assistantTurnOf(result);
-      this.#lastRunContext = lastRunContextOf(result.debrief, result.metadata);
+      this.#todo.observeRunResult(result); this.#lastRunContext = lastRunContextOf(result.debrief, result.metadata);
       this.#recordBothTurns(userText, assistant);
       await this.#publishTurns(result.taskId, "react-loop", userText, assistant, result.metadata.tokensUsed);
       await this.#persistHistory();
@@ -461,7 +461,7 @@ export class ChatEngine {
         history,
         ...(environmentUpdate ? { environmentUpdate } : {}), ...planPosture(turnPosture(engine.#mode, options?.posture)), ...originCarry(options?.origin ?? engine.#origin), ...toolPostureCarry(options?.toolPosture ?? engine.#toolPosture),
         density: options?.density,
-        signal: options?.signal, ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}),
+        signal: options?.signal, ...workspaceCarry(options?.workspace), ...mergeTurnSkills(engine.#todo.activatedSkills.names, options?.skills),
         ...todoSeedOf(engine.#todo),
       });
       inner.handle = handle;

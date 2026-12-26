@@ -62,6 +62,15 @@ const NONE: ResolvedJudgmentFallback = { source: "none" };
 
 const text = (v: string | undefined): string | undefined => (v !== undefined && v.trim() !== "" ? v.trim() : undefined);
 
+/** Dedicated Ollama System-1 decision models that support `/api/decision`. */
+const SYSTEM_ONE_OLLAMA_MODELS: ReadonlySet<string> = new Set(["nimble", "clef", "clef-flash"]);
+
+function isSystemOneOllamaModel(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  const baseName = (normalized.split("/").pop() ?? normalized).split(":")[0] ?? "";
+  return SYSTEM_ONE_OLLAMA_MODELS.has(baseName);
+}
+
 /**
  * Pick the judgment backend for an agent. Only Answer-for-me gets one; every other posture
  * is `none` (judgment stays off unless the desk user enabled it in Lab · Judgment).
@@ -85,7 +94,13 @@ export function resolveJudgmentFallback(inputs: JudgmentFallbackInputs): Resolve
   }
 
   const sessionModel = inputs.session.provider === "ollama" ? text(inputs.session.model) : undefined;
-  if (sessionModel !== undefined) return ollama(sessionModel);
+  if (sessionModel !== undefined) {
+    // Only dedicated System-1 models (e.g. nimble, clef) accept Ollama's /api/decision endpoint;
+    // general chat models like qwen3:4b return HTTP 400 there, so fall back to the LLM backend.
+    return isSystemOneOllamaModel(sessionModel)
+      ? ollama(sessionModel)
+      : { source: "llm", options: { backend: "llm" } };
+  }
 
   const provider = text(inputs.session.provider);
   if (provider !== undefined && provider !== "ollama") return { source: "llm", options: { backend: "llm" } };

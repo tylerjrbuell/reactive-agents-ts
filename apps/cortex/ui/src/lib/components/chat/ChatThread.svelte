@@ -9,7 +9,7 @@
   import { pendingInteractions } from "$lib/stores/interaction-watcher.js";
   import { approvalCardKey } from "@reactive-agents/ui-core";
   import { hiddenApprovalCards, orphanChatApprovals } from "$lib/chat-live-approval.js";
-  import { pendingApprovals } from "$lib/stores/approval-watcher.js";
+  import { pendingApprovals, setApprovalView } from "$lib/stores/approval-watcher.js";
   import ChatProposals from "$lib/components/ChatProposals.svelte";
   import ChatOpOffers from "./ChatOpOffers.svelte";
   import ChatBtwAsides from "./ChatBtwAsides.svelte";
@@ -60,7 +60,7 @@
     onEdit: (turnId: number) => void | Promise<void>;
     onRewind: (turnId: number) => void | Promise<void>;
     onRerun: () => void | Promise<void>;
-    onTrace: (turnId: number) => void;
+    onTrace: (turnId: number, tab?: "steps" | "receipt") => void;
     onFork: (turnId: number) => void | Promise<void>;
   }
   let {
@@ -77,6 +77,10 @@
   $effect(() => {
     if (executedTurnId !== undefined && !sending) void refreshChatPlan();
   });
+
+  // This thread shows its session's approvals inline wherever it is mounted (the /chat page and the
+  // embedded Autonomic Home Chat), so the app-wide toast must not also cover the card's buttons.
+  $effect(() => (sessionId ? setApprovalView({ kind: "chat", sessionId }) : undefined));
 
   // Live approvals of this chat that no streaming turn shows (e.g. after a reload): the
   // open chat is their surface, so the app-wide toast skips them (approval-surface.ts).
