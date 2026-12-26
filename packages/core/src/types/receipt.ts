@@ -1,3 +1,5 @@
+import type { TrustGrantReceiptSummary } from "./trust-grant.js";
+
 /**
  * TrustReceipt v1 — graded evidence about HOW an answer was produced.
  * NOT a truth certificate: `verdict` grades the run's evidence trail, not
@@ -93,6 +95,12 @@ export interface TrustReceipt {
    * that stayed on one model, so existing receipts are byte-identical.
    */
   readonly modelEscalation?: ModelEscalationFact;
+  /**
+   * TrustGrant activity observed during this run (counts and per-grant match
+   * tallies). Absent when no trust grant was created, matched, expired, or
+   * revoked during the run, so existing receipts stay byte-identical.
+   */
+  readonly trustGrants?: TrustGrantReceiptSummary;
   /**
    * Evidence grade for the final answer. `"tool-grounded"` needs at least one
    * successful tool call that returned content: a run whose successful calls
@@ -351,6 +359,12 @@ export function computeTrustReceipt(input: {
    * run never escalated so the receipt stays byte-identical.
    */
   readonly modelEscalation?: ModelEscalationFact;
+  /**
+   * TrustGrant activity summary for this run. Passed through verbatim onto
+   * {@link TrustReceipt.trustGrants}; omit when no grant activity occurred so
+   * the receipt stays byte-identical.
+   */
+  readonly trustGrants?: TrustGrantReceiptSummary;
   readonly now: number;
 }): TrustReceipt {
   const ok = input.toolCalls.filter((tc) => tc.ok).length;
@@ -441,6 +455,7 @@ export function computeTrustReceipt(input: {
       ? { effects: input.effects }
       : {}),
     ...(input.modelEscalation !== undefined ? { modelEscalation: input.modelEscalation } : {}),
+    ...(input.trustGrants !== undefined ? { trustGrants: input.trustGrants } : {}),
     modelId: input.modelId,
     ...(input.configHash !== undefined ? { configHash: input.configHash } : {}),
     computedAt: input.now,

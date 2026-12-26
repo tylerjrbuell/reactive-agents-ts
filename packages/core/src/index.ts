@@ -625,3 +625,66 @@ export type {
   GoalSpent,
   GoalState,
 } from "./types/goal.js";
+
+// ─── Unified Scoped TrustGrant & Approval Batch Contracts (Item 341, Wave A) ───
+export {
+  TrustGrantId,
+  generateTrustGrantId,
+  TrustScopeSchema,
+  TrustEffectCeilingSchema,
+  MCPTrustModeSchema,
+  PauseReasonKindSchema,
+  TrustTargetSchema,
+  validateTrustTarget,
+  parseTrustTarget,
+  canonicalizeWorkspaceRoot,
+  normalizePathTrustTarget,
+  MCPToolAnnotationsLikeSchema,
+  computeMCPAnnotationsHash,
+  TrustGrantSchema,
+  TrustGrantInputSchema,
+  TrustGrantFilterSchema,
+  TrustGrantUsageFailureReasonSchema,
+  TrustGrantUsageResultSchema,
+  TrustGrantEventSchema,
+  TrustGrantReceiptUsageSchema,
+  TrustGrantReceiptSummarySchema,
+  TrustGrantApprovalPayloadSchema,
+  PendingApprovalItemSchema,
+  PendingApprovalBatchSchema,
+} from "./types/trust-grant.js";
+export type {
+  TrustScope,
+  TrustEffectCeiling,
+  MCPTrustMode,
+  PauseReasonKind,
+  ParsedTrustTarget,
+  TrustTargetValidationResult,
+  TrustTarget,
+  NormalizePathTrustTargetResult,
+  MCPToolAnnotationsLike,
+  TrustGrant,
+  TrustGrantInput,
+  TrustGrantFilter,
+  TrustGrantUsageFailureReason,
+  TrustGrantUsageResult,
+  TrustGrantEvent,
+  TrustGrantReceiptUsage,
+  TrustGrantReceiptSummary,
+  TrustGrantApprovalPayload,
+  PendingApprovalItem,
+  PendingApprovalBatch,
+} from "./types/trust-grant.js";
+
+export {
+  TrustGrantError,
+  TrustGrantStore,
+  TrustGrantStoreLive,
+  makeTrustGrantStore,
+  makeTrustGrantStoreLayer,
+  makeNarrowedTrustGrantStore,
+} from "./services/trust-grant-store.js";
+export type {
+  TrustGrantErrorCode,
+  TrustGrantStoreService,
+} from "./services/trust-grant-store.js";

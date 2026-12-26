@@ -1,3 +1,5 @@
+import type { TrustGrantApprovalPayload } from "./types/trust-grant.js";
+
 // Per-run state (stream sink, controller, resume/approval/interaction state,
 // model override, recovered tool effects) lives in run slots:
 // `@reactive-agents/core/internal/run-scope` (Plan 9 1R). This module keeps
@@ -257,6 +259,11 @@ export interface ApprovalDecision {
   readonly gateId: string;
   readonly status: "approved" | "denied";
   readonly reason?: string;
+  /**
+   * Optional scoped TrustGrant to persist when `status === "approved"`.
+   * Absent for one-shot approvals and denials.
+   */
+  readonly grant?: TrustGrantApprovalPayload;
 }
 
 /** One selectable option of a choice {@link InteractionQuestion}. */
