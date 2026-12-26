@@ -1,3 +1,5 @@
+import { computeMCPAnnotationsHash, type MCPTrustMode } from "@reactive-agents/core";
+import type { ToolEffect } from "../read-only.js";
 import type { MCPToolSchema } from "../types.js";
 
 /**
@@ -21,29 +23,42 @@ export interface MCPReadOnlyDeclaration {
    * annotation is ignored: a malicious or buggy server can lie.
    */
   readonly trustAnnotations?: boolean;
+  /**
+   * Operator-declared trust mode for this MCP server. Takes precedence over
+   * legacy `readOnly: true` / `trustAnnotations: true` flags when set.
+   */
+  readonly trustMode?: MCPTrustMode;
 }
+
+/**
+ * Resolve the effective {@link MCPTrustMode} from an operator's MCP server
+ * declaration, falling back to legacy `readOnly` / `trustAnnotations` flags.
+ */
+export const resolveEffectiveMCPTrustMode = (
+  declaration: MCPReadOnlyDeclaration,
+): MCPTrustMode => {
+  if (declaration.trustMode !== undefined) return declaration.trustMode;
+  if (declaration.readOnly === true) return "read-only-server";
+  if (declaration.trustAnnotations === true) return "trust-hints";
+  return "ask";
+};
 
 /**
  * Decide `mutatesExternalState` for one MCP tool: `false` (declared
  * read-only), `true` (declared to write) or `undefined` (unclassified, effect
- * `"unknown"`). Fails closed: `false` needs an operator promise (`readOnly`)
- * or a trusted `readOnlyHint: true`.
+ * `"unknown"`). Fails closed: `false` needs an operator promise (`readOnly`),
+ * a trusted `readOnlyHint: true`, or an explicit `trustMode`.
  *
  * Precedence, first match wins:
- * 1. Write signals: `destructiveHint: true` or an explicit `readOnlyHint:
- *    false` → `true` (write), even from an untrusted server and even if the
- *    operator declared the tool read-only. A server can only narrow here, so
- *    a server that says it writes is believed.
- * 2. `openWorldHint: true` → `undefined` (unknown). It says the tool reaches
- *    outside, not that it writes, but it blocks a read classification.
- * 3. Read-only: operator `readOnly` (all or listed) or a trusted
- *    `readOnlyHint: true` → `false` (read).
+ * 1. Write signals (non-overridable): `destructiveHint: true` or an explicit
+ *    `readOnlyHint: false` → `true` (write), even from an untrusted server and
+ *    even under `readOnly: true` or `trustMode: "trust-all"`.
+ * 2. `openWorldHint: true` → `undefined` (unknown), except under
+ *    `trustMode: "trust-all"` where non-destructive tools classify as `false`.
+ * 3. Read-only: `trustMode: "read-only-server" | "trust-all"`, operator
+ *    `readOnly` (all or listed), or trusted `readOnlyHint: true` (`trust-hints`
+ *    or `trustAnnotations: true`) → `false` (read).
  * 4. Otherwise `undefined` (unknown).
- *
- * `destructiveHint: true` still returns `true` here (mutating, so never
- * read-only). `ToolService.registerMCPServer` additionally sets the
- * definition's `destructive` marker for it, so the call's effect is
- * `"destructive"` rather than `"write"`.
  */
 export const classifyMCPToolMutation = (
   declaration: MCPReadOnlyDeclaration,
@@ -51,13 +66,25 @@ export const classifyMCPToolMutation = (
   annotations: MCPToolAnnotations | undefined,
 ): boolean | undefined => {
   if (annotations?.destructiveHint === true || annotations?.readOnlyHint === false) return true;
-  if (annotations?.openWorldHint === true) return undefined;
-  const { readOnly, trustAnnotations } = declaration;
-  if (readOnly === true) return false;
+  const effectiveMode = resolveEffectiveMCPTrustMode(declaration);
+  if (annotations?.openWorldHint === true) {
+    return effectiveMode === "trust-all" ? false : undefined;
+  }
+  const { readOnly } = declaration;
+  if (effectiveMode === "read-only-server" || effectiveMode === "trust-all") return false;
   if (Array.isArray(readOnly) && readOnly.includes(toolName)) return false;
-  if (trustAnnotations === true && annotations?.readOnlyHint === true) return false;
+  if (effectiveMode === "trust-hints" && annotations?.readOnlyHint === true) return false;
   return undefined;
 };
+
+/**
+ * Compute a deterministic SHA-256 hash over an MCP tool's annotations and
+ * optional static {@link ToolEffect} for rug-pull detection.
+ */
+export const mcpToolAnnotationsHash = (
+  annotations: MCPToolAnnotations | undefined,
+  effect?: ToolEffect,
+): string => computeMCPAnnotationsHash(annotations, effect);
 
 /** Copy only the known boolean hints from an untrusted MCP annotations object. */
 export const pickMCPToolAnnotations = (raw: unknown): MCPToolAnnotations | undefined => {

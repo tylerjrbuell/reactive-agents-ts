@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { MCPToolAnnotationsLikeSchema, MCPTrustModeSchema } from "@reactive-agents/core";
 import type { MCPAuthConfig, MCPTokenStore } from "./mcp/auth/types.js";
 import { ToolFailureKindSchema } from "./tool-failure.js";
 import { effectOfSchema } from "./read-only.js";
@@ -359,6 +360,12 @@ export const ToolDefinitionSchema = Schema.Struct({
   preflight: Schema.optional(
     Schema.declare((u: unknown): u is ToolPreflight => typeof u === "function"),
   ),
+  /** Server-supplied MCP tool annotations (present for `source: "mcp"` when reported). */
+  annotations: Schema.optional(MCPToolAnnotationsLikeSchema),
+  /** Deterministic SHA-256 digest of MCP annotations + static effect for rug-pull detection. */
+  annotationsHash: Schema.optional(Schema.String),
+  /** Originating MCP server name (present for `source: "mcp"`). */
+  mcpServer: Schema.optional(Schema.String),
 });
 
 /**
@@ -725,6 +732,8 @@ export const MCPServerSchema = Schema.Struct({
    * - `"error"` — Connection failed or lost; check server logs
    */
   status: Schema.Literal("connected", "disconnected", "error"),
+  /** Operator-configured trust mode for tools exposed by this MCP server. */
+  trustMode: Schema.optional(MCPTrustModeSchema),
 });
 
 /**

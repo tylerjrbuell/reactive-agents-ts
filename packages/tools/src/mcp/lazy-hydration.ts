@@ -24,6 +24,7 @@ export type MCPServerConnectConfig = Omit<
     | "defaultRiskLevel"
     | "readOnly"
     | "trustAnnotations"
+    | "trustMode"
   >,
   "transport"
 > & {

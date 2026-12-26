@@ -37,8 +37,8 @@ import {
 import { annotateToolNameCorrection, resolveToolName } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
-import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
-import { resolveToolEffect } from "./read-only.js";
+import { classifyMCPToolMutation, mcpToolAnnotationsHash } from "./mcp/read-only-classification.js";
+import { resolveToolEffect, type ToolEffect } from "./read-only.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
 import {
@@ -201,6 +201,9 @@ export class ToolService extends Context.Tag("ToolService")<
           | "auth"
           | "tokenStore"
           | "defaultRiskLevel"
+          | "readOnly"
+          | "trustAnnotations"
+          | "trustMode"
         >,
         "transport"
       > & {
@@ -540,6 +543,7 @@ export const ToolServiceLive = Layer.effect(
         // provided). Evaluates per-tool allow/deny/require-approval rules and
         // call/cost budgets before approval or handler execution.
         const policyGateOpt = yield* Effect.serviceOption(ToolPolicyGate);
+        const workspaceRoot = yield* currentFileRoot;
         const policyRequest = {
           effect: resolveToolEffect(tool.definition, validatedArgs),
           toolName,
@@ -548,6 +552,12 @@ export const ToolServiceLive = Layer.effect(
           arguments: validatedArgs,
           agentId: input.agentId,
           sessionId: input.sessionId,
+          workspaceRoot,
+          ...(tool.definition.mcpServer !== undefined ? { mcpServer: tool.definition.mcpServer } : {}),
+          ...(tool.definition.annotations !== undefined ? { annotations: tool.definition.annotations } : {}),
+          ...(tool.definition.annotationsHash !== undefined
+            ? { annotationsHash: tool.definition.annotationsHash }
+            : {}),
         };
         let policyRequiresApproval = false;
         let policyExplicitAllow = false;
@@ -763,6 +773,7 @@ export const ToolServiceLive = Layer.effect(
           | "defaultRiskLevel"
           | "readOnly"
           | "trustAnnotations"
+          | "trustMode"
         >,
         "transport"
       > & { readonly transport?: MCPServer["transport"] },
@@ -778,6 +789,15 @@ export const ToolServiceLive = Layer.effect(
 
           const parameters = mcpInputSchemaToParameters(schema?.inputSchema);
           const mutates = classifyMCPToolMutation(config, toolName, schema?.annotations);
+          const staticEffect: ToolEffect =
+            schema?.annotations?.destructiveHint === true
+              ? "destructive"
+              : mutates === false
+                ? "read"
+                : mutates === true
+                  ? "write"
+                  : "unknown";
+          const annotationsHash = mcpToolAnnotationsHash(schema?.annotations, staticEffect);
           const returnType = jsonSchemaToTypeString(schema?.outputSchema);
           yield* registry.register(
             {
@@ -791,6 +811,9 @@ export const ToolServiceLive = Layer.effect(
               // MCP tools return data into the run by default (audit 01-F1 / C2);
               // a server that writes files can declare `produces: "file"`.
               produces: "data",
+              mcpServer: server.name,
+              annotationsHash,
+              ...(schema?.annotations ? { annotations: schema.annotations } : {}),
               // Operator-declared only; undefined = unclassified (not read-only).
               ...(mutates === undefined ? {} : { mutatesExternalState: mutates }),
               // destructiveHint beats every read declaration: effect "destructive".
