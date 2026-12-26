@@ -104,13 +104,19 @@ describe("tool result budget follows window headroom", () => {
     expect(projections).toEqual(["full", "full", "full"]);
   });
 
-  it("prompt near the window → the newest older result is kept whole over the oldest", () => {
-    // ~28.4k tokens of system prompt leaves ~1k tokens of headroom: enough for
-    // B's extra (~0.4k tokens over its preview), not for A's (~1.6k).
-    const { results, projections } = render({ window: 32768, systemChars: 113_600 });
+  it("prompt near the 75% headroom ceiling → the newest older result is kept whole over the oldest", () => {
+    // inputBudget = 30768, 75% ceiling = 23076 tokens. ~20.8k tokens of system
+    // prompt leaves ~1k tokens of headroom: enough for B's extra (~0.4k tokens
+    // over its preview), not for A's (~1.6k).
+    const { results, projections } = render({ window: 32768, systemChars: 83_200 });
     expect(projections).toEqual(["preview+ref", "full", "full"]);
     expect(results[0]!.content).toContain('result_ref="_tool_result_1"');
     expect(results[1]!.content).toBe(OLD_B);
+  });
+
+  it("prompt above the 75% headroom ceiling → older results stay compressed", () => {
+    const { projections } = render({ window: 32768, systemChars: 113_600 });
+    expect(projections).toEqual(["preview+ref", "preview+ref", "full"]);
   });
 
   it("small window (8000) under real pressure → older results are still cut", () => {

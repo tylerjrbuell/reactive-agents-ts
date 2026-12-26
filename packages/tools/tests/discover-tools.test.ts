@@ -15,6 +15,10 @@ import {
   type DiscoverableTool,
   type DiscoverToolsState,
 } from "../src/skills/discover-tools.js";
+import {
+  singularizeToken,
+  splitQuerySubtokens,
+} from "../src/skills/discover-tools-ranking.js";
 
 const CATALOG: DiscoverableTool[] = [
   {
@@ -1151,5 +1155,186 @@ describe("discover-tools — lazy MCP auto-disclosure & honest hydration status 
     expect(out).toContain("load_mcp_server({ server: 'context7' })");
     expect(out).not.toContain("Lazy MCP server 'airbnb'");
     expect((await Effect.runPromise(Ref.get(discoveredRef))).has("load_mcp_server")).toBe(true);
+  });
+});
+
+// Dec 25-26 traces (01MASQ1S7MQCESZ27G66SH2YZB, 01MASP0FY4HMPP6X9MWSCG61M0):
+// lexical splitting (hyphen/underscore/slash/camelCase), plural normalization,
+// crypto/price synonyms, truthful alreadyVisible [already callable] status,
+// compact miss fallback, and unlistedTools disabled built-in reporting.
+describe("discover-tools — ranking, visibility honesty, and unlisted built-ins", () => {
+  const RANKING_CATALOG: DiscoverableTool[] = [
+    {
+      name: "crypto-price",
+      description: "Get current crypto prices for a coin symbol like BTC or ETH.",
+      parameters: [{ name: "symbol", type: "string", required: true }],
+    },
+    {
+      name: "crypto-toolkit",
+      description: "Utility tool for crypto portfolio diagnostics.",
+      parameters: [{ name: "wallet", type: "string", required: true }],
+    },
+    {
+      name: "configure-tools",
+      description: "Configure an agent with tools for a task.",
+      parameters: [{ name: "names", type: "array", required: true }],
+    },
+    {
+      name: "web-search",
+      description: "Search the web and return the top results for a query.",
+      parameters: [{ name: "query", type: "string", required: true }],
+    },
+  ];
+
+  async function runRanking(
+    args: Record<string, unknown>,
+    extra: Partial<DiscoverToolsState> = {},
+    catalog: readonly DiscoverableTool[] = RANKING_CATALOG,
+  ): Promise<{ out: string; discovered: Set<string> }> {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => catalog,
+      discoveredRef,
+      ...extra,
+    });
+    const out = String(await Effect.runPromise(handler(args)));
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    return { out, discovered };
+  }
+
+  it("matches crypto-price for 'crypto price market data'", async () => {
+    const { out, discovered } = await runRanking({ query: "crypto price market data" });
+    expect(out).toContain("Top ");
+    expect(out).toContain("- crypto-price(symbol: string)");
+    expect(out).not.toContain("didn't closely keyword-match");
+    expect(discovered.has("crypto-price")).toBe(true);
+  });
+
+  it("matches crypto-price for synonym query 'cryptocurrency market'", async () => {
+    const { out, discovered } = await runRanking({ query: "cryptocurrency market" });
+    expect(out).toContain("Top ");
+    expect(out).toContain("- crypto-price(symbol: string)");
+    expect(out).not.toContain("didn't closely keyword-match");
+    expect(discovered.has("crypto-price")).toBe(true);
+  });
+
+  it("splits hyphenated 'crypto-tools' and normalizes plural 'tools' -> 'tool'", async () => {
+    const { out, discovered } = await runRanking({ query: "crypto-tools" });
+    expect(out).toContain("Top ");
+    expect(out).toContain("- crypto-toolkit(wallet: string)");
+    expect(out).not.toContain("didn't closely keyword-match");
+    expect(discovered.has("crypto-toolkit")).toBe(true);
+  });
+
+  it("splits camelCase 'withTools' and normalizes plural 'tools' -> 'tool'", async () => {
+    const { out, discovered } = await runRanking({ query: "withTools" });
+    expect(out).toContain("Top ");
+    expect(out).toContain("- configure-tools(names: array)");
+    expect(out).not.toContain("didn't closely keyword-match");
+    expect(discovered.has("configure-tools")).toBe(true);
+  });
+
+  it("marks alreadyVisible tools [already callable] and never labels them as not loaded", async () => {
+    const visible = new Set(["crypto-price", "web-search"]);
+    const { out } = await runRanking({}, { alreadyVisible: () => visible });
+    expect(out).toContain("- crypto-price: Get current crypto prices for a coin symbol like BTC or ETH. [already callable]");
+    expect(out).toContain("- web-search: Search the web and return the top results for a query. [already callable]");
+    // Only the 2 non-visible tools should be counted as not loaded.
+    expect(out).toContain("2 tool(s) shown as \"- name: purpose\" are listed by name only, not loaded.");
+
+    // When ALL tools are already visible, loadHint must not claim any tool is not loaded.
+    const allVisible = new Set(RANKING_CATALOG.map((t) => t.name));
+    const allVisRes = await runRanking({}, { alreadyVisible: () => allVisible });
+    expect(allVisRes.out).toContain("[already callable]");
+    expect(allVisRes.out).not.toContain("listed by name only, not loaded");
+  });
+
+  it("keeps miss fallback compact when alreadyVisible covers a large catalog", async () => {
+    const largeVisibleCatalog: DiscoverableTool[] = Array.from({ length: 30 }, (_, i) => ({
+      name: `visible-tool-${i}`,
+      description: `Detailed capability description number ${i} with plenty of context words explaining usage and edge cases for the model.`,
+      parameters: [{ name: "input", type: "string", required: true }],
+    }));
+    const visible = new Set(largeVisibleCatalog.map((t) => t.name));
+    const { out, discovered } = await runRanking(
+      { query: "nonexistent quantum capability" },
+      { alreadyVisible: () => visible },
+      largeVisibleCatalog,
+    );
+    expect(discovered.size).toBe(0);
+    expect(out).toContain("Already callable tools (30):");
+    expect(out).toContain("visible-tool-0");
+    expect(out).toContain("visible-tool-29");
+    expect(out).not.toContain("Detailed capability description");
+    expect(out).not.toContain("listed by name only, not loaded");
+    expect(out.length).toBeLessThan(1_500);
+  });
+
+  it("reports disabled built-ins honestly when unlistedTools matches a missed query", async () => {
+    const disabledBuiltins: DiscoverableTool[] = [
+      {
+        name: "shell-execute",
+        description: "Execute a shell command in the workspace terminal.",
+        parameters: [{ name: "command", type: "string", required: true }],
+      },
+      {
+        name: "file-read",
+        description: "Read the contents of a file from disk.",
+        parameters: [{ name: "path", type: "string", required: true }],
+      },
+    ];
+    const { out, discovered } = await runRanking(
+      { query: "read file from disk" },
+      { unlistedTools: () => disabledBuiltins },
+    );
+    expect(discovered.size).toBe(0);
+    expect(out).toContain("file-read is a built-in tool not enabled in this posture");
+    expect(out).not.toContain("shell-execute is a built-in tool not enabled in this posture");
+
+    // When a permitted catalog tool matches confidently, unlistedTools are not surfaced.
+    const matched = await runRanking(
+      { query: "crypto price" },
+      { unlistedTools: () => disabledBuiltins },
+    );
+    expect(matched.out).toContain("- crypto-price(symbol: string)");
+    expect(matched.out).not.toContain("not enabled in this posture");
+  });
+
+  it("keeps miss fallback compact for mixed alreadyVisible + deferred tools and marks matched visible tools [already callable]", async () => {
+    const visible = new Set(["crypto-price", "web-search"]);
+    const miss = await runRanking(
+      { query: "nonexistent quantum capability" },
+      { alreadyVisible: () => visible },
+    );
+    expect(miss.out).toContain("Already callable tools (2): crypto-price, web-search");
+    expect(miss.out).toContain("- crypto-toolkit:");
+    expect(miss.out).toContain("- configure-tools:");
+    expect(miss.out).toContain('2 tool(s) shown as "- name: purpose" are listed by name only, not loaded.');
+
+    const hit = await runRanking(
+      { query: "crypto price" },
+      { alreadyVisible: () => visible },
+    );
+    expect(hit.out).toContain("- crypto-price(symbol: string) — Get current crypto prices for a coin symbol like BTC or ETH. [already callable]");
+  });
+
+  it("splits underscore/slash/camelCase tokens and normalizes plurals without mangling exceptions", () => {
+    expect(splitQuerySubtokens("crypto-tools")).toEqual(["crypto", "tools"]);
+    expect(splitQuerySubtokens("withTools")).toEqual(["with", "tools"]);
+    expect(splitQuerySubtokens("btc_ticker")).toEqual(["btc", "ticker"]);
+    expect(splitQuerySubtokens("crypto/quotes")).toEqual(["crypto", "quotes"]);
+
+    expect(singularizeToken("prices")).toBe("price");
+    expect(singularizeToken("tools")).toBe("tool");
+    expect(singularizeToken("markets")).toBe("market");
+    expect(singularizeToken("quotes")).toBe("quote");
+    expect(singularizeToken("tickers")).toBe("ticker");
+    expect(singularizeToken("status")).toBe("status");
+    expect(singularizeToken("bus")).toBe("bus");
+    expect(singularizeToken("plus")).toBe("plus");
+    expect(singularizeToken("this")).toBe("this");
+    expect(singularizeToken("class")).toBe("class");
+    expect(singularizeToken("pass")).toBe("pass");
+    expect(singularizeToken("process")).toBe("process");
   });
 });

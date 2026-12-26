@@ -6,6 +6,7 @@ import { ResultStore } from "../../src/assembly/result-store.js";
 import { resolveCapability } from "../../src/assembly/capability.js";
 import {
   compactHistoryStage,
+  DEFAULT_COMPACTION_TRIGGER_RATIO,
   messageLimitChars,
   MIN_COMPACTION_TRIGGER_RATIO,
   MIN_MESSAGE_CHARS,
@@ -81,20 +82,23 @@ function makeCompactionCtx(overrides: {
 }
 
 describe("strategy policy actuation — compactionTriggerRatio", () => {
-  it("keeps messageLimitChars and compactHistoryStage output identical at default 1.0", () => {
+  it("keeps messageLimitChars and compactHistoryStage output identical at default 0.85 and honors explicit 1.0", () => {
     const ctxOmitted = makeCompactionCtx({});
+    const ctxDefault = makeCompactionCtx({ compactionTriggerRatio: DEFAULT_COMPACTION_TRIGGER_RATIO });
     const ctxOne = makeCompactionCtx({ compactionTriggerRatio: 1.0 });
 
-    expect(messageLimitChars(ctxOne)).toBe(messageLimitChars(ctxOmitted));
+    expect(messageLimitChars(ctxDefault)).toBe(messageLimitChars(ctxOmitted));
+    expect(messageLimitChars(ctxOne)).toBeGreaterThan(messageLimitChars(ctxOmitted));
     const resOmitted = compactHistoryStage(ctxOmitted);
-    const resOne = compactHistoryStage(ctxOne);
-    expect(resOne.messages).toEqual(resOmitted.messages);
-    expect(resOne.trace.compaction).toEqual(resOmitted.trace.compaction);
+    const resDefault = compactHistoryStage(ctxDefault);
+    expect(resDefault.messages).toEqual(resOmitted.messages);
+    expect(resDefault.trace.compaction).toEqual(resOmitted.trace.compaction);
   });
 
   it("triggers earlier compaction cleanly when compactionTriggerRatio = 0.6", () => {
     // rawLimit = (2000 - 500) * 4 - 3 = 5997 chars
-    // thread size = ~6 * (10 + 711) = ~4326 chars (under 5997, over floor(5997 * 0.6) = 3598)
+    // default limit = floor(5997 * 0.85) = 5097 chars
+    // thread size = ~6 * (10 + 711) = ~4326 chars (under 5097, over floor(5997 * 0.6) = 3598)
     const ctxDefault = makeCompactionCtx({ window: 2000, outputBudget: 500, exchanges: 6, payloadChars: 700 });
     const ctxEarly = makeCompactionCtx({
       window: 2000,
@@ -105,7 +109,7 @@ describe("strategy policy actuation — compactionTriggerRatio", () => {
     });
 
     const rawLimit = (2000 - 500) * 4 - 3;
-    expect(messageLimitChars(ctxDefault)).toBe(rawLimit);
+    expect(messageLimitChars(ctxDefault)).toBe(Math.floor(rawLimit * DEFAULT_COMPACTION_TRIGGER_RATIO));
     expect(messageLimitChars(ctxEarly)).toBe(Math.max(MIN_MESSAGE_CHARS, Math.floor(rawLimit * 0.6)));
 
     const defaultResult = compactHistoryStage(ctxDefault);
@@ -120,6 +124,7 @@ describe("strategy policy actuation — compactionTriggerRatio", () => {
 
   it("clamps compactionTriggerRatio cleanly into [MIN_COMPACTION_TRIGGER_RATIO, 1.0]", () => {
     const rawLimit = (4000 - 500) * 4 - 3;
+    const defaultLimit = Math.floor(rawLimit * DEFAULT_COMPACTION_TRIGGER_RATIO);
     expect(messageLimitChars(makeCompactionCtx({ window: 4000, outputBudget: 500, compactionTriggerRatio: 0.05 }))).toBe(
       Math.max(MIN_MESSAGE_CHARS, Math.floor(rawLimit * MIN_COMPACTION_TRIGGER_RATIO)),
     );
@@ -127,14 +132,14 @@ describe("strategy policy actuation — compactionTriggerRatio", () => {
       rawLimit,
     );
     expect(messageLimitChars(makeCompactionCtx({ window: 4000, outputBudget: 500, compactionTriggerRatio: 0 }))).toBe(
-      rawLimit,
+      defaultLimit,
     );
     expect(messageLimitChars(makeCompactionCtx({ window: 4000, outputBudget: 500, compactionTriggerRatio: -0.5 }))).toBe(
-      rawLimit,
+      defaultLimit,
     );
     expect(
       messageLimitChars(makeCompactionCtx({ window: 4000, outputBudget: 500, compactionTriggerRatio: Number.NaN })),
-    ).toBe(rawLimit);
+    ).toBe(defaultLimit);
 
     const resolvedLow = resolveTierProfile("mid", { compactionTriggerRatio: 0.1 });
     expect(resolvedLow.contextEconomy.compactionTriggerRatio).toBe(MIN_COMPACTION_TRIGGER_RATIO);

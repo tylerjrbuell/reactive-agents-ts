@@ -322,7 +322,7 @@ export const createRuntime = (options: RuntimeOptions) => {
     // strategy → KernelInput.taskContract → compileRunContract.
     taskContract: options.taskContract,
     adaptiveToolFiltering: options.adaptiveToolFiltering,
-    allowedTools: options.allowedTools,
+    allowedTools: options.allowedTools, focusedTools: options.focusedTools,
     builtins: options.builtins, toolDisclosure: options.toolDisclosure, toolSchemaBudget: options.toolSchemaBudget, availableLazyServers: options.availableLazyServers,
     // `.withTools({ maxCallsPerTool })` → reasoning-think → KernelInput.maxCallsPerTool.
     maxCallsPerTool: options.maxCallsPerTool,
@@ -866,7 +866,7 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
           maxRetries: options.requiredTools.maxRetries,
         }
       : undefined,
-    allowedTools: options.allowedTools,
+    allowedTools: options.allowedTools, focusedTools: options.focusedTools,
     maxCallsPerTool: options.maxCallsPerTool, // parent's caps, or the sub-agent's own merged over them
     enableMemory: options.enableMemory ?? false,
     reasoningOptions: options.reasoningOptions,

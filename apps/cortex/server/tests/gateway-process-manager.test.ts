@@ -479,10 +479,13 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
 
     expect(params.tools).toContain("discover-tools");
     expect(params.tools).toContain("activate-skill");
-    // Wave 3.4 lean core: the classified shell is in, crypto-price / http-get / code-execute are out.
+    // Wave 3.4 lean core: the classified shell is in, crypto-price / http-get are lazy-discoverable
+    // in mergedTools (not focusedTools), and code-execute stays excluded.
     expect(params.tools).toContain("shell-execute");
     expect(params.tools).toContain("web-search");
-    for (const dropped of ["crypto-price", "http-get", "code-execute"]) expect(params.tools).not.toContain(dropped);
+    expect(params.tools).toContain("crypto-price");
+    expect(params.tools).toContain("http-get");
+    expect(params.tools).not.toContain("code-execute");
     // Headless gateway runs have no chat-session lazy MCP host tool.
     expect(params.tools).not.toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(params.mcpConfigs).toEqual([]);
@@ -500,9 +503,13 @@ describe("gatewayConfigToBuildParams — headless autonomic defaults", () => {
     expect(agentCfg.userInteraction).toBe(false);
     expect(agentCfg.tools?.disclosure).toBe("auto");
     expect(agentCfg.tools?.focusedTools).toContain("shell-execute");
+    expect(agentCfg.tools?.focusedTools).not.toContain("crypto-price");
+    expect(agentCfg.tools?.focusedTools).not.toContain("http-get");
     expect(agentCfg.tools?.allowedTools).toContain("discover-tools");
     expect(agentCfg.tools?.allowedTools).toContain("shell-execute");
-    expect(agentCfg.tools?.allowedTools).not.toContain("crypto-price");
+    expect(agentCfg.tools?.allowedTools).toContain("crypto-price");
+    expect(agentCfg.tools?.allowedTools).toContain("http-get");
+    expect(agentCfg.tools?.allowedTools).not.toContain("code-execute");
   });
 
   it("offers only safe read tools and denies mutations fail-closed for toolPosture: read-only", () => {

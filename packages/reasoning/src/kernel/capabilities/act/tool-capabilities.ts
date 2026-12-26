@@ -238,6 +238,24 @@ export const resolveExecutableToolCapabilities = (input: {
         // discovered; the task-relevance scorer still excludes them.
         const catalog = dedupeToolSchemas([...(input.allToolSchemas ?? []), ...offeredMeta]);
         const getDynamicToolDefinitions = () => liveToolCatalog(catalog, toolService);
+        const visibleNames = new Set(available.map((t) => t.name));
+        const catalogNames = new Set(catalog.map((t) => t.name));
+        const registeredTools = yield* toolService
+          .listTools()
+          .pipe(Effect.catchAllDefect(() => Effect.succeed([])));
+        const unlistedAll = registeredTools.filter(
+          (t) =>
+            !catalogNames.has(t.name) &&
+            !META_TOOLS.has(t.name) &&
+            t.name !== discoverToolsTool.name,
+        );
+        const unlistedBuiltins = unlistedAll
+          .filter((t) => t.source === "builtin")
+          .map((t) => ({
+            name: t.name,
+            description: t.description ?? "",
+            parameters: t.parameters ?? [],
+          }));
         // The allocator's budget (`resolveToolSchemaBudget`, shared with
         // resolve-think-surface.ts): one discover-tools call marks discovered
         // only what fits it. A discovered tool is pinned with its full schema
@@ -253,6 +271,9 @@ export const resolveExecutableToolCapabilities = (input: {
               getDynamicToolDefinitions,
               getTaskRelevantTools: taskRelevantToolNames(input.task, catalog),
               schemaBudget,
+              alreadyVisible: () => visibleNames,
+              unlistedTools: () => unlistedBuiltins,
+              getUnlistedToolCount: () => unlistedAll.length,
               ...(envelope?.rails.availableLazyServers !== undefined
                 ? { availableLazyServers: envelope.rails.availableLazyServers }
                 : {}),

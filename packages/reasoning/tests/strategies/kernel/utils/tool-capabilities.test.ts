@@ -308,4 +308,66 @@ describe("discover-tools kernel wiring: schema budget and meta-tool catalog", ()
     expect(result.discovered).toContain("notion/notion-create-pages");
     expect(result.execSuccess).toBe(true);
   });
+
+  it("wires alreadyVisible from the live visible surface and keeps miss output compact", async () => {
+    const out = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [
+            { name: "web-search", description: "Search the web", parameters: [] },
+          ],
+          allToolSchemas: [
+            { name: "web-search", description: "Search the web", parameters: [] },
+            { name: "http-get", description: "Fetch an HTTP URL", parameters: [] },
+          ],
+          harness: resolveHarnessConfig({ toolDiscovery: true }),
+        });
+        const toolService = yield* ToolService;
+        const indexRes = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: {},
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        const missRes = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: { query: "quantum flux capacitor" },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        return { index: String(indexRes.result), miss: String(missRes.result) };
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+
+    expect(out.index).toContain("- web-search: Search the web [already callable]");
+    expect(out.index).toContain('1 tool(s) shown as "- name: purpose" are listed by name only, not loaded.');
+    expect(out.miss).toContain("Already callable tools (1): web-search");
+  });
+
+  it("wires unlistedTools and getUnlistedToolCount for disabled built-ins outside the catalog", async () => {
+    const out = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [
+            { name: "web-search", description: "Search the web", parameters: [] },
+          ],
+          allToolSchemas: [
+            { name: "web-search", description: "Search the web", parameters: [] },
+          ],
+          harness: resolveHarnessConfig({ toolDiscovery: true }),
+        });
+        const toolService = yield* ToolService;
+        // file-read is registered in createToolsLayer() as a built-in but not in allToolSchemas
+        const res = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: { query: "file read" },
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        return String(res.result);
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+
+    expect(out).toContain("file-read is a built-in tool not enabled in this posture (cannot be called).");
+  });
 });

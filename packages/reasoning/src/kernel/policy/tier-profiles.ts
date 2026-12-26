@@ -13,7 +13,10 @@ import {
   type ModelTier,
 } from "../../context/context-profile.js";
 import { DEFAULT_TOOL_SCHEMA_BUDGET } from "../../harness-config.js";
-import { clampCompactionTriggerRatio } from "../../assembly/stages/compact-history.js";
+import {
+  clampCompactionTriggerRatio,
+  DEFAULT_COMPACTION_TRIGGER_RATIO,
+} from "../../assembly/stages/compact-history.js";
 import { classifyTask } from "../capabilities/comprehend/task-classification.js";
 import {
   applyExplicitOverrides,
@@ -42,8 +45,7 @@ export interface TierProfile {
   readonly toolSchemaBudget: number;
   /**
    * Fraction in `(0, 1]` of available input budget at which compaction triggers.
-   * Default `1.0` matches `compactHistoryStage`'s current full-budget behavior
-   * so promoting the knob into the profile table changes zero runtime defaults.
+   * Default `0.85` compacts before the prompt reaches wire output clamping.
    */
   readonly compactionTriggerRatio: number;
   /** Tier default iteration ceiling (mirrors `CONTEXT_PROFILES[tier].maxIterations`). */
@@ -115,7 +117,7 @@ const buildTierProfile = (tier: ModelTier): TierProfile => {
     tier,
     toolDisclosureMode: defaultToolDisclosureMode({ tier }),
     toolSchemaBudget: DEFAULT_TOOL_SCHEMA_BUDGET,
-    compactionTriggerRatio: 1.0,
+    compactionTriggerRatio: DEFAULT_COMPACTION_TRIGGER_RATIO,
     maxIterations: ctx.maxIterations ?? 10,
     toolResultMaxChars: ctx.toolResultMaxChars,
     toolResultPreviewItems: ctx.toolResultPreviewItems,

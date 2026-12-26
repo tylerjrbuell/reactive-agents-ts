@@ -140,7 +140,7 @@ describe("plan-execute analysis step sees the full prior tool data", () => {
     expect(priorResultsForPrompt(steps, 100).map((r) => r.result)).toEqual(["A-preview", "B".repeat(60)]);
     expect(priorResultsForPrompt(steps, 120).map((r) => r.result)).toEqual(["A".repeat(60), "B".repeat(60)]);
     expect(priorResultsForPrompt(steps, 0).map((r) => r.result)).toEqual(["A-preview", "B-preview"]);
-    expect(priorResultsBudgetChars(undefined)).toBe(Math.floor(32_768 * 0.35 * 4));
+    expect(priorResultsBudgetChars(undefined)).toBe(32_000);
   });
 
   it("the analysis prompt carries every row, not the preview", async () => {

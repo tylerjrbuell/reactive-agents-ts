@@ -3,7 +3,7 @@ import type { AgentEvent } from "../event-log.js";
 import { pushStage, recordMessage, recordPairing, type AssemblyTrace } from "../trace.js";
 import { offersRecall, offersWriteByRef } from "../result-store.js";
 import { contentChars } from "../content-chars.js";
-import { keepWithinHeadroom, textTokens, threadTokens, type CutResult } from "../result-headroom.js";
+import { HEADROOM_SAFETY_FACTOR, keepWithinHeadroom, textTokens, threadTokens, type CutResult } from "../result-headroom.js";
 import type { ProviderRequest } from "../types.js";
 import type { MessageContent } from "@reactive-agents/core";
 import { isDelegationTool } from "../../kernel/state/kernel-constants.js";
@@ -44,12 +44,12 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   const first = renderThread(c, new Set(), writeByRef, recallCallable);
   if (c.capability.toolResultBudgetPinned === true || first.cut.length === 0) return first.ctx;
 
-  // Headroom: the window minus the output reserve, the tool schemas and the
-  // system prompt, minus the thread as the floor rendered it. Same reserve and
-  // schema bill compaction uses (`messageLimitChars`), in estimated tokens.
-  const inputBudget = c.capability.window - c.capability.outputBudget - (c.tools.schemaTokens ?? 0);
-  const headroom = inputBudget - textTokens(c.systemPrompt) - threadTokens(first.ctx.messages);
-  const keepWhole = keepWithinHeadroom(first.cut, headroom);
+  // Headroom: capped at HEADROOM_SAFETY_FACTOR (75%) of inputBudget and bounded
+  // per result by recencyBudgetChars so older oversized payloads never un-compress.
+  const inputBudget = Math.max(0, c.capability.window - c.capability.outputBudget - (c.tools.schemaTokens ?? 0));
+  const headroom =
+    Math.floor(inputBudget * HEADROOM_SAFETY_FACTOR) - textTokens(c.systemPrompt) - threadTokens(first.ctx.messages);
+  const keepWhole = keepWithinHeadroom(first.cut, headroom, c.capability.recencyBudgetChars);
   return keepWhole.size === 0 ? first.ctx : renderThread(c, keepWhole, writeByRef, recallCallable).ctx;
 };
 

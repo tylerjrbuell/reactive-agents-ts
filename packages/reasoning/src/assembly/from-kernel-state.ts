@@ -10,7 +10,7 @@ import type { KernelState } from "../kernel/state/kernel-state.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../context/context-profile.js";
 import { EventLog } from "./event-log.js";
 import { ResultStore } from "./result-store.js";
-import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, resolveCapability, type Tier } from "./capability.js";
+import { DEFAULT_PROJECTION_WINDOW, resolveCapability, type Tier } from "./capability.js";
 import type { AssemblyInput } from "./assembly-ctx.js";
 import type { ResolvedHarness } from "../harness-config.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
@@ -20,6 +20,10 @@ import { resolveTierProfile } from "../kernel/policy/tier-profiles.js";
 import { mediaPartsOf } from "../kernel/capabilities/act/tool-result-content.js";
 import { notRunCallIds } from "../kernel/utils/observation-helpers.js";
 import { DUPLICATE_REFUSAL_TAG } from "../kernel/capabilities/act/guard.js";
+import { applyPlanBudgetClass, type LlmCallIntent } from "../kernel/llm-gateway.js";
+import { guardOutputReserve } from "../kernel/capabilities/reason/head-truncation-guard.js";
+import { downshiftBudgetBand } from "../kernel/assessment/pace-actions.js";
+import { toGatewayBudgetClass } from "../kernel/policy/harness-plan.js";
 
 // ── fromKernelState ───────────────────────────────────────────────────────────
 
@@ -253,14 +257,32 @@ export function fromKernelState(
   }
 
   // ── 3. Resolve capability ────────────────────────────────────────────────
-  // One resolver for the window: the same effective num_ctx the head-truncation guard uses, so projection
-  // budgets never assume more context than the provider will actually grant (trace 01M64DD47R0W…: window
-  // 32768 in the projection vs num_ctx 8192 at the guard).
+  // Match both the effective num_ctx and the active wire output reserve
+  // (prepare-think-gateway-call.ts) so projection and compaction never run with
+  // a blind spot between PROJECTION_OUTPUT_BUDGET and the real gateway budget.
+  const tier: Tier = (profile.tier as Tier) ?? "mid";
+  const economizeBand = downshiftBudgetBand(
+    state.meta.horizonProfile === "long",
+    state.meta.assessment,
+  );
+  const baseThinkIntent: LlmCallIntent = {
+    purpose: "think",
+    tier,
+    thinkingModel: profile.thinkingModel === true,
+    ...(economizeBand ? { paceBand: economizeBand } : {}),
+    ...(state.maxOutputTokensOverride !== undefined
+      ? { budgetTokens: state.maxOutputTokensOverride }
+      : {}),
+  };
+  const thinkIntent: LlmCallIntent =
+    state.meta.harnessPlan !== undefined
+      ? applyPlanBudgetClass(baseThinkIntent, toGatewayBudgetClass(state.meta.harnessPlan.budget.budgetClass))
+      : baseThinkIntent;
   const capability = resolveCapability({
     window: resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW,
-    outputBudget: PROJECTION_OUTPUT_BUDGET,
+    outputBudget: guardOutputReserve(thinkIntent),
     dialect,
-    tier: (profile.tier as Tier) ?? "mid",
+    tier,
     ...(harness ? { harness } : {}),
   });
 
