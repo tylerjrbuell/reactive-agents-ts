@@ -116,6 +116,8 @@ export const runBootstrapSkillPostprocess = (
                 instructions: s.instructions ?? s.contentVariants?.full ?? "",
               }),
           );
+          const keptNames = new Set(keptActivatedSkills.map((s) => s.name));
+          const keptBootstrapNames = (args.runSkills.bootstrapAutoActivated ?? []).filter((n) => keptNames.has(n));
           ctx = {
             ...ctx,
             metadata: {
@@ -123,6 +125,7 @@ export const runBootstrapSkillPostprocess = (
               resolvedSkills: resolved.all,
               autoActivateSkills: keptActivatedSkills,
               skillCatalogXml: catalogXml,
+              ...(keptBootstrapNames.length > 0 ? { bootstrapActivatedSkills: keptBootstrapNames } : {}),
               ...(activatedSkillsXml.trim().length > 0
                 ? { activatedSkillsXml, [PINNED_SKILLS_KEY]: keptActivatedSkills.map((s) => s.name) }
                 : {}),

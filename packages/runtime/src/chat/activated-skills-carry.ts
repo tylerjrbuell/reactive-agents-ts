@@ -92,23 +92,31 @@ export const mergeTurnSkills = (
 };
 
 /**
- * Extract `skill-activated` skill names from a buffered `AgentResult`'s `metadata.runLedger`.
+ * Extract bootstrap auto-activated and `skill-activated` ledger skill names from a
+ * buffered `AgentResult` or `StreamCompleted` event's `metadata`.
  */
 export const activatedSkillNamesOfResult = (result: unknown): string[] => {
   if (typeof result !== "object" || result === null) return [];
   const metadata = (result as { metadata?: unknown }).metadata;
   if (typeof metadata !== "object" || metadata === null) return [];
-  const ledger = (metadata as { runLedger?: unknown }).runLedger;
-  if (!Array.isArray(ledger)) return [];
   const names: string[] = [];
-  for (const entry of ledger) {
-    if (
-      typeof entry === "object" &&
-      entry !== null &&
-      (entry as { kind?: unknown }).kind === "skill-activated" &&
-      typeof (entry as { name?: unknown }).name === "string"
-    ) {
-      names.push((entry as { name: string }).name);
+  const bootstrap = (metadata as { bootstrapActivatedSkills?: unknown }).bootstrapActivatedSkills;
+  if (Array.isArray(bootstrap)) {
+    for (const entry of bootstrap) {
+      if (typeof entry === "string" && entry.trim().length > 0) names.push(entry);
+    }
+  }
+  const ledger = (metadata as { runLedger?: unknown }).runLedger;
+  if (Array.isArray(ledger)) {
+    for (const entry of ledger) {
+      if (
+        typeof entry === "object" &&
+        entry !== null &&
+        (entry as { kind?: unknown }).kind === "skill-activated" &&
+        typeof (entry as { name?: unknown }).name === "string"
+      ) {
+        names.push((entry as { name: string }).name);
+      }
     }
   }
   return capNewestSkills(names);

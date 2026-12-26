@@ -56,6 +56,11 @@ export interface RunSkills {
    * resolver's `activatable` map: every catalog skill, learned ones included.
    */
   readonly activatable: readonly ActivatableSkillEntry[];
+  /**
+   * Skill names auto-activated by the resolver at bootstrap (relevance-matched
+   * or builder-pinned), excluding explicit per-turn `options.skills.activate` pins.
+   */
+  readonly bootstrapAutoActivated?: readonly string[];
 }
 
 const EMPTY: ResolvedSkills = { all: [], autoActivate: [], catalog: [], activatable: new Map() };
@@ -139,6 +144,7 @@ export const resolveRunSkills = (args: {
     const root = bound ?? settings?.fallbackRoot;
     const runPins = readRunSkillPins(task);
 
+    let bootstrapAutoActivated: readonly string[] = [];
     const resolved = yield* resolver
       .resolve({
         taskDescription: extractIntentText(task.input, task.metadata),
@@ -148,7 +154,10 @@ export const resolveRunSkills = (args: {
         ...(settings ? { includeGlobal: settings.global } : {}),
       })
       .pipe(
-        Effect.map((r) => withRunPins(r, runPins)),
+        Effect.map((r) => {
+          bootstrapAutoActivated = r.autoActivate.map((s) => s.name);
+          return withRunPins(r, runPins);
+        }),
         Effect.catchAll(() => Effect.succeed(EMPTY)),
       );
 
@@ -181,6 +190,6 @@ export const resolveRunSkills = (args: {
       name,
       ...s,
     }));
-    return { resolved, catalogXml, activatable, ...(record ? { record } : {}) };
+    return { resolved, catalogXml, activatable, bootstrapAutoActivated, ...(record ? { record } : {}) };
   });
 };

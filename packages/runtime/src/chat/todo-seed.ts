@@ -243,6 +243,8 @@ export class TodoCarry {
       } else {
         this.addFindings(findingsOfEntries([event.entry], Date.now()));
       }
+    } else if (event._tag === "StreamCompleted") {
+      this.observeRunResult(event);
     }
   }
   /** Record skills activated during a buffered run result (reads `metadata.runLedger`). */

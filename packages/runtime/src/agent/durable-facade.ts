@@ -87,6 +87,7 @@ import type { AgentResult } from '../builder/types.js'
 import type { RunRecord, RunStatus } from '../services/run-store.js'
 import { safeParseJson } from './_json.js'
 import type { TodoSeedItem, ToolPosture } from '../chat/todo-seed.js'
+import type { SkillsRunOption } from '../runtime-skills-layer.js'
 import type { PlanExecution } from './plan-executor.js'
 
 /**
@@ -241,6 +242,8 @@ export interface RunDurableParams {
     readonly fileRoot?: string | null
     /** The caller's per-run `workspace` (`run(task, { workspace })` on a durable agent). */
     readonly workspace?: string
+    /** The caller's per-run skill pins (`run(task, { skills })` on a durable agent). */
+    readonly skills?: SkillsRunOption['skills']
     /** The caller's to-do seed (`run(task, { initialTodo })` / `{ plan }` on a durable agent). */
     readonly initialTodo?: readonly TodoSeedItem[]
     /** Recon findings of the plan being executed (`run(task, { plan })`), carried like `initialTodo`. */
@@ -287,6 +290,8 @@ export interface DurableFacadeDeps {
         readonly fileRoot?: string | null
         /** The run's persisted per-run workspace (validated again by the run entry). */
         readonly workspace?: string
+        /** Per-run skill pins (`run(task, { skills: { activate } })` via `skillsCarry`). */
+        readonly skillsActivate?: readonly string[]
         readonly runState?: RunStateSpec
     }) => Effect.Effect<AgentResult, Error>
     /**
