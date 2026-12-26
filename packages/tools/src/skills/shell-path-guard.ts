@@ -100,6 +100,50 @@ function expandTildes(command: string, home: string): TildeResult {
 }
 
 /**
+ * Collect leading-slash REST endpoint tokens passed to `gh api` (e.g.
+ * `gh api /repos/owner/repo --jq '.full_name'`), counted per occurrence so
+ * an unrelated absolute path later in the same command is never exempted.
+ */
+const GH_API_VALUE_LONG = new Set(["method", "header", "jq", "template", "preview", "hostname", "cache", "field", "raw-field", "input"]);
+const GH_API_VALUE_SHORT = "XHfFpqth";
+
+function collectGhApiEndpoints(command: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const seg of splitCommandSegments(command)) {
+    const words = shellWords(seg);
+    let idx = 0;
+    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    if (words[idx]?.split("/").pop() !== "gh" || words[idx + 1] !== "api") continue;
+    for (let i = idx + 2; i < words.length; i++) {
+      const w = words[i]!;
+      if (w === "--") {
+        const next = words[i + 1];
+        if (next !== undefined && next.startsWith("/") && !next.includes("..")) {
+          counts.set(next, (counts.get(next) ?? 0) + 1);
+        }
+        break;
+      }
+      if (w.startsWith("--")) {
+        const eq = w.indexOf("=");
+        const name = eq === -1 ? w.slice(2) : w.slice(2, eq);
+        if (eq === -1 && GH_API_VALUE_LONG.has(name)) i++;
+        continue;
+      }
+      if (w.startsWith("-") && w.length > 1) {
+        const valueAt = [...w.slice(1)].findIndex((c) => GH_API_VALUE_SHORT.includes(c)) + 1;
+        if (valueAt > 0 && w.slice(valueAt + 1) === "") i++;
+        continue;
+      }
+      if (w.startsWith("/") && !w.includes("..")) {
+        counts.set(w, (counts.get(w) ?? 0) + 1);
+      }
+      break;
+    }
+  }
+  return counts;
+}
+
+/**
  * Check every path `command` names against the allowed roots and return the
  * command to run (with `~` expanded) or a refusal naming the roots and the fix.
  *
@@ -150,10 +194,18 @@ export function checkShellPaths(
     const issue = confine(target.raw, target.path, "home");
     if (issue !== null) return deny(issue);
   }
+  const ghApiEndpoints = collectGhApiEndpoints(tilde.command);
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
     if (!token) continue;
     if (isCredentialPath(resolve(sandboxDir, token))) return deny(tokenRefusal(token));
+    if (isAbsolute(token) && !token.includes("..")) {
+      const remaining = ghApiEndpoints.get(token) ?? 0;
+      if (remaining > 0) {
+        ghApiEndpoints.set(token, remaining - 1);
+        continue;
+      }
+    }
     const issue = isAbsolute(token)
       ? confine(token, resolve(token), "absolute")
       : token.includes("..")

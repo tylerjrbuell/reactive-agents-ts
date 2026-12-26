@@ -47,18 +47,24 @@ export function buildPreActOrientation(input: PreActOrientationInput): string {
   const specialized = domainTools.filter((name) => !GENERIC_FALLBACK_TOOLS.has(name));
   const unloadedLazy = (input.lazyServers ?? []).filter((s) => (s.status ?? "unloaded") === "unloaded");
   const hasGenericWebSearch = domainTools.includes("web-search");
+  const hasShellExecute = domainTools.includes("shell-execute");
   const needsOrientation =
-    unloadedLazy.length > 0 || (hasGenericWebSearch && specialized.length > 0);
+    unloadedLazy.length > 0 || (hasGenericWebSearch && specialized.length > 0) || hasShellExecute;
   const tier = input.tier ?? "mid";
   const allowDiscoverHint = tier !== "local" && (input.hasDeferredTools === true || unloadedLazy.length > 0);
 
-  // Preserve 0 extra tokens when neither unloaded lazy MCP servers nor
-  // specialized-vs-web-search competition exists (closed/trivial toolsets).
+  // Preserve 0 extra tokens when neither unloaded lazy MCP servers,
+  // shell-execute, nor specialized-vs-web-search competition exists.
   if (!needsOrientation) return "";
 
   const lines: string[] = [
     "Pre-Act Orientation: before acting, choose the best toolset for the task — prefer workspace/CLI/specialized tools or listed MCP servers over generic web-search.",
   ];
+  if (hasShellExecute) {
+    lines.push(
+      "Shell-first: prefer 1-2 composed shell-execute commands (git, gh, rg, jq, curl GET, for/while loops, pipes) over repetitive file-read fan-outs (>=3 files) or multi-turn web-search loops whenever local inspection or a direct CLI/HTTP query answers the task.",
+    );
+  }
   if (specialized.length > 0) {
     const shown = specialized.slice(0, 12).join(", ");
     const extra = specialized.length > 12 ? ` (+${specialized.length - 12} more)` : "";

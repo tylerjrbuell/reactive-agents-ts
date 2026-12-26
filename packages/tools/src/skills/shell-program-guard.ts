@@ -124,7 +124,7 @@ function findDenial(args: ReadonlyArray<string>, allowedCommands: ReadonlyArray<
 
 // ── sed ───────────────────────────────────────────────────────────────
 
-function sedDenial(args: ReadonlyArray<string>): string | null {
+export function sedDenial(args: ReadonlyArray<string>): string | null {
   const scripts: string[] = [];
   const positional: string[] = [];
   let endOfOptions = false;
@@ -320,7 +320,7 @@ const AWK_SAFE_LONG_OPTIONS: ReadonlySet<string> = new Set([
   "--characters-as-bytes", "--use-lc-numeric", "--sandbox",
 ]);
 
-function awkDenial(args: ReadonlyArray<string>): string | null {
+export function awkDenial(args: ReadonlyArray<string>): string | null {
   const programs: string[] = [];
   const positional: string[] = [];
   let endOfOptions = false;
