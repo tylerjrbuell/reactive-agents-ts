@@ -428,6 +428,8 @@ export interface ToolSurfaceInputs {
    * list after the first tool. Absent: the default hide.
    */
   readonly recallFromStart?: boolean;
+  /** Lazy MCP loader tool names (e.g. `load_mcp_server`) kept visible on iter 0 under strictDiscover when unloaded servers exist. */
+  readonly lazyLoadTools?: readonly string[];
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -642,7 +644,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     focused: settings.focused ?? [],
     calledOk: called,
     discovered: discoveredSet,
-    floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
+    floor: [...(strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])]), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
   const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
   // Owed tools (comprehend/owed-tools.ts) are a visibility pin in every mode:
@@ -700,7 +702,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     discovered: discoveredSet,
     pruneMinTools: inputs.pruneMinTools,
     heuristicRelevant,
-    floorTools: strictDiscover ? [] : (inputs.floorTools ?? []),
+    floorTools: strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])],
     strictDiscover,
   });
 
@@ -975,9 +977,13 @@ function shippedAllocation(allocation: ToolSchemaAllocation, visible: readonly T
  */
 function agentToolsFirst(xs: readonly ToolSchema[]): readonly ToolSchema[] {
   const mcp = xs.filter((ts) => classifyToolProvenance(ts.name, ts.scope) === "mcp");
-  if (mcp.length === 0 || mcp.length === xs.length) return xs;
-  const mcpNames = new Set(mcp.map((ts) => ts.name));
-  return [...xs.filter((ts) => !mcpNames.has(ts.name)), ...mcp];
+  const base = mcp.length === 0 || mcp.length === xs.length ? xs : [...xs.filter((ts) => !mcp.some((m) => m.name === ts.name)), ...mcp];
+  const webIdx = base.findIndex((ts) => ts.name === "web-search");
+  if (webIdx < 0 || !base.some((ts) => ts.name !== "web-search" && !META_TOOL_SET.has(ts.name))) return base;
+  const withoutWeb = base.filter((_, i) => i !== webIdx);
+  let lastDomainIdx = -1;
+  for (let i = 0; i < withoutWeb.length; i++) if (!META_TOOL_SET.has(withoutWeb[i]!.name)) lastDomainIdx = i;
+  return [...withoutWeb.slice(0, lastDomainIdx + 1), base[webIdx]!, ...withoutWeb.slice(lastDomainIdx + 1)];
 }
 
 /** First schema per name wins (the offered `augmented` schema over its catalog copy). */

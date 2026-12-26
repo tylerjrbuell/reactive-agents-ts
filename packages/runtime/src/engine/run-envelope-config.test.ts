@@ -19,7 +19,7 @@ const withProfile = (patch: Partial<ReactiveAgentsConfig>): ReactiveAgentsConfig
 
 describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
   it("no explicit mode ⇒ the tier default: auto on local and mid (and no tier), discover on large and frontier", () => {
-    const AUTO = { lazy: true, discovery: false, index: true };
+    const AUTO = { lazy: true, discovery: true, index: true };
     const DISCOVER = { lazy: true, discovery: true, index: false };
     const cases = [
       [{}, AUTO], // no tier, not Ollama ⇒ mid

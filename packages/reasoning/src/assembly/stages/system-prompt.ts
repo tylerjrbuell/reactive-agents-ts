@@ -66,9 +66,17 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   // Persona: custom prompt if set, else tier-adaptive default (incl. CoT).
   // F6: pass real tool availability so a zero-tool run does not receive tool
   // doctrine it cannot act on. Schemas are resolved first purely to feed this.
+  const orientation =
+    schemas.length > 0 && ((c.tools.lazyServers?.length ?? 0) > 0 || c.tools.hasDeferredTools === true)
+      ? {
+          schemas,
+          ...(c.tools.lazyServers ? { lazyServers: c.tools.lazyServers } : {}),
+          ...(c.tools.hasDeferredTools !== undefined ? { hasDeferredTools: c.tools.hasDeferredTools } : {}),
+        }
+      : undefined;
   add(
     "persona",
-    buildSystemPrompt(goal, c.persona.system || undefined, c.capability.tier, schemas.length > 0),
+    buildSystemPrompt(goal, c.persona.system || undefined, c.capability.tier, schemas.length > 0, orientation),
   );
   // Dialect-blindness fix (2026-08-05): a native-FC model reads its tools from
   // the FC `tools` array — the in-prompt tool reference is a redundant SECOND

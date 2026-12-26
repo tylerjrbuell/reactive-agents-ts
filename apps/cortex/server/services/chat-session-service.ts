@@ -51,6 +51,7 @@ import {
   type HydrateMcpServerResult,
   type LazyMcpLiveStatus,
 } from "./mcp-lazy-loader.js";
+import { preHydrateMatchedMcpServers } from "./mcp-pre-hydrate.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
 import { ChatResume, chatDurableSource, type ResumableAgent } from "./chat-resume.js";
@@ -671,7 +672,22 @@ export class ChatSessionService {
         ).catch(() => {});
       }
     };
-    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
+    const explicitDiscover =
+      (agentConfig.rawConfig as { tools?: { disclosure?: unknown } } | undefined)?.tools?.disclosure === "discover";
+    const preHydrateMcpForTurn = async (message: string): Promise<readonly string[]> => {
+      if (!hydrateRef.current || explicitDiscover) return [];
+      const res = await preHydrateMatchedMcpServers({
+        db: this.db,
+        sessionId,
+        task: message,
+        state: this.mcpLazy,
+        loadedServerIds: liveMcp.mounted,
+        hydrateServer: hydrateRef.current,
+        onHydrationStatus: liveMcp.onStatus,
+      });
+      return res.tools;
+    };
+    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {

@@ -1112,4 +1112,44 @@ describe("discover-tools — lazy MCP auto-disclosure & honest hydration status 
     expect(after).toContain("notion/notion-create-pages");
     expect((await Effect.runPromise(Ref.get(discoveredRef))).has("notion/notion-create-pages")).toBe(true);
   });
+
+  it("matches unloaded lazy MCP server by summary and sampleTools tokens (e.g. 'library docs' -> context7)", async () => {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => [
+        ...baseCatalog,
+        {
+          name: "load_mcp_server",
+          description: "Connect an MCP server.",
+          parameters: [{ name: "server", type: "string", required: true }],
+        },
+      ],
+      discoveredRef,
+      availableLazyServers: () => [
+        {
+          name: "context7",
+          toolCount: 2,
+          summary: "Up-to-date library documentation and API references",
+          sampleTools: ["resolve-library-id", "query-docs"],
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+        },
+        {
+          name: "airbnb",
+          toolCount: 4,
+          summary: "Search vacation rentals and listings",
+          sampleTools: ["airbnb_search", "airbnb_listing_details"],
+          loadToolName: "load_mcp_server",
+          loadToolParam: "server",
+        },
+      ],
+    });
+
+    const out = String(await Effect.runPromise(handler({ query: "library docs" })));
+    expect(out).toContain("Lazy MCP server 'context7'");
+    expect(out).toContain("resolve-library-id");
+    expect(out).toContain("load_mcp_server({ server: 'context7' })");
+    expect(out).not.toContain("Lazy MCP server 'airbnb'");
+    expect((await Effect.runPromise(Ref.get(discoveredRef))).has("load_mcp_server")).toBe(true);
+  });
 });

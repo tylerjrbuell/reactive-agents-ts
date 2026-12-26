@@ -218,7 +218,17 @@ export const resolveExecutableToolCapabilities = (input: {
       // wiki/Research/Harness-Reports/bare-vs-harness-curation-2026-04-26.md). Opt out via
       // RA_LAZY_TOOLS=0 for backward compatibility while downstream agents
       // adapt.
-      if (h.toolDiscovery) {
+      const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+      const hasLazyServers = (envelope?.rails.availableLazyServers?.().length ?? 0) > 0;
+      const allDomainCount = (input.allToolSchemas ?? []).filter((ts) => !META_TOOLS.has(ts.name)).length;
+      const hasDeferredTools =
+        (input.allToolSchemas?.length ?? 0) > (input.availableToolSchemas?.length ?? 0) ||
+        allDomainCount > 8;
+      // In "auto" (toolIndex: true), keep discover-tools registered whenever lazy MCP
+      // servers or deferred tools exist, while preserving 0-overhead when no extra tools exist.
+      const shouldRegisterDiscoverTools =
+        h.toolDiscovery && (!h.toolIndex || hasLazyServers || hasDeferredTools);
+      if (shouldRegisterDiscoverTools) {
         // The catalog is the run's permitted tools PLUS the meta tools offered
         // above (recall, find, ...), so a query naming one ranks it instead of
         // scoring no match and dumping the catalog (Cortex run
@@ -234,7 +244,6 @@ export const resolveExecutableToolCapabilities = (input: {
         // outside the allocator, so without this one call grew the visible
         // tools 3 -> 83 in that run. The profile is the run's model facet on
         // the ambient RunEnvelope (the source runKernel merges onto each pass).
-        const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
         const schemaBudget = resolveToolSchemaBudget(h, envelope?.rails.contextProfile);
         yield* toolService
           .register(

@@ -7,6 +7,39 @@ import { jsonArrayArgMessage, readJsonArrayArg } from "../healing/json-array-arg
 import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
 import { didYouMeanHint } from "./param-suggestion.js";
 
+/** Compact 1-line typed schema shape for a parameter (used on validation errors). */
+export const formatArgSchemaHint = (param: ToolParameter): string => {
+  const renderObjectProps = (
+    props: Readonly<Record<string, unknown>> | undefined,
+  ): string => {
+    if (!props) return "{...}";
+    const entries = Object.entries(props);
+    if (entries.length === 0) return "{...}";
+    const shown = entries.slice(0, 6).map(([k, v]) => {
+      const t = typeof v === "object" && v !== null && "type" in v && typeof (v as { type?: unknown }).type === "string"
+        ? (v as { type: string }).type
+        : "unknown";
+      return `${k}: ${t}`;
+    });
+    if (entries.length > 6) shown.push("...");
+    return `{${shown.join(", ")}}`;
+  };
+  if (param.type === "object") {
+    const schemaProps =
+      param.jsonSchema && typeof param.jsonSchema.properties === "object" && param.jsonSchema.properties !== null
+        ? (param.jsonSchema.properties as Readonly<Record<string, unknown>>)
+        : undefined;
+    return renderObjectProps(schemaProps);
+  }
+  if (param.type === "array") {
+    if (param.items?.type === "object") {
+      return `[${renderObjectProps(param.items.properties)}]`;
+    }
+    return param.items?.type ? `${param.items.type}[]` : "array";
+  }
+  return param.enum && param.enum.length > 0 ? param.enum.join(" | ") : param.type;
+};
+
 /** Placeholder value for a parameter in an example call, by declared type. */
 const exampleValue = (param: ToolParameter): unknown => {
   if (param.enum && param.enum.length > 0) return param.enum[0];
@@ -185,12 +218,33 @@ export const validateToolInput = (
       // so the model can fix its JSON. A plain list ("a,b") is still
       // comma-split. The parsed array then meets the type and item checks below.
       if (param.type === "array" && typeof value === "string") {
-        if (value.trim().startsWith("[")) {
+        const trimmedArr = value.trim();
+        // Detect double-stringified JSON array (e.g. "\"[{...}]\"") from small models
+        // so it never silently comma-splits into string fragments.
+        if (trimmedArr.startsWith('"') && trimmedArr.endsWith('"')) {
+          try {
+            const unwrapped: unknown = JSON.parse(trimmedArr);
+            if (typeof unwrapped === "string" && unwrapped.trim().startsWith("[")) {
+              return yield* Effect.fail(
+                new ToolValidationError({
+                  message: `Parameter "${param.name}" expected JSON array (${formatArgSchemaHint(param)}), got double-stringified JSON string — pass a raw JSON array, not a quoted string.`,
+                  toolName: definition.name,
+                  parameter: param.name,
+                  expected: param.type,
+                  received: "double-stringified JSON string",
+                }),
+              );
+            }
+          } catch {
+            // Fall through to normal handling
+          }
+        }
+        if (trimmedArr.startsWith("[")) {
           const read = readJsonArrayArg(value, param.items?.type);
           if (!read.ok) {
             return yield* Effect.fail(
               new ToolValidationError({
-                message: jsonArrayArgMessage(param.name, value, read),
+                message: `${jsonArrayArgMessage(param.name, value, read)} Expected shape: ${formatArgSchemaHint(param)}.`,
                 toolName: definition.name,
                 parameter: param.name,
                 expected: param.type,
@@ -199,6 +253,16 @@ export const validateToolInput = (
             );
           }
           value = read.value;
+        } else if (param.items?.type === "object") {
+          return yield* Effect.fail(
+            new ToolValidationError({
+              message: `Parameter "${param.name}" expected JSON array (${formatArgSchemaHint(param)}), got string — pass a raw JSON array of objects, not a quoted string.`,
+              toolName: definition.name,
+              parameter: param.name,
+              expected: "object[]",
+              received: "string",
+            }),
+          );
         } else {
           validated[param.name] = value.split(",").map((s) => s.trim()).filter(Boolean);
           continue;
@@ -235,9 +299,17 @@ export const validateToolInput = (
         actualType !== param.type &&
         !(param.type === "object" && actualType === "object")
       ) {
+        const isJsonEncodedObject =
+          param.type === "object" &&
+          typeof value === "string" &&
+          (value.trim().startsWith("{") || value.trim().startsWith('"'));
+        const shapeSuffix =
+          param.type === "object" || param.type === "array"
+            ? `${isJsonEncodedObject ? " (pass a raw JSON object, not a JSON-encoded string)" : ""}. Expected shape: ${formatArgSchemaHint(param)}.`
+            : "";
         return yield* Effect.fail(
           new ToolValidationError({
-            message: `Parameter "${param.name}" expected ${param.type}, got ${actualType}`,
+            message: `Parameter "${param.name}" expected ${param.type}, got ${actualType}${shapeSuffix}`,
             toolName: definition.name,
             parameter: param.name,
             expected: param.type,

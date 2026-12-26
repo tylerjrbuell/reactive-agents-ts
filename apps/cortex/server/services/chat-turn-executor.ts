@@ -126,6 +126,8 @@ export interface CachedChatSession {
   readonly variableWarnings?: readonly string[]; // unresolved {{tokens}} in the prompt or persona (chat-variables.ts)
   /** The shell's run token, minted when a turn starts and revoked when it ends (see `run-shell-lease.ts`). */
   readonly shellLease?: ShellLease;
+  /** C2 deterministic pre-loop high-confidence lazy MCP auto-hydration (runs before iter 1). */
+  readonly preHydrateMcpForTurn?: (message: string) => Promise<readonly string[]>;
 }
 
 /** Dispose a cached chat agent (tears down MCP containers); never throws. */
@@ -208,6 +210,7 @@ export async function executeChatTurn(
     const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
     lease = entry.shellLease;
     lease?.begin();
+    if (enableTools) await entry.preHydrateMcpForTurn?.(message);
 
     /**
      * Only the user's "tools off" switch is Cortex's own call (`useTools: false`, so the turn
@@ -302,6 +305,7 @@ export async function* executeChatStream(
         : rawPins;
       enableTools = onDemand || enableTools;
       entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
+      if (enableTools) await entry.preHydrateMcpForTurn?.(message);
     } catch (e) {
       yield failTurn(e);
       return;
