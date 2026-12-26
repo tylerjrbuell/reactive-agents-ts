@@ -88,6 +88,12 @@ describe("iteration numbering", () => {
     expect(canForkFrom({ available: false, reason: "x" }, 1)).toBe(false);
     expect(canForkFrom(undefined, 1)).toBe(false);
   });
+  it("allows forking a waiting run paused on iteration 1 (checkpoint 0, zero completed iterations)", () => {
+    const fork = { available: true, latestIteration: 0 } as const;
+    const emptyForkIter = iterationOfCheckpoint(fork.latestIteration);
+    expect(emptyForkIter).toBe(1);
+    expect(canForkFrom(fork, emptyForkIter)).toBe(true);
+  });
 });
 
 describe("words", () => {

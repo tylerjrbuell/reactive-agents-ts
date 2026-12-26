@@ -407,6 +407,7 @@ export async function startCortexServer(
     memoryInspector,
     testMcpServer: mcpServerTester,
     offerStore,
+    ingest: delegationIngest,
     stopAgentProcess: (agentId) => runtime.gateway.stopProcess(agentId),
     agentRemoved: (agentId) => runtime.gateway.agentRemoved(agentId),
     setAgentSkillMode: async (agentId, skillName, mode) => {

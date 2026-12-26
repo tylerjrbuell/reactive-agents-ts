@@ -128,6 +128,7 @@ export function makeFleetPeerOps(options?: { readonly executeLeg?: FleetLegExecu
                   ? { peerAssignments: toPeerAssignments(input.peerAssignments) }
                   : {}),
                 ...(options?.executeLeg ? { executeLeg: options.executeLeg } : {}),
+                ...(deps.ingest ? { ingest: deps.ingest } : {}),
               }),
             catch: (cause) => new CortexOpError({ message: String(cause), code: "delegation-failed" }),
           });

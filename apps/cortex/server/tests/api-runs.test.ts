@@ -634,6 +634,44 @@ describe("Durable HITL endpoints (Phase E)", () => {
     expect(res.status).toBe(200);
     expect((await res.json()) as { ok: boolean }).toEqual({ ok: true });
   });
+
+  it("POST /api/runs/:runId/approve and /deny return 404 when the run is not pending approval", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    const { decideApproval } = await import("../services/run-interrupt.js");
+    const storeLayer = CortexStoreServiceLive(db);
+    const realDecideRunner = Layer.succeed(CortexRunnerService, {
+      resumeCrashed: () => Effect.succeed({ agentId: "a", runId: "r" }),
+      start: () => Effect.succeed({ agentId: "a", runId: "r" }),
+      pause: () => Effect.succeed("not-live" as const),
+      resume: () => Effect.void,
+      stop: () => Effect.succeed("not-live" as const),
+      terminate: () => Effect.void,
+      getActive: () => Effect.succeed(new Map()),
+      listPendingApprovals: () => Effect.succeed([]),
+      approveApproval: (runId, reason, gateId) => decideApproval(runId, "approved", reason, gateId),
+      denyApproval: (runId, reason, gateId, opts) => decideApproval(runId, "denied", reason, gateId, opts),
+      listPendingInteractions: () => Effect.succeed([]),
+      respondToInteraction: () => Effect.succeed({ success: true, output: "" }),
+    });
+    const app = new Elysia().use(runsRouter(storeLayer, realDecideRunner));
+    const approveRes = await app.handle(
+      new Request("http://localhost/api/runs/unknown-run-id-404/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(approveRes.status).toBe(404);
+    const denyRes = await app.handle(
+      new Request("http://localhost/api/runs/unknown-run-id-404/deny", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "nope" }),
+      }),
+    );
+    expect(denyRes.status).toBe(404);
+  });
 });
 
 describe("POST /api/runs/:runId/terminate (C4)", () => {

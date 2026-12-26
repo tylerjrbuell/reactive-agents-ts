@@ -173,3 +173,45 @@ describe("computeTrustReceipt: calls that succeeded and returned nothing", () =>
     expect(r.verdict).toBe("partially-grounded");
   });
 });
+
+// ── Harness/meta plumbing tools are not domain grounding evidence (QA R6) ──
+describe("computeTrustReceipt: plumbing tools excluded from returnedContent grounding", () => {
+  const emptyDomainCall = { name: "mcp_orders_lookup", ok: true, empty: true, target: "order-42" } as const;
+
+  test("load_mcp_server ok + empty MCP domain tool is NOT tool-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "load_mcp_server", ok: true }, emptyDomainCall],
+    });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.confidence).toBe(0.6);
+    expect(r.toolsUsed).toEqual(["load_mcp_server", "mcp_orders_lookup"]);
+    expect(r.toolCallStats).toEqual({ ok: 2, failed: 0 });
+  });
+
+  test("plumbing-only calls (discover-tools, activate-skill, todo, context-status, recall) are not tool-grounded", () => {
+    for (const plumbingName of ["load_mcp_server", "discover-tools", "activate-skill", "todo", "context-status", "recall"]) {
+      const r = computeTrustReceipt({
+        ...base,
+        verifierVerdict: "pass",
+        toolCalls: [{ name: plumbingName, ok: true }],
+      });
+      expect(r.verdict).toBe("partially-grounded");
+      expect(r.confidence).toBe(0.6);
+    }
+  });
+
+  test("legitimate domain tool result alongside plumbing tool remains tool-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [
+        { name: "load_mcp_server", ok: true },
+        { name: "mcp_orders_lookup", ok: true },
+      ],
+    });
+    expect(r.verdict).toBe("tool-grounded");
+    expect(r.confidence).toBe(0.9);
+  });
+});

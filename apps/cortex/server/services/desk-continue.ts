@@ -233,7 +233,7 @@ export const makeDeskDerived =
           // The receipt is on the result and on no bus event: keep it under the new run (run-receipt.ts). A paused
           // result has none; registered with the paused run, so the receipt of the answered run is kept too.
           const onResult = (res: unknown) => storeRunReceipt(deps.ingest, { agentId, runId }, res);
-          paused = durableApprovals.keepIfPaused({ agentId, agent, startedAt, onResult }, result) !== undefined;
+          paused = durableApprovals.keepIfPaused({ agentId, cortexRunId: runId, agent, startedAt, onResult }, result) !== undefined;
           onResult(result);
         })
         .catch((err) => {

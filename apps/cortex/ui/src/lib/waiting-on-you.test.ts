@@ -134,4 +134,43 @@ describe("runApprovalOf", () => {
     const interaction = { runId: "r", interactionId: "i", kind: "confirmation", prompt: "ok?" } as unknown as Parameters<typeof waitingRunsOf>[2][number];
     expect(runApprovalOf({ kind: "question", interaction })).toBeUndefined();
   });
+
+  it("fork + origin sharing agentId: exact runId match wins over older fallback approval (two-pass)", () => {
+    const originApproval = {
+      runId: "origin-durable-uuid",
+      agentId: "shared-agent",
+      gateId: "gate-origin",
+      toolName: "file-write",
+      args: { path: "origin.txt" },
+    };
+    const forkApproval = {
+      runId: "origin-durable-uuid-fork-abcd1234",
+      agentId: "shared-agent",
+      gateId: "gate-fork",
+      toolName: "file-write",
+      args: { path: "fork.txt" },
+    };
+    // Both runs in list (Beacon / Runs): origin gets originApproval, fork gets ONLY forkApproval.
+    const runs = [
+      run({ runId: "origin-cortex-id", agentId: "shared-agent", startedAt: 1, status: "live" }),
+      run({ runId: "origin-durable-uuid-fork-abcd1234", agentId: "shared-agent", startedAt: 5, status: "live" }),
+    ];
+    const waiting = waitingRunsOf(runs, [originApproval, forkApproval], []);
+    expect(runApprovalsOf(waiting.get("origin-durable-uuid-fork-abcd1234")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid-fork-abcd1234",
+    ]);
+    expect(runApprovalsOf(waiting.get("origin-cortex-id")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid",
+    ]);
+
+    // Single-run RunDetail view on /run/<forkId>: must match ONLY forkApproval, never originApproval.
+    const singleFork = waitingRunsOf(
+      [{ runId: "origin-durable-uuid-fork-abcd1234", agentId: "shared-agent", startedAt: 0 }],
+      [originApproval, forkApproval],
+      [],
+    );
+    expect(runApprovalsOf(singleFork.get("origin-durable-uuid-fork-abcd1234")).map((a) => a.approvalRunId)).toEqual([
+      "origin-durable-uuid-fork-abcd1234",
+    ]);
+  });
 });

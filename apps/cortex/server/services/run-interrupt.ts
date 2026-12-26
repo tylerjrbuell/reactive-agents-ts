@@ -10,7 +10,7 @@
 import { Effect } from "effect";
 import type { ReactiveAgent } from "@reactive-agents/runtime";
 import type { RunId } from "../types.js";
-import { CortexConflictError, CortexError } from "../errors.js";
+import { CortexConflictError, CortexError, CortexNotFoundError } from "../errors.js";
 import { cortexLog } from "../cortex-log.js";
 import { durableApprovals, type ApprovalDecision, type DecideOptions } from "./durable-approvals.js";
 
@@ -73,20 +73,20 @@ export const settledWithin = (settled: Promise<void> | undefined, ms: number): E
     ? Effect.race(Effect.promise(() => settled).pipe(Effect.as(true)), Effect.sleep(`${ms} millis`).pipe(Effect.as(false)))
     : Effect.succeed(true);
 
-/** Approve/deny through the shared registry. An unknown run is a logged no-op (it may have resolved already). */
+/** Approve/deny through the shared registry. An unknown run fails with `CortexNotFoundError` (HTTP 404). */
 export const decideApproval = (
   runId: RunId,
   decision: ApprovalDecision,
   reason?: string,
   gateId?: string,
   opts?: DecideOptions,
-): Effect.Effect<void, CortexError | CortexConflictError> =>
+): Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError> =>
   Effect.gen(function* () {
     const out = yield* Effect.promise(() => durableApprovals.decide(String(runId), decision, reason, gateId, opts));
     if (out.ok) return;
     if (out.code === "not-found") {
       cortexLog("debug", "runner", `${decision === "approved" ? "approve" : "deny"}: run not pending approval`, { runId });
-      return;
+      return yield* Effect.fail(new CortexNotFoundError({ id: String(runId), resource: "pending-approval" }));
     }
     if (out.code === "busy") return yield* Effect.fail(new CortexConflictError({ message: out.message }));
     return yield* Effect.fail(

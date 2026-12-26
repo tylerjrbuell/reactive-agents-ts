@@ -271,6 +271,21 @@ function countUnresolvedFailures(
   return unresolved;
 }
 
+/**
+ * Harness/meta plumbing tools whose output is control-plane metadata rather
+ * than domain evidence. Excluded from `returnedContent` grounding checks so
+ * plumbing-only output (e.g. `load_mcp_server` returning `{"loaded":true}`)
+ * never masks an empty or missing domain tool result.
+ */
+const RECEIPT_PLUMBING_TOOLS: ReadonlySet<string> = new Set([
+  "load_mcp_server",
+  "discover-tools",
+  "activate-skill",
+  "todo",
+  "context-status",
+  "recall",
+]);
+
 export function computeTrustReceipt(input: {
   readonly toolCalls: readonly {
     readonly name: string;
@@ -351,7 +366,9 @@ export function computeTrustReceipt(input: {
   }
 
   const unresolvedFailures = countUnresolvedFailures(input.toolCalls);
-  const returnedContent = input.toolCalls.some((tc) => tc.ok && tc.empty !== true);
+  const returnedContent = input.toolCalls.some(
+    (tc) => tc.ok && tc.empty !== true && !RECEIPT_PLUMBING_TOOLS.has(tc.name),
+  );
 
   const verdict = ((): TrustReceipt["verdict"] => {
     if (input.abstained) return "abstained";

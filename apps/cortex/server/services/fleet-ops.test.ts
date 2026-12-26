@@ -326,5 +326,35 @@ describe("fleet peer ops (peer.send / peer.reply / team.delegate)", () => {
       const err = await runError(delegateOps, "team.delegate", deps, { botId: "beta", task: "x" });
       expect(err.code).toBe("not-orchestrator");
     });
+
+    it("passes deps.ingest into runGovernedDelegationPlan so child run events are persisted", async () => {
+      await createAutonomic(db, gateway, {
+        id: "gamma-test",
+        name: "Gamma Test Bot",
+        provider: "test",
+        model: "test-model",
+        toolPosture: "read-only",
+      });
+      updateBotTeam(db, "boss", {
+        role: "orchestrator",
+        teamConfig: {
+          pattern: "router",
+          peers: [
+            { peerBotId: "gamma-test", allowedVerbs: ["delegate_to_bot"], maxCostUsd: 0.2, maxTokens: 10_000, toolPosture: "read-only" },
+          ],
+        },
+      });
+      const ingested: Array<{ agentId: string; runId: string; tag: string }> = [];
+      const ingest = {
+        handleEvent: (agentId: string, runId: string, msg: { readonly event: { readonly _tag: string } }) => {
+          ingested.push({ agentId, runId, tag: msg.event._tag });
+          return Effect.void;
+        },
+      };
+      const res = await run(ops, "team.delegate", { ...deps, ingest }, { botId: "boss", task: "Audit with ingest", parentRunId: "run-del-ingest" });
+      expect(res.status).toBe("completed");
+      expect(ingested.length).toBeGreaterThan(0);
+      expect(ingested.some((e) => e.tag === "RunReceiptRecorded")).toBe(true);
+    });
   });
 });
