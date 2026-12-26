@@ -383,12 +383,12 @@ export function checkSafeFloor(req: TrustGrantMatchInput): SafeFloorResult {
         };
       }
 
-      if (canonicalRoot !== undefined) {
+      if (isMutating && canonicalRoot !== undefined) {
         const lexicalInside = isWithinRoot(canonicalRoot, resolvedAbs);
         const realInside = isWithinRoot(canonicalRoot, realTarget);
         if (
           (!lexicalInside || !realInside) &&
-          !isWithinAdditionalRoot(realTarget, isMutating)
+          !isWithinAdditionalRoot(realTarget, true)
         ) {
           return {
             hit: true,

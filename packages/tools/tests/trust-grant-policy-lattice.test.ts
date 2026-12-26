@@ -554,6 +554,57 @@ describe("Wave A TrustGrant Policy Lattice, Shell Argv, Path Isolation & MCP Rug
         expect(d.matchedGrantId).toBeUndefined();
       }
     }, 15000);
+
+    it("does not trigger Safe Floor for read-only file-read on a non-secret outside-root path, while still blocking outside-root writes and secret-path reads", async () => {
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          const gate = yield* makeToolPolicyGate({ posture: "auto" });
+
+          const outsideRead = yield* gate.evaluate(
+            baseReq({
+              toolName: "file-read",
+              arguments: { path: "/nope.txt" },
+              workspaceRoot: repoA,
+              effect: "read",
+            }),
+          );
+          const outsideWrite = yield* gate.evaluate(
+            baseReq({
+              toolName: "file-write",
+              arguments: { path: "/nope.txt", content: "x" },
+              workspaceRoot: repoA,
+              effect: "write",
+            }),
+          );
+          const sshRead = yield* gate.evaluate(
+            baseReq({
+              toolName: "file-read",
+              arguments: { path: "/home/user/.ssh/id_rsa" },
+              workspaceRoot: repoA,
+              effect: "read",
+            }),
+          );
+          const envRead = yield* gate.evaluate(
+            baseReq({
+              toolName: "file-read",
+              arguments: { path: ".env" },
+              workspaceRoot: repoA,
+              effect: "read",
+            }),
+          );
+          return { outsideRead, outsideWrite, sshRead, envRead };
+        }),
+      );
+
+      expect(res.outsideRead.decision).toBe("allow");
+      expect(res.outsideRead.safeFloor).toBeUndefined();
+
+      for (const blocked of [res.outsideWrite, res.sshRead, res.envRead]) {
+        expect(blocked.decision).toBe("require-approval");
+        expect(blocked.safeFloor).toBe(true);
+        expect(blocked.pauseReasonKind).toBe("destructive");
+      }
+    }, 15000);
   });
 
   describe("MCP annotationsHash rug-pull protection & ToolService persistence", () => {
