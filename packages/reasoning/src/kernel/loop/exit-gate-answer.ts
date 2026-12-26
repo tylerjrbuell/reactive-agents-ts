@@ -14,7 +14,7 @@ import type { KernelState } from "../state/kernel-state.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
 import { unresolvedThoughtSet } from "../capabilities/reflect/unresolved-steps.js";
 import { detectContinuationIntent } from "../capabilities/verify/quality-utils.js";
-import { getDeliverableObservationContent, MIN_MODEL_SYNTHESIS_LENGTH } from "./runner-helpers/deliverable.js";
+import { collectValidatedObservations, getDeliverableObservationContent, MIN_MODEL_SYNTHESIS_LENGTH } from "./runner-helpers/deliverable.js";
 
 const NO_ANSWER = "write the final answer to the task (no answer has been written yet)";
 const RAW_ONLY = "write the final answer from the gathered tool results (only raw tool output exists so far)";
@@ -96,4 +96,35 @@ export function latestModelDraft(state: KernelState): string | undefined {
     if (text !== undefined) return evidenceAfter(state, i).length === 0 ? text : undefined;
   }
   return undefined;
+}
+
+const SALVAGE_MAX_OBSERVATIONS = 8;
+const SALVAGE_MAX_CHARS = 4000;
+const SALVAGE_PER_OBS_CHARS = 800;
+
+/**
+ * Grounded partial summary assembled deterministically from validated tool
+ * observations when a run stops via `stall_deliverable` or exhausted
+ * `thinking-runaway` without a model-authored final draft.
+ */
+export function salvagedEvidenceSummary(state: KernelState): string | undefined {
+  const observations = collectValidatedObservations(state);
+  if (observations.length === 0) return undefined;
+  const recent = observations.slice(-SALVAGE_MAX_OBSERVATIONS);
+  const lines: string[] = [
+    `Partial findings salvaged from ${observations.length} successful tool call(s):`,
+  ];
+  let budget = SALVAGE_MAX_CHARS - lines[0]!.length;
+  for (const obs of recent) {
+    const trimmed = obs.content.trim();
+    if (trimmed.length === 0) continue;
+    const snippet = trimmed.length > SALVAGE_PER_OBS_CHARS
+      ? `${trimmed.slice(0, SALVAGE_PER_OBS_CHARS)}…`
+      : trimmed;
+    const entry = `\n\n[${obs.toolName}]\n${snippet}`;
+    if (entry.length > budget && lines.length > 1) break;
+    lines.push(entry);
+    budget -= entry.length;
+  }
+  return lines.length > 1 ? lines.join("") : undefined;
 }

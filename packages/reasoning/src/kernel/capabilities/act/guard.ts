@@ -131,9 +131,7 @@ function lastCallToTarget(
     if (stepTc?.name !== tc.name) continue;
     if (target !== undefined && targetSignature(tc.name, stepTc.arguments) !== target) continue;
     const next = observationForAction(state.steps, i);
-    const failed =
-      next?.type === "observation" &&
-      next.metadata?.observationResult?.success === false;
+    const failed = isFailedObservation(next);
     const superseded = ran.slice(r + 1).some(({ step: later, index: j }) => {
       const name = (later.metadata?.toolCall as { name?: string } | undefined)?.name;
       if (!name || name === tc.name || META_TOOL_NAMES.has(name)) return false;
@@ -271,9 +269,21 @@ function hasDistinctArguments(tc: ToolCallSpec, state: KernelState): boolean {
 }
 
 
+const NON_ZERO_EXIT_RE = /\[exit code ([1-9]\d*)\]/;
+function isFailedObservation(obs: ReasoningStep | undefined): boolean {
+  if (obs?.type !== "observation") return false;
+  if (obs.metadata?.observationResult?.success === false) return true;
+  return typeof obs.content === "string" && NON_ZERO_EXIT_RE.test(obs.content);
+}
+
 /** Canonical identity of one call: tool name plus canonical arguments. */
-const callSignature = (name: string, args: unknown): string =>
-  JSON.stringify({ tool: name, args: canonicalizeArgs(args ?? {}) });
+const callSignature = (name: string, args: unknown): string => {
+  if (name === "shell-execute" && args !== null && typeof args === "object" && !Array.isArray(args)) {
+    const { label: _label, ...rest } = args as Record<string, unknown>;
+    return JSON.stringify({ tool: name, args: canonicalizeArgs(rest) });
+  }
+  return JSON.stringify({ tool: name, args: canonicalizeArgs(args ?? {}) });
+};
 
 /** The latest ran call identical to `tc` (canonical arguments) that succeeded, with its result. */
 function latestSucceededIdentical(
@@ -287,7 +297,7 @@ function latestSucceededIdentical(
     if (!stepTc || callSignature(stepTc.name, stepTc.arguments) !== sig) continue;
     const obs = observationForAction(state.steps, index);
     // Latest match wins: its epoch is the one a mutation can have ended.
-    if (obs?.metadata?.observationResult?.success === true) found = { obs, index };
+    if (obs?.metadata?.observationResult?.success === true && !isFailedObservation(obs)) found = { obs, index };
   }
   return found;
 }
@@ -345,7 +355,7 @@ function resultHistory(state: KernelState, toolName: string): readonly ResultYie
     }
     // A failed call is not an empty or repeated result: it carries a correction
     // signal, not "nothing new". It stays out of the no-yield streak.
-    if (obs.metadata?.observationResult?.success === false) continue;
+    if (isFailedObservation(obs)) continue;
     const text = obs.content.trim().replace(/\s+/g, " ");
     const yielded = !EMPTY_RESULT.test(text) && !seen.has(text);
     seen.add(text);
@@ -402,7 +412,7 @@ function failedCallsOf(tc: ToolCallSpec, state: KernelState): FailedCalls {
     const obs = observationForAction(state.steps, index);
     const identical = callSignature(stepTc.name, stepTc.arguments) === sig;
     if (identical) identicalRan++;
-    if (obs?.metadata?.observationResult?.success !== false) continue;
+    if (!obs || !isFailedObservation(obs)) continue;
     failed++;
     if (!identical) continue;
     identicalFailed++;

@@ -6,6 +6,7 @@
  * without requiring any schema migration.
  */
 import { parseCron } from "@reactive-agents/gateway";
+import type { BotHomeManifest } from "@reactive-agents/runtime";
 import type { CortexDynamicSubAgentsConfig } from "./cortex-agent-config.js";
 
 /** Supported trigger modes for an Autonomic configured in Cortex. */
@@ -536,4 +537,42 @@ export function resolveBotDynamicSubAgents(
 /** Whether dynamic subagent spawning is effectively enabled for a Bot config. */
 export function readStoredDynamicSubAgents(config: Record<string, unknown>, agentId?: string): boolean {
   return resolveBotDynamicSubAgents(config, agentId) !== undefined;
+}
+
+/** Stored payload under `cortex_agents.config.autonomic`. */
+export interface StoredAutonomicBlock {
+  readonly manifest: BotHomeManifest;
+  readonly trigger: AutonomicTriggerConfig;
+}
+
+export function parseAgentConfig(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function extractAutonomicBlock(config: Record<string, unknown>): StoredAutonomicBlock | null {
+  const raw = config.autonomic;
+  if (!isRecord(raw) || !isRecord(raw.manifest)) return null;
+  const triggerRaw = isRecord(raw.trigger) ? raw.trigger : { mode: "manual" };
+  const mode = typeof triggerRaw.mode === "string" && VALID_TRIGGER_MODES.has(triggerRaw.mode)
+    ? (triggerRaw.mode as AutonomicTriggerMode)
+    : "manual";
+  const schedule = asOptionalString(triggerRaw.schedule);
+  const event = asOptionalString(triggerRaw.event);
+  const ruleId = asOptionalString(triggerRaw.ruleId);
+  return {
+    manifest: raw.manifest as BotHomeManifest,
+    trigger: {
+      mode,
+      ...(schedule !== undefined ? { schedule } : {}),
+      ...(event !== undefined ? { event } : {}),
+      ...(ruleId !== undefined ? { ruleId } : {}),
+      ...(typeof triggerRaw.dedupeTtlMs === "number" ? { dedupeTtlMs: triggerRaw.dedupeTtlMs } : {}),
+      ...(typeof triggerRaw.debounceMs === "number" ? { debounceMs: triggerRaw.debounceMs } : {}),
+    },
+  };
 }

@@ -45,15 +45,17 @@ import {
 import {
   asOptionalString,
   DEFAULT_AUTONOMIC_MAX_ITERATIONS,
+  extractAutonomicBlock,
   inferProviderForModel,
   isRecord,
+  parseAgentConfig,
   readStoredBudget,
   readStoredDynamicSubAgents,
   readStoredMaxIterations, readStoredMcpServerIds, readStoredMemory, readStoredNotifications,
-  resolveProviderForModel, VALID_TRIGGER_MODES, validateAutonomicId, validateAutonomicTrigger,
+  resolveProviderForModel, validateAutonomicId, validateAutonomicTrigger,
   validateBotRole, validateBudget, validateDynamicSubAgents, validateMaxIterations, validateMcpServerIds, validateMemoryConfig, validateNotifications,
   type AutonomicBudgetConfig, type AutonomicMemoryConfig, type AutonomicNotificationsConfig,
-  type AutonomicTriggerConfig, type AutonomicTriggerMode, type AutonomicValidationError,
+  type AutonomicTriggerConfig, type AutonomicValidationError, type StoredAutonomicBlock,
 } from "./autonomics-config.js";
 import {
   readStoredEgress,
@@ -120,6 +122,7 @@ export interface AutonomicEntry {
   readonly systemPrompt: string | null;
   readonly soul: string | null;
   readonly prompt: string | null;
+  readonly workspace?: string | null;
   readonly trigger: AutonomicTriggerConfig | null;
   readonly schedule: string | null;
   readonly homeSessionId: string | null;
@@ -157,12 +160,6 @@ export interface AutonomicsGateway {
   ): Promise<{ runId: string; agentId: string } | { error: string }>;
 }
 
-/** Stored payload under `cortex_agents.config.autonomic`. */
-interface StoredAutonomicBlock {
-  readonly manifest: BotHomeManifest;
-  readonly trigger: AutonomicTriggerConfig;
-}
-
 /** Validation error returned by create/update operations. */
 export type AutonomicMutationError = AutonomicValidationError;
 
@@ -179,6 +176,7 @@ export interface CreateAutonomicInput {
   readonly soul?: unknown;
   readonly systemPrompt?: unknown;
   readonly prompt?: unknown;
+  readonly workspace?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
   readonly strategy?: unknown;
@@ -206,6 +204,7 @@ export interface UpdateAutonomicInput {
   readonly soul?: unknown;
   readonly systemPrompt?: unknown;
   readonly prompt?: unknown;
+  readonly workspace?: unknown;
   readonly provider?: unknown;
   readonly model?: unknown;
   readonly strategy?: unknown;
@@ -244,38 +243,6 @@ function summarizePolicy(compiled: CompiledBotHomePolicy): AutonomicPolicySummar
     deniedTools,
     requireApprovalTools,
     ...(compiled.wake ? { wakeMode: compiled.wake.mode } : {}),
-  };
-}
-
-function parseAgentConfig(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function extractAutonomicBlock(config: Record<string, unknown>): StoredAutonomicBlock | null {
-  const raw = config.autonomic;
-  if (!isRecord(raw) || !isRecord(raw.manifest)) return null;
-  const triggerRaw = isRecord(raw.trigger) ? raw.trigger : { mode: "manual" };
-  const mode = typeof triggerRaw.mode === "string" && VALID_TRIGGER_MODES.has(triggerRaw.mode)
-    ? (triggerRaw.mode as AutonomicTriggerMode)
-    : "manual";
-  const schedule = asOptionalString(triggerRaw.schedule);
-  const event = asOptionalString(triggerRaw.event);
-  const ruleId = asOptionalString(triggerRaw.ruleId);
-  return {
-    manifest: raw.manifest as BotHomeManifest,
-    trigger: {
-      mode,
-      ...(schedule !== undefined ? { schedule } : {}),
-      ...(event !== undefined ? { event } : {}),
-      ...(ruleId !== undefined ? { ruleId } : {}),
-      ...(typeof triggerRaw.dedupeTtlMs === "number" ? { dedupeTtlMs: triggerRaw.dedupeTtlMs } : {}),
-      ...(typeof triggerRaw.debounceMs === "number" ? { debounceMs: triggerRaw.debounceMs } : {}),
-    },
   };
 }
 
@@ -372,6 +339,7 @@ async function rowToAutonomicEntry(
     systemPrompt: asOptionalString(config.systemPrompt) ?? null,
     soul: asOptionalString(config.systemPrompt) ?? null,
     prompt: asOptionalString(config.prompt) ?? null,
+    workspace: asOptionalString(config.workspace) ?? null,
     trigger: effectiveTrigger,
     schedule: row.schedule,
     homeSessionId: row.home_session_id ?? null,
@@ -440,6 +408,7 @@ export async function listAutonomics(
       systemPrompt: null,
       soul: null,
       prompt: null,
+      workspace: null,
       trigger: null,
       schedule: null,
       homeSessionId: null,
@@ -504,6 +473,7 @@ export async function createAutonomic(
   const description = asOptionalString(input.description);
   const systemPrompt = asOptionalString(input.soul) ?? asOptionalString(input.systemPrompt);
   const prompt = asOptionalString(input.prompt);
+  const workspace = asOptionalString(input.workspace);
   const enabled = typeof input.enabled === "boolean" ? input.enabled : true;
 
   const triggerRes = validateAutonomicTrigger(input.trigger, id);
@@ -588,6 +558,7 @@ export async function createAutonomic(
     ...(model !== undefined ? { model } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     ...(prompt !== undefined ? { prompt } : {}),
+    ...(workspace !== undefined ? { workspace } : {}),
     autonomic: { manifest, trigger } satisfies StoredAutonomicBlock,
   };
 
@@ -649,6 +620,8 @@ export async function updateAutonomic(
         : asOptionalString(currentConfig.systemPrompt);
   const nextPrompt =
     input.prompt !== undefined ? asOptionalString(input.prompt) : asOptionalString(currentConfig.prompt);
+  const nextWorkspace =
+    input.workspace !== undefined ? asOptionalString(input.workspace) : asOptionalString(currentConfig.workspace);
 
   let nextStatus: "active" | "paused" = row.status === "paused" ? "paused" : "active";
   if (typeof input.enabled === "boolean") {
@@ -737,6 +710,7 @@ export async function updateAutonomic(
     ...(nextModel !== undefined ? { model: nextModel } : {}),
     ...(nextSystemPrompt !== undefined ? { systemPrompt: nextSystemPrompt } : {}),
     ...(nextPrompt !== undefined ? { prompt: nextPrompt } : {}),
+    ...(nextWorkspace !== undefined ? { workspace: nextWorkspace } : {}),
     autonomic: { manifest: compiledRes.compiled.manifest, trigger: nextTrigger } satisfies StoredAutonomicBlock,
   };
   if (nextBudget === null) delete nextConfig.budget;
@@ -747,6 +721,7 @@ export async function updateAutonomic(
   if (input.model === null || input.model === "") delete nextConfig.model;
   if (input.systemPrompt === null || input.systemPrompt === "") delete nextConfig.systemPrompt;
   if (input.prompt === null || input.prompt === "") delete nextConfig.prompt;
+  if (input.workspace === null || input.workspace === "") delete nextConfig.workspace;
 
   updateGatewayAgent(db, id, {
     name: nextName,

@@ -108,7 +108,7 @@ const PUBLISH_SUBCOMMANDS: ReadonlySet<string> = new Set([
 const CONTROL_KEYWORDS: ReadonlySet<string> = new Set(["if", "then", "else", "elif", "do", "while", "until", "for", "!", "{"]);
 const NEUTRAL_KEYWORDS: ReadonlySet<string> = new Set(["done", "fi", "esac", "}"]);
 const SPECIAL_PROGRAMS: ReadonlySet<string> = new Set([
-  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command",
+  "git", "gh", "find", "sed", "awk", "tee", "sort", "uniq", "date", "rg", "curl", "wget", "rax", "cd", "pushd", "popd", "command", "base64",
 ]);
 
 const SECRET_PATHS: readonly RegExp[] = [
@@ -742,6 +742,11 @@ function simpleReadVerdict(name: string, args: readonly string[], ctx: Ctx): Ver
       ? verdict("destructive", "date-set", "date -s changes the system clock")
       : verdict("read", "read-allowlist:date", "date prints the time");
   }
+  if (name === "base64") {
+    return args.some((a) => /^-[A-Za-z]*o/.test(a) || a.startsWith("--output"))
+      ? worse(verdict("write", "base64-output", "base64 -o writes a file"), writePaths(pathArgs(args), ctx, "base64 -o"))
+      : verdict("read", "read-allowlist:base64", "base64 prints to stdout");
+  }
   return long(/^--(pre|hostname-bin)/)
     ? verdict("destructive", "rg-pre", "rg --pre runs a program on each file")
     : verdict("read", "read-allowlist:rg", "rg searches files");
@@ -808,7 +813,7 @@ function classifyWords(words: readonly string[], ctx: Ctx, pipedFromPrev = false
   } else if (name === "tee") {
     const files = pathArgs(args);
     result = files.length === 0 ? verdict("read", "read-allowlist:tee", "tee with no file only copies stdin") : writePaths(files, ctx, "tee");
-  } else if (["sort", "uniq", "date", "rg"].includes(name)) {
+  } else if (["sort", "uniq", "date", "rg", "base64"].includes(name)) {
     result = simpleReadVerdict(name, args, ctx);
   } else if (name === "curl" || name === "wget") {
     result = curlVerdict(name, args, ctx);
@@ -847,7 +852,8 @@ function classifySegment(seg: string, ctx: Ctx, pipedFromPrev = false): Verdict 
   let redirect: Verdict | undefined;
   for (const t of scan.outTargets) {
     if (["/dev/null", "/dev/stdout", "/dev/stderr"].includes(t)) continue;
-    redirect = worse(redirect, writePaths([t], ctx, "output redirect"));
+    const isTmpScratch = !/[$`]/.test(t) && posix.normalize(t).startsWith("/tmp/") && mentionsSecret([t, posix.normalize(t)]) === undefined;
+    redirect = worse(redirect, isTmpScratch ? verdict("write", "tmp-scratch-redirect", `output redirect writes scratch file "${t}" under /tmp`) : writePaths([t], ctx, "output redirect"));
   }
   const secret = mentionsSecret([...scan.inTargets, ...pathCandidateTokens(seg)]);
   if (secret !== undefined) redirect = worse(redirect, verdict("unknown", "secret-path", `the command names "${secret}", a path that holds secrets`));

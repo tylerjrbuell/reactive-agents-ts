@@ -78,6 +78,31 @@ export type { GatewayRunCompletedOutcome } from "./gateway-run-outcome.js";
  * No `tracing` / `streaming`: a gateway fire is a one-shot `agent.run()` like a desk run,
  * so both keep the framework's tracer default; only chat sets them (see that test's allow-list).
  */
+/**
+ * Resolve the task prompt for a gateway/autonomic run.
+ * Fallback chain: explicit prompt > task > autonomic manifest description > description > systemPrompt > generic instruction.
+ */
+export function resolveGatewayRunPrompt(config: Readonly<Record<string, unknown>>): string {
+  const nonEmpty = (v: unknown): string | undefined =>
+    typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+  const manifest =
+    config.autonomic && typeof config.autonomic === "object" && !Array.isArray(config.autonomic)
+      ? (config.autonomic as Record<string, unknown>).manifest
+      : undefined;
+  const manifestDesc =
+    manifest && typeof manifest === "object" && !Array.isArray(manifest)
+      ? nonEmpty((manifest as Record<string, unknown>).description)
+      : undefined;
+  return (
+    nonEmpty(config.prompt) ??
+    nonEmpty(config.task) ??
+    manifestDesc ??
+    nonEmpty(config.description) ??
+    nonEmpty(config.systemPrompt) ??
+    "Execute your assigned task."
+  );
+}
+
 export function gatewayConfigToBuildParams(input: {
   readonly agentId: string;
   readonly name: string;
@@ -172,7 +197,7 @@ export function gatewayConfigToBuildParams(input: {
   const additionalToolNames = str(config.additionalToolNames);
   const shellAdditional = str(config.terminalShellAdditionalCommands);
   const shellAllowed = str(config.terminalShellAllowedCommands);
-  const workspace = str(config.workspace);
+  const workspace = str(config.workspace) ?? str(obj(obj(config.autonomic)?.manifest)?.workspace);
   const additionalRoots = parseCortexAdditionalRoots(config.additionalRoots);
   const gateway = parseCortexGatewayConfig(config.gateway);
   const maxTokens = posNum(config.maxTokens);
@@ -428,7 +453,7 @@ export class GatewayProcessManager {
     const baseConfig = JSON.parse(row.config) as Record<string, unknown>;
     const config: Record<string, unknown> = {
       ...baseConfig,
-      prompt: promptOverride,
+      ...(promptOverride.trim() !== "" ? { prompt: promptOverride } : {}),
       ...(reflexOptions?.modelOverride?.provider ? { provider: reflexOptions.modelOverride.provider } : {}),
       ...(reflexOptions?.modelOverride?.model ? { model: reflexOptions.modelOverride.model } : {}),
       ...(reflexOptions?.effortOverride ? { effort: reflexOptions.effortOverride } : {}),
@@ -582,9 +607,8 @@ export class GatewayProcessManager {
     config = _resolved.value;
 
     // `prompt` is the task instruction; `systemPrompt` is the separate system context.
-    // Fallback chain: explicit prompt > systemPrompt (legacy) > generic instruction.
-    const prompt = (config.prompt as string | undefined)
-      ?? "Execute your assigned task.";
+    // Fallback chain: explicit prompt > task > manifest description > description > systemPrompt > generic instruction.
+    const prompt = resolveGatewayRunPrompt(config);
 
     let shellLease: ShellLease | undefined;
     try {

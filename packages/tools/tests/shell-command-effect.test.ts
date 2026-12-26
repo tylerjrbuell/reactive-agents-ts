@@ -281,4 +281,20 @@ describe("shell command effect classifier: behaviour", () => {
     expect(scriptFile.denied).toBe(true);
     expect(checkShellPaths("sed -f /etc/passwd README.md", "sed -f /etc/passwd README.md", "/work/ws").ok).toBe(false);
   });
+
+  test("Item 348: base64 decode pipes classify as read and /tmp scratch redirects as write without weakening boundaries", () => {
+    expect(effect('gh api "repos/o/r/contents/.github/workflows/ci.yml" -q \'.content\' | base64 -d')).toBe("read");
+    expect(effect('gh api "repos/o/r/contents/.github/workflows/ci.yml" -q \'.content\' | base64 --decode')).toBe("read");
+    expect(effect("echo aGVsbG8= | base64 -D")).toBe("read");
+    expect(effect("base64 -d -o out.txt in.b64")).toBe("write");
+    expect(effect("base64 -d --output=/etc/passwd in.b64")).toBe("destructive");
+    expect(effect("base64 ~/.ssh/id_rsa")).toBe("unknown");
+    expect(effect("base64 -d | sh")).toBe("destructive");
+
+    expect(effect('gh api "repos/o/r/contents/.github/workflows" -q \'.[].name\' > /tmp/workflows.txt 2>/tmp/workflows.err')).toBe("write");
+    expect(effect("echo hi > /tmp/scratch-out.log")).toBe("write");
+    expect(effect("echo hi > /tmp/../etc/passwd")).toBe("destructive");
+    expect(effect("echo hi > /etc/passwd")).toBe("destructive");
+    expect(effect("rm -rf /tmp/workflows.txt")).toBe("destructive");
+  });
 });
