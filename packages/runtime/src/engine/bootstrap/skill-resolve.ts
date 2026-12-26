@@ -145,6 +145,7 @@ export const resolveRunSkills = (args: {
     const runPins = readRunSkillPins(task);
 
     let bootstrapAutoActivated: readonly string[] = [];
+    const runPinsLower = new Set(runPins.map((n) => n.toLowerCase()));
     const resolved = yield* resolver
       .resolve({
         taskDescription: extractIntentText(task.input, task.metadata),
@@ -155,7 +156,9 @@ export const resolveRunSkills = (args: {
       })
       .pipe(
         Effect.map((r) => {
-          bootstrapAutoActivated = r.autoActivate.map((s) => s.name);
+          bootstrapAutoActivated = r.autoActivate
+            .map((s) => s.name)
+            .filter((n) => !runPinsLower.has(n.toLowerCase()));
           return withRunPins(r, runPins);
         }),
         Effect.catchAll(() => Effect.succeed(EMPTY)),
