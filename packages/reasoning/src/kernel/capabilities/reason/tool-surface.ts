@@ -176,6 +176,8 @@ export interface OfferState {
   readonly notesSaved?: boolean;
   /** Call time only: a tool result in the thread names a recall key (or calibration says the model uses recall). */
   readonly recallKeySurfaced?: boolean;
+  /** True when unloaded lazy MCP servers exist that can still be discovered/loaded. */
+  readonly hasUnloadedLazyMcp?: boolean;
 }
 
 /**
@@ -225,7 +227,7 @@ interface MetaReadiness {
  */
 const META_OFFER_PRECONDITIONS: Readonly<Record<string, MetaReadiness>> = {
   [DISCOVER_TOOLS]: {
-    offered: (s) => s.permittedDomain.some((ts) => !s.flooredNames.has(ts.name)),
+    offered: (s) => s.hasUnloadedLazyMcp === true || s.permittedDomain.some((ts) => !s.flooredNames.has(ts.name)),
     hiddenReason: "hidden: nothing to discover (every permitted tool is visible)",
     notReady: "every tool you may use is already in your tool list. Call the one you need directly.",
   },
@@ -753,6 +755,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     flooredNames,
     usedSet,
     ...(inputs.iteration !== undefined ? { iteration: inputs.iteration } : {}),
+    ...((inputs.lazyLoadTools?.length ?? 0) > 0 ? { hasUnloadedLazyMcp: true } : {}),
   };
   const offerHidden = new Map<string, string>();
   const notReady = new Map<string, string>();
