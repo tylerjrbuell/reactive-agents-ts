@@ -13,6 +13,9 @@ import { join } from "node:path";
 
 import type { ToolEffect } from "../src/read-only.js";
 import { classifyShellCommand } from "../src/skills/shell-command-effect.js";
+import { checkShellInput } from "../src/skills/shell-input-denial.js";
+import { checkShellPaths } from "../src/skills/shell-path-guard.js";
+import { DEFAULT_BLOCKED_RULES } from "../src/skills/shell-execution.js";
 
 interface Row {
   readonly command: string;
@@ -229,5 +232,53 @@ describe("shell command effect classifier: behaviour", () => {
     expect(effect("git clone https://github.com/o/r ../escape")).toBe("destructive");
     expect(effect("git clone -c core.sshCommand=id https://github.com/o/r sub")).toBe("destructive");
     expect(effect("git clone -u id https://github.com/o/r sub")).toBe("destructive");
+  });
+
+  test("QA-R7 P1: nested $(...) inside outer double quotes tracks argument position accurately", () => {
+    const classifierPolicy = {
+      allowedCommands: ["echo", "git", "sed"],
+      blockedRules: DEFAULT_BLOCKED_RULES,
+      customBlocklist: false,
+      allowlistMode: "classifier" as const,
+    };
+    const benignLoop = 'for sha in abc123; do echo "$sha $(git log -1 --format=%s "$sha")"; done';
+    expect(effect(benignLoop)).toBe("read");
+    expect(checkShellInput({ command: benignLoop }, classifierPolicy, "/work/ws").denied).toBe(false);
+
+    // Dynamic position-0 commands and unbound variables MUST remain hard-blocked / destructive.
+    expect(checkShellInput({ command: 'cmd=rm; echo "$($cmd)"' }, classifierPolicy, "/work/ws").denied).toBe(true);
+    expect(checkShellInput({ command: "$(echo rm) file" }, classifierPolicy, "/work/ws").denied).toBe(true);
+    expect(checkShellInput({ command: "cmd=rm; $cmd file" }, classifierPolicy, "/work/ws").denied).toBe(true);
+    expect(checkShellInput({ command: "echo $OPENAI_API_KEY" }, classifierPolicy, "/work/ws").denied).toBe(true);
+    expect(effect('cmd=rm; echo "$($cmd)"')).toBe("destructive");
+    expect(effect("$(echo rm) file")).toBe("destructive");
+    expect(effect("cmd=rm; $cmd file")).toBe("destructive");
+  });
+
+  test("QA-R7 P1: sed script arguments are exempt from host-FS path confinement while file operands stay confined", () => {
+    const classifierPolicy = {
+      allowedCommands: ["sed"],
+      blockedRules: DEFAULT_BLOCKED_RULES,
+      customBlocklist: false,
+      allowlistMode: "classifier" as const,
+    };
+    expect(effect("sed -n '/pat/p' package.json")).toBe("read");
+    expect(checkShellInput({ command: "sed -n '/pat/p' package.json" }, classifierPolicy, "/work/ws").denied).toBe(false);
+    expect(effect("sed -e '/foo/p' README.md")).toBe("read");
+    expect(checkShellInput({ command: "sed -e '/foo/p' README.md" }, classifierPolicy, "/work/ws").denied).toBe(false);
+    expect(checkShellInput({ command: "sed -e '/foo/p' -e '/bar/d' README.md" }, classifierPolicy, "/work/ws").denied).toBe(false);
+
+    // Outside-sandbox file operands and -f script files MUST stay blocked!
+    const outsideOperand = checkShellInput({ command: "sed -n '/pat/p' /etc/passwd" }, classifierPolicy, "/work/ws");
+    expect(outsideOperand.denied).toBe(true);
+    expect(outsideOperand.audit?.reason).toBe("unsafe-path");
+
+    const sameTextOperand = checkShellInput({ command: "sed -n '/etc/passwd' /etc/passwd" }, classifierPolicy, "/work/ws");
+    expect(sameTextOperand.denied).toBe(true);
+    expect(sameTextOperand.audit?.reason).toBe("unsafe-path");
+
+    const scriptFile = checkShellInput({ command: "sed -f /etc/passwd README.md" }, classifierPolicy, "/work/ws");
+    expect(scriptFile.denied).toBe(true);
+    expect(checkShellPaths("sed -f /etc/passwd README.md", "sed -f /etc/passwd README.md", "/work/ws").ok).toBe(false);
   });
 });
