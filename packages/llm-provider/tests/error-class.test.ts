@@ -2,6 +2,7 @@
 import { describe, it, expect } from "bun:test";
 import { NETWORK_FAULT, classifyProviderError, isLLMErrorClass, recoveryFor } from "../src/error-class.js";
 import { mapProviderError, oneLineReason } from "../src/provider-error.js";
+import { isRetryableLLMError } from "../src/retry.js";
 import { LLMTimeoutError } from "../src/errors.js";
 import type { LLMErrorClass, LLMRecovery } from "../src/error-class.js";
 
@@ -388,5 +389,58 @@ describe("Ollama invalid tool arguments / JSON repair -> malformed_output", () =
         retryable: false,
       });
     }
+  });
+});
+
+describe("Ollama xml.UnmarshalError and llama-server invalid tool call arguments -> malformed_output", () => {
+  it("classifies status-less Ollama xml.UnmarshalError as malformed_output (retryable)", () => {
+    expect(
+      classifyProviderError({
+        providerId: "ollama",
+        status: undefined,
+        message: "expected element type <function> but have <parameter>",
+      }),
+    ).toEqual({ errorClass: "malformed_output", retryable: true });
+  });
+
+  it("classifies HTTP 500 Ollama xml.UnmarshalError as malformed_output (NOT provider_5xx)", () => {
+    expect(
+      classifyProviderError({
+        providerId: "ollama",
+        status: 500,
+        message: "expected element type <function> but have <parameter>",
+      }),
+    ).toEqual({ errorClass: "malformed_output", retryable: true });
+  });
+
+  it("classifies wrapped Ollama xml.UnmarshalError as malformed_output (retryable)", () => {
+    expect(
+      classifyProviderError({
+        providerId: "ollama",
+        status: undefined,
+        message: "ollama request failed: expected element type <function> but have <parameter>",
+      }),
+    ).toEqual({ errorClass: "malformed_output", retryable: true });
+  });
+
+  it("classifies llama-server invalid tool call arguments as malformed_output (retryable)", () => {
+    expect(
+      classifyProviderError({
+        providerId: "ollama",
+        status: undefined,
+        message: 'llama-server returned invalid tool call arguments for "todo": unexpected end of JSON input',
+      }),
+    ).toEqual({ errorClass: "malformed_output", retryable: true });
+  });
+
+  it("maps Ollama xml.UnmarshalError to retryable LLMMalformedOutputError", () => {
+    const err = mapProviderError(
+      new Error("expected element type <function> but have <parameter>"),
+      "ollama",
+      "qwen3.5:latest",
+    );
+    expect(err._tag).toBe("LLMMalformedOutputError");
+    expect((err as { retryable?: boolean }).retryable).toBe(true);
+    expect(isRetryableLLMError(err)).toBe(true);
   });
 });
