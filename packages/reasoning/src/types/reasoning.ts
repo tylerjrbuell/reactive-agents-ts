@@ -5,7 +5,12 @@ import { ReasoningStepSchema } from "./step.js";
 // ─── Reasoning Strategy ───
 // Canonical definition lives in @reactive-agents/core.
 // Re-export here so downstream reasoning code can import from either package.
-import { ReasoningStrategy } from "@reactive-agents/core";
+import {
+  PauseReasonKindSchema,
+  PendingApprovalBatchSchema,
+  ReasoningStrategy,
+  TrustGrantSchema,
+} from "@reactive-agents/core";
 import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 export { ReasoningStrategy };
 
@@ -108,7 +113,16 @@ export const ReasoningMetadataSchema = Schema.Struct({
   harnessAuthoredOutput: Schema.optional(Schema.Boolean),
   /** Durable approval pause: the stored tool call awaiting a human decision. */
   awaitingApprovalFor: Schema.optional(
-    Schema.Struct({ gateId: Schema.String, toolName: Schema.String, args: Schema.Unknown }),
+    Schema.Struct({
+      gateId: Schema.String,
+      toolName: Schema.String,
+      args: Schema.Unknown,
+      effect: Schema.optional(Schema.String),
+      reason: Schema.optional(Schema.String),
+      pauseReasonKind: Schema.optional(PauseReasonKindSchema),
+      expiredGrant: Schema.optional(TrustGrantSchema),
+      batch: Schema.optional(PendingApprovalBatchSchema),
+    }),
   ),
   /** Durable interaction pause: the `request_user_input` descriptor awaiting a response. */
   awaitingInteractionFor: Schema.optional(

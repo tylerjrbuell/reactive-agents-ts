@@ -28,9 +28,11 @@ import {
   generateTaskId,
   AgentId,
   EventBus,
+  TrustGrantStore,
   childContext,
 } from "@reactive-agents/core";
 import { startChildRun } from "./child-run.js";
+import { currentFileRoot } from "@reactive-agents/tools";
 import type {
   ParentContext,
   SpawnToolOptions,
@@ -67,6 +69,10 @@ import {
   withSubAgentToolNote,
 } from "./sub-agent-tool-names.js";
 import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
+import {
+  narrowChildToolPolicy,
+  narrowChildTrustGrantStore,
+} from "./sub-agent-trust-narrowing.js";
 
 /** Registration entry produced by both helpers — `(toolDef, handler)` pair. */
 export interface LocalAgentToolRegistration {
@@ -149,6 +155,8 @@ export interface LocalAgentCall {
   readonly sharedEventBus?: LightRuntimeOptions["sharedEventBus"];
   /** Strict child ceiling (the parent's remaining allowance); absent = the child runs unbudgeted as before. */
   readonly budgetLimits?: LightRuntimeOptions["budgetLimits"];
+  /** Monotonically narrowed child tool policy + TrustGrantStore view. */
+  readonly toolPolicy?: LightRuntimeOptions["toolPolicy"];
 }
 
 /**
@@ -189,6 +197,7 @@ export const localAgentRuntimeOptions = (
     requiredTools: effectiveRequired,
     sharedEventBus: call.sharedEventBus,
     ...(call.budgetLimits !== undefined ? { budgetLimits: call.budgetLimits } : {}),
+    ...(call.toolPolicy !== undefined ? { toolPolicy: call.toolPolicy } : {}),
     ...(maxCallsPerTool !== undefined ? { maxCallsPerTool } : {}),
     // The parent's approval policy (coerced to block in buildLightRuntimeConfig),
     // task contract, fabrication guard and grounding: the same mapping spawn-agent
@@ -357,6 +366,29 @@ export const createLocalAgentToolRegistration = (
         );
         const busOpt = yield* Effect.serviceOption(EventBus);
         const sharedEventBus = busOpt._tag === "Some" ? busOpt.value : undefined;
+        const parentGrantStoreOpt = yield* Effect.serviceOption(TrustGrantStore);
+        const parentGrantStore =
+          parentGrantStoreOpt._tag === "Some"
+            ? parentGrantStoreOpt.value
+            : deps.parentToolPolicy?.trustGrantStore;
+        const parentWorkspaceRoot = yield* currentFileRoot;
+        const childBasePolicy = narrowChildToolPolicy(deps.parentToolPolicy, { access });
+        const allowedList = narrowed.toolsOff ? [] : (perCallTools ?? gatedUniverse ?? agentCfg.tools);
+        const allowedSet = allowedList !== undefined ? new Set(allowedList) : undefined;
+        const permits = allowedSet !== undefined ? (name: string) => allowedSet.has(name) : undefined;
+        const narrowedGrantStore =
+          parentGrantStore !== undefined
+            ? narrowChildTrustGrantStore(parentGrantStore, {
+                ...(childBasePolicy?.posture !== undefined ? { childPosture: childBasePolicy.posture } : {}),
+                access,
+                ...(permits !== undefined ? { permits } : {}),
+                ...(parentWorkspaceRoot !== undefined ? { workspaceRoot: parentWorkspaceRoot } : {}),
+              })
+            : undefined;
+        const childToolPolicy = narrowChildToolPolicy(deps.parentToolPolicy, {
+          access,
+          ...(narrowedGrantStore !== undefined ? { trustGrantStore: narrowedGrantStore } : {}),
+        });
 
         const subRuntime = createLightRuntime(
           localAgentRuntimeOptions(agentCfg, deps, {
@@ -368,6 +400,7 @@ export const createLocalAgentToolRegistration = (
             ...(narrowed.toolsOff ? { toolsOff: true } : {}),
             sharedEventBus,
             ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
+            ...(childToolPolicy !== undefined ? { toolPolicy: childToolPolicy } : {}),
           }),
         );
 

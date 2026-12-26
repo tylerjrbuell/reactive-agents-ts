@@ -24,7 +24,7 @@
 // live as pure FREE functions here (not methods) to honor that plain-data
 // contract and the codebase's readonly-immutable state convention.
 
-import type { ChecklistItemOp, ChecklistItemOrigin } from "@reactive-agents/core";
+import type { ChecklistItemOp, ChecklistItemOrigin, TrustScope } from "@reactive-agents/core";
 import type { PostCondition } from "../capabilities/verify/post-condition-types.js";
 import type { RequirementKind } from "../contract/run-contract.js";
 
@@ -353,6 +353,50 @@ export interface ModelEscalationEntry extends LedgerEntryBase {
   readonly entropyScores: number;
 }
 
+/** A scoped TrustGrant was created or updated from an approval decision. */
+export interface GrantCreatedEntry extends LedgerEntryBase {
+  readonly kind: "grant-created";
+  readonly grantId: string;
+  readonly scope: TrustScope;
+  readonly target: string;
+  readonly scopeOwnerId?: string;
+  readonly workspaceRoot?: string;
+  readonly expiresAt?: number;
+  readonly maxCalls?: number;
+  readonly maxCost?: number;
+}
+
+/** A tool call was authorized by an active scoped TrustGrant without pausing. */
+export interface GrantMatchedEntry extends LedgerEntryBase {
+  readonly kind: "grant-matched";
+  readonly grantId: string;
+  readonly scope: TrustScope;
+  readonly target: string;
+  readonly toolName: string;
+  readonly toolCallId?: string;
+}
+
+/** A previously matching TrustGrant was expired or exhausted and triggered re-approval. */
+export interface GrantExpiredEntry extends LedgerEntryBase {
+  readonly kind: "grant-expired";
+  readonly grantId: string;
+  readonly scope: TrustScope;
+  readonly target: string;
+  readonly toolName: string;
+  readonly expiredReason: "ttl" | "max-calls" | "max-cost" | "revoked";
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+}
+
+/** A scoped TrustGrant was revoked. */
+export interface GrantRevokedEntry extends LedgerEntryBase {
+  readonly kind: "grant-revoked";
+  readonly grantId: string;
+  readonly scope?: TrustScope;
+  readonly target?: string;
+  readonly reason?: string;
+}
+
 /** The append-only entry union. */
 export type LedgerEntry =
   | ToolInvocationEntry
@@ -371,7 +415,11 @@ export type LedgerEntry =
   | PlanFindingEntry
   | UserSteeringEntry
   | ApprovalJudgedEntry
-  | ModelEscalationEntry;
+  | ModelEscalationEntry
+  | GrantCreatedEntry
+  | GrantMatchedEntry
+  | GrantExpiredEntry
+  | GrantRevokedEntry;
 
 /**
  * The fact families the ledger can record — DERIVED from {@link LedgerEntry}

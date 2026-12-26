@@ -111,16 +111,16 @@ export interface KernelMeta {
   /** Optional structured rationale for the termination (v0.11.x). Surfaced via KernelStateSnapshotEvent.terminationRationale. */
   readonly terminationRationale?: import("@reactive-agents/core").Rationale;
   /**
-   * Durable HITL (Phase D): set when the act capability gates a flagged pending
-   * tool call in durable detach mode. Serialized into the checkpoint so the
-   * paused call survives a crash; consumed by the runner's resume re-entry to
-   * either execute (approved) or skip-and-observe (denied) the stored call.
+   * Durable HITL (Phase D) & TrustGrant batch pause metadata: set when the act
+   * capability gates one or more pending tool calls in durable detach mode.
+   * Serialized into the checkpoint so paused calls (and optional batch metadata,
+   * structured `pauseReasonKind`, and `expiredGrant`) survive a crash; consumed
+   * by the runner's resume re-entry to execute (approved) or skip-and-observe
+   * (denied) the stored call.
+   *
+   * Canonical type lives in `capabilities/act/detach-gate.ts` (`AwaitingApprovalMeta`).
    */
-  readonly awaitingApprovalFor?: {
-    readonly gateId: string;
-    readonly toolName: string;
-    readonly args: unknown;
-  };
+  readonly awaitingApprovalFor?: import("../capabilities/act/detach-gate.js").AwaitingApprovalMeta;
   /**
    * Durable pause (Task 9): set when the act capability intercepts a
    * `request_user_input` tool call. Serialized into the checkpoint so a
@@ -752,17 +752,17 @@ export interface KernelInput {
    */
   readonly resumeState?: KernelState;
   /**
-   * Durable HITL (Phase D): a human's approval decision threaded in on a resumed
-   * run by `ReactiveAgent.approveRun`/`denyRun` (via the run slot
-   * `approvalDecisionSlot`, read + forwarded in `reasoning-think.ts`). Read by the runner at
-   * loop top together with `state.meta.awaitingApprovalFor`: approved → execute
-   * the stored call without re-thinking; denied → observe the denial + continue.
+   * Durable HITL (Phase D) & scoped TrustGrant resume decision: threaded in on
+   * a resumed run by `ReactiveAgent.approveRun`/`denyRun` (via the run slot
+   * `approvalDecisionSlot`, read + forwarded in `reasoning-think.ts`). Read by
+   * the runner at loop top together with `state.meta.awaitingApprovalFor`:
+   * approved → persists optional `grant` once via `TrustGrantStore`, executes
+   * the stored call without re-thinking, and atomically re-evaluates held batch
+   * calls; denied → observes the denial + continues.
+   *
+   * Canonical type lives in `loop/runner-resume-reentry.ts` (`ApprovalDecisionInput`).
    */
-  readonly approvalDecision?: {
-    readonly gateId: string;
-    readonly status: "approved" | "denied";
-    readonly reason?: string;
-  };
+  readonly approvalDecision?: import("../loop/runner-resume-reentry.js").ApprovalDecisionInput;
   /**
    * Agentic-UI durable interaction rail (Task 10): a human's response to a paused
    * `request_user_input` interaction, threaded in on a resumed run by

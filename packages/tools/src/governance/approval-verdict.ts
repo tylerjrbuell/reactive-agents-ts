@@ -10,6 +10,12 @@
  *     `policy.explicit === true`) lifts it; a bare `defaultAction` allow does not.
  * Matches `ToolService.execute`.
  */
+import type {
+  PauseReasonKind,
+  TrustGrant,
+  TrustGrantId,
+  TrustScope,
+} from "@reactive-agents/core";
 import type { ToolEffect } from "../read-only.js";
 import type { ToolPolicyDecision } from "./tool-policy-gate.js";
 
@@ -35,6 +41,18 @@ export interface ApprovalVerdict {
   readonly effect?: ToolEffect;
   readonly kind?: "policy-denied" | "budget-exceeded";
   readonly reason?: string;
+  /** Structured pause reason echoed from `ToolPolicyDecision`. */
+  readonly pauseReasonKind?: PauseReasonKind;
+  /** Matched TrustGrant id echoed from `ToolPolicyDecision`. */
+  readonly matchedGrantId?: TrustGrantId;
+  /** Matched TrustGrant scope echoed from `ToolPolicyDecision`. */
+  readonly matchedGrantScope?: TrustScope;
+  /** Matched TrustGrant canonical target echoed from `ToolPolicyDecision`. */
+  readonly matchedGrantTarget?: string;
+  /** Expired or exhausted TrustGrant echoed when `pauseReasonKind === "grant-expired"`. */
+  readonly expiredGrant?: TrustGrant;
+  /** True when the non-overridable Safe Floor triggered. */
+  readonly safeFloor?: boolean;
 }
 
 /**
@@ -47,10 +65,19 @@ export interface ApprovalVerdict {
  */
 export function combineApprovalVerdict(input: ApprovalVerdictInput): ApprovalVerdict {
   const { policy, inputsRequireApproval } = input;
+  const grantEcho = {
+    ...(policy?.pauseReasonKind !== undefined ? { pauseReasonKind: policy.pauseReasonKind } : {}),
+    ...(policy?.matchedGrantId !== undefined ? { matchedGrantId: policy.matchedGrantId } : {}),
+    ...(policy?.matchedGrantScope !== undefined ? { matchedGrantScope: policy.matchedGrantScope } : {}),
+    ...(policy?.matchedGrantTarget !== undefined ? { matchedGrantTarget: policy.matchedGrantTarget } : {}),
+    ...(policy?.expiredGrant !== undefined ? { expiredGrant: policy.expiredGrant } : {}),
+    ...(policy?.safeFloor === true ? { safeFloor: true } : {}),
+  };
   const echo = {
     ...(policy?.effect !== undefined ? { effect: policy.effect } : {}),
     ...(policy?.kind !== undefined ? { kind: policy.kind } : {}),
     ...(policy?.reason !== undefined ? { reason: policy.reason } : {}),
+    ...grantEcho,
   };
   if (policy?.decision === "deny") {
     return { action: "deny", source: "policy-gate", ...echo };
@@ -64,11 +91,13 @@ export function combineApprovalVerdict(input: ApprovalVerdictInput): ApprovalVer
       action: "require-approval",
       source: "tool-inputs",
       ...(policy?.effect !== undefined ? { effect: policy.effect } : {}),
+      ...grantEcho,
     };
   }
   return {
     action: "allow",
     source: policy !== undefined ? "policy-gate" : "none",
     ...(policy?.effect !== undefined ? { effect: policy.effect } : {}),
+    ...grantEcho,
   };
 }

@@ -32,6 +32,7 @@ import {
   generateTaskId,
   AgentId,
   EventBus,
+  TrustGrantStore,
   rootContext,
   childContext,
 } from "@reactive-agents/core";
@@ -40,7 +41,7 @@ import { childAgentsSlot, type ChildAgentHandle, type ChildContinuationRunner, t
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
-import { backgroundNextStep, MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
+import { backgroundNextStep, currentFileRoot, MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
@@ -100,6 +101,10 @@ import {
   toolPolicyGate,
   type SubAgentToolPolicy,
 } from "./sub-agent-delegation-policy.js";
+import {
+  narrowChildToolPolicy,
+  narrowChildTrustGrantStore,
+} from "./sub-agent-trust-narrowing.js";
 
 /** Per-task arguments for a single sub-agent dispatch. */
 export interface SubAgentTaskArgs {
@@ -139,6 +144,8 @@ export interface ParentSafetyRails {
   readonly parentGrounding?: import("../types.js").GroundingOptions;
   /** Parent's approval policy as `resolveApprovalPolicy` returns it, judge settings included (child mode: buildLightRuntimeConfig). */
   readonly parentApprovalPolicy?: import("../types.js").ApprovalPolicyConfig;
+  /** Parent's runtime tool policy (posture, rules, egress, trustGrantStore) — narrowed monotonically onto every child. */
+  readonly parentToolPolicy?: import("../../runtime-policy-layer.js").RuntimeToolPolicyOptions;
   /** Parent's user prices (`withModelPricing` / dynamic pricing): a strict child must price its calls the same. */
   readonly parentPricingRegistry?: LightRuntimeOptions["pricingRegistry"];
   /** The spawning agent's own run budget: a strict ceiling in it caps each child (sub-agent-strict-budget.ts). */
@@ -480,6 +487,27 @@ export const startSubAgentTask = (
         hasSpawnTools: registerChildSpawn && !childHasNoTools,
       }),
     );
+    const parentGrantStoreOpt = yield* Effect.serviceOption(TrustGrantStore);
+    const parentGrantStore =
+      parentGrantStoreOpt._tag === "Some"
+        ? parentGrantStoreOpt.value
+        : deps.parentToolPolicy?.trustGrantStore;
+    const parentWorkspaceRoot = yield* currentFileRoot;
+    const childBasePolicy = narrowChildToolPolicy(deps.parentToolPolicy, { access });
+    const narrowedGrantStore =
+      parentGrantStore !== undefined
+        ? narrowChildTrustGrantStore(parentGrantStore, {
+            ...(childBasePolicy?.posture !== undefined ? { childPosture: childBasePolicy.posture } : {}),
+            access,
+            permits,
+            ...(parentWorkspaceRoot !== undefined ? { workspaceRoot: parentWorkspaceRoot } : {}),
+          })
+        : undefined;
+    const childToolPolicy = narrowChildToolPolicy(deps.parentToolPolicy, {
+      access,
+      ...(narrowedGrantStore !== undefined ? { trustGrantStore: narrowedGrantStore } : {}),
+    });
+
     const subRuntime = createLightRuntime({
       agentId,
       // `agentId` is uniquified for correlation (`sub-<name>-<8 hex>`), which is
@@ -534,6 +562,7 @@ export const startSubAgentTask = (
       //    Approval is coerced to block INSIDE createLightRuntime (no durable
       //    store here → detach would strand the child).
       ...inheritedSafetyRails(deps),
+      ...(childToolPolicy !== undefined ? { toolPolicy: childToolPolicy } : {}),
       ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
       ...(parentMaxCallsPerTool !== undefined ? { maxCallsPerTool: parentMaxCallsPerTool } : {}),
     });
@@ -589,6 +618,7 @@ export const startSubAgentTask = (
           const childDeps: SubAgentExecutorDeps = {
             ...deps,
             parentBudgetLimits: childBudget.budgetLimits,
+            ...(childToolPolicy !== undefined ? { parentToolPolicy: childToolPolicy } : {}),
             // A read-only child's own children stay read-only.
             ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
           };

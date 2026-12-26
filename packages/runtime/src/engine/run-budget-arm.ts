@@ -106,6 +106,28 @@ export const armRunBudget = <T extends { readonly id: unknown; readonly agentId?
  * call had no known price, `ctx.cost` is a lower bound and the split records
  * `costComplete: false` (read through reasoning's `costSumOf`).
  */
+const isPausedMetadata = (metadata: Readonly<Record<string, unknown>>): boolean => {
+  if (
+    metadata.awaitingApprovalFor !== undefined ||
+    metadata.awaitingInteractionFor !== undefined ||
+    metadata.terminatedBy === "awaiting-approval" ||
+    metadata.terminatedBy === "awaiting-interaction"
+  ) {
+    return true;
+  }
+  const rr = metadata.reasoningResult;
+  if (typeof rr !== "object" || rr === null) return false;
+  const rrMeta = (rr as { readonly metadata?: unknown }).metadata;
+  if (typeof rrMeta !== "object" || rrMeta === null) return false;
+  const rec = rrMeta as Readonly<Record<string, unknown>>;
+  return (
+    rec.awaitingApprovalFor !== undefined ||
+    rec.awaitingInteractionFor !== undefined ||
+    rec.terminatedBy === "awaiting-approval" ||
+    rec.terminatedBy === "awaiting-interaction"
+  );
+};
+
 export const settleRunSpend = <C extends Pick<ExecutionContext, "tokensUsed" | "cost" | "metadata">>(
   ctx: C,
 ): Effect.Effect<C> =>
@@ -120,7 +142,8 @@ export const settleRunSpend = <C extends Pick<ExecutionContext, "tokensUsed" | "
     // run's cost stays a lower bound.
     const children = yield* getRunSlot(childAgentsSlot);
     const unfinished = children.runningBackground() > 0;
-    if (unfinished) yield* children.close();
+    const paused = isPausedMetadata(ctx.metadata as Readonly<Record<string, unknown>>);
+    if (unfinished && !paused) yield* children.close();
     if (unfinished) yield* addRunSpend(UNKNOWN_SPEND);
     const meter = yield* FiberRef.get(CurrentRunBudget);
     if (meter === null) return ctx;

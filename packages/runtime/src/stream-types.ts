@@ -1,4 +1,4 @@
-import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind, UnconsumedSteering, ContextWindowSize } from "@reactive-agents/core";
+import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, PauseReasonKind, PendingApprovalBatch, RunControlKind, UnconsumedSteering, ContextWindowSize } from "@reactive-agents/core";
 import type { AgentResultMetadata } from "./builder.js";
 import type { AgentOutcome } from "./builder/agent-result.js";
 
@@ -37,6 +37,10 @@ export type AgentStreamEvent =
         readonly gateId: string;
         readonly toolName: string;
         readonly args: unknown;
+        readonly pauseReasonKind?: PauseReasonKind;
+        readonly effect?: string;
+        readonly reason?: string;
+        readonly batch?: PendingApprovalBatch;
       };
       /** Agentic-UI interaction rail (Task 10): the paused interaction descriptor, present when the run paused for user interaction. */
       readonly pendingInteraction?: {
@@ -129,6 +133,10 @@ export type AgentStreamEvent =
       readonly args: unknown;
       /** The sub-agent asking (its name) when the gated call runs inside one; absent for the agent's own calls. */
       readonly subAgent?: string;
+      readonly pauseReasonKind?: PauseReasonKind;
+      readonly effect?: string;
+      readonly reason?: string;
+      readonly batch?: PendingApprovalBatch;
     }
   | {
       /**

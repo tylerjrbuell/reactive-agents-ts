@@ -27,8 +27,18 @@
  */
 import { Cause, Effect, Option } from "effect";
 import {
+  TrustGrantStore,
+  type MCPToolAnnotationsLike,
+  type PauseReasonKind,
+  type TrustGrant,
+  type TrustGrantApprovalPayload,
+  type TrustGrantId,
+  type TrustScope,
+} from "@reactive-agents/core";
+import {
   ToolPolicyGate,
   combineApprovalVerdict,
+  currentFileRoot,
   inspectToolPolicyGate,
   preflightToolCall,
   resolveToolEffect,
@@ -47,6 +57,8 @@ export interface ApprovalDecision {
   readonly reason?: string;
   /** Optional typed audit fact produced by `answer-for-me` (System-1 or red-line floor). */
   readonly judgment?: ApprovalJudgedFact;
+  /** Optional scoped TrustGrant to persist alongside an approval. */
+  readonly grant?: TrustGrantApprovalPayload;
 }
 
 /**
@@ -92,6 +104,18 @@ export interface PendingApproval {
    * enforce it; the decider does (and should deny on expiry).
    */
   readonly timeoutMs?: number;
+  /** Structured pause reason kind from `ToolPolicyGate`, when known. */
+  readonly pauseReasonKind?: PauseReasonKind;
+  /** Matched TrustGrant id, when known. */
+  readonly matchedGrantId?: TrustGrantId;
+  /** Matched TrustGrant scope, when known. */
+  readonly matchedGrantScope?: TrustScope;
+  /** Matched TrustGrant canonical target, when known. */
+  readonly matchedGrantTarget?: string;
+  /** Expired or exhausted TrustGrant that triggered re-approval, when applicable. */
+  readonly expiredGrant?: TrustGrant;
+  /** True when the non-overridable Safe Floor guard triggered. */
+  readonly safeFloor?: boolean;
 }
 
 // ── The approval policy, one shape per pipeline stage ─────────────────────────
@@ -213,6 +237,12 @@ export interface ApprovalVerdictSummary {
   readonly effect?: ToolEffect;
   readonly kind?: ApprovalVerdict["kind"];
   readonly reason?: string;
+  readonly pauseReasonKind?: PauseReasonKind;
+  readonly matchedGrantId?: TrustGrantId;
+  readonly matchedGrantScope?: TrustScope;
+  readonly matchedGrantTarget?: string;
+  readonly expiredGrant?: TrustGrant;
+  readonly safeFloor?: boolean;
 }
 
 const summarize = (v: ApprovalVerdict): ApprovalVerdictSummary | undefined =>
@@ -223,6 +253,12 @@ const summarize = (v: ApprovalVerdict): ApprovalVerdictSummary | undefined =>
         ...(v.effect !== undefined ? { effect: v.effect } : {}),
         ...(v.kind !== undefined ? { kind: v.kind } : {}),
         ...(v.reason !== undefined ? { reason: v.reason } : {}),
+        ...(v.pauseReasonKind !== undefined ? { pauseReasonKind: v.pauseReasonKind } : {}),
+        ...(v.matchedGrantId !== undefined ? { matchedGrantId: v.matchedGrantId } : {}),
+        ...(v.matchedGrantScope !== undefined ? { matchedGrantScope: v.matchedGrantScope } : {}),
+        ...(v.matchedGrantTarget !== undefined ? { matchedGrantTarget: v.matchedGrantTarget } : {}),
+        ...(v.expiredGrant !== undefined ? { expiredGrant: v.expiredGrant } : {}),
+        ...(v.safeFloor === true ? { safeFloor: true } : {}),
       }
     : undefined;
 
@@ -239,6 +275,24 @@ type EffectFields = Pick<ToolDefinition, "mutatesExternalState" | "requiresAppro
 
 const hasEffectFields = (def: object): def is EffectFields =>
   "requiresApproval" in def && typeof def.requiresApproval === "boolean";
+
+const readMcpServer = (def: object | undefined): string | undefined =>
+  def !== undefined && "mcpServer" in def && typeof def.mcpServer === "string"
+    ? def.mcpServer
+    : undefined;
+
+const readAnnotations = (def: object | undefined): MCPToolAnnotationsLike | undefined => {
+  if (def === undefined || !("annotations" in def)) return undefined;
+  const raw = def.annotations;
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw)
+    ? (raw as MCPToolAnnotationsLike)
+    : undefined;
+};
+
+const readAnnotationsHash = (def: object | undefined): string | undefined =>
+  def !== undefined && "annotationsHash" in def && typeof def.annotationsHash === "string"
+    ? def.annotationsHash
+    : undefined;
 
 /**
  * THE approval decision for one call. Tool inputs (`policy.tools`, `requireFor`,
@@ -284,6 +338,10 @@ export function decideCallApproval(
       );
     const definitionInputs = inputsRequireApproval && !explicitInputs;
     const effect = def !== undefined && hasEffectFields(def) ? resolveToolEffect(def, argRecord) : undefined;
+    const workspaceRoot = yield* currentFileRoot;
+    const mcpServer = readMcpServer(def);
+    const annotations = readAnnotations(def);
+    const annotationsHash = readAnnotationsHash(def);
     const decision = yield* inspectToolPolicyGate(gateOpt.value, {
       toolName,
       riskLevel: def !== undefined && "riskLevel" in def && typeof def.riskLevel === "string" ? def.riskLevel : undefined,
@@ -291,7 +349,11 @@ export function decideCallApproval(
       arguments: argRecord,
       agentId: ctx.agentId ?? "kernel",
       sessionId: ctx.sessionId ?? "kernel",
+      workspaceRoot,
       ...(effect !== undefined ? { effect } : {}),
+      ...(mcpServer !== undefined ? { mcpServer } : {}),
+      ...(annotations !== undefined ? { annotations } : {}),
+      ...(annotationsHash !== undefined ? { annotationsHash } : {}),
     });
     return combineApprovalVerdict({
       inputsRequireApproval: explicitInputs,
@@ -359,6 +421,12 @@ export function resolveBlockApproval(
       ...(verdict.effect !== undefined ? { effect: verdict.effect } : {}),
       ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}),
       ...(policy.timeoutMs !== undefined ? { timeoutMs: policy.timeoutMs } : {}),
+      ...(verdict.pauseReasonKind !== undefined ? { pauseReasonKind: verdict.pauseReasonKind } : {}),
+      ...(verdict.matchedGrantId !== undefined ? { matchedGrantId: verdict.matchedGrantId } : {}),
+      ...(verdict.matchedGrantScope !== undefined ? { matchedGrantScope: verdict.matchedGrantScope } : {}),
+      ...(verdict.matchedGrantTarget !== undefined ? { matchedGrantTarget: verdict.matchedGrantTarget } : {}),
+      ...(verdict.expiredGrant !== undefined ? { expiredGrant: verdict.expiredGrant } : {}),
+      ...(verdict.safeFloor === true ? { safeFloor: true } : {}),
     };
     const decideEff = Effect.suspend(() => policy.decide!(pendingReq));
     const bounded =
@@ -386,7 +454,41 @@ export function resolveBlockApproval(
     );
     const withJudgment =
       decision.judgment !== undefined ? { judgment: decision.judgment } : {};
-    if (decision.approve) return { gated: true, approved: true, ...withVerdict, ...withJudgment };
+    if (decision.approve) {
+      if (decision.grant !== undefined) {
+        const storeOpt = yield* Effect.serviceOption(TrustGrantStore);
+        if (Option.isSome(storeOpt)) {
+          const grantPayload = decision.grant;
+          const workspaceRoot = grantPayload.workspaceRoot ?? (yield* currentFileRoot);
+          const ownerFallback =
+            grantPayload.scope === "bot"
+              ? (ctx.agentId ?? ctx.sessionId ?? "bot")
+              : (ctx.sessionId ?? ctx.agentId ?? "session");
+          const expiresAt =
+            grantPayload.expiresAt !== undefined
+              ? grantPayload.expiresAt
+              : grantPayload.ttlMs !== undefined
+                ? Date.now() + grantPayload.ttlMs
+                : undefined;
+          yield* storeOpt.value
+            .upsert({
+              scope: grantPayload.scope,
+              scopeOwnerId: grantPayload.scopeOwnerId ?? ownerFallback,
+              ...(workspaceRoot !== undefined && workspaceRoot.length > 0 ? { workspaceRoot } : {}),
+              target: grantPayload.target,
+              ...(grantPayload.effectCeiling !== undefined ? { effectCeiling: grantPayload.effectCeiling } : {}),
+              ...(grantPayload.annotationsHash !== undefined ? { annotationsHash: grantPayload.annotationsHash } : {}),
+              ...(grantPayload.mcpTrustMode !== undefined ? { mcpTrustMode: grantPayload.mcpTrustMode } : {}),
+              ...(expiresAt !== undefined ? { expiresAt } : {}),
+              ...(grantPayload.maxCalls !== undefined ? { maxCalls: grantPayload.maxCalls } : {}),
+              ...(grantPayload.maxCost !== undefined ? { maxCost: grantPayload.maxCost } : {}),
+              ...(grantPayload.reason !== undefined ? { reason: grantPayload.reason } : {}),
+            })
+            .pipe(Effect.catchAll(() => Effect.void));
+        }
+      }
+      return { gated: true, approved: true, ...withVerdict, ...withJudgment };
+    }
     return {
       gated: true,
       approved: false,
@@ -399,6 +501,23 @@ export function resolveBlockApproval(
 
 const hasPreflight = (def: object): def is Pick<ToolDefinition, "preflight"> =>
   "preflight" in def && typeof def.preflight === "function";
+
+/**
+ * Run a tool definition's `preflight` refusal check without re-evaluating
+ * `decideCallApproval`, when the caller has already established that the call
+ * requires approval.
+ */
+export function preflightToolIfSupported(
+  toolService: Option.Option<ToolServiceInstance>,
+  toolName: string,
+  args: Record<string, unknown>,
+): Effect.Effect<string | undefined, never> {
+  if (Option.isNone(toolService)) return Effect.succeed(undefined);
+  return toolService.value.getTool(toolName).pipe(
+    Effect.map((def) => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
+    Effect.catchAll(() => Effect.succeed(undefined)),
+  );
+}
 
 /**
  * The tool's own refusal for a call that would be put to approval, or
@@ -415,19 +534,20 @@ export function preflightGatedCall(
   args: Record<string, unknown>,
   policy: ApprovalGateConfig | undefined,
   iteration: number,
+  ctx?: { readonly agentId?: string; readonly sessionId?: string },
 ): Effect.Effect<string | undefined, never> {
   if (policy === undefined || Option.isNone(toolService)) return Effect.succeed(undefined);
-  const service = toolService.value;
   return Effect.gen(function* () {
     // Only a call that would be PUT to approval is preflighted; a policy deny
     // refuses on its own, an allow never reaches a human.
-    const verdict = yield* decideCallApproval(toolName, args, policy, { iteration, toolService });
+    const verdict = yield* decideCallApproval(toolName, args, policy, {
+      iteration,
+      toolService,
+      ...(ctx?.agentId !== undefined ? { agentId: ctx.agentId } : {}),
+      ...(ctx?.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}),
+    });
     if (verdict.action !== "require-approval") return undefined;
-    return yield* service.getTool(toolName).pipe(
-      // `getTool` is typed narrowly; the real definition may carry `preflight`.
-      Effect.map((def) => (hasPreflight(def) ? preflightToolCall(def, args) : undefined)),
-      Effect.catchAll(() => Effect.succeed(undefined)),
-    );
+    return yield* preflightToolIfSupported(toolService, toolName, args);
   });
 }
 

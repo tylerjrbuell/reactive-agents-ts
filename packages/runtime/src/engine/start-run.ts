@@ -26,7 +26,7 @@
  *   {@link AgentDocumentStore} by `.withDocuments()` / any tool surface, or
  *   `spec.documentStore`. With neither, the slot keeps its process default.
  */
-import { Context, Effect, Either, Layer, Option } from "effect";
+import { Context, Effect, Either, Exit, Layer, Option } from "effect";
 import { statSync } from "node:fs";
 import * as path from "node:path";
 import { ToolsOptionError } from "../errors.js";
@@ -176,6 +176,15 @@ const stateBindings = (state: RunStateSpec | undefined): RunBinding[] => {
   return out;
 };
 
+const isPausedRunOutcome = (value: unknown): boolean => {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Readonly<Record<string, unknown>>;
+  if (v.status === "awaiting-approval" || v.status === "awaiting-interaction") return true;
+  if (v.awaitingApprovalFor !== undefined || v.awaitingInteractionFor !== undefined) return true;
+  if (v.pendingApproval !== undefined || v.pendingInteraction !== undefined) return true;
+  return false;
+};
+
 /**
  * Open the run scope for one run. Call it synchronously where the run entry
  * builds its effect (the file root is captured at call time); the returned
@@ -211,7 +220,11 @@ export const startRun = (spec: StartRunSpec) => {
         // interrupted (child-agents.ts). Read inside the scope, where the slot is bound.
         const run = spec.childrenOutliveEffect === true
           ? effect
-          : Effect.ensuring(effect, Effect.flatMap(getRunSlot(childAgentsSlot), (children) => children.close()));
+          : Effect.onExit(effect, (exit) =>
+              Exit.isSuccess(exit) && isPausedRunOutcome(exit.value)
+                ? Effect.void
+                : Effect.flatMap(getRunSlot(childAgentsSlot), (children) => children.close()),
+            );
         return withRunScope(spec.context, ...bindings)(run);
       },
     );

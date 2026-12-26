@@ -55,7 +55,7 @@ import { contributeGuidance, textSignal } from "../../state/guidance-channel.js"
 import { closeRound } from "./round-hooks.js";
 import { emitToCompose, sentinelDeliverable } from "@reactive-agents/core";
 import { planNextMoveBatches } from "../decide/tool-gating.js";
-import { awaitingApprovalState, gateDetachRound, recordPausedJudgment } from "./detach-gate.js";
+import { awaitingApprovalState, gateDetachRound, recordDetachGateFacts } from "./detach-gate.js";
 import { resolveTurnBlockApprovals } from "./batch-approval.js";
 import { terminate } from "../../../kernel/loop/terminate.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
@@ -252,11 +252,11 @@ export function handleActing(
       // go into the checkpoint with it and run after the decision.
       const approvalPolicy = input.approvalPolicy;
       const detach = approvalPolicy?.mode === "detach" && !state.meta.approvalBypass
-        ? yield* gateDetachRound(pendingCalls.map(normalizeToolCallArguments), approvalPolicy, state.iteration, toolService)
+        ? yield* gateDetachRound(pendingCalls.map(normalizeToolCallArguments), approvalPolicy, state.iteration, toolService, { agentId: input.agentId, sessionId: input.sessionId })
         : undefined;
-      if (detach?.pauseJudgment) state = recordPausedJudgment(state, detach.pauseJudgment);
+      if (detach) state = recordDetachGateFacts(state, detach);
       const pauseFor = (s: KernelState, call: ToolCallSpec) =>
-        terminate(awaitingApprovalState(s, call, detach?.held), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
+        terminate(awaitingApprovalState(s, call, detach?.held, { pauseVerdict: detach?.pauseVerdict, pauseBatch: detach?.pauseBatch }), { reason: "awaiting-approval", deliverable: sentinelDeliverable("awaiting_approval") });
       if (detach?.pause && detach.runnable.length === 0) return pauseFor(state, detach.pause);
       const normalizedPendingCalls = detach?.runnable ?? pendingCalls.map(normalizeToolCallArguments);
 

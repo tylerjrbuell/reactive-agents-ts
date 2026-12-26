@@ -19,6 +19,7 @@ import { mkdirSync } from 'node:fs'
 import { Effect } from 'effect'
 import { unwrapErrorWithSuggestion } from '../errors.js'
 import { RunController, installDurableCheckpointing } from '../run-controller.js'
+import { makeChildAgents } from '../child-agents.js'
 import { RunStoreService, type RunStore } from '../services/run-store.js'
 import { durableStoreRef, runStoreLayerFor } from '../services/run-store-layer.js'
 import type { DurableRetention } from '../services/run-store-retention.js'
@@ -109,6 +110,8 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
     // 2. RunController + durable checkpointing (the kernel captures the paused
     //    state at iteration+1 so resume restores `awaitingApprovalFor`).
     const controller = new RunController(new AbortController())
+    const runChildren = activeRuns?.takeChildren(params.runId) ?? makeChildAgents()
+    let parkedForPause = false
     const durable = installDurableCheckpointing(controller, {
         runId: params.runId,
         runStoreLayer,
@@ -141,6 +144,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         ...(recovered !== undefined && recovered.receiptEffects.length > 0 ? { recoveredToolEffects: recovered.receiptEffects } : {}),
         runState: {
             runController: controller,
+            childAgents: runChildren,
             ...(params.modelOverride !== undefined ? { modelOverride: params.modelOverride } : {}),
             ...(resume ? { resumeState: resume.stateJson } : {}),
             ...(resume?.decision ? { approvalDecision: resume.decision } : {}),
@@ -166,6 +170,10 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
                     },
                 }),
             )
+            if (activeRuns !== undefined) {
+                activeRuns.parkChildren(params.runId, runChildren)
+                parkedForPause = true
+            }
         } else if (result.status === 'awaiting-interaction' && result.pendingInteraction) {
             // Agentic-UI interaction rail (Task 10): paused for user input —
             // persist (status + pending interaction row). Do NOT finish: the
@@ -182,6 +190,10 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
                     },
                 }),
             )
+            if (activeRuns !== undefined) {
+                activeRuns.parkChildren(params.runId, runChildren)
+                parkedForPause = true
+            }
         } else {
             // An interrupted run (stopped, loop-stopped, failed) says so on its result, with the resumable flag.
             const stop = await durable.settle(result)
@@ -193,6 +205,9 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         await durable.interrupt('error', typeof message === 'string' ? message : String(e))
         throw unwrapErrorWithSuggestion(e)
     } finally {
+        if (!parkedForPause) {
+            await Effect.runPromise(runChildren.close()).catch(() => undefined)
+        }
         release()
         releaseSteer()
     }

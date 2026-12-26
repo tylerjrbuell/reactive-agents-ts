@@ -44,6 +44,8 @@ export interface BatchApprovalCall {
 /** Optional filters for calls that do not enter the approval gate (policy-blocked, meta, etc.). */
 export interface BatchApprovalOptions {
   readonly skipCallIds?: ReadonlySet<string>;
+  readonly agentId?: string;
+  readonly sessionId?: string;
 }
 
 /**
@@ -55,7 +57,7 @@ export interface BatchApprovalOptions {
 export function resolveBatchBlockApprovals(
   calls: readonly BatchApprovalCall[],
   policy: ResolvedApprovalPolicy | undefined,
-  ctx: { readonly iteration: number },
+  ctx: { readonly iteration: number; readonly agentId?: string; readonly sessionId?: string },
   toolService: Option.Option<ToolServiceInstance>,
   options?: BatchApprovalOptions,
 ): Effect.Effect<ReadonlyMap<string, BlockApprovalOutcome> | undefined, never> {
@@ -83,6 +85,8 @@ export function resolveBatchBlockApprovals(
       const verdict = yield* decideCallApproval(call.toolName, call.args, policy, {
         iteration: ctx.iteration,
         toolService,
+        ...(ctx.agentId !== undefined ? { agentId: ctx.agentId } : {}),
+        ...(ctx.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}),
       });
       if (verdict.action === "allow") continue;
 
@@ -95,6 +99,7 @@ export function resolveBatchBlockApprovals(
           call.args,
           policy,
           ctx.iteration,
+          { agentId: ctx.agentId, sessionId: ctx.sessionId },
         );
         if (preflightRefusal !== undefined) continue;
       }
@@ -114,6 +119,8 @@ export function resolveBatchBlockApprovals(
       const outcome = yield* resolveBlockApproval(gated.toolName, gated.args, policy, {
         iteration: ctx.iteration,
         toolService,
+        ...(ctx.agentId !== undefined ? { agentId: ctx.agentId } : {}),
+        ...(ctx.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}),
       });
       outcomes.set(gated.callId, outcome);
       if (outcome.gated && !outcome.approved) {
@@ -203,7 +210,7 @@ export function resolveTurnBlockApprovals(args: {
     return yield* resolveBatchBlockApprovals(
       batchCalls,
       policy,
-      { iteration: args.state.iteration },
+      { iteration: args.state.iteration, agentId: args.input.agentId, sessionId: args.input.sessionId },
       args.toolService,
       { skipCallIds },
     );

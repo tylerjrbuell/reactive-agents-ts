@@ -342,6 +342,7 @@ export const CONFIG_KEY_PROOF: Readonly<Record<string, Proof>> = {
   "mcpServers[].auth": wired("packages/tools/src/mcp/auth/stored-login.ts"),
   "mcpServers[].readOnly": wired("packages/tools/src/mcp/read-only-classification.ts"),
   "mcpServers[].trustAnnotations": wired("packages/tools/src/mcp/read-only-classification.ts"),
+  "mcpServers[].trustMode": wired("packages/tools/src/mcp/read-only-classification.ts"),
 
   // ─── Reactive intelligence ──────────────────────────────────────────────────
   reactiveIntelligence: wired(`${R}/runtime.ts`),

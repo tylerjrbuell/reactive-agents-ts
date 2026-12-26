@@ -30,7 +30,7 @@ import { makeSkillsFacade } from './agent/skills-facade.js'
 import { makeSchedulesApi, type SchedulesApi } from './agent/schedules-facade.js'
 import { makeMemoryHandle, type AgentMemoryHandle } from './agent/memory-facade.js'
 import { runFacadeEffect } from './agent/run-facade-effect.js'
-import { makeDurableFacade, type PendingInteraction, type ResumeRunOptions, type RunDurableParams } from './agent/durable-facade.js'
+import { makeDurableFacade, type ApproveRunOptions, type PendingInteraction, type ResumeRunOptions, type RunDurableParams } from './agent/durable-facade.js'
 import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from './agent/run-task-effect.js'
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump, streamCancelledTail } from './agent/stream-pump.js'
@@ -895,7 +895,7 @@ export class ReactiveAgent<TOut = unknown> {
      *
      * Delegates to `agent/durable-facade.ts` via `runFacadeEffect`: this shell is the family's single Promise boundary (Task 10 / D1 bridge).
      */
-    async approveRun(runId: string, opts?: { reason?: string; gateId?: string }): Promise<AgentResult> {
+    async approveRun(runId: string, opts?: ApproveRunOptions): Promise<AgentResult> {
         return runFacadeEffect(this.runtime, this._durable().approveRun(runId, opts))
     }
 

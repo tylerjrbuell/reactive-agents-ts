@@ -70,6 +70,15 @@ export {
   buildMcpSubprocessEnv,
   validateAuthEndpointIsHttps,
 } from "./mcp/mcp-client.js";
+export {
+  classifyMCPToolMutation,
+  resolveEffectiveMCPTrustMode,
+  mcpToolAnnotationsHash,
+  pickMCPToolAnnotations,
+  toMCPToolSchemaEntry,
+  type MCPToolAnnotations,
+  type MCPReadOnlyDeclaration,
+} from "./mcp/read-only-classification.js";
 
 // ─── Typed tool-result content (Plan 9 Phase 4 stage E) ───
 export { toolContent, isToolContent, type ToolContent } from "./tool-content.js";
@@ -472,6 +481,18 @@ export {
   type ApprovalVerdict,
   type ApprovalVerdictInput,
 } from "./governance/approval-verdict.js";
+export {
+  checkSafeFloor,
+  checkMcpGrantRugPull,
+  derivePauseReasonKind,
+  formatExpiredGrantReason,
+  hasInlineEvalFlag,
+  matchTrustGrant,
+  matchWorkspaceGlob,
+  type SafeFloorResult,
+  type TrustGrantMatchInput,
+  type TrustGrantMatchResult,
+} from "./governance/trust-grant-matcher.js";
 export { matchesAllowedTool } from "./governance/allowed-tools-match.js";
 export { ToolResultCache, ToolResultCacheLive } from "./caching/index.js";
 export type { ToolResultCacheConfig, ToolCacheStats } from "./caching/index.js";

@@ -8,6 +8,11 @@
  * from most restrictive to most permissive so delegation can only narrow.
  */
 import type { ToolPolicyConfig, ToolPolicyRule } from "./tool-policy-gate.js";
+import {
+  SPAWN_AGENTS_TOOL_NAME,
+  SPAWN_AGENT_TOOL_NAME,
+} from "../adapters/agent-tool-adapter.js";
+import { MANAGE_AGENTS_TOOL_NAME } from "../adapters/manage-agents-tool.js";
 
 /** Approval posture, ordered most restrictive to most permissive. */
 export type ApprovalPosture =
@@ -33,6 +38,13 @@ export interface PosturePolicyOptions {
    * approval instead of being allowed. Defaults to allowing workspace writes.
    */
   readonly allowWorkspaceWrites?: boolean;
+  /**
+   * `auto` / `answer-for-me` only: when `false`, delegation tools
+   * (`spawn-agent`, `spawn-agents`, `manage-agents`) require approval instead
+   * of being allowed by default. Defaults to `true` under `auto` and
+   * `answer-for-me`; never allowed under `read-only`.
+   */
+  readonly allowDelegation?: boolean;
   /**
    * `edits-only` only: extra tool names (exact names, never globs) treated as
    * edit tools and allowed without approval.
@@ -101,8 +113,17 @@ export function resolvePosturePolicyConfig(
       };
     }
     case "auto":
-    case "answer-for-me":
+    case "answer-for-me": {
+      const rules: Record<string, ToolPolicyRule> | undefined =
+        options.allowDelegation === false
+          ? undefined
+          : {
+              [SPAWN_AGENT_TOOL_NAME]: ALLOW,
+              [SPAWN_AGENTS_TOOL_NAME]: ALLOW,
+              [MANAGE_AGENTS_TOOL_NAME]: ALLOW,
+            };
       return {
+        ...(rules !== undefined ? { rules } : {}),
         effects: {
           read: ALLOW,
           write: options.allowWorkspaceWrites === false ? ASK : ALLOW,
@@ -111,5 +132,6 @@ export function resolvePosturePolicyConfig(
         },
         defaultAction: "deny",
       };
+    }
   }
 }

@@ -14,6 +14,7 @@ import type { AgentOutcome } from '../../builder/agent-result.js'
 import { ExecutionError } from '../../errors.js'
 import { goalAchievedFromOutcome, readReconciledOutcome } from './terminal-outcome-read.js'
 import { modelEscalationFactOf } from './model-escalation-fact.js'
+import { trustGrantReceiptSummaryOf } from './trust-grant-receipt.js'
 
 /**
  * Terminal outcome of a completed run — the single computed answer to "what
@@ -129,9 +130,9 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
     const toolCalls = reconciled?.toolCalls ?? []
     const interventions = reconciled?.interventions ?? []
     // Opt-in model escalation: the kernel's ledger entry, mapped once here.
-    const modelEscalation = modelEscalationFactOf(
-        (rawMetadata as { readonly runLedger?: ReadonlyArray<RunLedgerEntryShape> }).runLedger,
-    )
+    const runLedger = (rawMetadata as { readonly runLedger?: ReadonlyArray<RunLedgerEntryShape> }).runLedger
+    const modelEscalation = modelEscalationFactOf(runLedger)
+    const trustGrants = trustGrantReceiptSummaryOf(runLedger)
 
     const receipt = computeTrustReceipt({
         toolCalls,
@@ -159,6 +160,7 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         // every ordinary run, so the receipt stays byte-identical there.
         ...(ctx.effects !== undefined && ctx.effects.length > 0 ? { effects: ctx.effects } : {}),
         ...(modelEscalation !== undefined ? { modelEscalation } : {}),
+        ...(trustGrants !== undefined ? { trustGrants } : {}),
         now: ctx.now ?? Date.now(),
     })
 

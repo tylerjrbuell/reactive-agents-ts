@@ -718,3 +718,34 @@ export type {
   BotSendServiceOptions,
   BotSendServiceShape,
 } from "@reactive-agents/runtime";
+
+// ─── Unified Scoped TrustGrants & Batched Approvals (Item 341, Wave A) ───
+export {
+  TrustGrantStore,
+  TrustGrantStoreLive,
+  makeTrustGrantStore,
+  makeTrustGrantStoreLayer,
+  makeNarrowedTrustGrantStore,
+  TrustGrantError,
+  TrustGrantSchema,
+  TrustTargetSchema,
+  validateTrustTarget,
+  parseTrustTarget,
+  computeMCPAnnotationsHash,
+} from "@reactive-agents/runtime";
+export type {
+  TrustGrant,
+  TrustGrantId,
+  TrustGrantInput,
+  TrustGrantFilter,
+  TrustGrantStoreService,
+  TrustTarget,
+  TrustScope,
+  MCPTrustMode,
+  PauseReasonKind,
+  TrustGrantReceiptSummary,
+  TrustGrantApprovalPayload,
+  PendingApprovalBatch,
+  PendingApprovalItem,
+  ApproveRunOptions,
+} from "@reactive-agents/runtime";

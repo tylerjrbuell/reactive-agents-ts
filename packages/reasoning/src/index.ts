@@ -234,6 +234,10 @@ export type {
   CompactionMarkerEntry,
   ModelEscalationEntry,
   ModelEscalationSignal,
+  GrantCreatedEntry,
+  GrantMatchedEntry,
+  GrantExpiredEntry,
+  GrantRevokedEntry,
 } from "./kernel/ledger/run-ledger.js";
 export type { ModelEscalationConfig } from "./kernel/policy/model-escalation.js";
 export { modelEscalationsOf } from "./kernel/policy/model-escalation.js";
@@ -245,6 +249,10 @@ export {
   recordEvidenceClaims,
   recordRequirementsDeclared,
   recordRequirementTransitions,
+  recordGrantCreated,
+  recordGrantMatched,
+  recordGrantExpired,
+  recordGrantRevoked,
 } from "./kernel/ledger/emit.js";
 
 // ─── RunAssessment — the progress estimator (meta-loop Phase 5a / task E1) ───
@@ -368,6 +376,8 @@ export type {
   ConfiguredApprovalPolicy,
   ResolvedApprovalPolicy,
 } from "./kernel/capabilities/act/approval-gate.js";
+export type { AwaitingApprovalMeta } from "./kernel/capabilities/act/detach-gate.js";
+export type { ApprovalDecisionInput } from "./kernel/loop/runner-resume-reentry.js";
 // Audit G6: which approval policies code-action refuses (gated callable tool,
 // command rules with a callable shell tool, or a requireFor predicate). UIs use
 // it to warn before a run with the same rule the strategy applies.

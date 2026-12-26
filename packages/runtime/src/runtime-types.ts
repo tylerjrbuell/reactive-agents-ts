@@ -10,6 +10,7 @@
  * import sites (builder.ts and external consumers).
  */
 import type { Layer } from "effect";
+import type { MCPTrustMode } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ReasoningOptions } from "./types.js";
 import type { ObservabilityOptions, ToolsOptions } from "./builder.js";
@@ -28,7 +29,6 @@ import type { KernelMetaToolsConfig } from "@reactive-agents/reasoning";
  *
  * MCP servers expose tools via a standardized protocol. The transport type determines
  * how the agent communicates with the server (process stdio, HTTP SSE, or WebSocket).
- *
  */
 export interface MCPServerConfig {
   /**
@@ -41,8 +41,6 @@ export interface MCPServerConfig {
    * - `"sse"` — HTTP Server-Sent Events streaming
    * - `"websocket"` — WebSocket bidirectional communication
    * - `"streamable-http"` — MCP 2025-03-26 Streamable HTTP (single POST endpoint, JSON or SSE response)
-   */
-  /**
    * Inferred automatically when omitted:
    * - `command` present → `"stdio"` (auto-upgrades to HTTP if the subprocess starts an HTTP server)
    * - `endpoint` with `/mcp` path → `"streamable-http"`
@@ -126,6 +124,8 @@ export interface MCPServerConfig {
   readOnly?: boolean | readonly string[];
   /** Honor this server's `readOnlyHint` annotations (ignored unless `true`). */
   trustAnnotations?: boolean;
+  /** MCP trust posture: `"ask"` (default), `"trust-hints"`, `"read-only-server"`, or `"trust-all"`. */
+  trustMode?: MCPTrustMode;
 }
 
 /**

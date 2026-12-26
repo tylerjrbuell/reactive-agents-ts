@@ -12,9 +12,10 @@
  * unchanged (zero consumer edits). Since the move, the approval re-entry also
  * hands the calls held behind the paused one to the main loop ({@link heldCalls}).
  */
-import { Effect, Either } from "effect";
+import { Effect, Either, Option } from "effect";
+import { TrustGrantStore, type TrustGrantApprovalPayload } from "@reactive-agents/core";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { parseRequest, type StructuredRequest, type ToolCallSpec } from "@reactive-agents/tools";
+import { currentFileRoot, parseRequest, type StructuredRequest, type ToolCallSpec } from "@reactive-agents/tools";
 import { interactionExchange, structuredObservation } from "../capabilities/act/user-interaction.js";
 import {
   transitionState,
@@ -24,10 +25,25 @@ import {
   type KernelMessage,
 } from "../../kernel/state/kernel-state.js";
 import { handleActing } from "../capabilities/act/act.js";
-import { withoutFinalAnswer } from "../capabilities/act/detach-gate.js";
+import { withoutFinalAnswer, type AwaitingApprovalMeta } from "../capabilities/act/detach-gate.js";
+import { recordGrantCreated } from "../ledger/emit.js";
 import { toolCallArgsKey } from "../capabilities/reflect/tool-failure-streak.js";
 import { pendingBatch } from "./pending-batch.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
+
+/** Durable approval decision payload supplied on resume. */
+export interface ApprovalDecisionInput {
+  readonly gateId: string;
+  readonly status: "approved" | "denied";
+  readonly reason?: string;
+  readonly grant?: TrustGrantApprovalPayload;
+  readonly batchItemDecisions?: Readonly<
+    Record<string, { readonly approve: boolean; readonly reason?: string }>
+  >;
+  readonly agentId?: string;
+  readonly sessionId?: string;
+  readonly workspaceRoot?: string;
+}
 
 
 /** How a resumed run re-enters at a pending approval gate. */
@@ -72,15 +88,169 @@ function heldCalls(state: KernelState, gate: { readonly toolName: string; readon
   return at < 0 ? [] : withoutFinalAnswer(pending.slice(at + 1));
 }
 
+function partitionDeniedHeldCalls(
+  held: readonly ToolCallSpec[],
+  gate: AwaitingApprovalMeta,
+  batchItemDecisions: ApprovalDecisionInput["batchItemDecisions"],
+): {
+  readonly kept: readonly ToolCallSpec[];
+  readonly denied: readonly { readonly call: ToolCallSpec; readonly reason?: string }[];
+} {
+  if (!batchItemDecisions || held.length === 0) {
+    return { kept: held, denied: [] };
+  }
+  const itemsByCallId = new Map<string, string>();
+  for (const item of gate.batch?.items ?? []) {
+    if (item.toolCallId !== undefined) {
+      itemsByCallId.set(item.toolCallId, item.gateId);
+    }
+  }
+  const kept: ToolCallSpec[] = [];
+  const denied: { readonly call: ToolCallSpec; readonly reason?: string }[] = [];
+  for (const call of held) {
+    const itemGateId = itemsByCallId.get(call.id);
+    const itemDecision =
+      (itemGateId !== undefined ? batchItemDecisions[itemGateId] : undefined) ??
+      batchItemDecisions[call.id];
+    if (itemDecision && !itemDecision.approve) {
+      denied.push({
+        call,
+        ...(itemDecision.reason !== undefined ? { reason: itemDecision.reason } : {}),
+      });
+    } else {
+      kept.push(call);
+    }
+  }
+  return { kept, denied };
+}
+
+function injectDeniedHeldCalls(
+  state: KernelState,
+  denied: readonly { readonly call: ToolCallSpec; readonly reason?: string }[],
+): KernelState {
+  if (denied.length === 0) return state;
+  const addedMessages: KernelMessage[] = [];
+  const addedSteps = [...state.steps];
+  for (const entry of denied) {
+    const observation = `Action ${entry.call.name} was denied by a human${
+      entry.reason ? `: ${entry.reason}` : ""
+    }.`;
+    addedMessages.push(
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          {
+            id: entry.call.id,
+            name: entry.call.name,
+            arguments: entry.call.arguments,
+          },
+        ],
+      },
+      {
+        role: "tool_result",
+        toolCallId: entry.call.id,
+        toolName: entry.call.name,
+        content: observation,
+      },
+    );
+    addedSteps.push(makeStep("observation", observation));
+  }
+  return transitionState(state, {
+    messages: [...state.messages, ...addedMessages],
+    steps: addedSteps,
+  });
+}
+
+function persistApprovalGrant(
+  state: KernelState,
+  decision: ApprovalDecisionInput,
+  effectiveInput: KernelInput,
+): Effect.Effect<KernelState, never> {
+  const grantPayload = decision.grant;
+  if (grantPayload === undefined) return Effect.succeed(state);
+  return Effect.gen(function* () {
+    const storeOpt = yield* Effect.serviceOption(TrustGrantStore);
+    if (Option.isNone(storeOpt)) return state;
+    const resolvedWs =
+      grantPayload.workspaceRoot ??
+      decision.workspaceRoot ??
+      (yield* currentFileRoot);
+    const ownerFallback =
+      grantPayload.scope === "bot"
+        ? (decision.agentId ??
+            effectiveInput.agentId ??
+            decision.sessionId ??
+            effectiveInput.sessionId ??
+            "bot")
+        : (decision.sessionId ??
+            effectiveInput.sessionId ??
+            decision.agentId ??
+            effectiveInput.agentId ??
+            "session");
+    const expiresAt =
+      grantPayload.expiresAt !== undefined
+        ? grantPayload.expiresAt
+        : grantPayload.ttlMs !== undefined
+          ? Date.now() + grantPayload.ttlMs
+          : undefined;
+    const savedOpt = yield* storeOpt.value
+      .upsert({
+        scope: grantPayload.scope,
+        scopeOwnerId: grantPayload.scopeOwnerId ?? ownerFallback,
+        ...(resolvedWs !== undefined && resolvedWs.length > 0
+          ? { workspaceRoot: resolvedWs }
+          : {}),
+        target: grantPayload.target,
+        ...(grantPayload.effectCeiling !== undefined
+          ? { effectCeiling: grantPayload.effectCeiling }
+          : {}),
+        ...(grantPayload.annotationsHash !== undefined
+          ? { annotationsHash: grantPayload.annotationsHash }
+          : {}),
+        ...(grantPayload.mcpTrustMode !== undefined
+          ? { mcpTrustMode: grantPayload.mcpTrustMode }
+          : {}),
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+        ...(grantPayload.maxCalls !== undefined ? { maxCalls: grantPayload.maxCalls } : {}),
+        ...(grantPayload.maxCost !== undefined ? { maxCost: grantPayload.maxCost } : {}),
+        ...(grantPayload.reason !== undefined ? { reason: grantPayload.reason } : {}),
+      })
+      .pipe(
+        Effect.map(Option.some),
+        Effect.catchAll(() => Effect.succeed(Option.none())),
+      );
+    if (Option.isNone(savedOpt)) return state;
+    const saved = savedOpt.value;
+    return transitionState(state, {
+      ledger: recordGrantCreated(
+        state.ledger,
+        {
+          grantId: saved.id,
+          scope: saved.scope,
+          target: saved.target,
+          scopeOwnerId: saved.scopeOwnerId,
+          ...(saved.workspaceRoot !== undefined ? { workspaceRoot: saved.workspaceRoot } : {}),
+          ...(saved.expiresAt !== undefined ? { expiresAt: saved.expiresAt } : {}),
+          ...(saved.maxCalls !== undefined ? { maxCalls: saved.maxCalls } : {}),
+          ...(saved.maxCost !== undefined ? { maxCost: saved.maxCost } : {}),
+        },
+        state.iteration + 1,
+      ),
+    });
+  });
+}
+
 /**
  * Approval-gate resume re-entry (Phase D).
  *
  * The decision applies to the paused call alone: `approvalBypass` is set only
- * while that one call acts. The calls held behind it go to the main loop as the
- * pending batch with status `acting`, on approve and on deny, so its first pass
- * acts them under the normal gate. A second gated call then pauses inside a
- * pass, where the paused checkpoint is written. When the approved call's round
- * ended the run, nothing is handed on.
+ * while that one call acts. When `approvalDecision.grant` is present, it is
+ * persisted once via `TrustGrantStore.upsert` and recorded as `grant-created`
+ * on the run ledger before executing the primary call. Remaining held calls go
+ * to the main loop as the pending batch with status `acting`, where
+ * `handleActing` -> `gateDetachRound` atomically re-evaluates them against
+ * `ToolPolicyGate` + `TrustGrantStore` inside the same resume pass.
  */
 export function runApprovalResumeReentry(args: {
   readonly state: KernelState;
@@ -113,8 +283,13 @@ export function runApprovalResumeReentry(args: {
     // both branches re-enter the loop.
     if (state.meta.awaitingApprovalFor && effectiveInput.approvalDecision) {
       const gate = state.meta.awaitingApprovalFor;
-      const reentry = resolveApprovalReentry(gate, effectiveInput.approvalDecision);
-      const held = heldCalls(state, gate);
+      const decision = effectiveInput.approvalDecision;
+      const reentry = resolveApprovalReentry(gate, decision);
+      const { kept: held, denied: deniedHeld } = partitionDeniedHeldCalls(
+        heldCalls(state, gate),
+        gate,
+        decision.batchItemDecisions,
+      );
       if (reentry.action !== "none") {
         state = transitionState(state, {
           status: "thinking",
@@ -131,6 +306,9 @@ export function runApprovalResumeReentry(args: {
         });
       }
       if (reentry.action === "execute" && reentry.call) {
+        if (decision.grant !== undefined) {
+          state = yield* persistApprovalGrant(state, decision, effectiveInput);
+        }
         state = transitionState(state, {
           meta: {
             ...state.meta,
@@ -182,6 +360,9 @@ export function runApprovalResumeReentry(args: {
           messages: [...state.messages, assistantCall, toolResult],
           steps: [...state.steps, makeStep("observation", observation)],
         });
+      }
+      if (reentry.action !== "none" && deniedHeld.length > 0 && state.status === "thinking") {
+        state = injectDeniedHeldCalls(state, deniedHeld);
       }
       if (reentry.action !== "none" && held.length > 0 && state.status === "thinking") {
         state = transitionState(state, {

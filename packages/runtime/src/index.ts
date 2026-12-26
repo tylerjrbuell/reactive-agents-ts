@@ -826,3 +826,40 @@ export type {
   FleetDelegationPlanResult,
   FleetDelegationPlanInput,
 } from "./builder/build-effect/fleet-teamwork.js";
+
+// ─── Unified Scoped TrustGrants & Batched Approvals (Item 341, Wave A) ───
+export {
+  TrustGrantStore,
+  TrustGrantStoreLive,
+  makeTrustGrantStore,
+  makeTrustGrantStoreLayer,
+  makeNarrowedTrustGrantStore,
+  TrustGrantError,
+  TrustGrantSchema,
+  TrustTargetSchema,
+  validateTrustTarget,
+  parseTrustTarget,
+  computeMCPAnnotationsHash,
+} from "@reactive-agents/core";
+export type {
+  TrustGrant,
+  TrustGrantId,
+  TrustGrantInput,
+  TrustGrantFilter,
+  TrustGrantStoreService,
+  TrustTarget,
+  TrustScope,
+  MCPTrustMode,
+  PauseReasonKind,
+  TrustGrantReceiptSummary,
+  TrustGrantApprovalPayload,
+  PendingApprovalBatch,
+  PendingApprovalItem,
+} from "@reactive-agents/core";
+export type { ApproveRunOptions } from "./agent/durable-facade.js";
+export {
+  narrowChildToolPolicy,
+  narrowChildTrustGrantStore,
+  shouldAutoEnableDynamicSubAgents,
+} from "./builder/build-effect/sub-agent-trust-narrowing.js";
+export { trustGrantReceiptSummaryOf } from "./engine/finalize/trust-grant-receipt.js";

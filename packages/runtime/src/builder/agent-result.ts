@@ -6,7 +6,15 @@
  * can grow without growing that ledger-pinned file. builder/types.ts
  * re-exports both names, so every existing import keeps working.
  */
-import type { OutputFormat, Plan, TerminatedBy, TrustReceipt, UnconsumedSteering } from '@reactive-agents/core'
+import type {
+    OutputFormat,
+    PauseReasonKind,
+    PendingApprovalBatch,
+    Plan,
+    TerminatedBy,
+    TrustReceipt,
+    UnconsumedSteering,
+} from '@reactive-agents/core'
 import type { AgentDebrief } from '../debrief.js'
 import type { LoopStopSummary, RunStopSummary } from '../loop-stop-summary.js'
 
@@ -427,6 +435,10 @@ export interface AgentResult {
         readonly gateId: string;
         readonly toolName: string;
         readonly args: unknown;
+        readonly pauseReasonKind?: PauseReasonKind;
+        readonly effect?: string;
+        readonly reason?: string;
+        readonly batch?: PendingApprovalBatch;
     };
     /**
      * Agentic-UI interaction rail (Task 10): present only when

@@ -60,11 +60,25 @@
 import { Effect, Option } from 'effect'
 import type { TaskInput } from './task-input.js'
 import { ManagedRuntime } from 'effect'
-import { toolEffectIdentityKey } from '@reactive-agents/core'
-import type { EffectReceiptRecord, InteractionQuestion, PlanFinding, RunOrigin, ToolEffectRecord } from '@reactive-agents/core'
+import type { EffectReceiptRecord, TrustGrantApprovalPayload } from '@reactive-agents/core'
 import { durableStoreRef } from '../services/run-store-layer.js'
-import type { RunStore, ToolEffectRow } from '../services/run-store.js'
 import type { DurableResumeConfig } from './run-durable.js'
+import {
+    reconcileToolEffects,
+    maxIterationsCarry,
+    type ApproveRunOptions,
+    type PendingInteraction,
+    type RunDurableApprovalDecision,
+    type RunDurableParams,
+} from './durable-types.js'
+export {
+    reconcileToolEffects,
+    maxIterationsCarry,
+    type ApproveRunOptions,
+    type PendingInteraction,
+    type RunDurableApprovalDecision,
+    type RunDurableParams,
+}
 import { mintContinuationRunId, prepareResume } from '../engine/run-resume.js'
 import {
     carryToolEffects,
@@ -84,90 +98,8 @@ export type { ResumeRunOptions }
 import { HumanGate, questionsOfSchema, type HumanGateAnswer, type HumanGateRequest } from '../engine/human-gate.js'
 import { captureCallerFileRoot, workspaceCarry, type RunStateSpec } from '../engine/start-run.js'
 import type { AgentResult } from '../builder/types.js'
-import type { RunRecord, RunStatus } from '../services/run-store.js'
+import type { RunRecord, RunStatus, RunStore } from '../services/run-store.js'
 import { safeParseJson } from './_json.js'
-import type { TodoSeedItem, ToolPosture } from '../chat/todo-seed.js'
-import type { SkillsRunOption } from '../runtime-skills-layer.js'
-import type { PlanExecution } from './plan-executor.js'
-
-/**
- * Reconcile a crashed run's tool-effect rows for resume (GH #262).
- *
- * TWO consumers, one pass over the rows:
- *   - the SUCCESS-visible subset (`succeeded` rows) becomes the
- *     `recoveredToolEffectsSlot` map bound at the run entry, keyed by
- *     `toolEffectIdentityKey(toolName, argsJson)`; the kernel's act capability
- *     consults it before each dispatch and injects the recorded result
- *     WITHOUT re-executing when a matching succeeded record exists.
- *   - the receipt ledger: `succeeded` rows stamp the receipt `recovered`
- *     (the effect demonstrably happened and was not re-executed — either
- *     injected on resume when the call was re-derived, or already carried
- *     inside the restored checkpoint state, in which case the store row is
- *     its durable proof), while terminal-less `executing` rows and
- *     `interrupted` rows stamp `ambiguous-then-replayed` (the call never
- *     returned, so the resumed run MUST dispatch live to find out). `failed` rows carry no
- *     recovery semantics and are omitted — the failure is already visible in
- *     the restored steps and the receipt's toolCallStats.
- *
- * Documented fallback (per the parent coordination note): consumption-aware
- * statuses would scan the resumed run's step metadata (`recoveredEffect` is
- * marked by the kernel on injected steps), but under the kernel contract
- * every re-derived call either consumes a succeeded record or is absent from
- * it — so the row-status fallback below is faithful for both halves and
- * needs no coupling to the kernel's step-metadata shape.
- */
-export const reconcileToolEffects = (
-    rows: readonly ToolEffectRow[],
-    checkpointIteration: number,
-): {
-    recoveredMap: Map<string, ToolEffectRecord>
-    receiptEffects: readonly EffectReceiptRecord[]
-} => {
-    const succeeded = rows.filter((r) => r.status === 'succeeded')
-    // `interrupted` (a pause, stop or terminate cut the call off) is as
-    // ambiguous as `executing`: the effect may have happened, so it is never
-    // injected and the resumed run dispatches it live.
-    const executing = rows.filter((r) => r.status === 'executing' || r.status === 'interrupted')
-    const recoveredMap = new Map<string, ToolEffectRecord>()
-    for (const row of succeeded) {
-        // Only effects at/after the restored checkpoint can be re-derived. Older
-        // rows are already inside the restored state; seeding them would answer
-        // a LATER identical call (a poll, a re-read) with a stale result.
-        if (row.iteration < checkpointIteration) continue
-        // First row wins: consume-once serves repeats in recorded order.
-        if (recoveredMap.has(toolEffectIdentityKey(row.toolName, row.argsJson))) continue
-        recoveredMap.set(toolEffectIdentityKey(row.toolName, row.argsJson), {
-            toolName: row.toolName,
-            toolCallId: row.toolCallId,
-            iteration: row.iteration,
-            argsJson: row.argsJson,
-            status: 'succeeded',
-            resultContent: row.resultContent ?? '',
-            effectId: row.effectId,
-        })
-    }
-    const receiptEffects: EffectReceiptRecord[] = [
-        ...succeeded.map(
-            (row): EffectReceiptRecord => ({
-                toolName: row.toolName,
-                argsJson: row.argsJson,
-                status: 'recovered',
-                effectId: row.effectId,
-                iteration: row.iteration,
-            }),
-        ),
-        ...executing.map(
-            (row): EffectReceiptRecord => ({
-                toolName: row.toolName,
-                argsJson: row.argsJson,
-                status: 'ambiguous-then-replayed',
-                effectId: row.effectId,
-                iteration: row.iteration,
-            }),
-        ),
-    ]
-    return { recoveredMap, receiptEffects }
-}
 
 /**
  * Deliver `answer` to a run waiting LIVE in this process (engine/human-gate.ts).
@@ -195,76 +127,9 @@ const livePending = <K extends HumanGateRequest['kind']>(
         Effect.map((all) => all.filter((r): r is Extract<HumanGateRequest, { kind: K }> => r.kind === kind)),
     )
 
-/** One run waiting on a person's answer to `request_user_input` (live or durable). */
-export interface PendingInteraction {
-    runId: string
-    interactionId: string
-    kind: string
-    prompt: string
-    schema: unknown
-    /** Typed questions of a structured call; absent for a legacy kind+schema request. */
-    questions?: readonly InteractionQuestion[]
-    task: string
-    updatedAt: number
-}
-
 const NOT_WAITING_HERE =(what: string): string =>
     `no run with this id is waiting for ${what} in this process, and this agent has no durable run store ` +
     '(.withDurableRuns()) to resume one from'
-
-/**
- * Shape of `ReactiveAgent.runDurable`'s params (the method itself stayed in
- * `reactive-agent.ts` because `run()` shares it; it takes this type).
- */
-export interface RunDurableParams {
-    readonly input: TaskInput
-    readonly taskId?: string
-    readonly runId: string
-    readonly task: string
-    readonly resume?: {
-        readonly stateJson: string
-        readonly decision?: { gateId: string; status: 'approved' | 'denied'; reason?: string }
-        readonly interaction?: { interactionId: string; valueJson: string }
-        /** Tool effects a continued run already made (`resumeRun`): served from the journal, not run again. */
-        readonly recovered?: ReturnType<typeof reconcileToolEffects>
-    }
-    /** The run's owner, kept when a resume recreates the run row. */
-    readonly userId?: string
-    readonly orgId?: string
-    /** Per-run model override (Arc 1 Task 6) — bound as run slot `modelOverrideSlot`. */
-    readonly modelOverride?: string
-    /** Fork lineage (Arc 1 Task 6) — stamped onto the created run row. */
-    readonly forkedFrom?: string
-    readonly forkedAtIteration?: number
-    /** Continuation lineage (`resumeRun` with `newRun`) — stamped onto the run row, the result and `run-started.config`. */
-    readonly continuedFrom?: string
-    /** Caller's file root, captured when the facade was built (see {@link makeDurableFacade}). */
-    readonly fileRoot?: string | null
-    /** The caller's per-run `workspace` (`run(task, { workspace })` on a durable agent). */
-    readonly workspace?: string
-    /** The caller's per-run skill pins (`run(task, { skills })` on a durable agent). */
-    readonly skills?: SkillsRunOption['skills']
-    /** The caller's to-do seed (`run(task, { initialTodo })` / `{ plan }` on a durable agent). */
-    readonly initialTodo?: readonly TodoSeedItem[]
-    /** Recon findings of the plan being executed (`run(task, { plan })`), carried like `initialTodo`. */
-    readonly planFindings?: readonly PlanFinding[]
-    /** The plan to run in a strategy (`run(task, { plan })`), carried like `initialTodo`. */
-    readonly planExec?: PlanExecution
-    /** Run only this strategy's planner (`agent.plan({ strategy })`), carried like `planExec`. */
-    readonly planOnly?: PlanExecution['strategy']
-    /** The caller's posture (`"plan"` ⇒ plan-only), carried like `initialTodo`. */
-    readonly posture?: 'execute' | 'plan'
-    /** The caller that started the run, recorded on `run-started.origin`. */
-    readonly origin?: RunOrigin
-    /** The tool posture the caller runs under (`run(task, { toolPosture })` on a durable agent), recorded on `run-started.config`. */
-    readonly toolPosture?: ToolPosture
-    /** Iteration cap for this run (a loop-stop resume's `resumeMaxIterations`); rides `task.metadata.context.maxIterations`. */
-    readonly maxIterations?: number
-}
-
-/** Spread-ready forwarder of {@link RunDurableParams.maxIterations} into the run options (`{}` when absent). */
-export const maxIterationsCarry = (p: { readonly maxIterations?: number }): { readonly maxIterations?: number } =>
-    p.maxIterations !== undefined ? { maxIterations: p.maxIterations } : {}
 
 /** Explicit dependency surface — exactly the `ReactiveAgent` fields/methods the moved methods read. */
 export interface DurableFacadeDeps {
@@ -615,8 +480,14 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
          * Effect-typed (Task 10): forwards the {@link decideAndResumeRun}
          * Effect; all rejection identity lives there.
          */
-        approveRun(runId: string, opts?: { reason?: string; gateId?: string }): Effect.Effect<AgentResult, Error> {
-            return facade.decideAndResumeRun(runId, { status: 'approved', reason: opts?.reason, gateId: opts?.gateId })
+        approveRun(runId: string, opts?: ApproveRunOptions): Effect.Effect<AgentResult, Error> {
+            return facade.decideAndResumeRun(runId, {
+                status: 'approved',
+                ...(opts?.reason !== undefined ? { reason: opts.reason } : {}),
+                ...(opts?.gateId !== undefined ? { gateId: opts.gateId } : {}),
+                ...(opts?.grant !== undefined ? { grant: opts.grant } : {}),
+                ...(opts?.batchItemDecisions !== undefined ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+            })
         },
 
         /**
@@ -642,7 +513,15 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
          */
         decideAndResumeRun(
             runId: string,
-            decision: { status: 'approved' | 'denied'; reason?: string; gateId?: string },
+            decision: {
+                status: 'approved' | 'denied'
+                reason?: string
+                gateId?: string
+                grant?: TrustGrantApprovalPayload
+                batchItemDecisions?: Readonly<
+                    Record<string, { readonly approve: boolean; readonly reason?: string }>
+                >
+            },
         ): Effect.Effect<AgentResult, Error> {
             return Effect.gen(function* () {
                 // 0. A run waiting LIVE in this process (engine/human-gate.ts)
@@ -653,6 +532,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                     approve: decision.status === 'approved',
                     ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
                     ...(decision.gateId !== undefined ? { gateId: decision.gateId } : {}),
+                    ...(decision.status === 'approved' && decision.grant !== undefined ? { grant: decision.grant } : {}),
                 })
                 if (live !== undefined) return yield* live
                 if (!deps.durableResume) {
@@ -713,6 +593,17 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                                 gateId,
                                 status: decision.status,
                                 ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+                                ...(decision.status === 'approved' && decision.grant !== undefined
+                                    ? { grant: decision.grant }
+                                    : {}),
+                                ...(decision.batchItemDecisions !== undefined
+                                    ? { batchItemDecisions: decision.batchItemDecisions }
+                                    : {}),
+                                agentId: deps.agentId,
+                                sessionId: payload.taskId ?? runId,
+                                ...(payload.run.workspace !== undefined
+                                    ? { workspaceRoot: payload.run.workspace }
+                                    : {}),
                             },
                         },
                     }),
