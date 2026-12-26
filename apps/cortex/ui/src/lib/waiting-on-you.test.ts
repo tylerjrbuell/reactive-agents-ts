@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { statusOfRun } from "@reactive-agents/ui-core";
-import { approvalDetail, choiceOptions, formFields, runApprovalOf, runApprovalsOf, waitingItemsOf, waitingRunsOf, waitingStatusOf, withWaitingStatus } from "./waiting-on-you.js";
+import { approvalDetail, choiceOptions, formFields, runApprovalOf, runApprovalsOf, waitingItemsOf, waitingRunsOf, waitingStatusOf, withWaitingStatus, type PendingApprovalWire } from "./waiting-on-you.js";
 import { filterRuns, type RunRow } from "./runs-table.js";
 
 const run = (over: Partial<RunRow> & { runId: string }): RunRow => ({
@@ -172,5 +172,34 @@ describe("runApprovalOf", () => {
     expect(runApprovalsOf(singleFork.get("origin-durable-uuid-fork-abcd1234")).map((a) => a.approvalRunId)).toEqual([
       "origin-durable-uuid-fork-abcd1234",
     ]);
+  });
+
+  it("Pass 2 agentId/chatSessionId fallback skips already-settled runs (completed, failed, cancelled, error)", () => {
+    const originApproval: PendingApprovalWire = {
+      runId: "origin-durable-uuid",
+      agentId: "shared-agent",
+      gateId: "gate-origin",
+      toolName: "shell-execute",
+      args: { command: "rm -rf build" },
+    };
+    for (const settled of ["completed", "failed", "cancelled", "error"] as const) {
+      const singleCompletedFork = waitingRunsOf(
+        [{ runId: "fork-settled-1", agentId: "shared-agent", startedAt: 10, status: settled }],
+        [originApproval],
+        [],
+      );
+      expect(singleCompletedFork.get("fork-settled-1")).toBeUndefined();
+    }
+    // A still-live origin run alongside a newer completed fork must receive the fallback approval.
+    const mixed = waitingRunsOf(
+      [
+        run({ runId: "origin-cortex-id", agentId: "shared-agent", startedAt: 1, status: "live" }),
+        run({ runId: "fork-completed-id", agentId: "shared-agent", startedAt: 5, status: "completed" }),
+      ],
+      [originApproval],
+      [],
+    );
+    expect(mixed.get("fork-completed-id")).toBeUndefined();
+    expect(runApprovalOf(mixed.get("origin-cortex-id"))?.approvalRunId).toBe("origin-durable-uuid");
   });
 });

@@ -90,4 +90,83 @@ describe("session turn skills option", () => {
       await agent.dispose();
     }
   }, 30000);
+
+  it("durable session carries options.skills across Turn 1 -> Turn 2 and simulated restart (initialActivatedSkills)", async () => {
+    const durableDir = join(BASE, "durable-runs");
+    const agent = await ReactiveAgents.create()
+      .withName("skills-durable-session")
+      .withTestScenario([
+        { text: "FINAL ANSWER: body present", match: "Write the omega marker file" },
+        { text: "FINAL ANSWER: body present", match: "Write the omega marker file" },
+        { text: "FINAL ANSWER: body absent" },
+      ])
+      .withSkills()
+      .withDurableRuns({ dir: durableDir })
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(2)
+      .build();
+    const session = agent.session();
+    try {
+      // Turn 1: explicit per-turn pin on a durable agent must reach buildRunTaskEffect via runDurable.
+      const turn1 = await session.chat("Say hello.", {
+        useTools: true,
+        workspace: WORKSPACE,
+        skills: { activate: ["omega-proc"] },
+      });
+      expect(turn1.message).toContain("body present");
+
+      // Simulated restart: a new durable session seeded with initialActivatedSkills must carry
+      // the pinned skill into Turn 2 via runDurable -> skillsCarry.
+      const restarted = agent.session({ initialActivatedSkills: ["omega-proc"] });
+      try {
+        expect(restarted.activatedSkills()).toEqual(["omega-proc"]);
+        const turn2 = await restarted.chat("Follow-up question with no skill keywords.", {
+          useTools: true,
+          workspace: WORKSPACE,
+        });
+        expect(turn2.message).toContain("body present");
+      } finally {
+        await restarted.end();
+      }
+    } finally {
+      await session.end();
+      await agent.dispose();
+    }
+  }, 30000);
+
+  it("Turn 1 bootstrap auto-activated skill is recorded into session.activatedSkills() and carries to Turn 2", async () => {
+    const durableDir = join(BASE, "durable-bootstrap-carry");
+    const agent = await ReactiveAgents.create()
+      .withName("skills-bootstrap-carry")
+      .withTestScenario([
+        { text: "FINAL ANSWER: body present", match: "Write the omega marker file" },
+        { text: "FINAL ANSWER: body present", match: "Write the omega marker file" },
+        { text: "FINAL ANSWER: body absent" },
+      ])
+      .withSkills()
+      .withDurableRuns({ dir: durableDir })
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(2)
+      .build();
+    const session = agent.session();
+    try {
+      // Turn 1 mentions the skill name/description so SkillResolverService auto-activates it at bootstrap.
+      const turn1 = await session.chat("Run the omega-proc internal omega procedure.", {
+        useTools: true,
+        workspace: WORKSPACE,
+      });
+      expect(turn1.message).toContain("body present");
+      expect(session.activatedSkills()).toContain("omega-proc");
+
+      // Turn 2 has no skill keywords — it only sees the body if Turn 1's bootstrap activation carried.
+      const turn2 = await session.chat("Now summarize the result.", {
+        useTools: true,
+        workspace: WORKSPACE,
+      });
+      expect(turn2.message).toContain("body present");
+    } finally {
+      await session.end();
+      await agent.dispose();
+    }
+  }, 30000);
 });

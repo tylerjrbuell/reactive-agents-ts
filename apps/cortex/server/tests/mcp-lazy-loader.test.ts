@@ -19,6 +19,9 @@ import {
   makeLoadMcpServerTool,
 } from "../services/mcp-lazy-loader.js";
 import { TOOL_POSTURE_EFFECTS, resolveEffectiveToolDisclosure } from "../services/tool-posture.js";
+import { buildChatAgentParams } from "../services/chat-agent-params.js";
+import { CortexTurnPinState } from "../services/cortex-chat-extensions.js";
+import { normalizeCortexAgentConfig } from "../services/cortex-agent-config.js";
 
 function makeDb(): Database {
   const db = new Database(":memory:");
@@ -569,5 +572,29 @@ describe("load_mcp_server wording names discover-tools only when it is registere
     expect(resolveEffectiveToolDisclosure({ tools: { disclosure: "discover" } }, "auto")).toBe("discover");
     expect(resolveEffectiveToolDisclosure({ tools: { disclosure: "  " } }, "auto")).toBe("auto");
     expect(resolveEffectiveToolDisclosure({ tools: [] }, "discover")).toBe("discover");
+  });
+
+  it("buildChatAgentParams does not suppress toolDiscovery in auto mode when lazy MCP servers exist", () => {
+    const db = makeDb();
+    insertMcpServer(db, "srv-auto", {
+      name: "context7",
+      transport: "stdio",
+      command: "npx",
+      args: ["-y", "context7"],
+    });
+    replaceMcpCachedTools(db, "srv-auto", [{ toolName: "context7/query-docs", description: "Query docs" }]);
+    const params = buildChatAgentParams({
+      db,
+      sessionId: "sess-auto-mcp",
+      agentConfig: normalizeCortexAgentConfig({ provider: "test", model: "test-model", toolPosture: "auto" }),
+      stableAgentId: "agent-auto-mcp",
+      cortexTurnPins: new CortexTurnPinState(),
+      mcpLazy: new McpLazyTurnState(),
+      sessionControl: undefined,
+      cortexOps: undefined,
+      onLazyMcpLoaded: () => {},
+      hydrateMcpServer: async () => ({ ok: true, serverName: "context7", tools: ["query-docs"] }),
+    });
+    expect(params.systemPrompt ?? "").toContain("discover-tools");
   });
 });

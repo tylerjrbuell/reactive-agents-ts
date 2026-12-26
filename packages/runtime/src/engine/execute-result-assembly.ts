@@ -233,6 +233,9 @@ export function assembleTaskResult(
           ? { runLedger: runScoped }
           : {};
       })(),
+      ...(Array.isArray(ctx.metadata.bootstrapActivatedSkills) && ctx.metadata.bootstrapActivatedSkills.length > 0
+        ? { bootstrapActivatedSkills: ctx.metadata.bootstrapActivatedSkills }
+        : {}),
       ...(rr?.metadata?.confidence !== undefined ? {
         confidence: (rr.metadata.confidence >= 0.7
           ? "high"

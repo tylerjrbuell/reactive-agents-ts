@@ -183,7 +183,7 @@
   // stays `live` in the store and reads "Waiting on you" here (same resolver as Runs and Beacon).
   const waiting = $derived(
     waitingRunsOf(
-      [{ runId, agentId: $runStore.agentId, startedAt: 0, ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}) }],
+      [{ runId, agentId: $runStore.agentId, startedAt: 0, status: $runStore.status, ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}) }],
       $pendingApprovals,
       $pendingInteractions,
     ).get(runId),

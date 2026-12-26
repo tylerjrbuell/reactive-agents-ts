@@ -391,6 +391,16 @@ function detectShellExpansion(
   let currentWord = "";
   let inWord = false;
   let wordHasEquals = false;
+  const substStack: Array<{
+    inSingle: boolean;
+    inDouble: boolean;
+    inCmdPos: boolean;
+    currentCmd: string;
+    currentWord: string;
+    inWord: boolean;
+    wordHasEquals: boolean;
+    parenDepth: number;
+  }> = [];
 
   const finishWord = (): void => {
     if (!inWord) return;
@@ -459,6 +469,26 @@ function detectShellExpansion(
       if (ch === "(" || ch === ")" || ch === "{" || ch === "}") {
         if (ch === "(" && (i > 0 && (command[i - 1] === "<" || command[i - 1] === ">"))) {
           // handled below
+        } else if (ch === "(" && substStack.length > 0) {
+          substStack[substStack.length - 1]!.parenDepth++;
+          resetStatement();
+          continue;
+        } else if (ch === ")" && substStack.length > 0) {
+          const top = substStack[substStack.length - 1]!;
+          if (top.parenDepth > 0) {
+            top.parenDepth--;
+            resetStatement();
+          } else {
+            substStack.pop();
+            inSingle = top.inSingle;
+            inDouble = top.inDouble;
+            inCmdPos = top.inCmdPos;
+            currentCmd = top.currentCmd;
+            currentWord = top.currentWord;
+            inWord = top.inWord;
+            wordHasEquals = top.wordHasEquals;
+          }
+          continue;
         } else {
           resetStatement();
           continue;
@@ -475,9 +505,25 @@ function detectShellExpansion(
           if (atPositionZero) {
             return "command substitution $(...) in command position is not supported by shell-execute";
           }
-          // Reset statement tracking for inside $(...) so inner position-0 is also checked
-          inWord = true;
-          resetStatement();
+          // Push outer quote & statement state and reset for inside $(...) so inner
+          // whitespace and position-0 checks work even when $(...) is inside "...".
+          substStack.push({
+            inSingle,
+            inDouble,
+            inCmdPos,
+            currentCmd,
+            currentWord,
+            inWord: true,
+            wordHasEquals,
+            parenDepth: 0,
+          });
+          inSingle = false;
+          inDouble = false;
+          inCmdPos = true;
+          currentCmd = "";
+          currentWord = "";
+          inWord = false;
+          wordHasEquals = false;
           i++; // consume '('
           continue;
         }

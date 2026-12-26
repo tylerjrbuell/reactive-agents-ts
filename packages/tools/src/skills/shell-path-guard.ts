@@ -144,6 +144,73 @@ function collectGhApiEndpoints(command: string): Map<string, number> {
 }
 
 /**
+ * Collect leading-slash `sed` script/expression arguments (the arg after
+ * `-e`/`--expression`, or the first non-flag positional script arg when no
+ * `-e`/`-f` is given), counted per occurrence so actual file operands (e.g.
+ * `sed -n '/pat/p' /etc/passwd`) and `-f` script files remain confined.
+ */
+function collectSedScripts(command: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const record = (w: string | undefined): void => {
+    if (w !== undefined && w.startsWith("/") && !w.includes("..")) {
+      counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+  };
+  for (const seg of splitCommandSegments(command)) {
+    const words = shellWords(seg);
+    let idx = 0;
+    while (idx < words.length && ["if", "then", "else", "elif", "do", "while", "until", "!", "{"].includes(words[idx]!)) idx++;
+    if (words[idx]?.split("/").pop() !== "sed") continue;
+    let hasExplicitScript = false;
+    for (let i = idx + 1; i < words.length; i++) {
+      const w = words[i]!;
+      if (w === "--") {
+        if (!hasExplicitScript) record(words[i + 1]);
+        break;
+      }
+      if (w === "-e" || w === "--expression") {
+        hasExplicitScript = true;
+        record(words[++i]);
+        continue;
+      }
+      if (w.startsWith("--expression=")) {
+        hasExplicitScript = true;
+        continue;
+      }
+      if (w === "-f" || w === "--file") {
+        hasExplicitScript = true;
+        i++; // skip script file path (must stay confined)
+        continue;
+      }
+      if (w.startsWith("--file=")) {
+        hasExplicitScript = true;
+        continue;
+      }
+      if (w.startsWith("--")) continue;
+      if (w.startsWith("-") && w.length > 1) {
+        const flags = w.slice(1);
+        const eIdx = flags.indexOf("e");
+        const fIdx = flags.indexOf("f");
+        if (eIdx !== -1 && (fIdx === -1 || eIdx < fIdx)) {
+          hasExplicitScript = true;
+          if (eIdx === flags.length - 1) record(words[++i]);
+          continue;
+        }
+        if (fIdx !== -1) {
+          hasExplicitScript = true;
+          if (fIdx === flags.length - 1) i++;
+          continue;
+        }
+        continue;
+      }
+      if (!hasExplicitScript) record(w);
+      break;
+    }
+  }
+  return counts;
+}
+
+/**
  * Check every path `command` names against the allowed roots and return the
  * command to run (with `~` expanded) or a refusal naming the roots and the fix.
  *
@@ -195,14 +262,20 @@ export function checkShellPaths(
     if (issue !== null) return deny(issue);
   }
   const ghApiEndpoints = collectGhApiEndpoints(tilde.command);
+  const sedScripts = collectSedScripts(tilde.command);
   for (const raw of pathCandidateTokens(tilde.command)) {
     const token = unwrapToken(raw);
     if (!token) continue;
     if (isCredentialPath(resolve(sandboxDir, token))) return deny(tokenRefusal(token));
     if (isAbsolute(token) && !token.includes("..")) {
-      const remaining = ghApiEndpoints.get(token) ?? 0;
-      if (remaining > 0) {
-        ghApiEndpoints.set(token, remaining - 1);
+      const remainingGh = ghApiEndpoints.get(token) ?? 0;
+      if (remainingGh > 0) {
+        ghApiEndpoints.set(token, remainingGh - 1);
+        continue;
+      }
+      const remainingSed = sedScripts.get(token) ?? 0;
+      if (remainingSed > 0) {
+        sedScripts.set(token, remainingSed - 1);
         continue;
       }
     }
