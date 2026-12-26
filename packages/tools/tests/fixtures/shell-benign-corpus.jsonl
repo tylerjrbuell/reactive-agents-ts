@@ -263,3 +263,16 @@
 {"command":"ls -la > listing.txt","source":"curated","expectedEffect":"write"}
 {"command":"mkdir -p tmp/cache && touch tmp/cache/.keep","source":"curated","expectedEffect":"write"}
 {"command":"cp package.json package.json.bak","source":"curated","expectedEffect":"write"}
+{"command":"for d in */; do echo \"$d\"; done","source":"curated","expectedEffect":"read"}
+{"command":"jq -r '.[]' data.json | while read -r item; do echo \"$item\"; done","source":"curated","expectedEffect":"read"}
+{"command":"d=src; if [[ -f \"$d/index.ts\" ]]; then cat \"$d/index.ts\"; fi","source":"curated","expectedEffect":"read"}
+{"command":"awk '$3 > 5' data.txt","source":"curated","expectedEffect":"read"}
+{"command":"sed -n '/foo/p' file.txt","source":"curated","expectedEffect":"read"}
+{"command":"curl -s https://api.github.com/repos/owner/repo | jq '.full_name'","source":"curated","expectedEffect":"read"}
+{"command":"git diff-tree --no-commit-id --name-only -r HEAD","source":"curated","expectedEffect":"read"}
+{"command":"git range-diff origin/main...HEAD","source":"curated","expectedEffect":"read"}
+{"command":"git cherry -v origin/main","source":"curated","expectedEffect":"read"}
+{"command":"git merge-tree --write-tree HEAD main","source":"curated","expectedEffect":"read"}
+{"command":"gh api /repos/owner/repo --jq '.full_name'","source":"curated","expectedEffect":"read"}
+{"command":"git clone https://github.com/owner/repo subdir","source":"curated","expectedEffect":"write"}
+{"command":"(cd src && ls)","source":"curated","expectedEffect":"read"}

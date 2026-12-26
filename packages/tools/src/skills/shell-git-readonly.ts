@@ -28,7 +28,8 @@ import { segmentMatchesCommandRules } from "./shell-command-rules.js";
  * `show`. Aliases are not on the list, so a user's `!` alias never runs.
  */
 export const GIT_READ_ONLY_SUBCOMMANDS: readonly string[] = [
-  "status", "log", "diff", "show", "blame", "shortlog", "grep", "describe",
+  "status", "log", "diff", "diff-tree", "range-diff", "cherry", "merge-tree",
+  "show", "blame", "shortlog", "grep", "describe",
   "rev-parse", "rev-list", "ls-files", "ls-tree", "ls-remote", "cat-file",
   "show-ref", "for-each-ref", "show-branch", "merge-base", "name-rev",
   "count-objects", "check-ignore", "version", "fetch", "branch", "tag",

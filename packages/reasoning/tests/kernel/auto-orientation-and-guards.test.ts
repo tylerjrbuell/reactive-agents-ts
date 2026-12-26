@@ -188,6 +188,24 @@ describe("Item 336 — Auto-mode discovery, iter-0 load_mcp_server, visible orde
       expect(planPrompt).toContain("Orientation");
       expect(planPrompt).toContain("context7 (2 tools: resolve-library-id, query-docs)");
     });
+
+    it("steers agents toward 1-2 composed shell-execute commands over repetitive file-read fan-outs or multi-turn web-search loops when shell-execute is live", () => {
+      const shellAndFile = buildPreActOrientation({
+        schemas: [tool("shell-execute"), tool("file-read")],
+        tier: "mid",
+      });
+      expect(shellAndFile).toContain("Shell-first");
+      expect(shellAndFile).toContain("shell-execute");
+      expect(shellAndFile).toContain("file-read");
+      expect(shellAndFile).toMatch(/for\/while|loops/i);
+      expect(shellAndFile).toContain("curl");
+
+      const withoutShell = buildPreActOrientation({
+        schemas: [tool("web-search"), tool("file-read")],
+        tier: "mid",
+      });
+      expect(withoutShell).not.toContain("Shell-first");
+    });
   });
 
   describe("4. Zero-token calls===0 fabrication guard", () => {
