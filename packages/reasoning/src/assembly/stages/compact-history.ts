@@ -23,13 +23,16 @@ export const MIN_MESSAGE_CHARS = 2000;
 /** Lower bound for `compactionTriggerRatio` so compaction cannot starve history. */
 export const MIN_COMPACTION_TRIGGER_RATIO = 0.25;
 
+/** Default fraction of available input budget at which history compaction triggers. */
+export const DEFAULT_COMPACTION_TRIGGER_RATIO = 0.85;
+
 /**
  * Clamp an optional `compactionTriggerRatio` into `[MIN_COMPACTION_TRIGGER_RATIO, 1.0]`.
- * Undefined, non-finite, or non-positive values fall back cleanly to `fallback` (default `1.0`).
+ * Undefined, non-finite, or non-positive values fall back cleanly to `fallback` (default `0.85`).
  */
 export const clampCompactionTriggerRatio = (
   value: number | undefined,
-  fallback = 1.0,
+  fallback = DEFAULT_COMPACTION_TRIGGER_RATIO,
 ): number => {
   if (value === undefined || !Number.isFinite(value) || value <= 0) {
     return fallback;
@@ -61,7 +64,7 @@ export const messageLimitChars = (c: AssemblyCtx): number => {
   const inputBudgetTokens = Math.max(0, c.capability.window - c.capability.outputBudget);
   const toolTokens = c.tools.schemaTokens ?? 0;
   const rawLimit = (inputBudgetTokens - toolTokens) * 4 - c.systemPrompt.length;
-  const ratio = clampCompactionTriggerRatio(c.compactionTriggerRatio, 1.0);
+  const ratio = clampCompactionTriggerRatio(c.compactionTriggerRatio, DEFAULT_COMPACTION_TRIGGER_RATIO);
   const effectiveLimit = ratio === 1.0 ? rawLimit : Math.floor(rawLimit * ratio);
   return Math.max(MIN_MESSAGE_CHARS, effectiveLimit);
 };

@@ -35,6 +35,7 @@ import { getEnabledMcpConfigsByIds, listMcpServers } from "../db/mcp-queries.js"
 import { LOAD_MCP_SERVER_TOOL_NAME } from "./mcp-lazy-loader.js";
 import {
   SHELL_TOOL_NAME,
+  builtinFocusedUpFront,
   builtinOnSurface,
   offersShell,
   shellIsReadOnly,
@@ -483,7 +484,7 @@ export function resolveToolPostureBundle(
       continue;
     }
     names.add(entry.name);
-    if (entry.kind === "built-in" && surfacesToolsUpFront(posture)) {
+    if (entry.kind === "built-in" && builtinFocusedUpFront(posture, entry.name)) {
       focused.add(entry.name);
     }
   }
@@ -495,6 +496,7 @@ export function resolveToolPostureBundle(
   }
   if (hasEnabledMcp && includeLazyMcpLoader) {
     names.add(LOAD_MCP_SERVER_TOOL_NAME);
+    if (surfacesToolsUpFront(posture)) focused.add(LOAD_MCP_SERVER_TOOL_NAME);
     // Represent enabled lazy MCP servers via `<server>/*` in `allowedTools` under postures that
     // allow MCP usage so tools from `load_mcp_server` / `discover-tools` are never blocked as
     // "not in allowedTools". Read-only keeps strict per-effect filtering (never widened).

@@ -1,10 +1,14 @@
 import { describe, it, expect } from "bun:test";
-import { resolveCapability } from "../../src/assembly/capability.js";
+import { recencyBudgetCharsForWindow, resolveCapability } from "../../src/assembly/capability.js";
 
 describe("resolveCapability — single source; budgets derived", () => {
-  it("derives the recency budget from the window", () => {
+  it("derives the recency budget from inputBudget (window - outputBudget) with 32K ceiling", () => {
     const cap = resolveCapability({ window: 15360, outputBudget: 2000, dialect: "native-fc", tier: "local" });
-    expect(cap.recencyBudgetChars).toBe(Math.floor(15360 * 0.35 * 4));
+    expect(cap.recencyBudgetChars).toBe(Math.floor((15360 - 2000) * 0.25 * 4));
+    expect(recencyBudgetCharsForWindow(32_768, 8000)).toBe(24_768);
+    expect(recencyBudgetCharsForWindow(32_768, 1200)).toBe(31_568);
+    const largeCap = resolveCapability({ window: 128_000, outputBudget: 4000, dialect: "native-fc", tier: "frontier" });
+    expect(largeCap.recencyBudgetChars).toBe(32_000);
   });
   it("RA_RECENCY_BUDGET_CHARS overrides the derived recency budget (test knob)", () => {
     process.env.RA_RECENCY_BUDGET_CHARS = "2000";

@@ -17,7 +17,12 @@ import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { mcpInputSchemaToParameters } from "@reactive-agents/tools";
-import { compactHistoryStage, messageLimitChars, MIN_MESSAGE_CHARS } from "../../src/assembly/stages/compact-history.js";
+import {
+  compactHistoryStage,
+  DEFAULT_COMPACTION_TRIGGER_RATIO,
+  messageLimitChars,
+  MIN_MESSAGE_CHARS,
+} from "../../src/assembly/stages/compact-history.js";
 import { EventLog } from "../../src/assembly/event-log.js";
 import { ResultStore } from "../../src/assembly/result-store.js";
 import { resolveCapability, PROJECTION_OUTPUT_BUDGET } from "../../src/assembly/capability.js";
@@ -75,14 +80,15 @@ describe("compactHistoryStage reserves the tool schema allocator's spend (I5)", 
     // The kernel JSON alone exceeds the whole input budget in the x4 chars proxy:
     // the old measure could only return the floor.
     expect(JSON.stringify(NOTION).length).toBeGreaterThan((WINDOW - PROJECTION_OUTPUT_BUDGET) * 4);
-    expect(messageLimitChars(ctx())).toBeGreaterThan(25 * MIN_MESSAGE_CHARS);
+    expect(messageLimitChars(ctx())).toBeGreaterThan(20 * MIN_MESSAGE_CHARS);
   });
 
-  it("reserves exactly the allocator's spend: wire tokens x 4 chars, and nothing else", () => {
-    expect(messageLimitChars(ctx())).toBe((WINDOW - PROJECTION_OUTPUT_BUDGET - SPENT) * 4 - SYSTEM.length);
-    expect(messageLimitChars(ctx([], 1234))).toBe((WINDOW - PROJECTION_OUTPUT_BUDGET - 1234) * 4 - SYSTEM.length);
+  it("reserves exactly the allocator's spend: wire tokens x 4 chars, scaled by default trigger ratio", () => {
+    const scale = (raw: number) => Math.floor(raw * DEFAULT_COMPACTION_TRIGGER_RATIO);
+    expect(messageLimitChars(ctx())).toBe(scale((WINDOW - PROJECTION_OUTPUT_BUDGET - SPENT) * 4 - SYSTEM.length));
+    expect(messageLimitChars(ctx([], 1234))).toBe(scale((WINDOW - PROJECTION_OUTPUT_BUDGET - 1234) * 4 - SYSTEM.length));
     // No allocator (a request with no tools array): nothing reserved for tools.
-    expect(messageLimitChars(ctx([], null))).toBe((WINDOW - PROJECTION_OUTPUT_BUDGET) * 4 - SYSTEM.length);
+    expect(messageLimitChars(ctx([], null))).toBe(scale((WINDOW - PROJECTION_OUTPUT_BUDGET) * 4 - SYSTEM.length));
   });
 
   it("a 30K-char thread is not compacted", () => {

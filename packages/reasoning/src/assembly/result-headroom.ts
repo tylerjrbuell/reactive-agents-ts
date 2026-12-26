@@ -56,17 +56,26 @@ export interface CutResult<K> {
   readonly preview: string;
 }
 
+/** Fraction of `inputBudget` headroom restoration may fill (leaves 25% safety margin). */
+export const HEADROOM_SAFETY_FACTOR = 0.75;
+
 /**
  * The cut results to keep whole: walk `cut` newest first and keep each one
- * whose extra tokens (whole minus preview) fit the remaining `headroomTokens`.
+ * whose extra tokens (whole minus preview) fit the remaining `headroomTokens`
+ * and whose `fullText.length` does not exceed `maxResultChars` (when supplied).
  * A result too large for what is left is skipped; an older, smaller one may
  * still fit.
  */
-export function keepWithinHeadroom<K>(cut: readonly CutResult<K>[], headroomTokens: number): ReadonlySet<K> {
+export function keepWithinHeadroom<K>(
+  cut: readonly CutResult<K>[],
+  headroomTokens: number,
+  maxResultChars?: number,
+): ReadonlySet<K> {
   const keep = new Set<K>();
   let left = headroomTokens;
   for (let i = cut.length - 1; i >= 0 && left > 0; i--) {
     const r = cut[i]!;
+    if (maxResultChars !== undefined && r.fullText.length > maxResultChars) continue;
     const extra = textTokens(r.fullText) - textTokens(r.preview);
     if (extra <= left) {
       keep.add(r.key);

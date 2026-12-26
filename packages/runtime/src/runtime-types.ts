@@ -961,7 +961,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
  * Tools + Reasoning are included. The parent agent can toggle heavier layers
  * (memory, guardrails, observability, cost tracking) for sub-agents that need them.
  */
-export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool"> {
+export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool" | "focusedTools"> {
   agentId: string;
   /** Human-facing name surfaced on `AgentStarted.agentDisplayName` (a sub-agent's `agentId` is unique per spawn, so set the given name). */
   agentDisplayName?: string;

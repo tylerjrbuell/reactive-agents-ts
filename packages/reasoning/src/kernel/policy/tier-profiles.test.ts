@@ -28,7 +28,7 @@ describe("TIER_PROFILES", () => {
         defaultToolDisclosureMode({ tier }),
       );
       expect(profile.toolSchemaBudget).toBe(DEFAULT_TOOL_SCHEMA_BUDGET);
-      expect(profile.compactionTriggerRatio).toBe(1.0);
+      expect(profile.compactionTriggerRatio).toBe(0.85);
       expect(profile.maxIterations).toBe(CONTEXT_PROFILES[tier].maxIterations ?? 10);
       expect(profile.toolResultMaxChars).toBe(CONTEXT_PROFILES[tier].toolResultMaxChars);
       expect(profile.toolResultPreviewItems).toBe(CONTEXT_PROFILES[tier].toolResultPreviewItems);
@@ -142,7 +142,7 @@ describe("resolveTierProfile", () => {
     const resolved = resolveTierProfile("local", { toolSchemaBudget: 1800 });
     expect(resolved.contextEconomy.toolSchemaBudget).toBe(1800);
     expect(resolved.contextEconomy.toolDisclosureMode).toBe("auto");
-    expect(resolved.contextEconomy.compactionTriggerRatio).toBe(1.0);
+    expect(resolved.contextEconomy.compactionTriggerRatio).toBe(0.85);
     expect(resolved.contextEconomy.maxIterations).toBe(TIER_PROFILES.local.maxIterations);
     expect(resolved.contextEconomy.toolResultMaxChars).toBe(TIER_PROFILES.local.toolResultMaxChars);
     expect(resolved.contextEconomy.toolResultPreviewItems).toBe(TIER_PROFILES.local.toolResultPreviewItems);
@@ -151,9 +151,9 @@ describe("resolveTierProfile", () => {
 
   it("clamps compactionTriggerRatio strictly into (0, 1]", () => {
     expect(resolveTierProfile("mid", { compactionTriggerRatio: 1.5 }).contextEconomy.compactionTriggerRatio).toBe(1.0);
-    expect(resolveTierProfile("mid", { compactionTriggerRatio: 0 }).contextEconomy.compactionTriggerRatio).toBe(1.0);
-    expect(resolveTierProfile("mid", { compactionTriggerRatio: -0.2 }).contextEconomy.compactionTriggerRatio).toBe(1.0);
-    expect(resolveTierProfile("mid", { compactionTriggerRatio: Number.NaN }).contextEconomy.compactionTriggerRatio).toBe(1.0);
+    expect(resolveTierProfile("mid", { compactionTriggerRatio: 0 }).contextEconomy.compactionTriggerRatio).toBe(0.85);
+    expect(resolveTierProfile("mid", { compactionTriggerRatio: -0.2 }).contextEconomy.compactionTriggerRatio).toBe(0.85);
+    expect(resolveTierProfile("mid", { compactionTriggerRatio: Number.NaN }).contextEconomy.compactionTriggerRatio).toBe(0.85);
     expect(resolveTierProfile("mid", { compactionTriggerRatio: 0.75 }).contextEconomy.compactionTriggerRatio).toBe(0.75);
   });
 

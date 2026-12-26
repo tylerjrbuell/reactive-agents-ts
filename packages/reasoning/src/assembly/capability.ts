@@ -91,14 +91,26 @@ const TIER_TOOL_RESULT_PRESERVE: Record<Tier, number> = {
   frontier: CONTEXT_PROFILES.frontier.toolResultMaxChars ?? 600,
 };
 
+/** Fraction of input budget (`window - outputBudget`) a single recent tool result may occupy. */
+export const RECENCY_BUDGET_INPUT_FRACTION = 0.25;
+
+/** Absolute upper bound (chars) on `recencyBudgetCharsForWindow`. */
+export const RECENCY_BUDGET_CAP_CHARS = 32_000;
+
+/** Floor (chars) for tiny or degenerate test windows. */
+export const MIN_RECENCY_BUDGET_CHARS = 1_200;
+
 /**
- * Chars of recent tool evidence a prompt may carry in full: about 35% of a
- * `window`-token context (4 chars per token). The one formula behind the
- * projection's `recencyBudgetChars` and plan-execute's prior-step data
- * (`strategies/planning/prior-results.ts`), so both keep the same evidence whole.
+ * Chars of recent tool evidence a prompt may carry in full: bounded to 25% of
+ * `inputBudget` (`window - outputBudget`) at 4 chars/token, capped at 32,000
+ * chars. Shared by the projection's `recencyBudgetChars` and plan-execute's
+ * prior-step data (`strategies/planning/prior-results.ts`).
  */
-export function recencyBudgetCharsForWindow(window: number): number {
-  return Math.floor(window * 0.35 * 4);
+export function recencyBudgetCharsForWindow(window: number, outputBudget = 0): number {
+  const inputBudget = Math.max(0, window - outputBudget);
+  const scaled = Math.floor(inputBudget * RECENCY_BUDGET_INPUT_FRACTION * 4);
+  const floor = Math.min(MIN_RECENCY_BUDGET_CHARS, Math.floor(Math.max(0, window) * 0.35 * 4));
+  return Math.min(RECENCY_BUDGET_CAP_CHARS, Math.max(floor, scaled));
 }
 
 /** Window (tokens) the projection assumes when the profile names none. */
@@ -117,7 +129,7 @@ export function resolveCapability(input: CapabilityInput): ResolvedCapability {
   const recencyBudgetChars =
     envRecency !== undefined && Number.isFinite(envRecency) && envRecency > 0
       ? envRecency
-      : recencyBudgetCharsForWindow(input.window);
+      : recencyBudgetCharsForWindow(input.window, input.outputBudget);
 
   // Per-result preservation cap. Env override for ablation; default mirrors
   // the legacy CONTEXT_PROFILES tier table so canonical project() collapses

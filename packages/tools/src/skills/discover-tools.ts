@@ -11,6 +11,13 @@ import { checkpointTool } from "./checkpoint.js";
 import { relateTool } from "./relate.js";
 import { expandServerGlobs } from "./discover-tools-glob.js";
 import { lazyServerHints } from "./lazy-server-hints.js";
+import {
+  queryPieces,
+  queryTokens,
+  rankByQuery,
+  tokenMatchKeys,
+  toolMatchKeys,
+} from "./discover-tools-ranking.js";
 
 /**
  * Minimal tool descriptor needed by the discovery listing. Lets the kernel
@@ -114,6 +121,19 @@ export interface DiscoverToolsState {
    * appends a hint telling the model which server to load and how.
    */
   readonly availableLazyServers?: () => ReadonlyArray<AvailableLazyServer>;
+  /**
+   * Optional provider of tool names that are already visible/callable in the
+   * model's current tool surface. When provided, discover-tools labels them
+   * `[already callable]`, excludes them from the "not loaded" count, and keeps
+   * miss fallback output compact.
+   */
+  readonly alreadyVisible?: () => ReadonlySet<string>;
+  /**
+   * Optional provider of built-in tools registered in ToolService but disabled
+   * in this run's posture. Checked on query miss to report disabled built-ins
+   * honestly instead of claiming nothing matched.
+   */
+  readonly unlistedTools?: () => readonly DiscoverableTool[];
 }
 
 /** Maximum task-relevant tools appended to a query answer. */
@@ -287,14 +307,18 @@ export const makeDiscoverToolsHandler =
       const all = state.getDynamicToolDefinitions
         ? yield* state.getDynamicToolDefinitions()
         : state.getAllToolDefinitions();
+      const visibleSet: ReadonlySet<string> = state.alreadyVisible?.() ?? new Set<string>();
+      const hasVisibilityInfo = state.alreadyVisible !== undefined;
       if (all.length === 0) {
         const empty = emptyCatalogAnswer(state.getUnlistedToolCount?.());
+        const unlistedLines = query ? matchUnlistedBuiltins(state, new Set(), query) : [];
         const hints = yield* lazyServerHintsWithAutoDisclose(
           state,
           query ? [...requestedNames, query] : requestedNames,
           all,
         );
-        return hints.lines.length > 0 ? [empty, ...hints.lines].join("\n") : empty;
+        const parts = [empty, ...unlistedLines, ...hints.lines];
+        return parts.length > 1 ? parts.join("\n") : empty;
       }
 
       // ── Explicit `names` array: normalized exact lookup only. ──
@@ -315,8 +339,8 @@ export const makeDiscoverToolsHandler =
           ...alreadyDiscoveredNotice(matched, result.alreadyLoaded),
           `Top ${matched.length} TOOLS matching requested name(s) (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
-          ...catalogLines(matched, result.loaded, result.alreadyLoaded),
-          ...loadHint(matched, result.loaded, result.deferred.length),
+          ...catalogLines(matched, result.loaded, result.alreadyLoaded, visibleSet),
+          ...loadHint(matched, result.loaded, result.deferred.length, visibleSet),
           ...budgetNote(result),
         ];
         if (unmatched.length > 0) {
@@ -340,14 +364,20 @@ export const makeDiscoverToolsHandler =
         return [
           `${all.length} TOOLS available (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
-          ...catalogLines(all, loaded),
-          ...loadHint(all, loaded),
+          ...catalogLines(all, loaded, undefined, visibleSet),
+          ...loadHint(all, loaded, 0, visibleSet),
         ].join("\n");
       }
 
-      // ── Multi-name space/comma-separated tool-like query: normalized lookup first. ──
+      // ── Exact single-name or multi-name tool-like query: normalized lookup first. ──
+      // An exact/wire/normalized name lookup (e.g. "umami/list_websites",
+      // "notion_create_pages") returns only the named tool(s) without spilling
+      // over into fuzzy subtoken matches in the same namespace.
       const tokens = queryTokens(query);
-      if (tokens.length >= 2 && tokens.every((t) => /[/_-]/.test(t))) {
+      if (
+        tokens.length === 1 ||
+        (tokens.length >= 2 && tokens.every((t) => /[/_-]/.test(t)))
+      ) {
         const { matched, unmatched } = resolveByNames(all, tokens);
         if (matched.length > 0) {
           const exactSet = new Set(matched.map((t) => t.name));
@@ -356,8 +386,8 @@ export const makeDiscoverToolsHandler =
             ...alreadyDiscoveredNotice(matched, result.alreadyLoaded),
             `Top ${matched.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
             TOOLS_ONLY_NOTE,
-            ...catalogLines(matched, result.loaded, result.alreadyLoaded),
-            ...loadHint(matched, result.loaded, result.deferred.length),
+            ...catalogLines(matched, result.loaded, result.alreadyLoaded, visibleSet),
+            ...loadHint(matched, result.loaded, result.deferred.length, visibleSet),
             ...budgetNote(result),
           ];
           if (unmatched.length > 0) {
@@ -406,9 +436,18 @@ export const makeDiscoverToolsHandler =
         // except load_mcp_server when an unloaded lazy MCP server hint is emitted.
         const loaded: ReadonlySet<string> = new Set();
         const hints = yield* lazyServerHintsWithAutoDisclose(state, [query], all, [], true);
-        const body = shouldGroupCatalog(all)
-          ? [...groupedCatalogLines(all), groupedLoadHint()]
-          : [...catalogLines(all, loaded), ...loadHint(all, loaded)];
+        const body = missCatalogBody(all, loaded, visibleSet, hasVisibilityInfo);
+        const unlistedLines = matchUnlistedBuiltins(state, catalogNames, query, cap);
+        if (unlistedLines.length > 0) {
+          return [
+            `Disabled built-in tool(s) matching "${query}":`,
+            ...unlistedLines,
+            `No enabled catalog tool matched "${query}".`,
+            ...hints.lines,
+            ...body,
+            `Do not attempt to call disabled built-in tools. Proceed with an available tool above, or explain the limitation via final-answer.`,
+          ].join("\n");
+        }
         if (hints.hasPendingOrFailed) {
           return [
             `Your query "${query}" didn't closely keyword-match any currently mounted tool. ` +
@@ -455,8 +494,8 @@ export const makeDiscoverToolsHandler =
         ...alreadyDiscoveredNotice(matches, result.alreadyLoaded),
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
         TOOLS_ONLY_NOTE,
-        ...catalogLines(matches, result.loaded, result.alreadyLoaded),
-        ...loadHint(matches, result.loaded, result.deferred.length),
+        ...catalogLines(matches, result.loaded, result.alreadyLoaded, visibleSet),
+        ...loadHint(matches, result.loaded, result.deferred.length, visibleSet),
         ...budgetNote(result),
         ...hints.lines,
       ];
@@ -584,53 +623,6 @@ function budgetNote(result: DiscloseResult): readonly string[] {
   ];
 }
 
-/**
- * Wire form of a tool name: providers reject characters outside
- * `[a-zA-Z0-9_-]`, so the model sees `server/tool` as `server_tool`. Same rule
- * as the kernel's sanitizeToolName (tools cannot import reasoning).
- */
-function wireName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9_-]/g, "_");
-}
-
-/** Lowercased query tokens, split on whitespace and commas. One splitter for naming and ranking. */
-function queryTokens(query: string): readonly string[] {
-  return query.toLowerCase().split(/[\s,]+/).filter((t) => t.length > 0);
-}
-
-/** Query pieces: whole query plus its tokens, lowercased. */
-function queryPieces(query: string): readonly string[] {
-  return [query.toLowerCase(), ...queryTokens(query)];
-}
-
-/** Collapse separator characters (`/`, `_`, `-`) into single `-`. */
-function normalizeSep(raw: string): string {
-  return raw.toLowerCase().trim().replace(/[/_-]+/g, "-").replace(/^-|-$/g, "");
-}
-
-/** Collapse a duplicated leading server prefix (`srv-srv-foo` -> `srv-foo`). */
-function dedupLeadingPrefix(sepNorm: string): string {
-  const parts = sepNorm.split("-");
-  if (parts.length >= 3 && parts[0] === parts[1]) {
-    return parts.slice(1).join("-");
-  }
-  return sepNorm;
-}
-
-/** Canonical and normalized lookup keys for a catalog tool name. */
-function toolMatchKeys(name: string): ReadonlySet<string> {
-  const lower = name.toLowerCase();
-  const sep = normalizeSep(name);
-  return new Set([lower, wireName(lower), sep, dedupLeadingPrefix(sep)]);
-}
-
-/** Canonical and normalized lookup keys for a user/model-supplied token. */
-function tokenMatchKeys(token: string): readonly string[] {
-  const lower = token.toLowerCase().trim();
-  const sep = normalizeSep(token);
-  return [lower, sep, dedupLeadingPrefix(sep)];
-}
-
 /** Extract non-empty string entries from optional `args.names`. */
 function parseRequestedNames(raw: unknown): readonly string[] {
   if (!Array.isArray(raw)) return [];
@@ -735,22 +727,28 @@ function catalogLines(
   tools: readonly DiscoverableTool[],
   loaded: ReadonlySet<string>,
   alreadyLoaded: ReadonlySet<string> = new Set(),
+  visible: ReadonlySet<string> = new Set(),
 ): readonly string[] {
   return tools.map((t) => {
-    if (!loaded.has(t.name)) return indexLine(t);
+    if (!loaded.has(t.name)) {
+      const line = indexLine(t);
+      return visible.has(t.name) ? `${line} [already callable]` : line;
+    }
     const line = formatToolLine(t);
+    if (visible.has(t.name)) return `${line} [already callable]`;
     return alreadyLoaded.has(t.name) ? `${line} [already discovered]` : line;
   });
 }
 
-/** How to load an index-listed tool. Empty when every listed tool is loaded. */
+/** How to load an index-listed tool. Empty when every listed tool is loaded or already visible. */
 function loadHint(
   tools: readonly DiscoverableTool[],
   loaded: ReadonlySet<string>,
   deferredCount = 0,
+  visible: ReadonlySet<string> = new Set(),
 ): readonly string[] {
   if (deferredCount > 0) return [];
-  const indexed = tools.filter((t) => !loaded.has(t.name)).length;
+  const indexed = tools.filter((t) => !loaded.has(t.name) && !visible.has(t.name)).length;
   if (indexed === 0) return [];
   const lead = loaded.size > 0
     ? `Tools shown with parameters are loaded (callable in your next response). `
@@ -760,6 +758,62 @@ function loadHint(
       `To load schemas, call discover-tools with names: ["tool-a", "tool-b"], ` +
       `with its exact name as the query (several names, space-separated, load several), or with a sharper keyword.`,
   ];
+}
+
+/**
+ * Compact miss-fallback catalog body: when `alreadyVisible` is provided, list
+ * already-visible tool names on a single compact line and only expand deferred
+ * non-visible tools so message history avoids a 3KB description dump.
+ */
+function missCatalogBody(
+  all: readonly DiscoverableTool[],
+  loaded: ReadonlySet<string>,
+  visible: ReadonlySet<string>,
+  hasVisibilityInfo: boolean,
+): readonly string[] {
+  if (hasVisibilityInfo) {
+    const visibleTools = all.filter((t) => visible.has(t.name));
+    if (visibleTools.length > 0) {
+      const deferredTools = all.filter((t) => !visible.has(t.name));
+      const lines: string[] = [
+        `Already callable tools (${visibleTools.length}): ${visibleTools.map((t) => t.name).join(", ")}`,
+      ];
+      if (deferredTools.length > 0) {
+        if (shouldGroupCatalog(deferredTools)) {
+          lines.push(...groupedCatalogLines(deferredTools), groupedLoadHint());
+        } else {
+          lines.push(
+            ...catalogLines(deferredTools, loaded, undefined, visible),
+            ...loadHint(deferredTools, loaded, 0, visible),
+          );
+        }
+      }
+      return lines;
+    }
+  }
+  return shouldGroupCatalog(all)
+    ? [...groupedCatalogLines(all), groupedLoadHint()]
+    : [...catalogLines(all, loaded, undefined, visible), ...loadHint(all, loaded, 0, visible)];
+}
+
+/** Rank disabled built-in tools outside the permitted catalog for honest posture reporting. */
+function matchUnlistedBuiltins(
+  state: DiscoverToolsState,
+  catalogNames: ReadonlySet<string>,
+  query: string,
+  cap = DEFAULT_DISCLOSURE_CAP,
+): readonly string[] {
+  const unlisted = state.unlistedTools?.();
+  if (!unlisted || unlisted.length === 0) return [];
+  const candidates = unlisted.filter((t) => !catalogNames.has(t.name));
+  if (candidates.length === 0) return [];
+  const matches = rankByQuery(candidates, query)
+    .filter((r) => r.score >= 2)
+    .slice(0, cap)
+    .map((r) => r.tool);
+  return matches.map(
+    (t) => `- ${t.name} is a built-in tool not enabled in this posture (cannot be called).`,
+  );
 }
 
 /** One index line: name and the first sentence of the description, no parameters. */
@@ -859,88 +913,4 @@ function formatToolLine(t: DiscoverableTool): string {
 function firstSentence(description: string): string {
   const first = description.split(/(?<=[.!?])\s/)[0] ?? description;
   return first.length > 140 ? `${first.slice(0, 137)}…` : first;
-}
-
-/**
- * Rank tools by query relevance. Cheap deterministic scorer:
- *   +5 query is substring of name (raw or separator-normalized), or a query
- *      token equals the canonical/wire/normalized name
- *   +3 query is substring of description (case-insensitive)
- *   +1 per query token that appears in name+description
- *   +2 bonus when 2+ query tokens match in the tool name/namespace
- * Tie-break: more name/namespace token hits first, then shorter name first.
- *
- * Returns the score alongside each tool so the handler can apply a relevance
- * FLOOR — a single incidental common-token hit (score 1) is not a match.
- */
-interface ScoredTool {
-  readonly tool: DiscoverableTool;
-  readonly score: number;
-  readonly nameHits: number;
-}
-
-/** Compact synonym expansion so natural queries match canonical tool names (e.g. "spawn worker" -> "spawn-agent"). */
-const QUERY_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
-  worker: ["agent", "subagent"],
-  subagent: ["agent", "worker"],
-  agent: ["worker", "subagent"],
-  launch: ["spawn"],
-  fork: ["spawn"],
-  delegate: ["spawn", "agent"],
-  spawn: ["launch", "fork"],
-};
-
-function rankByQuery(
-  tools: readonly DiscoverableTool[],
-  query: string,
-): readonly ScoredTool[] {
-  const q = query.toLowerCase();
-  const queryNorm = normalizeSep(q);
-  const tokens = queryTokens(query).filter((t) => t.length >= 2);
-  const queryNormKeys = new Set([q, ...tokenMatchKeys(q), ...tokens.flatMap(tokenMatchKeys)]);
-  const scored = tools.map((t) => {
-    const name = t.name.toLowerCase();
-    const nameNorm = normalizeSep(t.name);
-    const desc = t.description.toLowerCase();
-    const matchKeys = toolMatchKeys(t.name);
-    let score = 0;
-    let nameHits = 0;
-    if (name.includes(q)) score += 5;
-    // Separator-normalized substring match (e.g. "list websites" -> "umami/list_websites").
-    else if (queryNorm.length >= 2 && nameNorm.includes(queryNorm)) score += 5;
-    // A query token that IS the tool name ("notion-search notion-fetch")
-    // loads it like a whole-query name hit.
-    else if (tokens.includes(name)) score += 5;
-    // The wire form (`/` -> `_`) and separator/prefix-normalized forms match canonical names.
-    else if (tokens.includes(wireName(name)) || q === wireName(name)) score += 5;
-    else if ([...matchKeys].some((k) => queryNormKeys.has(k))) score += 5;
-    if (desc.includes(q)) score += 3;
-    for (const tok of tokens) {
-      if (name.includes(tok)) {
-        score += 1;
-        nameHits += 1;
-      } else if (desc.includes(tok)) {
-        score += 1;
-      } else {
-        const syns = QUERY_SYNONYMS[tok];
-        if (syns !== undefined) {
-          if (syns.some((syn) => name.includes(syn))) {
-            score += 1;
-            nameHits += 1;
-          } else if (syns.some((syn) => desc.includes(syn))) {
-            score += 1;
-          }
-        }
-      }
-    }
-    if (nameHits >= 2) score += 2;
-    return { tool: t, score, nameHits };
-  });
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (b.nameHits !== a.nameHits) return b.nameHits - a.nameHits;
-      return a.tool.name.length - b.tool.name.length;
-    });
 }

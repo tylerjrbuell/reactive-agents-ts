@@ -463,7 +463,12 @@ describe("chat posture resolution & progressive disclosure", () => {
     expect(autoParams.mergedTools).toContain("activate-skill");
     expect(autoParams.mergedTools).toContain(LOAD_MCP_SERVER_TOOL_NAME);
     expect(autoParams.mergedTools).toContain("shell-execute");
-    for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(autoParams.mergedTools).not.toContain(dropped);
+    expect(autoParams.mergedTools).toContain("crypto-price");
+    expect(autoParams.mergedTools).toContain("http-get");
+    expect(autoParams.mergedTools).not.toContain("code-execute");
+    expect(autoParams.focusedTools).not.toContain("crypto-price");
+    expect(autoParams.focusedTools).not.toContain("http-get");
+    expect(autoParams.focusedTools).not.toContain("code-execute");
     // Lazy MCP: do NOT eagerly connect or dump cached MCP tool schemas at build time.
     expect(autoParams.mcpConfigs.length).toBe(0);
     expect(autoParams.mergedTools).not.toContain("docs/search");

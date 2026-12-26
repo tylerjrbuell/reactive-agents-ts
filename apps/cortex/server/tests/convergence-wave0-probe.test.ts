@@ -216,12 +216,13 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     const cfg = { ...baseCfg(), toolPosture: "auto" };
     const sid = await svc.createSession({ agentConfig: cfg });
     await measure("cortex-auto", `buildChatAgentParams session agentConfig=${JSON.stringify(cfg)}`, paramsOf(sid));
-    // Wave 3.4 pin (zero tokens): the lean coding core is on the wire at iteration 0, shell included.
-    // No `cortex` tool here: this arm attaches no CortexOpDeps.
+    // Wave 3.4 pin (zero tokens): the lean coding core is on the wire at iteration 0, shell included,
+    // plus `discover-tools` (because safe read-only built-ins `crypto-price` and `http-get` stay
+    // deferred in `mergedTools` rather than shipping on iteration 0). No `cortex` tool here.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search"]));
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools"]));
     for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(names).not.toContain(dropped);
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(11);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {
