@@ -55,6 +55,35 @@ export interface JudgmentShadowOptions {
 export const resolveBackendName = (jc: JudgmentBuilderOptions | undefined): JudgmentBackendName =>
   jc?.backend ?? (jc?.apiKey ?? process.env.TYPESAFE_API_KEY ? "jev" : "llm");
 
+const LOCAL_OLLAMA_HOSTS: ReadonlySet<string> = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "0.0.0.0",
+]);
+
+/**
+ * True when an Ollama base URL targets the local machine (where concurrent
+ * shadow judgments contend with the main model on the same GPU, GH #613).
+ * Unset URLs resolve to localhost unless `OLLAMA_ENDPOINT` / `OLLAMA_HOST` /
+ * `OLLAMA_BASE` points to a remote host.
+ */
+export function isLocalOllamaUrl(baseUrl?: string): boolean {
+  const raw =
+    baseUrl ??
+    process.env.OLLAMA_ENDPOINT ??
+    process.env.OLLAMA_HOST ??
+    process.env.OLLAMA_BASE ??
+    "http://localhost:11434";
+  try {
+    const parsed = new URL(raw.includes("://") ? raw : `http://${raw}`);
+    return LOCAL_OLLAMA_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Registry of backend constructors. Each entry is an effect that requires
  * `LLMService` (for the `llm` backend) and yields a `JudgmentBackend`.
@@ -99,8 +128,19 @@ export const buildJudgmentLayer = (
   shadow?: JudgmentShadowOptions,
 ): Layer.Layer<JudgmentService, never, never> => {
   const backendName = resolveBackendName(jc);
+  // GH #613: disable fire-and-forget shadow asks by default on local Ollama so
+  // they do not trigger concurrent model loads contending with the main model.
+  // Explicit auto-shadow (`shadow !== undefined`) or `ollama.allowShadow: true`
+  // opts back in; explicit `agent.judge()` / approval asks are never gated.
+  const disableLocalShadow =
+    backendName === "ollama" &&
+    shadow === undefined &&
+    jc?.ollama?.allowShadow !== true &&
+    isLocalOllamaUrl(jc?.baseUrl);
   const serviceLayer: Layer.Layer<JudgmentService, never, never> = Layer.unwrapEffect(
-    Effect.map(BACKENDS[backendName](jc), makeJudgmentServiceLive),
+    Effect.map(BACKENDS[backendName](jc), (backend) =>
+      makeJudgmentServiceLive(backend, disableLocalShadow ? { shadow: { enabled: false } } : {}),
+    ),
   ).pipe(Layer.provide(deps.llmLayer));
 
   const withEventsLayer = withEvents("agent.judge", backendName).pipe(
