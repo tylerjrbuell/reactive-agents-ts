@@ -135,6 +135,12 @@ export interface PreparedToolSchemas {
   readonly exposedToolSchemas: ToolSchema[];
 }
 
+const DYNAMIC_SUBAGENT_TOOLS: ReadonlySet<string> = new Set([
+  "spawn-agent",
+  "spawn-agents",
+  "manage-agents",
+]);
+
 export const prepareReasoningToolSchemas = (
   args: PrepareToolSchemasArgs,
 ): Effect.Effect<PreparedToolSchemas, never> => {
@@ -261,7 +267,7 @@ export const prepareReasoningToolSchemas = (
     }
     if (effectiveFocusedTools.length > 0) {
       availableToolSchemas = availableToolSchemas.filter(ts =>
-        effectiveFocusedTools.includes(ts.name)
+        effectiveFocusedTools.includes(ts.name) || DYNAMIC_SUBAGENT_TOOLS.has(ts.name)
       );
       availableToolNames = availableToolSchemas.map(ts => ts.name);
     }

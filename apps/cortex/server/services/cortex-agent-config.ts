@@ -765,6 +765,7 @@ export function mergeCortexAllowedTools(
   }
   if (extras?.spawnAgent) {
     names.add("spawn-agent");
+    names.add("spawn-agents");
     // The kernel's delegation companion is dropped when a non-empty allowlist omits it, yet
     // spawn-agent background results tell the model to call manage-agents to await children.
     names.add("manage-agents");

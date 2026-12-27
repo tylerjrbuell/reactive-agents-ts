@@ -220,9 +220,9 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     // plus `discover-tools` (because safe read-only built-ins `crypto-price` and `http-get` stay
     // deferred in `mergedTools` rather than shipping on iteration 0). No `cortex` tool here.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools"]));
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "spawn-agent", "spawn-agents", "manage-agents"]));
     for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(names).not.toContain(dropped);
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(14);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {

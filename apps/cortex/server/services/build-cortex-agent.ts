@@ -16,6 +16,7 @@ import type { TestTurn } from "@reactive-agents/llm-provider";
 import {
   BackgroundProcessService,
   MANAGE_PROCESSES_TOOL_NAME,
+  toolEffect,
   type AvailableLazyServer,
   type DefinedTool,
 } from "@reactive-agents/tools";
@@ -36,7 +37,11 @@ import {
   cortexFilteredBuiltinSkillsDir,
   isCortexBuiltinSkillsViewDir,
 } from "./skill-directories.js";
-import { permittedBuiltinCortexSkillNames } from "./cortex-builtin-skill-gating.js";
+import {
+  isToolPermittedByPolicy,
+  permittedBuiltinCortexSkillNames,
+} from "./cortex-builtin-skill-gating.js";
+import { CORTEX_TOOL_NAME } from "../ops/types.js";
 import { withBuiltinCortexSkills } from "./workspace-skills.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
 import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
@@ -492,16 +497,50 @@ export async function cortexAgentBuilder(
   } else if (trustGrantStore) {
     b = b.withLayers(Layer.succeed(TrustGrantStore, trustGrantStore));
   }
-  if (processes) {
-    const { allowedTools, focusedTools } = agentConfig.tools ?? {};
+  const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
+
+  const { allowedTools, focusedTools } = agentConfig.tools ?? {};
+  const nextAllowedTools =
+    processes && allowedTools ? [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] : undefined;
+  let nextFocusedTools: string[] | undefined;
+  if (focusedTools && focusedTools.length > 0) {
+    const focusedSet = new Set<string>(focusedTools);
+    // Shown beside the shell wherever the shell is always shown.
+    if (processes && focusedSet.has("shell-execute")) {
+      focusedSet.add(MANAGE_PROCESSES_TOOL_NAME);
+    }
+    if (agentConfig.dynamicSubAgents !== undefined || params.dynamicSubAgents?.enabled === true) {
+      focusedSet.add("spawn-agent");
+      focusedSet.add("spawn-agents");
+    }
+    const cortexTool = extraTools.find((t) => t.definition.name === CORTEX_TOOL_NAME);
+    if (cortexTool) {
+      const def = cortexTool.definition;
+      const eff =
+        def.mutatesExternalState !== undefined ||
+        def.destructive !== undefined ||
+        def.requiresApproval !== undefined
+          ? toolEffect({
+              mutatesExternalState: def.mutatesExternalState,
+              requiresApproval: def.requiresApproval ?? false,
+              destructive: def.destructive,
+            })
+          : undefined;
+      if (isToolPermittedByPolicy(CORTEX_TOOL_NAME, toolPolicy, eff)) {
+        focusedSet.add(CORTEX_TOOL_NAME);
+      }
+    }
+    if (focusedSet.size > focusedTools.length) {
+      nextFocusedTools = [...focusedSet];
+    }
+  }
+  if (nextAllowedTools || nextFocusedTools) {
     b = b.withTools({
-      ...(allowedTools ? { allowedTools: [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] } : {}),
-      // Shown beside the shell wherever the shell is always shown.
-      ...(focusedTools?.includes("shell-execute") ? { focusedTools: [...focusedTools, MANAGE_PROCESSES_TOOL_NAME] } : {}),
+      ...(nextAllowedTools ? { allowedTools: nextAllowedTools } : {}),
+      ...(nextFocusedTools ? { focusedTools: nextFocusedTools } : {}),
     });
   }
 
-  const toolPolicy = processes && params.toolPolicy ? allowProcessControl(params.toolPolicy) : params.toolPolicy;
   if (toolPolicy || params.egress) {
     b = b.withPolicy({
       ...(toolPolicy ?? {}),
