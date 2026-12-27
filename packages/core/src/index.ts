@@ -628,6 +628,52 @@ export type {
   GoalState,
 } from "./types/goal.js";
 
+// ─── Durable ChatSession DAG, Snapshot & Cache Telemetry (Wave 2: Item 349 + #611) ───
+export {
+  SessionEntryId,
+  generateSessionEntryId,
+  SessionEntryKindSchema,
+  ActivatedSkillRefSchema,
+  HydratedMcpServerRefSchema,
+  ActiveGrantRefSchema,
+  ActiveChildStatusSchema,
+  ActiveChildRefSchema,
+  SuspendedGoalReasonSchema,
+  SuspendedGoalSchema,
+  SessionSnapshotSchema,
+  CompactPinnedStateSchema,
+  TurnSessionEntrySchema,
+  ToolCallSessionEntrySchema,
+  ToolResultSessionEntrySchema,
+  CompactBoundarySessionEntrySchema,
+  SessionSnapshotEntrySchema,
+  SessionEntrySchema,
+  SessionCacheTelemetrySchema,
+  emptySessionSnapshot,
+  computeSessionCacheTelemetry,
+  extractSessionEntryChain,
+  hasEmbeddedHistoryBlob,
+} from "./types/session.js";
+export type {
+  SessionEntryKind,
+  ActivatedSkillRef,
+  HydratedMcpServerRef,
+  ActiveGrantRef,
+  ActiveChildStatus,
+  ActiveChildRef,
+  SuspendedGoalReason,
+  SuspendedGoal,
+  SessionSnapshot,
+  CompactPinnedState,
+  TurnSessionEntry,
+  ToolCallSessionEntry,
+  ToolResultSessionEntry,
+  CompactBoundarySessionEntry,
+  SessionSnapshotEntry,
+  SessionEntry,
+  SessionCacheTelemetry,
+} from "./types/session.js";
+
 // ─── Unified Scoped TrustGrant & Approval Batch Contracts (Item 341, Wave A) ───
 export {
   TrustGrantId,
