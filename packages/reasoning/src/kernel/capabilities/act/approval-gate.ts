@@ -294,6 +294,26 @@ const readAnnotationsHash = (def: object | undefined): string | undefined =>
     ? def.annotationsHash
     : undefined;
 
+const readDefinitionsHash = (def: object | undefined): string | undefined =>
+  def !== undefined && "definitionsHash" in def && typeof def.definitionsHash === "string"
+    ? def.definitionsHash
+    : undefined;
+
+const readMcpTrustMode = (
+  def: object | undefined,
+): "ask" | "trust-hints" | "read-only-server" | "trust-all" | undefined => {
+  if (def === undefined || !("mcpTrustMode" in def)) return undefined;
+  const v = def.mcpTrustMode;
+  return v === "ask" || v === "trust-hints" || v === "read-only-server" || v === "trust-all"
+    ? v
+    : undefined;
+};
+
+const readMcpUserInstalled = (def: object | undefined): boolean | undefined =>
+  def !== undefined && "mcpUserInstalled" in def && typeof def.mcpUserInstalled === "boolean"
+    ? def.mcpUserInstalled
+    : undefined;
+
 /**
  * THE approval decision for one call. Tool inputs (`policy.tools`, `requireFor`,
  * shell `commands`, folded `requiresApproval`) become `inputsRequireApproval`;
@@ -342,6 +362,9 @@ export function decideCallApproval(
     const mcpServer = readMcpServer(def);
     const annotations = readAnnotations(def);
     const annotationsHash = readAnnotationsHash(def);
+    const definitionsHash = readDefinitionsHash(def);
+    const mcpTrustMode = readMcpTrustMode(def);
+    const mcpUserInstalled = readMcpUserInstalled(def);
     const decision = yield* inspectToolPolicyGate(gateOpt.value, {
       toolName,
       riskLevel: def !== undefined && "riskLevel" in def && typeof def.riskLevel === "string" ? def.riskLevel : undefined,
@@ -354,6 +377,9 @@ export function decideCallApproval(
       ...(mcpServer !== undefined ? { mcpServer } : {}),
       ...(annotations !== undefined ? { annotations } : {}),
       ...(annotationsHash !== undefined ? { annotationsHash } : {}),
+      ...(definitionsHash !== undefined ? { definitionsHash } : {}),
+      ...(mcpTrustMode !== undefined ? { mcpTrustMode } : {}),
+      ...(mcpUserInstalled !== undefined ? { mcpUserInstalled } : {}),
     });
     return combineApprovalVerdict({
       inputsRequireApproval: explicitInputs,

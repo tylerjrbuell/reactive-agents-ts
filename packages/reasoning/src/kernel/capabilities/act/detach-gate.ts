@@ -231,6 +231,7 @@ export function gateDetachRound<C extends GateCall>(
     const now = Date.now();
     const grantMatches: DetachGrantMatchFact[] = [];
     const grantExpirations: DetachGrantExpiredFact[] = [];
+    const seenExpiredKeys = new Set<string>();
 
     const callCtx = {
       iteration,
@@ -259,6 +260,9 @@ export function gateDetachRound<C extends GateCall>(
     const collectGrantExpired = (c: C, verdict: ApprovalVerdict): void => {
       if (verdict.action === "require-approval" && verdict.expiredGrant !== undefined) {
         const g = verdict.expiredGrant;
+        const dedupeKey = `${g.id}\0${c.name}`;
+        if (seenExpiredKeys.has(dedupeKey)) return;
+        seenExpiredKeys.add(dedupeKey);
         grantExpirations.push({
           grantId: g.id,
           scope: g.scope,
