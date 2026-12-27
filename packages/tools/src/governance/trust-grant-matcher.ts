@@ -563,6 +563,30 @@ function effectSatisfiesCeiling(
   return true;
 }
 
+function resolveEffectiveMcpEffect(
+  grant: TrustGrant,
+  req: TrustGrantMatchInput,
+): ToolEffect | undefined {
+  if (req.effect === "destructive" || req.annotations?.destructiveHint === true) {
+    return "destructive";
+  }
+  if (req.effect === "write" || req.annotations?.readOnlyHint === false) {
+    return "write";
+  }
+  if (req.effect === "read") {
+    return "read";
+  }
+  if (grant.mcpTrustMode === "trust-hints") {
+    if (req.annotations?.openWorldHint === true) return req.effect;
+    if (req.annotations?.readOnlyHint === true) return "read";
+    return req.effect;
+  }
+  if (grant.mcpTrustMode === "read-only-server" || grant.mcpTrustMode === "trust-all") {
+    return "read";
+  }
+  return req.effect;
+}
+
 interface ParsedEntry {
   readonly grant: TrustGrant;
   readonly parsed: ParsedTrustTarget;
@@ -755,7 +779,7 @@ export function matchTrustGrant(
             if (mcp === undefined) return false;
             if (parsed.server !== mcp.server) return false;
             if (!parsed.wildcard && parsed.tool !== mcp.tool) return false;
-            return effectSatisfiesCeiling(req.effect, grant.effectCeiling);
+            return effectSatisfiesCeiling(resolveEffectiveMcpEffect(grant, req), grant.effectCeiling);
           case "path":
             return (
               effectSatisfiesCeiling(req.effect, grant.effectCeiling) &&

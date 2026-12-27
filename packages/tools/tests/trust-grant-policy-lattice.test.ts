@@ -789,6 +789,199 @@ describe("Wave A TrustGrant Policy Lattice, Shell Argv, Path Isolation & MCP Rug
         server.stop(true);
       }
     }, 15000);
+
+    it("1-click Trust read-only hints and read-only-server MCP grants match ask-mode tools whose static effect is unknown, while still pausing destructive, openWorld, unannotated, and rug-pulled tools", async () => {
+      const readOnlyAnnotations = {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      } as const;
+      const originalHash = computeMCPAnnotationsHash(readOnlyAnnotations, "unknown");
+
+      const res = await Effect.runPromise(
+        Effect.gen(function* () {
+          // 1) trust-hints grant on ask-mode server (like real reactive-agents-docs)
+          const storeHints = yield* makeTrustGrantStore();
+          yield* storeHints.upsert({
+            scope: "global",
+            scopeOwnerId: "global",
+            target: "mcp:reactive-agents-docs:*",
+            effectCeiling: "read",
+            mcpTrustMode: "trust-hints",
+          });
+          const gateHints = yield* makeToolPolicyGate({
+            posture: "auto",
+            trustGrantStore: storeHints,
+          });
+
+          // Default ask-mode server: classifyMCPToolMutation -> undefined -> resolveToolEffect -> "unknown"
+          const staticEffectUnknown = classifyMCPToolMutation(
+            { trustMode: "ask" },
+            "list_docs",
+            readOnlyAnnotations,
+          );
+
+          const allowedReadHint = yield* gateHints.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/list_docs",
+              mcpServer: "reactive-agents-docs",
+              annotations: readOnlyAnnotations,
+              annotationsHash: originalHash,
+              effect: "unknown",
+            }),
+          );
+          const pausedOpenWorld = yield* gateHints.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/fetch_external",
+              mcpServer: "reactive-agents-docs",
+              annotations: { readOnlyHint: true, openWorldHint: true },
+              effect: "unknown",
+            }),
+          );
+          const pausedUnannotated = yield* gateHints.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/mystery_tool",
+              mcpServer: "reactive-agents-docs",
+              effect: "unknown",
+            }),
+          );
+          const pausedDestructive = yield* gateHints.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/wipe_docs",
+              mcpServer: "reactive-agents-docs",
+              annotations: { readOnlyHint: true, destructiveHint: true },
+              effect: "destructive",
+            }),
+          );
+          const gateHintsRequireApproval = yield* makeToolPolicyGate({
+            posture: "require-approval",
+            trustGrantStore: storeHints,
+          });
+          const pausedExplicitWrite = yield* gateHintsRequireApproval.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/edit_doc",
+              mcpServer: "reactive-agents-docs",
+              annotations: { readOnlyHint: false },
+              effect: "write",
+            }),
+          );
+          const allowedReadHintUnderAskPosture = yield* gateHintsRequireApproval.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/list_docs",
+              mcpServer: "reactive-agents-docs",
+              annotations: readOnlyAnnotations,
+              annotationsHash: originalHash,
+              effect: "unknown",
+            }),
+          );
+
+          // 2) read-only-server grant matches non-destructive ask-mode tools even without readOnlyHint,
+          //    while still pausing destructive or explicit write tools
+          const storeReadOnlyServer = yield* makeTrustGrantStore();
+          yield* storeReadOnlyServer.upsert({
+            scope: "workspace",
+            scopeOwnerId: "ws-repo-a",
+            workspaceRoot: repoA,
+            target: "mcp:reactive-agents-docs:*",
+            effectCeiling: "read",
+            mcpTrustMode: "read-only-server",
+          });
+          const gateReadOnlyServer = yield* makeToolPolicyGate({
+            posture: "auto",
+            trustGrantStore: storeReadOnlyServer,
+          });
+          const roServerAllowed = yield* gateReadOnlyServer.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/search_docs",
+              mcpServer: "reactive-agents-docs",
+              workspaceRoot: repoA,
+              effect: "unknown",
+            }),
+          );
+          const roServerPausedDestructive = yield* gateReadOnlyServer.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/nuke",
+              mcpServer: "reactive-agents-docs",
+              workspaceRoot: repoA,
+              annotations: { destructiveHint: true },
+              effect: "destructive",
+            }),
+          );
+
+          // 3) Rug-pull guard stays active on pinned annotationsHash with static effect "unknown"
+          const storePinned = yield* makeTrustGrantStore();
+          yield* storePinned.upsert({
+            scope: "session",
+            scopeOwnerId: "sess-1",
+            target: "mcp:reactive-agents-docs:list_docs",
+            effectCeiling: "read",
+            mcpTrustMode: "trust-hints",
+            annotationsHash: originalHash,
+          });
+          const gatePinned = yield* makeToolPolicyGate({
+            posture: "auto",
+            trustGrantStore: storePinned,
+          });
+          const pinnedAllowed = yield* gatePinned.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/list_docs",
+              mcpServer: "reactive-agents-docs",
+              annotations: readOnlyAnnotations,
+              annotationsHash: originalHash,
+              effect: "unknown",
+            }),
+          );
+          const pinnedRugPull = yield* gatePinned.evaluate(
+            baseReq({
+              toolName: "reactive-agents-docs/list_docs",
+              mcpServer: "reactive-agents-docs",
+              annotations: { readOnlyHint: true, openWorldHint: true },
+              annotationsHash: computeMCPAnnotationsHash(
+                { readOnlyHint: true, openWorldHint: true },
+                "unknown",
+              ),
+              effect: "unknown",
+            }),
+          );
+
+          return {
+            staticEffectUnknown,
+            allowedReadHint,
+            pausedOpenWorld,
+            pausedUnannotated,
+            pausedDestructive,
+            pausedExplicitWrite,
+            allowedReadHintUnderAskPosture,
+            roServerAllowed,
+            roServerPausedDestructive,
+            pinnedAllowed,
+            pinnedRugPull,
+          };
+        }),
+      );
+
+      expect(res.staticEffectUnknown).toBeUndefined();
+      expect(res.allowedReadHint.decision).toBe("allow");
+      expect(res.allowedReadHint.matchedGrantTarget).toBe("mcp:reactive-agents-docs:*");
+      expect(res.pausedOpenWorld.decision).toBe("require-approval");
+      expect(res.pausedUnannotated.decision).toBe("require-approval");
+      expect(res.pausedDestructive.decision).toBe("require-approval");
+      expect(res.pausedDestructive.safeFloor).toBe(true);
+      expect(res.pausedExplicitWrite.decision).toBe("require-approval");
+      expect(res.pausedExplicitWrite.matchedGrantId).toBeUndefined();
+      expect(res.allowedReadHintUnderAskPosture.decision).toBe("allow");
+      expect(res.allowedReadHintUnderAskPosture.matchedGrantTarget).toBe("mcp:reactive-agents-docs:*");
+
+      expect(res.roServerAllowed.decision).toBe("allow");
+      expect(res.roServerAllowed.matchedGrantTarget).toBe("mcp:reactive-agents-docs:*");
+      expect(res.roServerPausedDestructive.decision).toBe("require-approval");
+      expect(res.roServerPausedDestructive.safeFloor).toBe(true);
+
+      expect(res.pinnedAllowed.decision).toBe("allow");
+      expect(res.pinnedRugPull.decision).toBe("require-approval");
+      expect(res.pinnedRugPull.pauseReasonKind).toBe("mcp-annotations-changed");
+    }, 15000);
   });
 
   describe("TTL, maxCalls & maxCost grant exhaustion", () => {
