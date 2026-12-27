@@ -487,6 +487,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 status: 'approved',
                 ...(opts?.reason !== undefined ? { reason: opts.reason } : {}),
                 ...(opts?.gateId !== undefined ? { gateId: opts.gateId } : {}),
+                ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
                 ...(opts?.grant !== undefined ? { grant: opts.grant } : {}),
                 ...(opts?.batchItemDecisions !== undefined ? { batchItemDecisions: opts.batchItemDecisions } : {}),
             })
@@ -499,8 +500,13 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
          * Effect-typed (Task 10): forwards the {@link decideAndResumeRun}
          * Effect; all rejection identity lives there.
          */
-        denyRun(runId: string, reason: string, opts?: { gateId?: string }): Effect.Effect<AgentResult, Error> {
-            return facade.decideAndResumeRun(runId, { status: 'denied', reason, gateId: opts?.gateId })
+        denyRun(runId: string, reason: string, opts?: { gateId?: string; sessionId?: string }): Effect.Effect<AgentResult, Error> {
+            return facade.decideAndResumeRun(runId, {
+                status: 'denied',
+                reason,
+                gateId: opts?.gateId,
+                ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+            })
         },
 
         /**
@@ -519,6 +525,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 status: 'approved' | 'denied'
                 reason?: string
                 gateId?: string
+                sessionId?: string
                 grant?: TrustGrantApprovalPayload
                 batchItemDecisions?: Readonly<
                     Record<string, { readonly approve: boolean; readonly reason?: string }>
@@ -580,10 +587,12 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    state + the decision. Using runDurable means a re-pause on resume is
                 //    persisted + surfaced (multi-gate), and completion flips to `completed`.
                 //    PRESERVED DEPS BOUNDARY (as `fork` step 3).
+                const resumedSessionId = decision.sessionId ?? payload.taskId ?? runId
                 return yield* Effect.promise(() =>
                     deps.runDurable({
                         fileRoot,
                         ...workspaceCarry(payload.run.workspace),
+                        ...(decision.sessionId !== undefined ? { sessionId: decision.sessionId } : {}),
                         input: payload.run.task,
                         // The original task id (see resumeRun): one id per run.
                         taskId: payload.taskId ?? runId,
@@ -602,7 +611,7 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                                     ? { batchItemDecisions: decision.batchItemDecisions }
                                     : {}),
                                 agentId: deps.agentId,
-                                sessionId: payload.taskId ?? runId,
+                                sessionId: resumedSessionId,
                                 ...(payload.run.workspace !== undefined
                                     ? { workspaceRoot: payload.run.workspace }
                                     : {}),
