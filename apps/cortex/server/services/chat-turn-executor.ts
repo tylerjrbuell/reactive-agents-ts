@@ -42,10 +42,19 @@ import {
   turnDeliverablesOf,
   turnOutcomeOf,
   withRunError,
+  withTurnGroundedIds,
   withTurnOutcome,
   type StoredTurnOutcome,
   type StoredTurnTrace,
 } from "./chat-turn-trace.js";
+import {
+  StreamDurableTurnCollector,
+  recordNonStreamDurableTurn,
+  recordPausedGateGoal,
+  recordStreamDurableTurn,
+  type CortexDurableChatStore,
+  type CortexDurableSessionBinding,
+} from "./chat-durable-session.js";
 import type { ChatTurnStops } from "./chat-turn-stop.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 import { syncChatSubAgentStreamEvent } from "./bot-worker-runtime-bridge.js";
@@ -80,7 +89,14 @@ export function turnsToChatMessages(turns: ChatTurnRow[]): ChatMessage[] {
       if (out.length > 0 && out[out.length - 1]!.role === "user") out.pop();
       continue;
     }
-    out.push({ role: t.role, content: t.role === "assistant" ? historyContentOf(t) : t.content, timestamp: t.ts });
+    out.push({
+      role: t.role,
+      content: t.role === "assistant" ? historyContentOf(t) : t.content,
+      timestamp: t.ts,
+      ...(t.role === "assistant" && t.trace?.groundedIds !== undefined
+        ? { groundedIds: t.trace.groundedIds }
+        : {}),
+    });
   }
   return out;
 }
@@ -132,6 +148,8 @@ export interface CachedChatSession {
   readonly preHydrateMcpForTurn?: (message: string) => Promise<readonly string[]>;
   /** Wave B2 idle MCP schema LRU eviction after a turn settles. */
   readonly evictIdleMcpAfterTurn?: (toolsUsed: readonly string[] | undefined) => Promise<readonly string[]>;
+  /** Wave 2 durable ChatSession binding (injects structured `sessionMessages`, captures prompt-cache telemetry). */
+  readonly durable?: CortexDurableSessionBinding;
 }
 
 /** Dispose a cached chat agent (tears down MCP containers); never throws. */
@@ -199,6 +217,8 @@ export interface ChatTurnExecutorDeps {
     sessionId: string,
     cfg: Record<string, unknown>,
   ) => Promise<AutoCompactResult | undefined>;
+  /** Durable ChatSession DAG + sticky SessionSnapshot store on the existing Cortex SQLite DB. */
+  readonly durableStore?: CortexDurableChatStore;
 }
 
 /** Execute a single non-streaming chat turn on a normalized session config. */
@@ -235,7 +255,22 @@ export async function executeChatTurn(
 
     const todoBefore = entry.session.todo();
     entry.assessments?.begin();
-    const chatReply = await entry.session.chat(message, chatOpts);
+    const turnProjection = deps.durableStore?.projectForTurn(sessionId, {
+      input: message,
+      staticSystemPrompt: typeof cfg.systemPrompt === "string" ? cfg.systemPrompt : "",
+      ...(typeof cfg.numCtx === "number" ? { numCtx: cfg.numCtx } : {}),
+    });
+    if (enableTools && turnProjection) {
+      entry.durable?.setActiveProjection(turnProjection.projection);
+    }
+    entry.durable?.beginCacheTelemetry();
+    let chatReply;
+    try {
+      chatReply = await entry.session.chat(message, chatOpts);
+    } finally {
+      entry.durable?.setActiveProjection(undefined);
+    }
+    const busCache = entry.durable?.drainCacheTelemetry();
     const turnEvents = entry.assessments?.drain() ?? [];
     const reply = chatReply.message;
     const tokensUsed = chatReply.tokens ?? 0;
@@ -245,21 +280,34 @@ export async function executeChatTurn(
     // Persist the pair only after the engine recorded it: a failed turn leaves no
     // orphan user row, so DB-seeded engine history stays symmetric after eviction.
     // A paused durable run is held for approval / a reply instead (chat-approvals.ts).
+    const activeGoal =
+      turnProjection?.resumedSuspendedGoal && turnProjection.snapshot.suspendedGoal
+        ? turnProjection.snapshot.suspendedGoal.goal
+        : message;
     if (!deps.approvals.holdIfPaused(sessionId, message, chatReply)) {
+      const recorded = recordNonStreamDurableTurn(deps.durableStore, sessionId, {
+        message,
+        activeGoal,
+        reply: chatReply,
+        activatedSkills: entry.session.activatedSkills(),
+        ...(busCache ? { busCache } : {}),
+      });
       deps.persistTurn(
         sessionId,
         message,
         reply,
         tokensUsed,
         toolsUsed,
-        undefined,
+        recorded ? withTurnGroundedIds(undefined, recorded.groundedIds) : undefined,
         producedBy(cfg),
         completedTurnCostOf(chatReply, undefined),
-        undefined,
+        chatReply.runId,
         undefined,
         { inputTokens: chatReply.inputTokens, outputTokens: chatReply.outputTokens },
       );
       await entry.evictIdleMcpAfterTurn?.(toolsUsed);
+    } else {
+      recordPausedGateGoal(deps.durableStore, sessionId, activeGoal, chatReply);
     }
 
     return {
@@ -353,6 +401,16 @@ export async function* executeChatStream(
         const replyText = chatReply.message;
         const tokensUsed = chatReply.tokens ?? 0;
         const toolsUsed = chatReply.toolsUsed ?? [];
+        const recorded = deps.durableStore?.recordCompletedTurn(sessionId, {
+          userContent: turnInput,
+          assistantContent: replyText,
+          ...(chatReply.inputTokens !== undefined ? { inputTokens: chatReply.inputTokens } : {}),
+          ...(chatReply.outputTokens !== undefined ? { outputTokens: chatReply.outputTokens } : {}),
+          ...(chatReply.cacheReadTokens !== undefined ? { cacheReadTokens: chatReply.cacheReadTokens } : {}),
+          ...(chatReply.cacheCreationTokens !== undefined
+            ? { cacheCreationTokens: chatReply.cacheCreationTokens }
+            : {}),
+        });
 
         deps.persistTurn(
           sessionId,
@@ -360,7 +418,7 @@ export async function* executeChatStream(
           replyText,
           tokensUsed,
           toolsUsed,
-          undefined,
+          recorded ? withTurnGroundedIds(undefined, recorded.groundedIds) : undefined,
           producedBy(cfg),
           completedTurnCostOf(chatReply, undefined),
           undefined,
@@ -411,6 +469,14 @@ export async function* executeChatStream(
     let liveApprovalRunId: string | undefined;
     let done: Extract<AgentStreamEvent, { _tag: "StreamCompleted" }> | undefined;
     const recorder = new TurnTraceRecorder((id) => deps.turnStops.steering.textOf(sessionId, id));
+    const durableCollector = new StreamDurableTurnCollector();
+    const turnProjection = deps.durableStore?.projectForTurn(sessionId, {
+      input: turnInput,
+      staticSystemPrompt: typeof cfg.systemPrompt === "string" ? cfg.systemPrompt : "",
+      ...(typeof cfg.numCtx === "number" ? { numCtx: cfg.numCtx } : {}),
+    });
+    if (turnProjection) entry.durable?.setActiveProjection(turnProjection.projection);
+    entry.durable?.beginCacheTelemetry();
     try {
       for await (const streamed of withDerivedContext(
         deps.turnStops.steering.track(
@@ -428,6 +494,7 @@ export async function* executeChatStream(
         const event = withStartedArgs(streamed, entry.ingest?.startedArgsOf);
         yield* deps.turnStops.steering.announce(sessionId, entry.ingest?.liveRootRunId()); // the page names this run when it steers
         recorder.record(event);
+        durableCollector.observe(event);
         syncChatSubAgentStreamEvent(deps.db, cfg, event as { readonly _tag: string } & Readonly<Record<string, unknown>>);
         if (
           event._tag === "LedgerEntry" &&
@@ -503,10 +570,21 @@ export async function* executeChatStream(
         yield { _tag: "StreamError", cause: outcome.error ?? "The run broke before it finished" };
       }
     } finally {
+      entry.durable?.setActiveProjection(undefined);
+      const busCache = entry.durable?.drainCacheTelemetry();
+      const streamCache = durableCollector.cacheTokens();
+      const cacheReadTokens = streamCache.cacheReadTokens ?? busCache?.cacheReadTokens;
+      const cacheCreationTokens = streamCache.cacheCreationTokens ?? busCache?.cacheCreationTokens;
+      const activeGoal =
+        turnProjection?.resumedSuspendedGoal && turnProjection.snapshot.suspendedGoal
+          ? turnProjection.snapshot.suspendedGoal.goal
+          : message;
+
       // A turn paused on an approval gate or a question has no reply yet: hold it (chat-approvals.ts).
       if (done && deps.approvals.holdIfPaused(sessionId, message, done, recorder)) {
         // Persist any pre-pause todo/plan items so refreshTurns and page reloads never wipe them.
         persistSessionPlan(deps.db, sessionId, entry.session);
+        recordPausedGateGoal(deps.durableStore, sessionId, activeGoal, done);
       } else if (completed && (replyText.length > 0 || outcome !== undefined || producedFiles)) {
         // Failed / abstained turns (empty output) and file-only answers are kept too.
         const trace = withTurnRecall(
@@ -514,15 +592,29 @@ export async function* executeChatStream(
           entry.recallActivity?.recalledOf(streamRunId),
           entry.recallActivity?.claimsFilteredOf(streamRunId),
         );
+        const recorded = recordStreamDurableTurn(deps.durableStore, sessionId, {
+          turnInput, activeGoal, replyText,
+          ...(trace !== undefined ? { trace } : {}),
+          ...(outcome !== undefined ? { outcome } : {}),
+          ...(streamRunId ? { runId: streamRunId } : {}),
+          ...(done?.terminatedBy ? { terminatedBy: done.terminatedBy } : {}),
+          toolCalls: durableCollector.toolCalls(),
+          ...(streamInputTokens !== undefined ? { inputTokens: streamInputTokens } : {}),
+          ...(streamOutputTokens !== undefined ? { outputTokens: streamOutputTokens } : {}),
+          ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+          ...(cacheCreationTokens !== undefined ? { cacheCreationTokens } : {}),
+          activatedSkills: [...entry.session.activatedSkills(), ...(trace?.skills?.activations?.map((s) => s.name) ?? [])],
+        });
+        const traceWithGround = recorded ? withTurnGroundedIds(trace, recorded.groundedIds) : trace;
         deps.persistTurn(
           sessionId,
           message,
           replyText,
           tokensUsed,
           toolsUsed,
-          trace,
+          traceWithGround,
           producedBy(cfg),
-          completedTurnCostOf(done?.metadata, trace),
+          completedTurnCostOf(done?.metadata, traceWithGround),
           streamRunId,
           context,
           { inputTokens: streamInputTokens, outputTokens: streamOutputTokens },
@@ -532,17 +624,20 @@ export async function* executeChatStream(
         persistSessionPlan(deps.db, sessionId, entry.session);
         void entry.evictIdleMcpAfterTurn?.(toolsUsed);
       } else if (!completed) {
-        // Cancelled or errored: the engine recorded nothing, but the calls that
-        // already reported did spend tokens. Keep the user message, whatever
-        // partial reply streamed, and that spend, marked incomplete so no
-        // reader mistakes it for a finished answer. The outcome says how it
-        // ended (interrupted by whom, or failed with the cause).
         if (outcome === undefined) {
-          // The consumer left while this generator waited on a yield, so nothing threw here:
-          // stop the run and record the interruption.
           stop.abort();
           outcome = interruptedOutcome(stop.stoppedBy(), stop.stoppedHow());
           entry.ingest?.closeOpenRuns({ kind: "stopped" });
+        }
+        if (isInterruptedOutcome(outcome)) {
+          deps.durableStore?.updateSnapshot(sessionId, {
+            suspendedGoal: {
+              goal: activeGoal.trim() || "Continue prior task",
+              ...(streamRunId ? { runId: streamRunId } : {}),
+              reason: outcome?.userInterrupt === "pause" ? "paused" : "stop_requested",
+              suspendedAt: Date.now(),
+            },
+          });
         }
         const trace = withTurnOutcome(recorder.finish(), outcome);
         deps.persistTurn(
@@ -556,10 +651,7 @@ export async function* executeChatStream(
           reportedTurnCostOf(reportedCost, trace),
           streamRunId,
           context,
-          {
-            ...(reportedInSeen ? { inputTokens: reportedIn } : {}),
-            ...(reportedOutSeen ? { outputTokens: reportedOut } : {}),
-          },
+          { ...(reportedInSeen ? { inputTokens: reportedIn } : {}), ...(reportedOutSeen ? { outputTokens: reportedOut } : {}) },
           true,
         );
       }

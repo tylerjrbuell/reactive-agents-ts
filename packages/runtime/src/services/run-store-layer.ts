@@ -31,6 +31,8 @@ const RUN_STORE_METHODS: Record<keyof RunStore, true> = {
   answerDecisionGate: true, cancelDecisionGate: true, recordStimulusEvaluated: true, listStimulusEvaluations: true,
   createOrGetDurableWait: true, getDurableWait: true, getDurableWaitByDedupKey: true, listDurableWaits: true,
   resolveDurableWaitEvent: true, resolveDurableWaitDeadline: true, cancelDurableWait: true,
+  appendSessionEntry: true, getSessionEntry: true, listSessionEntries: true, getSessionChain: true,
+  forkSessionEntries: true, saveSessionSnapshot: true, getLatestSessionSnapshot: true, deleteSessionEntries: true,
 };
 
 /** The `RunStore` methods `candidate` lacks (not a function); empty when it is a complete store. */

@@ -3,6 +3,7 @@ import type { ReasoningStep } from "@reactive-agents/reasoning";
 import type { AgentResult } from "../builder/types.js";
 import type { ChatOptions, ChatReply } from "../chat.js";
 import { costCompleteField, costCompleteOf } from "../engine/finalize/run-cost.js";
+import { groundedIdsFromRunResult } from "./history-hygiene.js";
 
 /**
  * Assemble the {@link ChatReply} for a tool-path result, byte-parity with the
@@ -28,6 +29,9 @@ export function assembleToolReply(
       ? [...new Set(toolNamesFromMetadata)]
       : result.debrief?.toolsUsed.map((t) => t.name);
   const scratchpad = { ...(result.metadata.scratchpad ?? {}), ...hostScratchpad };
+  const groundedIds = groundedIdsFromRunResult({
+    metadata: { reasoningSteps: result.metadata.reasoningSteps, scratchpad },
+  });
   const citationCheck = options.verifyCitations
     ? validateCitations(
         result.output,
@@ -47,6 +51,7 @@ export function assembleToolReply(
     ...costCompleteField(costCompleteOf(result.metadata)),
     reasoningSteps: result.metadata.reasoningSteps,
     scratchpad,
+    groundedIds,
     ...(citationCheck ? { citationCheck } : {}),
     // The run's own done/progress verdict, so a goal supervisor reading the
     // reply honors the exit gate (`goalRunOf(reply)`).

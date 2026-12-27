@@ -17,6 +17,7 @@ import type { ToolEffectRow } from '../services/run-store.js'
 import type { TodoSeedItem, ToolPosture } from '../chat/todo-seed.js'
 import type { SkillsRunOption } from '../runtime-skills-layer.js'
 import type { PlanExecution } from './plan-executor.js'
+import type { KernelMessage } from '@reactive-agents/reasoning'
 
 /**
  * Reconcile a crashed run's tool-effect rows for resume (GH #262).
@@ -163,6 +164,8 @@ export interface RunDurableParams {
     readonly sessionId?: string
     /** Iteration cap for this run (a loop-stop resume's `resumeMaxIterations`); rides `task.metadata.context.maxIterations`. */
     readonly maxIterations?: number
+    /** Structured multi-turn `KernelMessage[]` seed (durable ChatSession); rides `task.metadata.context.sessionMessages`. */
+    readonly sessionMessages?: readonly KernelMessage[]
 }
 
 /** Spread-ready forwarder of {@link RunDurableParams.maxIterations} into the run options (`{}` when absent). */

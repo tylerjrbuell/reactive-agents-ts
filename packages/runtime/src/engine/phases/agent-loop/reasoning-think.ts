@@ -15,10 +15,11 @@ import { describeStrategyCause } from "../../strategy-failure.js";
 import { Effect, FiberRef } from "effect";
 import { emitErrorSwallowed, emitLoadBearingFailure, errorMessage, errorTag } from "@reactive-agents/core";
 import { approvalDecisionSlot, getRunSlot, interactionResponseSlot, resumeStateSlot } from "@reactive-agents/core/internal/run-scope";
-import type { MessageContent, Task } from "@reactive-agents/core";
+import type { Task } from "@reactive-agents/core";
 import { taskOriginalContent } from "../../../agent/task-input.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
-import { classifyTask, deserializeKernelState } from "@reactive-agents/reasoning";
+import { classifyTask, deserializeKernelState, type KernelMessage } from "@reactive-agents/reasoning";
+import { readSessionMessages } from "../../../agent/session-run-options.js";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
 import { readPosture, readSessionId, readTodoSeed } from "../../../chat/todo-seed.js";
@@ -229,9 +230,14 @@ export const runReasoningThink = (
     // FC tool thread clean. It is NOT seeded as separate assistant turns here.)
     // Multimodal: when the task carries non-text parts the seed message is built
     // from them (agent/task-input.ts); text-only stays a plain string.
-    const initialMessages: readonly { readonly role: "user" | "assistant"; readonly content: MessageContent }[] = [
-      { role: "user", content: taskOriginalContent(task.input, extractTaskText(task.input)) },
-    ];
+    const sessionSeed = readSessionMessages(task);
+    const currentTaskContent = taskOriginalContent(task.input, extractTaskText(task.input));
+    const initialMessages: readonly KernelMessage[] =
+      sessionSeed !== undefined && sessionSeed.length > 0
+        ? sessionSeed[sessionSeed.length - 1]?.role === "user"
+          ? sessionSeed
+          : [...sessionSeed, { role: "user", content: currentTaskContent }]
+        : [{ role: "user", content: currentTaskContent }];
     const effectiveStrategyName = c.selectedStrategy ?? "reactive";
     const effectiveStrategy =
       effectiveStrategyName as NonNullable<ReasoningExecuteRequest["strategy"]>;

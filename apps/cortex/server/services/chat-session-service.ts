@@ -89,6 +89,10 @@ import {
   rewindChatSession,
   type ChatSessionLifecycleDeps,
 } from "./chat-session-lifecycle.js";
+import {
+  CortexDurableChatStore, bindAgentToDurableSession,
+  type SessionCacheTelemetry, type SessionEntry, type SessionSnapshot, type SessionSnapshotPatch,
+} from "./chat-durable-session.js";
 
 export {
   CHAT_DEFAULT_MAX_ITERATIONS,
@@ -156,6 +160,8 @@ export class ChatSessionService {
   private readonly cortexTurnPins = new CortexTurnPinState();
   private readonly mcpLazy = new McpLazyTurnState();
   private readonly mcpLru = new McpSchemaLruTracker();
+  /** Durable ChatSession DAG & sticky SessionSnapshot store on the existing Cortex DB (zero second DB). */
+  readonly durable: CortexDurableChatStore;
 
   constructor(
     db: Database,
@@ -172,6 +178,7 @@ export class ChatSessionService {
     },
   ) {
     this.db = db;
+    this.durable = new CortexDurableChatStore(db);
     this.dataDir = resolveScratchDataDir(db, opts?.dataDir);
     this.ingestLayer = opts?.ingestLayer;
     this.documents = new SessionDocumentCache(opts?.fetchDocument);
@@ -378,6 +385,10 @@ export class ChatSessionService {
     pendingApprovals: ChatPendingApproval[];
     /** Turns paused on `request_user_input`, waiting for the user's reply. */
     pendingInteractions: ChatPendingInteraction[];
+    /** Sticky durable session state (activated skills, hydrated MCP servers, grants, children, suspended goal). */
+    sessionSnapshot: SessionSnapshot;
+    /** Aggregated prompt-cache telemetry across this session's assistant turns. */
+    cacheTelemetry: SessionCacheTelemetry;
   }) | null {
     const session = getChatSession(this.db, sessionId);
     if (!session) return null;
@@ -391,8 +402,16 @@ export class ChatSessionService {
       variableWarnings: this.sessions.get(sessionId)?.variableWarnings ?? [],
       pendingApprovals: this.approvals.list(sessionId),
       pendingInteractions: this.approvals.listInteractions(sessionId),
+      sessionSnapshot: this.durable.getSnapshot(sessionId),
+      cacheTelemetry: this.durable.getCacheTelemetry(sessionId),
     };
   }
+
+  /** Durable DAG entries, sticky snapshot, and prompt-cache telemetry delegates. */
+  getSessionEntries(sessionId: string): readonly SessionEntry[] { return this.durable.getEntries(sessionId); }
+  getSessionSnapshot(sessionId: string): SessionSnapshot { return this.durable.getSnapshot(sessionId); }
+  updateSessionSnapshot(sessionId: string, patch: SessionSnapshotPatch): SessionSnapshot { return this.durable.updateSnapshot(sessionId, patch); }
+  getCacheTelemetry(sessionId: string): SessionCacheTelemetry { return this.durable.getCacheTelemetry(sessionId); }
 
   /** Switch the session mode (persisted, applied to the live session; chat-session-mode.ts). Entering Plan rebuilds an agent lacking the `todo` tool (after a running turn). */
   async setMode(sessionId: string, mode: RunPosture): Promise<void> {
@@ -447,6 +466,7 @@ export class ChatSessionService {
       summarizer: this.summarizer,
       titler: this.titler,
       mutateHistory: (id, fn) => this.mutateHistory(id, fn),
+      durableStore: this.durable,
     };
   }
 
@@ -460,6 +480,7 @@ export class ChatSessionService {
       prepareCortexPins: (id, cfg, pins) => this.prepareCortexPins(id, cfg, pins),
       getOrBuildSession: (id, cfg, stable) => this.getOrBuildSession(id, cfg, stable),
       persistTurn: (...args) => this.persistTurn(...args),
+      durableStore: this.durable,
       maybeAutoCompact: (id, cfg) =>
         maybeAutoCompactBeforeTurn({
           db: this.db,
@@ -485,9 +506,9 @@ export class ChatSessionService {
     return clearChatSession(this.lifecycleDeps(), sessionId);
   }
 
-  /** Fork into a NEW session (same config, fresh agent identity) carrying history up to `atTurnId`. */
-  fork(sessionId: string, opts: { atTurnId?: number; name?: string } = {}): Promise<string> {
-    return forkChatSession(this.db, sessionId, opts);
+  /** Fork into a NEW session (same config, fresh agent identity) carrying history up to `fromEntryId` or `atTurnId`. */
+  fork(sessionId: string, opts: { atTurnId?: number; fromEntryId?: string; name?: string } = {}): Promise<string> {
+    return forkChatSession(this.db, sessionId, opts, this.durable);
   }
 
   /** Compact: summarise everything before the last `keepLast` exchanges (default 0) into one summary exchange. */
@@ -512,6 +533,7 @@ export class ChatSessionService {
     this.cortexTurnPins.forget(sessionId);
     this.mcpLru.forget(sessionId);
     this.mcpLazy.forget(sessionId);
+    this.durable.delete(sessionId);
     const deleted = deleteChatSession(this.db, sessionId);
     removeSessionScratchDir(this.dataDir, sessionId);
     return deleted;
@@ -620,6 +642,7 @@ export class ChatSessionService {
       if (res.ok) {
         liveMcp.connectedNames.add(res.serverName);
         this.mcpLru.touch(sessionId, serverId);
+        this.durable.recordHydratedMcp(sessionId, { serverId, serverName: res.serverName, hydratedAt: Date.now(), toolCount: res.tools.length });
       }
       return res;
     };
@@ -646,6 +669,10 @@ export class ChatSessionService {
     this.env.attach(sessionId, readEnv);
     const baseline = this.env.baselineOf(sessionId);
     const initialHistory = turnsToChatMessages(getChatTurns(this.db, sessionId));
+    const durable = await bindAgentToDurableSession(this.durable, sessionId, agent, {
+      staticSystemPrompt: typeof agentConfig.systemPrompt === "string" ? agentConfig.systemPrompt : "",
+      ...(typeof agentConfig.numCtx === "number" ? { numCtx: agentConfig.numCtx } : {}),
+    });
     const session = agent.session({
       // Session default: every chat turn (chat/runStream) records run-started.origin = "cortex-chat".
       origin: "cortex-chat",
@@ -667,6 +694,7 @@ export class ChatSessionService {
     // gate always, waits live mid-turn: list and answer it (durable-approvals.ts).
     const unLive = durableApprovals.watchLiveWaits(params, { agentId: stableAgentId ?? sessionId, agent, chatSessionId: sessionId });
     const unsubscribe = () => {
+      durable.detach();
       shellLease?.end();
       unLive();
       ingest?.detach();
@@ -708,17 +736,14 @@ export class ChatSessionService {
       this.mcpLru.recordTurn(sessionId, toolsUsed, this.db, loaded);
       const idleIds = this.mcpLru.selectIdleEvictions(sessionId, loaded, { pinnedServerIds: pinnedMcpIds });
       if (idleIds.length === 0) return [];
-      return evictIdleMcpServersLive({
-        db: this.db,
-        sessionId,
-        serverIds: idleIds,
-        lazyState: this.mcpLazy,
-        lru: this.mcpLru,
-        mountedServerIds: liveMcp.mounted,
-        runOnRuntime: (eff) => agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
+      const evicted = await evictIdleMcpServersLive({
+        db: this.db, sessionId, serverIds: idleIds, lazyState: this.mcpLazy, lru: this.mcpLru,
+        mountedServerIds: liveMcp.mounted, runOnRuntime: (eff) => agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
       });
+      this.durable.removeEvictedMcp(sessionId, evicted);
+      return evicted;
     };
-    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn, evictIdleMcpAfterTurn };
+    return { session, agent, durable, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn, evictIdleMcpAfterTurn };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {

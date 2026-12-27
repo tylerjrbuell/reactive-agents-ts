@@ -180,16 +180,13 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         try {
           const sessionId = await svc.fork(params.sessionId, {
             ...(body.atTurnId !== undefined ? { atTurnId: body.atTurnId } : {}),
+            ...(body.fromEntryId !== undefined ? { fromEntryId: body.fromEntryId } : {}),
             ...(body.name ? { name: body.name } : {}),
           });
           return { sessionId };
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          set.status = chatErrorStatus(e, msg);
-          return { error: msg };
-        }
+        } catch (e) { const msg = e instanceof Error ? e.message : String(e); set.status = chatErrorStatus(e, msg); return { error: msg }; }
       },
-      { body: t.Object({ atTurnId: t.Optional(t.Number()), name: t.Optional(t.String()) }) },
+      { body: t.Object({ atTurnId: t.Optional(t.Number()), fromEntryId: t.Optional(t.String()), name: t.Optional(t.String()) }) },
     )
     .post(
       "/sessions/:sessionId/compact",
@@ -434,12 +431,13 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
         return { error: msg };
       }
     })
+    .get("/sessions/:sessionId/entries", ({ params, set }) => {
+      if (!svc.sessionConfig(params.sessionId)) { set.status = 404; return { error: "Session not found" }; }
+      return { entries: svc.getSessionEntries(params.sessionId) };
+    })
     .get("/sessions/:sessionId", ({ params, set }) => {
       const session = svc.getSession(params.sessionId);
-      if (!session) {
-        set.status = 404;
-        return { error: "Session not found" };
-      }
+      if (!session) { set.status = 404; return { error: "Session not found" }; }
       const running = detachedTurns.running(params.sessionId);
       return running ? { ...session, activeTurn: running.info() } : session;
     })

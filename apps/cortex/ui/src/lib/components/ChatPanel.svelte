@@ -43,6 +43,7 @@
   import { quickAddMcpToChat } from "$lib/mcp-quick-add.js";
   import { autoDiscoverMcp } from "$lib/mcp-tool-discovery.js";
   import ChatQuickBar from "$lib/components/ChatQuickBar.svelte";
+  import ChatStickyStateChips from "$lib/components/ChatStickyStateChips.svelte";
   import { panelTitle, settingEntries, surfaceBack, surfaceView } from "$lib/config-menu-nav.js";
   import { closeMenu as closedMenu, createToggleQueue, NO_CHIP_MENU, pickChip as chipPicked, syncChipMenu, type ChipMenu, type MenuUi } from "$lib/chat-menu.js";
   import { commandMenuItems, inlineMenuItems, pickerItems } from "$lib/chat-menu-items.js";
@@ -642,6 +643,7 @@
     todoDock={{ show: !$planHidden, items: todo, inferred: dockInferred, turnComplete: dockTurnComplete, reconciliation: lastChecklistTurn?.runNotes?.checklist, enabled: todoToolEnabled(cfg), onChange: (next) => void chatStore.setTodo(next) }}
     compactionNudge={{ view: compactionNudgeView, showCompactRetry: lastTurnFailed, busy: busyAction !== null || $chatStore.compacting, onCompactNow: () => void compactChat(), onCompactRetry: () => void compactAndRetry() }}
   />
+  <ChatStickyStateChips {sessionId} snapshot={session?.sessionSnapshot} telemetry={session?.cacheTelemetry} turnCount={turns.length} {sending} />
   <ChatComposer
     bind:message bind:caret skills={skillNames} bind:inputEl {sending}
     mode={$chatMode} onModeChange={(m) => void setChatMode(m)} queued={null} {sendAction}

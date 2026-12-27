@@ -87,20 +87,27 @@ function renderThread(
   const aggregateEscalationCap = Math.round(c.capability.window * 4 * AGGREGATE_ESCALATION_FRACTION);
   let escalationCharsGranted = 0;
 
-  // 1. Opening user turn = goal. Provider threads must begin with a user message.
+  // 1. Opening user turn = goal on single-turn threads. Provider threads must
+  // begin with a user message. For structured multi-turn session threads
+  // (`session_user` / `session_assistant` events present), `goal` renders at
+  // its exact chronological position in `c.log.events` after carried history.
   // project-results is the SOLE builder of c.messages, so it is also the SOLE
   // trace recorder — record each turn here, in thread order (finalize must NOT
   // re-record, or assistants double-count and the goal lands last → a trace that
   // lies about the real thread).
-  const goalEvent = c.log.byKind("goal").at(-1);
-  const goal = goalEvent?.text;
-  if (goalEvent?.parts) {
-    // Non-text parts present (Plan 9 Phase 4): the opening turn carries them.
-    messages = [...messages, { role: "user", content: goalEvent.parts }];
-    trace = recordMessage(trace, { role: "user", chars: contentChars(goalEvent.parts) });
-  } else if (goal) {
-    messages = [...messages, { role: "user", content: goal }];
-    trace = recordMessage(trace, { role: "user", chars: goal.length });
+  const hasSessionEvents =
+    c.log.byKind("session_user").length > 0 || c.log.byKind("session_assistant").length > 0;
+  if (!hasSessionEvents) {
+    const goalEvent = c.log.byKind("goal").at(-1);
+    const goal = goalEvent?.text;
+    if (goalEvent?.parts) {
+      // Non-text parts present (Plan 9 Phase 4): the opening turn carries them.
+      messages = [...messages, { role: "user", content: goalEvent.parts }];
+      trace = recordMessage(trace, { role: "user", chars: contentChars(goalEvent.parts) });
+    } else if (goal) {
+      messages = [...messages, { role: "user", content: goal }];
+      trace = recordMessage(trace, { role: "user", chars: goal.length });
+    }
   }
 
   // 2. Reconstruct turns. Consecutive tool_called events (a parallel batch)
@@ -177,6 +184,33 @@ function renderThread(
     if (e.kind === "thought") {
       // Thought events are recorded but never rendered on replay — see the
       // flush() comment above.
+    } else if (hasSessionEvents && e.kind === "session_user") {
+      flush();
+      if (e.parts) {
+        messages = [...messages, { role: "user", content: e.parts }];
+        trace = recordMessage(trace, { role: "user", chars: contentChars(e.parts) });
+      } else {
+        messages = [...messages, { role: "user", content: e.text }];
+        trace = recordMessage(trace, { role: "user", chars: e.text.length });
+      }
+    } else if (hasSessionEvents && e.kind === "session_assistant") {
+      flush();
+      if (e.parts) {
+        messages = [...messages, { role: "assistant", content: e.parts }];
+        trace = recordMessage(trace, { role: "assistant", chars: contentChars(e.parts) });
+      } else {
+        messages = [...messages, { role: "assistant", content: e.text }];
+        trace = recordMessage(trace, { role: "assistant", chars: e.text.length });
+      }
+    } else if (hasSessionEvents && e.kind === "goal") {
+      flush();
+      if (e.parts) {
+        messages = [...messages, { role: "user", content: e.parts }];
+        trace = recordMessage(trace, { role: "user", chars: contentChars(e.parts) });
+      } else if (e.text) {
+        messages = [...messages, { role: "user", content: e.text }];
+        trace = recordMessage(trace, { role: "user", chars: e.text.length });
+      }
     } else if (e.kind === "user_steering") {
       flush(); // close any open assistant turn, then the user's message in thread order
       messages = [...messages, { role: "user", content: e.text, steering: true }];

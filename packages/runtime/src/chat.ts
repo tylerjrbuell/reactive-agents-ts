@@ -53,6 +53,12 @@ export interface ChatMessage {
   runId?: string;
   /** `true` on a failed row whose run a loop guard stopped and `resumeRun(runId)` can continue (the host's Continue action). */
   resumable?: boolean;
+  /**
+   * Identifier-shaped values grounded by tool results in this assistant turn (GH #611).
+   * `[]` on direct or zero-tool assistant turns explicitly denotes zero tool-grounded IDs
+   * so fabricated prose IDs never self-ground on subsequent turns. Absent on user turns.
+   */
+  groundedIds?: readonly string[];
 }
 
 /**
@@ -77,6 +83,12 @@ export interface ChatReply {
   inputTokens?: number;
   /** Provider-reported completion (output) tokens; absent means "not reported". */
   outputTokens?: number;
+  /** Provider-reported prompt-cache read tokens (`cache_read_input_tokens`); absent when unreported. */
+  cacheReadTokens?: number;
+  /** Provider-reported prompt-cache creation tokens (`cache_creation_input_tokens`); absent when unreported. */
+  cacheCreationTokens?: number;
+  /** Identifier-shaped values grounded by tool observations during this turn (GH #611). */
+  groundedIds?: readonly string[];
   /** Reasoning steps taken (tool-capable path only) */
   steps?: number;
   /**

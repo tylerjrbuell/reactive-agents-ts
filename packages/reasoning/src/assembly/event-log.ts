@@ -62,6 +62,18 @@ export type AgentEvent =
       readonly id: string;
       readonly text: string;
     }
+  | {
+      /** Carried prior session user turn (structured multi-turn ChatSession). */
+      readonly kind: "session_user";
+      readonly text: string;
+      readonly parts?: readonly ContentPart[];
+    }
+  | {
+      /** Carried prior session assistant turn (structured multi-turn ChatSession). */
+      readonly kind: "session_assistant";
+      readonly text: string;
+      readonly parts?: readonly ContentPart[];
+    }
   | { readonly kind: "observation"; readonly text: string }
   | { readonly kind: "goal_state"; readonly remaining: readonly string[] }
   | { readonly kind: "terminated"; readonly reason: string };

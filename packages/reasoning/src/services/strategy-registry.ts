@@ -76,8 +76,8 @@ export type StrategyFn = (input: {
   /** Runtime-resolved skills merged into `brief` alongside static catalog. */
   readonly briefResolvedSkills?: readonly { readonly name: string; readonly purpose: string }[];
   readonly skillsContext?: SkillsContext;
-  /** Initial messages to seed the kernel conversation thread (e.g. task as user message). */
-  readonly initialMessages?: readonly { readonly role: "user" | "assistant"; readonly content: import("@reactive-agents/core").MessageContent }[];
+  /** Initial messages to seed the kernel conversation thread (e.g. task as user message or structured session history). */
+  readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
   readonly synthesisConfig?: import("../context/synthesis-types.js").SynthesisConfig;
   /** LLM-based observation extraction: true=always, false=never, "auto"=local/mid tiers only */
   readonly observationSummary?: boolean | "auto";

@@ -64,6 +64,12 @@ export const makeChatComplete =
             ...(typeof response.usage?.outputTokens === 'number'
                 ? { outputTokens: response.usage.outputTokens }
                 : {}),
+            ...(typeof response.usage?.cacheReadInputTokens === 'number'
+                ? { cacheReadTokens: response.usage.cacheReadInputTokens }
+                : {}),
+            ...(typeof response.usage?.cacheCreationInputTokens === 'number'
+                ? { cacheCreationTokens: response.usage.cacheCreationInputTokens }
+                : {}),
             cost: response.usage?.estimatedCost,
             // An unpriced call (or no usage) is unknown, not free (core addCost rule).
             ...costCompleteField(addCost(EMPTY_COST_SUM, response.usage?.estimatedCost).complete),

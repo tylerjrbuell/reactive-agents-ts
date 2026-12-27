@@ -7,7 +7,7 @@ import type { RunHandle } from "../run-controller.js";
 import type { AgentStreamEvent, StreamDensity } from "../stream-types.js";
 import { applyHistoryWindow, applyHistoryWindowWithOverflow, type HistoryOverflowHandler } from "../gateway-context-formatting.js";
 import { workspaceCarry, type WorkspaceOption } from "../engine/start-run.js";
-import { assistantTurnOf, healShapedAssistantTurns, recordedTurnPair, type AssistantTurn } from "./history-hygiene.js";
+import { assistantTurnOf, directAssistantTurn, healShapedAssistantTurns, recordedTurnPair, type AssistantTurn } from "./history-hygiene.js";
 import { assembleToolReply } from "./tool-reply.js";
 import { taskInputHasMedia, taskInputText, type TaskInput } from "../agent/task-input.js";
 import { lastRunContextOf } from "./last-run-context.js";
@@ -103,7 +103,7 @@ export interface ChatEngineCapabilities {
      * role `budgetTokens: 1024` played inside `direct path` before the fold.
      */
     budgetTokens?: number;
-  }) => Promise<{ message: string; tokens?: number; inputTokens?: number; outputTokens?: number; cost?: number; costComplete?: boolean }>;
+  }) => Promise<{ message: string; tokens?: number; inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheCreationTokens?: number; cost?: number; costComplete?: boolean }>;
   /**
    * ChatTurn event publication port. Backed by EventBus. Optional — hosts without an
    * observable surface omit it and the engine skips emission (publish is a
@@ -385,7 +385,7 @@ export class ChatEngine {
     // Symmetric recording: user turn, then assistant turn. A direct turn starts no run, so its
     // ChatTurn pair carries taskId "" (no run; a placeholder id made consumers file a phantom run).
     const userText = options?.recordUserText ?? message;
-    this.#recordBothTurns(userText, reply.message);
+    this.#recordBothTurns(userText, directAssistantTurn(reply.message));
     await this.#publishTurns("", "direct-llm", userText, { content: reply.message }, reply.tokens);
     await this.#persistHistory();
     this.#env.commit();

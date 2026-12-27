@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { emitErrorSwallowed } from "@reactive-agents/core";
 import { detectToolCallShape } from "@reactive-agents/tools";
+import { buildEvidenceCorpusFromSteps, extractIdentifiers, type ReasoningStep } from "@reactive-agents/reasoning";
 import type { ChatMessage } from "../chat.js";
 import { loopStopNote, type LoopStopSummary } from "../loop-stop-summary.js";
 
@@ -36,6 +37,50 @@ export interface AssistantTurn {
   readonly runId?: string;
   /** True when the failed run was loop-stopped and Continue (`resumeRun`) is available. */
   readonly resumable?: true;
+  /** Tool-grounded identifiers extracted from this turn's observations (GH #611; `[]` when none). */
+  readonly groundedIds?: readonly string[];
+}
+
+/** Structural slice of a run result supplying reasoning steps / scratchpad for GH #611 ID grounding. */
+export interface GroundedIdsRunInput {
+  readonly groundedIds?: readonly string[];
+  readonly reasoningSteps?: readonly {
+    readonly id?: string;
+    readonly type: string;
+    readonly content: string;
+    readonly metadata?: Record<string, unknown>;
+  }[];
+  readonly scratchpad?: Readonly<Record<string, string>>;
+  readonly metadata?: {
+    readonly reasoningSteps?: readonly {
+      readonly id?: string;
+      readonly type: string;
+      readonly content: string;
+      readonly metadata?: Record<string, unknown>;
+    }[];
+    readonly scratchpad?: Readonly<Record<string, string>>;
+  };
+}
+
+/**
+ * Extract tool-grounded identifier strings from a run result's observation
+ * evidence corpus (GH #611). Returns `[]` when no tool observations produced
+ * identifiers — never extracts from assistant prose.
+ */
+export function groundedIdsFromRunResult(run: GroundedIdsRunInput): readonly string[] {
+  if (run.groundedIds !== undefined) return [...run.groundedIds];
+  const steps = run.metadata?.reasoningSteps ?? run.reasoningSteps;
+  if (!steps || steps.length === 0) return [];
+  const scratchpadObj = run.metadata?.scratchpad ?? run.scratchpad;
+  const scratchpad =
+    scratchpadObj !== undefined ? new Map(Object.entries(scratchpadObj)) : undefined;
+  const corpus = buildEvidenceCorpusFromSteps(steps as readonly ReasoningStep[], scratchpad);
+  return extractIdentifiers(corpus);
+}
+
+/** Direct-path (no-tool) assistant turn carrying explicit empty `groundedIds: []` (GH #611). */
+export function directAssistantTurn(content: string): AssistantTurn {
+  return { content, groundedIds: [] };
 }
 
 /**
@@ -66,8 +111,16 @@ export function assistantTurnOf(run: {
   readonly runId?: string;
   readonly loopStop?: LoopStopSummary;
   readonly resumable?: boolean;
-}): AssistantTurn {
-  if (run.success !== false || run.status !== undefined) return { content: run.output };
+} & GroundedIdsRunInput): AssistantTurn {
+  if (run.success !== false || run.status !== undefined) {
+    const hasGroundingSource =
+      run.groundedIds !== undefined ||
+      run.metadata?.reasoningSteps !== undefined ||
+      run.reasoningSteps !== undefined;
+    return hasGroundingSource
+      ? { content: run.output, groundedIds: groundedIdsFromRunResult(run) }
+      : { content: run.output };
+  }
   const resumable = run.resumable === true && run.runId !== undefined;
   return {
     content: failedRunNote(run.error, run.loopStop !== undefined ? { summary: run.loopStop, resumable } : undefined),

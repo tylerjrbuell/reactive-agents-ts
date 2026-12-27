@@ -142,6 +142,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         ...(row.forkedFrom !== undefined ? { forkedFrom: row.forkedFrom } : {}),
         ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
         ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...sessionIdCarry(params.sessionId), ...workspaceCarry(params.workspace), ...skillsCarry(params.skills), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
+        ...(params.sessionMessages?.length ? { sessionMessages: params.sessionMessages } : {}),
         ...(recovered !== undefined && recovered.receiptEffects.length > 0 ? { recoveredToolEffects: recovered.receiptEffects } : {}),
         runState: {
             runController: controller,

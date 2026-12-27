@@ -17,7 +17,8 @@
  */
 import { Effect } from "effect";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import type { MessageContent, Task } from "@reactive-agents/core";
+import type { Task } from "@reactive-agents/core";
+import type { KernelMessage } from "@reactive-agents/reasoning";
 import { taskSeedContent } from "../../../agent/task-input.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import { resolveSynthesisConfigForStrategy } from "../../../synthesis-resolve.js";
@@ -141,7 +142,7 @@ export const runReasoningHarnessHooks = (
     );
 
     const buildExecuteRequest = (
-      initialMessages: readonly { readonly role: "user" | "assistant"; readonly content: MessageContent }[],
+      initialMessages: readonly KernelMessage[],
     ): ReasoningExecuteRequest => {
       const request = {
       taskDescription: extractTaskText(task.input),

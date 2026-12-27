@@ -140,8 +140,8 @@ export class ReasoningService extends Context.Tag("ReasoningService")<
       /** Runtime-resolved skills merged into `brief` alongside static catalog. */
       readonly briefResolvedSkills?: readonly { readonly name: string; readonly purpose: string }[];
       readonly skillsContext?: import("../kernel/state/kernel-state.js").SkillsContext;
-      /** Initial messages to seed the kernel conversation thread (e.g. task as user message). */
-      readonly initialMessages?: readonly { readonly role: "user" | "assistant"; readonly content: import("@reactive-agents/core").MessageContent }[];
+      /** Initial messages to seed the kernel conversation thread (e.g. task as user message or structured session history). */
+      readonly initialMessages?: readonly import("../kernel/state/kernel-message.js").KernelMessage[];
       /** Durable resume (v0.12.0 Phase C): fully-restored KernelState from a checkpoint;
        *  spread through to the strategy's `resumeState`. */
       readonly resumeState?: import("../kernel/state/kernel-state.js").KernelState;

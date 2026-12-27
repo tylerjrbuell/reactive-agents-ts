@@ -17,6 +17,7 @@ import { Effect, Layer } from "effect";
 import { parseLoopStopSummary, stopKindOf } from "../loop-stop-summary.js";
 import { makeInMemoryRunLedgerFactsStore } from "./in-memory-run-ledger-facts.js";
 import { makeInMemoryWaitStore } from "./in-memory-wait-store.js";
+import { makeInMemorySessionEntryStore } from "./in-memory-session-entry-store.js";
 import { resolveRetention } from "./run-store-retention.js";
 import {
   NOT_RESUMABLE,
@@ -187,6 +188,7 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
       now,
     ),
     ...makeInMemoryWaitStore(),
+    ...makeInMemorySessionEntryStore(),
 
     prune: (policy) =>
       Effect.sync(() => {
