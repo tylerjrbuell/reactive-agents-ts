@@ -26,6 +26,8 @@ import { runSkills } from "./commands/skills.js";
 import { runDiagnose, DIAGNOSE_SUBCOMMANDS } from "./commands/diagnose.js";
 import { runMcp } from "./commands/mcp.js";
 import { runKeys } from "./commands/keys.js";
+import { runPolicy } from "./commands/policy.js";
+import { runTrust } from "./commands/trust.js";
 import { listTemplates } from "create-reactive-agent";
 import { printBanner, printVersion, VERSION } from "./banner.js";
 import { fail, info } from "./ui.js";
@@ -82,6 +84,9 @@ export const HELP = `
                                                       (run \`rax mcp --help\` for details)
     keys set <provider>                               Save a provider API key (stdin or hidden prompt)
     keys list | keys remove <provider>                Show saved keys (masked) / delete one
+    policy check <tool> [--args <json>] [--posture <p>] [--workspace <path>] [--json]
+                                                      Dry-run a tool call through the 7-step policy lattice
+    trust <list|add|revoke|suggest> [options]         Manage scoped TrustGrants and suggest safe rules
     ps [--db <path>] [--all]                          List durable runs (process model)
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
     trigger simulate [--rule <id>] [--rule-config <path>] [--since <w>] [--db <path>] [--json]
@@ -197,6 +202,22 @@ export function main(argv: string[] = process.argv.slice(2)) {
     case "keys":
       runAsync(
         runKeys(argv.slice(1)).then((code) => {
+          if (code !== 0) process.exit(code);
+        }),
+      );
+      break;
+
+    case "policy":
+      runAsync(
+        runPolicy(argv.slice(1)).then((code) => {
+          if (code !== 0) process.exit(code);
+        }),
+      );
+      break;
+
+    case "trust":
+      runAsync(
+        runTrust(argv.slice(1)).then((code) => {
           if (code !== 0) process.exit(code);
         }),
       );
