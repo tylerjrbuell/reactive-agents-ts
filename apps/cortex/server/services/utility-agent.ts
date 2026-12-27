@@ -34,7 +34,7 @@ export const UTILITY_AGENT_PARAMS = {
  * only, so a quoted "write notes.txt" can never become a required deliverable.
  */
 export function utilityPrompt(quoted: string, instruction: string): string {
-  return `--- Conversation history ---\n${quoted}\n\n--- Current message ---\n${instruction}`;
+  return `--- Quoted context ---\n${quoted}\n\n--- Current message ---\n${instruction}`;
 }
 
 /**

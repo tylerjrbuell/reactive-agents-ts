@@ -140,6 +140,12 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
    * (`COMPACTED_USER_MARKER` user row), so the inline hairline separator with token savings survives reload.
    */
   readonly compaction?: StoredCompaction;
+  /**
+   * Identifier-shaped values grounded by tool observations during this assistant turn (GH #611).
+   * An empty array explicitly denotes zero tool-grounded ids so fabricated prose IDs never
+   * self-ground on subsequent turns.
+   */
+  readonly groundedIds?: readonly string[];
 };
 
 /** Persisted context compaction savings and context (in-turn or manual `/compact`). */
@@ -287,6 +293,14 @@ export function withTurnOutcome(
 export function withContinuedFrom(trace: StoredTurnTrace | undefined, parentRunId: string | undefined): StoredTurnTrace | undefined {
   if (parentRunId === undefined || parentRunId === "") return trace;
   return { ...(trace ?? { reasoningSteps: [], toolCalls: [] }), continuedFrom: parentRunId };
+}
+
+/** Attach GH #611 tool-grounded identifier ids onto a turn trace (preserving explicit `[]` when no tools ran). */
+export function withTurnGroundedIds(
+  trace: StoredTurnTrace | undefined,
+  groundedIds: readonly string[],
+): StoredTurnTrace {
+  return { ...(trace ?? { reasoningSteps: [], toolCalls: [] }), groundedIds: [...groundedIds] };
 }
 
 /** A reported count worth storing: a finite number above zero. */

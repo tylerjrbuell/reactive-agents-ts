@@ -2,7 +2,7 @@
  * Chat session history mutations, turn persistence, and auto-naming helpers.
  * Keeps `ChatSessionService` focused on session orchestration and cache lifecycle.
  */
-import { generateTaskId } from "@reactive-agents/core";
+import { contentText, extractSessionEntryChain, generateTaskId } from "@reactive-agents/core";
 import type { AttachmentMeta } from "@reactive-agents/ui-core";
 import type { CortexDb } from "../db/toolset-queries.js";
 import {
@@ -30,10 +30,12 @@ import { clearSessionState, copySessionState, persistCarriedTools } from "./chat
 import { compactionContextEstimate, manualCompactionRecord, structureCompactionSummary } from "./compaction-summary.js";
 import { DEFAULT_CHAT_NAME, cleanChatTitle, fallbackChatTitle } from "./chat-title.js";
 import type { TurnCost } from "./chat-turn-cost.js";
-import { withTurnAttachments, type StoredCompaction, type StoredTurnTrace } from "./chat-turn-trace.js";
+import { withTurnAttachments, withTurnGroundedIds, type StoredCompaction, type StoredTurnTrace } from "./chat-turn-trace.js";
 import type { ChatEnvironment } from "./chat-environment.js";
 import type { ChatApprovals } from "./chat-approvals.js";
 import { isShapedAssistantReply, type CachedChatSession } from "./chat-turn-executor.js";
+import type { CortexDurableChatStore } from "./chat-durable-session.js";
+import { CortexError } from "../errors.js";
 
 /** Dependencies for chat session lifecycle and history mutations. */
 export interface ChatSessionLifecycleDeps {
@@ -45,6 +47,7 @@ export interface ChatSessionLifecycleDeps {
   readonly summarizer: (turns: ReadonlyArray<{ role: string; content: string }>, cfg: Record<string, unknown>) => Promise<string>;
   readonly titler: (userMessage: string, reply: string, cfg: Record<string, unknown>) => Promise<string>;
   readonly mutateHistory: <T>(sessionId: string, fn: () => T) => Promise<T>;
+  readonly durableStore?: CortexDurableChatStore;
 }
 
 /** Replace a compaction summary with the user's own wording. */
@@ -56,7 +59,11 @@ export async function editChatSummary(
 ): Promise<void> {
   const text = content.trim();
   if (text.length === 0) throw new Error("Summary cannot be empty");
-  const ok = await deps.mutateHistory(sessionId, () => editCompactionSummary(deps.db, sessionId, turnId, text));
+  const ok = await deps.mutateHistory(sessionId, () => {
+    const edited = editCompactionSummary(deps.db, sessionId, turnId, text);
+    if (edited) deps.durableStore?.resyncFromTurns(sessionId);
+    return edited;
+  });
   if (!ok) throw new Error(`Summary ${turnId} not found in session ${sessionId}`);
 }
 
@@ -69,7 +76,10 @@ export async function rewindChatSession(
   const out = await deps.mutateHistory(sessionId, () => {
     const r = rewindChatTurns(deps.db, sessionId, turnId);
     // Proposals belong to the thread: the ones the removed turns made go with them.
-    if (r) deleteProposalsAfter(deps.db, sessionId, r.afterTs);
+    if (r) {
+      deleteProposalsAfter(deps.db, sessionId, r.afterTs);
+      deps.durableStore?.resyncFromTurns(sessionId);
+    }
     return r;
   });
   if (!out) throw new Error(`Turn ${turnId} not found in session ${sessionId}`);
@@ -88,16 +98,18 @@ export async function clearChatSession(
     clearSessionState(deps.db, sessionId); // the to-do list and the carried tools
     // A cleared chat keeps no banners of the conversation it dropped (pending ones included).
     clearProposals(deps.db, sessionId);
+    deps.durableStore?.clear(sessionId);
     return clearChatTurns(deps.db, sessionId);
   });
   return { removed };
 }
 
-/** Fork into a new session carrying history up to and including `atTurnId`. */
+/** Fork into a new session carrying history up to `fromEntryId` (DAG entry) or `atTurnId` (turn row). */
 export async function forkChatSession(
   db: CortexDb,
   sessionId: string,
-  opts: { atTurnId?: number; name?: string } = {},
+  opts: { atTurnId?: number; fromEntryId?: string; name?: string } = {},
+  durableStore?: CortexDurableChatStore,
 ): Promise<string> {
   const source = getChatSession(db, sessionId);
   if (!source) throw new Error(`Chat session ${sessionId} not found`);
@@ -106,11 +118,50 @@ export async function forkChatSession(
     agentConfig: source.agentConfig,
     stableAgentId: generateTaskId(),
   });
+  if (opts.fromEntryId !== undefined) {
+    if (!durableStore) {
+      deleteChatSession(db, forkId);
+      throw new CortexError({ message: "Durable session store is required to fork by entry id" });
+    }
+    try {
+      const cloned = durableStore.fork(sessionId, forkId, opts.fromEntryId);
+      for (const entry of cloned) {
+        if (entry.kind !== "turn") continue;
+        appendChatTurn(db, {
+          sessionId: forkId,
+          role: entry.role,
+          content: contentText(entry.content),
+          tokensUsed: (entry.inputTokens ?? 0) + (entry.outputTokens ?? 0),
+          ...(entry.runId ? { runId: entry.runId } : {}),
+          ...(entry.inputTokens !== undefined ? { inputTokens: entry.inputTokens } : {}),
+          ...(entry.outputTokens !== undefined ? { outputTokens: entry.outputTokens } : {}),
+          ...(entry.role === "assistant" && entry.groundedIds !== undefined
+            ? { trace: withTurnGroundedIds(undefined, entry.groundedIds) }
+            : {}),
+        });
+      }
+      copySessionState(db, sessionId, forkId);
+      return forkId;
+    } catch (e) {
+      deleteChatSession(db, forkId);
+      throw e;
+    }
+  }
   const copied = copyChatTurns(db, sessionId, forkId, opts.atTurnId);
   copySessionState(db, sessionId, forkId);
   if (opts.atTurnId !== undefined && copied === 0) {
     deleteChatSession(db, forkId);
     throw new Error(`Turn ${opts.atTurnId} not found in session ${sessionId}`);
+  }
+  if (durableStore) {
+    if (opts.atTurnId === undefined) {
+      durableStore.fork(sessionId, forkId);
+    } else {
+      const chain = extractSessionEntryChain(durableStore.getEntries(sessionId));
+      const turnEntries = chain.filter((e) => e.kind === "turn");
+      const cutoff = copied > 0 ? turnEntries[Math.min(copied - 1, turnEntries.length - 1)] : undefined;
+      if (cutoff) durableStore.fork(sessionId, forkId, cutoff.entryId);
+    }
   }
   return forkId;
 }
@@ -145,7 +196,14 @@ export async function compactChatSession(
       count: old.length,
     });
     deleteSettledProposals(deps.db, sessionId);
-    return { collapsed: compactChatTurns(deps.db, sessionId, keepLast, summary, context, compaction), context, compaction };
+    const collapsed = compactChatTurns(deps.db, sessionId, keepLast, summary, context, compaction);
+    deps.durableStore?.compact(sessionId, {
+      summary,
+      keepLastTurns: keepLast,
+      ...(compaction.tokensBefore !== undefined ? { tokensBefore: compaction.tokensBefore } : {}),
+      ...(compaction.tokensAfter !== undefined ? { tokensAfter: compaction.tokensAfter } : {}),
+    });
+    return { collapsed, context, compaction };
   });
   return { collapsed, compacted: old.length, summary, context, compaction };
 }

@@ -200,6 +200,55 @@ export type ChatTurn = StrategyRunHolder & IterationCount & {
   connectorOffers?: readonly ConnectorOfferProposal[];
 };
 
+/** Sticky session-level state returned by `GET /api/chat/sessions/:sessionId` (Wave 2). */
+export interface SessionSnapshotWire {
+  readonly sessionId: string;
+  readonly activatedSkills: readonly {
+    readonly name: string;
+    readonly contentHash?: string;
+    readonly activatedAt?: number;
+  }[];
+  readonly hydratedMcpServers: readonly {
+    readonly serverId: string;
+    readonly serverName?: string;
+    readonly hydratedAt?: number;
+    readonly lastUsedTurn?: number;
+    readonly toolCount?: number;
+  }[];
+  readonly activeGrants: readonly {
+    readonly grantId: string;
+    readonly scope?: string;
+    readonly target?: string;
+    readonly remainingCalls?: number;
+    readonly expiresAt?: number;
+  }[];
+  readonly activeChildren: readonly {
+    readonly runId: string;
+    readonly role?: string;
+    readonly status: "running" | "paused" | "completed" | "failed" | "stopped";
+    readonly startedAt?: number;
+  }[];
+  readonly suspendedGoal?: {
+    readonly goal: string;
+    readonly runId?: string;
+    readonly reason: "stop_requested" | "max_iterations" | "pending_decision_gate" | "paused" | "loop_stop";
+    readonly gateId?: string;
+    readonly pendingSummary?: string;
+    readonly suspendedAt: number;
+  };
+  readonly updatedAt: number;
+}
+
+/** Deterministic prompt-cache telemetry returned by `GET /api/chat/sessions/:sessionId` (Wave 2). */
+export interface SessionCacheTelemetryWire {
+  readonly totalCacheReadTokens: number;
+  readonly totalCacheCreationTokens: number;
+  readonly totalInputTokens: number;
+  readonly turnsWithCacheHit: number;
+  readonly totalTurns: number;
+  readonly hitRate: number;
+}
+
 export type ChatSession = {
   sessionId: string;
   name: string;
@@ -222,6 +271,10 @@ export type ChatSession = {
   /** Session mode, plan or execute (absent on older servers: execute).
    *  Read it through `chatMode` (chat-mode-store.ts). */
   mode?: "plan" | "execute";
+  /** Sticky session state (activated skills, hydrated MCP servers, grants, children, suspended goal). */
+  sessionSnapshot?: SessionSnapshotWire;
+  /** Aggregated prompt-cache telemetry across this session's assistant turns. */
+  cacheTelemetry?: SessionCacheTelemetryWire;
 };
 
 export type ChatSessionConfigInput = {
