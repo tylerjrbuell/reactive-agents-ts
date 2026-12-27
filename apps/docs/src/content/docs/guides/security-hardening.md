@@ -47,7 +47,7 @@ Transports, auth and Docker options are documented in [MCP Support](/guides/tool
 - For `stdio`/Docker, keep containers minimal and ephemeral (`--rm`).
 - Separate host CLI env from container env; only pass required secrets.
 - Always use deterministic cleanup (`await using` or `runOnce()`).
-- Know which MCP tools an approval policy gates. A tool the server annotates `destructiveHint: true` or `readOnlyHint: false` is gated automatically. A tool with no annotation (effect `unknown`) is not: name it in the policy as `"server/tool"`, or match it with `requireFor`. See [What a policy gates](/guides/durable-hitl/#what-a-policy-gates).
+- Know which MCP tools an approval policy gates. A tool the server annotates `destructiveHint: true` or `readOnlyHint: false` is gated automatically. Configure per-server `trustMode` (`"ask"`, `"trust-hints"`, `"read-only-server"`, `"trust-all"`) and rely on `annotationsHash` rug-pull protection when granting recurring MCP calls. See [Scoped TrustGrants & 7-Step Precedence Lattice](/guides/durable-hitl/#scoped-trustgrants--7-step-precedence-lattice) and [What a policy gates](/guides/durable-hitl/#what-a-policy-gates).
 
 ## Outbound Proxy (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`)
 

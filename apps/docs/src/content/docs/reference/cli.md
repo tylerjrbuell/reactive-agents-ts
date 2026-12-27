@@ -419,33 +419,13 @@ rax skills list --agent <id>
 
 `rax keys set|list|remove <provider>` manages saved provider API keys in the per-user key store (`~/.reactive-agents/keys`), shared with Cortex. `rax run`, `rax serve` and `rax playground` use a saved key when the provider's environment variable is not set. `rax keys` never echoes an argument that looks like a key, for example a key pasted where the provider name goes. Details and exit codes: [rax keys](/reference/cli/keys/).
 
+### `rax policy` & `rax trust`
+
+Dry-run tool calls through the 7-step `ToolPolicyGate` lattice (`rax policy check`) and manage scoped `TrustGrant`s (`rax trust list|add|revoke|suggest`). Details: [rax policy & trust](/reference/cli/policy-and-trust/).
+
 ### `rax mcp`
 
-Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <endpoint>>`, `rax mcp logout <name|--url <endpoint>>` and `rax mcp status`. `<name>` resolves against `.rax/mcp.json` in the current directory (or `--mcp-config <path>`). `status` never prints tokens.
-
-`rax mcp login` never takes a client secret as an argument, because arguments stay in shell history and are visible in `ps`. For a confidential OAuth client, set `RA_MCP_CLIENT_SECRET`, or pass `--client-secret-stdin` and pipe the secret in or type it at a hidden prompt. `--client-secret <value>` exits `2` without echoing the value.
-
-```bash
-printf '%s' "$SECRET" | rax mcp login my-calendar --client-id my-app --client-secret-stdin
-```
-
-Flags, the grant types and where tokens are stored are in the [MCP OAuth guide](/guides/tools/mcp-oauth/#rax-mcp-login--logout--status).
-
-`rax mcp status` lists each stored login:
-
-```text
-$ rax mcp status
-
-══ MCP OAuth credentials ══
-  Name: my-calendar
-  Resource: https://mcp.example.com/mcp
-  Status: signed-in
-  Scope: calendar.read calendar.write
-  Expiry: expires in 3599s
-  Refresh token: yes
-```
-
-`Name` appears when the login recorded one (`rax mcp login <name>`, a Cortex sign-in); a `--url` login has none. `Expiry` is `expires in <seconds>s`, `expired`, or `unknown`. With no logins it prints `No stored MCP OAuth credentials.` The store is `~/.reactive-agents/mcp-auth/`, or `REACTIVE_AGENTS_MCP_AUTH_DIR` when set.
+Manage OAuth credentials for remote MCP servers (`rax mcp login|logout|status`). `<name>` resolves against `.rax/mcp.json` (or `--mcp-config <path>`). `status` never prints tokens, and `login` never accepts a client secret on the command line (use `RA_MCP_CLIENT_SECRET` or `--client-secret-stdin`; `--client-secret <value>` exits `2`). Store: `~/.reactive-agents/mcp-auth/` (or `REACTIVE_AGENTS_MCP_AUTH_DIR`). Flags and examples: [MCP OAuth guide](/guides/tools/mcp-oauth/#rax-mcp-login--logout--status).
 
 ### `rax bench`
 
