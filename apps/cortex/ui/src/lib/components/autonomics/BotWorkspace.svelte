@@ -33,6 +33,11 @@
     type BotWorkerRecord,
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
+  import {
+    reconcileBotAutonomousRuns,
+    reconcileBotOverviewEntry,
+  } from "$lib/bot-overview-rows.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -85,12 +90,20 @@
   }: Props = $props();
 
   const chat = $derived($chatStore);
+  const canonicalRuns = $derived($canonicalRunsStore);
   let lastBotId = untrack(() => entry.id);
   let homeSessionId = $state<string | null>(null);
   let autonomousRuns = $state<readonly BotAutonomousRunCard[]>([]);
   let delegationBatches = $state<readonly FleetDelegationBatch[]>([]);
   let lastNoticeRef = untrack(() => actionNotice);
   let workerBusy = $state(false);
+
+  const reconciledAutonomousRuns = $derived(
+    reconcileBotAutonomousRuns(autonomousRuns, canonicalRuns),
+  );
+  const reconciledEntry = $derived(
+    reconcileBotOverviewEntry(entry, autonomousRuns, reconciledAutonomousRuns),
+  );
 
   const selectedWorkerId = $derived($page.url.searchParams.get("workerId")?.trim() || null);
   const activeWorker = $derived<BotWorkerRecord | null>(
@@ -161,11 +174,11 @@
   // Keep the single unified 3rd right pane context synced with live Bot state.
   $effect(() => {
     botWorkspaceInspectorContext.set({
-      botId: entry.id,
-      botName: entry.name || entry.id,
-      entry,
+      botId: reconciledEntry.id,
+      botName: reconciledEntry.name || reconciledEntry.id,
+      entry: reconciledEntry,
       allEntries,
-      autonomousRuns,
+      autonomousRuns: reconciledAutonomousRuns,
       delegationBatches,
       pendingGates,
       pendingWaits,
@@ -246,7 +259,7 @@
 
 <div class="bot-workspace" data-testid="bot-workspace" data-bot-id={entry.id}>
   <BotWorkspaceHeader
-    {entry}
+    entry={reconciledEntry}
     {activeWorker}
     activeWorkerWaits={entry.activeWorkerWaits ?? []}
     {busy}
@@ -276,6 +289,7 @@
         homeSessionId = payload.homeSessionId;
         autonomousRuns = payload.autonomousRuns;
         delegationBatches = payload.delegationBatches;
+        canonicalRunsStore.hydrateFromAutonomousRuns(payload.autonomousRuns);
       }}
     />
   </div>

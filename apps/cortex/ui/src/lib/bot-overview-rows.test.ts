@@ -3,8 +3,12 @@ import {
   formatCompactAge,
   formatNextTriggerCountdown,
   groupBotRuns,
+  reconcileBotAutonomousRuns,
+  reconcileBotOverviewEntry,
   sliceCompletedRuns,
 } from "./bot-overview-rows.js";
+import { autonomicStatusBadge, type AutonomicEntry } from "./autonomics.js";
+import type { CanonicalRunRecord } from "./stores/canonical-runs.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import type { TriggerRecord } from "./triggers.js";
 
@@ -116,5 +120,69 @@ describe("bot-overview-rows", () => {
       config: { cron: "*/15 * * * *" },
     });
     expect(formatNextTriggerCountdown(cronStepTrig, now)).toMatch(/^in \d+m$/);
+  });
+
+  test("P2-5: settled canonical run clears In progress placeholder and reconciles Running badge", () => {
+    const staleRunning: BotAutonomousRunCard = {
+      ...makeRun("run-auto-1", "running", 1_000),
+      summary: "Autonomous run in progress...",
+      completedAt: null,
+      durationMs: null,
+      tokensUsed: 0,
+    };
+    const canonicalCompleted: Record<string, CanonicalRunRecord> = {
+      "run-auto-1": {
+        runId: "run-auto-1",
+        status: "completed",
+        startedAt: 1_000,
+        completedAt: 9_500,
+        durationMs: 8_500,
+        tokensUsed: 1_250,
+        toolCalls: 3,
+        iterations: 2,
+        summary: "Published weekly digest",
+      },
+    };
+
+    const reconciled = reconcileBotAutonomousRuns([staleRunning], canonicalCompleted);
+    const grouped = groupBotRuns(reconciled);
+    expect(grouped.inProgress).toHaveLength(0);
+    expect(grouped.completed).toHaveLength(1);
+    expect(grouped.completed[0]?.status).toBe("completed");
+    expect(grouped.completed[0]?.summary).toBe("Published weekly digest");
+    expect(grouped.completed[0]?.durationMs).toBe(8_500);
+
+    const staleEntry = {
+      id: "bot-1",
+      name: "Digest Bot",
+      status: "active",
+      processRunning: true,
+      summary: { pendingGateCount: 0, needsYouCount: 0, pendingWaitCount: 0 },
+    } as unknown as AutonomicEntry;
+
+    expect(autonomicStatusBadge(staleEntry).label).toBe("Running");
+    const reconciledEntry = reconcileBotOverviewEntry(staleEntry, [staleRunning], reconciled);
+    expect(reconciledEntry.processRunning).toBe(false);
+    expect(autonomicStatusBadge(reconciledEntry).label).toBe("Active");
+
+    // Failed autonomous run also clears placeholder and settles cleanly
+    const canonicalFailed: Record<string, CanonicalRunRecord> = {
+      "run-auto-1": {
+        runId: "run-auto-1",
+        status: "failed",
+        startedAt: 1_000,
+        completedAt: 4_000,
+        durationMs: 3_000,
+        tokensUsed: 300,
+        toolCalls: 1,
+        iterations: 1,
+        summary: "Autonomous run in progress...",
+        errorMessage: "Rate limit exceeded",
+      },
+    };
+    const reconciledFailed = reconcileBotAutonomousRuns([staleRunning], canonicalFailed);
+    expect(groupBotRuns(reconciledFailed).inProgress).toHaveLength(0);
+    expect(reconciledFailed[0]?.status).toBe("failed");
+    expect(reconciledFailed[0]?.summary).toBe("Rate limit exceeded");
   });
 });

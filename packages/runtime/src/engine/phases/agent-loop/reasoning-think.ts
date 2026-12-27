@@ -21,7 +21,7 @@ import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import { classifyTask, deserializeKernelState } from "@reactive-agents/reasoning";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
-import { readPosture, readTodoSeed } from "../../../chat/todo-seed.js";
+import { readPosture, readSessionId, readTodoSeed } from "../../../chat/todo-seed.js";
 import { adoptedPlan, readPlanExec, readPlanOnly } from "../../../agent/plan-executor.js";
 import { readPlanFindings } from "../../../chat/plan-findings.js";
 import { readEnvironmentUpdate } from "../../../chat/environment-snapshot.js";
@@ -335,7 +335,7 @@ export const runReasoningThink = (
       taskId: c.taskId,
       resultCompression: config.resultCompression,
       agentId: config.agentId,
-      sessionId: c.taskId,
+      sessionId: readSessionId(task) ?? c.taskId,
       requiredTools: effectiveRequiredTools,
       requiredToolQuantities: effectiveRequiredToolQuantities,
       // Classifier output ONLY. Explicitly opted-in builtins used to be unioned

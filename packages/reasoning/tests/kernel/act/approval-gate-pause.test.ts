@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer, Option } from "effect";
-import { EventBusLive } from "@reactive-agents/core";
+import { EventBusLive, TrustGrantStore, makeTrustGrantStore } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
 import { runApprovalResumeReentry } from "../../../src/kernel/loop/runner-resume-reentry.js";
@@ -369,5 +369,64 @@ describe("detach-mode approval resume — PreApprovedToolCallGrant (Item 289 / B
     const obs = result.steps.find((s) => s.type === "observation");
     expect(obs?.metadata?.observationResult?.success).toBe(false);
     expect(obs?.content).toContain("no ToolApprovalGate is provided");
+  });
+
+  it("P1-1: runApprovalResumeReentry does not fabricate workspaceRoot on session/global grants", async () => {
+    const store = await Effect.runPromise(makeTrustGrantStore());
+    const detachPolicy = { mode: "detach" as const, tools: new Set(["demo-write"]) };
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const ts = yield* ToolService;
+        yield* ts.register(
+          {
+            name: "demo-write",
+            description: "Write demo",
+            parameters: [{ name: "path", type: "string", description: "path", required: true }],
+            riskLevel: "medium",
+            timeoutMs: 5000,
+            requiresApproval: true,
+            source: "function",
+          },
+          () => Effect.succeed({ ok: true }),
+        );
+        const ctx = buildDetachCtx(ts, detachPolicy);
+        const paused = yield* handleActing(
+          baseState([{ id: "call-1", name: "demo-write", arguments: { path: "a.txt" } }]),
+          ctx,
+        );
+        return yield* runApprovalResumeReentry({
+          state: paused,
+          effectiveInput: {
+            ...ctx.input,
+            agentId: "agent-1",
+            sessionId: "sess-1",
+            approvalDecision: {
+              gateId: paused.meta.awaitingApprovalFor!.gateId,
+              status: "approved",
+              sessionId: "sess-1",
+              grant: {
+                scope: "session",
+                scopeOwnerId: "sess-1",
+                target: "tool:demo-write",
+                effectCeiling: "write",
+              },
+            },
+          },
+          currentContext: ctx,
+        });
+      }).pipe(
+        Effect.provide(makeRealToolsLayer()),
+        Effect.provideService(TrustGrantStore, store),
+        Effect.provideService(RunEnvelope, buildRunEnvelope({ approvalPolicy: detachPolicy })),
+        Effect.provide(TestLLMServiceLayer()),
+      ),
+    );
+
+    const grants = await Effect.runPromise(store.list());
+    expect(grants).toHaveLength(1);
+    expect(grants[0]?.scope).toBe("session");
+    expect(grants[0]?.scopeOwnerId).toBe("sess-1");
+    expect(grants[0]?.workspaceRoot).toBeUndefined();
   });
 });

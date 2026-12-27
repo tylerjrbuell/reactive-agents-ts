@@ -24,8 +24,11 @@
     formatCompactAge,
     formatNextTriggerCountdown,
     groupBotRuns,
+    reconcileBotAutonomousRuns,
+    reconcileBotOverviewEntry,
     sliceCompletedRuns,
   } from "$lib/bot-overview-rows.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
   import { truncateRunSummary, type BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { FleetDelegationBatch } from "$lib/fleet-team.js";
   import { triggersStore } from "$lib/stores/triggers-store.js";
@@ -49,7 +52,13 @@
 
   let showAllCompleted = $state(false);
 
-  const entry = $derived(context?.entry ?? null);
+  const canonicalRuns = $derived($canonicalRunsStore);
+  const rawAutonomousRuns = $derived(Array.isArray(context?.autonomousRuns) ? context.autonomousRuns : []);
+  const autonomousRuns = $derived(reconcileBotAutonomousRuns(rawAutonomousRuns, canonicalRuns));
+  const rawEntry = $derived(context?.entry ?? null);
+  const entry = $derived(
+    rawEntry ? reconcileBotOverviewEntry(rawEntry, rawAutonomousRuns, autonomousRuns) : null,
+  );
   const statusBadge = $derived(entry ? autonomicStatusBadge(entry) : null);
   const postureText = $derived(entry ? postureLabel(entry.policySummary, entry.toolPosture) : "");
   const modelShort = $derived(entry?.model?.trim() || entry?.provider?.trim() || "Default");
@@ -63,7 +72,6 @@
       .join("") || "B",
   );
 
-  const autonomousRuns = $derived(Array.isArray(context?.autonomousRuns) ? context.autonomousRuns : []);
   const delegationBatches = $derived(Array.isArray(context?.delegationBatches) ? context.delegationBatches : []);
   const pendingGates = $derived(Array.isArray(context?.pendingGates) ? context.pendingGates : []);
   const pendingWaits = $derived(Array.isArray(context?.pendingWaits) ? context.pendingWaits : []);

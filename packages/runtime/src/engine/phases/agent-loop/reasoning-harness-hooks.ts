@@ -32,7 +32,7 @@ import {
 import { asExecutionContextEffect } from "./as-execution-context-effect.js";
 import { calibrationRequestFields } from "./setup/calibration.js";
 import type { ReasoningServiceLike } from "../../types-reasoning.js";
-import { readPosture } from "../../../chat/todo-seed.js";
+import { readPosture, readSessionId } from "../../../chat/todo-seed.js";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
 import { absorbedLedgerMetadata } from "../../run-ledger-scope.js";
@@ -158,7 +158,7 @@ export const runReasoningHarnessHooks = (
       taskId: ctx.taskId,
       resultCompression: config.resultCompression,
       agentId: config.agentId,
-      sessionId: ctx.taskId,
+      sessionId: readSessionId(task) ?? ctx.taskId,
       requiredTools: effectiveRequiredTools,
       requiredToolQuantities: effectiveRequiredToolQuantities,
       relevantTools: classifiedRelevantTools,
@@ -310,7 +310,7 @@ export const runReasoningHarnessHooks = (
             systemPrompt: undefined,
             taskId: ctx.taskId,
             agentId: config.agentId,
-            sessionId: ctx.taskId,
+            sessionId: readSessionId(task) ?? ctx.taskId,
             modelId: String(config.defaultModel ?? ""),
             taskCategory,
             initialMessages: [{ role: "user" as const, content: verifyPrompt }],
