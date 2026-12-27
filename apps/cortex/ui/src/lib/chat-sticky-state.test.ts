@@ -137,4 +137,60 @@ describe("stickyStateChips", () => {
     expect(coldWriteChips[0]!.value).toBe("0%");
     expect(coldWriteChips[0]!.tone).toBe("neutral");
   });
+
+  it("clears stale Paused chip once pending approvals are empty or run is terminal/completed (P2-2)", () => {
+    const approvalPausedSnap = emptySnap({
+      suspendedGoal: {
+        goal: "Run migration script",
+        reason: "pending_decision_gate",
+        pendingSummary: "Awaiting approval for shell-execute",
+        suspendedAt: 3_000,
+      },
+    });
+
+    // While an approval is still pending, Paused chip stays visible.
+    const whilePending = stickyStateChips(approvalPausedSnap, emptyTelemetry(), {
+      hasPendingApprovals: true,
+    });
+    expect(whilePending.map((c) => c.kind)).toEqual(["paused-goal"]);
+
+    // Once pendingApprovals transitions to empty, stale approval-paused chip clears.
+    const afterResolved = stickyStateChips(approvalPausedSnap, emptyTelemetry(), {
+      hasPendingApprovals: false,
+    });
+    expect(afterResolved).toEqual([]);
+
+    // Also clears for reason === "paused" when no pending approvals remain.
+    const genericPausedSnap = emptySnap({
+      suspendedGoal: {
+        goal: "Deploy release",
+        reason: "paused",
+        suspendedAt: 3_100,
+      },
+    });
+    expect(
+      stickyStateChips(genericPausedSnap, emptyTelemetry(), { hasPendingApprovals: false }),
+    ).toEqual([]);
+
+    // Non-approval pauses (e.g. max_iterations) remain visible when idle, unless run completed.
+    const iterLimitSnap = emptySnap({
+      suspendedGoal: {
+        goal: "Audit all files",
+        reason: "max_iterations",
+        suspendedAt: 3_200,
+      },
+    });
+    expect(
+      stickyStateChips(iterLimitSnap, emptyTelemetry(), {
+        hasPendingApprovals: false,
+        runStatus: "idle",
+      }).map((c) => c.kind),
+    ).toEqual(["paused-goal"]);
+    expect(
+      stickyStateChips(iterLimitSnap, emptyTelemetry(), {
+        hasPendingApprovals: false,
+        runStatus: "completed",
+      }),
+    ).toEqual([]);
+  });
 });

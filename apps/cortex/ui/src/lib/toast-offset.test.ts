@@ -1,4 +1,4 @@
-/** Toast placement by route: top-right below TopBar across all routes (never overlapping bottom bars, composer, or ServerDetail controls). */
+/** Toast placement by route: bottom-right across all routes (lifted above composer and left of open Inspector on chat/autonomics so header and first message stay clear). */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,25 +51,28 @@ describe("toastTopBelowHeader", () => {
 
 describe("toastPlacementFor", () => {
   test.each(["/chat", "/chat/abc", "/chat?x=1", "/autonomics", "/autonomics?agentId=bot-1", "/autonomics/bot-1"])(
-    "%s: top-right below TopBar (shifted left of Inspector when open)",
+    "%s: bottom-right (lifted above composer and left of open Inspector so header/first message stay clear)",
     (path) => {
       expect(toastPlacementFor(path)).toEqual({
-        vertical: "top",
+        vertical: "bottom",
         top: HEADER_TOAST_TOP_PX,
         bottom: CHAT_TOAST_BOTTOM_PX,
       });
     },
   );
-  test("other routes ignore the header measurement and dock below TopBar", () => {
-    expect(toastPlacementFor("/runs", 150).top).toBe(HEADER_TOAST_TOP_PX);
-    expect(toastPlacementFor("/runs", 150).vertical).toBe("top");
+  test("other routes dock bottom-right with standard corner offset", () => {
+    expect(toastPlacementFor("/runs", 150).vertical).toBe("bottom");
+    expect(toastPlacementFor("/runs", 150).bottom).toBe(TOAST_BOTTOM_PX);
   });
-  test("Beacon: top-right below TopBar", () => {
-    expect(toastPlacementFor("/")).toEqual({ vertical: "top", top: HEADER_TOAST_TOP_PX, bottom: BEACON_TOAST_BOTTOM_PX });
+  test("Beacon: bottom-right above prompt bar", () => {
+    expect(toastPlacementFor("/")).toEqual({
+      vertical: "bottom",
+      top: HEADER_TOAST_TOP_PX,
+      bottom: BEACON_TOAST_BOTTOM_PX,
+    });
   });
-  test.each(["/lab", "/runs", "/settings", "/chatty"])("%s: top-right below TopBar", (path) => {
-    expect(toastPlacementFor(path).vertical).toBe("top");
-    expect(toastPlacementFor(path).top).toBe(HEADER_TOAST_TOP_PX);
+  test.each(["/lab", "/runs", "/settings", "/chatty"])("%s: bottom-right standard offset", (path) => {
+    expect(toastPlacementFor(path).vertical).toBe("bottom");
     expect(toastPlacementFor(path).bottom).toBe(TOAST_BOTTOM_PX);
   });
 });
@@ -87,6 +90,11 @@ describe("chatToastAnchor", () => {
     const a = chatToastAnchor("/chat", { viewportWidth: 1024, viewportHeight: 768, composerTop: 626, inspectorLeft: null });
     expect(a.bottom).toBe(768 - 626 + TOAST_CLEARANCE_PX);
     expect(a.right).toBeNull();
+  });
+  test("1280x720, Inspector open: stack is above the composer and left of the Inspector", () => {
+    const a = chatToastAnchor("/chat", { viewportWidth: 1280, viewportHeight: 720, composerTop: 610, inspectorLeft: 900 });
+    expect(a.bottom).toBe(720 - 610 + TOAST_CLEARANCE_PX);
+    expect(a.right).toBe(1280 - 900 + TOAST_CLEARANCE_PX);
   });
   test("1440, Inspector open: stack is above the composer and left of the Inspector", () => {
     const a = chatToastAnchor("/chat", { viewportWidth: 1440, viewportHeight: 900, composerTop: 790, inspectorLeft: 1040 });

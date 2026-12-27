@@ -6,7 +6,8 @@
    */
   import { untrack } from "svelte";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
-  import { stickyStateChips } from "$lib/chat-sticky-state.js";
+  import { stickyStateChips, type StickyStateChipsOptions } from "$lib/chat-sticky-state.js";
+  import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import type {
     SessionCacheTelemetryWire,
@@ -21,6 +22,10 @@
     turnCount?: number;
     /** Avoid redundant fetches while a turn is mid-stream. */
     sending?: boolean;
+    /** Optional explicit override for whether this session has pending approvals. */
+    hasPendingApprovals?: boolean;
+    /** Optional current run status for suppressing stale paused-goal chips. */
+    runStatus?: StickyStateChipsOptions["runStatus"];
   }
 
   let {
@@ -29,6 +34,8 @@
     telemetry = undefined,
     turnCount = 0,
     sending = false,
+    hasPendingApprovals = undefined,
+    runStatus = undefined,
   }: Props = $props();
 
   let fetchedSnapshot = $state<SessionSnapshotWire | undefined>(undefined);
@@ -64,7 +71,18 @@
 
   const effectiveSnapshot = $derived(snapshot ?? fetchedSnapshot);
   const effectiveTelemetry = $derived(telemetry ?? fetchedTelemetry);
-  const chips = $derived(stickyStateChips(effectiveSnapshot, effectiveTelemetry));
+  const derivedHasPendingApprovals = $derived(
+    sessionId.trim().length > 0
+      ? $pendingApprovals.some((a) => a.chatSessionId === sessionId.trim())
+      : $pendingApprovals.length > 0,
+  );
+  const effectiveHasPendingApprovals = $derived(hasPendingApprovals ?? derivedHasPendingApprovals);
+  const chips = $derived(
+    stickyStateChips(effectiveSnapshot, effectiveTelemetry, {
+      hasPendingApprovals: effectiveHasPendingApprovals,
+      ...(runStatus !== undefined ? { runStatus } : {}),
+    }),
+  );
 </script>
 
 {#if chips.length > 0}

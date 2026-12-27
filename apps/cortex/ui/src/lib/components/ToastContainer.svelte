@@ -1,11 +1,11 @@
 <script lang="ts">
   /**
    * The app's toast stack: the framework's `Toaster` (`@reactive-agents/svelte/components`) fed by
-   * the Cortex toast store, docked top-right below TopBar so toasts never overlap ServerDetail's
-   * filter bar, Beacon's prompt bar, or the chat To-do dock / composer at 1280x720. On chat and
-   * Autonomics the stack also shifts left of the open Inspector (`chatToastAnchor`), so it never
-   * covers the Inspector's tabs or rows. Feedback about the composer itself uses the composer
-   * notice, not a toast.
+   * the Cortex toast store, docked bottom-right so background `Approval needed` prompts and
+   * notices never occlude the chat header or first user message at 1280x720 or 1440x900. On chat
+   * and Autonomics the stack lifts above the composer and shifts left of the open Inspector
+   * (`chatToastAnchor`), so it never covers the composer or Inspector rows. Feedback about the
+   * composer itself uses the composer notice, not a toast.
    */
   import { Toaster } from "@reactive-agents/svelte/components";
   import { page } from "$app/stores";

@@ -14,6 +14,7 @@ import { Effect, Layer, Option } from "effect";
 import {
   TrustGrantError,
   TrustGrantStore,
+  WORKSPACE_TRUST_TARGET,
   canonicalizeWorkspaceRoot,
   generateTrustGrantId,
   normalizePathTrustTarget,
@@ -215,8 +216,137 @@ const resolveWorkspaceAndTarget = (
     };
   });
 
+const ephemeralWorkspaceGrantsByDb = new WeakMap<CortexDb, Map<TrustGrantId, TrustGrant>>();
+const prunedEphemeralWorkspaceDbs = new WeakSet<CortexDb>();
+
+const getEphemeralWorkspaceGrants = (db: CortexDb): Map<TrustGrantId, TrustGrant> => {
+  let map = ephemeralWorkspaceGrantsByDb.get(db);
+  if (!map) {
+    map = new Map<TrustGrantId, TrustGrant>();
+    ephemeralWorkspaceGrantsByDb.set(db, map);
+  }
+  return map;
+};
+
+const prunePersistedSessionWorkspaceGrantsOnce = (db: CortexDb): void => {
+  if (prunedEphemeralWorkspaceDbs.has(db)) return;
+  prunedEphemeralWorkspaceDbs.add(db);
+  try {
+    db.prepare(
+      `DELETE FROM cortex_trust_grants WHERE scope = 'session' AND target = ?`,
+    ).run(WORKSPACE_TRUST_TARGET);
+  } catch {
+    /* ignore if schema not yet initialized on a bare handle */
+  }
+};
+
+const isEphemeralWorkspaceGrant = (scope: TrustScope, target: string): boolean =>
+  scope === "session" && target === WORKSPACE_TRUST_TARGET;
+
 /** Construct a SQLite-backed {@link TrustGrantStoreService} over the Cortex database. */
 export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService {
+  prunePersistedSessionWorkspaceGrantsOnce(db);
+  const ephemeral = getEphemeralWorkspaceGrants(db);
+
+  const upsertEphemeral = (
+    input: TrustGrantInput,
+    canonicalWorkspaceRoot: string | undefined,
+    canonicalTarget: string,
+    now: number,
+    effectiveExpiresAt: number | undefined,
+  ): TrustGrant => {
+    let existing: TrustGrant | undefined;
+    for (const candidate of ephemeral.values()) {
+      if (
+        candidate.scope === input.scope &&
+        candidate.scopeOwnerId === input.scopeOwnerId &&
+        (candidate.workspaceRoot ?? "") === (canonicalWorkspaceRoot ?? "") &&
+        candidate.target === canonicalTarget
+      ) {
+        existing = candidate;
+        break;
+      }
+    }
+
+    if (existing !== undefined) {
+      const wasRevoked = existing.revokedAt !== undefined;
+      const wasExpiredByTtl = existing.expiresAt !== undefined && existing.expiresAt <= now;
+      const wasExhaustedByCalls =
+        existing.maxCalls !== undefined && existing.callsUsed >= existing.maxCalls;
+      const wasExhaustedByCost =
+        existing.maxCost !== undefined && existing.costUsed >= existing.maxCost;
+      const reviving =
+        wasRevoked || wasExpiredByTtl || wasExhaustedByCalls || wasExhaustedByCost;
+
+      const nextExpiresAt =
+        effectiveExpiresAt !== undefined
+          ? effectiveExpiresAt
+          : reviving && wasExpiredByTtl
+            ? undefined
+            : existing.expiresAt;
+      const nextMaxCalls =
+        input.maxCalls !== undefined
+          ? input.maxCalls
+          : reviving && wasExhaustedByCalls
+            ? undefined
+            : existing.maxCalls;
+      const nextMaxCost =
+        input.maxCost !== undefined
+          ? input.maxCost
+          : reviving && wasExhaustedByCost
+            ? undefined
+            : existing.maxCost;
+      const nextEffectCeiling = input.effectCeiling ?? existing.effectCeiling;
+      const nextAnnotationsHash = input.annotationsHash ?? existing.annotationsHash;
+      const nextMcpTrustMode = input.mcpTrustMode ?? existing.mcpTrustMode;
+      const nextReason =
+        input.reason !== undefined ? input.reason : reviving ? undefined : existing.reason;
+      const nextCallsUsed = reviving ? 0 : existing.callsUsed;
+      const nextCostUsed = reviving ? 0 : existing.costUsed;
+
+      const updated: TrustGrant = {
+        id: existing.id,
+        scope: existing.scope,
+        scopeOwnerId: existing.scopeOwnerId,
+        ...(canonicalWorkspaceRoot !== undefined ? { workspaceRoot: canonicalWorkspaceRoot } : {}),
+        target: canonicalTarget,
+        ...(nextEffectCeiling !== undefined ? { effectCeiling: nextEffectCeiling } : {}),
+        ...(nextAnnotationsHash !== undefined ? { annotationsHash: nextAnnotationsHash } : {}),
+        ...(nextMcpTrustMode !== undefined ? { mcpTrustMode: nextMcpTrustMode } : {}),
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
+        ...(nextMaxCalls !== undefined ? { maxCalls: nextMaxCalls } : {}),
+        ...(nextMaxCost !== undefined ? { maxCost: nextMaxCost } : {}),
+        callsUsed: nextCallsUsed,
+        costUsed: nextCostUsed,
+        ...(nextReason !== undefined ? { reason: nextReason } : {}),
+      };
+      ephemeral.set(updated.id, updated);
+      return updated;
+    }
+
+    const id = input.id ?? generateTrustGrantId();
+    const created: TrustGrant = {
+      id,
+      scope: input.scope,
+      scopeOwnerId: input.scopeOwnerId,
+      ...(canonicalWorkspaceRoot !== undefined ? { workspaceRoot: canonicalWorkspaceRoot } : {}),
+      target: canonicalTarget,
+      ...(input.effectCeiling !== undefined ? { effectCeiling: input.effectCeiling } : {}),
+      ...(input.annotationsHash !== undefined ? { annotationsHash: input.annotationsHash } : {}),
+      ...(input.mcpTrustMode !== undefined ? { mcpTrustMode: input.mcpTrustMode } : {}),
+      createdAt: now,
+      ...(effectiveExpiresAt !== undefined ? { expiresAt: effectiveExpiresAt } : {}),
+      ...(input.maxCalls !== undefined ? { maxCalls: input.maxCalls } : {}),
+      ...(input.maxCost !== undefined ? { maxCost: input.maxCost } : {}),
+      callsUsed: 0,
+      costUsed: 0,
+      ...(input.reason !== undefined ? { reason: input.reason } : {}),
+    };
+    ephemeral.set(created.id, created);
+    return created;
+  };
   const upsertTx = db.transaction(
     (
       input: TrustGrantInput,
@@ -415,7 +545,9 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
             ? now + input.ttlMs
             : undefined;
       return yield* Effect.sync(() =>
-        upsertTx(input, canonicalWorkspaceRoot, canonicalTarget, now, effectiveExpiresAt),
+        isEphemeralWorkspaceGrant(input.scope, canonicalTarget)
+          ? upsertEphemeral(input, canonicalWorkspaceRoot, canonicalTarget, now, effectiveExpiresAt)
+          : upsertTx(input, canonicalWorkspaceRoot, canonicalTarget, now, effectiveExpiresAt),
       );
     });
 
@@ -460,14 +592,29 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
       const out: TrustGrant[] = [];
       for (const r of rows) {
         const grant = rowToGrant(r);
+        if (isEphemeralWorkspaceGrant(grant.scope, grant.target)) continue;
         if (!includeExpired && isGrantExpiredOrExhausted(grant, now)) continue;
         out.push(grant);
       }
+
+      for (const grant of ephemeral.values()) {
+        if (filter?.scope !== undefined && grant.scope !== filter.scope) continue;
+        if (filter?.scopeOwnerId !== undefined && grant.scopeOwnerId !== filter.scopeOwnerId) continue;
+        if (canonicalFilterWs !== undefined && (grant.workspaceRoot ?? "") !== canonicalFilterWs) continue;
+        if (filter?.target !== undefined && grant.target !== filter.target) continue;
+        if (!includeRevoked && grant.revokedAt !== undefined) continue;
+        if (!includeExpired && isGrantExpiredOrExhausted(grant, now)) continue;
+        out.push(grant);
+      }
+
+      out.sort((a, b) => b.createdAt - a.createdAt);
       return out;
     });
 
   const get: TrustGrantStoreService["get"] = (id) =>
     Effect.sync(() => {
+      const mem = ephemeral.get(id);
+      if (mem !== undefined) return Option.some(mem);
       const row = db
         .prepare(`SELECT ${SELECT_COLS} FROM cortex_trust_grants WHERE id = ?`)
         .get(id) as RawGrantRow | null;
@@ -477,6 +624,17 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
   const revoke: TrustGrantStoreService["revoke"] = (id, reason, nowArg) =>
     Effect.sync(() => {
       const now = nowArg ?? Date.now();
+      const mem = ephemeral.get(id);
+      if (mem !== undefined) {
+        if (mem.revokedAt !== undefined) return false;
+        ephemeral.set(id, {
+          ...mem,
+          revokedAt: now,
+          updatedAt: now,
+          ...(reason !== undefined ? { reason } : {}),
+        });
+        return true;
+      }
       const r = db
         .prepare(
           `UPDATE cortex_trust_grants
@@ -494,11 +652,35 @@ export function makeSqliteTrustGrantStore(db: CortexDb): TrustGrantStoreService 
         costDeltaArg !== undefined && Number.isFinite(costDeltaArg) && costDeltaArg > 0
           ? costDeltaArg
           : 0;
+      const mem = ephemeral.get(id);
+      if (mem !== undefined) {
+        if (mem.revokedAt !== undefined) return { ok: false, reason: "revoked", grant: mem };
+        if (mem.expiresAt !== undefined && mem.expiresAt <= now) return { ok: false, reason: "ttl", grant: mem };
+        if (mem.maxCalls !== undefined && mem.callsUsed >= mem.maxCalls) {
+          return { ok: false, reason: "max-calls", grant: mem };
+        }
+        const nextCost = normalizeCost(mem.costUsed + delta);
+        if (
+          mem.maxCost !== undefined &&
+          (mem.costUsed >= mem.maxCost || (delta > 0 && nextCost > mem.maxCost))
+        ) {
+          return { ok: false, reason: "max-cost", grant: mem };
+        }
+        const updated: TrustGrant = {
+          ...mem,
+          callsUsed: mem.callsUsed + 1,
+          costUsed: nextCost,
+          updatedAt: now,
+        };
+        ephemeral.set(id, updated);
+        return { ok: true, grant: updated };
+      }
       return recordUsageTx(id, delta, now);
     });
 
   const clear: NonNullable<TrustGrantStoreService["clear"]> = () =>
     Effect.sync(() => {
+      ephemeral.clear();
       db.prepare("DELETE FROM cortex_trust_grants").run();
     });
 

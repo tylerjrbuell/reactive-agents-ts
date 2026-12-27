@@ -62,14 +62,14 @@ export function toastTopBelowHeader(headerBottom: number | null): number {
 }
 
 /**
- * Dock completion and notice toasts top-right below the TopBar across all routes
- * so toasts never overlap ServerDetail's All tools filter, Beacon's prompt bar,
- * or the chat To-do dock / composer at 1280x720. On Chat / Autonomics, `ToastContainer`
- * still shifts the stack left of the open Inspector via `--cx-toast-right`.
+ * Dock toasts (including background `Approval needed` prompts) in the bottom-right corner
+ * across all routes so the chat header and first user message are never occluded at 1280x720
+ * or 1440x900. On Chat / Autonomics, `ToastContainer` lifts the stack above the composer and
+ * shifts it left of any open Inspector via `chatToastAnchor` and `--cx-toast-right`.
  */
 export function toastPlacementFor(pathname: string, _headerBottom: number | null = null): ToastPlacement {
   return {
-    vertical: "top",
+    vertical: "bottom",
     top: HEADER_TOAST_TOP_PX,
     bottom: toastBottomFor(pathname),
   };

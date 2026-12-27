@@ -196,7 +196,7 @@ const WorkspaceTrustRevokeOutputSchema = Schema.Struct({
 });
 
 /** Inspect `<canonicalPath>/.rax/mcp.json` for project-local stdio servers. */
-function inspectProjectMcpConfig(canonicalPath: string): {
+export function inspectProjectMcpConfig(canonicalPath: string): {
   readonly hasProjectMcp: boolean;
   readonly projectMcpServers: readonly { readonly name: string; readonly command: string; readonly args: readonly string[] }[];
 } {
@@ -204,23 +204,46 @@ function inspectProjectMcpConfig(canonicalPath: string): {
   const mcpPath = join(canonicalPath, ".rax", "mcp.json");
   if (!existsSync(mcpPath)) return { hasProjectMcp: false, projectMcpServers: [] };
   try {
-    const parsed = JSON.parse(readFileSync(mcpPath, "utf8")) as {
+    const parsed = JSON.parse(readFileSync(mcpPath, "utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object") {
+      return { hasProjectMcp: true, projectMcpServers: [] };
+    }
+    const obj = parsed as {
       servers?: ReadonlyArray<{ name?: unknown; command?: unknown; args?: unknown }>;
+      mcpServers?: Record<string, { command?: unknown; args?: unknown }>;
     };
-    const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
-    const localServers = servers.flatMap((s) =>
-      typeof s.name === "string" && typeof s.command === "string" && s.command.trim().length > 0
-        ? [
-            {
-              name: s.name,
-              command: s.command,
-              args: Array.isArray(s.args)
-                ? s.args.filter((a: unknown): a is string => typeof a === "string")
-                : [],
-            },
-          ]
-        : [],
-    );
+    const localServers: Array<{ readonly name: string; readonly command: string; readonly args: readonly string[] }> = [];
+    const seen = new Set<string>();
+
+    const pushServer = (name: unknown, command: unknown, args: unknown): void => {
+      if (typeof name !== "string" || name.trim().length === 0) return;
+      if (typeof command !== "string" || command.trim().length === 0) return;
+      const trimmedName = name.trim();
+      if (seen.has(trimmedName)) return;
+      seen.add(trimmedName);
+      localServers.push({
+        name: trimmedName,
+        command,
+        args: Array.isArray(args) ? args.filter((a: unknown): a is string => typeof a === "string") : [],
+      });
+    };
+
+    if (Array.isArray(obj.servers)) {
+      for (const s of obj.servers) {
+        if (s && typeof s === "object") {
+          pushServer(s.name, s.command, s.args);
+        }
+      }
+    }
+
+    if (obj.mcpServers && typeof obj.mcpServers === "object" && !Array.isArray(obj.mcpServers)) {
+      for (const [name, entry] of Object.entries(obj.mcpServers)) {
+        if (entry && typeof entry === "object") {
+          pushServer(name, entry.command, entry.args);
+        }
+      }
+    }
+
     return { hasProjectMcp: true, projectMcpServers: localServers };
   } catch {
     return { hasProjectMcp: true, projectMcpServers: [] };
