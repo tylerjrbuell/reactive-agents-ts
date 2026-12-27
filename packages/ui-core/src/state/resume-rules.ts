@@ -138,10 +138,11 @@ const STOP_REASON: Readonly<Partial<Record<RunStopKind, RegExp>>> = {
 };
 
 /**
- * One card per stop: the Continue card (stop kind chip, what was done, Continue) is the more
- * specific one, so when it is offered for a turn that failed or stopped part-way for the SAME
- * reason, the generic "Run error" note under the reply is dropped. A stop for another reason
- * (an error, a different terminator) keeps its note. The turn's header badge always stays.
+ * One card per stop: the Continue card (stop kind chip, what was done, Continue/Retry/Adjust)
+ * is the single canonical card when it is offered for a turn that failed or stopped part-way
+ * for the SAME reason, so the generic "Run error" note under the reply is dropped (avoiding
+ * duplicate stacked Retry cards). A stop for a different named reason keeps its note.
+ * The turn's header badge always stays.
  */
 export function endingSupersededByContinue(outcome: EndingStop, offered: RunStopKind | undefined): boolean {
   if (offered === undefined) return false;
@@ -150,7 +151,18 @@ export function endingSupersededByContinue(outcome: EndingStop, offered: RunStop
     return outcome.interruptedBy === "user" && (outcome.ending === "partial" || outcome.ending === "interrupted");
   }
   if (outcome.ending !== "failed" && outcome.ending !== "partial") return false;
+  const reasonText = outcome.terminatedBy ?? outcome.error ?? "";
+  // Error / crash stop: supersede generic failed notes unless the outcome clearly names a
+  // different specific stop kind (budget, loop, timeout) so there is never a duplicate Retry card.
+  if (offered === "error" || offered === "crash") {
+    if (outcome.ending !== "failed") return false;
+    const isOtherNamedStop =
+      STOP_REASON.budget!.test(reasonText) ||
+      STOP_REASON.loop!.test(reasonText) ||
+      STOP_REASON.timeout!.test(reasonText);
+    return !isOtherNamedStop;
+  }
   const same = STOP_REASON[offered];
   if (same === undefined) return false;
-  return same.test(outcome.terminatedBy ?? outcome.error ?? "");
+  return same.test(reasonText);
 }

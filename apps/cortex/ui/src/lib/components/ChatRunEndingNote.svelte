@@ -18,12 +18,14 @@
     outcome: TurnOutcome;
     /** Retry the turn (the latest one only). */
     onRetry?: () => void;
+    /** Compact context then retry (when context >= 70%). */
+    onCompactRetry?: () => void;
     /** The answer above already gives the abstention's reason (ui-core `reasonInAnswer`): do not repeat it. */
     reasonInAnswer?: boolean;
     /** Stop kind of the Continue card offered for this turn: for the same stop it is the one card, so this note is not drawn. */
     continueOffered?: RunStopKind;
   }
-  const { outcome, onRetry, reasonInAnswer = false, continueOffered }: Props = $props();
+  const { outcome, onRetry, onCompactRetry, reasonInAnswer = false, continueOffered }: Props = $props();
   const note = $derived(endingNote(outcome, { reasonInAnswer }));
   const superseded = $derived(endingSupersededByContinue(outcome, continueOffered));
 </script>
@@ -31,7 +33,7 @@
 {#if superseded}
   <!-- The Continue card says why the run stopped and offers the next step. -->
 {:else if note?.kind === "failed"}
-  <div data-testid="chat-run-ending" data-ending="failed"><ChatRunFailedNote error={outcome.error} {onRetry} /></div>
+  <div data-testid="chat-run-ending" data-ending="failed"><ChatRunFailedNote error={outcome.error} {onRetry} {onCompactRetry} /></div>
 {:else if note}
   <div data-testid="chat-run-ending" data-ending={note.kind} data-tone={note.tone} class="ending" role="note">
     <p class="h"><Icon name={note.icon} size="sm" /><span>{note.heading}</span></p>

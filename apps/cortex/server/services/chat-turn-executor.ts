@@ -54,6 +54,7 @@ import type { ResumableAgent } from "./chat-resume.js";
 import type { PlanRunnableAgent } from "./chat-plan-run.js";
 import { persistSessionPlan } from "./chat-session-plan.js";
 import type { ShellLease } from "./run-shell-lease.js";
+import type { AutoCompactResult } from "./auto-compact.js";
 
 /**
  * True when an assistant reply is a failed tool call emitted as text (raw call JSON / dialect
@@ -128,6 +129,8 @@ export interface CachedChatSession {
   readonly shellLease?: ShellLease;
   /** C2 deterministic pre-loop high-confidence lazy MCP auto-hydration (runs before iter 1). */
   readonly preHydrateMcpForTurn?: (message: string) => Promise<readonly string[]>;
+  /** Wave B2 idle MCP schema LRU eviction after a turn settles. */
+  readonly evictIdleMcpAfterTurn?: (toolsUsed: readonly string[] | undefined) => Promise<readonly string[]>;
 }
 
 /** Dispose a cached chat agent (tears down MCP containers); never throws. */
@@ -190,6 +193,11 @@ export interface ChatTurnExecutorDeps {
     stableAgentId: string | undefined,
   ) => Promise<CachedChatSession>;
   readonly persistTurn: PersistTurnFn;
+  /** Optional pre-turn auto-compact hook when input utilization reaches ~78%. */
+  readonly maybeAutoCompact?: (
+    sessionId: string,
+    cfg: Record<string, unknown>,
+  ) => Promise<AutoCompactResult | undefined>;
 }
 
 /** Execute a single non-streaming chat turn on a normalized session config. */
@@ -206,6 +214,7 @@ export async function executeChatTurn(
   const release = deps.acquireTurn(sessionId);
   let lease: ShellLease | undefined;
   try {
+    await deps.maybeAutoCompact?.(sessionId, cfg);
     const enableTools = (await deps.prepareCortexPins(sessionId, cfg)) || resolveEnableTools(cfg);
     const entry = await deps.getOrBuildSession(sessionId, cfg, stableAgentId);
     lease = entry.shellLease;
@@ -249,6 +258,7 @@ export async function executeChatTurn(
         undefined,
         { inputTokens: chatReply.inputTokens, outputTokens: chatReply.outputTokens },
       );
+      await entry.evictIdleMcpAfterTurn?.(toolsUsed);
     }
 
     return {
@@ -296,6 +306,20 @@ export async function* executeChatStream(
   let enableTools = resolveEnableTools(cfg);
   let lease: ShellLease | undefined;
   try {
+    const autoCompacted = await deps.maybeAutoCompact?.(sessionId, cfg);
+    if (autoCompacted) {
+      yield {
+        _tag: "LedgerEntry",
+        seq: 0,
+        entry: {
+          kind: "compaction-marker",
+          reason: autoCompacted.reason,
+          tokensBefore: autoCompacted.tokensBefore,
+          tokensAfter: autoCompacted.tokensAfter,
+          kept: [...autoCompacted.kept],
+        },
+      };
+    }
     let entry: CachedChatSession;
     try {
       onDemand = await deps.prepareCortexPins(sessionId, cfg, rawPins);
@@ -488,6 +512,7 @@ export async function* executeChatStream(
         );
         // The to-do list belongs to the conversation: keep the engine's latest list for the next turn / restart.
         persistSessionPlan(deps.db, sessionId, entry.session);
+        void entry.evictIdleMcpAfterTurn?.(toolsUsed);
       } else if (!completed) {
         // Cancelled or errored: the engine recorded nothing, but the calls that
         // already reported did spend tokens. Keep the user message, whatever

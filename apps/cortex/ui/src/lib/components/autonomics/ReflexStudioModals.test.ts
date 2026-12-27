@@ -14,7 +14,8 @@ describe("Item 218 — 2-Column Studio Modals (Autonomic WHO + Reflex WHEN/WHAT)
     expect(autonomicModal).toContain("minmax(0, 58%) minmax(0, 42%)");
     expect(autonomicModal).toContain("AUTONOMIC_ARCHETYPES");
     expect(autonomicModal).toContain("Role & instructions (SOUL)");
-    expect(autonomicModal).toContain("ToolPosturePicker");
+    expect(autonomicModal).toContain("PostureControl");
+    expect(autonomicModal).toContain("EffectivePolicyStrip");
     expect(autonomicModal).toContain("Budget guardrail");
     expect(autonomicModal).toContain("Pinned Core + Zettelkasten");
     // Decoupled from schedule/trigger/default-run-prompt clutter

@@ -76,12 +76,15 @@ describe("Bot Team tab and Inspector header", () => {
 });
 
 describe("New chat / Chat settings dialog keeps its footer pinned", () => {
-  const src = read("ChatSessionList.svelte");
+  const src = read("ChatSessionConfigModal.svelte");
   test("only the body scrolls; the footer is a sibling that never shrinks", () => {
-    expect(src).toMatch(/max-h-\[85vh\][^"]*flex-col[^"]*overflow-hidden|flex max-h-\[85vh\] w-full max-w-3xl flex-col overflow-hidden/);
-    expect(src).toMatch(/data-testid="chat-config-body"/);
-    expect(src).toMatch(/min-h-0 flex-1 overflow-y-auto[^"]*"\s+data-testid="chat-config-body"/);
-    expect(src).toMatch(/flex shrink-0 items-center justify-end[^"]*"\s+data-testid="chat-config-footer"/);
+    expect(src).toContain('data-testid="chat-config-dialog"');
+    expect(src).toContain('data-testid="chat-config-body"');
+    expect(src).toContain('data-testid="chat-config-footer"');
+    expect(rule(src, ".ccm-dialog")).toContain("overflow: hidden");
+    expect(rule(src, ".ccm-body")).toContain("min-height: 0");
+    expect(rule(src, ".ccm-body")).toContain("overflow-y: auto");
+    expect(rule(src, ".ccm-footer")).toContain("flex-shrink: 0");
   });
   test("the footer is not inside the scrolling body (body closes before the footer opens)", () => {
     const bodyAt = src.indexOf('data-testid="chat-config-body"');

@@ -101,8 +101,10 @@ describe("Lab builder section nav (registry-driven)", () => {
     expect(navEntryOfSection("variables")).toBe("variables");
     expect(navEntryOfSection("nope")).toBeUndefined();
   });
-  test("Tools shows the selection count, the host shell included", () => {
+  test("Tools shows the selection count, including host shell, MCP servers, and additional tools (undefined when disabled)", () => {
     expect(builderNavCount("tools", { tools: ["web-search", "git"], terminalTools: true })).toBe(3);
+    expect(builderNavCount("tools", { tools: ["web-search"], mcpServerIds: ["docs-srv"], additionalToolNames: "crypto-price, http-get" })).toBe(4);
+    expect(builderNavCount("tools", { tools: ["web-search"], enableTools: false })).toBeUndefined();
     expect(builderNavCount("tools", { tools: [] })).toBeUndefined();
     expect(builderNavCount("model", { tools: ["x"] })).toBeUndefined();
   });

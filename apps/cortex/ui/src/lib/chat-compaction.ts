@@ -111,6 +111,8 @@ export interface CompactionState {
   readonly iteration?: number;
   /** Optional reason from the kernel's `compaction-marker` ledger entry. */
   readonly reason?: string;
+  /** What was preserved during compaction (e.g. `["pinned tools", "skills", "facts"]`). */
+  readonly kept?: readonly string[];
 }
 
 /** Idle compaction state (renders nothing). */
@@ -126,9 +128,11 @@ export function compactionStarted(opts?: {
   readonly count?: number;
   readonly iteration?: number;
   readonly reason?: string;
+  readonly kept?: readonly string[];
 }): CompactionState {
   const tokensBefore = validTokens(opts?.tokensBefore);
   const tokensAfter = validTokens(opts?.tokensAfter);
+  const kept = opts?.kept?.filter((s) => s.trim().length > 0);
   return {
     phase: "compacting",
     ...(tokensBefore !== undefined && tokensBefore > 0 ? { tokensBefore } : {}),
@@ -136,6 +140,7 @@ export function compactionStarted(opts?: {
     ...(opts?.count !== undefined && opts.count > 0 ? { count: opts.count } : {}),
     ...(opts?.iteration !== undefined ? { iteration: opts.iteration } : {}),
     ...(opts?.reason !== undefined && opts.reason.trim() !== "" ? { reason: opts.reason.trim() } : {}),
+    ...(kept && kept.length > 0 ? { kept } : {}),
   };
 }
 
@@ -159,6 +164,7 @@ export function compactionFinished(
     ...(count !== undefined && count > 0 ? { count } : {}),
     ...(state.iteration !== undefined ? { iteration: state.iteration } : {}),
     ...(state.reason !== undefined ? { reason: state.reason } : {}),
+    ...(state.kept !== undefined ? { kept: state.kept } : {}),
   };
 }
 
@@ -202,13 +208,22 @@ export function compactionFromStreamEvent(
     const entryBefore = validTokens(entry["tokensBefore"]);
     const entryAfter = validTokens(entry["tokensAfter"]);
     const before = entryBefore ?? validTokens(contextTokens);
-    return compactionStarted({
+    const keptRaw = Array.isArray(entry["kept"])
+      ? entry["kept"].filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      : undefined;
+    const nextState = compactionStarted({
       ...(before !== undefined && before > 0 ? { tokensBefore: before } : {}),
       ...(entryAfter !== undefined ? { tokensAfter: entryAfter } : {}),
       ...(dropped !== undefined ? { count: dropped } : {}),
       ...(iteration !== undefined ? { iteration } : {}),
       ...(reason !== undefined ? { reason } : {}),
+      ...(keptRaw && keptRaw.length > 0 ? { kept: keptRaw } : {}),
     });
+    // Pre-turn auto-compact markers already carry settled before/after token counts.
+    if (reason === "auto-compact" && entryBefore !== undefined && entryAfter !== undefined) {
+      return compactionFinished(nextState);
+    }
+    return nextState;
   }
   if (tag === "ContextPressure") {
     const used = validTokens(event["tokensUsed"]);
@@ -315,4 +330,104 @@ export function manualCompactionBoundaryIndex(
   const boundary = userIdx[userIdx.length - keep]!;
   if (boundary <= 2 && turns[0]?.content === COMPACTED_USER_MARKER) return turns.length;
   return boundary >= 2 ? boundary : turns.length;
+}
+
+/** Default input-budget threshold (%) at which auto-compact triggers before a turn. */
+export const DEFAULT_AUTO_COMPACT_THRESHOLD_PCT = 78;
+
+/** Threshold (%) at which the pre-turn compaction nudge chip appears above the composer. */
+export const DEFAULT_PRE_TURN_NUDGE_PCT = 70;
+
+/** Default items preserved by Cortex compaction (shown in the glass-box compaction pill). */
+export const DEFAULT_COMPACTION_KEPT: readonly string[] = ["pinned tools", "skills", "facts"] as const;
+
+/**
+ * Compute effective input token budget (`window - outputBudget`), mirroring server `auto-compact.ts`.
+ * Reserves `maxOutputTokens` (capped at 25% of window) or 15% (capped at 4096) when unset.
+ */
+export function computeInputBudget(windowTokens: number, maxOutputTokens = 0): number {
+  const safeWindow = Math.max(1024, Math.round(windowTokens));
+  const outputReserve =
+    maxOutputTokens > 0
+      ? Math.min(Math.round(maxOutputTokens), Math.floor(safeWindow * 0.25))
+      : Math.min(4096, Math.floor(safeWindow * 0.15));
+  return Math.max(1024, safeWindow - outputReserve);
+}
+
+/** Format preserved items list as `"pinned tools, skills & facts"`. */
+export function formatKeptList(kept: readonly string[] = DEFAULT_COMPACTION_KEPT): string {
+  const items = kept.filter((s) => s.trim().length > 0);
+  if (items.length === 0) return "pinned tools, skills & facts";
+  if (items.length === 1) return items[0]!;
+  return `${items.slice(0, -1).join(", ")} & ${items.at(-1)}`;
+}
+
+/**
+ * Glass-box inline compaction pill label (`Compacted 24k → 8k · kept pinned tools, skills & facts`).
+ * Used when `state.reason === "auto-compact"` or `state.kept` is present; falls back to `compactionLabel`.
+ */
+export function compactionPillLabel(state: CompactionState): string {
+  if (state.phase === "idle") return "";
+  if (state.phase === "compacting") return compactionLabel(state);
+  const useGlassBox = state.reason === "auto-compact" || (state.kept !== undefined && state.kept.length > 0);
+  if (!useGlassBox) return compactionLabel(state);
+  const keptText = formatKeptList(state.kept);
+  const before = state.tokensBefore;
+  const after = state.tokensAfter;
+  if (before !== undefined && before > 0 && after !== undefined && after >= 0) {
+    return `Compacted ${formatCompactionTokens(before)} → ${formatCompactionTokens(after)} · kept ${keptText}`;
+  }
+  return `Compacted context · kept ${keptText}`;
+}
+
+/** View model for the pre-turn compaction nudge chip above the composer. */
+export interface CompactionNudgeView {
+  readonly show: boolean;
+  readonly inputPct: number;
+  readonly tokensUsed: number;
+  readonly inputBudget: number;
+  readonly label: string;
+}
+
+/**
+ * Decide whether to show the pre-turn compaction nudge chip between turns:
+ * active whenever context sits at >= 70% of the *input* budget (`window - outputBudget`).
+ */
+export function preTurnCompactionNudge(
+  context: { readonly tokensUsed?: number; readonly windowTokens?: number; readonly utilizationPct?: number } | undefined,
+  opts: {
+    readonly sending: boolean;
+    readonly compacting: boolean;
+    readonly turnCount: number;
+    readonly maxOutputTokens?: number;
+    readonly thresholdPct?: number;
+  },
+): CompactionNudgeView {
+  const threshold = opts.thresholdPct ?? DEFAULT_PRE_TURN_NUDGE_PCT;
+  if (opts.sending || opts.compacting || opts.turnCount === 0 || !context) {
+    return { show: false, inputPct: 0, tokensUsed: 0, inputBudget: 0, label: "" };
+  }
+  const tokensUsed = typeof context.tokensUsed === "number" && Number.isFinite(context.tokensUsed) ? Math.max(0, Math.round(context.tokensUsed)) : 0;
+  const windowTokens = typeof context.windowTokens === "number" && Number.isFinite(context.windowTokens) && context.windowTokens > 0 ? context.windowTokens : undefined;
+  const inputBudget = windowTokens !== undefined ? computeInputBudget(windowTokens, opts.maxOutputTokens ?? 0) : 0;
+  const inputPct =
+    inputBudget > 0 && tokensUsed > 0
+      ? Math.round((tokensUsed / inputBudget) * 100)
+      : typeof context.utilizationPct === "number" && Number.isFinite(context.utilizationPct)
+        ? Math.round(context.utilizationPct)
+        : 0;
+  if (inputPct < threshold) {
+    return { show: false, inputPct, tokensUsed, inputBudget, label: "" };
+  }
+  const tokensPart =
+    tokensUsed > 0 && inputBudget > 0
+      ? ` (${formatCompactionTokens(tokensUsed)} / ${formatCompactionTokens(inputBudget)})`
+      : "";
+  return {
+    show: true,
+    inputPct,
+    tokensUsed,
+    inputBudget,
+    label: `Context at ${inputPct}% of input budget${tokensPart}`,
+  };
 }

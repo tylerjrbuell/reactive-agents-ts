@@ -49,6 +49,8 @@
     onContinue: (body: ContinueBody) => void;
     /** Run the turn again. Absent when the host cannot. */
     onRetry?: (() => void) | undefined;
+    /** Compact context then retry the turn (offered when context sits >= 70% of input budget). */
+    onCompactRetry?: (() => void) | undefined;
     /** Registry that wins over the one in context. */
     icons?: IconRegistry | undefined;
     class?: string;
@@ -60,7 +62,7 @@
     icon?: Snippet<[string]>;
   }
 
-  const { kind, stop, busy = false, error, onContinue, onRetry, icons, class: className = "", header, actions, icon }: Props = $props();
+  const { kind, stop, busy = false, error, onContinue, onRetry, onCompactRetry, icons, class: className = "", header, actions, icon }: Props = $props();
 
   let note = $state("");
   let extra = $state(String(DEFAULT_EXTRA_ITERATIONS));
@@ -124,6 +126,9 @@
         {#each offer.secondary as a (a.id)}
           <RaButton variant="ghost" data-action={a.id} onclick={() => act(a)}>{@render buttonIcon(a.icon)}{a.label}</RaButton>
         {/each}
+        {#if onCompactRetry}
+          <RaButton variant="ghost" data-action="compact-retry" data-testid="compact-retry-btn" onclick={() => { if (!busy) onCompactRetry(); }}>{@render buttonIcon("compress")}Compact &amp; Retry</RaButton>
+        {/if}
         {#if offer.adjust}
           <RaButton variant="ghost" aria-expanded={adjusting} data-action="adjust" onclick={() => (adjusting = !adjusting)}>Adjust</RaButton>
         {/if}

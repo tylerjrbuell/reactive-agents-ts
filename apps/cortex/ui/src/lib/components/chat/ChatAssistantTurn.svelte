@@ -42,6 +42,7 @@
     onCopy: (content: string) => void | Promise<void>;
     strategyLabel: (id: string) => string;
     onRerun: () => void | Promise<void>;
+    onCompactRetry?: (() => void | Promise<void>) | undefined;
     /** Open the inspector on this turn: the Steps tab, or the Receipt tab (the answer flag's link). */
     onTrace: (turnId: number, tab?: "steps" | "receipt") => void;
     onFork: (turnId: number) => void | Promise<void>;
@@ -52,7 +53,7 @@
     /** The plan turn that was executed: a read-only plan card with the plan's live status. */
     pastPlanCard?: boolean;
   }
-  const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false }: Props = $props();
+  const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onCompactRetry, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false }: Props = $props();
 
   let savingCase = $state(false);
   const TONE = { error: "bad", warn: "warn", quiet: "neutral" } as const;
@@ -107,7 +108,7 @@
   </header>
 
   {#snippet transcript()}
-    <ChatTranscript {turn} {planHidden} answerCopy={false} onRetry={canRetry ? () => void onRerun() : undefined} continueOffered={isLast ? $continueOffer : undefined} />
+    <ChatTranscript {turn} {planHidden} answerCopy={false} onRetry={canRetry ? () => void onRerun() : undefined} onCompactRetry={canRetry && onCompactRetry ? () => void onCompactRetry() : undefined} continueOffered={isLast ? $continueOffer : undefined} />
   {/snippet}
   {#if planCard && onExecutePlan}
     <ChatModePlanCard turnId={turn.id} onExecute={onExecutePlan}>{@render transcript()}</ChatModePlanCard>

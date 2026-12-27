@@ -45,13 +45,17 @@
   import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
   import SettingsModelLink from "$lib/components/settings/SettingsModelLink.svelte";
   import SettingsRow from "$lib/components/settings/SettingsRow.svelte";
-  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
+  import EffectivePolicyStrip from "$lib/components/policy/EffectivePolicyStrip.svelte";
+  import PostureControl from "$lib/components/policy/PostureControl.svelte";
+  import { resolveEffectivePolicyView } from "$lib/effective-policy.js";
+  import { fetchToolCatalogSummary, type ToolCatalogSummary } from "$lib/tool-posture.js";
 
   // Local copy bound to the form; Save writes it (without Appearance) to the shared store.
   let localSettings = $state<CortexSettings>({ ...DEFAULTS });
   let saved = $state(false);
   let notifPermission = $state<NotificationPermission | "unsupported">("default");
   let serverHealth = $state<"checking" | "online" | "offline">("checking");
+  let catalogSummary = $state<ToolCatalogSummary | null>(null);
   let versions = $state<AboutVersions>({ cortex: null, commit: null, framework: null });
   let providerHealth = $state<Record<string, string>>({});
   let activeSection = $state(SETTINGS_SECTIONS[0]?.id ?? "defaults");
@@ -150,7 +154,18 @@
       .catch(() => { serverHealth = "offline"; });
 
     void checkProviderHealth();
+    void fetchToolCatalogSummary().then((sum) => {
+      if (sum) catalogSummary = sum;
+    });
   });
+
+  const globalPolicyView = $derived(
+    resolveEffectivePolicyView({
+      surface: "global",
+      config: { toolPosture: localSettings.defaultToolPosture },
+      catalogSummary,
+    }),
+  );
 
   let scroller: HTMLDivElement | undefined = $state();
 
@@ -330,14 +345,18 @@
               Applies to Beacon runs, Lab runs, new chats and new Autonomics that do not choose a posture. Saved agents and existing Autonomics keep their own.
             {/snippet}
             {#snippet control()}
-              <ToolPosturePicker
-                variant="inline"
-                value={localSettings.defaultToolPosture}
-                onchange={(next) => {
-                  localSettings = { ...localSettings, defaultToolPosture: next };
-                }}
-                testId="settings-default-posture"
-              />
+              <div class="st-posture-col">
+                <EffectivePolicyStrip view={globalPolicyView} compact testId="settings-global-policy-strip" />
+                <PostureControl
+                  value={localSettings.defaultToolPosture}
+                  surface="global"
+                  view={globalPolicyView}
+                  onchange={(next) => {
+                    localSettings = { ...localSettings, defaultToolPosture: next };
+                  }}
+                  testId="settings-default-posture"
+                />
+              </div>
             {/snippet}
           </SettingsRow>
           <SettingsRow label="Verify command">
@@ -567,6 +586,7 @@
   .st-nav a[aria-current="true"] .st-nav-ico { color: var(--cortex-text-2); }
   .st-nav a[aria-current="true"] { background: var(--cortex-surface-2); color: var(--cortex-text); font-weight: 500; }
   .st-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; min-width: 0; }
+  .st-posture-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
   .st-data { font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; font-size: var(--cortex-t-2xs); }

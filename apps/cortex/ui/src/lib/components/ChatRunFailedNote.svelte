@@ -12,8 +12,10 @@
     error: string | undefined;
     /** Retry the turn (the latest one only). */
     onRetry?: () => void;
+    /** Compact context then retry (when context >= 70%). */
+    onCompactRetry?: () => void;
   }
-  const { error, onRetry }: Props = $props();
+  const { error, onRetry, onCompactRetry }: Props = $props();
   const line = $derived(runErrorLine(error));
   const hint = $derived(runErrorHint(error));
 </script>
@@ -26,7 +28,12 @@
       {#if hint.kind !== "ollama-auth"}{hint.message}{#if hint.link}&nbsp;{/if}{/if}{#if hint.link}<a class="underline" href={hint.link.href}>{hint.link.label}</a>{/if}
     </p>
   {/if}
-  {#if onRetry}<div class="acts"><Button size="sm" variant="ghost" icon="retry" onclick={onRetry}>Retry</Button></div>{/if}
+  {#if onRetry || onCompactRetry}
+    <div class="acts">
+      {#if onRetry}<Button size="sm" variant="ghost" icon="retry" onclick={onRetry}>Retry</Button>{/if}
+      {#if onCompactRetry}<Button size="sm" variant="default" icon="compress" onclick={onCompactRetry} data-testid="compact-retry-btn">Compact &amp; Retry</Button>{/if}
+    </div>
+  {/if}
 </div>
 
 <style>

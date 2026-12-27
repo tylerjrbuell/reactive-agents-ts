@@ -46,10 +46,12 @@
     answerCopy?: boolean;
     /** Retry from the ending note of a turn that did not finish (the latest turn only). */
     onRetry?: () => void;
+    /** Compact context then retry on high-context failures (>= 70%). */
+    onCompactRetry?: () => void;
     /** Stop kind of the Continue card offered for this turn: it replaces a generic ending note for the same stop (one card per stop). */
     continueOffered?: RunStopKind;
   }
-  const { turn, planHidden = false, answerCopy = true, onRetry, continueOffered }: Props = $props();
+  const { turn, planHidden = false, answerCopy = true, onRetry, onCompactRetry, continueOffered }: Props = $props();
 
   // The turn read as the agent talking (ui-core `buildTurnTranscript`): prose between
   // iterations, tool work between prose collapsed to one row each, then the answer.
@@ -395,10 +397,10 @@
     </div>
   {/if}
   {#if ending && !turn.streaming}
-    <ChatRunEndingNote outcome={ending.outcome} reasonInAnswer={abstentionInAnswer(answer?.text, ending.outcome)} {onRetry} {continueOffered} />
+    <ChatRunEndingNote outcome={ending.outcome} reasonInAnswer={abstentionInAnswer(answer?.text, ending.outcome)} {onRetry} {onCompactRetry} {continueOffered} />
   {:else if bareEnding(turn)}
     <!-- Ended with no recorded outcome (older rows): still a cause line and Retry, never a bare tick. -->
-    <ChatRunFailedNote error={undefined} {onRetry} />
+    <ChatRunFailedNote error={undefined} {onRetry} {onCompactRetry} />
   {/if}
   <ChatSteeringRows rows={turn.steering} />
   {#if !turn.streaming}<RunNotes notes={turn.runNotes} />{/if}

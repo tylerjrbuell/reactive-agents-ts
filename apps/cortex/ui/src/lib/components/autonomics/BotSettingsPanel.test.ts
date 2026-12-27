@@ -31,7 +31,8 @@ describe("BotSettingsPanel suite structure & invariants", () => {
   it("enforces Cortex design-system invariants (zero native select/title, reuses shared services)", () => {
     expect(allSrc).not.toMatch(/<select[\s>]/);
     expect(allSrc).not.toMatch(/\stitle=/);
-    expect(panelSrc).toContain("ToolPosturePicker");
+    expect(panelSrc).toContain("PostureControl");
+    expect(panelSrc).toContain("EffectivePolicyStrip");
     expect(panelSrc).toContain("TriggersPanel");
     expect(panelSrc).toContain("untrack");
     expect(panelSrc).toContain("loadProviders");

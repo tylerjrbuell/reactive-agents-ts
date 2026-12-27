@@ -25,6 +25,7 @@ const CHAT_ONLY = new Set([
   "enableTools",
   "streamReasoningSteps",
   "autoName",
+  "autoCompact",
   "environmentUpdates",
   "traceRuns",
   "seedTurns",

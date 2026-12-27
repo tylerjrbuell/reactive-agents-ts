@@ -21,8 +21,10 @@
     sessionId: string;
     /** Run the latest turn again (the card's Retry). */
     onRetry?: (() => void) | undefined;
+    /** Compact context then retry (offered when context sits >= 70% of input budget). */
+    onCompactRetry?: (() => void) | undefined;
   }
-  const { sessionId, onRetry }: Props = $props();
+  const { sessionId, onRetry, onCompactRetry }: Props = $props();
 
   const turns = $derived($chatStore.activeSessionId === sessionId ? $chatStore.activeTurns : []);
   const sending = $derived($chatStore.sending);
@@ -90,7 +92,7 @@
 
 {#if target && kind}
   <div class="card rail rail-attention" data-testid="chat-continue" data-run-id={target.runId}>
-    <ContinueStopped {kind} stop={stopView} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} {onRetry} />
+    <ContinueStopped {kind} stop={stopView} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} {onRetry} {onCompactRetry} />
   </div>
 {:else if hint}
   <p class="hint" data-testid="chat-continue-hint">{hint}</p>

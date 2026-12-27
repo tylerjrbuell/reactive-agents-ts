@@ -46,38 +46,37 @@ describe("ToolsSection posture truthfulness & coding chip overflow guard", () =>
     expect(cssSrc).toMatch(/\.acp-toolchip\s*\{[^}]*min-height:\s*26px;[^}]*height:\s*auto;/s);
   });
 
-  test("Auto posture renders truthful lean coding core banner, classified shell status, and disclosure note", async () => {
+  test("Auto posture renders unified policy strip, calm Active (Classified) shell, and truthful disclosure bar", async () => {
     const html = markup(await renderComponent(file, props({ ...defaultConfig(), toolPosture: "auto" })));
     const plain = text(html);
-    expect(html).toContain('data-testid="tools-posture-banner"');
-    expect(html).toContain('data-testid="posture-shell-status"');
-    expect(html).toContain('data-testid="quick-picks-posture-note"');
-    expect(plain).toContain("Auto · lean core");
-    expect(plain).toContain("Lean coding core active: classified host shell");
-    expect(plain).toContain("Classified host shell is already active under Auto posture");
-    expect(plain).toContain("managed by Auto posture — lean coding core");
+    expect(html).toContain('data-testid="tools-section-policy-strip"');
+    expect(html).toContain('data-testid="tools-section-posture"');
+    expect(html).toContain('data-testid="shell-status-pill"');
+    expect(html).toContain('data-testid="disclosure-bar"');
+    expect(plain).toContain("7 active · 2 lazy");
+    expect(plain).toContain("Active (Classified)");
+    expect(plain).toContain("Disclosure: auto (Auto posture)");
+    expect(plain).not.toContain("Custom full host shell override");
     expect(plain).not.toContain("1 tool picked");
   });
 
-  test("Read-only posture renders truthful scoped shell status and zero mutations", async () => {
+  test("Read-only posture renders truthful Read-only (Scoped) shell status and fail-closed mutations copy", async () => {
     const html = markup(await renderComponent(file, props({ ...defaultConfig(), toolPosture: "read-only" })));
     const plain = text(html);
-    expect(html).toContain('data-testid="tools-posture-banner"');
-    expect(html).toContain('data-testid="posture-shell-status"');
-    expect(plain).toContain("Read-only · scoped shell");
-    expect(plain).toContain("Read-only scoped shell (ls, git log, rg, jq)");
-    expect(plain).toContain("Zero mutations");
-    expect(plain).toContain("managed by Read-only posture");
+    expect(html).toContain('data-testid="tools-section-policy-strip"');
+    expect(html).toContain('data-testid="shell-status-pill"');
+    expect(plain).toContain("Read-only (Scoped)");
+    expect(plain).toContain("denied fail-closed");
+    expect(plain).toContain("Disclosure: auto (Read-only posture)");
     expect(plain).not.toContain("1 tool picked");
   });
 
-  test("Explicit posture shows normal explicit pick count and omits posture-managed shell override note", async () => {
+  test("Explicit posture shows normal explicit active count and shell-off state without posture-managed note", async () => {
     const html = markup(await renderComponent(file, props({ ...defaultConfig(), toolPosture: "explicit" })));
     const plain = text(html);
-    expect(html).toContain('data-testid="tools-posture-banner"');
-    expect(html).not.toContain('data-testid="posture-shell-status"');
-    expect(html).not.toContain('data-testid="quick-picks-posture-note"');
-    expect(plain).toContain("1 selected");
-    expect(plain).toContain("(1 tool picked)");
+    expect(html).toContain('data-testid="tools-section-policy-strip"');
+    expect(plain).toContain("1 active");
+    expect(plain).toContain("Shell execution is disabled");
+    expect(plain).not.toContain("Managed by Auto posture");
   });
 });

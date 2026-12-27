@@ -11,9 +11,11 @@
   import ChatSlashMenu from "$lib/components/ChatSlashMenu.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
   import ChatErrorBanner from "$lib/components/chat/ChatErrorBanner.svelte";
+  import ChatCompactionNudge from "$lib/components/chat/ChatCompactionNudge.svelte";
   import ChatQueuedCard from "$lib/components/chat/ChatQueuedCard.svelte";
   import ChatVoiceBar from "$lib/components/chat/ChatVoiceBar.svelte";
   import FloatingRunningPill from "$lib/components/chat/FloatingRunningPill.svelte";
+  import type { CompactionNudgeView } from "$lib/chat-compaction.js";
   import type { MenuItem } from "$lib/chat-menu.js";
   import type { QueuedTurnItem, SteerChip } from "$lib/chat-steering.js";
   import type { TodoItem } from "$lib/todo-dock.js";
@@ -59,6 +61,13 @@
       enabled: boolean;
       onChange: (next: TodoItem[]) => void;
     };
+    compactionNudge?: {
+      view: CompactionNudgeView;
+      showCompactRetry: boolean;
+      busy: boolean;
+      onCompactNow: () => void;
+      onCompactRetry?: () => void;
+    };
   }
 
   let {
@@ -79,6 +88,7 @@
     turnCount,
     queue,
     todoDock,
+    compactionNudge,
   }: Props = $props();
 </script>
 
@@ -99,6 +109,15 @@
 {/if}
 <ChatConfigDialogs open={configDialog} {cfg} patch={onPatchConfig} onClose={onCloseConfigDialog} />
 <div class={columnClass}>
+  {#if compactionNudge}
+    <ChatCompactionNudge
+      nudge={compactionNudge.view}
+      showCompactRetry={compactionNudge.showCompactRetry}
+      busy={compactionNudge.busy}
+      onCompactNow={compactionNudge.onCompactNow}
+      onCompactRetry={compactionNudge.onCompactRetry}
+    />
+  {/if}
   <ChatDocumentFailures failures={documentFailures} />
   <ChatGoalBar {sessionId} {turnCount} />
   <ChatQueuedCard

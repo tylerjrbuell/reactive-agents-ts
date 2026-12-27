@@ -267,23 +267,33 @@ export function postureDisclosureNote(posture: ToolPosture): string | undefined 
   }
 }
 
-/** Format the live compact badge count for the active posture. */
+/** Format the live compact badge count for the active posture (active vs lazy, never misleading reachable totals). */
 export function toolPostureBadgeText(
   posture: ToolPosture,
   summary: ToolCatalogSummary | null,
   explicitCount: number,
 ): string {
   if (posture === "read-only") {
-    return summary ? `${summary.readOnlyTools} read-only` : "Read-only";
+    if (!summary) return "Read-only";
+    const lazyMcp = Math.max(0, summary.mcpToolsCached - summary.mcpToolsActive);
+    const active = Math.max(5, summary.readOnlyTools - summary.mcpToolsCached + 1);
+    return lazyMcp > 0 ? `${active} active · ${lazyMcp} lazy` : `${active} read-only`;
   }
   if (posture === "explicit") {
-    if (summary && summary.reachableTools > 0) {
-      return `${explicitCount}/${summary.reachableTools} selected`;
-    }
-    return `${explicitCount} selected`;
+    return `${explicitCount} active`;
   }
-  if (summary) return `${summary.reachableTools} reachable`;
-  return posture === "auto" || posture === "answer-for-me" ? "Lean core" : "On demand";
+  if (posture === "auto" || posture === "answer-for-me") {
+    if (!summary) return "7 active";
+    const active = 7 + summary.mcpToolsActive;
+    const lazy = 2 + Math.max(0, summary.mcpToolsCached - summary.mcpToolsActive);
+    return lazy > 0 ? `${active} active · ${lazy} lazy` : `${active} active`;
+  }
+  if (summary) {
+    const active = summary.mcpToolsActive;
+    const lazy = Math.max(0, summary.reachableTools - active);
+    return lazy > 0 ? `${active} active · ${lazy} lazy` : `${active} active`;
+  }
+  return "On demand";
 }
 
 /** Format available vs connected MCP server counts clearly for UI stats lines. */

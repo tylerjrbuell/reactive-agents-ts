@@ -32,6 +32,7 @@
   import { builderToolPicks, shellPresetPicks, type CatalogToolRow, type ToolPick } from "$lib/builder-tool-picks.js";
   import { activeSectionIds, builderNavEntry, navEntryOfSection, sectionCopy, sectionVisible } from "$lib/agent-config-sections.js";
   import type { McpCatalogRow, PanelAgentConfig } from "$lib/components/agent-config/types.js";
+  import type { PolicySurface } from "$lib/effective-policy.js";
   import AgentConfigHeader from "$lib/components/agent-config/AgentConfigHeader.svelte";
   import InferenceSection from "$lib/components/agent-config/sections/InferenceSection.svelte";
   import PersonaSection from "$lib/components/agent-config/sections/PersonaSection.svelte";
@@ -71,8 +72,10 @@
     navSection?: string;
     /** Lab builder: open another section-nav entry (a cross-section link, e.g. approvals → Execution). */
     onNavigate?: (navEntryId: string) => void;
+    /** Policy surface context (`desk` for Lab/Saved Agents/Beacon, `chat` for Chat, `bot` for Autonomics). */
+    surface?: PolicySurface;
   }
-  let { config = $bindable(defaultConfig() as PanelAgentConfig), name, compact = false, toolsToggle, navSection, onNavigate }: Props = $props();
+  let { config = $bindable(defaultConfig() as PanelAgentConfig), name, compact = false, toolsToggle, navSection, onNavigate, surface = "desk" }: Props = $props();
 
   // Flat sections inside the Lab builder (read once by ConfigSection; the prop never changes for a mounted panel).
   const navMembers = $derived(navSection !== undefined ? builderNavEntry(navSection).sections : null);
@@ -357,12 +360,12 @@
   {/if}
 
   {#if !compact && shows("tools")}
-    <ToolsSection bind:config open={isOpen("tools")} onToggle={() => toggle("tools")}
+    <ToolsSection bind:config {surface} open={isOpen("tools")} onToggle={() => toggle("tools")}
       {toolsToggle} tools={AVAILABLE_TOOLS} {shellPresets} {mcpCatalog} {loadMcpCatalog} splitShell={navMembers !== null} onShowSection={showSection} {providerModels} />
   {/if}
 
   {#if navMembers?.includes("shell")}
-    <ShellWorkspaceSection bind:config open onToggle={() => {}} {shellPresets} />
+    <ShellWorkspaceSection bind:config {surface} open onToggle={() => {}} {shellPresets} />
   {/if}
 
   {#if navMembers === null && !compact && (["subagents","skills","memory","guardrails","execution","metatools","reliability","observability"].some(acpSectionVisible))}

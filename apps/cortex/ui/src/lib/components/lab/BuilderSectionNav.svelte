@@ -13,7 +13,13 @@
     /** Selected entry id (bindable). */
     value: string;
     /** For the Tools count. */
-    config: { readonly tools?: readonly string[]; readonly terminalTools?: boolean };
+    config: {
+      readonly tools?: readonly string[];
+      readonly terminalTools?: boolean;
+      readonly mcpServerIds?: readonly string[];
+      readonly additionalToolNames?: string;
+      readonly enableTools?: boolean;
+    };
   }
   let { value = $bindable(), config }: Props = $props();
 

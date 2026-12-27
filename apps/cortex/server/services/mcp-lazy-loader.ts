@@ -666,6 +666,13 @@ export class McpLazyTurnState {
     return this.attached.get(sessionId)?.get(serverId);
   }
 
+  /** Remove one evicted MCP server from `sessionId` so it returns to lazy 1-hop state. */
+  unload(sessionId: string, serverId: string): boolean {
+    const removed = this.loaded.get(sessionId)?.delete(serverId) === true;
+    this.attached.get(sessionId)?.delete(serverId);
+    return removed;
+  }
+
   /** Clear in-memory state for a session. */
   forget(sessionId: string): void {
     this.attached.delete(sessionId);

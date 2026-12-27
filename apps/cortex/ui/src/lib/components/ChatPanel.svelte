@@ -18,7 +18,7 @@
   import { readStoredFlag, traceLayout, TRACE_OPEN_KEY, writeStoredFlag } from "$lib/chat-trace-layout.js";
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import { contextMeterOf } from "$lib/chat-token-usage.js";
-  import { compactionRows } from "$lib/chat-compaction.js";
+  import { compactionRows, preTurnCompactionNudge } from "$lib/chat-compaction.js";
   import {
     commandInsertText, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex,
     removeMention, replaceDraft, restoreDraft,
@@ -53,7 +53,7 @@
   import { createAttachController } from "$lib/stores/composer-attachments.js";
   import { restoreEdit } from "$lib/chat-edit-restore.js";
   import { fetchInputCapabilities, type WorkspaceFileHit } from "$lib/chat-files.js";
-  import { normalizeToolPosture } from "$lib/tool-posture.js";
+  import { resolveChatDisplayPosture } from "$lib/effective-policy.js"; import { getDefaultToolPosture } from "$lib/stores/settings.js";
   import type { InputCapabilitiesLike } from "@reactive-agents/ui-core";
   import { countActiveBackgroundWork, deriveComposerSteerMode, type ChatWorkerContext } from "$lib/chat-live-steer.js";
   import { runLiveSteer, runWorkerContinue } from "$lib/stores/chat-live-steer-actions.js";
@@ -578,8 +578,10 @@
   const forkFrom = (turnId?: number) => runAction("Fork", async () => void (await chatStore.fork(turnId)), "Forked into a new chat");
   const clearChat = () =>
     runAction("Clear", async () => { if (await confirmAction(CLEAR_CONTEXT_CONFIRM)) await chatStore.clearContext(); });
-  const compactChat = (keepLast?: number) =>
-    runAction("Compact", async () => { toast.success((await chatStore.compact(keepLast)) > 0 ? "Context compacted" : "Nothing to compact yet"); });
+  const compactChat = (keepLast?: number) => runAction("Compact", async () => { toast.success((await chatStore.compact(keepLast)) > 0 ? "Context compacted" : "Nothing to compact yet"); });
+  const compactAndRetry = () => runAction("Compact & Retry", async () => { await chatStore.compact(); await chatStore.rerun(); });
+  const compactionNudgeView = $derived(preTurnCompactionNudge(meter.context, { sending, compacting: $chatStore.compacting, turnCount: turns.length, maxOutputTokens: typeof cfg.maxTokens === "number" ? cfg.maxTokens : 0 }));
+  const lastTurnFailed = $derived(lastRunFailed(turns));
   const copyUserMessage = (content: string) => { void copyChatText(content, "Message", toast); };
   const copyAllConversation = async () => { await copyChatText(transcriptText(turns), "Conversation", toast); };
   const exportConversation = async (format: ExportFormat) => { await exportChatConversation(CORTEX_SERVER_URL, sessionId, format, toast); };
@@ -613,7 +615,7 @@
     {lastAssistantId}
     starters={STARTERS}
     toolCount={toolNames.length}
-    toolPosture={normalizeToolPosture(cfg.toolPosture, "explicit")}
+    toolPosture={resolveChatDisplayPosture(cfg, getDefaultToolPosture())}
     onStarter={(starter) => { swapDraft(starter); inputEl?.focus(); }}
     onSaveSummary={saveSummary}
     onCopy={copyUserMessage}
@@ -621,6 +623,7 @@
     onEdit={editFrom}
     onRewind={rewindTo}
     onRerun={rerunLast}
+    onCompactRetry={compactionNudgeView.show ? compactAndRetry : undefined}
     onTrace={(id, tab) => { traceTurnId = id; setTraceOpen(true, tab ?? "steps"); }}
     onFork={forkFrom}
   />
@@ -637,6 +640,7 @@
     {documentFailures} turnCount={turns.length}
     queue={{ items: steerState.queued, chips: steerState.chips, onSteer: steerQueued, onSendNow: sendQueuedNow, onRemove: (id) => chatSteering.removeQueued(sessionId, id), onClearAll: clearQueued }}
     todoDock={{ show: !$planHidden, items: todo, inferred: dockInferred, turnComplete: dockTurnComplete, reconciliation: lastChecklistTurn?.runNotes?.checklist, enabled: todoToolEnabled(cfg), onChange: (next) => void chatStore.setTodo(next) }}
+    compactionNudge={{ view: compactionNudgeView, showCompactRetry: lastTurnFailed, busy: busyAction !== null || $chatStore.compacting, onCompactNow: () => void compactChat(), onCompactRetry: () => void compactAndRetry() }}
   />
   <ChatComposer
     bind:message bind:caret skills={skillNames} bind:inputEl {sending}
