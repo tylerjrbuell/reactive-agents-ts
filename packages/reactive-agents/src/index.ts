@@ -749,3 +749,52 @@ export type {
   PendingApprovalItem,
   ApproveRunOptions,
 } from "@reactive-agents/runtime";
+
+// ─── Durable ChatSession, SessionEntryStore & GH #611 Grounded IDs (Wave 2: Item 349) ───
+export {
+  ChatSession,
+  createDurableChatSession,
+  SessionStateConflictError,
+  isContinueMessage,
+  initSessionEntrySchema,
+  makeSessionEntryStore,
+  makeInMemorySessionEntryStore,
+  groundedIdsFromRunResult,
+} from "@reactive-agents/runtime";
+export type {
+  SessionEntryStore,
+  ChatSessionTurnToolCall,
+  SessionSnapshotPatch,
+  ChatSessionSendOptions,
+  ChatSessionExecutorContext,
+  ChatSessionExecutionResult,
+  ChatSessionTurnExecutor,
+  ChatSessionOptions,
+  ChatSessionTurnResult,
+  ChatSessionResumeOptions,
+  ChatSessionResumeResult,
+  ChatSessionCompactOptions,
+  SessionMessagesOption,
+  AgentChatSessionOptions,
+  GroundedIdsRunInput,
+} from "@reactive-agents/runtime";
+export type {
+  SessionEntry,
+  SessionEntryId,
+  SessionEntryKind,
+  TurnSessionEntry,
+  ToolCallSessionEntry,
+  ToolResultSessionEntry,
+  CompactBoundarySessionEntry,
+  CompactPinnedState,
+  SessionSnapshotEntry,
+  SessionSnapshot,
+  ActivatedSkillRef,
+  HydratedMcpServerRef,
+  ActiveGrantRef,
+  ActiveChildRef,
+  ActiveChildStatus,
+  SuspendedGoal,
+  SuspendedGoalReason,
+  SessionCacheTelemetry,
+} from "@reactive-agents/core";

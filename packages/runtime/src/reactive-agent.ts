@@ -73,8 +73,8 @@ import type { AgentStreamEvent, StreamDensity } from './stream-types.js'
 import { RunController, type RunHandle } from './run-controller.js'
 import { runDurableRun, type DurableResumeConfig } from './agent/run-durable.js'
 import { checkTaskInputModality, taskInputText, toTaskInputPayload, type TaskInput } from './agent/task-input.js'
-import { withHistoryBlock, currentTurnCarry } from './agent/history-block.js'
-// withHistoryBlock lives in agent/history-block.ts (multimodal-aware); re-exported for existing importers.
+import { withHistoryBlock } from './agent/history-block.js'
+import { resolveTaskInputForRun, withSessionMessagesMetadata, createAgentChatSession, type SessionMessagesOption, type AgentChatSessionOptions, type ChatSession } from './agent/session-run-options.js'
 export { withHistoryBlock }
 // The abstention projection moved to `engine/abstention-projection.ts` so the
 // STREAMING path can share it. It used to live only here, which is why
@@ -722,7 +722,7 @@ export class ReactiveAgent<TOut = unknown> {
                 readonly toolName: string
                 readonly args: unknown
             }) => boolean | { approve: boolean; reason?: string } | Promise<boolean | { approve: boolean; reason?: string }>
-        } & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & SessionIdOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption & RunSignalOption
+        } & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & SessionIdOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption & RunSignalOption & SessionMessagesOption
     ): Promise<AgentResult & { object?: TOut }> {
         if (options?.plan && !isPlanEmpty(options.plan)) { const { plan, ...rest } = options; return executeFacade(this, input, plan, rest) }
         // Run the task on ManagedRuntime only — do not wrap in Effect.runPromise(Effect.promise(...)),
@@ -730,12 +730,12 @@ export class ReactiveAgent<TOut = unknown> {
         // ("All fibers interrupted without errors") on first execution (e.g. with Cortex + reasoning).
         const unsupported = checkTaskInputModality(input, this.config.provider, this.config.model)
         if (unsupported) throw unsupported // typed, before any run state exists
-        const taskInput = withHistoryBlock(input, options?.history)
+        const { taskInput, currentTurn, sessionMessages } = resolveTaskInputForRun(input, options?.history, options?.sessionMessages)
         const taskIdOpt = {
             ...(options?.taskId ? { taskId: options.taskId } : {}),
             ...(options?.maxIterations !== undefined ? { maxIterations: options.maxIterations } : {}),
             // Chat-turn carry: environment notice + plan posture ride task context to the envelope.
-            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...currentTurnCarry(input, options?.history),
+            ...(options?.environmentUpdate ? { environmentUpdate: options.environmentUpdate } : {}), ...planPosture(options?.posture), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...skillsCarry(options?.skills), ...seedCarry(options), ...(options?.onApproval ? { onApproval: options.onApproval } : {}), ...(currentTurn ? { currentTurn } : {}), ...(sessionMessages ? { sessionMessages } : {}),
         }
 
         // Killswitch AbortSignal for the run fiber: threading it into runPromise
@@ -754,7 +754,7 @@ export class ReactiveAgent<TOut = unknown> {
                       input: taskInput,
                       runId: crypto.randomUUID(),
                       task: taskInputText(taskInput),
-                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...seedCarry(options), ...planPosture(options?.posture),
+                      ...(options?.taskId ? { taskId: options.taskId } : {}), ...originCarry(options?.origin), ...toolPostureCarry(options?.toolPosture), ...sessionIdCarry(options?.sessionId), ...workspaceCarry(options?.workspace), ...(options?.skills ? { skills: options.skills } : {}), ...seedCarry(options), ...planPosture(options?.posture), ...(sessionMessages ? { sessionMessages } : {}),
                   })
                 : await this.runtime.runPromise(
                       this.buildRunTaskEffect(taskInput, taskIdOpt),
@@ -1120,7 +1120,7 @@ export class ReactiveAgent<TOut = unknown> {
              * per-identity inbox can filter to it. Durable path only.
              */
             identity?: { userId: string; orgId?: string }
-        } & TurnCarryOption & WorkspaceOption & OutputSchemaRunOption
+        } & TurnCarryOption & WorkspaceOption & OutputSchemaRunOption & SessionMessagesOption
     ): RunHandle {
         const internalAbort = new AbortController();
         const userSignal = options?.signal;
@@ -1132,7 +1132,7 @@ export class ReactiveAgent<TOut = unknown> {
             }
         }
         const controller = new RunController(internalAbort);
-        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput, schemaCtx) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history), ...(schemaCtx !== undefined ? { outputSchemaContract: schemaCtx.contract, outputSchemaOptions: schemaCtx.schemaOptions } : {}) }, controller), options?.outputSchemaOptions);
+        const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput, schemaCtx) => { const r = resolveTaskInputForRun(turnInput, options?.history, options?.sessionMessages); return this._runStreamImpl(r.taskInput, { ...options, signal: controller.signal, ...(r.currentTurn ? { currentTurn: r.currentTurn } : {}), ...(r.sessionMessages ? { sessionMessages: r.sessionMessages } : {}), ...(schemaCtx !== undefined ? { outputSchemaContract: schemaCtx.contract, outputSchemaOptions: schemaCtx.schemaOptions } : {}) }, controller); }, options?.outputSchemaOptions);
         return makeRunHandle(gen, controller);
     }
 
@@ -1144,7 +1144,7 @@ export class ReactiveAgent<TOut = unknown> {
             history?: readonly ChatMessage[]
             onRunId?: (runId: string) => void
             identity?: { userId: string; orgId?: string }; outputSchemaContract?: StreamSchemaContext['contract']; outputSchemaOptions?: StreamSchemaContext['schemaOptions']
-        } & TurnCarryOption & WorkspaceOption,
+        } & TurnCarryOption & WorkspaceOption & SessionMessagesOption,
         controller: RunController
     ): AsyncGenerator<AgentStreamEvent> {
         const signal = options?.signal
@@ -1171,7 +1171,7 @@ export class ReactiveAgent<TOut = unknown> {
             input: toTaskInputPayload(input),
             priority: 'medium' as const,
             status: 'pending' as const,
-            metadata: { tags: [], ...turnCarryMetadata(options) },
+            metadata: { tags: [], ...withSessionMessagesMetadata(turnCarryMetadata(options), options.sessionMessages) },
             createdAt: new Date(),
         }
 
@@ -1485,15 +1485,7 @@ export class ReactiveAgent<TOut = unknown> {
      * ```
      * @example Overflow summarization — fold dropped turns into a summary instead of losing them
      * ```typescript
-     * const session = agent.session({
-     *   onOverflow: async (dropped) => {
-     *     const { message } = await agent.chat(
-     *       `Summarize these turns in 2-3 sentences:\n${dropped.map(d => d.content).join("\n")}`,
-     *       { useTools: false }
-     *     );
-     *     return message;
-     *   },
-     * });
+     * const session = agent.session({ onOverflow: async (dropped) => (await agent.chat(`Summarize:\n${dropped.map(d => d.content).join("\n")}`, { useTools: false })).message });
      * ```
      */
     session(
@@ -1533,6 +1525,14 @@ export class ReactiveAgent<TOut = unknown> {
         );
 
         return new AgentSession(engine);
+    }
+
+    /**
+     * Create a durable multi-turn {@link ChatSession} persisted onto the existing
+     * {@link RunStore} (`runs.db`, zero second DB) with structured projection & fork/resume/compact.
+     */
+    chatSession(options?: AgentChatSessionOptions): ChatSession {
+        return createAgentChatSession(this, options)
     }
 
     /**

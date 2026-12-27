@@ -32,6 +32,7 @@ import {
   makeDurableWaitStore,
   type DurableWaitStore,
 } from "./wait-service.js";
+import { initSessionEntrySchema, makeSessionEntryStore, type SessionEntryStore } from "./session-entry-store.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
 import type { RunControlKind } from "@reactive-agents/core";
 
@@ -235,7 +236,7 @@ export interface ToolEffectRow {
   readonly committedAt?: number;
 }
 
-export interface RunStore extends RunLedgerFactsStore, DurableWaitStore {
+export interface RunStore extends RunLedgerFactsStore, DurableWaitStore, SessionEntryStore {
   /** Insert (or replace) a run row, status seeded to `running`. */
   readonly createRun: (r: {
     runId: string;
@@ -652,6 +653,7 @@ function openRunStoreDb(dbPath: string): DatabaseLike {
     }
     initRunLedgerFactsSchema(db);
     initDurableWaitSchema(db);
+    initSessionEntrySchema(db);
     return db;
 }
 
@@ -668,6 +670,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
     return {
       ...makeRunLedgerFactsStore(db),
       ...makeDurableWaitStore(db),
+      ...makeSessionEntryStore(db),
       prune: (policy) =>
         Effect.sync(() => {
           try {

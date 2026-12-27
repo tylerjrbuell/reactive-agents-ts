@@ -863,3 +863,50 @@ export {
   shouldAutoEnableDynamicSubAgents,
 } from "./builder/build-effect/sub-agent-trust-narrowing.js";
 export { trustGrantReceiptSummaryOf } from "./engine/finalize/trust-grant-receipt.js";
+
+// ─── Durable ChatSession, C1 SessionEntryStore & GH #611 Grounded IDs (Wave 2: Item 349) ───
+export {
+  initSessionEntrySchema,
+  makeSessionEntryStore,
+  cloneForkedChain,
+} from "./services/session-entry-store.js";
+export type { SessionEntryStore } from "./services/session-entry-store.js";
+export { makeInMemorySessionEntryStore } from "./services/in-memory-session-entry-store.js";
+export {
+  ChatSession,
+  createDurableChatSession,
+  SessionStateConflictError,
+  isContinueMessage,
+} from "./chat/durable-chat-session.js";
+export type {
+  ChatSessionTurnToolCall,
+  SessionSnapshotPatch,
+  ChatSessionSendOptions,
+  ChatSessionExecutorContext,
+  ChatSessionExecutionResult,
+  ChatSessionTurnExecutor,
+  ChatSessionOptions,
+  ChatSessionTurnResult,
+  ChatSessionResumeOptions,
+  ChatSessionResumeResult,
+  ChatSessionCompactOptions,
+} from "./chat/durable-chat-session.js";
+export {
+  SESSION_MESSAGES_CONTEXT_KEY,
+  resolveTaskInputForRun,
+  withSessionMessagesMetadata,
+  readSessionMessages,
+  makeScopedSqliteSessionEntryStore,
+  createAgentChatSession,
+} from "./agent/session-run-options.js";
+export type {
+  SessionMessagesOption,
+  ResolvedRunTaskInput,
+  ChatSessionHostAgent,
+  AgentChatSessionOptions,
+} from "./agent/session-run-options.js";
+export {
+  groundedIdsFromRunResult,
+  directAssistantTurn,
+} from "./chat/history-hygiene.js";
+export type { GroundedIdsRunInput } from "./chat/history-hygiene.js";

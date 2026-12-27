@@ -52,6 +52,7 @@ import { surfaceLoopStop, tapLoopStop } from '../engine/loop-stop-resume.js'
 import { SESSION_ID_CONTEXT_KEY, todoSeedMetadata, TOOL_POSTURE_CONTEXT_KEY, type TodoSeedItem, type ToolPosture } from '../chat/todo-seed.js'
 import { planExecContext, type PlanExecution } from './plan-executor.js'
 import { SKILLS_ACTIVATE_CONTEXT_KEY } from '../runtime-skills-layer.js'
+import { SESSION_MESSAGES_CONTEXT_KEY, type SessionMessagesOption } from './session-run-options.js'
 import {
     generateTaskId,
     AgentId,
@@ -104,7 +105,7 @@ import { reportCarriedTools, type DiscoveredToolsOption } from '../chat/discover
 import { settleFromExit, withLiveApprover, type LiveApprovalCallback } from '../engine/human-gate.js'
 
 /** Options of `buildRunTaskEffect` — mirrors the class method's inline options type verbatim. */
-export interface RunTaskEffectOptions extends DiscoveredToolsOption {
+export interface RunTaskEffectOptions extends DiscoveredToolsOption, SessionMessagesOption {
     readonly taskId?: string
     readonly maxIterations?: number
     /** Chat environment-change notice; rides `task.metadata.context.environmentUpdate` to the run envelope. */
@@ -250,7 +251,7 @@ export const buildRunTaskEffect = (
         metadata: {
             tags: [],
             ...(options?.currentTurn ? { currentTurn: options.currentTurn } : {}),
-            ...(options?.maxIterations !== undefined || options?.environmentUpdate || options?.posture === 'plan' || options?.origin !== undefined || options?.toolPosture !== undefined || options?.sessionId !== undefined || options?.continuedFrom !== undefined || options?.skillsActivate?.length || options?.initialTodo?.length || options?.planFindings?.length || options?.planExec || options?.planOnly
+            ...(options?.maxIterations !== undefined || options?.environmentUpdate || options?.posture === 'plan' || options?.origin !== undefined || options?.toolPosture !== undefined || options?.sessionId !== undefined || options?.continuedFrom !== undefined || options?.skillsActivate?.length || options?.initialTodo?.length || options?.planFindings?.length || options?.planExec || options?.planOnly || options?.sessionMessages?.length
                 ? {
                       context: {
                           ...todoSeedMetadata(options.initialTodo, options.planFindings).context,
@@ -263,6 +264,7 @@ export const buildRunTaskEffect = (
                           ...(options.sessionId !== undefined && options.sessionId.length > 0 ? { [SESSION_ID_CONTEXT_KEY]: options.sessionId } : {}),
                           ...(options.continuedFrom !== undefined ? { continuedFrom: options.continuedFrom } : {}),
                           ...(options.skillsActivate?.length ? { [SKILLS_ACTIVATE_CONTEXT_KEY]: [...options.skillsActivate] } : {}),
+                          ...(options.sessionMessages?.length ? { [SESSION_MESSAGES_CONTEXT_KEY]: options.sessionMessages } : {}),
                       },
                   }
                 : {}),
