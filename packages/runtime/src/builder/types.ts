@@ -685,16 +685,16 @@ export interface JudgmentBuilderOptions {
      * (`jev` when a TypeSafe key resolves, else `llm`).
      */
     readonly backend?: JudgmentBackendName
-    /**
-     * Ollama-specific options. Only applies when `backend: "ollama"`;
-     * ignored for all other backends.
-     */
+    /** Ollama-specific options (only applies when `backend: "ollama"`). */
     readonly ollama?: {
-        /**
-         * Value for Ollama's `keep_alive` parameter (seconds, or `"5m"`-style
-         * string). Only used when `backend: "ollama"`.
-         */
+        /** Value for Ollama's `keep_alive` parameter (seconds, or `"5m"`-style string). */
         readonly keepAlive?: string | number
+        /**
+         * Opt into observation-only (`priority: "shadow"`) judgments against a
+         * local Ollama backend. Defaults to `false` on local Ollama URLs so
+         * shadow sites do not trigger concurrent model loads on the same GPU.
+         */
+        readonly allowShadow?: boolean
     }
     /** Per-site opt-ins for internal harness consumers. All default off. */
     readonly sites?: JudgmentSites

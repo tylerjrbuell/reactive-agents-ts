@@ -335,6 +335,30 @@ describe("answerFlagOf", () => {
     expect(flag({ verdict: "ungrounded", replayed: true })).toBeUndefined();
   });
 
+  it("does not flag an honest tool-gap report (reportsToolGap: true) after a failed or empty tool result (GH #648)", () => {
+    expect(
+      flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolCallStats: { ok: 0, failed: 1 }, reportsToolGap: true }),
+    ).toBeUndefined();
+    expect(
+      flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolCallStats: { ok: 1, failed: 0 }, reportsToolGap: true }),
+    ).toBeUndefined();
+    // An invented answer after the same failed/empty tool lacks reportsToolGap and stays flagged.
+    expect(
+      flag({ verdict: "partially-grounded", verifierVerdict: "pass", toolCallStats: { ok: 0, failed: 1 } })?.kind,
+    ).toBe("partially-grounded");
+    // A missing declared deliverable or verifier rejection still flags even if reportsToolGap were set.
+    expect(
+      flag({
+        verdict: "partially-grounded",
+        deliverables: [{ spec: "./a.md", produced: false }],
+        reportsToolGap: true,
+      })?.kind,
+    ).toBe("partially-grounded");
+    expect(
+      flag({ verdict: "partially-grounded", verifierVerdict: "reject", reportsToolGap: true })?.kind,
+    ).toBe("verifier-did-not-pass");
+  });
+
   it("does not flag what is not a receipt", () => {
     expect(answerFlagOf(null)).toBeUndefined();
     expect(answerFlagOf("tool-grounded")).toBeUndefined();

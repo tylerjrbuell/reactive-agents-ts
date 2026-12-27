@@ -163,6 +163,22 @@ describe("fleet peer ops (peer.send / peer.reply / team.delegate)", () => {
     expect(listPeerMessages(db, "beta").length).toBe(1);
   });
 
+  it("peer.send with kind=handoff (awaitReply=false) omits 'reply with peer.reply' from header (GH #654)", async () => {
+    const sent = await run(ops, "peer.send", deps, {
+      fromBotId: "alpha",
+      toBotId: "beta",
+      kind: "handoff",
+      message: "Deploy complete, handoff to Beta.",
+      awaitReply: false,
+    });
+    const messageId = String(sent.messageId);
+    expect(sent.awaitsReply).toBe(false);
+    expect(turns.length).toBe(1);
+    const delivered = turns[0]?.message ?? "";
+    expect(delivered).toContain(`[Peer handoff from Alpha Bot (alpha) · messageId=${messageId}]`);
+    expect(delivered).not.toContain("reply with peer.reply");
+  });
+
   it("peer.send without an awaited reply writes an audit row and registers no wait", async () => {
     const sent = await run(ops, "peer.send", deps, {
       fromBotId: "alpha",

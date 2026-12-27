@@ -161,6 +161,7 @@ export function deriveTaskOutcome(taskResult: TaskResult, ctx: DeriveTaskOutcome
         ...(ctx.effects !== undefined && ctx.effects.length > 0 ? { effects: ctx.effects } : {}),
         ...(modelEscalation !== undefined ? { modelEscalation } : {}),
         ...(trustGrants !== undefined ? { trustGrants } : {}),
+        ...(reconciled?.reportsToolGap === true ? { reportsToolGap: true } : {}),
         now: ctx.now ?? Date.now(),
     })
 

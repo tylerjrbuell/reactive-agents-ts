@@ -26,6 +26,7 @@ import {
   DEFAULT_REPETITION_BACKSTOP_FRACTION,
   llmRecoveryBudgetOf,
   resolveActOrAnswer,
+  resolveFabricationGuardMode,
   resolveHarnessConfig,
   resolveHorizonProfile,
   stallThresholdInForce,
@@ -260,7 +261,7 @@ export function buildRunConfigSnapshot(args: {
     durableRuns: config.durableRuns !== undefined,
     approvalPolicy: config.approvalPolicy?.mode ?? false,
     grounding: config.grounding?.mode ?? false,
-    fabricationGuard: config.fabricationGuard ?? "off",
+    fabricationGuard: resolveFabricationGuardMode(config.fabricationGuard, args.env),
     stallPolicy: config.stallPolicy !== undefined,
     stallThreshold: stallThresholdInForce(
       config.stallPolicy,

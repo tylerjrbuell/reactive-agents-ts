@@ -72,6 +72,7 @@ export interface DeliverableDecision {
     readonly outstanding: readonly string[];
     readonly handoffSynthesis: boolean;
   };
+  readonly reportsToolGap?: true;
 }
 
 /** Map a core {@link Deliverable} source onto the typed provenance vocabulary. */
@@ -191,6 +192,7 @@ export function finalizeDeliverableDecision(
     readonly verifier?: DeliverableDecision["verifier"];
     readonly kernelVerdict?: KernelVerdict;
     readonly exitGate?: DeliverableDecision["exitGate"];
+    readonly reportsToolGap?: true;
   },
 ): KernelState {
   const alreadyAccepted = entriesOfKind(state.ledger, "verdict").some(
@@ -215,6 +217,7 @@ export function finalizeDeliverableDecision(
     ...(args.verifier !== undefined ? { verifier: args.verifier } : {}),
     ...(args.kernelVerdict !== undefined ? { kernelVerdict: args.kernelVerdict } : {}),
     ...(args.exitGate !== undefined ? { exitGate: args.exitGate } : {}),
+    ...(args.reportsToolGap === true ? { reportsToolGap: true as const } : {}),
   };
   return transitionState(state, {
     ledger,

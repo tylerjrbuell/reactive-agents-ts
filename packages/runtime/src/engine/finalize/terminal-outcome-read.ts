@@ -118,6 +118,7 @@ function readOptionalOutcomeFields(raw: Record<string, unknown>): Partial<Reconc
   if (toolCalls !== undefined) out.toolCalls = toolCalls;
   const interventions = readInterventions(raw.interventions);
   if (interventions !== undefined) out.interventions = interventions;
+  if (raw.reportsToolGap === true) out.reportsToolGap = true;
   return out;
 }
 

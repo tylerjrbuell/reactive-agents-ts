@@ -232,7 +232,9 @@ function sendPeerMessage(
           senderBotId: from,
           recipientBotId: to,
           kind,
-          header: `[Peer ${kind} from ${botName(deps, from)} (${from}) · reply with peer.reply messageId=${messageId}]`,
+          header: awaitsReply
+            ? `[Peer ${kind} from ${botName(deps, from)} (${from}) · reply with peer.reply messageId=${messageId}]`
+            : `[Peer ${kind} from ${botName(deps, from)} (${from}) · messageId=${messageId}]`,
           body,
         }),
       ),

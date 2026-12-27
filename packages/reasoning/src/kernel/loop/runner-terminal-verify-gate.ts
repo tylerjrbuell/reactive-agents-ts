@@ -529,6 +529,7 @@ export function runTerminalVerifierGate(args: {
         ...(finalRejected ? { finalRejected } : {}),
         verifier: { verified: verdict.verified, failedChecks: verdict.checks.filter((c) => !c.passed).map((c) => c.name) },
         kernelVerdict: stampKernelVerdict(verdict, verifiedContent),
+        ...(verdict.reportsToolGap === true ? { reportsToolGap: true as const } : {}),
       });
       const decision = state.meta.deliverableDecision;
       yield* emitGuardFired({

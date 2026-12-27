@@ -431,6 +431,10 @@ export function answerFlagOf(receipt: unknown): AnswerFlagView | undefined {
   }
   if (verdict === "partially-grounded") {
     const missing = deliverablesOf(r).some((d) => !d.produced);
+    // GH #648: an answer the terminal verifier confirmed honestly reports an
+    // unresolved failed or empty tool result (without inventing values or
+    // missing a declared deliverable) does not wear a blame flag.
+    if (!missing && r["reportsToolGap"] === true) return undefined;
     const stats = toolsOf(r);
     const reason = missing
       ? "A deliverable the run declared was not produced."
