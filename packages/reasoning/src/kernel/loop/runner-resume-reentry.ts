@@ -88,16 +88,17 @@ function heldCalls(state: KernelState, gate: { readonly toolName: string; readon
   return at < 0 ? [] : withoutFinalAnswer(pending.slice(at + 1));
 }
 
-function partitionDeniedHeldCalls(
+function partitionHeldCalls(
   held: readonly ToolCallSpec[],
   gate: AwaitingApprovalMeta,
   batchItemDecisions: ApprovalDecisionInput["batchItemDecisions"],
 ): {
-  readonly kept: readonly ToolCallSpec[];
+  readonly approved: readonly ToolCallSpec[];
   readonly denied: readonly { readonly call: ToolCallSpec; readonly reason?: string }[];
+  readonly remaining: readonly ToolCallSpec[];
 } {
   if (!batchItemDecisions || held.length === 0) {
-    return { kept: held, denied: [] };
+    return { approved: [], denied: [], remaining: held };
   }
   const itemsByCallId = new Map<string, string>();
   for (const item of gate.batch?.items ?? []) {
@@ -105,8 +106,9 @@ function partitionDeniedHeldCalls(
       itemsByCallId.set(item.toolCallId, item.gateId);
     }
   }
-  const kept: ToolCallSpec[] = [];
+  const approved: ToolCallSpec[] = [];
   const denied: { readonly call: ToolCallSpec; readonly reason?: string }[] = [];
+  const remaining: ToolCallSpec[] = [];
   for (const call of held) {
     const itemGateId = itemsByCallId.get(call.id);
     const itemDecision =
@@ -117,11 +119,13 @@ function partitionDeniedHeldCalls(
         call,
         ...(itemDecision.reason !== undefined ? { reason: itemDecision.reason } : {}),
       });
+    } else if (itemDecision && itemDecision.approve) {
+      approved.push(call);
     } else {
-      kept.push(call);
+      remaining.push(call);
     }
   }
-  return { kept, denied };
+  return { approved, denied, remaining };
 }
 
 function injectDeniedHeldCalls(
@@ -284,8 +288,23 @@ export function runApprovalResumeReentry(args: {
     if (state.meta.awaitingApprovalFor && effectiveInput.approvalDecision) {
       const gate = state.meta.awaitingApprovalFor;
       const decision = effectiveInput.approvalDecision;
-      const reentry = resolveApprovalReentry(gate, decision);
-      const { kept: held, denied: deniedHeld } = partitionDeniedHeldCalls(
+      const primaryBatchDecision =
+        decision.gateId === gate.gateId && decision.batchItemDecisions
+          ? (decision.batchItemDecisions[gate.gateId] ??
+              (gate.batch?.items[0]?.toolCallId !== undefined
+                ? decision.batchItemDecisions[gate.batch.items[0].toolCallId]
+                : undefined))
+          : undefined;
+      const effectiveDecision =
+        primaryBatchDecision !== undefined
+          ? {
+              ...decision,
+              status: primaryBatchDecision.approve ? ("approved" as const) : ("denied" as const),
+              ...(primaryBatchDecision.reason !== undefined ? { reason: primaryBatchDecision.reason } : {}),
+            }
+          : decision;
+      const reentry = resolveApprovalReentry(gate, effectiveDecision);
+      const { approved: approvedHeld, denied: deniedHeld, remaining: held } = partitionHeldCalls(
         heldCalls(state, gate),
         gate,
         decision.batchItemDecisions,
@@ -305,28 +324,10 @@ export function runApprovalResumeReentry(args: {
           },
         });
       }
-      if (reentry.action === "execute" && reentry.call) {
-        if (decision.grant !== undefined) {
-          state = yield* persistApprovalGrant(state, decision, effectiveInput);
-        }
-        state = transitionState(state, {
-          meta: {
-            ...state.meta,
-            approvalBypass: true,
-            pendingNativeToolCalls: [
-              {
-                id: crypto.randomUUID(),
-                name: reentry.call.name,
-                arguments: (reentry.call.arguments ?? {}) as Record<string, unknown>,
-              },
-            ],
-          },
-        });
-        state = yield* handleActing(state, currentContext);
-        state = transitionState(state, {
-          meta: { ...state.meta, approvalBypass: undefined },
-        });
-      } else if (reentry.action === "observe" && reentry.observation) {
+      if (decision.grant !== undefined && (reentry.action === "execute" || approvedHeld.length > 0)) {
+        state = yield* persistApprovalGrant(state, decision, effectiveInput);
+      }
+      if (reentry.action === "observe" && reentry.observation) {
         // Inject the denial as an LLM-VISIBLE message pair (synthetic assistant
         // tool-call + tool_result), not only a step: prompt assembly
         // (fromKernelState) builds the EventLog from state.messages, NOT steps,
@@ -359,6 +360,31 @@ export function runApprovalResumeReentry(args: {
         state = transitionState(state, {
           messages: [...state.messages, assistantCall, toolResult],
           steps: [...state.steps, makeStep("observation", observation)],
+        });
+      }
+      const approvedCallsToExecute: ToolCallSpec[] = [
+        ...(reentry.action === "execute" && reentry.call
+          ? [
+              {
+                id: crypto.randomUUID(),
+                name: reentry.call.name,
+                arguments: (reentry.call.arguments ?? {}) as Record<string, unknown>,
+              },
+            ]
+          : []),
+        ...approvedHeld,
+      ];
+      if (approvedCallsToExecute.length > 0) {
+        state = transitionState(state, {
+          meta: {
+            ...state.meta,
+            approvalBypass: true,
+            pendingNativeToolCalls: approvedCallsToExecute,
+          },
+        });
+        state = yield* handleActing(state, currentContext);
+        state = transitionState(state, {
+          meta: { ...state.meta, approvalBypass: undefined },
         });
       }
       if (reentry.action !== "none" && deniedHeld.length > 0 && state.status === "thinking") {

@@ -15,10 +15,93 @@ import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { ChatSubAgent } from "./sub-agent-view.js";
 import type { BackgroundProcessWire } from "./stores/process-watcher.js";
 import type { PendingApprovalWire } from "./waiting-on-you.js";
+import type { LiveApproval } from "./chat-live-approval.js";
+import { requestLiveSteer } from "./stores/chat-steering.js";
 import {
+  isTerminalRunStatus,
   resolveCanonicalAutonomousRun,
   type CanonicalRunRecord,
 } from "./stores/canonical-runs.js";
+
+/** Result returned by steering a drilled sub-agent or autonomous run from `SubAgentSessionSheet`. */
+export type SteerDrilledResult =
+  | { readonly ok: true; readonly message: string }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Send guidance from `SubAgentSessionSheet` to the live chat steer endpoint
+ * (`POST /api/chat/sessions/:sessionId/chat/steer` with `{ text, runId }`) when
+ * the session is streaming, or send a follow-up turn when idle. Never swallows
+ * non-2xx responses or network errors.
+ */
+export async function steerDrilledAgent(input: {
+  readonly sessionId: string;
+  readonly message: string;
+  readonly sending: boolean;
+  readonly runId?: string;
+  readonly subAgentName?: string;
+  readonly sendMessage: (text: string) => Promise<void> | void;
+  readonly fetchImpl?: typeof fetch;
+}): Promise<SteerDrilledResult> {
+  const trimmed = input.message.trim();
+  if (!trimmed) return { ok: false, error: "Guidance cannot be empty." };
+  const prefixed = input.subAgentName ? `[For sub-agent ${input.subAgentName}] ${trimmed}` : trimmed;
+  if (input.sending) {
+    const answer = await requestLiveSteer(input.sessionId, prefixed, input.runId, input.fetchImpl);
+    if (!answer.ok) {
+      return { ok: false, error: answer.message || "Could not send guidance to agent." };
+    }
+    return { ok: true, message: "Guidance sent to agent." };
+  }
+  try {
+    await input.sendMessage(prefixed);
+    return { ok: true, message: "Message sent to agent." };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not send message to agent.",
+    };
+  }
+}
+
+/**
+ * Merge `$pendingApprovals` with live `turn.liveApproval` entries streamed over Chat SSE
+ * (deduplicated by `runId|gateId`) so live child pauses appear immediately in both the
+ * `Agents` popover and `SubAgentSessionSheet`.
+ */
+export function mergeLiveTurnApprovals(
+  pending: readonly PendingApprovalWire[],
+  liveApprovals: readonly (LiveApproval | undefined)[],
+  sessionId?: string | null,
+): readonly PendingApprovalWire[] {
+  if (liveApprovals.length === 0) return pending;
+  const seen = new Set(pending.map((a) => `${a.runId}|${a.gateId}`));
+  const merged = [...pending];
+  for (const live of liveApprovals) {
+    if (!live) continue;
+    const key = `${live.runId}|${live.gateId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push({
+      runId: live.runId,
+      agentId: sessionId || live.runId,
+      gateId: live.gateId,
+      toolName: live.toolName,
+      args: live.args,
+      ...(sessionId ? { chatSessionId: sessionId } : {}),
+      ...(live.subAgent !== undefined ? { subAgent: live.subAgent } : {}),
+      ...(live.pauseReasonKind !== undefined ? { pauseReasonKind: live.pauseReasonKind } : {}),
+      ...(live.effect !== undefined ? { effect: live.effect } : {}),
+      ...(live.reason !== undefined ? { reason: live.reason } : {}),
+      ...(live.batch !== undefined ? { batch: live.batch } : {}),
+      ...(live.expiredGrantId !== undefined ? { expiredGrantId: live.expiredGrantId } : {}),
+      ...(live.callsUsed !== undefined ? { callsUsed: live.callsUsed } : {}),
+      ...(live.maxCalls !== undefined ? { maxCalls: live.maxCalls } : {}),
+      ...(live.judgeRationale !== undefined ? { judgeRationale: live.judgeRationale } : {}),
+    });
+  }
+  return merged;
+}
 
 export type FloatingRunningTarget =
   | { readonly kind: "worker"; readonly workerId: string }
@@ -245,7 +328,7 @@ export function floatingRunningSummary(input: {
       elapsedLabel: formatPopoverElapsed(run.durationMs ?? now - run.startedAt),
       summary: needsApproval
         ? "Paused — waiting on you"
-        : run.summary || "Autonomous run in progress",
+        : run.summary || (isTerminalRunStatus(run.status) ? "" : "Autonomous run in progress"),
       ...(needsApproval ? { needsApproval: true } : {}),
       ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "run", run },

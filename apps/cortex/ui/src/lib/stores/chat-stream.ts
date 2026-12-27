@@ -29,6 +29,7 @@ import type { ChatContext, ChatTurn, LiveTokenSplit, ReasoningStep } from "./cha
 import { projectSubAgents } from "../sub-agent-view.js";
 import { contextOfPressure } from "../chat-pressure-context.js";
 import { autonomicsStore } from "./autonomics-store.js";
+import { clearApproval, refreshApprovals, upsertPendingApproval } from "./approval-watcher.js";
 import { refreshBudgets } from "./budget-watcher.js";
 import { settings } from "./settings.js";
 
@@ -218,6 +219,8 @@ export async function requestTurnPause(sessionId: string): Promise<PauseAnswer> 
  */
 export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<StreamTurnOutcome> {
   const { assistantTurnId: id, apply } = opts;
+  const sessionMatch = /\/api\/chat\/sessions\/([^/?#]+)/.exec(opts.endpoint);
+  const streamSessionId = sessionMatch?.[1] ? decodeURIComponent(sessionMatch[1]) : undefined;
   let toolsUsed: string[] = [];
   let tokensUsed = 0;
   let costUsd = 0;
@@ -378,11 +381,35 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, compaction: next })));
   }
 
-  /** Set or clear the turn's live approval wait (chat-live-approval.ts). */
+  /** Set or clear the turn's live approval wait (chat-live-approval.ts) and sync shared pendingApprovals. */
   function trackLiveApproval(event: UiStreamEvent): void {
-    const next = liveApprovalAfter(liveApproval, event);
-    if (next === liveApproval) return;
+    const prev = liveApproval;
+    const next = liveApprovalAfter(prev, event);
+    if (next === prev) return;
     liveApproval = next;
+    if (next !== undefined) {
+      upsertPendingApproval({
+        runId: next.runId,
+        agentId: streamSessionId ?? next.runId,
+        gateId: next.gateId,
+        toolName: next.toolName,
+        args: next.args,
+        ...(streamSessionId ? { chatSessionId: streamSessionId } : {}),
+        ...(next.subAgent !== undefined ? { subAgent: next.subAgent } : {}),
+        ...(next.pauseReasonKind !== undefined ? { pauseReasonKind: next.pauseReasonKind } : {}),
+        ...(next.effect !== undefined ? { effect: next.effect } : {}),
+        ...(next.reason !== undefined ? { reason: next.reason } : {}),
+        ...(next.batch !== undefined ? { batch: next.batch } : {}),
+        ...(next.expiredGrantId !== undefined ? { expiredGrantId: next.expiredGrantId } : {}),
+        ...(next.callsUsed !== undefined ? { callsUsed: next.callsUsed } : {}),
+        ...(next.maxCalls !== undefined ? { maxCalls: next.maxCalls } : {}),
+        ...(next.judgeRationale !== undefined ? { judgeRationale: next.judgeRationale } : {}),
+      });
+      void refreshApprovals();
+    } else if (prev !== undefined) {
+      clearApproval(prev.runId, prev.gateId);
+      void refreshApprovals();
+    }
     flushPending();
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, liveApproval: next })));
   }

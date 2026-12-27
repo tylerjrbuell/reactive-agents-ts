@@ -350,3 +350,76 @@ describe("resume re-entry: which calls are handed on", () => {
     expect(state.meta.terminatedBy).toBe("kill");
   });
 });
+
+describe("PendingApprovalBatch atomic checklist resume (P1-2)", () => {
+  const targetedBatch = (...labels: string[]): TestTurn => ({
+    toolCalls: labels.map((label) => ({
+      id: `id-${label}`,
+      name: GATED,
+      args: { id: label, input: label },
+    })),
+  });
+
+  it("5 parallel gated calls resumed with batchItemDecisions (4 approved, 1 denied, no TrustGrant): all 4 execute in one resume with zero re-pauses, 1 denied, and a new gated call on the next iteration still pauses", async () => {
+    const run = durableRun({ maxIterations: 8 });
+    const paused = await run.leg([targetedBatch("gated1", "gated2", "gated3", "gated4", "gated5")]);
+    expect(pausedOn(paused)).toEqual({ id: "gated1", input: "gated1" });
+    const items = paused.meta.awaitingApprovalFor?.batch?.items ?? [];
+    expect(items.length).toBe(5);
+    expect(run.executed).toEqual([]);
+
+    const batchItemDecisions: Record<string, { readonly approve: boolean; readonly reason?: string }> = {
+      [items[0]!.gateId]: { approve: true },
+      [items[1]!.gateId]: { approve: true },
+      [items[2]!.gateId]: { approve: false, reason: "skip gated3" },
+      [items[3]!.gateId]: { approve: true },
+      [items[4]!.gateId]: { approve: true },
+    };
+
+    const resumeState = run.latest();
+    const afterResume = await run.leg([targetedBatch("gated_next"), ANSWER], {
+      resumeState,
+      approvalDecision: {
+        gateId: resumeState.meta.awaitingApprovalFor!.gateId,
+        status: "approved",
+        batchItemDecisions,
+      },
+    });
+
+    // All 4 approved calls executed in one single resume without re-pausing on gated2/gated4/gated5.
+    expect(run.executed).toEqual(["gated1", "gated2", "gated4", "gated5"]);
+    // The denied call received a paired denial observation.
+    const denialObs = afterResume.messages.find(
+      (m) => m.role === "tool_result" && m.content.includes("skip gated3"),
+    );
+    expect(denialObs).toBeDefined();
+    // A brand-new gated call emitted on the next iteration still pauses (approvalBypass was cleared).
+    expect(pausedOn(afterResume)).toEqual({ id: "gated_next", input: "gated_next" });
+  });
+
+  it("item #1 denied in batchItemDecisions while items #2..#3 approved: executes #2 and #3 in one resume and denies #1", async () => {
+    const run = durableRun({ maxIterations: 6 });
+    const paused = await run.leg([batch("gated1", "gated2", "gated3")]);
+    const items = paused.meta.awaitingApprovalFor?.batch?.items ?? [];
+    expect(items.length).toBe(3);
+
+    const resumeState = run.latest();
+    const done = await run.leg([ANSWER], {
+      resumeState,
+      approvalDecision: {
+        gateId: resumeState.meta.awaitingApprovalFor!.gateId,
+        status: "approved",
+        batchItemDecisions: {
+          [items[0]!.gateId]: { approve: false, reason: "skip first" },
+          [items[1]!.gateId]: { approve: true },
+          [items[2]!.gateId]: { approve: true },
+        },
+      },
+    });
+
+    expect(run.executed).toEqual(["gated2", "gated3"]);
+    expectFinished(done);
+    expect(done.messages.some((m) => m.role === "tool_result" && m.content.includes("skip first"))).toBe(true);
+    expect(pairedCalls(done)).toEqual(["gated1", "gated2", "gated3"]);
+  });
+});

@@ -101,7 +101,15 @@ function mergeRecord(
       : prev?.costComplete !== undefined
         ? { costComplete: prev.costComplete }
         : {}),
-    ...(patch.summary ?? prev?.summary ? { summary: patch.summary ?? prev?.summary } : {}),
+    ...(() => {
+      const candidate = patch.summary ?? prev?.summary;
+      if (!candidate) return {};
+      if (isTerminalRunStatus(status) && isStaleInProgressSummary(candidate)) {
+        const err = patch.errorMessage ?? prev?.errorMessage;
+        return status === "failed" && err ? { summary: err } : {};
+      }
+      return { summary: candidate };
+    })(),
     ...(patch.triggerLabel ?? prev?.triggerLabel ? { triggerLabel: patch.triggerLabel ?? prev?.triggerLabel } : {}),
     ...(patch.errorMessage ?? prev?.errorMessage ? { errorMessage: patch.errorMessage ?? prev?.errorMessage } : {}),
     awaitingApproval:
@@ -109,6 +117,26 @@ function mergeRecord(
         ? false
         : patch.awaitingApproval ?? (status === "awaiting-approval" ? true : prev?.awaitingApproval ?? false),
   };
+}
+
+const STALE_IN_PROGRESS_RE = /^\s*autonomous run in progress(?:\.{3}|…)?\s*$/i;
+
+/** True when a run summary is only the placeholder "Autonomous run in progress..." copy. */
+export function isStaleInProgressSummary(text: string | undefined): boolean {
+  return typeof text === "string" && STALE_IN_PROGRESS_RE.test(text);
+}
+
+function resolveTerminalSummary(
+  status: string,
+  primarySummary: string | undefined,
+  fallbackSummary: string | undefined,
+  errorMessage: string | undefined,
+): string {
+  if (primarySummary && !isStaleInProgressSummary(primarySummary)) return primarySummary;
+  if (fallbackSummary && !isStaleInProgressSummary(fallbackSummary)) return fallbackSummary;
+  if (status === "failed" || status === "error") return errorMessage?.trim() || "Run failed";
+  if (status === "stopped" || status === "cancelled") return "Run stopped";
+  return "";
 }
 
 /** Merge canonical run state over a `BotAutonomousRunCard` so stale snapshots immediately reflect terminal truth. */
@@ -134,9 +162,13 @@ export function resolveCanonicalAutonomousRun(
       ? rec.durationMs
       : card.durationMs;
   const completedAt = rec.completedAt ?? card.completedAt;
+  const summary = isTerminalRunStatus(mergedStatus)
+    ? resolveTerminalSummary(mergedStatus, rec.summary, card.summary, rec.errorMessage)
+    : (rec.summary ?? card.summary);
   return {
     ...card,
     status: mergedStatus,
+    summary,
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(completedAt !== undefined ? { completedAt } : {}),
     ...(rec.costUsd !== undefined ? { costUsd: rec.costUsd } : {}),
@@ -239,6 +271,14 @@ function createCanonicalRunsStore() {
           : success === false
             ? "failed"
             : "completed";
+      const errMsg =
+        typeof p.errorMessage === "string" && p.errorMessage.trim()
+          ? p.errorMessage.trim()
+          : typeof p.error === "string" && p.error.trim()
+            ? p.error.trim()
+            : undefined;
+      const summaryText =
+        typeof p.summary === "string" && p.summary.trim() ? p.summary.trim() : undefined;
       upsert({
         runId,
         ...(ev.agentId ? { agentId: ev.agentId } : {}),
@@ -256,6 +296,8 @@ function createCanonicalRunsStore() {
             ? { iterations: num(p.iterations) }
             : {}),
         ...(num(p.toolCalls) !== undefined ? { toolCalls: num(p.toolCalls) } : {}),
+        ...(summaryText !== undefined ? { summary: summaryText } : {}),
+        ...(errMsg !== undefined ? { errorMessage: errMsg } : {}),
         awaitingApproval: false,
       });
       return;

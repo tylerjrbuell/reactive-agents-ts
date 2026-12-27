@@ -13,6 +13,7 @@
     type ApprovalGrantOption,
     type TrustScopeWire,
   } from "@reactive-agents/ui-core";
+  import { portal } from "$lib/actions/portal.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
 
@@ -50,6 +51,58 @@
   let selectedScope = $state<TrustScopeWire>("session");
   let denying = $state(false);
   let denyReason = $state("");
+  let splitEl = $state<HTMLDivElement | null>(null);
+  let menuEl = $state<HTMLDivElement | null>(null);
+  let menuStyle = $state("");
+  let menuPlacement = $state<"down" | "up">("down");
+
+  function positionMenu(): void {
+    if (!splitEl || typeof window === "undefined") return;
+    const rect = splitEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const menuWidth = Math.min(360, vw - 24);
+    const estHeight = Math.min(280, menuEl?.offsetHeight || 260);
+    const margin = 12;
+    // Reserve breathing room above fixed bottom bars (e.g. BottomInputBar) at 720p.
+    const bottomSafe = vh - 16;
+    const spaceBelow = bottomSafe - rect.bottom - 6;
+    const spaceAbove = rect.top - margin - 6;
+    const flipUp = spaceBelow < estHeight && spaceAbove > spaceBelow;
+    const left = Math.max(margin, Math.min(rect.left, vw - menuWidth - margin));
+    const maxHeight = Math.max(120, Math.min(280, Math.floor(flipUp ? spaceAbove : spaceBelow)));
+    menuPlacement = flipUp ? "up" : "down";
+    menuStyle = flipUp
+      ? `left:${Math.round(left)}px;bottom:${Math.round(vh - rect.top + 6)}px;width:${Math.round(menuWidth)}px;max-height:${maxHeight}px;`
+      : `left:${Math.round(left)}px;top:${Math.round(rect.bottom + 6)}px;width:${Math.round(menuWidth)}px;max-height:${maxHeight}px;`;
+  }
+
+  $effect(() => {
+    if (!menuOpen || typeof window === "undefined") return;
+    positionMenu();
+    const raf = window.requestAnimationFrame(positionMenu);
+    const onReflow = () => positionMenu();
+    const onDocDown = (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (splitEl?.contains(target) || menuEl?.contains(target)) return;
+      menuOpen = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") menuOpen = false;
+    };
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    window.addEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+      window.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  });
 
   const availableScopes = $derived(
     TRUST_SCOPE_OPTIONS.filter((s) => {
@@ -130,7 +183,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="footer" data-testid="approval-actions" onkeydown={handleMenuKeydown}>
     <div class="act-group">
-      <div class="split">
+      <div class="split" bind:this={splitEl}>
         <button
           type="button"
           class="split-main"
@@ -163,7 +216,15 @@
         {/if}
 
         {#if menuOpen && hasSplitMenu}
-          <div class="split-menu" role="menu" data-testid="approval-split-menu">
+          <div
+            use:portal={typeof document !== "undefined" ? document.body : undefined}
+            bind:this={menuEl}
+            class="split-menu"
+            style={menuStyle}
+            role="menu"
+            data-placement={menuPlacement}
+            data-testid="approval-split-menu"
+          >
             <div class="menu-controls">
               <div class="pill-row" role="group" aria-label="Grant scope">
                 {#each availableScopes as s (s.value)}
@@ -287,11 +348,9 @@
     border-radius: 0 var(--cortex-r-ctl) var(--cortex-r-ctl) 0;
   }
   .split-menu {
-    position: absolute;
-    left: 0;
-    top: calc(100% + 6px);
-    z-index: 40;
-    width: min(360px, calc(100vw - 40px));
+    position: fixed;
+    z-index: 80;
+    width: min(360px, calc(100vw - 24px));
     max-height: 280px;
     overflow-y: auto;
     border: 1px solid var(--cortex-line-strong, var(--cortex-line));

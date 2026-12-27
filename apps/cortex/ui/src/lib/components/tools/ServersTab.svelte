@@ -238,7 +238,15 @@
 
   async function toggleTrustAnnotations(row: McpListRow, trust: boolean) {
     busy = "pane";
-    const r = await saveServer(ctx, buildMcpPayload({ ...mcpDraftFromRow(row), trustAnnotations: trust }), row.serverId);
+    const r = await saveServer(
+      ctx,
+      buildMcpPayload({
+        ...mcpDraftFromRow(row),
+        trustAnnotations: trust,
+        trustMode: trust ? "trust-hints" : "ask",
+      }),
+      row.serverId,
+    );
     busy = null;
     if (r.ok) {
       toast.success(

@@ -22,6 +22,7 @@
   import type { ChatSubAgent } from "$lib/sub-agent-view.js";
   import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { LiveApproval } from "$lib/chat-live-approval.js";
+  import type { SteerDrilledResult } from "$lib/floating-running-pill.js";
   import { formatRunDuration, runStatusLabel, runStatusTone } from "$lib/bot-home-chat.js";
 
   export type DrilledAgentTarget =
@@ -41,7 +42,7 @@
     pendingApprovals?: readonly LiveApproval[];
     onClose: () => void;
     onOpenInspector?: () => void;
-    onSteer?: (message: string) => Promise<void> | void;
+    onSteer?: (message: string) => Promise<SteerDrilledResult | void> | SteerDrilledResult | void;
     onStop?: () => Promise<void> | void;
   }
 
@@ -59,6 +60,7 @@
   let steering = $state(false);
   let stopping = $state(false);
   let steerNote = $state<string | null>(null);
+  let steerError = $state<string | null>(null);
 
   const title = $derived(
     target.kind === "subagent"
@@ -112,10 +114,20 @@
     if (!text || !onSteer || steering) return;
     steering = true;
     steerNote = null;
+    steerError = null;
     try {
-      await onSteer(text);
+      const res = await onSteer(text);
+      if (res && typeof res === "object" && "ok" in res && res.ok === false) {
+        steerError = res.error || "Could not send guidance to agent.";
+        return;
+      }
       draft = "";
-      steerNote = "Guidance sent to agent.";
+      steerNote =
+        res && typeof res === "object" && "message" in res && res.message
+          ? res.message
+          : "Guidance sent to agent.";
+    } catch (err) {
+      steerError = err instanceof Error ? err.message : "Could not send guidance to agent.";
     } finally {
       steering = false;
     }
@@ -236,8 +248,10 @@
 
     {#if onSteer}
       <form class="sheet-composer" onsubmit={(e) => void handleSendSteer(e)} data-testid="drill-steer-form">
-        {#if steerNote}
-          <p class="steer-note" role="status">{steerNote}</p>
+        {#if steerError}
+          <p class="steer-error" role="alert" data-testid="drill-steer-error">{steerError}</p>
+        {:else if steerNote}
+          <p class="steer-note" role="status" data-testid="drill-steer-note">{steerNote}</p>
         {/if}
         <div class="composer-row">
           <input
@@ -400,6 +414,11 @@
     margin: 0;
     font-size: var(--cortex-t-xs);
     color: var(--cortex-ok);
+  }
+  .steer-error {
+    margin: 0;
+    font-size: var(--cortex-t-xs);
+    color: var(--cortex-bad);
   }
   .composer-row {
     display: flex;

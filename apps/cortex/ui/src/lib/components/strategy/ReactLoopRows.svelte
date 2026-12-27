@@ -9,6 +9,7 @@
   import Icon from "../kit/Icon.svelte";
   import { tooltip } from "../../actions/tooltip.js";
   import { splitToolName } from "../../tool-result-display.js";
+  import { formatSpawnLoopObservation } from "../../spawn-agent-pill.js";
 
   interface Props {
     loop: ReactLoop;
@@ -39,7 +40,20 @@
               {#if a.durationMs !== undefined && a.status !== "running"}<span class="dur">{fmtMs(a.durationMs)}</span>{/if}
             </span>
           </span>
-          {#if a.observation}<span class="obs" data-status={visualStatus} data-testid="loop-observation">{a.observation}</span>{/if}
+          {#if a.observation}
+            {@const spawnObs = formatSpawnLoopObservation(a.name, a.observation)}
+            {#if spawnObs}
+              <span class="obs obs-spawn" data-status={visualStatus} data-testid="loop-observation">
+                <span>{spawnObs.summary}</span>
+                <details class="obs-details">
+                  <summary>Details</summary>
+                  <code class="obs-raw">{spawnObs.rawJson}</code>
+                </details>
+              </span>
+            {:else}
+              <span class="obs" data-status={visualStatus} data-testid="loop-observation">{a.observation}</span>
+            {/if}
+          {/if}
         {/each}
         {#if r.actions.length === 0 && !r.thought}<span class="thought">Thinking</span>{/if}
       </span>
@@ -82,4 +96,9 @@
   .dur { margin-left: auto; font-variant-numeric: tabular-nums; }
   .obs { padding-left: 19px; color: var(--cortex-text-2); overflow-wrap: anywhere; }
   .obs[data-status="failed"] { color: var(--cortex-bad); }
+  .obs-spawn { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+  .obs-details { display: inline; color: var(--cortex-text-3); }
+  .obs-details summary { display: inline; cursor: pointer; font-size: var(--cortex-t-2xs); list-style: none; text-decoration: underline; text-underline-offset: 2px; }
+  .obs-details summary::-webkit-details-marker { display: none; }
+  .obs-raw { display: block; margin-top: 3px; padding: 4px 6px; border-radius: var(--cortex-r-chip); background: var(--cortex-surface-2); font-family: var(--cortex-font-data); font-size: 11px; color: var(--cortex-text-2); overflow-wrap: anywhere; }
 </style>

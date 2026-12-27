@@ -393,6 +393,13 @@ export const durableApprovals = {
     return [...out.values()];
   },
   /**
+   * Notify connected UI clients that a live or sub-agent approval wait has appeared
+   * or changed state so `$pendingApprovals` refreshes immediately without reload.
+   */
+  notifyLiveApproval(runId: string, action: "requested" | "resolved" = "requested"): void {
+    emitResourceChanged("approvals", action, runId);
+  },
+  /**
    * Register a running agent whose approvals wait live. Returns the unregister;
    * call it when the run (or the chat session's agent) ends.
    */

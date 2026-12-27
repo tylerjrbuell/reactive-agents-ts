@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { floatingRunningSummary } from "./floating-running-pill.js";
+import {
+  floatingRunningSummary,
+  mergeLiveTurnApprovals,
+  steerDrilledAgent,
+} from "./floating-running-pill.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
 import type { BackgroundProcessWire } from "./stores/process-watcher.js";
@@ -199,5 +203,98 @@ describe("floating-running-pill", () => {
     expect(procRowSrc).toContain("stopBackgroundProcess");
     expect(overlaysSrc).toContain("<FloatingRunningPill");
     expect(homeChatSrc).toContain("<ChatPanel");
+    // P1-3: never post to the nonexistent /steer route
+    expect(pillSrc).not.toContain(")/steer");
+  });
+
+  test("P1-3: steerDrilledAgent POSTs { text, runId } to /chat/steer and reports 2xx vs non-2xx truthfully", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const okFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: JSON.parse(String(init?.body ?? "{}")) });
+      return new Response(JSON.stringify({ accepted: true, id: "s1" }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const okRes = await steerDrilledAgent({
+      sessionId: "sess-42",
+      message: "focus on pricing",
+      sending: true,
+      runId: "run-99",
+      subAgentName: "Researcher",
+      sendMessage: () => undefined,
+      fetchImpl: okFetch,
+    });
+    expect(okRes).toEqual({ ok: true, message: "Guidance sent to agent." });
+    expect(calls[0]?.url).toContain("/api/chat/sessions/sess-42/chat/steer");
+    expect(calls[0]?.body).toEqual({
+      text: "[For sub-agent Researcher] focus on pricing",
+      runId: "run-99",
+    });
+
+    const errFetch = (async () =>
+      new Response(JSON.stringify({ accepted: false, reason: "no-live-run", error: "No active run" }), {
+        status: 409,
+      })) as unknown as typeof fetch;
+    const errRes = await steerDrilledAgent({
+      sessionId: "sess-42",
+      message: "too late",
+      sending: true,
+      runId: "run-99",
+      sendMessage: () => undefined,
+      fetchImpl: errFetch,
+    });
+    expect(errRes.ok).toBe(false);
+    if (!errRes.ok) expect(errRes.error).toContain("No active run");
+
+    const notFoundFetch = (async () => new Response("Not Found", { status: 404 })) as unknown as typeof fetch;
+    const nfRes = await steerDrilledAgent({
+      sessionId: "sess-42",
+      message: "lost",
+      sending: true,
+      sendMessage: () => undefined,
+      fetchImpl: notFoundFetch,
+    });
+    expect(nfRes.ok).toBe(false);
+  });
+
+  test("P1-4: mergeLiveTurnApprovals immediately surfaces live child approval in Agents popover without reload", () => {
+    const subAgent: ChatSubAgent = {
+      key: "sa-child-1",
+      name: "Docs researcher",
+      depth: 1,
+      status: "running",
+      startedAt: 1_000,
+      turn: {
+        id: 1,
+        role: "assistant",
+        content: "",
+        tokensUsed: 0,
+        ts: 1_000,
+      } as unknown as ChatSubAgent["turn"],
+    };
+
+    const merged = mergeLiveTurnApprovals(
+      [],
+      [
+        {
+          runId: "root-run-1",
+          gateId: "gate-child-1",
+          toolName: "shell-execute",
+          args: { command: "ls" },
+          subAgent: "Docs researcher",
+        },
+      ],
+      "sess-1",
+    );
+    expect(merged).toHaveLength(1);
+    const out = floatingRunningSummary({
+      autonomousRuns: [],
+      delegationBatches: [],
+      subAgents: [subAgent],
+      pendingApprovals: merged,
+      now: 5_000,
+    });
+    expect(out.agentRows[0]?.needsApproval).toBe(true);
+    expect(out.agentRows[0]?.tone).toBe("attention");
+    expect(out.agentRows[0]?.summary).toBe("Paused — waiting on you");
   });
 });
