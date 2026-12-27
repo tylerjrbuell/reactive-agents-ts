@@ -2,7 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { get } from "svelte/store";
-import { approvalToastMessage, pendingApprovals, startApprovalWatcher } from "./approval-watcher.js";
+import {
+  approvalToastMessage,
+  clearApproval,
+  pendingApprovals,
+  startApprovalWatcher,
+  upsertPendingApproval,
+} from "./approval-watcher.js";
 import { toast } from "./toast-store.js";
 import { APPROVAL_SUMMARY_KEY, approvalToastPlan } from "../approval-surface.js";
 import type { PendingApprovalWire } from "../waiting-on-you.js";
@@ -69,6 +75,37 @@ describe("approvalToastPlan (collapse a stack of approval toasts)", () => {
     expect(keys()).toEqual([]);
     stop();
   });
+
+  test("P1-4: upsertPendingApproval inserts and deduplicates live subagent approvals immediately", () => {
+    upsertPendingApproval({
+      runId: "root-1",
+      agentId: "sess-1",
+      chatSessionId: "sess-1",
+      gateId: "g-child-1",
+      toolName: "file-write",
+      args: { path: "notes.md" },
+      subAgent: "writer",
+    });
+    expect(get(pendingApprovals)).toHaveLength(1);
+    expect(get(pendingApprovals)[0]?.subAgent).toBe("writer");
+
+    // Upserting the same runId|gateId deduplicates instead of duplicating
+    upsertPendingApproval({
+      runId: "root-1",
+      agentId: "sess-1",
+      chatSessionId: "sess-1",
+      gateId: "g-child-1",
+      toolName: "file-write",
+      args: { path: "notes.md" },
+      subAgent: "writer",
+      reason: "Needs approval",
+    });
+    expect(get(pendingApprovals)).toHaveLength(1);
+    expect(get(pendingApprovals)[0]?.reason).toBe("Needs approval");
+
+    clearApproval("root-1", "g-child-1");
+    expect(get(pendingApprovals)).toHaveLength(0);
+  });
 });
 
 describe("approval-watcher (WS push invalidation, zero setInterval)", () => {
@@ -120,5 +157,36 @@ describe("approval-watcher (WS push invalidation, zero setInterval)", () => {
     expect(get(pendingApprovals).length).toBe(0);
 
     stop();
+  });
+
+  test("P1-4: upsertPendingApproval inserts and deduplicates live subagent approvals immediately", () => {
+    upsertPendingApproval({
+      runId: "root-1",
+      agentId: "sess-1",
+      chatSessionId: "sess-1",
+      gateId: "g-child-1",
+      toolName: "file-write",
+      args: { path: "notes.md" },
+      subAgent: "writer",
+    });
+    expect(get(pendingApprovals)).toHaveLength(1);
+    expect(get(pendingApprovals)[0]?.subAgent).toBe("writer");
+
+    // Upserting the same runId|gateId deduplicates instead of duplicating
+    upsertPendingApproval({
+      runId: "root-1",
+      agentId: "sess-1",
+      chatSessionId: "sess-1",
+      gateId: "g-child-1",
+      toolName: "file-write",
+      args: { path: "notes.md" },
+      subAgent: "writer",
+      reason: "Needs approval",
+    });
+    expect(get(pendingApprovals)).toHaveLength(1);
+    expect(get(pendingApprovals)[0]?.reason).toBe("Needs approval");
+
+    clearApproval("root-1", "g-child-1");
+    expect(get(pendingApprovals)).toHaveLength(0);
   });
 });

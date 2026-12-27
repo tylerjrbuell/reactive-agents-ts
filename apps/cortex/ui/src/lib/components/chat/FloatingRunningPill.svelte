@@ -20,7 +20,10 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import {
     floatingRunningSummary,
+    mergeLiveTurnApprovals,
+    steerDrilledAgent,
     type FloatingWorkerPopoverRow,
+    type SteerDrilledResult,
   } from "$lib/floating-running-pill.js";
   import {
     botWorkspaceInspectorContext,
@@ -30,6 +33,7 @@
   } from "$lib/stores/inspector-host.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { chatSteering } from "$lib/stores/chat-steering.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import { canonicalRunsStore, resolveCanonicalAutonomousRun } from "$lib/stores/canonical-runs.js";
   import { backgroundProcesses } from "$lib/stores/process-watcher.js";
@@ -46,8 +50,15 @@
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
   const botCtx = $derived($botWorkspaceInspectorContext);
   const chat = $derived($chatStore);
+  const steeringBySession = $derived($chatSteering);
   const processes = $derived($backgroundProcesses);
-  const approvals = $derived($pendingApprovals);
+  const approvals = $derived(
+    mergeLiveTurnApprovals(
+      $pendingApprovals,
+      chat.activeTurns.map((t) => t.liveApproval),
+      chat.activeSessionId,
+    ),
+  );
   const canonicalRuns = $derived($canonicalRunsStore);
 
   let open = $state(false);
@@ -177,20 +188,18 @@
     botInboxStore.setInspectorOpen(true);
   }
 
-  async function steerDrilled(message: string): Promise<void> {
+  async function steerDrilled(message: string): Promise<SteerDrilledResult> {
     const sid = chat.activeSessionId;
-    if (!sid) return;
+    if (!sid) return { ok: false, error: "No active chat session to steer." };
     const dt = drilledTarget;
-    const prefixed = dt?.kind === "subagent" ? `[For sub-agent ${dt.agent.name}] ${message}` : message;
-    if (chat.sending) {
-      await fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sid)}/steer`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prefixed }),
-      }).catch(() => undefined);
-      return;
-    }
-    await chatStore.sendMessage(prefixed);
+    return steerDrilledAgent({
+      sessionId: sid,
+      message,
+      sending: chat.sending,
+      runId: steeringBySession[sid]?.runId,
+      subAgentName: dt?.kind === "subagent" ? dt.agent.name : undefined,
+      sendMessage: (text) => chatStore.sendMessage(text),
+    });
   }
 
   async function stopDrilled(): Promise<void> {

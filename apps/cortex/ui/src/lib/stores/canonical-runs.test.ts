@@ -114,4 +114,35 @@ describe("canonicalRunsStore — split-truth terminal state sync (Item 344)", ()
     expect(summary.agentRows[0]?.needsApproval).toBe(true);
     expect(summary.agentRows[0]?.summary).toBe("Paused — waiting on you");
   });
+
+  test("P2-5: clears or replaces stale Autonomous run in progress summary on completed, failed, and stopped transitions", () => {
+    for (const [status, errorMessage, expected] of [
+      ["completed", undefined, ""],
+      ["failed", "Rate limit exceeded", "Rate limit exceeded"],
+      ["failed", undefined, "Run failed"],
+      ["stopped", undefined, "Run stopped"],
+    ] as const) {
+      canonicalRunsStore.reset();
+      const card = makeCard({
+        runId: `run-stale-${status}-${errorMessage ? "err" : "plain"}`,
+        status: "live",
+        summary: "Autonomous run in progress…",
+      });
+      canonicalRunsStore.hydrateFromAutonomousRuns([card]);
+      canonicalRunsStore.reconcileEvent({
+        type: "run-completed",
+        runId: card.runId,
+        ts: 12_000,
+        payload: {
+          status,
+          durationMs: 11_000,
+          ...(errorMessage ? { error: errorMessage } : {}),
+        },
+      });
+      const resolved = resolveCanonicalAutonomousRun(card, get(canonicalRunsStore));
+      expect(resolved.status).toBe(status);
+      expect(resolved.summary).toBe(expected);
+      expect(resolved.summary.toLowerCase()).not.toContain("in progress");
+    }
+  });
 });

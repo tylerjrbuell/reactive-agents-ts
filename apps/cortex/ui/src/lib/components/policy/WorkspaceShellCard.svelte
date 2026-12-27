@@ -224,7 +224,21 @@
     min-width: 0;
   }
   .wsc.compact {
+    gap: 8px;
+  }
+  .wsc.compact .wsc-grid {
     gap: 10px;
+  }
+  .wsc.compact .wsc-shell {
+    gap: 6px;
+    padding: 9px 11px;
+  }
+  .wsc.compact .wsc-opts {
+    gap: 6px;
+    padding-top: 5px;
+  }
+  .wsc.compact .wsc-opts-grid {
+    gap: 6px 12px;
   }
   .wsc-grid {
     display: grid;

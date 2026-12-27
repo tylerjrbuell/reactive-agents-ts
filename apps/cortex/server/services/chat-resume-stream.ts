@@ -14,6 +14,7 @@ import type { AgentEvent } from "@reactive-agents/core";
 import type { AgentResult, AgentStreamEvent, ResumeRunOptions } from "@reactive-agents/runtime";
 import { clipToolResultText, isUserStopResult, userInterruptOf } from "@reactive-agents/ui-core";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
+import { durableApprovals } from "./durable-approvals.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 import { errorText } from "./loop-stop-resume.js";
@@ -184,6 +185,7 @@ export async function* runEventStream(
             for (const r of rows) {
               if (announced.has(r.gateId)) continue;
               announced.add(r.gateId);
+              durableApprovals.notifyLiveApproval(r.runId, "requested");
               queue.push({ _tag: "ApprovalRequested", runId: r.runId, gateId: r.gateId, toolName: r.toolName, args: r.args, ...(r.subAgent !== undefined ? { subAgent: r.subAgent } : {}) });
               wake?.();
             }

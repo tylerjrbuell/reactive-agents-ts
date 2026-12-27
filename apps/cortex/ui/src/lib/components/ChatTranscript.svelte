@@ -14,6 +14,7 @@
   import { clock } from "$lib/stores/clock.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import { spawnAgentPillsFromToolCall, syntheticSubAgentsFromToolCalls } from "$lib/spawn-agent-pill.js";
+  import { mergeLiveTurnApprovals } from "$lib/floating-running-pill.js";
   import ChatPlanCard from "$lib/components/ChatPlanCard.svelte";
   import StrategyCard from "$lib/components/strategy/StrategyCard.svelte";
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
@@ -350,7 +351,7 @@
   {#if openedSubAgent}
     <SubAgentSessionSheet
       target={{ kind: "subagent", agent: openedSubAgent.agent }}
-      pendingApprovals={$pendingApprovals.filter((a) => a.subAgent === openedSubAgent.agent.name)}
+      pendingApprovals={mergeLiveTurnApprovals($pendingApprovals, [turn.liveApproval]).filter((a) => a.subAgent === openedSubAgent.agent.name)}
       onClose={() => (openSubAgentKey = null)}
     />
   {/if}

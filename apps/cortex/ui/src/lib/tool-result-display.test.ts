@@ -60,4 +60,36 @@ describe("loop row rendering", () => {
     expect(html).toContain("5 result(s) for serve over MCP");
     expect(html).not.toContain("compressed preview");
   });
+
+  it("P2-4: renders clean subagent summary in ReactLoopRows instead of raw childId JSON inline", async () => {
+    const rawSpawn = JSON.stringify({
+      childId: "child-abc12345",
+      name: "Docs Researcher",
+      status: "running",
+      next: "wait",
+    });
+    const loop = reactLoopOf({
+      steps: [],
+      calls: [
+        {
+          id: "sp-1",
+          name: "spawn-agent",
+          status: "done" as const,
+          iteration: 1,
+          args: { name: "Docs Researcher", background: true },
+          result: rawSpawn,
+          durationMs: 42,
+        },
+      ],
+      ended: false,
+      describeArgs: loopArgs,
+    });
+    const html = await renderComponent(join(import.meta.dir, "components/strategy/ReactLoopRows.svelte"), { loop });
+    expect(html).toContain("Docs Researcher · running in background");
+    // Raw JSON is folded inside an optional <details> toggle, not rendered bare inline
+    expect(html).toContain("<details");
+    expect(html).toMatch(/<details[^>]*>[\s\S]*childId[\s\S]*<\/details>/);
+    const outsideDetails = html.replace(/<details[\s\S]*?<\/details>/g, "");
+    expect(outsideDetails).not.toContain('"childId"');
+  });
 });

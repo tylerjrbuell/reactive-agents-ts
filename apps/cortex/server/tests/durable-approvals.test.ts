@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import type { ReactiveAgent } from "@reactive-agents/runtime";
 import { durableApprovals, type PendingApprovalEntry } from "../services/durable-approvals.js";
+import { addResourceChangeListener } from "../services/resource-events.js";
 
 const fakeAgent = (log: string[], name: string) => ({ dispose: async () => void log.push(name) }) as unknown as ReactiveAgent;
 
@@ -102,5 +103,47 @@ describe("durableApprovals.decide detaches desk resume & resolves Cortex runId",
     const out = await durableApprovals.decide("no-such-run-id-xyz", "denied");
     expect(out.ok).toBe(false);
     if (!out.ok) expect(out.code).toBe("not-found");
+  });
+});
+
+describe("durableApprovals live/subagent approval resource events (P1-4)", () => {
+  it("emits cortex.resource.changed (resource: approvals) when live child approvals appear and resolve", async () => {
+    const events: Array<{ resource: string; action: string | undefined; id: string | undefined }> = [];
+    const off = addResourceChangeListener((resource, action, id) => {
+      events.push({ resource, action, id });
+    });
+    const unwatch = durableApprovals.watchLive({
+      agentId: "chat-agent-1",
+      chatSessionId: "sess-1",
+      agent: {
+        listPendingApprovals: async () => [
+          {
+            runId: "root-run-1",
+            gateId: "child-gate-1",
+            toolName: "shell-execute",
+            args: { command: "ls" },
+            task: "check files",
+            updatedAt: Date.now(),
+            subAgent: "researcher",
+          },
+        ],
+        approveRun: async () => ({ status: "completed" }) as never,
+        denyRun: async () => ({ status: "completed" }) as never,
+      },
+    });
+    try {
+      durableApprovals.notifyLiveApproval("root-run-1", "requested");
+      const res = await durableApprovals.decideLive("root-run-1", "approved", undefined, "child-gate-1");
+      expect(res).toEqual({ ok: true });
+      expect(
+        events.some((e) => e.resource === "approvals" && e.action === "requested" && e.id === "root-run-1"),
+      ).toBe(true);
+      expect(
+        events.some((e) => e.resource === "approvals" && e.action === "approved" && e.id === "root-run-1"),
+      ).toBe(true);
+    } finally {
+      unwatch();
+      off();
+    }
   });
 });

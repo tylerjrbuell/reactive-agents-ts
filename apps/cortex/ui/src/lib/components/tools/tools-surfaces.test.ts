@@ -129,6 +129,15 @@ describe("ServerDetail", () => {
     expect(bad).toMatch(/class="sd-test[^"]*\bbad\b/);
     expect(ok).not.toMatch(/class="sd-test[^"]*\bbad\b/);
   });
+
+  test("P2-3: changing MCP trustMode in ServerDetail saves once via onSaveOptions without firing duplicate onToggleTrustAnnotations", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(dir("ServerDetail.svelte"), "utf8");
+    const match = /function handleTrustModeChange\([\s\S]*?\n  \}/.exec(src);
+    expect(match).not.toBeNull();
+    expect(match![0]).toContain("onSaveOptions(");
+    expect(match![0]).not.toContain("onToggleTrustAnnotations(");
+  });
 });
 
 describe("ServerToolsPane", () => {

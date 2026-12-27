@@ -43,8 +43,21 @@ describe("trust-approval headless rules", () => {
     const mcpOpts = suggestGrantOptionsForApproval({
       toolName: "docs/search",
       pauseReasonKind: "mcp-untrusted-readonly-hint",
+      effect: "unknown",
     });
     expect(mcpOpts.map((o) => o.target)).toEqual(["mcp:docs:search", "mcp:docs:*", "mcp:docs:*"]);
+    expect(mcpOpts[0]?.effectCeiling).toBe("read");
+    expect(mcpOpts[0]?.mcpTrustMode).toBe("trust-hints");
+    expect(mcpOpts[1]?.mcpTrustMode).toBe("read-only-server");
+    expect(mcpOpts[2]?.mcpTrustMode).toBe("trust-hints");
+
+    const unannotatedMcpOpts = suggestGrantOptionsForApproval({
+      toolName: "linear/create_issue",
+      pauseReasonKind: "mcp-unannotated",
+      effect: "unknown",
+    });
+    expect(unannotatedMcpOpts[0]?.target).toBe("mcp:linear:create_issue");
+    expect(unannotatedMcpOpts[0]?.effectCeiling).toBe("write");
 
     const shellOpts = suggestGrantOptionsForApproval(
       { toolName: "shell-execute", args: { command: "bun test apps/cortex" }, effect: "write" },

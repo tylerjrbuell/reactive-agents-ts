@@ -47,6 +47,23 @@ const shown = new Set<string>();
 let summarySig = "";
 
 /**
+ * Optimistically insert or update a live pending approval (e.g. streamed over Chat
+ * SSE for a sub-agent pause) so the `Agents` popover badge and `SubAgentSessionSheet`
+ * reflect it immediately without waiting for a reload or WS round-trip.
+ */
+export function upsertPendingApproval(row: PendingApprovalWire): void {
+  pendingApprovals.update((list) => {
+    const idx = list.findIndex((a) => a.runId === row.runId && a.gateId === row.gateId);
+    if (idx >= 0) {
+      const next = [...list];
+      next[idx] = { ...next[idx], ...row };
+      return next;
+    }
+    return [...list, row];
+  });
+}
+
+/**
  * An approval was answered (from a toast, a chat card or the run header): drop it
  * from the shared store and remove its toast now, without waiting for the next poll.
  */

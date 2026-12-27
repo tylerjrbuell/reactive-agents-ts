@@ -68,9 +68,6 @@
   function handleTrustModeChange(next: string) {
     const mode = MCP_TRUST_MODE_OPTIONS.find((o) => o.value === next)?.value as MCPTrustModeWire | undefined;
     if (!mode) return;
-    if (onToggleTrustAnnotations && (mode === "trust-hints" || mode === "ask")) {
-      onToggleTrustAnnotations(mode === "trust-hints");
-    }
     void onSaveOptions({
       ...mcpDraftFromRow(row),
       trustMode: mode,

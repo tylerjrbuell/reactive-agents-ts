@@ -15,6 +15,7 @@ import { detectToolCallShape } from "@reactive-agents/tools";
 import type { AttachmentMeta } from "@reactive-agents/ui-core";
 import type { CortexDb } from "../db/toolset-queries.js";
 import type { ChatTurnRow, StoredContext } from "../db/chat-queries.js";
+import { durableApprovals } from "./durable-approvals.js";
 import { producedBy } from "./cortex-agent-config.js";
 import { buildCortexAgent } from "./build-cortex-agent.js";
 import { UTILITY_AGENT_PARAMS, utilityOutput, utilityPrompt } from "./utility-agent.js";
@@ -407,6 +408,7 @@ export async function* executeChatStream(
     let reportedInSeen = false;
     let reportedOutSeen = false;
     let compactedSinceLastContext = false;
+    let liveApprovalRunId: string | undefined;
     let done: Extract<AgentStreamEvent, { _tag: "StreamCompleted" }> | undefined;
     const recorder = new TurnTraceRecorder((id) => deps.turnStops.steering.textOf(sessionId, id));
     try {
@@ -432,6 +434,21 @@ export async function* executeChatStream(
           (event as { readonly entry?: { readonly kind?: string } }).entry?.kind === "compaction-marker"
         ) {
           compactedSinceLastContext = true;
+        }
+        if (event._tag === "ApprovalRequested") {
+          liveApprovalRunId = event.runId;
+          durableApprovals.notifyLiveApproval(event.runId, "requested");
+        } else if (
+          liveApprovalRunId !== undefined &&
+          (event._tag === "ToolCallStarted" ||
+            event._tag === "ToolCallCompleted" ||
+            event._tag === "TextDelta" ||
+            event._tag === "StreamCompleted" ||
+            event._tag === "StreamError" ||
+            event._tag === "StreamCancelled")
+        ) {
+          durableApprovals.notifyLiveApproval(liveApprovalRunId, "resolved");
+          liveApprovalRunId = undefined;
         }
         if (event._tag === "ContextPressure") {
           // A guessed window is stored marked (windowEstimated) so a reload still reads it as unconfirmed.

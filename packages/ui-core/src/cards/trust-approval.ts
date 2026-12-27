@@ -264,6 +264,7 @@ export function suggestGrantOptionsForApproval(
 
   const mcp = splitMcpApprovalTool(req.toolName);
   if (mcp) {
+    const isUntrustedReadOnlyHint = req.pauseReasonKind === "mcp-untrusted-readonly-hint";
     const out: ApprovalGrantOption[] = [
       {
         id: "mcp-tool",
@@ -271,7 +272,8 @@ export function suggestGrantOptionsForApproval(
         detail: `Remember ${mcp.tool} on ${mcp.server}`,
         target: `mcp:${mcp.server}:${mcp.tool}`,
         defaultScope: "session",
-        effectCeiling: req.effect === "write" ? "write" : "read",
+        effectCeiling: req.effect === "read" || isUntrustedReadOnlyHint ? "read" : "write",
+        ...(isUntrustedReadOnlyHint ? { mcpTrustMode: "trust-hints" as const } : {}),
       },
       {
         id: "mcp-server-readonly",

@@ -339,14 +339,14 @@
 {/if}
 
 <style>
-  .ccm-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(var(--cortex-canvas-rgb) / 0.72); backdrop-filter: blur(4px); }
+  .ccm-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgb(var(--cortex-canvas-rgb) / 0.72); backdrop-filter: blur(4px); }
   .ccm-scrim { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; cursor: default; }
-  .ccm-dialog { position: relative; z-index: 10; width: min(880px, calc(100vw - 32px)); max-height: min(676px, calc(100vh - 32px)); display: flex; flex-direction: column; overflow: hidden; border-radius: var(--cortex-r-panel); border: 1px solid var(--cortex-line-strong); background: var(--cortex-surface-1); box-shadow: var(--cortex-shadow-pop); }
-  .ccm-header { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 10px; border-bottom: 1px solid var(--cortex-line); flex-shrink: 0; }
+  .ccm-dialog { position: relative; z-index: 10; width: min(880px, calc(100vw - 32px)); max-height: min(688px, calc(100vh - 24px)); display: flex; flex-direction: column; overflow: hidden; border-radius: var(--cortex-r-panel); border: 1px solid var(--cortex-line-strong); background: var(--cortex-surface-1); box-shadow: var(--cortex-shadow-pop); }
+  .ccm-header { display: flex; flex-direction: column; gap: 6px; padding: 11px 18px 8px; border-bottom: 1px solid var(--cortex-line); flex-shrink: 0; }
   .ccm-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .ccm-title { margin: 0; font-size: 16px; font-weight: 600; color: var(--cortex-text); }
   .ccm-tabs-bar { display: flex; align-items: center; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--cortex-line); background: var(--cortex-surface-1); flex-shrink: 0; }
-  .ccm-tab { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 11px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--cortex-text-2); font: inherit; font-size: var(--cortex-t-xs); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease; }
+  .ccm-tab { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--cortex-text-2); font: inherit; font-size: var(--cortex-t-xs); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--cortex-d-fast) ease, border-color var(--cortex-d-fast) ease; }
   .ccm-tab:hover { color: var(--cortex-text); }
   .ccm-tab.active { color: var(--cortex-text); border-bottom-color: var(--cortex-accent); }
   .ccm-tab:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
@@ -354,7 +354,7 @@
   .ccm-more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 190px; padding: 4px; border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-line-strong); background: var(--cortex-surface-1); box-shadow: var(--cortex-shadow-pop); display: flex; flex-direction: column; gap: 1px; }
   .ccm-more-item { display: flex; align-items: center; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--cortex-text-2); font: inherit; font-size: var(--cortex-t-xs); text-align: left; cursor: pointer; }
   .ccm-more-item:hover, .ccm-more-item.active { background: var(--cortex-surface-2); color: var(--cortex-text); }
-  .ccm-body { flex: 1; min-height: 0; padding: 14px 18px; overflow-y: auto; }
-  .ccm-pane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .ccm-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 18px; border-top: 1px solid var(--cortex-line); background: var(--cortex-surface-1); flex-shrink: 0; }
+  .ccm-body { flex: 1; min-height: 0; padding: 11px 18px; overflow-y: auto; }
+  .ccm-pane { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .ccm-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 8px 18px; border-top: 1px solid var(--cortex-line); background: var(--cortex-surface-1); flex-shrink: 0; }
 </style>
