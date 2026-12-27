@@ -147,4 +147,73 @@ export const trustRouter = (deps: CortexOpDeps) =>
           annotationsHash: t.Optional(t.String()),
         }),
       },
+    )
+    .get(
+      "/workspaces",
+      async ({ query, set }) =>
+        runOp(
+          deps,
+          "trust.workspace.list",
+          {
+            ...(query.includeExpired === "true" ? { includeExpired: true } : {}),
+            ...(query.includeRevoked === "true" ? { includeRevoked: true } : {}),
+          },
+          set,
+        ),
+      {
+        query: t.Object({
+          includeExpired: t.Optional(t.String()),
+          includeRevoked: t.Optional(t.String()),
+        }),
+      },
+    )
+    .get(
+      "/workspaces/check",
+      async ({ query, set }) =>
+        runOp(
+          deps,
+          "trust.workspace.check",
+          {
+            path: query.path,
+            ...(query.sessionId ? { sessionId: query.sessionId } : {}),
+          },
+          set,
+        ),
+      {
+        query: t.Object({
+          path: t.String(),
+          sessionId: t.Optional(t.String()),
+        }),
+      },
+    )
+    .post(
+      "/workspaces",
+      async ({ body, set }) => runOp(deps, "trust.workspace.grant", body, set),
+      {
+        body: t.Object({
+          path: t.String(),
+          sessionId: t.Optional(t.String()),
+          sessionOnly: t.Optional(t.Boolean()),
+          reason: t.Optional(t.String()),
+        }),
+      },
+    )
+    .delete(
+      "/workspaces",
+      async ({ query, set }) =>
+        runOp(
+          deps,
+          "trust.workspace.revoke",
+          {
+            pathOrId: query.pathOrId,
+            ...(query.reason ? { reason: query.reason } : {}),
+          },
+          set,
+        ),
+      {
+        query: t.Object({
+          pathOrId: t.String(),
+          reason: t.Optional(t.String()),
+        }),
+      },
     );

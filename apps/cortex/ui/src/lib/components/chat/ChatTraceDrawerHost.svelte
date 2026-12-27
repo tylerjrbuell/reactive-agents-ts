@@ -21,7 +21,7 @@
     totals: ChatTotals | undefined;
     turns: ChatTurn[];
     sessionId: string;
-    initialTab: "context" | "steps" | "trace" | "receipt" | "ledger";
+    initialTab: "context" | "steps" | "trace" | "surface" | "receipt" | "ledger";
     onSelectTurn: (id: number) => void;
     onWidth: (w: number) => void;
     onClose: () => void;

@@ -107,7 +107,7 @@
     header={menu.header}
   />
 {/if}
-<ChatConfigDialogs open={configDialog} {cfg} patch={onPatchConfig} onClose={onCloseConfigDialog} />
+<ChatConfigDialogs open={configDialog} {sessionId} {cfg} patch={onPatchConfig} onClose={onCloseConfigDialog} />
 <div class={columnClass}>
   {#if compactionNudge}
     <ChatCompactionNudge

@@ -269,7 +269,16 @@ describe("trust.* CortexOps & /api/trust routes", () => {
     const deps = makeStubDeps(db);
 
     const trustOps = listCortexOps({ noun: "trust" }).map((o) => o.id).sort();
-    expect(trustOps).toEqual(["trust.check", "trust.grant", "trust.list", "trust.revoke"]);
+    expect(trustOps).toEqual([
+      "trust.check",
+      "trust.grant",
+      "trust.list",
+      "trust.revoke",
+      "trust.workspace.check",
+      "trust.workspace.grant",
+      "trust.workspace.list",
+      "trust.workspace.revoke",
+    ]);
 
     const grantOp = getCortexOp("trust.grant")!;
     const listOp = getCortexOp("trust.list")!;

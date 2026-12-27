@@ -21,6 +21,7 @@
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
   import ChatTurnReceipt from "$lib/components/chat/ChatTurnReceipt.svelte";
+  import ChatToolSurface from "$lib/components/chat/ChatToolSurface.svelte";
   import ChatLedgerInspector from "$lib/components/chat/ChatLedgerInspector.svelte";
   import InspectorDelegationTree from "$lib/components/chat/InspectorDelegationTree.svelte";
   import BotRightPaneBody from "$lib/components/autonomics/BotRightPaneBody.svelte";
@@ -59,17 +60,18 @@
     /** Reports a user-chosen width back to the parent. */
     onWidth: (w: number) => void;
     /** Initial tab to show when the drawer mounts. */
-    initialTab?: "context" | "steps" | "trace" | "receipt" | "ledger";
+    initialTab?: "context" | "steps" | "trace" | "surface" | "receipt" | "ledger";
     /** Called when the user picks a turn from the Context tab or selector. */
     onSelectTurn?: (id: number) => void;
   }
   const { turn, session, totals, turns = [], sessionId, onClose, overlay = false, width, onWidth, initialTab = "context", onSelectTurn }: Props = $props();
 
-  type Tab = "context" | "steps" | "trace" | "receipt" | "ledger";
+  type Tab = "context" | "steps" | "trace" | "surface" | "receipt" | "ledger";
   const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
     { id: "context", label: "Context" },
     { id: "steps", label: "Steps" },
     { id: "trace", label: "Trace" },
+    { id: "surface", label: "Tool Surface" },
     { id: "receipt", label: "Receipt" },
     { id: "ledger", label: "Ledger" },
   ];
@@ -402,16 +404,17 @@
   {#if !botCtx || botTab === "inspector"}
     <InspectorDelegationTree activeRunId={turn?.runId} />
 
-    <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 border-b border-[color:var(--cortex-line)] px-3 pt-1.5">
+    <div role="tablist" aria-label="Inspector sections" class="flex flex-shrink-0 gap-1 overflow-x-auto border-b border-[color:var(--cortex-line)] px-3 pt-1.5 cortex-no-scrollbar">
       {#each TABS as t (t.id)}
         <button
           type="button"
           role="tab"
           id="chat-trace-tab-{t.id}"
+          data-testid="chat-trace-tab-{t.id}"
           aria-selected={tab === t.id}
           aria-controls="chat-trace-panel"
           onclick={() => (tab = t.id)}
-          class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-0 border-b-2 bg-transparent px-2 py-1.5 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
+          class="-mb-px inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-0 border-b-2 bg-transparent px-2 py-1.5 text-[12px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-fill
                  {tab === t.id ? 'border-accent-fill font-medium text-[var(--cortex-text)]' : 'border-transparent text-[var(--cortex-text-2)] hover:text-[var(--cortex-text)]'}"
         >{t.label}{#if t.id === "ledger" && ledgerAttention > 0}<span class="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[var(--cortex-warn-tint)] px-1 text-[11px] font-semibold tabular-nums text-[var(--cortex-warn)]">{ledgerAttention}</span>{/if}</button>
       {/each}
@@ -436,7 +439,7 @@
         onSwitchTab={(next) => (botTab = next)}
       />
     {:else}
-    {#if (tab === "steps" || tab === "trace" || tab === "receipt") && assistantTurns.length > 1}
+    {#if (tab === "steps" || tab === "trace" || tab === "surface" || tab === "receipt") && assistantTurns.length > 1}
       <div class="flex-shrink-0 border-b border-[color:var(--cortex-line)] px-4 py-2">
         <div class="flex items-center gap-2 text-[11px] text-[var(--cortex-text-2)]">
           <label for="chat-trace-turn">Turn</label>
@@ -572,6 +575,10 @@
         {:else if trace.kind === "empty"}
           <p class="m-0 text-[12px] leading-relaxed text-[var(--cortex-text-2)]">{trace.reason}</p>
         {/if}
+      </div>
+    {:else if tab === "surface"}
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4" data-testid="chat-surface-tab">
+        <ChatToolSurface {sessionId} runId={turn?.runId} />
       </div>
     {/if}
     {#if tab === "ledger"}
