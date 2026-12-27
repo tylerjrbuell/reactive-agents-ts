@@ -1,0 +1,102 @@
+import { describe, expect, it } from "bun:test";
+import {
+  HOME_FOLDER_TRUST_NOTICE,
+  WORKSPACE_TRUST_TARGET,
+  checkWorkspaceTrustApi,
+  grantWorkspaceTrustApi,
+  isWorkspaceTrustGrantWire,
+  partitionWorkspaceTrustGrants,
+  revokeWorkspaceTrustApi,
+  workspaceTrustPersistenceLabel,
+} from "./workspace-trust.js";
+import type { TrustGrantWire } from "./trust-rules.js";
+
+const makeGrant = (overrides: Partial<TrustGrantWire> = {}): TrustGrantWire => ({
+  id: "01TEST",
+  scope: "workspace",
+  scopeOwnerId: "workspace",
+  workspaceRoot: "/Users/alice/repo",
+  target: WORKSPACE_TRUST_TARGET,
+  createdAt: 1_700_000_000_000,
+  callsUsed: 0,
+  costUsed: 0,
+  ...overrides,
+});
+
+describe("Cortex UI workspace-trust helpers (Item 355)", () => {
+  it("partitions workspace trust grants from general scoped trust rules", () => {
+    const ws = makeGrant({ id: "ws-1", target: WORKSPACE_TRUST_TARGET });
+    const rule = makeGrant({ id: "rule-1", target: "shell:bun test" });
+    const { workspaces, rules } = partitionWorkspaceTrustGrants([ws, rule]);
+
+    expect(isWorkspaceTrustGrantWire(ws)).toBe(true);
+    expect(isWorkspaceTrustGrantWire(rule)).toBe(false);
+    expect(workspaces.map((g) => g.id)).toEqual(["ws-1"]);
+    expect(rules.map((g) => g.id)).toEqual(["rule-1"]);
+  });
+
+  it("formats persistence labels for persistent vs session-only workspace grants", () => {
+    expect(workspaceTrustPersistenceLabel({ scope: "workspace" })).toBe("Trusted");
+    expect(workspaceTrustPersistenceLabel({ scope: "session" })).toBe("Session only");
+  });
+
+  it("calls /api/trust/workspaces/check, POST /api/trust/workspaces, and DELETE /api/trust/workspaces", async () => {
+    const calls: string[] = [];
+    const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+      calls.push(`${init?.method ?? "GET"} ${u}`);
+      if (u.includes("/workspaces/check")) {
+        return new Response(
+          JSON.stringify({
+            canonicalPath: "/home/alice",
+            isHomeDirectory: true,
+            trusted: false,
+            persistence: "untrusted",
+            notice: HOME_FOLDER_TRUST_NOTICE,
+            hasProjectMcp: false,
+            projectMcpServers: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if ((init?.method ?? "GET") === "POST") {
+        const grant = makeGrant({ scope: "session", workspaceRoot: "/home/alice" });
+        return new Response(
+          JSON.stringify({
+            grant,
+            status: {
+              canonicalPath: "/home/alice",
+              isHomeDirectory: true,
+              trusted: true,
+              persistence: "session-only",
+              notice: HOME_FOLDER_TRUST_NOTICE,
+              hasProjectMcp: false,
+              projectMcpServers: [],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ revoked: true, revokedIds: ["01TEST"] }), { status: 200 });
+    }) as typeof fetch;
+
+    const checked = await checkWorkspaceTrustApi("/home/alice", "sess-1", mockFetch);
+    expect(checked.ok).toBe(true);
+    if (checked.ok) {
+      expect(checked.status.isHomeDirectory).toBe(true);
+      expect(checked.status.notice).toBe(HOME_FOLDER_TRUST_NOTICE);
+    }
+
+    const granted = await grantWorkspaceTrustApi("/home/alice", { sessionId: "sess-1" }, mockFetch);
+    expect(granted.ok).toBe(true);
+    if (granted.ok) {
+      expect(granted.status.persistence).toBe("session-only");
+    }
+
+    const revoked = await revokeWorkspaceTrustApi("/home/alice", "User revoked", mockFetch);
+    expect(revoked.ok).toBe(true);
+    if (revoked.ok) expect(revoked.revoked).toBe(true);
+
+    expect(calls.length).toBe(3);
+  });
+});

@@ -26,6 +26,10 @@
     type TrustGrantWire,
     type TrustSuggestionWire,
   } from "$lib/trust-rules.js";
+  import {
+    partitionWorkspaceTrustGrants,
+    workspaceTrustPersistenceLabel,
+  } from "$lib/workspace-trust.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -74,8 +78,12 @@
     { value: "write", label: "Read & write" },
   ];
 
+  const partitioned = $derived(partitionWorkspaceTrustGrants(grants));
+  const trustedWorkspaces = $derived(
+    filterTrustGrants(partitioned.workspaces, { search, showInactive }),
+  );
   const visibleGrants = $derived(
-    filterTrustGrants(grants, { search, scope: scopeFilter, showInactive }),
+    filterTrustGrants(partitioned.rules, { search, scope: scopeFilter, showInactive }),
   );
   const grouped = $derived(groupGrantsByScope(visibleGrants));
 
@@ -271,76 +279,127 @@
     <p class="tr-err" role="alert">{loadError}</p>
   {:else if loading}
     <p class="tr-empty">Loading trust rules…</p>
-  {:else if grouped.length === 0}
-    <p class="tr-empty" data-testid="trust-rules-empty">
-      No matching trust rules. Remembered approvals from chat or desk runs appear here.
-    </p>
   {:else}
-    <div class="tr-groups">
-      {#each grouped as group (group.scope)}
-        <section class="tr-group" data-testid="trust-group-{group.scope}">
-          <h4 class="tr-group-head">
-            <span>{group.label}</span>
-            <span class="tr-group-count">{group.grants.length}</span>
-          </h4>
-          <ul class="tr-list">
-            {#each group.grants as grant (grant.id)}
-              {@const st = grantStatusOf(grant)}
-              <li class="tr-row" data-testid="trust-grant-row-{grant.id}">
-                <div class="tr-row-main">
-                  <div class="tr-row-top">
-                    <span class="tr-target">{grant.target}</span>
-                    <Badge tone={statusTone(st)}>{st}</Badge>
-                    {#if grant.effectCeiling}
-                      <Badge tone="neutral">{grant.effectCeiling}</Badge>
-                    {/if}
-                    {#if grant.workspaceRoot}
-                      <span class="tr-ws-badge" data-testid="trust-workspace-badge">
-                        <Icon name="folder" size="sm" />
-                        <span>{grant.workspaceRoot}</span>
-                      </span>
-                    {/if}
-                  </div>
-                  <div class="tr-row-meta">
-                    <span class="tr-meter" data-testid="trust-usage-meter">{formatGrantUsage(grant)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span class="tr-meter">{formatGrantTtl(grant.expiresAt)}</span>
-                    {#if grant.reason}
-                      <span aria-hidden="true">·</span>
-                      <span class="tr-reason">{grant.reason}</span>
-                    {/if}
-                  </div>
-                </div>
-                <div class="tr-row-actions">
+    {#if trustedWorkspaces.length > 0}
+      <section class="tr-group" data-testid="trusted-workspaces-section">
+        <h4 class="tr-group-head">
+          <span>Trusted Workspaces</span>
+          <span class="tr-group-count">{trustedWorkspaces.length}</span>
+        </h4>
+        <ul class="tr-list">
+          {#each trustedWorkspaces as ws (ws.id)}
+            {@const st = grantStatusOf(ws)}
+            <li class="tr-row" data-testid="trusted-workspace-row-{ws.id}">
+              <div class="tr-row-main">
+                <div class="tr-row-top">
+                  <span class="tr-ws-badge">
+                    <Icon name="folder" size="sm" />
+                    <span class="tr-target">{ws.workspaceRoot ?? ws.scopeOwnerId}</span>
+                  </span>
+                  <Badge tone={ws.scope === "session" ? "warn" : statusTone(st)}>
+                    {workspaceTrustPersistenceLabel(ws)}
+                  </Badge>
                   {#if st !== "active"}
-                    <Button
-                      size="sm"
-                      variant="default"
-                      disabled={busyId === grant.id}
-                      onclick={() => void handleRenew(grant)}
-                      data-testid="trust-renew-{grant.id}"
-                    >
-                      Renew
-                    </Button>
-                  {:else}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="trash"
-                      disabled={busyId === grant.id}
-                      onclick={() => void handleRevoke(grant)}
-                      data-testid="trust-revoke-{grant.id}"
-                    >
-                      Revoke
-                    </Button>
+                    <Badge tone={statusTone(st)}>{st}</Badge>
                   {/if}
                 </div>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/each}
-    </div>
+                {#if ws.reason}
+                  <div class="tr-row-meta">
+                    <span class="tr-reason">{ws.reason}</span>
+                  </div>
+                {/if}
+              </div>
+              <div class="tr-row-actions">
+                {#if st === "active"}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="trash"
+                    disabled={busyId === ws.id}
+                    onclick={() => void handleRevoke(ws)}
+                    data-testid="workspace-trust-revoke-{ws.id}"
+                  >
+                    Revoke
+                  </Button>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    {#if grouped.length === 0 && trustedWorkspaces.length === 0}
+      <p class="tr-empty" data-testid="trust-rules-empty">
+        No matching trust rules. Remembered approvals from chat or desk runs appear here.
+      </p>
+    {:else if grouped.length > 0}
+      <div class="tr-groups">
+        {#each grouped as group (group.scope)}
+          <section class="tr-group" data-testid="trust-group-{group.scope}">
+            <h4 class="tr-group-head">
+              <span>{group.label}</span>
+              <span class="tr-group-count">{group.grants.length}</span>
+            </h4>
+            <ul class="tr-list">
+              {#each group.grants as grant (grant.id)}
+                {@const st = grantStatusOf(grant)}
+                <li class="tr-row" data-testid="trust-grant-row-{grant.id}">
+                  <div class="tr-row-main">
+                    <div class="tr-row-top">
+                      <span class="tr-target">{grant.target}</span>
+                      <Badge tone={statusTone(st)}>{st}</Badge>
+                      {#if grant.effectCeiling}
+                        <Badge tone="neutral">{grant.effectCeiling}</Badge>
+                      {/if}
+                      {#if grant.workspaceRoot}
+                        <span class="tr-ws-badge" data-testid="trust-workspace-badge">
+                          <Icon name="folder" size="sm" />
+                          <span>{grant.workspaceRoot}</span>
+                        </span>
+                      {/if}
+                    </div>
+                    <div class="tr-row-meta">
+                      <span class="tr-meter" data-testid="trust-usage-meter">{formatGrantUsage(grant)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span class="tr-meter">{formatGrantTtl(grant.expiresAt)}</span>
+                      {#if grant.reason}
+                        <span aria-hidden="true">·</span>
+                        <span class="tr-reason">{grant.reason}</span>
+                      {/if}
+                    </div>
+                  </div>
+                  <div class="tr-row-actions">
+                    {#if st !== "active"}
+                      <Button
+                        size="sm"
+                        variant="default"
+                        disabled={busyId === grant.id}
+                        onclick={() => void handleRenew(grant)}
+                        data-testid="trust-renew-{grant.id}"
+                      >
+                        Renew
+                      </Button>
+                    {:else}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="trash"
+                        disabled={busyId === grant.id}
+                        onclick={() => void handleRevoke(grant)}
+                        data-testid="trust-revoke-{grant.id}"
+                      >
+                        Revoke
+                      </Button>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/each}
+      </div>
+    {/if}
   {/if}
 
   {#if suggestions.length > 0}

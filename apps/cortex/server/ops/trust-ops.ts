@@ -3,6 +3,8 @@
  * `trust.revoke`, `trust.check`) — single shared Effect-TS boundary consumed by
  * HTTP (`/api/trust/*` and `/api/ops/trust.*`), External MCP, CLI, and Chat.
  */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   MCPToolAnnotationsLikeSchema,
@@ -11,6 +13,10 @@ import {
   TrustEffectCeilingSchema,
   TrustGrantId,
   TrustScopeSchema,
+  checkWorkspaceTrust,
+  grantWorkspaceTrust,
+  listTrustedWorkspaces,
+  revokeWorkspaceTrust,
   type TrustGrant,
 } from "@reactive-agents/core";
 import {
@@ -131,6 +137,95 @@ const TrustCheckOutputSchema = Schema.Struct({
   expiredGrantId: optStr("Expired TrustGrant id when an expired grant triggered pause."),
   pauseReasonKind: Schema.optional(PauseReasonKindSchema),
 });
+
+const ProjectMcpServerSchema = Schema.Struct({
+  name: Schema.String,
+  command: Schema.String,
+  args: Schema.Array(Schema.String),
+});
+
+const WorkspaceTrustCheckInputSchema = Schema.Struct({
+  path: Schema.String,
+  sessionId: optStr("Optional session id for evaluating session-only workspace trust (required for $HOME)."),
+  homeDir: optStr("Optional home directory override (testing only)."),
+});
+
+const WorkspaceTrustStatusWireSchema = Schema.Struct({
+  canonicalPath: Schema.String,
+  isHomeDirectory: Schema.Boolean,
+  trusted: Schema.Boolean,
+  persistence: Schema.Literal("persistent", "session-only", "untrusted"),
+  notice: Schema.optional(Schema.String),
+  grant: Schema.optional(TrustGrantWireSchema),
+  hasProjectMcp: Schema.Boolean,
+  projectMcpServers: Schema.Array(ProjectMcpServerSchema),
+});
+
+const WorkspaceTrustGrantInputSchema = Schema.Struct({
+  path: Schema.String,
+  sessionId: optStr("Session id for session-only grants (automatically used for $HOME)."),
+  sessionOnly: Schema.optional(Schema.Boolean),
+  reason: optStr("Optional rationale for granting workspace trust."),
+  homeDir: optStr("Optional home directory override (testing only)."),
+});
+
+const WorkspaceTrustGrantOutputSchema = Schema.Struct({
+  grant: TrustGrantWireSchema,
+  status: WorkspaceTrustStatusWireSchema,
+});
+
+const WorkspaceTrustListInputSchema = Schema.Struct({
+  includeExpired: Schema.optional(Schema.Boolean),
+  includeRevoked: Schema.optional(Schema.Boolean),
+});
+
+const WorkspaceTrustListOutputSchema = Schema.Struct({
+  workspaces: Schema.Array(TrustGrantWireSchema),
+  count: Schema.Number,
+});
+
+const WorkspaceTrustRevokeInputSchema = Schema.Struct({
+  pathOrId: Schema.String,
+  reason: optStr("Optional revocation reason."),
+});
+
+const WorkspaceTrustRevokeOutputSchema = Schema.Struct({
+  pathOrId: Schema.String,
+  revoked: Schema.Boolean,
+  revokedIds: Schema.Array(Schema.String),
+});
+
+/** Inspect `<canonicalPath>/.rax/mcp.json` for project-local stdio servers. */
+function inspectProjectMcpConfig(canonicalPath: string): {
+  readonly hasProjectMcp: boolean;
+  readonly projectMcpServers: readonly { readonly name: string; readonly command: string; readonly args: readonly string[] }[];
+} {
+  if (!canonicalPath) return { hasProjectMcp: false, projectMcpServers: [] };
+  const mcpPath = join(canonicalPath, ".rax", "mcp.json");
+  if (!existsSync(mcpPath)) return { hasProjectMcp: false, projectMcpServers: [] };
+  try {
+    const parsed = JSON.parse(readFileSync(mcpPath, "utf8")) as {
+      servers?: ReadonlyArray<{ name?: unknown; command?: unknown; args?: unknown }>;
+    };
+    const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
+    const localServers = servers.flatMap((s) =>
+      typeof s.name === "string" && typeof s.command === "string" && s.command.trim().length > 0
+        ? [
+            {
+              name: s.name,
+              command: s.command,
+              args: Array.isArray(s.args)
+                ? s.args.filter((a: unknown): a is string => typeof a === "string")
+                : [],
+            },
+          ]
+        : [],
+    );
+    return { hasProjectMcp: true, projectMcpServers: localServers };
+  } catch {
+    return { hasProjectMcp: true, projectMcpServers: [] };
+  }
+}
 
 const CANONICAL_POSTURES: ReadonlySet<string> = new Set(APPROVAL_POSTURES);
 
@@ -385,6 +480,132 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
           layer: "posture" as const,
           reason: `Requires approval under "${posture}" posture for effect "${effect}".`,
           pauseReasonKind: pauseKind,
+        };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "trust.workspaceCheck",
+    summary: "Check whether a workspace root is trusted (symlink-safe, with $HOME session-only guard and .rax/mcp.json inspection).",
+    effect: "read",
+    input: WorkspaceTrustCheckInputSchema,
+    output: WorkspaceTrustStatusWireSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const store = makeSqliteTrustGrantStore(deps.db);
+        const status = yield* checkWorkspaceTrust(store, input.path, {
+          ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+          ...(input.homeDir !== undefined ? { homeDir: input.homeDir } : {}),
+        });
+        const mcp = inspectProjectMcpConfig(status.canonicalPath);
+        return {
+          canonicalPath: status.canonicalPath,
+          isHomeDirectory: status.isHomeDirectory,
+          trusted: status.trusted,
+          persistence: status.persistence,
+          ...(status.notice !== undefined ? { notice: status.notice } : {}),
+          ...(status.grant !== undefined ? { grant: status.grant } : {}),
+          hasProjectMcp: mcp.hasProjectMcp,
+          projectMcpServers: mcp.projectMcpServers.map((s) => ({
+            name: s.name,
+            command: s.command,
+            args: [...s.args],
+          })),
+        };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "trust.workspaceGrant",
+    summary: "Grant workspace trust (persisted for normal folders; automatically session-only for $HOME).",
+    effect: "write",
+    input: WorkspaceTrustGrantInputSchema,
+    output: WorkspaceTrustGrantOutputSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const store = makeSqliteTrustGrantStore(deps.db);
+        const granted = yield* grantWorkspaceTrust(store, input.path, {
+          ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+          ...(input.sessionOnly !== undefined ? { sessionOnly: input.sessionOnly } : {}),
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+          ...(input.homeDir !== undefined ? { homeDir: input.homeDir } : {}),
+        }).pipe(
+          Effect.mapError(
+            (err) =>
+              new CortexOpError({
+                code: err.code,
+                message: err.message,
+                protocolInvalidParams: true,
+              }),
+          ),
+        );
+        notifyMutated(deps, "trust");
+        const mcp = inspectProjectMcpConfig(granted.status.canonicalPath);
+        return {
+          grant: granted.grant,
+          status: {
+            canonicalPath: granted.status.canonicalPath,
+            isHomeDirectory: granted.status.isHomeDirectory,
+            trusted: granted.status.trusted,
+            persistence: granted.status.persistence,
+            ...(granted.status.notice !== undefined ? { notice: granted.status.notice } : {}),
+            grant: granted.grant,
+            hasProjectMcp: mcp.hasProjectMcp,
+            projectMcpServers: mcp.projectMcpServers.map((s) => ({
+              name: s.name,
+              command: s.command,
+              args: [...s.args],
+            })),
+          },
+        };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "trust.workspaceList",
+    summary: "List trusted workspace grants.",
+    effect: "read",
+    input: WorkspaceTrustListInputSchema,
+    output: WorkspaceTrustListOutputSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const store = makeSqliteTrustGrantStore(deps.db);
+        const workspaces = yield* listTrustedWorkspaces(store, {
+          ...(input.includeExpired !== undefined ? { includeExpired: input.includeExpired } : {}),
+          ...(input.includeRevoked !== undefined ? { includeRevoked: input.includeRevoked } : {}),
+        });
+        return {
+          workspaces: [...workspaces],
+          count: workspaces.length,
+        };
+      }),
+  }),
+
+  defineCortexOp({
+    id: "trust.workspaceRevoke",
+    summary: "Revoke workspace trust by grant ID or workspace path.",
+    effect: "write",
+    input: WorkspaceTrustRevokeInputSchema,
+    output: WorkspaceTrustRevokeOutputSchema,
+    run: (deps, input) =>
+      Effect.gen(function* () {
+        const store = makeSqliteTrustGrantStore(deps.db);
+        const res = yield* revokeWorkspaceTrust(store, input.pathOrId, {
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        }).pipe(
+          Effect.mapError(
+            (err) =>
+              new CortexOpError({
+                code: err.code,
+                message: err.message,
+              }),
+          ),
+        );
+        if (res.revoked) notifyMutated(deps, "trust");
+        return {
+          pathOrId: input.pathOrId,
+          revoked: res.revoked,
+          revokedIds: [...res.revokedIds],
         };
       }),
   }),
