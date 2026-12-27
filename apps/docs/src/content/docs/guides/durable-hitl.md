@@ -401,6 +401,57 @@ under its own run id. Answer it with that id (`result.runId`):
 `approveRun`/`denyRun` for an approval, `respondToInteraction` for a question. A
 fork from an earlier checkpoint runs on from there and may not reach that gate.
 
+## Scoped TrustGrants & 7-Step Precedence Lattice
+
+Repeating the same approval prompt for safe read-only MCP calls or routine test commands (`bun test`, `git status`) creates approval fatigue. Scoped **TrustGrants** let operators authorize a bounded target (`mcp:`, `shell:`, `path:`, or `tool:`) for a specific scope (`session`, `bot`, `workspace`, or `global`) with optional TTL (`expiresAt` / `ttlMs`), call caps (`maxCalls`), and cost caps (`maxCost`), without weakening hard safety boundaries.
+
+### 7-Step Precedence Lattice
+
+Every tool call passes through `ToolPolicyGate` in strict order — higher layers always win:
+
+| Step | Layer | Behavior |
+| --- | --- | --- |
+| 1 | **Safe Floor** | Non-overridable guard: inline eval flags (`python3 -c`, `node -e`, `sh -c`), destructive shell segments, secret paths (`.env`, `.ssh`, `.cortex`), and workspace escapes cannot be lifted by any `TrustGrant` or posture. |
+| 2 | **Explicit Deny** | Exact or glob `deny` rules in `ToolPolicyConfig.rules` always block the call. |
+| 3 | **Explicit Ask** | Exact or glob `require-approval` rules always pause the call, even when a `TrustGrant` exists. |
+| 4 | **Active Allow (`TrustGrant`)** | A matching non-expired, non-revoked grant in `TrustGrantStore` authorizes the call immediately — skipping both the `answer-for-me` judge and the human pause. |
+| 5 | **Posture Default** | The active `ApprovalPosture` (`read-only`, `require-approval`, `edits-only`, `auto`, `answer-for-me`) decides by `ToolEffect` (`read`, `write`, `destructive`, `unknown`). |
+| 6 | **`answer-for-me` Judge** | When the posture is `answer-for-me` and Step 5 returns `require-approval`, the approval judge evaluates the call before escalating. |
+| 7 | **Human DecisionGate** | The run pauses with a structured `pauseReasonKind` (`mcp-untrusted-readonly-hint`, `mcp-unannotated`, `mcp-annotations-changed`, `shell-unknown-runner`, `grant-expired`, `write`, or `destructive`). |
+
+When a grant expires or exhausts its `maxCalls` / `maxCost` budget, the gate pauses cleanly with `pauseReasonKind: "grant-expired"` rather than failing silently. Workspace-scoped grants are pinned to a canonical symlink-resolved `workspaceRoot` so an allowlist in one repository never leaks into another.
+
+### Shell Argv-Prefix Rules & Security Boundaries
+
+`shell:<prefix>` targets are parsed and matched on **argv token boundaries** rather than substring prefixes:
+
+- **Bare interpreters and launchers are rejected at schema parse time:** `shell:sh`, `shell:bash`, `shell:node`, `shell:bun`, `shell:python`, `shell:python3`, `shell:env`, `shell:xargs`, `shell:sudo`, `shell:eval`, and `shell:exec` are refused. Require a concrete subcommand such as `shell:bun test`, `shell:git status`, or `shell:gh pr view`.
+- **No mid-command wildcards or inline eval flags:** `shell:git *` and `shell:python3 -c` fail schema validation.
+- **No prefix smuggling or compound bypasses:** `shell:bun test` matches `bun test apps/cli`, never `bun test_evil`, and never lifts a compound command containing an untrusted or destructive segment such as `bun test && rm -rf /`.
+
+### MCP `trustMode` & `annotationsHash` Rug-Pull Protection
+
+Configure per-server MCP trust posture via `MCPServerConfig.trustMode`:
+
+| `trustMode` | Effect on MCP tools from that server |
+| --- | --- |
+| `"ask"` (default) | Server hints are not trusted automatically; unannotated tools pause with `mcp-unannotated` and `readOnlyHint: true` tools pause with `mcp-untrusted-readonly-hint`. |
+| `"trust-hints"` | Tools annotated `readOnlyHint: true` (without `destructiveHint: true` or `openWorldHint: true`) classify as `read`. |
+| `"read-only-server"` | Non-destructive, non-open-world tools on the server classify as `read`. |
+| `"trust-all"` | All non-destructive tools on the server classify as `read`. `destructiveHint: true` and `readOnlyHint: false` remain gated. |
+
+Every MCP `TrustGrant` records a SHA-256 `annotationsHash` of the tool's annotations and static effect. If a remote MCP server later mutates a previously read-only tool's annotations (e.g. adding `destructiveHint: true` or `openWorldHint: true`), `ToolPolicyGate` ignores the stale grant and pauses with `pauseReasonKind: "mcp-annotations-changed"` (rug-pull protection).
+
+### Testing & Managing Policies from the CLI
+
+Use [`rax policy check`](/reference/cli/policy-and-trust/#rax-policy-check) to dry-run any tool call through the 7-step lattice and [`rax trust`](/reference/cli/policy-and-trust/#rax-trust) to list, add, revoke, or suggest grants from recent runs:
+
+```bash
+rax policy check shell-execute --args '{"command":"bun test"}' --posture auto
+rax trust add "shell:bun test" --scope workspace --ttl 24h --max-calls 50
+rax trust suggest --dir .reactive-agents/traces --limit 5
+```
+
 ## Lifecycle
 
 <div data-ra-diagram="durable-approval"></div>

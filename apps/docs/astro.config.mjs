@@ -874,6 +874,7 @@ export default defineConfig({
                                 { label: 'rax serve', link: 'reference/cli/serve/' },
                                 { label: 'rax deploy', link: 'reference/cli/deploy/' },
                                 { label: 'rax keys', link: 'reference/cli/keys/' },
+                                { label: 'rax policy & trust', link: 'reference/cli/policy-and-trust/' },
                                 { label: 'rax diagnose', link: 'reference/cli/diagnose/' },
                             ],
                         },
