@@ -348,6 +348,18 @@ export class ToolService extends Context.Tag("ToolService")<
     readonly registerLazyMCPServer?: (
       config: MCPServerConnectConfig,
     ) => Effect.Effect<void, never>;
+
+    /**
+     * List the names of all MCP servers registered for cold auto-hydration.
+     *
+     * Used by the reasoning kernel's `availableToolGuard` so a direct
+     * `<server>/<tool>` call reaches `ToolService.execute`'s one-hop
+     * cold-hydration path instead of being rejected as an unknown tool.
+     *
+     * Optional so other `ToolService` implementers (mocks, replay) need not
+     * provide it.
+     */
+    readonly listLazyMCPServers?: () => Effect.Effect<readonly string[], never>;
   }
 >() {}
 
@@ -928,6 +940,9 @@ export const ToolServiceLive = Layer.effect(
       config: MCPServerConnectConfig,
     ): Effect.Effect<void, never> => lazyMCP.register(config);
 
+    const listLazyMCPServers = (): Effect.Effect<readonly string[], never> =>
+      lazyMCP.listNames();
+
     // Register built-in tools automatically
     for (const tool of builtinTools) {
       yield* registry.register(tool.definition, tool.handler);
@@ -944,6 +959,7 @@ export const ToolServiceLive = Layer.effect(
       listMCPServers,
       unregisterTool,
       registerLazyMCPServer,
+      listLazyMCPServers,
     };
   }),
 );

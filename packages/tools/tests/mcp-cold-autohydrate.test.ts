@@ -83,6 +83,7 @@ describe("ToolService.execute — cold lazy MCP auto-hydrate", () => {
     const program = Effect.gen(function* () {
       const tools = yield* ToolService;
       yield* tools.registerLazyMCPServer!(lazyConfig());
+      expect(yield* tools.listLazyMCPServers!()).toEqual(["lazy"]);
       expect(yield* tools.listMCPServers()).toHaveLength(0);
       const out = yield* tools.execute(call("lazy/echo"));
       expect(out.success).toBe(true);
