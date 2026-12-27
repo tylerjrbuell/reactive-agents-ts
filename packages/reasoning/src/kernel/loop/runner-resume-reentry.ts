@@ -176,10 +176,11 @@ function persistApprovalGrant(
   return Effect.gen(function* () {
     const storeOpt = yield* Effect.serviceOption(TrustGrantStore);
     if (Option.isNone(storeOpt)) return state;
+    const needsWorkspace =
+      grantPayload.scope === "workspace" || grantPayload.target.startsWith("path:");
     const resolvedWs =
       grantPayload.workspaceRoot ??
-      decision.workspaceRoot ??
-      (yield* currentFileRoot);
+      (needsWorkspace ? (decision.workspaceRoot ?? (yield* currentFileRoot)) : undefined);
     const ownerFallback =
       grantPayload.scope === "bot"
         ? (decision.agentId ??
