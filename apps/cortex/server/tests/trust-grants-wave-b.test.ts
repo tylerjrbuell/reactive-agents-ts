@@ -274,10 +274,10 @@ describe("trust.* CortexOps & /api/trust routes", () => {
       "trust.grant",
       "trust.list",
       "trust.revoke",
-      "trust.workspace.check",
-      "trust.workspace.grant",
-      "trust.workspace.list",
-      "trust.workspace.revoke",
+      "trust.workspaceCheck",
+      "trust.workspaceGrant",
+      "trust.workspaceList",
+      "trust.workspaceRevoke",
     ]);
 
     const grantOp = getCortexOp("trust.grant")!;

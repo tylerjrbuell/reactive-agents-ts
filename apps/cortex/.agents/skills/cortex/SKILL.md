@@ -96,3 +96,7 @@ Zero-token primitives: `matchers` (`logic`, conditions, `groups`), `config.corre
 - `trust.grant` (write) — upsert trust grant (`session`, `bot`, `workspace`, `global`). Req: `scope`, `scopeOwnerId`, `target`, `effectCeiling`; opt: `workspaceRoot`, `ttlMs`, `expiresAt`, `maxCalls`, `maxCostUsd`, `mcpTrustMode`, `annotationsHash`, `reason`.
 - `trust.revoke` (destructive) — revoke grant. Req: `grantId`; opt: `reason`.
 - `trust.check` — dry-run grant check. Req: `toolName`; opt: `args`, `effect`, `sessionId`, `botId`, `workspaceRoot`, `mcpTrustMode`, `annotationsHash`.
+- `trust.workspaceCheck` — check workspace trust and `.rax/mcp.json` servers. Req: `path`; opt: `sessionId`.
+- `trust.workspaceGrant` (write) — trust workspace (session-only for home folder). Req: `path`; opt: `sessionId`, `sessionOnly`, `reason`.
+- `trust.workspaceList` — list trusted workspaces. Opt: `includeExpired`, `includeRevoked`.
+- `trust.workspaceRevoke` (write) — revoke workspace trust by path or grant ID. Req: `pathOrId`; opt: `reason`.

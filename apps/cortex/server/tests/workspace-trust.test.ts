@@ -134,8 +134,8 @@ describe("Cortex Workspace Trust ops & /api/trust/workspaces routes (Item 355)",
     const deps = { db } as unknown as CortexOpDeps;
     const fakeHome = makeTempDir("cortex-ws-home-");
 
-    const checkOp = getCortexOp("trust.workspace.check")!;
-    const grantOp = getCortexOp("trust.workspace.grant")!;
+    const checkOp = getCortexOp("trust.workspaceCheck")!;
+    const grantOp = getCortexOp("trust.workspaceGrant")!;
 
     const before = (await Effect.runPromise(
       checkOp.run(deps, { path: fakeHome, sessionId: "chat-1", homeDir: fakeHome }),

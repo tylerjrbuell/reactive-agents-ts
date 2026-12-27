@@ -153,7 +153,7 @@ export const trustRouter = (deps: CortexOpDeps) =>
       async ({ query, set }) =>
         runOp(
           deps,
-          "trust.workspace.list",
+          "trust.workspaceList",
           {
             ...(query.includeExpired === "true" ? { includeExpired: true } : {}),
             ...(query.includeRevoked === "true" ? { includeRevoked: true } : {}),
@@ -172,7 +172,7 @@ export const trustRouter = (deps: CortexOpDeps) =>
       async ({ query, set }) =>
         runOp(
           deps,
-          "trust.workspace.check",
+          "trust.workspaceCheck",
           {
             path: query.path,
             ...(query.sessionId ? { sessionId: query.sessionId } : {}),
@@ -188,7 +188,7 @@ export const trustRouter = (deps: CortexOpDeps) =>
     )
     .post(
       "/workspaces",
-      async ({ body, set }) => runOp(deps, "trust.workspace.grant", body, set),
+      async ({ body, set }) => runOp(deps, "trust.workspaceGrant", body, set),
       {
         body: t.Object({
           path: t.String(),
@@ -203,7 +203,7 @@ export const trustRouter = (deps: CortexOpDeps) =>
       async ({ query, set }) =>
         runOp(
           deps,
-          "trust.workspace.revoke",
+          "trust.workspaceRevoke",
           {
             pathOrId: query.pathOrId,
             ...(query.reason ? { reason: query.reason } : {}),

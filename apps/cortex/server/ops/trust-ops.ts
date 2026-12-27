@@ -485,7 +485,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
   }),
 
   defineCortexOp({
-    id: "trust.workspace.check",
+    id: "trust.workspaceCheck",
     summary: "Check whether a workspace root is trusted (symlink-safe, with $HOME session-only guard and .rax/mcp.json inspection).",
     effect: "read",
     input: WorkspaceTrustCheckInputSchema,
@@ -516,7 +516,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
   }),
 
   defineCortexOp({
-    id: "trust.workspace.grant",
+    id: "trust.workspaceGrant",
     summary: "Grant workspace trust (persisted for normal folders; automatically session-only for $HOME).",
     effect: "write",
     input: WorkspaceTrustGrantInputSchema,
@@ -562,7 +562,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
   }),
 
   defineCortexOp({
-    id: "trust.workspace.list",
+    id: "trust.workspaceList",
     summary: "List trusted workspace grants.",
     effect: "read",
     input: WorkspaceTrustListInputSchema,
@@ -582,7 +582,7 @@ export const TRUST_OPS: readonly AnyCortexOp[] = [
   }),
 
   defineCortexOp({
-    id: "trust.workspace.revoke",
+    id: "trust.workspaceRevoke",
     summary: "Revoke workspace trust by grant ID or workspace path.",
     effect: "write",
     input: WorkspaceTrustRevokeInputSchema,
