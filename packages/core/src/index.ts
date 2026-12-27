@@ -688,3 +688,26 @@ export type {
   TrustGrantErrorCode,
   TrustGrantStoreService,
 } from "./services/trust-grant-store.js";
+
+// ─── One-Time Workspace Trust Primitives (Item 355) ───
+export {
+  WORKSPACE_TRUST_TARGET,
+  HOME_FOLDER_TRUST_NOTICE,
+  WORKSPACE_TRUST_OWNER,
+  resolveHomeDirectory,
+  isHomeDirectoryPath,
+  isWorkspaceTrustGrant,
+  checkWorkspaceTrust,
+  grantWorkspaceTrust,
+  listTrustedWorkspaces,
+  revokeWorkspaceTrust,
+} from "./services/workspace-trust.js";
+export type {
+  WorkspaceTrustPersistence,
+  WorkspaceTrustStatus,
+  CheckWorkspaceTrustOptions,
+  GrantWorkspaceTrustOptions,
+  GrantWorkspaceTrustResult,
+  ListTrustedWorkspacesOptions,
+  RevokeWorkspaceTrustResult,
+} from "./services/workspace-trust.js";
