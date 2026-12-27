@@ -2,7 +2,12 @@
  * Pure grouping, pagination, and tabular-time formatting helpers for the
  * unboxed Orca-style 3rd right pane (`BotInspectorOverview.svelte`).
  */
+import type { AutonomicEntry } from "./autonomics.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
+import {
+  resolveCanonicalAutonomousRun,
+  type CanonicalRunRecord,
+} from "./stores/canonical-runs.js";
 import type { TriggerRecord } from "./triggers.js";
 
 export interface GroupedBotRuns {
@@ -16,6 +21,30 @@ export interface SlicedCompletedRuns {
 }
 
 const ACTIVE_RUN_STATUSES = new Set(["running", "live", "queued", "pending"]);
+
+/** Reconcile a bot's autonomous run snapshots against live canonical run records. */
+export function reconcileBotAutonomousRuns(
+  runs: readonly BotAutonomousRunCard[],
+  canonicalRuns: Readonly<Record<string, CanonicalRunRecord>>,
+): readonly BotAutonomousRunCard[] {
+  return runs.map((run) => resolveCanonicalAutonomousRun(run, canonicalRuns));
+}
+
+/**
+ * Reconcile a bot's `processRunning` flag when every previously-active autonomous
+ * run snapshot has already settled to a terminal status in `canonicalRunsStore`.
+ */
+export function reconcileBotOverviewEntry(
+  entry: AutonomicEntry,
+  rawRuns: readonly BotAutonomousRunCard[],
+  reconciledRuns: readonly BotAutonomousRunCard[],
+): AutonomicEntry {
+  if (!entry.processRunning) return entry;
+  const hadActiveRaw = rawRuns.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
+  if (!hadActiveRaw) return entry;
+  const hasActiveReconciled = reconciledRuns.some((r) => ACTIVE_RUN_STATUSES.has(r.status));
+  return hasActiveReconciled ? entry : { ...entry, processRunning: false };
+}
 
 /** Split autonomous runs into `In progress` vs `Completed` (including failed/partial). */
 export function groupBotRuns(runs: readonly BotAutonomousRunCard[]): GroupedBotRuns {

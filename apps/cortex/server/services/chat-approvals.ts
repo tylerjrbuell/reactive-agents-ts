@@ -423,25 +423,40 @@ export class ChatApprovals {
    * The request never waits for the run: a run can work for minutes after it is told no.
    * `busy` when the chat has a turn in flight; the turn stays paused where it was.
    */
+  private normalizeGrant(
+    sessionId: string,
+    grant: TrustGrantApprovalPayload | undefined,
+  ): TrustGrantApprovalPayload | undefined {
+    if (!grant) return undefined;
+    const ownerFallback =
+      grant.scope === "bot"
+        ? (this.host.agentIdFor(sessionId) ?? sessionId)
+        : sessionId;
+    return {
+      ...grant,
+      scopeOwnerId: grant.scopeOwnerId ?? ownerFallback,
+    };
+  }
+
   private async persistGrant(sessionId: string, grant: TrustGrantApprovalPayload | undefined): Promise<void> {
-    if (!grant) return;
+    const normalized = this.normalizeGrant(sessionId, grant);
+    if (!normalized) return;
     const store = makeSqliteTrustGrantStore(this.db);
-    const ownerFallback = grant.scope === "bot" ? (this.host.agentIdFor(sessionId) ?? sessionId) : sessionId;
     const id = await Effect.runPromise(
       store
         .upsert({
-          scope: grant.scope,
-          scopeOwnerId: grant.scopeOwnerId ?? ownerFallback,
-          ...(grant.workspaceRoot !== undefined ? { workspaceRoot: grant.workspaceRoot } : {}),
-          target: grant.target,
-          ...(grant.effectCeiling !== undefined ? { effectCeiling: grant.effectCeiling } : {}),
-          ...(grant.annotationsHash !== undefined ? { annotationsHash: grant.annotationsHash } : {}),
-          ...(grant.mcpTrustMode !== undefined ? { mcpTrustMode: grant.mcpTrustMode } : {}),
-          ...(grant.expiresAt !== undefined ? { expiresAt: grant.expiresAt } : {}),
-          ...(grant.ttlMs !== undefined ? { ttlMs: grant.ttlMs } : {}),
-          ...(grant.maxCalls !== undefined ? { maxCalls: grant.maxCalls } : {}),
-          ...(grant.maxCost !== undefined ? { maxCost: grant.maxCost } : {}),
-          ...(grant.reason !== undefined ? { reason: grant.reason } : {}),
+          scope: normalized.scope,
+          scopeOwnerId: normalized.scopeOwnerId ?? sessionId,
+          ...(normalized.workspaceRoot !== undefined ? { workspaceRoot: normalized.workspaceRoot } : {}),
+          target: normalized.target,
+          ...(normalized.effectCeiling !== undefined ? { effectCeiling: normalized.effectCeiling } : {}),
+          ...(normalized.annotationsHash !== undefined ? { annotationsHash: normalized.annotationsHash } : {}),
+          ...(normalized.mcpTrustMode !== undefined ? { mcpTrustMode: normalized.mcpTrustMode } : {}),
+          ...(normalized.expiresAt !== undefined ? { expiresAt: normalized.expiresAt } : {}),
+          ...(normalized.ttlMs !== undefined ? { ttlMs: normalized.ttlMs } : {}),
+          ...(normalized.maxCalls !== undefined ? { maxCalls: normalized.maxCalls } : {}),
+          ...(normalized.maxCost !== undefined ? { maxCost: normalized.maxCost } : {}),
+          ...(normalized.reason !== undefined ? { reason: normalized.reason } : {}),
         })
         .pipe(
           Effect.map((g) => g.id),
@@ -543,16 +558,17 @@ export class ChatApprovals {
   private async carryOut(pending: ChatPendingApproval, decision: ApprovalDecision, reason?: string, opts?: Pick<DecideOptions, "grant" | "batchItemDecisions">): Promise<ChatApprovalOutcome> {
     const { sessionId, runId } = pending;
     let result: AgentResult;
+    const normalizedGrant = this.normalizeGrant(sessionId, opts?.grant);
     try {
-      if (decision === "approved" && opts?.grant) {
-        await this.persistGrant(sessionId, opts.grant);
+      if (decision === "approved" && normalizedGrant) {
+        await this.persistGrant(sessionId, normalizedGrant);
       }
       const agent = await this.host.agentFor(sessionId);
       const approveOpts =
-        reason || opts?.grant || opts?.batchItemDecisions
+        reason || normalizedGrant || opts?.batchItemDecisions
           ? {
               ...(reason ? { reason } : {}),
-              ...(opts?.grant ? { grant: opts.grant } : {}),
+              ...(normalizedGrant ? { grant: normalizedGrant } : {}),
               ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
             }
           : undefined;
@@ -587,9 +603,10 @@ export class ChatApprovals {
       return { ok: false, code: "busy", message: errorMessage(e) };
     }
     let agent: ApprovableAgent;
+    const normalizedGrant = this.normalizeGrant(sessionId, opts?.grant);
     try {
-      if (decision === "approved" && opts?.grant) {
-        await this.persistGrant(sessionId, opts.grant);
+      if (decision === "approved" && normalizedGrant) {
+        await this.persistGrant(sessionId, normalizedGrant);
       }
       agent = await this.host.agentFor(sessionId);
     } catch (e) {
@@ -599,10 +616,10 @@ export class ChatApprovals {
     this.resolving.add(runId);
     await durableApprovals.finalize(runId);
     const approveOpts =
-      reason || opts?.grant || opts?.batchItemDecisions
+      reason || normalizedGrant || opts?.batchItemDecisions
         ? {
             ...(reason ? { reason } : {}),
-            ...(opts?.grant ? { grant: opts.grant } : {}),
+            ...(normalizedGrant ? { grant: normalizedGrant } : {}),
             ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
           }
         : undefined;

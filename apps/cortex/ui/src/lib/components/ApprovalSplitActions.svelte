@@ -14,6 +14,7 @@
     type TrustScopeWire,
   } from "@reactive-agents/ui-core";
   import { portal } from "$lib/actions/portal.js";
+  import { resolveApprovalGrantScope } from "$lib/approval-split-scope.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
 
@@ -48,7 +49,7 @@
   let menuOpen = $state(false);
   let menuIndex = $state(0);
   let selectedTtlId = $state<"30m" | "24h" | "always">("30m");
-  let selectedScope = $state<TrustScopeWire>("session");
+  let scopeOverride = $state<TrustScopeWire | null>(null);
   let denying = $state(false);
   let denyReason = $state("");
   let splitEl = $state<HTMLDivElement | null>(null);
@@ -112,13 +113,19 @@
     }),
   );
 
+  const availableScopeValues = $derived(availableScopes.map((s) => s.value));
+  const highlightedScope = $derived(
+    resolveApprovalGrantScope(
+      grantOptions[menuIndex] ?? grantOptions[0] ?? { defaultScope: "session" },
+      scopeOverride,
+      availableScopeValues,
+    ),
+  );
+
   function pickOption(opt: ApprovalGrantOption): void {
+    const scope = resolveApprovalGrantScope(opt, scopeOverride, availableScopeValues);
     menuOpen = false;
-    const scope = availableScopes.some((s) => s.value === selectedScope)
-      ? selectedScope
-      : opt.defaultScope === "workspace" && !hasWorkspace
-        ? "session"
-        : opt.defaultScope;
+    scopeOverride = null;
     onApproveWithOption(opt, scope, selectedTtlId);
   }
 
@@ -209,6 +216,7 @@
             onclick={() => {
               menuOpen = !menuOpen;
               menuIndex = 0;
+              if (!menuOpen) scopeOverride = null;
             }}
           >
             <Icon name="down" size="sm" />
@@ -231,8 +239,8 @@
                   <button
                     type="button"
                     class="pill"
-                    class:active={selectedScope === s.value}
-                    onclick={() => (selectedScope = s.value)}
+                    class:active={highlightedScope === s.value}
+                    onclick={() => (scopeOverride = s.value)}
                   >
                     {s.label}
                   </button>
