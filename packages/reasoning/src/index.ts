@@ -694,3 +694,31 @@ export type {
   ReceiptToolCall,
   TerminalReceiptFacts,
 } from "./kernel/state/terminal-receipt-facts.js";
+
+// ─── Durable ChatSession Projector & Dual-Tier Compaction (Wave 2: Item 349) ───
+export {
+  SessionProjector,
+  projectSession,
+  evaluateSessionCompaction,
+  buildCompactBoundaryEntry,
+} from "./assembly/session-projector.js";
+export type {
+  SessionVolatileTurnContext,
+  SessionTier,
+  SessionCompactionStrategy,
+  SessionCompactionEvaluation,
+  SessionSpilloverRecord,
+  SessionProjectionPolicy,
+  SessionProjectionInput,
+  SessionProjection,
+  BuildCompactBoundaryParams,
+} from "./assembly/session-projector.js";
+
+// ─── Claimed-Identifier Extraction & Grounding (GH #611) ───
+export {
+  extractIdentifiers,
+  ungroundedIdentifiers,
+  identifierGroundingText,
+  identifierGroundingOfRun,
+} from "./kernel/capabilities/verify/claimed-identifiers.js";
+export type { IdentifierSources } from "./kernel/capabilities/verify/claimed-identifiers.js";

@@ -14,7 +14,25 @@ import type { ToolCallSpec } from "@reactive-agents/tools";
  * synthesis-types.ts's `SynthesisConfig`/`SynthesizedContext` types.
  */
 export type KernelMessage =
-  | { readonly role: "assistant"; readonly content: MessageContent; readonly toolCalls?: readonly ToolCallSpec[] }
+  | {
+      readonly role: "assistant";
+      readonly content: MessageContent;
+      readonly toolCalls?: readonly ToolCallSpec[];
+      /**
+       * Tool-grounded identifier strings carried from a prior session assistant
+       * turn (GH #611). When present, `identifierGroundingText` grounds only
+       * these identifiers instead of scanning freeform assistant text. An empty
+       * array explicitly denotes zero tool-grounded ids; absent keeps legacy
+       * behavior.
+       */
+      readonly groundedIds?: readonly string[];
+      /**
+       * Marks a carried prior session turn so multi-turn assembly renders the
+       * conversation thread in exact chronological order without conflating
+       * prior turns with the current turn's goal.
+       */
+      readonly sessionTurn?: true;
+    }
   | {
       readonly role: "tool_result";
       readonly toolCallId: string;
@@ -28,6 +46,8 @@ export type KernelMessage =
        * counters must skip it: a refusal is neither a failure nor a success.
        */
       readonly refused?: true;
+      /** Marks a carried prior session tool result in a multi-turn thread. */
+      readonly sessionTurn?: true;
     }
   | {
       readonly role: "user";
@@ -40,6 +60,8 @@ export type KernelMessage =
        * after the goal, and compaction never drops them.
        */
       readonly steeringId?: string;
+      /** Marks a carried prior session user turn in a multi-turn thread. */
+      readonly sessionTurn?: true;
     };
 
 /**

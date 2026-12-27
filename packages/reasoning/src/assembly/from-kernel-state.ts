@@ -156,103 +156,162 @@ export function fromKernelState(
 
   // ── 2. Build EventLog ────────────────────────────────────────────────────
   //
-  // The goal text lives in the first user message (the kernel seeds messages
-  // with [{role:"user", content: task}] — see CLAUDE.md FC thread flow).
+  // Single-turn threads (no `sessionTurn: true` messages) keep the exact
+  // historical projection; multi-turn session threads preserve exact
+  // chronological ordering across carried turns, tool exchanges, and the live
+  // current-turn goal.
   let log = new EventLog();
 
-  // A steering message is never the goal, even when it is the first user turn.
-  const firstUser = state.messages.find((m) => m.role === "user" && m.steeringId === undefined);
-  // Typed parts (Plan 9 Phase 4): the goal keeps its text for the system prompt
-  // and carries the parts only when a non-text part is present.
-  // Plan posture frames the goal the model SEES (system-prompt goal + user turn); state.messages and input.task stay raw.
-  const goalContent = frameGoalForPosture(
-    firstUser && firstUser.role === "user" ? normalizeContent(firstUser.content) : (task ?? ""),
-    posture,
-  );
-  const goalText = contentText(goalContent);
-  if (typeof goalContent !== "string") {
-    log = log.append({ kind: "goal", text: goalText, parts: goalContent });
-  } else if (goalText) {
-    log = log.append({ kind: "goal", text: goalText });
-  }
-  if (remainingGoals && remainingGoals.length > 0) {
-    log = log.append({ kind: "goal_state", remaining: remainingGoals });
-  }
+  const appendToolResultMessage = (
+    msg: Extract<KernelState["messages"][number], { readonly role: "tool_result" }>,
+  ): void => {
+    let ref: string;
+    let recovered = false;
+    if (msg.storedKey) {
+      ref = msg.storedKey;
+      if (!store.has(ref)) {
+        store.putWithRef(ref, msg.toolName, contentText(msg.content), false);
+        recovered = true;
+      }
+    } else {
+      ref = store.put(msg.toolName, contentText(msg.content));
+    }
+    const media = mediaPartsOf(msg.content);
+    log = log.append({
+      kind: "tool_result",
+      callId: msg.toolCallId,
+      ref,
+      shape: "result",
+      ...(preserveByCallId.get(msg.toolCallId) === true ? { preserve: true } : {}),
+      ...(media.length > 0 ? { parts: media } : {}),
+      ...(recovered ? { recovered: true as const } : {}),
+      ...(msg.refused === true || notRun.has(msg.toolCallId) ? { notRun: true as const } : {}),
+    });
+  };
 
-  for (const msg of state.messages) {
-    if (msg.role === "assistant") {
-      // The model's own reasoning. conversation-assembly stores it verbatim
-      // (`content: assistantThought`), and until 2026-07-10 this walk dropped
-      // it — the `thought` event kind was declared with zero writers, and
-      // every replayed assistant turn rendered `content: ""`. Wire-captured:
-      // a 6-iteration run whose every assistant turn was 0 chars, while the
-      // persona instructed "think step by step". Whether the projector
-      // RENDERS these is a separate, flag-gated decision (project-results);
-      // recording what happened is not.
-      // Typed parts (Plan 9 Phase 4 stage D2): a parts thought is recorded too,
-      // with its parts when a non-text part is present (same rule as the goal).
-      const thought = normalizeContent(msg.content);
-      const thoughtText = contentText(thought);
-      if (typeof thought !== "string") {
-        log = log.append({ kind: "thought", text: thoughtText, parts: thought });
-      } else if (thoughtText.trim().length > 0) {
-        log = log.append({ kind: "thought", text: thoughtText });
-      }
-      for (const tc of msg.toolCalls ?? []) {
-        // ToolCallSpec.arguments is Record<string,unknown> by convention; use
-        // a guard so we never cast to any.
-        const args: Record<string, unknown> =
-          tc.arguments !== null &&
-          typeof tc.arguments === "object" &&
-          !Array.isArray(tc.arguments)
-            ? (tc.arguments as Record<string, unknown>)
-            : {};
-        log = log.append({
-          kind: "tool_called",
-          tool: tc.name,
-          callId: tc.id,
-          args,
-        });
-      }
-    } else if (msg.role === "user") {
-      // Only a steering message joins the log; the goal is handled above and
-      // other user turns (seeded history) stay out of the projection.
-      if (msg.steeringId !== undefined) {
-        log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
-      }
-    } else if (msg.role === "tool_result") {
-      // Determine the ref: prefer storedKey (already in store); otherwise
-      // mint a new content-hash ref via put() so every result is reachable.
-      let ref: string;
-      let recovered = false;
-      if (msg.storedKey) {
-        ref = msg.storedKey;
-        // A stored ref the scratchpad does not hold would leave the call
-        // unanswered (projectResultsStage finds no value). Store the message's
-        // own content under the ref: it is what act built for the model (the
-        // preview). Not recallable: the scratchpad lacks the key. The event is
-        // marked so the pairing break is recorded, never silent.
-        if (!store.has(ref)) {
-          store.putWithRef(ref, msg.toolName, contentText(msg.content), false);
-          recovered = true;
-        }
-      } else {
-        // Small inline result — content not in scratchpad; store it now.
-        // Typed parts (Plan 9 Phase 4 stage E): the store holds the text view;
-        // the media parts never reach it (they would render as base64 bullets).
-        ref = store.put(msg.toolName, contentText(msg.content));
-      }
-      const media = mediaPartsOf(msg.content);
+  const appendAssistantThoughtAndCalls = (
+    msg: Extract<KernelState["messages"][number], { readonly role: "assistant" }>,
+  ): void => {
+    const thought = normalizeContent(msg.content);
+    const thoughtText = contentText(thought);
+    if (typeof thought !== "string") {
+      log = log.append({ kind: "thought", text: thoughtText, parts: thought });
+    } else if (thoughtText.trim().length > 0) {
+      log = log.append({ kind: "thought", text: thoughtText });
+    }
+    for (const tc of msg.toolCalls ?? []) {
+      const args: Record<string, unknown> =
+        tc.arguments !== null &&
+        typeof tc.arguments === "object" &&
+        !Array.isArray(tc.arguments)
+          ? (tc.arguments as Record<string, unknown>)
+          : {};
       log = log.append({
-        kind: "tool_result",
-        callId: msg.toolCallId,
-        ref,
-        shape: "result",
-        ...(preserveByCallId.get(msg.toolCallId) === true ? { preserve: true } : {}),
-        ...(media.length > 0 ? { parts: media } : {}),
-        ...(recovered ? { recovered: true as const } : {}),
-        ...(msg.refused === true || notRun.has(msg.toolCallId) ? { notRun: true as const } : {}),
+        kind: "tool_called",
+        tool: tc.name,
+        callId: tc.id,
+        args,
       });
+    }
+  };
+
+  const hasSessionTurns = state.messages.some((m) => m.sessionTurn === true);
+
+  if (!hasSessionTurns) {
+    // A steering message is never the goal, even when it is the first user turn.
+    const firstUser = state.messages.find((m) => m.role === "user" && m.steeringId === undefined);
+    // Typed parts (Plan 9 Phase 4): the goal keeps its text for the system prompt
+    // and carries the parts only when a non-text part is present.
+    // Plan posture frames the goal the model SEES (system-prompt goal + user turn); state.messages and input.task stay raw.
+    const goalContent = frameGoalForPosture(
+      firstUser && firstUser.role === "user" ? normalizeContent(firstUser.content) : (task ?? ""),
+      posture,
+    );
+    const goalText = contentText(goalContent);
+    if (typeof goalContent !== "string") {
+      log = log.append({ kind: "goal", text: goalText, parts: goalContent });
+    } else if (goalText) {
+      log = log.append({ kind: "goal", text: goalText });
+    }
+    if (remainingGoals && remainingGoals.length > 0) {
+      log = log.append({ kind: "goal_state", remaining: remainingGoals });
+    }
+
+    for (const msg of state.messages) {
+      if (msg.role === "assistant") {
+        appendAssistantThoughtAndCalls(msg);
+      } else if (msg.role === "user") {
+        if (msg.steeringId !== undefined) {
+          log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
+        }
+      } else if (msg.role === "tool_result") {
+        appendToolResultMessage(msg);
+      }
+    }
+  } else {
+    let currentGoalMsgIdx = -1;
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      const m = state.messages[i]!;
+      if (m.role === "user" && m.steeringId === undefined && m.sessionTurn !== true) {
+        currentGoalMsgIdx = i;
+        break;
+      }
+    }
+    const rawGoal =
+      currentGoalMsgIdx >= 0
+        ? normalizeContent(state.messages[currentGoalMsgIdx]!.content)
+        : (task ?? "");
+    const goalContent = frameGoalForPosture(rawGoal, posture);
+    const goalText = contentText(goalContent);
+    const goalEvent =
+      typeof goalContent !== "string"
+        ? ({ kind: "goal", text: goalText, parts: goalContent } as const)
+        : goalText
+          ? ({ kind: "goal", text: goalText } as const)
+          : undefined;
+
+    for (let i = 0; i < state.messages.length; i++) {
+      const msg = state.messages[i]!;
+      if (i === currentGoalMsgIdx) {
+        if (goalEvent !== undefined) log = log.append(goalEvent);
+        if (remainingGoals && remainingGoals.length > 0) {
+          log = log.append({ kind: "goal_state", remaining: remainingGoals });
+        }
+      } else if (msg.role === "user") {
+        if (msg.steeringId !== undefined) {
+          log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
+        } else if (msg.sessionTurn === true) {
+          const norm = normalizeContent(msg.content);
+          const text = contentText(norm);
+          if (typeof norm !== "string") {
+            log = log.append({ kind: "session_user", text, parts: norm });
+          } else {
+            log = log.append({ kind: "session_user", text });
+          }
+        }
+      } else if (msg.role === "assistant") {
+        const hasCalls = (msg.toolCalls?.length ?? 0) > 0;
+        if (msg.sessionTurn === true && !hasCalls) {
+          const norm = normalizeContent(msg.content);
+          const text = contentText(norm);
+          if (typeof norm !== "string") {
+            log = log.append({ kind: "session_assistant", text, parts: norm });
+          } else if (text.length > 0) {
+            log = log.append({ kind: "session_assistant", text });
+          }
+        } else {
+          appendAssistantThoughtAndCalls(msg);
+        }
+      } else if (msg.role === "tool_result") {
+        appendToolResultMessage(msg);
+      }
+    }
+
+    if (currentGoalMsgIdx === -1) {
+      if (goalEvent !== undefined) log = log.append(goalEvent);
+      if (remainingGoals && remainingGoals.length > 0) {
+        log = log.append({ kind: "goal_state", remaining: remainingGoals });
+      }
     }
   }
 

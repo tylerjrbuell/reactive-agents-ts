@@ -22,6 +22,7 @@ import { Effect } from "effect";
 import { EventBusLive, modelSynthesisDeliverable } from "@reactive-agents/core";
 import { unbackedClaimedActions } from "../../src/kernel/capabilities/verify/claimed-actions.js";
 import {
+  extractIdentifiers,
   identifierGroundingOfRun,
   identifierGroundingText,
   ungroundedIdentifiers,
@@ -154,5 +155,71 @@ describe("ungrounded identifiers: readers", () => {
     expect(last.decision).toBe("handoff");
     expect(String(last.state.output ?? "")).toContain("Unfinished:");
     expect(last.state.meta.deliverableDecision?.accepted).toBe(false);
+  });
+});
+
+describe("GH #611: extractIdentifiers and groundedIds filtering on carried assistant turns", () => {
+  it("extractIdentifiers scans canonical shapes, skips placeholders, and deduplicates case-insensitively", () => {
+    const uuid = "7f3c9a1e-5b2d-4e8f-9a6c-1d2e3f4a5b6c";
+    const ulid = "01HZX3Q9V6T8M2K4N7P5R1W0YB";
+    const hex = "9f86d081884c7d659a2feaa0c55ad015";
+    const text = [
+      `Sent ${REAL}, repeated ${REAL.toUpperCase()}`,
+      `uuid=${uuid} ulid=${ulid} sha=${hex}`,
+      `placeholder=0123456789abcdef0123456789abcdef dummy=00000000-0000-4000-8000-000000000001`,
+    ].join("\n");
+    expect(extractIdentifiers(text)).toEqual([REAL, uuid, hex, ulid]);
+    expect(extractIdentifiers("")).toEqual([]);
+  });
+
+  it("carried assistant message with groundedIds: [] does NOT ground a fabricated id on turn 2", () => {
+    const g = grounding([], {
+      initialMessages: [
+        { role: "user", content: TASK, sessionTurn: true },
+        { role: "assistant", content: `Delivered with messageId ${FAKE}`, groundedIds: [], sessionTurn: true },
+      ],
+    });
+    expect(ungroundedIdentifiers(`The messageId was ${FAKE}.`, g, TASK)).toEqual([FAKE]);
+  });
+
+  it("carried assistant message with groundedIds: [REAL] grounds REAL and rejects FAKE", () => {
+    const g = grounding([], {
+      initialMessages: [
+        { role: "user", content: TASK, sessionTurn: true },
+        {
+          role: "assistant",
+          content: `Sent ${REAL} and hallucinated ${FAKE}`,
+          groundedIds: [REAL],
+          sessionTurn: true,
+        },
+      ],
+    });
+    expect(ungroundedIdentifiers(`Confirmed ${REAL}.`, g, TASK)).toEqual([]);
+    expect(ungroundedIdentifiers(`Confirmed ${FAKE}.`, g, TASK)).toEqual([FAKE]);
+  });
+
+  it("carried tool_result in initialMessages grounds REAL directly", () => {
+    const g = grounding([], {
+      initialMessages: [
+        { role: "user", content: TASK, sessionTurn: true },
+        {
+          role: "tool_result",
+          toolCallId: "tc_1",
+          toolName: "send_message",
+          content: `{"ok":true,"messageId":"${REAL}"}`,
+          sessionTurn: true,
+        },
+        { role: "assistant", content: `Sent ${FAKE}`, groundedIds: [], sessionTurn: true },
+      ],
+    });
+    expect(ungroundedIdentifiers(`Confirmed ${REAL}.`, g, TASK)).toEqual([]);
+    expect(ungroundedIdentifiers(`Confirmed ${FAKE}.`, g, TASK)).toEqual([FAKE]);
+  });
+
+  it("legacy carried assistant message without groundedIds (undefined) keeps existing behavior", () => {
+    const g = grounding([], {
+      initialMessages: [{ role: "assistant", content: `Legacy carried ${FAKE}` }],
+    });
+    expect(ungroundedIdentifiers(`Confirmed ${FAKE}.`, g, TASK)).toEqual([]);
   });
 });

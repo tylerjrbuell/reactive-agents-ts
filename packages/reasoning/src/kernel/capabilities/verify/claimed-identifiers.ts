@@ -49,6 +49,27 @@ function isPlaceholder(hex: string): boolean {
 }
 
 /**
+ * Extract all non-placeholder identifier-shaped values from `text` using the
+ * canonical identifier shapes, deduplicated case-insensitively while preserving
+ * first-seen casing and discovery order (GH #611).
+ */
+export function extractIdentifiers(text: string): readonly string[] {
+  if (text.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const shape of SHAPES) {
+    for (const m of text.matchAll(shape)) {
+      const value = m[0];
+      const key = value.toLowerCase();
+      if (seen.has(key) || isPlaceholder(m[1] ?? value)) continue;
+      seen.add(key);
+      out.push(value);
+    }
+  }
+  return out;
+}
+
+/**
  * Identifier-shaped values `answer` states as facts that `grounding` does not
  * contain. `task`: the run's task text; a task that asks for generated values
  * returns none.
@@ -78,7 +99,11 @@ export interface IdentifierSources {
   readonly task: string;
   readonly systemPrompt?: string;
   readonly priorContext?: string;
-  /** Carried conversation (chat history): every role grounds. */
+  /**
+   * Carried conversation (chat history): user and tool_result roles ground
+   * directly; assistant turns with `groundedIds` ground only those ids (GH #611),
+   * while legacy assistant turns without `groundedIds` keep existing behavior.
+   */
   readonly initialMessages?: readonly KernelMessage[];
   /** The run's thread: only user and tool results ground, never the model's own earlier words. */
   readonly messages?: readonly KernelMessage[];
@@ -101,7 +126,11 @@ export const identifierGroundingOfRun = (
 
 /** Tool observations (full stored results, never model-written scratchpad notes), the task, system prompt, carried context and conversation. */
 export function identifierGroundingText(src: IdentifierSources): string {
-  const carried = (src.initialMessages ?? []).map((m) => contentText(m.content));
+  const carried = (src.initialMessages ?? []).map((m) =>
+    m.role === "assistant" && m.groundedIds !== undefined
+      ? m.groundedIds.join("\n")
+      : contentText(m.content),
+  );
   const thread = (src.messages ?? []).filter((m) => m.role !== "assistant").map((m) => contentText(m.content));
   return [
     buildEvidenceCorpusFromSteps(src.steps, src.scratchpad),
