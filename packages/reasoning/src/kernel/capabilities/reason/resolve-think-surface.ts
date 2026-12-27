@@ -37,6 +37,7 @@ import { RunEnvelope } from "../../envelope/run-envelope.js";
 import { owedToolNames, owedTools } from "../comprehend/owed-tools.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
+import { META_TOOLS } from "../../state/kernel-constants.js";
 
 /** Trace `guard` name of the event recording owed tools the surface pinned (comprehend/owed-tools.ts). */
 export const OWED_TOOL_PINNED_GUARD = "owed-tool-pinned";
@@ -217,11 +218,11 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
     // Tools of a server this run loaded join the pre-prune set, so the allocator
     // budgets them (full / compact / index) instead of leaving them to a name in
     // the task. Never `discovered`: that pins full schemas outside the allocator.
-    const allowedNow = dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps) ?? [];
+    const allowedNow = dynamicAllowedFromLoadedMcp(input.allowedTools, state.steps);
     const loaded = loadedMcpPatterns(state.steps);
     const have = new Set(augmentedToolSchemas.map((t) => t.name));
     const hydrated = liveCatalog.filter(
-      (t) => !have.has(t.name) && matchesAllowedTool(t.name, [...loaded]) && (allowedNow.length === 0 || matchesAllowedTool(t.name, allowedNow)),
+      (t) => !have.has(t.name) && matchesAllowedTool(t.name, [...loaded]) && (allowedNow === undefined || matchesAllowedTool(t.name, allowedNow)),
     );
     const isLoaded = (t: ToolSchema): boolean => matchesAllowedTool(t.name, [...loaded]);
     const mcpOffered = augmentedToolSchemas.filter((t) => classifyToolProvenance(t.name, t.scope) === "mcp");
@@ -234,8 +235,14 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
           .map((s) => s.loadToolName ?? "load_mcp_server"),
       ),
     ];
+    const allowFilteredAugmented =
+      allowedNow !== undefined && allowedNow.length === 0
+        ? augmentedToolSchemas.filter(
+            (t) => META_TOOLS.has(t.name) || t.name === requestUserInputTool.name || t.name === ABSTAIN_TOOL_NAME,
+          )
+        : [...augmentedToolSchemas, ...hydrated];
     const resolvedSurface = resolveToolSurface({
-      augmented: withComputeToolSchema([...augmentedToolSchemas, ...hydrated], input.allToolSchemas, offload),
+      augmented: withComputeToolSchema(allowFilteredAugmented, input.allToolSchemas, offload && (allowedNow === undefined || matchesAllowedTool("code-execute", allowedNow))),
       finalAnswerSchema: {
         name: finalAnswerTool.name,
         description: finalAnswerTool.description,
@@ -247,7 +254,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       requiredTools: classifiedRequired,
       ...(goalRequiredTools.length > 0 ? { goalRequiredTools } : {}),
       relevantTools: classifiedRelevant,
-      allowedTools: allowedNow,
+      allowedTools: allowedNow ?? [],
       forbiddenTools: deniedToolNames,
       toolsUsed: state.toolsUsed,
       discovered,

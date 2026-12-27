@@ -760,6 +760,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             return { success: result.success, output: result.output };
           }
           entry?.onResult?.(result); // the resumed run's receipt, under the Cortex run id its events are filed under
+          yield* Effect.promise(() => runCostSettled(result));
           yield* Effect.promise(() => durableApprovals.finalize(String(runId)));
           return { success: result.success, output: result.output };
         }),

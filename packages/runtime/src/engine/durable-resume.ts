@@ -280,10 +280,10 @@ export const getPendingApprovalAt = (params: DurableStoreRef & {
     return yield* store.getPendingApproval(params.runId);
   }).pipe(Effect.provide(runStoreLayerFor(params)));
 
-/** What a run row says for the whole life of the run: its owner, its lineage and its working directory. */
+/** What a run row says for the whole life of the run: its owner, lineage, workspace and model override. */
 export type KeptRunFields = Pick<
   RunRecord,
-  "userId" | "orgId" | "forkedFrom" | "forkedAtIteration" | "continuedFrom" | "workspace"
+  "userId" | "orgId" | "forkedFrom" | "forkedAtIteration" | "continuedFrom" | "workspace" | "modelOverride"
 >;
 
 /** The {@link KeptRunFields} `from` names; an unset one is left out, so a spread never clears it. */
@@ -294,6 +294,7 @@ const keptFields = (from: KeptRunFields): KeptRunFields => ({
   ...(from.forkedAtIteration !== undefined ? { forkedAtIteration: from.forkedAtIteration } : {}),
   ...(from.continuedFrom !== undefined ? { continuedFrom: from.continuedFrom } : {}),
   ...(from.workspace !== undefined ? { workspace: from.workspace } : {}),
+  ...(from.modelOverride !== undefined ? { modelOverride: from.modelOverride } : {}),
 });
 
 /**

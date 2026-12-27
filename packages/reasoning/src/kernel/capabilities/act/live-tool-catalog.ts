@@ -4,8 +4,10 @@
  * capability that asks "does this tool exist?" (discover-tools, the think
  * surface, availableToolGuard, the healer) reads the catalog through here.
  */
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import type { ToolSchema } from "../attend/tool-formatting.js";
+import { RunEnvelope } from "../../envelope/run-envelope.js";
+import type { KernelInput } from "../../state/kernel-state.js";
 
 /** The slice of ToolService the accessor needs; the kernel's narrow instance type satisfies it. */
 export interface LiveToolSource {
@@ -17,6 +19,7 @@ export interface LiveToolSource {
     }[],
     never
   >;
+  readonly listLazyMCPServers?: () => Effect.Effect<readonly string[], never>;
 }
 
 /**
@@ -44,3 +47,39 @@ export const liveToolCatalog = (
         ),
         Effect.catchAllDefect(() => Effect.succeed(base)),
       );
+
+type GuardInputWithLazy = KernelInput & { readonly lazyMcpServers?: ReadonlySet<string> };
+
+/** Enrich `input` for the guard chain with the live tool catalog and registered lazy MCP server names. */
+export const withLiveGuardInput = (
+  input: KernelInput,
+  allToolSchemas: readonly ToolSchema[],
+  toolService: LiveToolSource | undefined,
+): Effect.Effect<KernelInput, never> =>
+  Effect.gen(function* () {
+    const names = new Set<string>();
+    if (toolService?.listLazyMCPServers) {
+      const registered = yield* toolService.listLazyMCPServers().pipe(
+        Effect.catchAllDefect(() => Effect.succeed([] as readonly string[])),
+      );
+      for (const n of registered) names.add(n);
+    }
+    const envOpt = yield* Effect.serviceOption(RunEnvelope);
+    const available = Option.getOrUndefined(envOpt)?.rails.availableLazyServers?.() ?? [];
+    for (const s of available) names.add(s.name);
+    const enriched: GuardInputWithLazy = {
+      ...input,
+      allToolSchemas,
+      ...(names.size > 0 ? { lazyMcpServers: names } : {}),
+    };
+    return enriched;
+  });
+
+/** True when `toolName` is `<server>/<tool>` for a registered lazy MCP server. */
+export const isRegisteredLazyMcpTool = (toolName: string, input: KernelInput): boolean => {
+  const lazy = (input as GuardInputWithLazy).lazyMcpServers;
+  if (lazy === undefined || lazy.size === 0) return false;
+  const slash = toolName.indexOf("/");
+  if (slash <= 0 || slash === toolName.length - 1) return false;
+  return lazy.has(toolName.slice(0, slash));
+};

@@ -29,6 +29,7 @@
 import { Context, Deferred, Effect, Exit, Layer, Option } from "effect";
 import type { AskUserRail, BlockApprovalDecider } from "@reactive-agents/reasoning";
 import { currentRunContext, getRunSlot, runControllerSlot } from "@reactive-agents/core/internal/run-scope";
+import { EventBus } from "@reactive-agents/core";
 import type {
   InteractionQuestion,
   PauseReasonKind,
@@ -233,6 +234,27 @@ export const makeHumanGate = (defaults: HumanGateDefaults = {}): HumanGateServic
       const result = yield* resultOf(request.runId);
       yield* Effect.sync(() => waiters.set(request.runId, [...(waiters.get(request.runId) ?? []), waiter]));
       for (const listener of listeners.get(request.runId) ?? []) yield* listener(request);
+      if (request.kind === "approval") {
+        const busOpt = yield* Effect.serviceOption(EventBus);
+        if (Option.isSome(busOpt)) {
+          yield* busOpt.value
+            .publish({
+              _tag: "ApprovalRequested",
+              runId: request.runId,
+              taskId: request.runId,
+              gateId: request.gateId,
+              toolName: request.toolName,
+              args: request.args,
+              ...(request.subAgent !== undefined ? { subAgent: request.subAgent } : {}),
+              ...(request.pauseReasonKind !== undefined ? { pauseReasonKind: request.pauseReasonKind } : {}),
+              ...(request.effect !== undefined ? { effect: request.effect } : {}),
+              ...(request.reason !== undefined ? { reason: request.reason } : {}),
+              ...(request.batch !== undefined ? { batch: request.batch } : {}),
+              timestamp: request.requestedAt,
+            })
+            .pipe(Effect.catchAll(() => Effect.void));
+        }
+      }
 
       const ended = runEnded(yield* getRunSlot(runControllerSlot));
       const timeoutMs =

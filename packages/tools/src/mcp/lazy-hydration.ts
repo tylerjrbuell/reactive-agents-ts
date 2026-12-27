@@ -55,6 +55,8 @@ export interface LazyMCPHydrator {
   readonly get: (
     serverName: string,
   ) => Effect.Effect<MCPServerConnectConfig | undefined, never>;
+  /** Names of all registered lazy MCP servers. */
+  readonly listNames: () => Effect.Effect<readonly string[], never>;
   /**
    * Run `connect` for `serverName` once however many callers race: the first
    * caller connects, concurrent callers await the same result. A failure is
@@ -82,6 +84,9 @@ export const makeLazyMCPHydrator: Effect.Effect<LazyMCPHydrator> = Effect.gen(
       serverName: string,
     ): Effect.Effect<MCPServerConnectConfig | undefined, never> =>
       Ref.get(servers).pipe(Effect.map((m) => m.get(serverName)));
+
+    const listNames = (): Effect.Effect<readonly string[], never> =>
+      Ref.get(servers).pipe(Effect.map((m) => [...m.keys()]));
 
     const hydrate = (
       serverName: string,
@@ -111,6 +116,6 @@ export const makeLazyMCPHydrator: Effect.Effect<LazyMCPHydrator> = Effect.gen(
         );
       });
 
-    return { register, get, hydrate };
+    return { register, get, listNames, hydrate };
   },
 );

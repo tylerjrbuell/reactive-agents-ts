@@ -109,6 +109,8 @@ interface PendingApprovalBase {
    * keeps the resumed run's receipt through it. A chat-owned run lands its own result.
    */
   readonly onResult?: (result: unknown) => void;
+  /** Optional cleanup (e.g. event-bus unsubscribe) invoked right before the retained agent is disposed. */
+  readonly onDispose?: () => void;
 }
 
 /** A registered paused run: agent-owned (runner/gateway) or owner-managed (chat). */
@@ -618,6 +620,11 @@ export const durableApprovals = {
       emitResourceChanged("approvals", "finalized", durableRunId);
       emitResourceChanged("interactions", "finalized", durableRunId);
       try {
+        entry.onDispose?.();
+      } catch {
+        /* cleanup is best-effort */
+      }
+      try {
         await agent.dispose();
       } catch {
         /* dispose is best-effort */
@@ -644,6 +651,13 @@ export const durableApprovals = {
     pending.delete(durableRunId);
     emitResourceChanged("approvals", "finalized", durableRunId);
     emitResourceChanged("interactions", "finalized", durableRunId);
+    if (entry?.onDispose) {
+      try {
+        entry.onDispose();
+      } catch {
+        /* cleanup is best-effort */
+      }
+    }
     if (entry?.agent) {
       try {
         await entry.agent.dispose();

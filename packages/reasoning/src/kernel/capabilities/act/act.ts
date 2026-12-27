@@ -64,7 +64,7 @@ import { blockingCompletionGaps } from "../verify/completion-gap.js";
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
 import { syncRoundScratchpad } from "./scratchpad-sync.js";
-import { liveToolCatalog } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
+import { liveToolCatalog, withLiveGuardInput } from "./live-tool-catalog.js"; import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../../kernel/state/kernel-constants.js";
 import { emitErrorSwallowed, errorTag, type KernelMessageLike } from "@reactive-agents/core";
 
@@ -183,7 +183,7 @@ export function handleActing(
       (exposedToolNamesCache ??= new Set(filteredToolSchemas.map((s) => s.name)))
 
     const allHealingSchemas = (yield* liveToolCatalog(input.allToolSchemas ?? input.availableToolSchemas ?? [], Option.getOrUndefined(toolService))) as typeof filteredToolSchemas; // live full registry: healer + availableToolGuard
-    const guardInput = { ...input, allToolSchemas: allHealingSchemas } as typeof input;
+    const guardInput = yield* withLiveGuardInput(input, allHealingSchemas, Option.getOrUndefined(toolService));
 
     // Shared healer — repairs fuzzy tool names, param aliases, paths, types.
     // Applied on EVERY call (single-call path AND parallel-batch members) so a

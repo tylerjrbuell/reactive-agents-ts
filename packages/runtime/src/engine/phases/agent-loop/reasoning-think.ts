@@ -373,7 +373,7 @@ export const runReasoningThink = (
         | number
         | undefined,
       environmentContext,
-      allowedTools: effectiveAllowedTools.length > 0 ? effectiveAllowedTools : undefined,
+      allowedTools: config.allowedTools !== undefined ? effectiveAllowedTools : (effectiveAllowedTools.length > 0 ? effectiveAllowedTools : undefined),
       metaTools: config.metaTools,
       briefResolvedSkills: briefResolvedSkillsFromMetadata(c.metadata),
       skillsContext,

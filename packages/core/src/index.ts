@@ -359,6 +359,8 @@ export type {
   BackgroundProcessCompletedEvent,
   BackgroundProcessEvent,
 } from "./types/events/background-process.js";
+// Live human-gate approval wait event on EventBus (ApprovalRequested).
+export type { ApprovalRequestedEvent } from "./types/events/approval-requested.js";
 // Plan primitive: plan IS the advisory checklist (plan/execute posture).
 export {
   PlanSchema,

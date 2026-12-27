@@ -335,11 +335,11 @@ export function evaluateToolPolicy(toolName: string, policy: ToolPolicy): ToolPo
       message: `[Tool "${toolName}" is forbidden by contract — blocked.]`,
     };
   }
-  const allowed = policy.allowedTools ?? [];
-  if (allowed.length > 0 && !matchesAllowedTool(toolName, allowed)) {
+  const allowed = policy.allowedTools;
+  if (allowed !== undefined && !matchesAllowedTool(toolName, allowed)) {
     return {
       blocked: true,
-      message: `[Tool "${toolName}" is not in allowedTools — blocked. Allowed: ${allowed.join(", ")}]`,
+      message: `[Tool "${toolName}" is not in allowedTools — blocked. Allowed: ${allowed.join(", ") || "(none)"}]`,
     };
   }
   return { blocked: false };
