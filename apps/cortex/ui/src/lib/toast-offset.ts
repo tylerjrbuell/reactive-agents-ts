@@ -62,14 +62,14 @@ export function toastTopBelowHeader(headerBottom: number | null): number {
 }
 
 /**
- * Keep completion and notice toasts in the bottom-right corner across all routes:
- * Beacon lifts above its prompt bar, and Chat / Autonomic Home Chat lift above
- * the bottom status bar so toasts never cover the top-right Inspector's
- * clickable `Trace / Receipt / Ledger` tabs.
+ * Dock completion and notice toasts top-right below the TopBar across all routes
+ * so toasts never overlap ServerDetail's All tools filter, Beacon's prompt bar,
+ * or the chat To-do dock / composer at 1280x720. On Chat / Autonomics, `ToastContainer`
+ * still shifts the stack left of the open Inspector via `--cx-toast-right`.
  */
 export function toastPlacementFor(pathname: string, _headerBottom: number | null = null): ToastPlacement {
   return {
-    vertical: "bottom",
+    vertical: "top",
     top: HEADER_TOAST_TOP_PX,
     bottom: toastBottomFor(pathname),
   };

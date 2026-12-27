@@ -194,28 +194,52 @@ describe("ServerOptionsPane", () => {
   });
 });
 
-describe("ServerDetail 1-click trustAnnotations toggle", () => {
-  test("renders 1-click Trust read-only hints switch reflecting row.config.trustAnnotations", async () => {
-    const baseProps = {
-      tools: [],
-      testResult: null,
-      testing: false,
-      refreshing: false,
-      saving: false,
-      onTest: noop,
-      onRefresh: noop,
-      onToggleEnabled: noop,
-      onEdit: noop,
-      onRemove: noop,
-      onSaveOptions: noop,
-      onSaveCredentials: noop,
-    };
-    const offHtml = markup(await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: {} }) }));
-    expect(text(offHtml)).toContain("Trust read-only hints");
-    expect(offHtml).toMatch(/id="sd-trust-hints"[^>]*aria-checked="false"/);
+describe("ServerDetail trustMode single control + Auto default badge", () => {
+  const baseProps = {
+    tools: [],
+    testResult: null,
+    testing: false,
+    refreshing: false,
+    saving: false,
+    onTest: noop,
+    onRefresh: noop,
+    onToggleEnabled: noop,
+    onEdit: noop,
+    onRemove: noop,
+    onSaveOptions: noop,
+    onSaveCredentials: noop,
+  };
 
-    const onHtml = markup(await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: { trustAnnotations: true } }) }));
-    expect(onHtml).toMatch(/id="sd-trust-hints"[^>]*aria-checked="true"/);
+  test("unset trustMode renders single server-trust-mode-select with Auto default badge and no sd-trust-hints switch", async () => {
+    const html = markup(await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: {} }) }));
+    expect(html).toContain('data-testid="server-trust-mode-select"');
+    expect(html).toContain('class="sd-trust-select');
+    expect(html).toContain('data-testid="server-trust-auto-badge"');
+    expect(text(html)).toContain("Auto default");
+    expect(html).not.toContain('id="sd-trust-hints"');
+
+    const src = readFileSync(dir("ServerDetail.svelte"), "utf8");
+    expect(src).toMatch(/\.sd-trust-select \{[^}]*min-width:\s*215px/);
+    expect(src).toMatch(/\.sd-auto-badge \{[^}]*flex:\s*none;/);
+  });
+
+  test("explicit trustMode ('ask' or 'trust-hints') hides Auto default badge and never renders sd-trust-hints", async () => {
+    const askHtml = markup(
+      await renderComponent(dir("ServerDetail.svelte"), { ...baseProps, row: row({ config: { trustMode: "ask" } }) }),
+    );
+    expect(askHtml).toContain('data-testid="server-trust-mode-select"');
+    expect(askHtml).not.toContain('data-testid="server-trust-auto-badge"');
+    expect(askHtml).not.toContain('id="sd-trust-hints"');
+
+    const hintsHtml = markup(
+      await renderComponent(dir("ServerDetail.svelte"), {
+        ...baseProps,
+        row: row({ config: { trustMode: "trust-hints" } }),
+      }),
+    );
+    expect(hintsHtml).toContain('data-testid="server-trust-mode-select"');
+    expect(hintsHtml).not.toContain('data-testid="server-trust-auto-badge"');
+    expect(hintsHtml).not.toContain('id="sd-trust-hints"');
   });
 });
 

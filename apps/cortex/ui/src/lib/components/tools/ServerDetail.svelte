@@ -45,6 +45,7 @@
     onTest: () => void;
     onRefresh: () => void;
     onToggleEnabled: (enabled: boolean) => void;
+    /** Kept optional for backwards-compatible callers; trustMode is edited via `onSaveOptions`. */
     onToggleTrustAnnotations?: (trust: boolean) => void;
     onEdit: () => void;
     onRemove: () => void;
@@ -58,7 +59,7 @@
     onCancelSignIn?: () => void;
     onSignOut?: () => void;
   }
-  const { row, tools, toolsError = null, testResult, testing, refreshing, saving, now = Date.now(), checking = false, credentialsVersion = 0, onTest, onRefresh, onToggleEnabled, onToggleTrustAnnotations, onEdit, onRemove, onSaveOptions, onSaveCredentials, auth, authBusy = false, onSignIn = () => undefined, onCancelSignIn = () => undefined, onSignOut = () => undefined }: Props = $props();
+  const { row, tools, toolsError = null, testResult, testing, refreshing, saving, now = Date.now(), checking = false, credentialsVersion = 0, onTest, onRefresh, onToggleEnabled, onEdit, onRemove, onSaveOptions, onSaveCredentials, auth, authBusy = false, onSignIn = () => undefined, onCancelSignIn = () => undefined, onSignOut = () => undefined }: Props = $props();
 
   /** The last check or Test said "sign in first", and no login is stored yet. */
   const wantsSignIn = $derived(auth !== undefined && auth.state === "absent" && (auth.authRequired || (testResult !== null && !testResult.ok && testResult.authRequired === true)));
@@ -68,9 +69,6 @@
   const failure = $derived(failureOf(row));
   const enabled = $derived(row.enabled !== false);
   const trustModeValue = $derived(resolveMcpTrustModeSelectValue(row.config));
-  const trustAnnotations = $derived(
-    trustModeValue === "trust-hints" || row.config.trustAnnotations === true,
-  );
   function handleTrustModeChange(next: string) {
     if (next === "") {
       void onSaveOptions({
@@ -89,10 +87,6 @@
       ...(mode === "read-only-server" ? { readOnlyMode: "all" as const } : {}),
     });
   }
-  function handleToggleTrust(next: boolean) {
-    if (onToggleTrustAnnotations) onToggleTrustAnnotations(next);
-    else void onSaveOptions({ ...mcpDraftFromRow(row), trustAnnotations: next, trustMode: next ? "trust-hints" : "ask" });
-  }
   const keysOf = (v: unknown): string => (v !== null && typeof v === "object" ? Object.keys(v).join(",") : "");
   const credentialKeys = $derived(`${credentialsVersion}|${keysOf(row.config.env)}|${keysOf(row.config.headers)}`);
   const TABS = DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }));
@@ -109,21 +103,19 @@
       <Switch id="sd-enabled" label={enabled ? "Enabled" : "Disabled"} checked={enabled} onchange={onToggleEnabled} />
       {#if enabled}
         <div class="sd-trust" data-testid="server-trust-mode-select">
-          <Select
-            id="sd-trust-mode"
-            value={trustModeValue}
-            options={MCP_TRUST_MODE_SELECT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-            disabled={saving}
-            onchange={handleTrustModeChange}
-          />
+          <div class="sd-trust-select">
+            <Select
+              id="sd-trust-mode"
+              value={trustModeValue}
+              options={MCP_TRUST_MODE_SELECT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+              disabled={saving}
+              onchange={handleTrustModeChange}
+            />
+          </div>
+          {#if trustModeValue === ""}
+            <span class="sd-auto-badge" data-testid="server-trust-auto-badge">Auto default</span>
+          {/if}
         </div>
-        <Switch
-          id="sd-trust-hints"
-          label="Trust read-only hints"
-          checked={trustAnnotations}
-          disabled={saving}
-          onchange={handleToggleTrust}
-        />
       {/if}
       <Button size="sm" icon="play" disabled={testing || !enabled} onclick={onTest}>{testing ? "Testing…" : "Test"}</Button>
       <Button size="sm" icon="retry" disabled={refreshing || !enabled} onclick={onRefresh}>{refreshing ? "Refreshing…" : "Refresh tools"}</Button>
@@ -178,7 +170,22 @@
   h3 { margin: 0; font-family: var(--cortex-font-data); font-size: var(--cortex-t-md); font-weight: 600; color: var(--cortex-text); }
   .sd-meta { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .sd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .sd-trust { min-width: 175px; }
+  .sd-trust { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .sd-trust-select { min-width: 215px; flex: 0 1 auto; }
+  .sd-auto-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 2px 7px;
+    border-radius: var(--cortex-r-chip);
+    border: 1px solid color-mix(in srgb, var(--cortex-accent) 32%, var(--cortex-line));
+    background: var(--cortex-accent-tint);
+    color: var(--cortex-accent);
+    font-family: var(--cortex-font-ui);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
   .sd-test { margin: 0; padding: 8px 10px; border-radius: var(--cortex-r-ctl); background: var(--cortex-ok-tint, var(--cortex-surface-2)); color: var(--cortex-ok); font-size: var(--cortex-t-sm); }
   .sd-test.bad { background: var(--cortex-bad-tint); color: var(--cortex-bad); }
   .sd-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }

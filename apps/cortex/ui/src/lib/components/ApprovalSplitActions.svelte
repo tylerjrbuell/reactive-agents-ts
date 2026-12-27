@@ -117,16 +117,17 @@
   );
 
   const availableScopeValues = $derived(availableScopes.map((s) => s.value));
-  const highlightedScope = $derived(
-    resolveApprovalGrantScope(
-      grantOptions[menuIndex] ?? grantOptions[0] ?? { defaultScope: "session" },
-      scopeOverride,
-      availableScopeValues,
-    ),
+  const activeScope = $derived(
+    scopeOverride ??
+      resolveApprovalGrantScope(
+        grantOptions[0] ?? { defaultScope: "session" },
+        null,
+        availableScopeValues,
+      ),
   );
 
   function pickOption(opt: ApprovalGrantOption): void {
-    const scope = resolveApprovalGrantScope(opt, scopeOverride, availableScopeValues);
+    const scope = resolveApprovalGrantScope(opt, activeScope, availableScopeValues);
     menuOpen = false;
     scopeOverride = null;
     onApproveWithOption(opt, scope, selectedTtlId);
@@ -242,7 +243,8 @@
                   <button
                     type="button"
                     class="pill"
-                    class:active={highlightedScope === s.value}
+                    class:active={activeScope === s.value}
+                    data-testid="scope-pill-{s.value}"
                     onclick={() => (scopeOverride = s.value)}
                   >
                     {s.label}
@@ -265,7 +267,7 @@
             </div>
             <div class="menu-opts">
               {#each grantOptions as opt, idx (opt.id)}
-                {@const effectiveScope = resolveApprovalGrantScope(opt, scopeOverride, availableScopeValues)}
+                {@const effectiveScope = resolveApprovalGrantScope(opt, activeScope, availableScopeValues)}
                 <button
                   type="button"
                   role="menuitem"

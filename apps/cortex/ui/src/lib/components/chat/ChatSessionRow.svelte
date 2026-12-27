@@ -42,8 +42,8 @@
 
 <svelte:document onpointerdown={onDocPointer} />
 
-<div class="session" class:active bind:this={root} data-testid="chat-session-row">
-  <button type="button" class="select" aria-current={active ? "page" : undefined} onclick={onSelect}>
+<div class="session" class:active bind:this={root} data-testid="chat-session-row" data-session-id={row.sessionId}>
+  <button type="button" class="select" data-testid="chat-session-item" data-session-id={row.sessionId} aria-current={active ? "page" : undefined} onclick={onSelect}>
     <span class="name" use:tooltip={row.name}>{row.name}</span>
     <span class="meta">
       {#if row.model}<span class="model">{row.model}</span>{/if}
