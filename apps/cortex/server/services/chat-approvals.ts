@@ -35,7 +35,7 @@ import { closeHeldChatRun } from "../db/held-run-close.js";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
-import { decodePausedLeg, encodePausedLeg } from "./chat-paused-leg.js";
+import { decodePausedLeg, encodePausedLeg, projectPausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
 import { durableApprovals, type ApprovalDecision, type DecideOptions, type DecideResult, type PendingGate } from "./durable-approvals.js";
 import { cortexLog } from "../cortex-log.js";
@@ -60,6 +60,10 @@ export interface ChatPendingApproval {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  /** Folded pre-pause trace projected from `leg_events_json` so pre-pause tool calls and thinking stay visible while paused and after reload. */
+  readonly pausedTurnTrace?: StoredTurnTrace;
+  /** Bounded pre-pause narration streamed before the approval pause (absent when none). */
+  readonly pausedNarration?: string;
 }
 
 /** A chat turn paused on `request_user_input`, as the REST API returns it. */
@@ -163,6 +167,7 @@ const rowToPending = (r: Row): ChatPendingApproval => {
       meta = {};
     }
   }
+  const projected = projectPausedLeg(r.leg_events_json);
   return {
     runId: r.run_id,
     sessionId: r.session_id,
@@ -179,6 +184,8 @@ const rowToPending = (r: Row): ChatPendingApproval => {
     ...(meta.callsUsed !== undefined ? { callsUsed: meta.callsUsed } : {}),
     ...(meta.maxCalls !== undefined ? { maxCalls: meta.maxCalls } : {}),
     ...(meta.judgeRationale !== undefined ? { judgeRationale: meta.judgeRationale } : {}),
+    ...(projected.pausedTurnTrace !== undefined ? { pausedTurnTrace: projected.pausedTurnTrace } : {}),
+    ...(projected.pausedNarration !== undefined ? { pausedNarration: projected.pausedNarration } : {}),
   };
 };
 
@@ -431,10 +438,19 @@ export class ChatApprovals {
     const ownerFallback =
       grant.scope === "bot"
         ? (this.host.agentIdFor(sessionId) ?? sessionId)
-        : sessionId;
+        : grant.scope === "global"
+          ? "global"
+          : sessionId;
+    const { workspaceRoot, ...rest } = grant;
+    // Never stamp a per-session scratch workspaceRoot onto a global grant (matches across all sessions).
+    const keepWorkspace =
+      grant.scope !== "global" || grant.target.startsWith("path:");
     return {
-      ...grant,
+      ...rest,
       scopeOwnerId: grant.scopeOwnerId ?? ownerFallback,
+      ...(keepWorkspace && workspaceRoot !== undefined && workspaceRoot.trim().length > 0
+        ? { workspaceRoot }
+        : {}),
     };
   }
 
@@ -446,7 +462,7 @@ export class ChatApprovals {
       store
         .upsert({
           scope: normalized.scope,
-          scopeOwnerId: normalized.scopeOwnerId ?? sessionId,
+          scopeOwnerId: normalized.scopeOwnerId ?? (normalized.scope === "global" ? "global" : sessionId),
           ...(normalized.workspaceRoot !== undefined ? { workspaceRoot: normalized.workspaceRoot } : {}),
           target: normalized.target,
           ...(normalized.effectCeiling !== undefined ? { effectCeiling: normalized.effectCeiling } : {}),
@@ -564,14 +580,12 @@ export class ChatApprovals {
         await this.persistGrant(sessionId, normalizedGrant);
       }
       const agent = await this.host.agentFor(sessionId);
-      const approveOpts =
-        reason || normalizedGrant || opts?.batchItemDecisions
-          ? {
-              ...(reason ? { reason } : {}),
-              ...(normalizedGrant ? { grant: normalizedGrant } : {}),
-              ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
-            }
-          : undefined;
+      const approveOpts = {
+        sessionId,
+        ...(reason ? { reason } : {}),
+        ...(normalizedGrant ? { grant: normalizedGrant } : {}),
+        ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+      };
       result =
         decision === "approved"
           ? await agent.approveRun(runId, approveOpts)
@@ -615,14 +629,12 @@ export class ChatApprovals {
     }
     this.resolving.add(runId);
     await durableApprovals.finalize(runId);
-    const approveOpts =
-      reason || normalizedGrant || opts?.batchItemDecisions
-        ? {
-            ...(reason ? { reason } : {}),
-            ...(normalizedGrant ? { grant: normalizedGrant } : {}),
-            ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
-          }
-        : undefined;
+    const approveOpts = {
+      sessionId,
+      ...(reason ? { reason } : {}),
+      ...(normalizedGrant ? { grant: normalizedGrant } : {}),
+      ...(opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+    };
     const start = (): Promise<AgentResult> =>
       decision === "approved"
         ? agent.approveRun(runId, approveOpts)

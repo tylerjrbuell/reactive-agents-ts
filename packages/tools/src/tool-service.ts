@@ -37,7 +37,7 @@ import {
 import { annotateToolNameCorrection, resolveToolName } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
 import { currentFileRoot } from "./skills/file-root.js";
-import { classifyMCPToolMutation, mcpToolAnnotationsHash } from "./mcp/read-only-classification.js";
+import { classifyMCPToolMutation, mcpToolAnnotationsHash, mcpToolDefinitionsHash } from "./mcp/read-only-classification.js";
 import { resolveToolEffect, type ToolEffect } from "./read-only.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
@@ -204,6 +204,7 @@ export class ToolService extends Context.Tag("ToolService")<
           | "readOnly"
           | "trustAnnotations"
           | "trustMode"
+          | "userInstalled"
         >,
         "transport"
       > & {
@@ -558,6 +559,15 @@ export const ToolServiceLive = Layer.effect(
           ...(tool.definition.annotationsHash !== undefined
             ? { annotationsHash: tool.definition.annotationsHash }
             : {}),
+          ...(tool.definition.definitionsHash !== undefined
+            ? { definitionsHash: tool.definition.definitionsHash }
+            : {}),
+          ...(tool.definition.mcpTrustMode !== undefined
+            ? { mcpTrustMode: tool.definition.mcpTrustMode }
+            : {}),
+          ...(tool.definition.mcpUserInstalled !== undefined
+            ? { mcpUserInstalled: tool.definition.mcpUserInstalled }
+            : {}),
         };
         let policyRequiresApproval = false;
         let policyExplicitAllow = false;
@@ -774,12 +784,20 @@ export const ToolServiceLive = Layer.effect(
           | "readOnly"
           | "trustAnnotations"
           | "trustMode"
+          | "userInstalled"
         >,
         "transport"
       > & { readonly transport?: MCPServer["transport"] },
     ): Effect.Effect<MCPServer, MCPConnectionError> =>
       Effect.gen(function* () {
         const server = yield* mcpClient.connect(config);
+        const explicitTrustMode =
+          config.trustMode ??
+          (config.readOnly === true
+            ? ("read-only-server" as const)
+            : config.trustAnnotations === true
+              ? ("trust-hints" as const)
+              : undefined);
 
         // Register each MCP tool in the registry with full schema info
         const schemas = server.toolSchemas ?? [];
@@ -798,6 +816,13 @@ export const ToolServiceLive = Layer.effect(
                   ? "write"
                   : "unknown";
           const annotationsHash = mcpToolAnnotationsHash(schema?.annotations, staticEffect);
+          const definitionsHash = mcpToolDefinitionsHash({
+            name: toolName,
+            description: schema?.description,
+            inputSchema: schema?.inputSchema,
+            annotations: schema?.annotations,
+            effect: staticEffect,
+          });
           const returnType = jsonSchemaToTypeString(schema?.outputSchema);
           yield* registry.register(
             {
@@ -813,6 +838,9 @@ export const ToolServiceLive = Layer.effect(
               produces: "data",
               mcpServer: server.name,
               annotationsHash,
+              definitionsHash,
+              ...(explicitTrustMode !== undefined ? { mcpTrustMode: explicitTrustMode } : {}),
+              ...(config.userInstalled === true ? { mcpUserInstalled: true } : {}),
               ...(schema?.annotations ? { annotations: schema.annotations } : {}),
               // Operator-declared only; undefined = unclassified (not read-only).
               ...(mutates === undefined ? {} : { mutatesExternalState: mutates }),

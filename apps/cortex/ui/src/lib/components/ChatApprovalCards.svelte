@@ -4,6 +4,7 @@
   // with one clean 3-action footer row (`Approve once ▾`, `Deny`, `Stop turn`) —
   // zero duplicate Dismiss or stop controls.
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { pausedTurnFromApproval } from "$lib/stores/chat-hydrate.js";
   import {
     approvalCardKey,
     type ApprovalDecision,
@@ -15,6 +16,7 @@
     type BatchItemDecisionsWire,
     type ChatPendingApprovalWire,
   } from "$lib/chat-approvals.js";
+  import ChatTranscript from "$lib/components/ChatTranscript.svelte";
   import CortexApprovalCard from "$lib/components/CortexApprovalCard.svelte";
   import { hiddenApprovalCards } from "$lib/chat-live-approval.js";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
@@ -94,8 +96,14 @@
 </script>
 
 {#each pending as p (p.runId)}
+  {@const pausedTurn = pausedTurnFromApproval(p)}
   <div class="pause" data-testid="chat-approval" data-run-id={p.runId}>
     <div class="ask-user"><div class="bubble">{p.userMessage}</div></div>
+    {#if pausedTurn}
+      <div class="paused-work" data-testid="paused-turn-context">
+        <ChatTranscript turn={pausedTurn} answerCopy={false} />
+      </div>
+    {/if}
     {#if !$hiddenApprovalCards.has(approvalCardKey(p))}
       {#key approvalCardKey(p)}
         <CortexApprovalCard
@@ -116,6 +124,7 @@
 
 <style>
   .pause { display: grid; gap: 16px; }
+  .paused-work { min-width: 0; }
   .ask-user { display: flex; justify-content: flex-end; }
   .bubble {
     max-width: 78%;

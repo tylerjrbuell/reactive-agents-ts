@@ -233,7 +233,9 @@
             {/if}
           </span>
         </div>
-        <p class="hd-callout" data-testid="approval-reason-callout">{callout}</p>
+        {#if approval.pauseReasonKind !== "grant-expired"}
+          <p class="hd-callout" data-testid="approval-reason-callout">{callout}</p>
+        {/if}
 
         {#if approval.pauseReasonKind === "mcp-annotations-changed"}
           <div class="prov prov-danger" role="status" data-testid="approval-rug-pull-badge">
@@ -246,7 +248,11 @@
           <div class="prov prov-warn" role="status" data-testid="approval-expired-badge">
             <Icon name="clock" size="sm" />
             <span>
-              Previous grant expired{#if approval.callsUsed !== undefined && approval.maxCalls !== undefined} ({approval.callsUsed}/{approval.maxCalls} calls){/if}.
+              {#if approval.reason && approval.reason.trim().length > 0}
+                {approval.reason.trim()}{#if approval.callsUsed !== undefined && approval.maxCalls !== undefined && !approval.reason.includes(`${approval.callsUsed}/${approval.maxCalls}`)} ({approval.callsUsed}/{approval.maxCalls} calls){/if}
+              {:else}
+                Grant expired{#if approval.callsUsed !== undefined && approval.maxCalls !== undefined} ({approval.callsUsed}/{approval.maxCalls} calls){/if} — renew or approve once.
+              {/if}
             </span>
             {#if hasSplitMenu}
               <button
@@ -255,7 +261,7 @@
                 data-testid="approval-renew-grant"
                 onclick={handleRenewExpired}
               >
-                Renew
+                Renew 24h
               </button>
             {/if}
           </div>

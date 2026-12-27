@@ -1,4 +1,5 @@
-import { computeMCPAnnotationsHash, type MCPTrustMode } from "@reactive-agents/core";
+import { computeMCPAnnotationsHash, sha256Hex, type MCPTrustMode } from "@reactive-agents/core";
+import type { ApprovalPosture } from "../governance/approval-posture.js";
 import type { ToolEffect } from "../read-only.js";
 import type { MCPToolSchema } from "../types.js";
 
@@ -30,16 +31,32 @@ export interface MCPReadOnlyDeclaration {
   readonly trustMode?: MCPTrustMode;
 }
 
+/** Optional runtime context for resolving default MCP trustMode when unset on a server. */
+export interface MCPTrustModeResolutionOptions {
+  /** Active approval posture; in `auto` / `answer-for-me`, user-installed servers default to `trust-hints`. */
+  readonly posture?: ApprovalPosture;
+  /** True for user-installed/enabled servers (e.g. Cortex DB); false/absent for repo-local `.rax/mcp.json` (stays `ask`). */
+  readonly userInstalled?: boolean;
+}
+
 /**
  * Resolve the effective {@link MCPTrustMode} from an operator's MCP server
- * declaration, falling back to legacy `readOnly` / `trustAnnotations` flags.
+ * declaration, falling back to legacy `readOnly` / `trustAnnotations` flags
+ * and (for user-installed servers under `auto` / `answer-for-me`) `"trust-hints"`.
  */
 export const resolveEffectiveMCPTrustMode = (
   declaration: MCPReadOnlyDeclaration,
+  options?: MCPTrustModeResolutionOptions,
 ): MCPTrustMode => {
   if (declaration.trustMode !== undefined) return declaration.trustMode;
   if (declaration.readOnly === true) return "read-only-server";
   if (declaration.trustAnnotations === true) return "trust-hints";
+  if (
+    options?.userInstalled === true &&
+    (options.posture === "auto" || options.posture === "answer-for-me")
+  ) {
+    return "trust-hints";
+  }
   return "ask";
 };
 
@@ -85,6 +102,47 @@ export const mcpToolAnnotationsHash = (
   annotations: MCPToolAnnotations | undefined,
   effect?: ToolEffect,
 ): string => computeMCPAnnotationsHash(annotations, effect);
+
+/** Input for {@link mcpToolDefinitionsHash} covering name, description, inputSchema, annotations, and effect. */
+export interface MCPToolDefinitionHashInput {
+  readonly name?: string;
+  readonly description?: string;
+  readonly inputSchema?: unknown;
+  readonly annotations?: MCPToolAnnotations;
+  readonly effect?: ToolEffect;
+}
+
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeValue);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const v = (value as Record<string, unknown>)[key];
+      if (v !== undefined) out[key] = canonicalizeValue(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Compute a deterministic `"def:<sha256>"` digest over an MCP tool's full
+ * definition (`name + description + inputSchema + annotations + effect`) so
+ * post-approval description or schema poisoning triggers rug-pull re-approval.
+ */
+export const mcpToolDefinitionsHash = (input: MCPToolDefinitionHashInput): string => {
+  const canonical = JSON.stringify({
+    name: input.name ?? null,
+    description: input.description ?? null,
+    inputSchema: input.inputSchema !== undefined ? canonicalizeValue(input.inputSchema) : null,
+    readOnlyHint: input.annotations?.readOnlyHint ?? null,
+    destructiveHint: input.annotations?.destructiveHint ?? null,
+    openWorldHint: input.annotations?.openWorldHint ?? null,
+    idempotentHint: input.annotations?.idempotentHint ?? null,
+    effect: input.effect ?? null,
+  });
+  return `def:${sha256Hex(canonical)}`;
+};
 
 /** Copy only the known boolean hints from an untrusted MCP annotations object. */
 export const pickMCPToolAnnotations = (raw: unknown): MCPToolAnnotations | undefined => {

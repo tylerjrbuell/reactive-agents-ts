@@ -2,7 +2,7 @@ import { get, writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { carryContext } from "../chat-context.js";
 import { lastRealUserIndex } from "../chat-compaction.js";
-import { hydrateTurn } from "./chat-hydrate.js";
+import { hydrateTurn, mergeLivePausedContext } from "./chat-hydrate.js";
 import { chatSteering } from "./chat-steering.js";
 import { failTurn, requestTurnStopAnswer, streamAssistantTurn } from "./chat-stream.js";
 import { friendlyChatError, interruptTurn, releaseHeldInterrupt, whenInterruptIdle } from "./chat-interrupt.js";
@@ -286,8 +286,14 @@ function createChatStore() {
     const session = (await res.json()) as ChatSession & { turns: ChatTurn[] };
     update((s) => {
       if (s.activeSessionId !== sessionId) return s;
-      // Totals are server-summed, so they are always safe to adopt.
-      const pendingApprovals = session.pendingApprovals ?? [];
+      // Preserve live pre-pause optimistic context (tool calls, thinking, narration) onto the
+      // pending approval entry when the server row has not yet hydrated a richer trace, so
+      // refreshTurns never wipes pre-pause work on approval pause.
+      const pendingApprovals = mergeLivePausedContext(
+        s.activeTurns,
+        session.turns.length,
+        session.pendingApprovals ?? [],
+      );
       const pendingInteractions = session.pendingInteractions ?? [];
       s = {
         ...s,
@@ -300,8 +306,9 @@ function createChatStore() {
       };
       // After a stream, only adopt server rows when they line up 1:1 with what we rendered —
       // never replace a richer local view with a shorter / different server view. A turn that
-      // paused (approval or a question) is the exception: its streamed "paused" text is not a
-      // reply, the server holds the turn instead, so the server view wins.
+      // paused (approval or a question) renders its pre-pause context inside ChatApprovalCards
+      // above the approval card, so activeTurns keeps the committed history cleanly without
+      // duplicating the user bubble.
       const paused = pendingApprovals.length + pendingInteractions.length > 0;
       if (opts.onlyIfSameLength && session.turns.length !== s.activeTurns.length && !paused) return s;
       return { ...s, activeTurns: carryContext(s.activeTurns, session.turns.map(hydrateTurn), { afterCompaction: opts.afterCompaction === true }) };

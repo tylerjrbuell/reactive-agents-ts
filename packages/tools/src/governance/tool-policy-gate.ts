@@ -14,6 +14,7 @@ import { Cause, Context, Effect, Layer, Option, Ref } from "effect";
 import {
   TrustGrantStore,
   type MCPToolAnnotationsLike,
+  type MCPTrustMode,
   type PauseReasonKind,
   type TrustGrant,
   type TrustGrantId,
@@ -21,6 +22,7 @@ import {
   type TrustScope,
 } from "@reactive-agents/core";
 import type { ToolEffect } from "../read-only.js";
+import { resolveEffectiveMCPTrustMode } from "../mcp/read-only-classification.js";
 import type { ShellCommandEffectGrants } from "../skills/shell-command-effect.js";
 import {
   resolvePosturePolicyConfig,
@@ -76,6 +78,16 @@ export interface ToolPolicyRequest {
   readonly annotations?: MCPToolAnnotationsLike;
   /** Deterministic SHA-256 digest of MCP annotations + static effect. */
   readonly annotationsHash?: string;
+  /** Deterministic SHA-256 digest over MCP name, description, inputSchema, and annotations. */
+  readonly definitionsHash?: string;
+  /** Optional MCP tool description for rug-pull verification when `definitionsHash` is omitted. */
+  readonly toolDescription?: string;
+  /** Optional MCP tool inputSchema for rug-pull verification when `definitionsHash` is omitted. */
+  readonly toolInputSchema?: unknown;
+  /** Explicit MCP trustMode declared on the originating server (absent when unset). */
+  readonly mcpTrustMode?: MCPTrustMode;
+  /** True when the originating MCP server was explicitly installed by the user (not repo-local). */
+  readonly mcpUserInstalled?: boolean;
   /** Additional shell command effect grants (workspace roots, cortex ops, etc.). */
   readonly shellGrants?: ShellCommandEffectGrants;
   /** Optional per-call cost charged against a matching TrustGrant's `maxCost`. */
@@ -718,6 +730,32 @@ export function makeToolPolicyGate(
         }
 
         // Step 5: Posture Default (effects[effect] / defaultAction).
+        // User-installed MCP servers in `auto` / `answer-for-me` default to `trust-hints`
+        // when `mcpTrustMode` is unset (auto-allowing readOnlyHint: true lookups including
+        // openWorld reads), while explicit MCP writes remain gated unless granted.
+        if (
+          req.mcpServer !== undefined &&
+          (rawConfig.posture === "auto" || rawConfig.posture === "answer-for-me")
+        ) {
+          const effMode = resolveEffectiveMCPTrustMode(
+            { ...(req.mcpTrustMode !== undefined ? { trustMode: req.mcpTrustMode } : {}) },
+            { posture: rawConfig.posture, userInstalled: req.mcpUserInstalled === true },
+          );
+          if (
+            effMode === "trust-hints" &&
+            req.annotations?.readOnlyHint === true &&
+            req.annotations?.destructiveHint !== true
+          ) {
+            return attachEffect(req, { decision: "allow", explicit: true, effect: "read" });
+          }
+          if (req.effect === "write" || req.annotations?.readOnlyHint === false) {
+            return attachEffect(req, {
+              decision: "require-approval",
+              pauseReasonKind: "write",
+              reason: `MCP tool "${req.toolName}" declares a write effect and requires approval.`,
+            });
+          }
+        }
         const base = isInspect ? yield* inspectLegacy(req) : yield* evaluateRule(req);
         return attachEffect(
           req,

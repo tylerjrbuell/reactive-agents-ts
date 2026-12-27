@@ -9,6 +9,7 @@
  */
 import type { getChatTurns } from "../db/chat-queries.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
+import { TurnTraceRecorder, type StoredTurnTrace } from "./chat-turn-trace.js";
 
 /** The database handle, typed by the existing query modules (no new `bun:sqlite` import). */
 type Database = Parameters<typeof getChatTurns>[0];
@@ -46,6 +47,38 @@ export function decodePausedLeg(json: string | null | undefined): readonly ChatS
   } catch {
     return [];
   }
+}
+
+const MAX_PAUSED_NARRATION_CHARS = 4_000;
+
+/** Project stored `leg_events_json` into a bounded pre-pause trace + narration for paused approval cards. */
+export function projectPausedLeg(legEventsJson: string | null | undefined): {
+  readonly pausedTurnTrace?: StoredTurnTrace;
+  readonly pausedNarration?: string;
+} {
+  const events = decodePausedLeg(legEventsJson);
+  if (events.length === 0) return {};
+  const rec = new TurnTraceRecorder();
+  rec.seed(events);
+  const trace = rec.finish();
+  let narration = "";
+  for (const ev of events) {
+    if (ev._tag === "TextDelta" && typeof ev.text === "string" && narration.length < MAX_PAUSED_NARRATION_CHARS) {
+      narration += ev.text;
+    }
+  }
+  const trimmedNarration = narration.slice(0, MAX_PAUSED_NARRATION_CHARS).trim();
+  const hasTrace =
+    trace !== undefined &&
+    ((trace.toolCalls?.length ?? 0) > 0 ||
+      (trace.reasoningSteps?.length ?? 0) > 0 ||
+      (trace.subAgents?.length ?? 0) > 0 ||
+      trace.checklist !== undefined ||
+      trace.strategyRun !== undefined);
+  return {
+    ...(hasTrace ? { pausedTurnTrace: trace } : {}),
+    ...(trimmedNarration.length > 0 ? { pausedNarration: trimmedNarration } : {}),
+  };
 }
 
 /** One tool call of a held turn. `result` is absent for the call the turn is held on. */

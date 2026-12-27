@@ -3,7 +3,7 @@
  * catalog list, the test runner's default arguments and the MCP server form.
  */
 import { formatRelativeTime, type MCPTrustModeWire } from "@reactive-agents/ui-core";
-import { resolveMcpTrustMode } from "./trust-rules.js";
+import { resolveMcpTrustModeSelectValue } from "./trust-rules.js";
 
 /** Where a catalog tool comes from. */
 export type ToolKind = "built-in" | "meta" | "mcp" | "custom";
@@ -148,7 +148,6 @@ export const EMPTY_MCP_DRAFT: McpDraft = {
   readOnlyMode: "off",
   readOnlyTools: "",
   trustAnnotations: false,
-  trustMode: "ask",
 };
 
 const splitNames = (s: string): string[] => s.split(/[\n,]/).map((n) => n.trim()).filter(Boolean);
@@ -216,7 +215,10 @@ export function mcpDraftFromRow(row: McpListRow): McpDraft {
     readOnlyMode: c.readOnly === true ? "all" : Array.isArray(c.readOnly) && c.readOnly.length > 0 ? "tools" : "off",
     readOnlyTools: Array.isArray(c.readOnly) ? (c.readOnly as string[]).join(", ") : "",
     trustAnnotations: c.trustAnnotations === true,
-    trustMode: resolveMcpTrustMode(c),
+    trustMode: (() => {
+      const m = resolveMcpTrustModeSelectValue(c);
+      return m === "" ? undefined : m;
+    })(),
   };
 }
 
@@ -262,7 +264,7 @@ export function buildMcpPayload(d: McpDraft): Record<string, unknown> {
     if (names.length > 0) body.readOnly = names;
   }
   if (d.trustAnnotations || d.trustMode === "trust-hints") body.trustAnnotations = true;
-  if (d.trustMode !== undefined && d.trustMode !== "ask") body.trustMode = d.trustMode;
+  if (d.trustMode !== undefined) body.trustMode = d.trustMode;
   return body;
 }
 

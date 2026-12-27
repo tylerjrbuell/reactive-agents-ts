@@ -25,6 +25,7 @@ export type MCPServerConnectConfig = Omit<
     | "readOnly"
     | "trustAnnotations"
     | "trustMode"
+    | "userInstalled"
   >,
   "transport"
 > & {

@@ -10,7 +10,11 @@
   import Status from "$lib/components/kit/Status.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
-  import { MCP_TRUST_MODE_OPTIONS, resolveMcpTrustMode } from "$lib/trust-rules.js";
+  import {
+    MCP_TRUST_MODE_OPTIONS,
+    MCP_TRUST_MODE_SELECT_OPTIONS,
+    resolveMcpTrustModeSelectValue,
+  } from "$lib/trust-rules.js";
   import type { MCPTrustModeWire } from "@reactive-agents/ui-core";
   import CheckingChip from "$lib/components/tools/CheckingChip.svelte";
   import ServerToolsPane from "$lib/components/tools/ServerToolsPane.svelte";
@@ -63,9 +67,19 @@
   const view = $derived(serverListRow(row, now, checking));
   const failure = $derived(failureOf(row));
   const enabled = $derived(row.enabled !== false);
-  const trustMode = $derived(resolveMcpTrustMode(row.config));
-  const trustAnnotations = $derived(trustMode === "trust-hints" || row.config.trustAnnotations === true);
+  const trustModeValue = $derived(resolveMcpTrustModeSelectValue(row.config));
+  const trustAnnotations = $derived(
+    trustModeValue === "trust-hints" || row.config.trustAnnotations === true,
+  );
   function handleTrustModeChange(next: string) {
+    if (next === "") {
+      void onSaveOptions({
+        ...mcpDraftFromRow(row),
+        trustMode: undefined,
+        trustAnnotations: false,
+      });
+      return;
+    }
     const mode = MCP_TRUST_MODE_OPTIONS.find((o) => o.value === next)?.value as MCPTrustModeWire | undefined;
     if (!mode) return;
     void onSaveOptions({
@@ -97,8 +111,8 @@
         <div class="sd-trust" data-testid="server-trust-mode-select">
           <Select
             id="sd-trust-mode"
-            value={trustMode}
-            options={MCP_TRUST_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+            value={trustModeValue}
+            options={MCP_TRUST_MODE_SELECT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
             disabled={saving}
             onchange={handleTrustModeChange}
           />

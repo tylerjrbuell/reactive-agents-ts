@@ -56,11 +56,14 @@ export interface LazyMcpLiveStatus {
  * read-only, risk and trust hints. `undefined` when no transport can be inferred. Used by both
  * the explicit connect (`hydrateMcpServerLive`) and the lazy registration, so they never drift.
  */
-function buildServerConnectConfig(cfg: ReturnType<typeof parseMcpConfig>): McpConnectConfig | undefined {
+function buildServerConnectConfig(
+  cfg: ReturnType<typeof parseMcpConfig>,
+): (McpConnectConfig & { readonly userInstalled?: boolean }) | undefined {
   const connectCfg = toMcpConnectConfig(cfg);
   if (connectCfg.transport === undefined) return undefined;
   return {
     ...connectCfg,
+    userInstalled: true,
     ...(cfg.readOnly !== undefined ? { readOnly: cfg.readOnly } : {}),
     ...(cfg.defaultRiskLevel !== undefined ? { defaultRiskLevel: cfg.defaultRiskLevel } : {}),
     ...(cfg.trustAnnotations !== undefined ? { trustAnnotations: cfg.trustAnnotations } : {}),

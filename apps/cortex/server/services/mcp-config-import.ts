@@ -3,6 +3,7 @@ import type { MCPServerConfig } from "@reactive-agents/runtime";
 import { parseMcpAuthBody } from "./mcp-auth-config.js";
 
 const TRANSPORTS = new Set(["stdio", "sse", "websocket", "streamable-http"]);
+const TRUST_MODES = new Set(["ask", "trust-hints", "read-only-server", "trust-all"]);
 
 const isEmptyObject = (v: unknown): boolean => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0;
 
@@ -95,6 +96,9 @@ export function parseConfigBody(body: Record<string, unknown>): MCPServerConfig 
     if (names.length > 0) cfg.readOnly = names;
   }
   if (typeof b.trustAnnotations === "boolean") cfg.trustAnnotations = b.trustAnnotations;
+  if (typeof b.trustMode === "string" && TRUST_MODES.has(b.trustMode)) {
+    cfg.trustMode = b.trustMode as NonNullable<MCPServerConfig["trustMode"]>;
+  }
   // `auth`: an OAuth object, or `false` (never reuse a stored login); only for HTTP transports. An
   // empty object is "no auth" (a cleared form field); anything else invalid refuses the config.
   const emptyAuth = isEmptyObject(b.auth);

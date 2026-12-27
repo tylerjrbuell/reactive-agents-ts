@@ -670,7 +670,8 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
     approvalDetail = "Paused calls are evaluated by the judgment backend first, escalating to you on red lines or low confidence.";
   } else if (posture === "auto") {
     approvalLabel = "Ask on risky/unknown";
-    approvalDetail = "Reads and workspace writes run; destructive, unknown, and untrusted runners pause for you.";
+    approvalDetail =
+      "Reads, workspace writes, and user-installed MCP read-only hints run (auto default: trust read-only hints); destructive, unannotated, and explicit MCP writes pause for you.";
   } else if (posture === "edits-only") {
     approvalLabel = "Ask outside edits";
     approvalDetail = "Reads and workspace edits run; shell, external, and destructive calls pause.";

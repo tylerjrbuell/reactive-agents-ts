@@ -22,6 +22,7 @@ import {
   APPROVAL_POSTURES,
   builtinTools,
   narrowApprovalPosture,
+  resolveEffectiveMCPTrustMode,
   resolvePosturePolicyConfig,
   shellExecuteTool,
   toolEffect,
@@ -462,8 +463,24 @@ export function resolveToolPostureBundle(
     ...requestedMcpIds,
     ...(options?.activeMcpServerIds ?? []).filter((id) => id.length > 0),
   ]);
-  const mcpConfigs =
+  const rawMcpConfigs =
     activeMcpSet.size > 0 ? getEnabledMcpConfigsByIds(db, [...activeMcpSet]) : [];
+  // User-installed Cortex MCP servers default to `trust-hints` in `auto` / `answer-for-me`
+  // when `trustMode` is unset (explicit `"ask"` or legacy readOnly/trustAnnotations are honored).
+  const mcpConfigs: MCPServerConfig[] =
+    posture === "auto" || posture === "answer-for-me"
+      ? rawMcpConfigs.map((cfg) => {
+          if (
+            cfg.trustMode !== undefined ||
+            cfg.readOnly !== undefined ||
+            cfg.trustAnnotations !== undefined
+          ) {
+            return cfg;
+          }
+          const effective = resolveEffectiveMCPTrustMode(cfg, { posture, userInstalled: true });
+          return effective === "ask" ? cfg : { ...cfg, trustMode: effective };
+        })
+      : rawMcpConfigs;
 
   const enabledMcpServers = listMcpServers(db).filter((s) => s.enabled !== 0);
   const catalog = buildToolCatalog(db).filter((entry) => entry.kind !== "meta" && entry.disabled !== true);

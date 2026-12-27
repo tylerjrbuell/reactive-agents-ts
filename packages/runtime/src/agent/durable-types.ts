@@ -89,6 +89,8 @@ export interface PendingInteraction {
 export interface ApproveRunOptions {
     readonly reason?: string
     readonly gateId?: string
+    /** Optional caller session id (e.g. chat session id) preserved across resume so session-scoped TrustGrants match. */
+    readonly sessionId?: string
     /** Optional scoped TrustGrant persisted once on resume and used to re-evaluate held calls. */
     readonly grant?: TrustGrantApprovalPayload
     /** Optional per-item overrides for held calls in a batched approval pause. */

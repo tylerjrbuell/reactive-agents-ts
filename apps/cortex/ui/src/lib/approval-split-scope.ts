@@ -28,3 +28,43 @@ export function resolveApprovalGrantScope(
   }
   return availableScopes.includes("session") ? "session" : (availableScopes[0] ?? "session");
 }
+
+const SCOPE_PHRASE: Readonly<Record<TrustScopeWire, string>> = {
+  session: "for this session",
+  bot: "for this bot",
+  workspace: "in this workspace",
+  global: "globally",
+};
+
+const TTL_PHRASE: Readonly<Record<"30m" | "24h" | "always", string>> = {
+  "30m": "(30m)",
+  "24h": "(24h)",
+  always: "(forever)",
+};
+
+/**
+ * Format a grant option's subtitle so the user sees the exact effective scope
+ * and TTL before clicking inside `ApprovalSplitActions`.
+ */
+export function formatGrantOptionDetail(
+  opt: Pick<ApprovalGrantOption, "id" | "detail" | "target">,
+  scope: TrustScopeWire,
+  ttlId: "30m" | "24h" | "always",
+): string {
+  const scopePhrase = SCOPE_PHRASE[scope];
+  const ttlPhrase = TTL_PHRASE[ttlId];
+  if (opt.id === "mcp-tool" && opt.target.startsWith("mcp:")) {
+    const parts = opt.target.split(":");
+    const tool = parts.slice(2).join(":");
+    if (tool) return `Allow ${tool} ${scopePhrase} ${ttlPhrase}`;
+  }
+  if (opt.id === "mcp-server-readonly" && opt.target.startsWith("mcp:")) {
+    const server = opt.target.split(":")[1];
+    if (server) return `Skip prompts for read-only calls on ${server} ${scopePhrase} ${ttlPhrase}`;
+  }
+  if (opt.id === "mcp-trust-hints" && opt.target.startsWith("mcp:")) {
+    const server = opt.target.split(":")[1];
+    if (server) return `Trust read-only hints on ${server} ${scopePhrase} ${ttlPhrase}`;
+  }
+  return `${opt.detail} ${scopePhrase} ${ttlPhrase}`;
+}
