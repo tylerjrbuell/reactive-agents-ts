@@ -236,8 +236,10 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       ),
     ];
     const allowFilteredAugmented =
-      allowedNow !== undefined
-        ? [...augmentedToolSchemas, ...hydrated].filter((t) => META_TOOLS.has(t.name) || matchesAllowedTool(t.name, allowedNow))
+      allowedNow !== undefined && allowedNow.length === 0
+        ? augmentedToolSchemas.filter(
+            (t) => META_TOOLS.has(t.name) || t.name === requestUserInputTool.name || t.name === ABSTAIN_TOOL_NAME,
+          )
         : [...augmentedToolSchemas, ...hydrated];
     const resolvedSurface = resolveToolSurface({
       augmented: withComputeToolSchema(allowFilteredAugmented, input.allToolSchemas, offload && (allowedNow === undefined || matchesAllowedTool("code-execute", allowedNow))),
