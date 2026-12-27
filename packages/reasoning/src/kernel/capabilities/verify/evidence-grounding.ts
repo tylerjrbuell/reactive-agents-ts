@@ -16,6 +16,47 @@ import {
 } from "./measurement-conversion.js";
 
 /**
+ * Strip `cat -n` line-number gutters (`numberLines` in `@reactive-agents/tools`:
+ * 1-based line number right-aligned to 6 chars followed by a tab) so gutter
+ * digits never corroborate a fabricated measurement (GH #641).
+ */
+export function stripFileReadLineGutter(text: string): string {
+  return text.replace(/^(?: {0,5}\d{1,6}|\d{7,})\t/gm, (match) =>
+    // `padStart(6)` + `\t` has length >= 7; avoids stripping short TSV keys like `1\tfoo`.
+    match.length >= 7 ? "" : match,
+  );
+}
+
+/**
+ * Normalize a `file-read` observation body for numeric grounding: unwrap JSON
+ * range-read envelopes (`{ content, startLine, endLine, totalLines, ... }`) or
+ * JSON-quoted strings so range metadata and line-number gutters cannot ground
+ * fabricated measurements (GH #641).
+ */
+function normalizeFileReadBody(body: string): string {
+  const trimmed = body.trim();
+  let text = body;
+  if (trimmed.startsWith("{") || trimmed.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === "string") {
+        text = parsed;
+      } else if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "content" in parsed &&
+        typeof (parsed as { content?: unknown }).content === "string"
+      ) {
+        text = (parsed as { content: string }).content;
+      }
+    } catch {
+      // Not valid JSON — treat as raw file text.
+    }
+  }
+  return text.replace(/^[ ]*\d+\t/gm, "");
+}
+
+/**
  * Concatenate non-system tool observation bodies from the step log.
  * Used as the authoritative evidence corpus for grounding checks.
  *
@@ -36,7 +77,8 @@ export function buildEvidenceCorpusFromSteps(
     const storedKey = s.metadata?.storedKey as string | undefined;
     const full = storedKey ? scratchpad?.get(storedKey) : undefined;
     const fact = s.metadata?.extractedFact as string | undefined;
-    const body = full ?? (typeof s.content === "string" ? s.content : "");
+    const rawBody = full ?? (typeof s.content === "string" ? s.content : "");
+    const body = tn === "file-read" ? normalizeFileReadBody(rawBody) : rawBody;
     if (body.trim().length > 0) chunks.push(body);
     if (fact && fact.trim().length > 0) chunks.push(fact);
   }
@@ -111,10 +153,13 @@ export type FabricationGuardMode = "off" | "warn" | "block";
  * else the always-on default `block`. An unrecognised env value is
  * ignored (falls through to default) so a typo never silently disables the guard.
  */
-export function resolveFabricationGuardMode(explicit?: FabricationGuardMode): FabricationGuardMode {
+export function resolveFabricationGuardMode(
+  explicit?: FabricationGuardMode,
+  env: NodeJS.ProcessEnv | undefined = typeof process !== "undefined" ? process.env : undefined,
+): FabricationGuardMode {
   if (explicit === "off" || explicit === "warn" || explicit === "block") return explicit;
-  const env = typeof process !== "undefined" ? process.env?.RA_FABRICATION_GUARD : undefined;
-  if (env === "off" || env === "warn" || env === "block") return env;
+  const raw = env?.RA_FABRICATION_GUARD;
+  if (raw === "off" || raw === "warn" || raw === "block") return raw;
   return "block";
 }
 
@@ -281,7 +326,8 @@ export function detectFabricatedMeasurement(
 ): { readonly ok: true } | { readonly ok: false; readonly violations: readonly string[]; readonly hard: boolean; readonly projection: boolean } {
   const claims = extractMeasurementClaims(output);
   if (claims.length === 0) return { ok: true };
-  const corpus = extractAllNumbers(evidence);
+  const cleanedEvidence = stripFileReadLineGutter(evidence);
+  const corpus = extractAllNumbers(cleanedEvidence);
   // Values the answer itself reports that a tool produced: the only operands a
   // two-value derivation (a rate, a ratio, a percent change) may use.
   const corpusSet = new Set(corpus);
@@ -389,7 +435,7 @@ export function classifyMeasurementClaims(
 ): ClassifiedClaim[] {
   const claims = extractMeasurementClaims(output);
   if (claims.length === 0) return [];
-  const corpus = extractAllNumbers(evidence);
+  const corpus = extractAllNumbers(stripFileReadLineGutter(evidence));
   return claims.map((claim) => ({
     phrase: claim.phrase,
     value: claim.value,

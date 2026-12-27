@@ -52,6 +52,7 @@ import { looksLikeHarnessInternalText } from "./harness-internal-text.js";
 import { isCapabilityInquiry } from "../sense/give-up-answer.js";
 import { resolveCurrentTurn } from "../../contract/current-turn.js";
 import { isSafetyPolicyRefusal } from "./safety-refusal.js";
+import { detectHonestToolGapReport } from "./honest-gap-report.js";
 
 const FILE_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch)$/;
 const ANY_MUTATING_TOOL_RE = /(?:^|\/)(?:file-(?:edit|write)|(?:edit|write|patch)-file|apply-patch|shell-execute|code-execute|terminal|bash)$/;
@@ -260,6 +261,8 @@ export interface VerificationResult {
    * {@link resolveResultSeverity}.
    */
   readonly severity?: VerificationSeverity;
+  /** True when the terminal answer honestly reports a failed/empty tool result (GH #648). */
+  readonly reportsToolGap?: true;
 }
 
 /**
@@ -862,6 +865,7 @@ export const defaultVerifier: Verifier = {
     const verified = overallSeverity === "pass";
     const softFail = !hasEscalate && !hasReject && hasWarn;
 
+    const reportsToolGap = ctx.terminal === true && detectHonestToolGapReport({ content: ctx.content, task: ctx.task, priorSteps: ctx.priorSteps, scratchpad: ctx.scratchpad, checks });
     return {
       verified,
       checks,
@@ -869,6 +873,7 @@ export const defaultVerifier: Verifier = {
       action: ctx.action,
       softFail,
       severity: overallSeverity,
+      ...(reportsToolGap ? { reportsToolGap: true as const } : {}),
     };
   },
 };

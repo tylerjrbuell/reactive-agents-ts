@@ -120,6 +120,8 @@ export interface TerminalOutcome {
    * stage changed it (e.g. verification `onReject: "block"`). Absent when none.
    */
   readonly outputDeliverableChecks?: readonly OutputDeliverableCheck[];
+  /** True when the terminal verifier confirmed the answer honestly reports an unresolved failed or empty tool result (GH #648). */
+  readonly reportsToolGap?: true;
 }
 
 /**
@@ -188,6 +190,7 @@ export function deriveTerminalOutcome(args: {
       : null,
     outstanding,
     ...(meta.errorClass !== undefined ? { errorClass: meta.errorClass } : {}),
+    ...(decision?.reportsToolGap === true ? { reportsToolGap: true as const } : {}),
   };
 }
 
