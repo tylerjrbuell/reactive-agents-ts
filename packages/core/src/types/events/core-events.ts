@@ -1,4 +1,4 @@
-
+import type { ApprovalRequestedEvent } from "./approval-requested.js";
 import type { RunOrigin, RunAbortCause, RunAbortReason } from "../origin.js";
 import type { DeliverableReceipt, InterventionReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
@@ -996,4 +996,4 @@ export type CoreAgentEvent =
       readonly jailbreakRoleplay: number;
       readonly severity: "low" | "medium" | "high" | "critical";
     }
-  | BackgroundProcessEvent;
+  | BackgroundProcessEvent | ApprovalRequestedEvent;
