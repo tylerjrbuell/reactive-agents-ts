@@ -12,7 +12,14 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import {
+  HOME_FOLDER_TRUST_NOTICE,
+  WORKSPACE_TRUST_OWNER,
+  WORKSPACE_TRUST_TARGET,
   canonicalizeWorkspaceRoot,
+  grantWorkspaceTrust,
+  isHomeDirectoryPath,
+  listTrustedWorkspaces,
+  revokeWorkspaceTrust,
   validateTrustTarget,
   type TrustEffectCeiling,
   type TrustGrant,
@@ -40,6 +47,7 @@ export const HELP_TRUST = `
     add <target>        Validate and add a scoped TrustGrant
     revoke <id>         Revoke a TrustGrant by id
     suggest             Mine recent traces/ledgers for safe recurring calls
+    workspace <action>  Manage trusted workspaces (list | add [path] | revoke <path|id>)
 
   Options (common):
     --scope <scope>     session | bot | workspace | global (default: workspace for add)
@@ -68,6 +76,9 @@ export const HELP_TRUST = `
     rax trust list --scope workspace
     rax trust revoke 01J...
     rax trust suggest --dir .reactive-agents/traces --limit 5
+    rax trust workspace list
+    rax trust workspace add .
+    rax trust workspace revoke /path/to/repo
 `.trimEnd();
 
 const VALID_SCOPES: ReadonlySet<string> = new Set([
@@ -825,10 +836,218 @@ export async function runTrust(
       return 0;
     }
 
+    case "workspace": {
+      const action = subArgs[0];
+      const wsArgs = subArgs.slice(1);
+      if (!action || action === "--help" || action === "-h" || action === "help") {
+        stdout(section("rax trust workspace"));
+        stdout("  rax trust workspace list [--json] [--include-expired] [--include-revoked]");
+        stdout("  rax trust workspace add [path] [--reason <text>] [--json]");
+        stdout("  rax trust workspace revoke <path|id> [--reason <text>] [--json]");
+        return 0;
+      }
+
+      if (action === "list") {
+        let storeFlag: string | undefined;
+        let includeExpired = false;
+        let includeRevoked = false;
+        let json = false;
+
+        for (let i = 0; i < wsArgs.length; i++) {
+          const token = wsArgs[i]!;
+          if (token === "--json") json = true;
+          else if (token === "--include-expired") includeExpired = true;
+          else if (token === "--include-revoked") includeRevoked = true;
+          else if (token === "--store" && wsArgs[i + 1] !== undefined) storeFlag = wsArgs[++i];
+          else if (token.startsWith("--store=")) storeFlag = token.slice("--store=".length);
+          else if (token.startsWith("-")) {
+            stderr(fail(`Unknown option: "${token}".`));
+            return 2;
+          }
+        }
+
+        if (!local && storeFlag === undefined) {
+          const payload: Record<string, unknown> = {
+            target: WORKSPACE_TRUST_TARGET,
+            ...(includeExpired ? { includeExpired: true } : {}),
+            ...(includeRevoked ? { includeRevoked: true } : {}),
+          };
+          const code = await tryCortexOp("trust.list", payload, args, io);
+          if (code !== undefined) return code;
+        }
+
+        const storePath = resolveTrustStorePath(storeFlag, env, homeDir);
+        const store = await Effect.runPromise(createFileBackedTrustGrantStore(storePath));
+        const grants = await Effect.runPromise(
+          listTrustedWorkspaces(store, { includeExpired, includeRevoked }),
+        );
+
+        if (json) {
+          stdout(JSON.stringify({ workspaces: grants, count: grants.length }, null, 2));
+        } else if (grants.length === 0) {
+          stdout(muted("No trusted workspaces found."));
+        } else {
+          stdout(section(`Trusted Workspaces (${grants.length})`));
+          for (const g of grants) {
+            const label = g.scope === "session" ? "session-only" : "persistent";
+            stdout(`  ${g.id}  [${label}]  ${g.workspaceRoot ?? "(unknown)"}`);
+          }
+        }
+        return 0;
+      }
+
+      if (action === "add") {
+        let targetPath: string | undefined;
+        let reason: string | undefined;
+        let storeFlag: string | undefined;
+        let json = false;
+
+        for (let i = 0; i < wsArgs.length; i++) {
+          const token = wsArgs[i]!;
+          if (token === "--json") json = true;
+          else if (token === "--reason" && wsArgs[i + 1] !== undefined) reason = wsArgs[++i];
+          else if (token.startsWith("--reason=")) reason = token.slice("--reason=".length);
+          else if (token === "--store" && wsArgs[i + 1] !== undefined) storeFlag = wsArgs[++i];
+          else if (token.startsWith("--store=")) storeFlag = token.slice("--store=".length);
+          else if (token.startsWith("-")) {
+            stderr(fail(`Unknown option: "${token}".`));
+            return 2;
+          } else if (targetPath === undefined) {
+            targetPath = token;
+          } else {
+            stderr(fail(`Unexpected positional argument: "${token}".`));
+            return 2;
+          }
+        }
+
+        const resolvedPath = resolve(targetPath ?? process.cwd());
+        const canonicalPath = canonicalizeWorkspaceRoot(resolvedPath);
+        if (canonicalPath.length === 0) {
+          stderr(fail(`Invalid workspace path: "${resolvedPath}".`));
+          return 2;
+        }
+
+        if (isHomeDirectoryPath(canonicalPath, homeDir)) {
+          // Home-folder safety guard: never persist $HOME forever.
+          if (json) {
+            stdout(
+              JSON.stringify(
+                {
+                  workspaceRoot: canonicalPath,
+                  isHomeDirectory: true,
+                  persistence: "session-only",
+                  persisted: false,
+                  notice: HOME_FOLDER_TRUST_NOTICE,
+                },
+                null,
+                2,
+              ),
+            );
+          } else {
+            stderr(fail(HOME_FOLDER_TRUST_NOTICE));
+            stdout(muted("Home directory trust is session-only and will not be saved permanently."));
+          }
+          return 0;
+        }
+
+        if (!local && storeFlag === undefined) {
+          const payload: Record<string, unknown> = {
+            scope: "workspace",
+            scopeOwnerId: WORKSPACE_TRUST_OWNER,
+            workspaceRoot: canonicalPath,
+            target: WORKSPACE_TRUST_TARGET,
+            reason: reason ?? "Trusted workspace",
+          };
+          const code = await tryCortexOp("trust.grant", payload, args, io);
+          if (code !== undefined) return code;
+        }
+
+        const storePath = resolveTrustStorePath(storeFlag, env, homeDir);
+        const store = await Effect.runPromise(createFileBackedTrustGrantStore(storePath));
+        const outcome = await Effect.runPromise(
+          Effect.either(
+            grantWorkspaceTrust(store, canonicalPath, {
+              homeDir,
+              ...(reason !== undefined ? { reason } : {}),
+            }),
+          ),
+        );
+
+        if (outcome._tag === "Left") {
+          stderr(fail(`Failed to trust workspace: ${outcome.left.message}`));
+          return 2;
+        }
+
+        const { grant, status } = outcome.right;
+        if (json) {
+          stdout(JSON.stringify({ grant, status, persisted: true }, null, 2));
+        } else {
+          stdout(success(`Trusted workspace ${status.canonicalPath}`));
+          stdout(kv("Grant ID", grant.id));
+          stdout(kv("Persistence", status.persistence));
+        }
+        return 0;
+      }
+
+      if (action === "revoke") {
+        let pathOrId: string | undefined;
+        let reason: string | undefined;
+        let storeFlag: string | undefined;
+        let json = false;
+
+        for (let i = 0; i < wsArgs.length; i++) {
+          const token = wsArgs[i]!;
+          if (token === "--json") json = true;
+          else if (token === "--reason" && wsArgs[i + 1] !== undefined) reason = wsArgs[++i];
+          else if (token.startsWith("--reason=")) reason = token.slice("--reason=".length);
+          else if (token === "--store" && wsArgs[i + 1] !== undefined) storeFlag = wsArgs[++i];
+          else if (token.startsWith("--store=")) storeFlag = token.slice("--store=".length);
+          else if (token.startsWith("-")) {
+            stderr(fail(`Unknown option: "${token}".`));
+            return 2;
+          } else if (pathOrId === undefined) {
+            pathOrId = token;
+          } else {
+            stderr(fail(`Unexpected positional argument: "${token}".`));
+            return 2;
+          }
+        }
+
+        if (!pathOrId) {
+          stderr(fail("Missing required <path|id> argument. Usage: rax trust workspace revoke <path|id>"));
+          return 2;
+        }
+
+        const storePath = resolveTrustStorePath(storeFlag, env, homeDir);
+        const store = await Effect.runPromise(createFileBackedTrustGrantStore(storePath));
+        const outcome = await Effect.runPromise(
+          Effect.either(revokeWorkspaceTrust(store, pathOrId, { reason })),
+        );
+        if (outcome._tag === "Left") {
+          stderr(fail(`Failed to revoke workspace trust: ${outcome.left.message}`));
+          return 1;
+        }
+
+        const { revoked, revokedIds } = outcome.right;
+        if (json) {
+          stdout(JSON.stringify({ target: pathOrId, revoked, revokedIds }, null, 2));
+        } else if (revoked) {
+          stdout(success(`Revoked workspace trust for ${pathOrId} (${revokedIds.length} grant(s)).`));
+        } else {
+          stderr(fail(`No active workspace trust found for "${pathOrId}".`));
+          return 1;
+        }
+        return 0;
+      }
+
+      stderr(fail(`Unknown workspace action: "${action}". Expected list, add, or revoke.`));
+      return 2;
+    }
+
     default:
       stderr(
         fail(
-          `Unknown trust subcommand: "${subcommand}". Expected list, add, revoke, or suggest.`,
+          `Unknown trust subcommand: "${subcommand}". Expected list, add, revoke, suggest, or workspace.`,
         ),
       );
       stderr(muted("Run `rax trust --help` for usage."));

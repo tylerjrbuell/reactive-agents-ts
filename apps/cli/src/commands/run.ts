@@ -10,7 +10,8 @@ import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
-import { admitCliAgentFile, admitTrust, mcpConfigTrust, terminalPrompt } from "../agent-file.js";
+import { admitCliAgentFile, admitTrust, mcpConfigTrust, needsTrust, terminalPrompt } from "../agent-file.js";
+import { checkOrPromptWorkspaceTrust } from "../workspace-trust.js";
 import { formatRunConfigParityError, validateRunAgentConfig } from "../run-config-parity.js";
 import {
   APPROVE_MODES,
@@ -83,6 +84,7 @@ const HELP = `
                           Cortex URL (dropped by default, one line each)
     --allow-file-endpoint Let the file's llm_config.url receive your API key
                           (refused by default; the endpoint is printed)
+    --yes, -y             Accept the one-time workspace trust prompt non-interactively
     --provider <name>    ${providerList(", ")} (default: anthropic)
     --model <model>       Model identifier
     --name <name>         Agent name (default: cli-agent)
@@ -144,6 +146,7 @@ export interface RunOptions {
   name?: string;
   agentPath?: string;
   trustFile: boolean;
+  yes: boolean;
   allowFileEndpoint: boolean;
   enableTools: boolean;
   enableReasoning: boolean;
@@ -184,6 +187,7 @@ export function parseRunArgs(args: readonly string[]): RunOptions {
   const opts: RunOptions = {
     promptParts: [],
     trustFile: false,
+    yes: false,
     allowFileEndpoint: false,
     enableTools: false,
     enableReasoning: false,
@@ -214,6 +218,8 @@ export function parseRunArgs(args: readonly string[]): RunOptions {
       opts.agentPath = args[++i];
     } else if (arg === "--trust-file") {
       opts.trustFile = true;
+    } else if (arg === "--yes" || arg === "-y") {
+      opts.yes = true;
     } else if (arg === "--allow-file-endpoint") {
       opts.allowFileEndpoint = true;
     } else if (arg === "--tools") {
@@ -381,7 +387,39 @@ export async function runAgent(args: string[]): Promise<void> {
     }
   }
   // A cloned repo's .rax/mcp.json is untrusted like an agent file: its stdio commands need trust.
-  if (mcpConfig) await admitTrust("MCP config", mcpConfigTrust(mcpConfig.servers), opts.trustFile, configFile);
+  // Workspace trust (Item 355) gates project-local .rax/mcp.json and untrusted workspace execution.
+  const activeWorkspace = opts.policy.workspace ?? process.cwd();
+  const isProjectLocalMcp =
+    mcpConfig !== undefined &&
+    opts.mcpConfigPath === undefined &&
+    needsTrust(mcpConfigTrust(mcpConfig.servers));
+
+  if (mcpConfig) {
+    let trustedByWorkspace = false;
+    if (isProjectLocalMcp && !opts.trustFile) {
+      const wsDecision = await checkOrPromptWorkspaceTrust(activeWorkspace, {
+        yes: opts.yes,
+        readOnly: opts.policy.approve === "deny",
+        mcpServers: mcpConfig.servers,
+      });
+      if (wsDecision.outcome === "trusted") {
+        trustedByWorkspace = true;
+      } else if (wsDecision.outcome === "declined") {
+        exitUsageError(wsDecision.message, wsDecision.detail);
+      }
+    }
+    if (!trustedByWorkspace) {
+      await admitTrust("MCP config", mcpConfigTrust(mcpConfig.servers), opts.trustFile, configFile);
+    }
+  } else if (opts.policy.terminal && opts.policy.approve !== "deny") {
+    const wsDecision = await checkOrPromptWorkspaceTrust(activeWorkspace, {
+      yes: opts.yes,
+      readOnly: false,
+    });
+    if (wsDecision.outcome === "declined") {
+      exitUsageError(wsDecision.message, wsDecision.detail);
+    }
+  }
 
   // Build agent
   const spin = quiet ? null : createSpinner(`Building agent "${name}" with provider: ${provider}`);
