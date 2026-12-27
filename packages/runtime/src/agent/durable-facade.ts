@@ -157,6 +157,8 @@ export interface DurableFacadeDeps {
         readonly workspace?: string
         /** Per-run skill pins (`run(task, { skills: { activate } })` via `skillsCarry`). */
         readonly skillsActivate?: readonly string[]
+        /** Caller-supplied chat/session id threaded to kernel TrustGrant matching. */
+        readonly sessionId?: string
         readonly runState?: RunStateSpec
     }) => Effect.Effect<AgentResult, Error>
     /**

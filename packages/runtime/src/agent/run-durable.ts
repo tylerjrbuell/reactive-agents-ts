@@ -29,7 +29,7 @@ import type { ActiveRuns } from '../engine/active-runs.js'
 import type { SteerableRuns } from '../engine/steerable-runs.js'
 import { bindSteeringEventsOnBus } from '../engine/steering-events.js'
 import { generateTaskId } from '@reactive-agents/core'
-import { originCarry, planPosture, seedCarry, toolPostureCarry } from '../chat/todo-seed.js'
+import { originCarry, planPosture, seedCarry, sessionIdCarry, toolPostureCarry } from '../chat/todo-seed.js'
 import { skillsCarry } from '../runtime-skills-layer.js'
 import type { AgentResult } from '../builder/agent-result.js'
 import { maxIterationsCarry, type DurableFacadeDeps, type RunDurableParams } from './durable-facade.js'
@@ -140,7 +140,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         durableRunId: params.runId,
         ...(row.forkedFrom !== undefined ? { forkedFrom: row.forkedFrom } : {}),
         ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
-        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...workspaceCarry(params.workspace), ...skillsCarry(params.skills), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
+        ...(params.fileRoot !== undefined ? { fileRoot: params.fileRoot } : {}), ...originCarry(params.origin), ...toolPostureCarry(params.toolPosture), ...sessionIdCarry(params.sessionId), ...workspaceCarry(params.workspace), ...skillsCarry(params.skills), ...seedCarry(params), ...planPosture(params.posture), ...maxIterationsCarry(cap),
         ...(recovered !== undefined && recovered.receiptEffects.length > 0 ? { recoveredToolEffects: recovered.receiptEffects } : {}),
         runState: {
             runController: controller,

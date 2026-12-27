@@ -157,6 +157,8 @@ export interface RunDurableParams {
     readonly origin?: RunOrigin
     /** The tool posture the caller runs under (`run(task, { toolPosture })` on a durable agent), recorded on `run-started.config`. */
     readonly toolPosture?: ToolPosture
+    /** Caller-supplied chat/session id; rides `task.metadata.context.sessionId` to kernel TrustGrant matching. */
+    readonly sessionId?: string
     /** Iteration cap for this run (a loop-stop resume's `resumeMaxIterations`); rides `task.metadata.context.maxIterations`. */
     readonly maxIterations?: number
 }

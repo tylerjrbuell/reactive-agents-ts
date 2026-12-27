@@ -96,6 +96,25 @@ export const TOOL_POSTURE_CONTEXT_KEY = "toolPosture";
 export const toolPostureCarry = (toolPosture?: ToolPosture): { toolPosture?: ToolPosture } =>
   toolPosture !== undefined ? { toolPosture } : {};
 
+/** Options-bag mixin: caller-supplied chat/session id threaded to kernel tool-policy / TrustGrant matching. */
+export interface SessionIdOption {
+  /** Stable chat/session identifier. Absent ⇒ kernel falls back to the per-run `taskId`. */
+  readonly sessionId?: string;
+}
+
+/** Key under `task.metadata.context` that carries the caller session id into the engine. */
+export const SESSION_ID_CONTEXT_KEY = "sessionId";
+
+/** Spread-ready carrier: `{ sessionId }` when set, `{}` otherwise (bytes identical). */
+export const sessionIdCarry = (sessionId?: string): { sessionId?: string } =>
+  sessionId !== undefined && sessionId.length > 0 ? { sessionId } : {};
+
+/** Read the caller session id back off a task. Undefined when absent or empty. */
+export function readSessionId(task: Pick<Task, "metadata">): string | undefined {
+  const raw = task.metadata?.context?.[SESSION_ID_CONTEXT_KEY];
+  return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+}
+
 /** Key under `task.metadata.context` that carries the posture into the engine. */
 export const POSTURE_CONTEXT_KEY = "posture";
 
@@ -113,11 +132,11 @@ export function readPosture(task: Pick<Task, "metadata">): RunPosture | undefine
  * to-do seed, the environment notice, the posture, the origin and the per-run
  * skill pins (`skills: { activate }`, same as `run()`).
  */
-export type TurnCarryOption = TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & SkillsRunOption & CurrentTurnOption;
+export type TurnCarryOption = TodoSeedOption & EnvironmentUpdateOption & PostureOption & OriginOption & ToolPostureOption & SessionIdOption & SkillsRunOption & CurrentTurnOption;
 
 /**
  * Spread into `task.metadata`: {@link todoSeedMetadata} plus the environment notice
- * (`context.environmentUpdate`), posture, origin and skill pins when present.
+ * (`context.environmentUpdate`), posture, origin, sessionId and skill pins when present.
  * All absent ⇒ nothing (bytes identical).
  */
 export function turnCarryMetadata(opts: TurnCarryOption): { context?: Record<string, unknown>; currentTurn?: TaskCurrentTurn } {
@@ -127,6 +146,7 @@ export function turnCarryMetadata(opts: TurnCarryOption): { context?: Record<str
     ...(opts.posture === "plan" ? { [POSTURE_CONTEXT_KEY]: opts.posture } : {}),
     ...(opts.origin !== undefined ? { [ORIGIN_CONTEXT_KEY]: opts.origin } : {}),
     ...(opts.toolPosture !== undefined ? { [TOOL_POSTURE_CONTEXT_KEY]: opts.toolPosture } : {}),
+    ...(opts.sessionId !== undefined && opts.sessionId.length > 0 ? { [SESSION_ID_CONTEXT_KEY]: opts.sessionId } : {}),
     ...skillsCarry(opts.skills),
   };
   return { ...(Object.keys(context).length > 0 ? { context } : {}), ...(opts.currentTurn ? { currentTurn: opts.currentTurn } : {}) };

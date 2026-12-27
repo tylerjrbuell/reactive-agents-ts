@@ -26,7 +26,7 @@ import type { ExecutionContext, ReactiveAgentsConfig } from "../../../types.js";
 import type { ObsLike, EbLike } from "../../runtime-context.js";
 import { extractTaskText, isEnforcedAbstention, normalizeReasoningResult } from "../../util.js";
 import type { ReasoningServiceLike } from "../../types-reasoning.js";
-import { readPosture } from "../../../chat/todo-seed.js";
+import { readPosture, readSessionId } from "../../../chat/todo-seed.js";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
 import { runEnvironmentContext } from "../../workspace-context.js";
@@ -106,7 +106,7 @@ export const runVerificationThinkRetry = (
         systemPrompt: config.systemPrompt,
         taskId: c.taskId,
         agentId: config.agentId,
-        sessionId: c.taskId,
+        sessionId: readSessionId(task) ?? c.taskId,
         modelId: String(config.defaultModel ?? ""),
         taskCategory,
         // GH temp-threading (Wave-4, review round-1): THIRD seam of the same
