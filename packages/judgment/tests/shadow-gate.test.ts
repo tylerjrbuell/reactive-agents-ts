@@ -25,7 +25,7 @@ const trackingBackend = (holdMs: number) => {
 
 const withSvc = <A, E>(
   backend: JudgmentBackend,
-  shadow: { maxInFlight?: number; maxQueue?: number; timeoutMs?: number },
+  shadow: { enabled?: boolean; maxInFlight?: number; maxQueue?: number; timeoutMs?: number },
   f: (svc: JudgmentService["Type"]) => Effect.Effect<A, E>,
 ) =>
   Effect.runPromise(
@@ -130,5 +130,30 @@ describe("shadow gate", () => {
       svc.ask({ state: "x", questions: QUESTIONS, priority: "shadow" }).pipe(Effect.either),
     );
     expect(Either.isLeft(r) && r.left._tag).toBe("JudgmentConnectionError");
+  });
+
+  it("enabled: false drops shadow asks without invoking the backend while explicit asks still run (GH #613)", async () => {
+    const { backend, seen } = trackingBackend(1);
+    const out = await withSvc(backend, { enabled: false }, (svc) =>
+      Effect.gen(function* () {
+        const shadow1 = yield* svc
+          .ask({ state: "x", questions: QUESTIONS, priority: "shadow" })
+          .pipe(Effect.either);
+        const shadow2 = yield* svc
+          .ask({ state: "x", questions: QUESTIONS, priority: "shadow" })
+          .pipe(Effect.either);
+        const explicit = yield* svc
+          .ask({ state: "x", questions: QUESTIONS, priority: "explicit" })
+          .pipe(Effect.either);
+        const s = yield* svc.shadowStats!();
+        return { shadow1, shadow2, explicit, s };
+      }),
+    );
+    expect(Either.isLeft(out.shadow1) && out.shadow1.left._tag).toBe("JudgmentShadowDropped");
+    expect(Either.isLeft(out.shadow2) && out.shadow2.left._tag).toBe("JudgmentShadowDropped");
+    expect(Either.isRight(out.explicit)).toBe(true);
+    expect(seen.calls).toBe(1);
+    expect(out.s.dropped).toBe(2);
+    expect(out.s.completed).toBe(0);
   });
 });

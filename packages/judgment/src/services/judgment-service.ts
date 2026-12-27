@@ -21,6 +21,8 @@ export type AskPriority = "explicit" | "shadow";
 
 /** Bounded-concurrency policy for `priority: "shadow"` asks, per service instance. */
 export interface ShadowGateOptions {
+  /** Whether observation-only shadow asks are allowed. Default `true`; set `false` to drop them immediately without invoking the backend. */
+  readonly enabled?: boolean;
   /** Max shadow asks in flight at once. Default 1. */
   readonly maxInFlight?: number;
   /** Max shadow asks waiting for a slot; beyond this they are dropped. Default 8. */
@@ -85,6 +87,7 @@ export const makeJudgmentServiceLive = (
   backend: JudgmentBackend,
   options: { readonly shadow?: ShadowGateOptions } = {},
 ): Layer.Layer<JudgmentService> => {
+  const shadowEnabled = options.shadow?.enabled !== false;
   const maxInFlight = Math.max(1, options.shadow?.maxInFlight ?? 1);
   const maxQueue = Math.max(0, options.shadow?.maxQueue ?? 8);
   const shadowTimeoutMs = options.shadow?.timeoutMs ?? 5000;
@@ -135,6 +138,14 @@ export const makeJudgmentServiceLive = (
   // typed errors so a shadow can never crash or stall the run it observes.
   const gateShadow = <A>(run: Effect.Effect<A, JudgmentError>): Effect.Effect<A, JudgmentError> =>
     Effect.suspend(() => {
+      if (!shadowEnabled) {
+        stats.dropped++;
+        return Effect.fail(
+          new JudgmentShadowDropped({
+            message: `shadow judgment disabled on backend "${backend.name}"`,
+          }),
+        );
+      }
       // `queued` includes asks granted a permit but not yet started, so bound the sum.
       if (stats.inFlight + stats.queued >= maxInFlight + maxQueue) {
         stats.dropped++;
