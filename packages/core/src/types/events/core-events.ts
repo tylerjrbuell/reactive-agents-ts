@@ -801,11 +801,8 @@ export type CoreAgentEvent =
         readonly toleratedBy?: string;
         /** Kernel-graded declared deliverables, read from the kernel's `TerminalOutcome`; `null` = the contract declared none. */
         readonly deliverables?: readonly DeliverableReceipt[] | null;
-        /** This run's own substantive tool calls from the run ledger (child-agent entries excluded), read from the kernel's
-         *  `TerminalOutcome`. `ok` = the call succeeded; `target` = file path or URL when the ledger recorded one. */
-        readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string;
-          /** The call succeeded but returned no content: `ok`, not evidence. Absent → content, or not recorded (older events; they grade as before). */
-          readonly empty?: true }>;
+        /** This run's own substantive tool calls from the run ledger (child-agent entries excluded; `empty`: ok but no content). */
+        readonly toolCalls?: ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string; readonly empty?: true }>;
         /** Harness interventions on the run, read from the kernel's `TerminalOutcome`. */
         readonly interventions?: readonly InterventionReceipt[];
         /** True when the terminal verifier confirmed the answer honestly reports a failed or empty tool result (GH #648). */
