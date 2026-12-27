@@ -215,3 +215,34 @@ describe("computeTrustReceipt: plumbing tools excluded from returnedContent grou
     expect(r.confidence).toBe(0.9);
   });
 });
+
+// ── Honest tool-gap report passthrough (GH #648) ──
+describe("computeTrustReceipt: reportsToolGap passthrough (GH #648)", () => {
+  test("stamps reportsToolGap: true when provided and leaves verdict truthfully partially-grounded", () => {
+    const r = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "file-read", ok: false, target: "missing.txt" }],
+      reportsToolGap: true,
+    });
+    expect(r.verdict).toBe("partially-grounded");
+    expect(r.reportsToolGap).toBe(true);
+  });
+
+  test("omits reportsToolGap when false or absent so ordinary receipts stay byte-identical", () => {
+    const rFalse = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "file-read", ok: false, target: "missing.txt" }],
+      reportsToolGap: false,
+    });
+    const rAbsent = computeTrustReceipt({
+      ...base,
+      verifierVerdict: "pass",
+      toolCalls: [{ name: "file-read", ok: false, target: "missing.txt" }],
+    });
+    expect("reportsToolGap" in rFalse).toBe(false);
+    expect("reportsToolGap" in rAbsent).toBe(false);
+    expect(JSON.stringify(rFalse)).toBe(JSON.stringify(rAbsent));
+  });
+});

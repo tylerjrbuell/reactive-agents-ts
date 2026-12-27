@@ -171,6 +171,12 @@ export interface TrustReceipt {
    * the grounded run that had actually done the work and been escalated.
    */
   readonly replayed?: true;
+  /**
+   * True when the terminal verifier confirmed the answer honestly reports an
+   * unresolved failed or empty tool result without inventing ungrounded values
+   * (GH #648). Absent on ordinary runs so receipts stay byte-identical.
+   */
+  readonly reportsToolGap?: true;
   /** Fork lineage when this run was forked (Task 6). */
   readonly forkedFrom?: string;
   /** Model + config identity for provenance. */
@@ -365,6 +371,13 @@ export function computeTrustReceipt(input: {
    * the receipt stays byte-identical.
    */
   readonly trustGrants?: TrustGrantReceiptSummary;
+  /**
+   * True when the terminal verifier confirmed the answer honestly reports an
+   * unresolved failed or empty tool result (GH #648). Stamps
+   * {@link TrustReceipt.reportsToolGap}; omit on ordinary runs so the receipt
+   * stays byte-identical.
+   */
+  readonly reportsToolGap?: boolean;
   readonly now: number;
 }): TrustReceipt {
   const ok = input.toolCalls.filter((tc) => tc.ok).length;
@@ -451,6 +464,7 @@ export function computeTrustReceipt(input: {
       ? { interventions: input.interventions }
       : {}),
     ...(input.replayed === true ? { replayed: true as const } : {}),
+    ...(input.reportsToolGap === true ? { reportsToolGap: true as const } : {}),
     ...(input.effects !== undefined && input.effects.length > 0
       ? { effects: input.effects }
       : {}),

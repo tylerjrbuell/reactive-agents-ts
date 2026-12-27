@@ -808,6 +808,8 @@ export type CoreAgentEvent =
           readonly empty?: true }>;
         /** Harness interventions on the run, read from the kernel's `TerminalOutcome`. */
         readonly interventions?: readonly InterventionReceipt[];
+        /** True when the terminal verifier confirmed the answer honestly reports a failed or empty tool result (GH #648). */
+        readonly reportsToolGap?: true;
       };
       /**
        * Raw termination reason from `state.meta.terminatedBy`. Carries the
