@@ -70,6 +70,23 @@ describe("parsePeerMessageTurn", () => {
     expect(info?.kind).toBe("status");
     expect(info?.awaitingReply).toBe(false);
     expect(info?.toBotId).toBeNull();
+
+    const handoff = fence(
+      { messageId: "peer_h1", senderId: "alpha", kind: "handoff", origin: "cortex:peer-bot:alpha", recipientId: "beta" },
+      "[Peer handoff from Alpha Bot (alpha) · messageId=peer_h1]\nDeploy complete.",
+    );
+    const handoffInfo = parsePeerMessageTurn(handoff);
+    expect(handoffInfo).toEqual({
+      messageId: "peer_h1",
+      correlationId: "peer_h1",
+      fromBotId: "alpha",
+      fromName: "Alpha Bot",
+      toBotId: "beta",
+      kind: "handoff",
+      isReply: false,
+      awaitingReply: false,
+      body: "Deploy complete.",
+    });
   });
 
   it("falls back to the sender id when the header is missing", () => {
