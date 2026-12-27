@@ -28,6 +28,7 @@ import type { ReasoningStep } from "../../../types/index.js";
 import { isThinkGuardId, repetitionBackstopCalls, type GuardId, type IterationGuardId, type ResolvedHarness, type ThinkGuardId } from "../../../harness-config.js";
 import { toolResultBudget } from "../attend/tool-formatting.js";
 import { FILE_WRITE_TOOLS, WORKSPACE_MUTATING_TOOLS, declaresWrite, isExecutionTool, isWorkspaceWrite } from "./workspace-writes.js";
+import { isRegisteredLazyMcpTool } from "./live-tool-catalog.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -467,7 +468,7 @@ export const availableToolGuard: Guard = (tc, _state, input) => {
   const knownToolNames = new Set(
     (input.allToolSchemas ?? input.availableToolSchemas ?? []).map((schema) => schema.name),
   );
-  if (knownToolNames.has(tc.name)) return { pass: true };
+  if (knownToolNames.has(tc.name) || isRegisteredLazyMcpTool(tc.name, input)) return { pass: true };
 
   // Always name the ACTUAL available tools rather than narrowing to a
   // search/fetch-named subset whenever one happens to exist — see the
@@ -672,6 +673,7 @@ export const sideEffectGuard: Guard = (tc, state, input) => {
  *  `HarnessConfig.repetitionBackstop`), or as a
  *  correction of a failed or superseded call. */
 export const repetitionGuard: Guard = (tc, state, input) => {
+  if (state.meta?.approvalBypass === true) return { pass: true };
   if (META_TOOL_NAMES.has(tc.name)) return { pass: true };
   if (isDelegationTool(tc.name)) return { pass: true };
   // Re-running a check after a file write is verification, not repetition. It

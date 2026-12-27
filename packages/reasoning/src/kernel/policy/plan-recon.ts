@@ -93,14 +93,14 @@ export const planAskOn = (input: Pick<KernelInput, "posture" | "metaTools">): bo
 /** The tools recon may ever call: schemas whose `effect` is `read`, minus harness/meta tools. */
 export function reconEligibleSchemas(input: PlanReconInput): readonly ToolSchema[] {
   if (!planReconOn(input)) return [];
-  const allowed = input.allowedTools ?? [];
+  const allowed = input.allowedTools;
   return (input.allToolSchemas ?? input.availableToolSchemas ?? []).filter(
     (t) =>
       t.effect === "read" &&
       !META_TOOLS.has(t.name) &&
       !PLAN_POSTURE_TOOLS.has(t.name) &&
       t.name !== REQUEST_USER_INPUT_TOOL_NAME &&
-      (allowed.length === 0 || matchesAllowedTool(t.name, allowed)),
+      (allowed === undefined || matchesAllowedTool(t.name, allowed)),
   );
 }
 
