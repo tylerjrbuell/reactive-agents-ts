@@ -8,12 +8,18 @@ import { createChatSession } from "../db/chat-queries.js";
 import { parseConfigBody } from "../services/mcp-config-import.js";
 import { resolveToolPostureBundle } from "../services/tool-posture.js";
 import { ChatApprovals, type ApprovableAgent, type ChatApprovalHost } from "../services/chat-approvals.js";
+import { durableApprovals } from "../services/durable-approvals.js";
 import { TurnTraceRecorder } from "../services/chat-turn-trace.js";
 import { makeSqliteTrustGrantStore } from "../services/sqlite-trust-grant-store.js";
 import { persistSessionPlan, seedTodoOf } from "../services/chat-session-plan.js";
 
 const dbs: Database[] = [];
-afterEach(() => {
+const registeredRunIds: string[] = [];
+afterEach(async () => {
+  while (registeredRunIds.length > 0) {
+    const runId = registeredRunIds.pop();
+    if (runId) await durableApprovals.finalize(runId);
+  }
   while (dbs.length > 0) dbs.pop()?.close();
 });
 
@@ -127,6 +133,7 @@ describe("Item 354 — Cortex MCP trustMode, approvals sessionId/global workspac
     };
 
     const approvals = new ChatApprovals(db, host);
+    registeredRunIds.push("run-1");
     approvals.onPaused(sessionId, "Check docs", {
       runId: "run-1",
       gateId: "gate-1",
@@ -203,6 +210,7 @@ describe("Item 354 — Cortex MCP trustMode, approvals sessionId/global workspac
       text: "Loaded the docs server, now querying documentation...",
     });
 
+    registeredRunIds.push("run-pause-1");
     const held = approvals.holdIfPaused(
       sessionId,
       "Inspect reactive-agents docs",
