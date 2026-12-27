@@ -1,11 +1,11 @@
 <script lang="ts">
   /**
    * The app's toast stack: the framework's `Toaster` (`@reactive-agents/svelte/components`) fed by
-   * the Cortex toast store, bottom-right (Beacon lifted so the stack does not hide its prompt bar).
-   * On chat and Autonomics the stack is anchored to the measured layout: above the composer's top
-   * edge and left of the open Inspector, so a sticky approval toast never hides the composer's
-   * controls or the Inspector's rows (`chatToastAnchor`). Feedback about the composer itself uses
-   * the composer notice, not a toast.
+   * the Cortex toast store, docked top-right below TopBar so toasts never overlap ServerDetail's
+   * filter bar, Beacon's prompt bar, or the chat To-do dock / composer at 1280x720. On chat and
+   * Autonomics the stack also shifts left of the open Inspector (`chatToastAnchor`), so it never
+   * covers the Inspector's tabs or rows. Feedback about the composer itself uses the composer
+   * notice, not a toast.
    */
   import { Toaster } from "@reactive-agents/svelte/components";
   import { page } from "$app/stores";
@@ -55,7 +55,7 @@
   });
 </script>
 
-<Toaster toaster={toast} vertical="bottom" {bottom} class={right !== null ? "cx-toast-anchored" : ""} />
+<Toaster toaster={toast} vertical={placement.vertical} top={placement.top} {bottom} class={right !== null ? "cx-toast-anchored" : ""} />
 
 <style>
   /* The Toaster pins its right edge in CSS; chat moves it left of the open Inspector. */

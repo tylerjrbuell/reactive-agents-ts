@@ -36,6 +36,7 @@ describe("Shared policy UI components (Wave B2)", () => {
     expect(html).not.toContain("155 reachable");
     expect(html).toContain("Active (Classified)");
     expect(html).toContain("Ask on risky/unknown");
+    expect(html).toContain("MCP read-only hints auto-run");
     expect(html).toContain("3 rules");
   }, 15000);
 

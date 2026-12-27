@@ -1,5 +1,7 @@
-/** Toast placement by route: bottom-right across all routes (Beacon clears its prompt bar, Chat/Autonomics clear the status bar without covering Inspector tabs). */
+/** Toast placement by route: top-right below TopBar across all routes (never overlapping bottom bars, composer, or ServerDetail controls). */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   BEACON_TOAST_BOTTOM_PX,
   CHAT_HEADER_FALLBACK_TOP_PX,
@@ -49,24 +51,34 @@ describe("toastTopBelowHeader", () => {
 
 describe("toastPlacementFor", () => {
   test.each(["/chat", "/chat/abc", "/chat?x=1", "/autonomics", "/autonomics?agentId=bot-1", "/autonomics/bot-1"])(
-    "%s: bottom-right above the status bar, never covering Inspector tabs",
+    "%s: top-right below TopBar (shifted left of Inspector when open)",
     (path) => {
       expect(toastPlacementFor(path)).toEqual({
-        vertical: "bottom",
+        vertical: "top",
         top: HEADER_TOAST_TOP_PX,
         bottom: CHAT_TOAST_BOTTOM_PX,
       });
     },
   );
-  test("other routes ignore the header measurement", () => {
+  test("other routes ignore the header measurement and dock below TopBar", () => {
     expect(toastPlacementFor("/runs", 150).top).toBe(HEADER_TOAST_TOP_PX);
+    expect(toastPlacementFor("/runs", 150).vertical).toBe("top");
   });
-  test("Beacon: bottom-right, lifted over the prompt bar", () => {
-    expect(toastPlacementFor("/")).toEqual({ vertical: "bottom", top: HEADER_TOAST_TOP_PX, bottom: BEACON_TOAST_BOTTOM_PX });
+  test("Beacon: top-right below TopBar", () => {
+    expect(toastPlacementFor("/")).toEqual({ vertical: "top", top: HEADER_TOAST_TOP_PX, bottom: BEACON_TOAST_BOTTOM_PX });
   });
-  test.each(["/lab", "/runs", "/settings", "/chatty"])("%s: the standard bottom-right corner", (path) => {
-    expect(toastPlacementFor(path).vertical).toBe("bottom");
+  test.each(["/lab", "/runs", "/settings", "/chatty"])("%s: top-right below TopBar", (path) => {
+    expect(toastPlacementFor(path).vertical).toBe("top");
+    expect(toastPlacementFor(path).top).toBe(HEADER_TOAST_TOP_PX);
     expect(toastPlacementFor(path).bottom).toBe(TOAST_BOTTOM_PX);
+  });
+});
+
+describe("ToastContainer wiring", () => {
+  test("passes vertical={placement.vertical} and top={placement.top} to Toaster", () => {
+    const src = readFileSync(join(import.meta.dir, "components/ToastContainer.svelte"), "utf8");
+    expect(src).toContain("vertical={placement.vertical}");
+    expect(src).toContain("top={placement.top}");
   });
 });
 

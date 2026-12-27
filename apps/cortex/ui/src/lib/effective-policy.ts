@@ -669,7 +669,7 @@ export function resolveEffectivePolicyView(input: EffectivePolicyInput): Effecti
     approvalLabel = "System-1 Judge";
     approvalDetail = "Paused calls are evaluated by the judgment backend first, escalating to you on red lines or low confidence.";
   } else if (posture === "auto") {
-    approvalLabel = "Ask on risky/unknown";
+    approvalLabel = "Ask on risky/unknown · MCP read-only hints auto-run";
     approvalDetail =
       "Reads, workspace writes, and user-installed MCP read-only hints run (auto default: trust read-only hints); destructive, unannotated, and explicit MCP writes pause for you.";
   } else if (posture === "edits-only") {
