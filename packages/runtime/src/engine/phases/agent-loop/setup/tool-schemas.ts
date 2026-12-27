@@ -182,8 +182,9 @@ export const prepareReasoningToolSchemas = (
     // explicit `allowedTools` list that omits `code-execute` is a hard
     // restriction and is NOT widened here; forbidden tools still win (applied
     // last). Only the builtins opt-in default is bypassed.
+    const allowListRestricted = config.allowedTools !== undefined || effectiveAllowedTools.length > 0;
     if (
-      (effectiveAllowedTools.length === 0 || effectiveAllowedTools.includes("code-execute")) &&
+      (!allowListRestricted || effectiveAllowedTools.includes("code-execute")) &&
       resolveHarnessConfig(disclosureHarness(config), disclosureFloor(config)).computeOffload === true &&
       asksForComputedAggregate(extractIntentText(task.input, task.metadata))
     ) {
@@ -251,17 +252,21 @@ export const prepareReasoningToolSchemas = (
     });
 
     // ── Prompt visibility filter ──
-    // Priority: focusedTools (soft guidance) → allowedTools (hard restriction) → all tools.
-    // focusedTools: show only these in prompt, execution of other tools is NOT blocked.
-    // allowedTools: show only these in prompt AND block execution of non-listed tools.
+    // Priority: allowedTools (hard restriction) → focusedTools (soft guidance) → all tools.
+    // allowedTools: show only these in prompt AND block execution of non-listed tools
+    // (an explicit empty allowlist, e.g. from a disjoint intersection, fails closed).
+    // focusedTools: narrow prompt visibility further without widening past allowedTools.
+    if (allowListRestricted) {
+      availableToolSchemas = availableToolSchemas.filter(ts =>
+        matchesAllowedTool(ts.name, effectiveAllowedTools)
+      );
+      availableToolNames = availableToolSchemas.map(ts => ts.name);
+    }
     if (effectiveFocusedTools.length > 0) {
       availableToolSchemas = availableToolSchemas.filter(ts =>
         effectiveFocusedTools.includes(ts.name)
       );
-    } else if (effectiveAllowedTools.length > 0) {
-      availableToolSchemas = availableToolSchemas.filter(ts =>
-        matchesAllowedTool(ts.name, effectiveAllowedTools)
-      );
+      availableToolNames = availableToolSchemas.map(ts => ts.name);
     }
 
     // ── Adaptive tool filtering ──
@@ -340,7 +345,7 @@ export const prepareReasoningToolSchemas = (
     const exposedToolSchemas = exposedAfterBuiltins.filter(
       (ts) =>
         !forbiddenSet.has(ts.name) &&
-        (effectiveAllowedTools.length === 0 || matchesAllowedTool(ts.name, effectiveAllowedTools)),
+        (!allowListRestricted || matchesAllowedTool(ts.name, effectiveAllowedTools)),
     );
 
     return { availableToolSchemas, availableToolNames, exposedToolSchemas };

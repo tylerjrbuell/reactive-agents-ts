@@ -46,6 +46,7 @@ interface RunRow {
   readonly forkedAtIteration?: number;
   readonly continuedFrom?: string;
   readonly workspace?: string;
+  readonly modelOverride?: string;
   /** JSON of the stop summary, parsed on read exactly like the SQLite column. */
   readonly loopStopJson?: string;
 }
@@ -119,6 +120,7 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
       forkedAtIteration: row.forkedAtIteration,
       ...(row.continuedFrom !== undefined ? { continuedFrom: row.continuedFrom } : {}),
       workspace: row.workspace,
+      ...(row.modelOverride !== undefined ? { modelOverride: row.modelOverride } : {}),
       ...(loopStop !== undefined ? { loopStop } : {}),
       ...(stop !== undefined ? { stop } : {}),
       ...(resumable ? { resumable: true } : {}),
@@ -221,7 +223,7 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
         return { runsDeleted: doomed.length, runsCompacted: compacted };
       }),
 
-    createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace }) =>
+    createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride }) =>
       Effect.sync(() => {
         upsert(runs, runId, {
           runId,
@@ -236,6 +238,7 @@ export function makeInMemoryRunStore(options: InMemoryRunStoreOptions = {}): Run
           ...(forkedAtIteration !== undefined ? { forkedAtIteration } : {}),
           ...(continuedFrom !== undefined ? { continuedFrom } : {}),
           ...(workspace !== undefined ? { workspace } : {}),
+          ...(modelOverride !== undefined ? { modelOverride } : {}),
         });
       }),
 

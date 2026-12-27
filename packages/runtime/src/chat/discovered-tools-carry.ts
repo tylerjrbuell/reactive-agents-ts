@@ -81,8 +81,10 @@ export const discoveredToolsBinding = (seed: readonly string[] | undefined): Run
 export interface DiscoveredToolsPolicy {
   /** Tools registered for the run. */
   readonly registered: ReadonlySet<string>;
-  /** The run's effective allowlist; empty ⇒ every registered tool is allowed. */
+  /** The run's effective allowlist; empty ⇒ unrestricted unless `allowListRestricted` is true. */
   readonly allowed: readonly string[];
+  /** True when an allowlist was explicitly configured (an empty `allowed` then fails closed). */
+  readonly allowListRestricted?: boolean;
   /** Tools the run may never use. */
   readonly forbidden?: readonly string[];
 }
@@ -101,7 +103,8 @@ export const pruneDiscoveredTools = (policy: DiscoveredToolsPolicy): Effect.Effe
       : Effect.flatMap(currentDiscoveredToolsStore, (ref) =>
           Ref.update(ref, (set) => {
             if (set.size === 0) return set;
-            const permitted = (n: string) => policy.allowed.length === 0 || matchesAllowedTool(n, policy.allowed);
+            const restricted = policy.allowListRestricted === true || policy.allowed.length > 0;
+            const permitted = (n: string) => !restricted || matchesAllowedTool(n, policy.allowed);
             const forbidden = new Set(policy.forbidden ?? []);
             const kept = [...set].filter((n) => policy.registered.has(n) && permitted(n) && !forbidden.has(n));
             return kept.length === set.size ? set : new Set(kept);

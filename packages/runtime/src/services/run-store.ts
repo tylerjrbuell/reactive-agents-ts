@@ -155,6 +155,8 @@ export interface RunRecord {
    * builder's workspace or the ambient file root.
    */
   readonly workspace?: string;
+  /** Per-run model override (e.g. `fork(id, { model })`), kept across subsequent resumes/answers. */
+  readonly modelOverride?: string;
   /**
    * Why a loop guard stopped this run (reason, repeated tool, tools done,
    * unfinished rows). Present only while the run is loop-stopped; a resume
@@ -249,6 +251,8 @@ export interface RunStore extends RunLedgerFactsStore, DurableWaitStore {
     continuedFrom?: string;
     /** The run's own working directory — see {@link RunRecord.workspace}. */
     workspace?: string;
+    /** Per-run model override — see {@link RunRecord.modelOverride}. */
+    modelOverride?: string;
   }) => Effect.Effect<void, never>;
   /** Transition a run to a new lifecycle status. */
   readonly setStatus: (
@@ -416,6 +420,7 @@ interface RunRow {
   forked_at_iteration: number | null;
   continued_from: string | null;
   workspace: string | null;
+  model_override: string | null;
   loop_stop_json: string | null;
   has_checkpoint: number;
 }
@@ -441,6 +446,7 @@ const runRecordOf = (row: RunRow): RunRecord => {
   forkedAtIteration: row.forked_at_iteration ?? undefined,
   ...(row.continued_from !== null ? { continuedFrom: row.continued_from } : {}),
   workspace: row.workspace ?? undefined,
+  ...(row.model_override !== null ? { modelOverride: row.model_override } : {}),
   ...(loopStop !== undefined ? { loopStop } : {}),
   ...(stop !== undefined ? { stop } : {}),
   ...(resumable ? { resumable: true } : {}),
@@ -449,7 +455,7 @@ const runRecordOf = (row: RunRow): RunRecord => {
 
 /** Columns selected for a {@link RunRow}. */
 const RUN_COLUMNS =
-  "run_id, agent_id, task, status, config_hash, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, loop_stop_json, EXISTS(SELECT 1 FROM run_checkpoints c WHERE c.run_id = runs.run_id) AS has_checkpoint";
+  "run_id, agent_id, task, status, config_hash, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override, loop_stop_json, EXISTS(SELECT 1 FROM run_checkpoints c WHERE c.run_id = runs.run_id) AS has_checkpoint";
 
 interface ApprovalRow {
   run_id: string;
@@ -568,6 +574,9 @@ function openRunStoreDb(dbPath: string): DatabaseLike {
     if (!runsCols.includes("workspace")) {
       db.exec("ALTER TABLE runs ADD COLUMN workspace TEXT");
     }
+    if (!runsCols.includes("model_override")) {
+      db.exec("ALTER TABLE runs ADD COLUMN model_override TEXT");
+    }
     // Loop-stop summary (resume of a loop-stopped run) — guarded ALTER, additive.
     if (!runsCols.includes("loop_stop_json")) {
       db.exec("ALTER TABLE runs ADD COLUMN loop_stop_json TEXT");
@@ -668,13 +677,13 @@ function makeRunStore(db: DatabaseLike): RunStore {
           }
         }),
 
-      createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace }) =>
+      createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride }) =>
         Effect.sync(() => {
           const ts = now();
           db.query(
             `INSERT OR REPLACE INTO runs
-               (run_id, agent_id, task, status, config_hash, created_at, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace)
-             VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               (run_id, agent_id, task, status, config_hash, created_at, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override)
+             VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             runId,
             agentId,
@@ -688,6 +697,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
             forkedAtIteration ?? null,
             continuedFrom ?? null,
             workspace ?? null,
+            modelOverride ?? null,
           );
         }),
 

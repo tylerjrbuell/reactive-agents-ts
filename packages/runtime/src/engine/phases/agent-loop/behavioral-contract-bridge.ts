@@ -87,10 +87,10 @@ export function mergeBehavioralContractIntoConfig(
 ): ReactiveAgentsConfig {
   let next: ReactiveAgentsConfig = config;
 
-  if (contract.allowedTools && contract.allowedTools.length > 0) {
+  if (contract.allowedTools !== undefined) {
     const existing = config.allowedTools;
     const merged =
-      existing && existing.length > 0
+      existing !== undefined
         ? intersectAllowed(existing, contract.allowedTools)
         : [...contract.allowedTools];
     next = { ...next, allowedTools: merged };

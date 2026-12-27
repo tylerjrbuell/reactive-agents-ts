@@ -141,14 +141,23 @@ export const runPreLoopDispatch = (
     // own name stays literal. The builder already resolves this list; this
     // covers a config passed to createRuntime directly.
     const registeredNames: ReadonlySet<string> = new Set(cachedToolDefs.map((t) => t.name));
-    const effectiveAllowedTools = withAttachedMcpTools(
-      resolveToolNameList(config.allowedTools ?? [], registeredNames) ?? [],
-      cachedToolDefs,
-      config.forbiddenTools,
-    );
+    const hasAllowList = config.allowedTools !== undefined;
+    const resolvedAllowed = hasAllowList
+      ? resolveToolNameList(config.allowedTools, registeredNames) ?? []
+      : [];
+    const effectiveAllowedTools = hasAllowList
+      ? resolvedAllowed.length === 0
+        ? []
+        : withAttachedMcpTools(resolvedAllowed, cachedToolDefs, config.forbiddenTools)
+      : [];
     // Tools carried from earlier chat turns seed the run's discovered set at
     // run start; drop the ones this run may not use before the first model call.
-    yield* pruneDiscoveredTools({ registered: registeredNames, allowed: effectiveAllowedTools, forbidden: config.forbiddenTools });
+    yield* pruneDiscoveredTools({
+      registered: registeredNames,
+      allowed: effectiveAllowedTools,
+      ...(hasAllowList ? { allowListRestricted: true } : {}),
+      forbidden: config.forbiddenTools,
+    });
     const effectiveFocusedTools = config.focusedTools ?? [];
 
     const classified = yield* classifyTools({

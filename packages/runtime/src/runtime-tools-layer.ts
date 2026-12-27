@@ -65,7 +65,7 @@ export function buildToolsLayer(
         ).pipe(Layer.provide(createToolsLayer()), Layer.provide(eventBusLayer))
       : createToolsLayer().pipe(Layer.provide(eventBusLayer));
 
-  if (!options.allowedTools || options.allowedTools.length === 0) {
+  if (options.allowedTools === undefined) {
     return baseToolsLayer;
   }
 
@@ -78,10 +78,10 @@ export function buildToolsLayer(
   // bypass (guard.ts:84). Without this, setting an explicit allowedTools silently
   // blocks every meta-tool at ToolService.execute even though it is offered to the
   // model — the bug that hid write_result_to_file behind "not in the allowed tools list".
-  const userAllowed = [
-    ...options.allowedTools.map((name) => name.trim()).filter((name) => name.length > 0),
-    ...META_TOOLS,
-  ];
+  const explicitAllowed = options.allowedTools
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+  const userAllowed = [...explicitAllowed, ...META_TOOLS];
 
   return Layer.effect(
     ToolService,
@@ -94,14 +94,16 @@ export function buildToolsLayer(
       // late-connected servers are covered. A forbidden name wins over its entry.
       const forbidden = options.forbiddenTools ?? [];
       const allowedNow = () =>
-        base.listTools().pipe(
-          Effect.map(
-            (defs) =>
-              new Set(
-                withAttachedMcpTools(userAllowed, defs, forbidden).filter((n) => !forbidden.includes(n)),
+        explicitAllowed.length === 0
+          ? Effect.succeed(new Set(userAllowed.filter((n) => !forbidden.includes(n))))
+          : base.listTools().pipe(
+              Effect.map(
+                (defs) =>
+                  new Set(
+                    withAttachedMcpTools(userAllowed, defs, forbidden).filter((n) => !forbidden.includes(n)),
+                  ),
               ),
-          ),
-        );
+            );
       // Fails unless `toolName` may run. A name the allowlist grants only by
       // `<server>/*` may belong to a server that connects on first call, so it
       // passes unregistered. The registry heals near-miss names, so when it

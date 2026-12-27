@@ -88,6 +88,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
             ...(params.forkedFrom !== undefined ? { forkedFrom: params.forkedFrom } : {}),
             ...(params.forkedAtIteration !== undefined ? { forkedAtIteration: params.forkedAtIteration } : {}),
             ...(params.continuedFrom !== undefined ? { continuedFrom: params.continuedFrom } : {}), ...workspaceCarry(params.workspace),
+            ...(params.modelOverride !== undefined ? { modelOverride: params.modelOverride } : {}),
             ...(params.userId !== undefined ? { userId: params.userId } : {}),
             ...(params.orgId !== undefined ? { orgId: params.orgId } : {}),
         }),
@@ -132,9 +133,9 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
     //    is bound into the run scope by the run entry.
     const resume = params.resume
     const recovered = resume?.recovered
-    const derived = row.forkedFrom !== undefined || row.continuedFrom !== undefined
     const answered = resume?.decision !== undefined || resume?.interaction !== undefined
-    const cap = params.maxIterations === undefined && derived && answered ? checkpointCap(resume.stateJson) : params
+    const cap = params.maxIterations === undefined && answered ? checkpointCap(resume.stateJson) : params
+    const effectiveModelOverride = params.modelOverride ?? row.modelOverride
     const pipeline = deps.buildRunTaskEffect(params.input, {
         taskId,
         durableRunId: params.runId,
@@ -145,7 +146,7 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         runState: {
             runController: controller,
             childAgents: runChildren,
-            ...(params.modelOverride !== undefined ? { modelOverride: params.modelOverride } : {}),
+            ...(effectiveModelOverride !== undefined ? { modelOverride: effectiveModelOverride } : {}),
             ...(resume ? { resumeState: resume.stateJson } : {}),
             ...(resume?.decision ? { approvalDecision: resume.decision } : {}),
             ...(resume?.interaction ? { interactionResponse: resume.interaction } : {}),
