@@ -8,9 +8,12 @@
   import { deliverablesOf, statusOfSubAgent, toolBadgesOf, type TranscriptTools } from "@reactive-agents/ui-core";
   import ChatModelWait from "$lib/components/ChatModelWait.svelte";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
-  import ChatSubAgentDrawer from "$lib/components/ChatSubAgentDrawer.svelte";
+  import SubAgentSessionSheet from "$lib/components/chat/SubAgentSessionSheet.svelte";
   import { findWorkerForSubAgent, type BotWorkerRecord } from "$lib/bot-workers.js";
   import { subAgentCard, type ChatSubAgent } from "$lib/sub-agent-view.js";
+  import { clock } from "$lib/stores/clock.js";
+  import { pendingApprovals } from "$lib/stores/approval-watcher.js";
+  import { spawnAgentPillsFromToolCall, syntheticSubAgentsFromToolCalls } from "$lib/spawn-agent-pill.js";
   import ChatPlanCard from "$lib/components/ChatPlanCard.svelte";
   import StrategyCard from "$lib/components/strategy/StrategyCard.svelte";
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
@@ -76,6 +79,8 @@
 
   // Calm single-line work-step accordion (`Worked for 12s >` / `Working for 4s >`) folding
   // completed reasoning and tool work so conversation prose reads cleanly.
+  // While streaming, derive elapsed time from `$clock - turn.ts` (the exact same clock
+  // `ChatTurnActions` / `ChatElapsed` reads) so header and footer timers never disagree.
   let workPinned = $state<boolean | null>(null);
   const workToolGroups = $derived(body.filter((s): s is TranscriptTools<ChatToolCall> => s.kind === "tools"));
   const workSummary = $derived.by(() => {
@@ -83,12 +88,16 @@
     const toolCallCount = (workToolGroups.reduce((acc, g) => acc + g.calls.length, 0) || (turn.toolsUsed?.length ?? 0)) + subCount;
     const failedCount = workToolGroups.reduce((acc, g) => acc + toolBadgesOf(g.steps).unfixed, 0);
     const totalDur = workToolGroups.reduce((acc, g) => acc + (g.durationMs ?? 0), 0);
+    const liveElapsed =
+      turn.streaming === true && turn.ts > 0 ? Math.max(0, $clock - turn.ts) : undefined;
     const durationMs =
-      totalDur > 0
-        ? totalDur
-        : typeof turn.durationMs === "number" && turn.durationMs > 0
-          ? turn.durationMs
-          : undefined;
+      liveElapsed !== undefined
+        ? liveElapsed
+        : totalDur > 0
+          ? totalDur
+          : typeof turn.durationMs === "number" && turn.durationMs > 0
+            ? turn.durationMs
+            : undefined;
     return workStepSummary({
       streaming: turn.streaming === true,
       hasThinking: thinking !== undefined,
@@ -109,11 +118,23 @@
     readonly openWorker: (workerId: string) => void;
   }
   const botNav = getContext<BotSubAgentNavigator | undefined>("botSubAgentNavigator");
+  const allTurnSubAgents = $derived([
+    ...(turn.subAgents ?? []),
+    ...syntheticSubAgentsFromToolCalls(turn.toolCalls, turn.subAgents),
+  ]);
+  const pendingSubAgentNames = $derived(
+    new Set($pendingApprovals.map((a) => a.subAgent).filter((s): s is string => Boolean(s))),
+  );
+  const spawnPills = $derived(
+    (turn.toolCalls ?? []).flatMap((call) =>
+      spawnAgentPillsFromToolCall(call, allTurnSubAgents, pendingSubAgentNames),
+    ),
+  );
   const subAgentChips = $derived.by(() => {
-    const list = turn.subAgents ?? [];
+    const list = allTurnSubAgents;
     if (list.length === 0) return [];
     const workers = botNav ? botNav.getWorkers() : [];
-    const nowMs = Date.now();
+    const nowMs = $clock;
     return list.map((agent) => ({
       agent,
       card: subAgentCard(agent, nowMs, turn.checklist),
@@ -129,6 +150,11 @@
       return;
     }
     openSubAgentKey = agent.key;
+  }
+
+  function openSubAgentByName(name: string): void {
+    const chip = subAgentChips.find((c) => c.agent.name === name);
+    if (chip) openSubAgentChip(chip.agent, chip.worker);
   }
 
   /** Where the agent is when no tool runs and no text streams yet. */
@@ -293,13 +319,46 @@
     {/if}
   {/each}
 
+  {#if spawnPills.length > 0}
+    <div class="spawn-pills" data-testid="spawn-agent-pills">
+      {#each spawnPills as pill (pill.id)}
+        <button
+          type="button"
+          class="spawn-pill"
+          data-testid="spawn-agent-pill-{pill.id}"
+          data-status={pill.status}
+          onclick={() => openSubAgentByName(pill.name)}
+        >
+          <Status
+            tone={pill.status === "waiting" ? "attention" : pill.status === "running" ? "running" : pill.status === "failed" ? "failed" : "done"}
+            label={pill.summary}
+            dotOnly
+          />
+          <span class="spawn-pill-name">{pill.name}</span>
+          <span class="spawn-pill-meta">{pill.summary}</span>
+          {#if pill.tokens}
+            <span class="spawn-pill-tok">{pill.tokens >= 1000 ? `${(pill.tokens / 1000).toFixed(1)}k tok` : `${pill.tokens} tok`}</span>
+          {/if}
+          <Icon name="chevron" size="sm" />
+        </button>
+      {/each}
+    </div>
+  {/if}
+
   {#if openedSubAgent}
-    <ChatSubAgentDrawer agent={openedSubAgent.agent} card={openedSubAgent.card} onClose={() => (openSubAgentKey = null)} />
+    <SubAgentSessionSheet
+      target={{ kind: "subagent", agent: openedSubAgent.agent }}
+      pendingApprovals={$pendingApprovals.filter((a) => a.subAgent === openedSubAgent.agent.name)}
+      onClose={() => (openSubAgentKey = null)}
+    />
   {/if}
 
   <!-- One question at a time: the run waits on one thing, and the amber card says which. -->
   {#if waitingOnYou && turn.liveApproval}
-    <ChatLiveApproval approval={turn.liveApproval} />
+    <ChatLiveApproval
+      approval={turn.liveApproval}
+      onInspectSubAgent={(name) => openSubAgentByName(name)}
+    />
   {:else if waitingOnYou && turn.liveInteraction}
     <ChatLiveInteraction question={turn.liveInteraction} />
   {/if}
@@ -492,6 +551,28 @@
   }
   .subagent-chip:hover { border-color: var(--cortex-line-strong); color: var(--cortex-text); }
   .subagent-chip-name { max-width: 14rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .spawn-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .spawn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--cortex-line);
+    border-radius: 999px;
+    background: var(--cortex-surface-1);
+    color: var(--cortex-text);
+    font-family: var(--cortex-font-ui);
+    font-size: var(--cortex-t-xs);
+    cursor: pointer;
+    transition: border-color var(--cortex-d-fast) ease, background var(--cortex-d-fast) ease;
+  }
+  .spawn-pill:hover { border-color: var(--cortex-accent); background: var(--cortex-surface-2); }
+  .spawn-pill[data-status="waiting"] { border-color: color-mix(in srgb, var(--cortex-warn) 55%, var(--cortex-line)); }
+  .spawn-pill[data-status="failed"] { border-color: color-mix(in srgb, var(--cortex-bad) 55%, var(--cortex-line)); }
+  .spawn-pill-name { font-weight: 600; }
+  .spawn-pill-meta { color: var(--cortex-text-2); }
+  .spawn-pill-tok { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); font-variant-numeric: tabular-nums; color: var(--cortex-text-3); }
 
   .thinking { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .wait { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }

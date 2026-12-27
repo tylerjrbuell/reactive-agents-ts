@@ -45,6 +45,7 @@ const DELETE_MODULES: readonly string[] = [
   "lib/stores/run-store.ts",
   "lib/tools-page-data.ts",
   "lib/triggers.ts",
+  "lib/trust-rules.ts", // 1-click revoke of a TrustGrant (reversible via Renew)
   "lib/variables-data.ts",
   "lib/voice/voice-api.ts",
   "routes/runs/+page.svelte", // bulk delete behind showBulkDeleteConfirm

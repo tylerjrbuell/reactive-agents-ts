@@ -26,6 +26,7 @@ import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { emitResourceChanged } from "../services/resource-events.js";
+import { ApprovalGrantBodySchema, BatchItemDecisionsSchema, extractApprovalOpts } from "./approval-grant-body.js";
 import { withRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } from "../services/run-defaults.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
 import { runReceiptRouter } from "./run-receipt-routes.js";
@@ -305,7 +306,7 @@ export const runsRouter = (
       async ({ params, body, set }) => {
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
-          yield* runner.approveApproval(params.runId as RunId, body?.reason, body?.gateId);
+          yield* runner.approveApproval(params.runId as RunId, body?.reason, body?.gateId, extractApprovalOpts(body));
           emitResourceChanged("approvals", "approved", params.runId);
           return { ok: true as const };
         });
@@ -326,7 +327,16 @@ export const runsRouter = (
         }
       },
       // `gateId` answers ONE waiting request: parallel sub-agents share the run id.
-      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), gateId: t.Optional(t.String()) })) },
+      {
+        body: t.Optional(
+          t.Object({
+            reason: t.Optional(t.String()),
+            gateId: t.Optional(t.String()),
+            grant: t.Optional(ApprovalGrantBodySchema),
+            batchItemDecisions: t.Optional(BatchItemDecisionsSchema),
+          }),
+        ),
+      },
     )
     .post(
       "/:runId/deny",

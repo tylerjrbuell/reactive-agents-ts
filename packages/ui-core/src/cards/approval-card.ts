@@ -10,6 +10,11 @@
  * which one a host wired.
  */
 
+import type {
+  PauseReasonKindWire,
+  PendingApprovalBatchWire,
+} from "./trust-approval.js";
+
 /** The gated call an approval card is about. Matches the stream's `ApprovalRequested` event. */
 export interface ApprovalRequest {
   readonly runId: string;
@@ -19,6 +24,24 @@ export interface ApprovalRequest {
   readonly args: unknown;
   /** The sub-agent asking (its name), when the gated call runs inside one. */
   readonly subAgent?: string;
+  /** Structured reason why this call paused for human approval. */
+  readonly pauseReasonKind?: PauseReasonKindWire;
+  /** Classified tool effect (`read`, `write`, `destructive`, `unknown`), when known. */
+  readonly effect?: string;
+  /** Human-readable explanation of why approval is required. */
+  readonly reason?: string;
+  /** Grouped batch of gated calls paused within the same iteration. */
+  readonly batch?: PendingApprovalBatchWire;
+  /** Expired grant id when `pauseReasonKind === "grant-expired"`. */
+  readonly expiredGrantId?: string;
+  /** Calls already consumed on `expiredGrantId`. */
+  readonly callsUsed?: number;
+  /** Maximum calls configured on `expiredGrantId`. */
+  readonly maxCalls?: number;
+  /** Optional summary of a matched grant or provenance badge. */
+  readonly matchedGrantSummary?: string;
+  /** Optional `answer-for-me` judge escalation rationale. */
+  readonly judgeRationale?: string;
 }
 
 /** What a person can decide on an approval gate. */

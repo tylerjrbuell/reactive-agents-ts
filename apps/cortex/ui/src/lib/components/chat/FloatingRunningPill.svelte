@@ -12,9 +12,12 @@
   import { getContext, onMount } from "svelte";
   import { goto } from "$app/navigation";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import Badge from "$lib/components/kit/Badge.svelte";
   import Status from "$lib/components/kit/Status.svelte";
   import FloatingProcessRow from "$lib/components/chat/FloatingProcessRow.svelte";
+  import SubAgentSessionSheet, { type DrilledAgentTarget } from "$lib/components/chat/SubAgentSessionSheet.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import {
     floatingRunningSummary,
     type FloatingWorkerPopoverRow,
@@ -27,8 +30,12 @@
   } from "$lib/stores/inspector-host.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
+  import { pendingApprovals } from "$lib/stores/approval-watcher.js";
+  import { canonicalRunsStore, resolveCanonicalAutonomousRun } from "$lib/stores/canonical-runs.js";
   import { backgroundProcesses } from "$lib/stores/process-watcher.js";
+  import { syntheticSubAgentsFromToolCalls } from "$lib/spawn-agent-pill.js";
   import type { BotWorkerRecord } from "$lib/bot-workers.js";
+  import type { LiveApproval } from "$lib/chat-live-approval.js";
 
   interface BotSubAgentNavigator {
     readonly getBotId: () => string;
@@ -40,13 +47,19 @@
   const botCtx = $derived($botWorkspaceInspectorContext);
   const chat = $derived($chatStore);
   const processes = $derived($backgroundProcesses);
+  const approvals = $derived($pendingApprovals);
+  const canonicalRuns = $derived($canonicalRunsStore);
 
   let open = $state(false);
   let now = $state(Date.now());
   let rootEl = $state<HTMLDivElement | null>(null);
+  let drilledKey = $state<{ readonly kind: "subagent"; readonly key: string } | { readonly kind: "run"; readonly runId: string } | null>(null);
 
-  const liveSubAgents = $derived(
-    chat.activeTurns.flatMap((t) => t.subAgents ?? []),
+  const liveSubAgents = $derived.by(() =>
+    chat.activeTurns.flatMap((t) => [
+      ...(t.subAgents ?? []),
+      ...syntheticSubAgentsFromToolCalls(t.toolCalls, t.subAgents),
+    ]),
   );
   const workers = $derived<readonly BotWorkerRecord[]>(
     botNav ? botNav.getWorkers() : (botCtx?.entry.workers ?? []),
@@ -60,9 +73,32 @@
       subAgents: liveSubAgents,
       activeWorkerWaits: botCtx?.entry.activeWorkerWaits ?? [],
       processes,
+      pendingApprovals: approvals,
+      canonicalRuns,
       now,
     }),
   );
+
+  const drilledTarget = $derived.by<DrilledAgentTarget | null>(() => {
+    const dk = drilledKey;
+    if (!dk) return null;
+    if (dk.kind === "subagent") {
+      const sa = liveSubAgents.find((a) => a.key === dk.key);
+      return sa ? { kind: "subagent", agent: sa } : null;
+    }
+    const run = (botCtx?.autonomousRuns ?? []).find((r) => r.runId === dk.runId);
+    if (!run) return null;
+    return { kind: "run", run: resolveCanonicalAutonomousRun(run, canonicalRuns) };
+  });
+
+  const drilledApprovals = $derived.by<readonly LiveApproval[]>(() => {
+    const dt = drilledTarget;
+    if (!dt) return [];
+    if (dt.kind === "subagent") {
+      return approvals.filter((a) => a.subAgent === dt.agent.name);
+    }
+    return approvals.filter((a) => a.runId === dt.run.runId);
+  });
 
   // Tick elapsed timer only while at least one row is running and popover is open.
   onMount(() => {
@@ -117,22 +153,56 @@
       return;
     }
     if (t.kind === "subagent") {
-      const chip = document.querySelector<HTMLElement>(
-        `[data-testid="work-subagent-chips"] button`,
-      );
-      chip?.scrollIntoView({ behavior: "smooth", block: "center" });
-      chip?.click();
+      drilledKey = { kind: "subagent", key: t.key };
       return;
     }
     if (t.kind === "run") {
-      inspectedDelegation.set(null);
-      inspectedAutonomousRun.set(t.run);
-    } else {
-      inspectedAutonomousRun.set(null);
-      inspectedDelegation.set({ batch: t.batch, selectedLegId: t.legId });
+      drilledKey = { kind: "run", runId: t.run.runId };
+      return;
     }
+    inspectedAutonomousRun.set(null);
+    inspectedDelegation.set({ batch: t.batch, selectedLegId: t.legId });
     requestedBotRightTab.set("inspector");
     botInboxStore.setInspectorOpen(true);
+  }
+
+  function openInspectorForDrilled(): void {
+    const dt = drilledTarget;
+    if (!dt) return;
+    if (dt.kind === "run") {
+      inspectedDelegation.set(null);
+      inspectedAutonomousRun.set(dt.run);
+      requestedBotRightTab.set("inspector");
+    }
+    botInboxStore.setInspectorOpen(true);
+  }
+
+  async function steerDrilled(message: string): Promise<void> {
+    const sid = chat.activeSessionId;
+    if (!sid) return;
+    const dt = drilledTarget;
+    const prefixed = dt?.kind === "subagent" ? `[For sub-agent ${dt.agent.name}] ${message}` : message;
+    if (chat.sending) {
+      await fetch(`${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sid)}/steer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: prefixed }),
+      }).catch(() => undefined);
+      return;
+    }
+    await chatStore.sendMessage(prefixed);
+  }
+
+  async function stopDrilled(): Promise<void> {
+    const dt = drilledTarget;
+    if (!dt) return;
+    if (dt.kind === "run") {
+      await fetch(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(dt.run.runId)}/stop`, {
+        method: "POST",
+      }).catch(() => undefined);
+      return;
+    }
+    await chatStore.stop();
   }
 </script>
 
@@ -171,6 +241,12 @@
                       <span class="pop-main">
                         <span class="pop-top">
                           <span class="pop-name" use:tooltip={row.name}>{row.name}</span>
+                          {#if row.needsApproval}
+                            <span data-testid="floating-row-approval-badge"><Badge tone="warn">Needs approval</Badge></span>
+                          {/if}
+                          {#if row.tokensLabel}
+                            <span class="pop-elapsed">{row.tokensLabel}</span>
+                          {/if}
                           <span class="pop-elapsed">{row.elapsedLabel}</span>
                         </span>
                         <span class="pop-summary" use:tooltip={row.summary}>{row.summary}</span>
@@ -227,6 +303,17 @@
       </span>
     </button>
   </div>
+{/if}
+
+{#if drilledTarget}
+  <SubAgentSessionSheet
+    target={drilledTarget}
+    pendingApprovals={drilledApprovals}
+    onClose={() => (drilledKey = null)}
+    onOpenInspector={openInspectorForDrilled}
+    onSteer={steerDrilled}
+    onStop={stopDrilled}
+  />
 {/if}
 
 <style>

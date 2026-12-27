@@ -20,6 +20,7 @@
     type RunAssessmentResult,
   } from "$lib/run-assessment.js";
   import { trajectoryView, type EntropyTrajectory } from "$lib/run-view.js";
+  import { canonicalRunsStore } from "$lib/stores/canonical-runs.js";
 
   interface Props {
     runId: string;
@@ -39,7 +40,10 @@
       loading = true;
       void fetchRunAssessment(id, undefined, fetch, ctrl.signal)
         .then((res) => {
-          if (!ctrl.signal.aborted) result = res;
+          if (!ctrl.signal.aborted) {
+            result = res;
+            canonicalRunsStore.reconcileFromAssessment(id, res);
+          }
         })
         .catch(() => {
           if (!ctrl.signal.aborted) result = null;

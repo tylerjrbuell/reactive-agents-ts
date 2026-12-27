@@ -58,14 +58,17 @@ export function chatToolParams(
   if (egress) out.egress = egress;
   if (!enableTools) return out;
 
-  const isReadOnly = resolveToolPosture(agentConfig) === "read-only";
+  const posture = resolveToolPosture(agentConfig);
+  const isReadOnly = posture === "read-only";
   const dsa = agentConfig.dynamicSubAgents;
-  const dsaEnabled =
-    !isReadOnly &&
-    !!dsa &&
-    typeof dsa === "object" &&
-    !Array.isArray(dsa) &&
-    (dsa as { enabled?: unknown }).enabled === true;
+  const dsaRecord =
+    dsa && typeof dsa === "object" && !Array.isArray(dsa)
+      ? (dsa as Record<string, unknown>)
+      : undefined;
+  const dsaExplicitlyDisabled = dsaRecord?.enabled === false;
+  const dsaExplicitlyEnabled = dsaRecord?.enabled === true;
+  const autoDelegates = (posture === "auto" || posture === "answer-for-me") && !dsaExplicitlyDisabled;
+  const dsaEnabled = !isReadOnly && (dsaExplicitlyEnabled || autoDelegates);
   const addl =
     typeof agentConfig.additionalToolNames === "string" ? agentConfig.additionalToolNames.trim() : "";
 
@@ -73,7 +76,11 @@ export function chatToolParams(
   if (Array.isArray(agentConfig.agentTools) && agentConfig.agentTools.length > 0) {
     out.agentTools = agentConfig.agentTools as NonNullable<BuildCortexAgentParams["agentTools"]>;
   }
-  if (dsaEnabled) out.dynamicSubAgents = dsa as NonNullable<BuildCortexAgentParams["dynamicSubAgents"]>;
+  if (dsaEnabled) {
+    out.dynamicSubAgents = (dsaRecord
+      ? { ...dsaRecord, enabled: true }
+      : { enabled: true }) as NonNullable<BuildCortexAgentParams["dynamicSubAgents"]>;
+  }
   if (addl.length > 0) out.additionalToolNames = addl;
   return out;
 }

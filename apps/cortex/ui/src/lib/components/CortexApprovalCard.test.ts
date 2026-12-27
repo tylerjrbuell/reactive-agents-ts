@@ -1,0 +1,187 @@
+// Run: bun run --cwd apps/cortex/ui test src/lib/components/CortexApprovalCard.test.ts
+import { describe, expect, test } from "bun:test";
+import { render } from "svelte/server";
+import type { Component } from "svelte";
+import type { ApprovalRequest } from "@reactive-agents/ui-core";
+import { registerSvelteLoader } from "./kit/test-render.js";
+
+registerSvelteLoader();
+const { default: CortexApprovalCard } = await import("./CortexApprovalCard.svelte");
+const { default: TrustRulesPanel } = await import("./settings/TrustRulesPanel.svelte");
+
+const htmlOf = <P extends object>(c: Component<P>, props: NoInfer<P>): string =>
+  render(c, { props }).body.replace(/<!--[^]*?-->/g, "");
+const noop = () => {};
+
+describe("CortexApprovalCard (Wave B)", () => {
+  test("renders calm rail, accurate pauseReasonKind callout, 3-action footer, and split toggle for MCP read-only hint", () => {
+    const approval: ApprovalRequest = {
+      runId: "r1",
+      gateId: "g1",
+      toolName: "reactive-agents-docs/search_docs",
+      args: { query: "trust grants" },
+      effect: "read",
+      pauseReasonKind: "mcp-untrusted-readonly-hint",
+    };
+    const out = htmlOf(CortexApprovalCard, {
+      approval,
+      onApprove: noop,
+      onDeny: noop,
+      onStopTurn: noop,
+    });
+    expect(out).toContain('data-tone="calm"');
+    expect(out).toContain("reactive-agents-docs/");
+    expect(out).toContain("search_docs");
+    expect(out).toContain("marks this tool read-only");
+    expect(out).toContain("Approve once");
+    expect(out).toContain('data-testid="approval-split-toggle"');
+    expect(out).toContain('data-action="deny"');
+    expect(out).toContain('data-action="stop-turn"');
+    expect(out).toContain("Manage trust rules");
+    expect(out).not.toContain('data-action="dismiss"');
+    expect(out).not.toContain("Deny and stop");
+  });
+
+  test("renders red destructive rail and hides broad split menu on destructive calls", () => {
+    const approval: ApprovalRequest = {
+      runId: "r2",
+      gateId: "g2",
+      toolName: "shell-execute",
+      args: { command: "rm -rf /tmp/demo" },
+      effect: "destructive",
+      pauseReasonKind: "destructive",
+    };
+    const out = htmlOf(CortexApprovalCard, {
+      approval,
+      onApprove: noop,
+      onDeny: noop,
+      onStopTurn: noop,
+    });
+    expect(out).toContain('data-tone="danger"');
+    expect(out).toContain("Destructive");
+    expect(out).toContain("rm -rf /tmp/demo");
+    expect(out).not.toContain('data-testid="approval-split-toggle"');
+  });
+
+  test("renders rug-pull alert, expired grant + 1-click Renew, judge rationale, and child-origin attribution", () => {
+    const rugPull = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r3",
+        gateId: "g3",
+        toolName: "docs/fetch",
+        args: {},
+        pauseReasonKind: "mcp-annotations-changed",
+        subAgent: "researcher",
+        judgeRationale: "External side-effect metadata changed since last grant.",
+      },
+      onApprove: noop,
+      onDeny: noop,
+      onInspectSubAgent: noop,
+    });
+    expect(rugPull).toContain('data-testid="approval-rug-pull-badge"');
+    expect(rugPull).toContain('data-testid="approval-judge-rationale"');
+    expect(rugPull).toContain('data-testid="approval-sub-agent"');
+    expect(rugPull).toContain('data-testid="approval-subagent-drill"');
+    expect(rugPull).not.toContain('data-testid="approval-split-toggle"');
+
+    const expired = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r4",
+        gateId: "g4",
+        toolName: "docs/search",
+        args: { query: "test" },
+        pauseReasonKind: "grant-expired",
+        expiredGrantId: "gr-1",
+        callsUsed: 5,
+        maxCalls: 5,
+      },
+      onApprove: noop,
+      onDeny: noop,
+    });
+    expect(expired).toContain('data-testid="approval-expired-badge"');
+    expect(expired).toContain("5/5 calls");
+    expect(expired).toContain('data-testid="approval-renew-grant"');
+  });
+
+  test("renders grouped batch checklist with per-call toggles and Approve all (N)", () => {
+    const out = htmlOf(CortexApprovalCard, {
+      approval: {
+        runId: "r5",
+        gateId: "g1",
+        toolName: "docs/search",
+        args: { query: "one" },
+        pauseReasonKind: "mcp-unannotated",
+        batch: {
+          batchId: "b1",
+          iteration: 2,
+          items: [
+            { gateId: "g1", toolName: "docs/search", args: { query: "one" } },
+            { gateId: "g2", toolName: "docs/get_doc", args: { id: "a" } },
+            { gateId: "g3", toolName: "docs/list_docs", args: {} },
+            { gateId: "g4", toolName: "docs/get_example", args: { id: "b" } },
+            { gateId: "g5", toolName: "docs/get_skill", args: { id: "c" } },
+          ],
+        },
+      },
+      onApprove: noop,
+      onDeny: noop,
+      onStopTurn: noop,
+    });
+    expect(out).toContain('data-testid="approval-batch-list"');
+    expect(out).toContain("5 parallel calls waiting");
+    expect(out).toContain("Approve all (5)");
+    expect(out).toContain('data-testid="batch-item-toggle-g1"');
+    expect(out).toContain('data-testid="batch-item-toggle-g5"');
+  });
+});
+
+describe("TrustRulesPanel (Settings > Trust Rules)", () => {
+  test("renders grouped grants, workspace badges, usage meters, revoke actions, and suggestions", () => {
+    const out = htmlOf(TrustRulesPanel, {
+      skipLoad: true,
+      initialGrants: [
+        {
+          id: "gr-ws",
+          scope: "workspace",
+          scopeOwnerId: "/repo/app",
+          workspaceRoot: "/repo/app",
+          target: "shell:bun test",
+          effectCeiling: "write",
+          createdAt: Date.now() - 5000,
+          expiresAt: Date.now() + 3_600_000,
+          callsUsed: 2,
+          maxCalls: 10,
+          costUsed: 0,
+          reason: "Test runner",
+        },
+        {
+          id: "gr-global",
+          scope: "global",
+          scopeOwnerId: "global",
+          target: "mcp:docs:*",
+          effectCeiling: "read",
+          createdAt: Date.now() - 5000,
+          callsUsed: 4,
+          costUsed: 0,
+        },
+      ],
+      initialSuggestions: [
+        {
+          target: "mcp:github:list_prs",
+          suggestedScope: "workspace",
+          toolName: "github/list_prs",
+          count: 7,
+          reason: "Used 7 times in recent runs",
+          effectCeiling: "read",
+        },
+      ],
+    });
+    expect(out).toContain('data-testid="trust-group-workspace"');
+    expect(out).toContain('data-testid="trust-group-global"');
+    expect(out).toContain("shell:bun test");
+    expect(out).toContain("/repo/app");
+    expect(out).toContain("2/10 calls");
+    expect(out).toContain('data-testid="trust-suggestions"');
+    expect(out).toContain("mcp:github:list_prs");
+  });
+});

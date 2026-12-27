@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import type { ChatSessionService } from "../services/chat-session-service.js";
 import { DetachedTurns } from "../services/chat-detached-turn.js";
+import { ApprovalGrantBodySchema, BatchItemDecisionsSchema, extractApprovalOpts } from "./approval-grant-body.js";
 
 /**
  * Decide a paused chat turn as a live turn.
@@ -44,7 +45,13 @@ export const chatApprovalStartRoute = (svc: ChatSessionService, detachedTurns: D
         set.status = 409;
         return { error: "A turn in this session is already running: reattach to it" };
       }
-      const out = await svc.approvals.startResolve(params.sessionId, params.runId, params.decision === "approve" ? "approved" : "denied", body?.reason);
+      const out = await svc.approvals.startResolve(
+        params.sessionId,
+        params.runId,
+        params.decision === "approve" ? "approved" : "denied",
+        body?.reason,
+        extractApprovalOpts(body),
+      );
       if (!out.ok) {
         set.status = out.code === "not-found" ? 404 : out.code === "busy" ? 409 : 422;
         return { error: out.message };
@@ -52,5 +59,13 @@ export const chatApprovalStartRoute = (svc: ChatSessionService, detachedTurns: D
       detachedTurns.start(params.sessionId, out.message, out.events);
       return { started: true as const, message: out.message };
     },
-    { body: t.Optional(t.Object({ reason: t.Optional(t.String()) })) },
+    {
+      body: t.Optional(
+        t.Object({
+          reason: t.Optional(t.String()),
+          grant: t.Optional(ApprovalGrantBodySchema),
+          batchItemDecisions: t.Optional(BatchItemDecisionsSchema),
+        }),
+      ),
+    },
   );

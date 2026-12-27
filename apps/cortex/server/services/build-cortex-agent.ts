@@ -11,6 +11,7 @@
  */
 import * as path from "node:path";
 import { Layer } from "effect";
+import { TrustGrantStore } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import {
   BackgroundProcessService,
@@ -54,6 +55,7 @@ import {
 } from "./cortex-to-agent-config.js";
 import { shellOverlayOption } from "./cortex-shell-overlay.js";
 import { getBackgroundProcessRegistry } from "./background-process-registry.js";
+import { getTrustGrantStore } from "./sqlite-trust-grant-store.js";
 import { allowProcessControl, type ProcessOwner } from "./background-process-view.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
@@ -477,9 +479,21 @@ export async function cortexAgentBuilder(
     params.processOwner && params.terminalShellReadOnly !== true && shellExecuteRequested(params)
       ? getBackgroundProcessRegistry()?.viewFor(params.processOwner)
       : undefined;
+  const trustGrantStore = getTrustGrantStore();
+  if (processes && trustGrantStore) {
+    b = b.withLayers(
+      Layer.merge(
+        Layer.succeed(BackgroundProcessService, processes),
+        Layer.succeed(TrustGrantStore, trustGrantStore),
+      ),
+    );
+  } else if (processes) {
+    b = b.withLayers(Layer.succeed(BackgroundProcessService, processes));
+  } else if (trustGrantStore) {
+    b = b.withLayers(Layer.succeed(TrustGrantStore, trustGrantStore));
+  }
   if (processes) {
     const { allowedTools, focusedTools } = agentConfig.tools ?? {};
-    b = b.withLayers(Layer.succeed(BackgroundProcessService, processes));
     b = b.withTools({
       ...(allowedTools ? { allowedTools: [...allowedTools, MANAGE_PROCESSES_TOOL_NAME] } : {}),
       // Shown beside the shell wherever the shell is always shown.

@@ -8,9 +8,16 @@
  * the app-wide toast and the run view stay one decision.
  */
 import { writable } from "svelte/store";
-import { approvalCardKey, hideCardKey, type ApprovalRequest, type UiStreamEvent } from "@reactive-agents/ui-core";
+import {
+  approvalCardKey,
+  hideCardKey,
+  type ApprovalRequest,
+  type TrustGrantApprovalPayloadWire,
+  type UiStreamEvent,
+} from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { PendingApprovalWire } from "./waiting-on-you.js";
+import type { BatchItemDecisionsWire } from "./chat-approvals.js";
 
 /** The approval a streaming chat turn is waiting on. */
 export type LiveApproval = ApprovalRequest;
@@ -39,6 +46,14 @@ export function liveApprovalAfter(current: LiveApproval | undefined, event: UiSt
       toolName: event.toolName,
       args: event.args,
       ...(event.subAgent !== undefined ? { subAgent: event.subAgent } : {}),
+      ...(event.pauseReasonKind !== undefined ? { pauseReasonKind: event.pauseReasonKind } : {}),
+      ...(event.effect !== undefined ? { effect: event.effect } : {}),
+      ...(event.reason !== undefined ? { reason: event.reason } : {}),
+      ...(event.batch !== undefined ? { batch: event.batch } : {}),
+      ...(event.expiredGrantId !== undefined ? { expiredGrantId: event.expiredGrantId } : {}),
+      ...(event.callsUsed !== undefined ? { callsUsed: event.callsUsed } : {}),
+      ...(event.maxCalls !== undefined ? { maxCalls: event.maxCalls } : {}),
+      ...(event.judgeRationale !== undefined ? { judgeRationale: event.judgeRationale } : {}),
     };
   }
   return current !== undefined && MOVED_ON.has(event._tag) ? undefined : current;
@@ -86,6 +101,14 @@ export function orphanChatApprovals(
       toolName: p.toolName,
       args: p.args,
       ...(p.subAgent !== undefined ? { subAgent: p.subAgent } : {}),
+      ...(p.pauseReasonKind !== undefined ? { pauseReasonKind: p.pauseReasonKind } : {}),
+      ...(p.effect !== undefined ? { effect: p.effect } : {}),
+      ...(p.reason !== undefined ? { reason: p.reason } : {}),
+      ...(p.batch !== undefined ? { batch: p.batch } : {}),
+      ...(p.expiredGrantId !== undefined ? { expiredGrantId: p.expiredGrantId } : {}),
+      ...(p.callsUsed !== undefined ? { callsUsed: p.callsUsed } : {}),
+      ...(p.maxCalls !== undefined ? { maxCalls: p.maxCalls } : {}),
+      ...(p.judgeRationale !== undefined ? { judgeRationale: p.judgeRationale } : {}),
     }));
 }
 
@@ -102,6 +125,10 @@ export async function decideLiveApproval(
   fetchFn: typeof fetch = fetch,
   gateId?: string,
   stop?: boolean,
+  opts?: {
+    readonly grant?: TrustGrantApprovalPayloadWire;
+    readonly batchItemDecisions?: BatchItemDecisionsWire;
+  },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/${verb}`, {
@@ -111,6 +138,8 @@ export async function decideLiveApproval(
         ...(verb === "deny" ? { reason: reason?.trim() ? reason.trim() : "Denied in Cortex chat." } : {}),
         ...(gateId !== undefined ? { gateId } : {}),
         ...(verb === "deny" && stop === true ? { stop: true } : {}),
+        ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+        ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
       }),
     });
     if (!res.ok) return { ok: false, error: `Server returned ${res.status}` };

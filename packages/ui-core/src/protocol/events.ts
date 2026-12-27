@@ -400,6 +400,51 @@ export interface ApprovalRequested {
   readonly args: unknown;
   /** The sub-agent asking (its name) when the gated call runs inside one; absent for the agent's own calls. */
   readonly subAgent?: string;
+  /** Structured reason why this call paused for human approval. */
+  readonly pauseReasonKind?:
+    | "mcp-untrusted-readonly-hint"
+    | "mcp-unannotated"
+    | "mcp-annotations-changed"
+    | "shell-unknown-runner"
+    | "grant-expired"
+    | "write"
+    | "destructive";
+  /** Classified tool effect (`read`, `write`, `destructive`, `unknown`), when known. */
+  readonly effect?: string;
+  /** Human-readable explanation of why approval is required. */
+  readonly reason?: string;
+  /** Grouped batch of gated calls paused within the same iteration. */
+  readonly batch?: {
+    readonly batchId: string;
+    readonly iteration: number;
+    readonly items: readonly {
+      readonly gateId: string;
+      readonly toolCallId?: string;
+      readonly toolName: string;
+      readonly args: unknown;
+      readonly effect?: string;
+      readonly reason?: string;
+      readonly pauseReasonKind?:
+        | "mcp-untrusted-readonly-hint"
+        | "mcp-unannotated"
+        | "mcp-annotations-changed"
+        | "shell-unknown-runner"
+        | "grant-expired"
+        | "write"
+        | "destructive";
+      readonly expiredGrantId?: string;
+      readonly callsUsed?: number;
+      readonly maxCalls?: number;
+    }[];
+  };
+  /** Expired grant id when `pauseReasonKind === "grant-expired"`. */
+  readonly expiredGrantId?: string;
+  /** Calls already consumed on `expiredGrantId`. */
+  readonly callsUsed?: number;
+  /** Call limit on `expiredGrantId`. */
+  readonly maxCalls?: number;
+  /** Optional `answer-for-me` judge escalation rationale. */
+  readonly judgeRationale?: string;
 }
 export interface RunPaused {
   readonly _tag: "RunPaused";

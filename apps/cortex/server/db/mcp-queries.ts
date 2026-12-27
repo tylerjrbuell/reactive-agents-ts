@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { MCPServerConfig } from "@reactive-agents/runtime";
+import type { MCPToolAnnotations } from "@reactive-agents/tools";
 import { normalizeMcpHttpTransport } from "../services/mcp-config-import.js";
 import type { McpServerInfo } from "../services/mcp-selection.js";
 
@@ -23,10 +24,12 @@ export type McpCachedToolRow = {
   description: string | null;
   /** JSON Schema of the tool's input as the server reported it (JSON text), or null. */
   input_schema_json: string | null;
+  /** Advisory MCP ToolAnnotations reported by the server (JSON text), or null. */
+  annotations_json: string | null;
 };
 
 const SERVER_COLS = `server_id, name, config_json, created_at, updated_at, enabled, last_status, last_error, last_checked_at`;
-const TOOL_COLS = `server_id, tool_name, description, input_schema_json`;
+const TOOL_COLS = `server_id, tool_name, description, input_schema_json, annotations_json`;
 
 export function listMcpServers(db: Database): McpServerRow[] {
   return db.prepare(`SELECT ${SERVER_COLS} FROM cortex_mcp_servers ORDER BY name ASC`).all() as McpServerRow[];
@@ -133,14 +136,25 @@ export function recordMcpCheck(
 export function replaceMcpCachedTools(
   db: Database,
   serverId: string,
-  tools: readonly { toolName: string; description?: string; inputSchema?: Record<string, unknown> }[],
+  tools: readonly {
+    toolName: string;
+    description?: string;
+    inputSchema?: Record<string, unknown>;
+    annotations?: MCPToolAnnotations;
+  }[],
 ): void {
   db.prepare(`DELETE FROM cortex_mcp_cached_tools WHERE server_id = ?`).run(serverId);
   const ins = db.prepare(
-    `INSERT INTO cortex_mcp_cached_tools (server_id, tool_name, description, input_schema_json) VALUES (?,?,?,?)`,
+    `INSERT INTO cortex_mcp_cached_tools (server_id, tool_name, description, input_schema_json, annotations_json) VALUES (?,?,?,?,?)`,
   );
   for (const t of tools) {
-    ins.run(serverId, t.toolName, t.description ?? null, t.inputSchema !== undefined ? JSON.stringify(t.inputSchema) : null);
+    ins.run(
+      serverId,
+      t.toolName,
+      t.description ?? null,
+      t.inputSchema !== undefined ? JSON.stringify(t.inputSchema) : null,
+      t.annotations !== undefined ? JSON.stringify(t.annotations) : null,
+    );
   }
 }
 

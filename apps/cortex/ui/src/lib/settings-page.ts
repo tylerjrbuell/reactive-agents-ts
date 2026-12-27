@@ -20,6 +20,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "web-search", label: "Web search", icon: "search" },
   { id: "voice", label: "Voice", icon: "voice" },
   { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "trust-rules", label: "Trust rules", icon: "shield" },
   { id: "budgets", label: "Budgets", icon: "dollar" },
   { id: "appearance", label: "Appearance", icon: "sun" },
   { id: "storage", label: "Storage", icon: "database" },

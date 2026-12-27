@@ -19,6 +19,7 @@ import { turnBlockOf } from "../services/chat-turn-block.js";
 import { chatTurnBudgetBlock } from "./chat-budget.js";
 import { guardExternalRunBody } from "./chat-external-run-guard.js";
 import { isGeneralChatSession } from "../services/bot-home-chat.js";
+import { ApprovalGrantBodySchema, BatchItemDecisionsSchema, extractApprovalOpts } from "./approval-grant-body.js";
 
 /**
  * Body schema for chat session create / PATCH config: the chat-session switches plus
@@ -577,17 +578,12 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
           set.status = 400;
           return { error: `Unknown decision "${params.decision}": expected approve, deny or dismiss` };
         }
-        const out = await svc.approvals.resolve(
-          params.sessionId,
-          params.runId,
-          params.decision === "approve" ? "approved" : "denied",
-          body?.reason,
-        );
+        const out = await svc.approvals.resolve(params.sessionId, params.runId, params.decision === "approve" ? "approved" : "denied", body?.reason, extractApprovalOpts(body));
         if (out.ok) return out;
         set.status = out.code === "not-found" ? 404 : out.code === "busy" ? 409 : 422;
         return { error: out.message };
       },
-      { body: t.Optional(t.Object({ reason: t.Optional(t.String()) })) },
+      { body: t.Optional(t.Object({ reason: t.Optional(t.String()), grant: t.Optional(ApprovalGrantBodySchema), batchItemDecisions: t.Optional(BatchItemDecisionsSchema) })) },
     )
     // Turns paused on request_user_input (chat-approvals.ts). Respond resumes the run with the
     // user's answer; the question, the answer and the reply land in the thread. Dismiss drops it.

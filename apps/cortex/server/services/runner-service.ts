@@ -344,8 +344,8 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
     // is paused awaiting approval (in-process, live-session). ──
     /** Pending durable approvals across all paused runs in this process. */
     readonly listPendingApprovals: () => Effect.Effect<readonly PendingApprovalRow[], never>;
-    /** Approve a paused run's pending tool call; the run continues durably. `gateId` targets one request (parallel sub-agents share the run id). */
-    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string) => Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError>;
+    /** Approve a paused run's pending tool call; the run continues durably. `gateId` targets one request (parallel sub-agents share the run id); `opts` carries optional `grant` and `batchItemDecisions`. */
+    readonly approveApproval: (runId: RunId, reason?: string, gateId?: string, opts?: DecideOptions) => Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError>;
     /** Deny a paused run's pending tool call (the run goes on, told no); `opts.stop` ends the turn. Answers once decided, never when the resumed run ends. */
     readonly denyApproval: (runId: RunId, reason: string, gateId?: string, opts?: DecideOptions) => Effect.Effect<void, CortexError | CortexConflictError | CortexNotFoundError>;
     // ── Durable interaction rail (Agentic-UI) — `request_user_input` pauses,
@@ -730,7 +730,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
       // `decide` resumes agent-owned runs (re-pause keeps them registered) and
       // delegates chat-owned ones so the reply lands in the chat thread.
-      approveApproval: (runId, reason, gateId) => decideApproval(runId, "approved", reason, gateId),
+      approveApproval: (runId, reason, gateId, opts) => decideApproval(runId, "approved", reason, gateId, opts),
 
       denyApproval: (runId, reason, gateId, opts) => decideApproval(runId, "denied", reason, gateId, opts),
 

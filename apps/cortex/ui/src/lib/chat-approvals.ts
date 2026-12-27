@@ -1,4 +1,20 @@
+import type {
+  PauseReasonKindWire,
+  PendingApprovalBatchWire,
+  TrustGrantApprovalPayloadWire,
+} from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
+
+/** Per-item decision override map for a batched approval pause. */
+export type BatchItemDecisionsWire = Readonly<
+  Record<string, { readonly approve: boolean; readonly reason?: string }>
+>;
+
+/** Optional grant + batch overrides attached to an approval decision. */
+export interface ApprovalActionOpts {
+  readonly grant?: TrustGrantApprovalPayloadWire;
+  readonly batchItemDecisions?: BatchItemDecisionsWire;
+}
 
 /**
  * A chat turn paused on a durable approval gate (server `chat-approvals.ts`). Its user
@@ -14,6 +30,14 @@ export interface ChatPendingApprovalWire {
   readonly toolName: string;
   readonly args: unknown;
   readonly createdAt: number;
+  readonly pauseReasonKind?: PauseReasonKindWire;
+  readonly effect?: string;
+  readonly reason?: string;
+  readonly batch?: PendingApprovalBatchWire;
+  readonly expiredGrantId?: string;
+  readonly callsUsed?: number;
+  readonly maxCalls?: number;
+  readonly judgeRationale?: string;
 }
 
 /** What the user can do with a paused turn. */
@@ -42,13 +66,19 @@ export async function startChatApproval(
   verb: Exclude<ApprovalVerb, "dismiss">,
   reason?: string,
   fetchFn: Fetch = (url, init) => fetch(url, init),
+  opts?: ApprovalActionOpts,
 ): Promise<ApprovalStartResult> {
   const url = `${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(runId)}/${verb}/start`;
   try {
+    const payload = {
+      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+      ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+      ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+    };
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}),
+      body: JSON.stringify(payload),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) return { ok: false, status: res.status, error: body.error ?? `Request failed (${res.status})` };
@@ -90,13 +120,19 @@ export async function decideChatApproval(
   verb: ApprovalVerb,
   reason?: string,
   fetchFn: Fetch = (url, init) => fetch(url, init),
+  opts?: ApprovalActionOpts,
 ): Promise<ApprovalDecisionResult> {
   const url = `${CORTEX_SERVER_URL}/api/chat/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(runId)}/${verb}`;
   try {
+    const payload = {
+      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+      ...(verb === "approve" && opts?.grant ? { grant: opts.grant } : {}),
+      ...(verb === "approve" && opts?.batchItemDecisions ? { batchItemDecisions: opts.batchItemDecisions } : {}),
+    };
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(reason?.trim() ? { reason: reason.trim() } : {}),
+      body: JSON.stringify(payload),
     });
     const body = (await res.json().catch(() => ({}))) as { status?: string; error?: string };
     if (!res.ok) return { ok: false, status: res.status, error: body.error ?? `Request failed (${res.status})` };

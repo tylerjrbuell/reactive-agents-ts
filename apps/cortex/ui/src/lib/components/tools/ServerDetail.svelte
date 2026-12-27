@@ -6,9 +6,12 @@
    * every call; this component only reports what the person did.
    */
   import Button from "$lib/components/kit/Button.svelte";
+  import Select from "$lib/components/kit/Select.svelte";
   import Status from "$lib/components/kit/Status.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
+  import { MCP_TRUST_MODE_OPTIONS, resolveMcpTrustMode } from "$lib/trust-rules.js";
+  import type { MCPTrustModeWire } from "@reactive-agents/ui-core";
   import CheckingChip from "$lib/components/tools/CheckingChip.svelte";
   import ServerToolsPane from "$lib/components/tools/ServerToolsPane.svelte";
   import ServerOptionsPane from "$lib/components/tools/ServerOptionsPane.svelte";
@@ -60,10 +63,24 @@
   const view = $derived(serverListRow(row, now, checking));
   const failure = $derived(failureOf(row));
   const enabled = $derived(row.enabled !== false);
-  const trustAnnotations = $derived(row.config.trustAnnotations === true);
+  const trustMode = $derived(resolveMcpTrustMode(row.config));
+  const trustAnnotations = $derived(trustMode === "trust-hints" || row.config.trustAnnotations === true);
+  function handleTrustModeChange(next: string) {
+    const mode = MCP_TRUST_MODE_OPTIONS.find((o) => o.value === next)?.value as MCPTrustModeWire | undefined;
+    if (!mode) return;
+    if (onToggleTrustAnnotations && (mode === "trust-hints" || mode === "ask")) {
+      onToggleTrustAnnotations(mode === "trust-hints");
+    }
+    void onSaveOptions({
+      ...mcpDraftFromRow(row),
+      trustMode: mode,
+      trustAnnotations: mode === "trust-hints",
+      ...(mode === "read-only-server" ? { readOnlyMode: "all" as const } : {}),
+    });
+  }
   function handleToggleTrust(next: boolean) {
     if (onToggleTrustAnnotations) onToggleTrustAnnotations(next);
-    else void onSaveOptions({ ...mcpDraftFromRow(row), trustAnnotations: next });
+    else void onSaveOptions({ ...mcpDraftFromRow(row), trustAnnotations: next, trustMode: next ? "trust-hints" : "ask" });
   }
   const keysOf = (v: unknown): string => (v !== null && typeof v === "object" ? Object.keys(v).join(",") : "");
   const credentialKeys = $derived(`${credentialsVersion}|${keysOf(row.config.env)}|${keysOf(row.config.headers)}`);
@@ -80,6 +97,15 @@
     <div class="sd-actions">
       <Switch id="sd-enabled" label={enabled ? "Enabled" : "Disabled"} checked={enabled} onchange={onToggleEnabled} />
       {#if enabled}
+        <div class="sd-trust" data-testid="server-trust-mode-select">
+          <Select
+            id="sd-trust-mode"
+            value={trustMode}
+            options={MCP_TRUST_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+            disabled={saving}
+            onchange={handleTrustModeChange}
+          />
+        </div>
         <Switch
           id="sd-trust-hints"
           label="Trust read-only hints"
@@ -141,6 +167,7 @@
   h3 { margin: 0; font-family: var(--cortex-font-data); font-size: var(--cortex-t-md); font-weight: 600; color: var(--cortex-text); }
   .sd-meta { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .sd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .sd-trust { min-width: 175px; }
   .sd-test { margin: 0; padding: 8px 10px; border-radius: var(--cortex-r-ctl); background: var(--cortex-ok-tint, var(--cortex-surface-2)); color: var(--cortex-ok); font-size: var(--cortex-t-sm); }
   .sd-test.bad { background: var(--cortex-bad-tint); color: var(--cortex-bad); }
   .sd-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }
