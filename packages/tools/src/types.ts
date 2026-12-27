@@ -364,8 +364,14 @@ export const ToolDefinitionSchema = Schema.Struct({
   annotations: Schema.optional(MCPToolAnnotationsLikeSchema),
   /** Deterministic SHA-256 digest of MCP annotations + static effect for rug-pull detection. */
   annotationsHash: Schema.optional(Schema.String),
+  /** Deterministic SHA-256 digest over MCP tool name, description, inputSchema, and annotations. */
+  definitionsHash: Schema.optional(Schema.String),
   /** Originating MCP server name (present for `source: "mcp"`). */
   mcpServer: Schema.optional(Schema.String),
+  /** Explicit MCP trustMode declared on the originating server (absent when unset). */
+  mcpTrustMode: Schema.optional(MCPTrustModeSchema),
+  /** True when the originating MCP server was explicitly installed by the user (not repo-local). */
+  mcpUserInstalled: Schema.optional(Schema.Boolean),
 });
 
 /**
@@ -734,6 +740,8 @@ export const MCPServerSchema = Schema.Struct({
   status: Schema.Literal("connected", "disconnected", "error"),
   /** Operator-configured trust mode for tools exposed by this MCP server. */
   trustMode: Schema.optional(MCPTrustModeSchema),
+  /** True when explicitly user-installed (enables `auto` default `trust-hints` when `trustMode` is unset). */
+  userInstalled: Schema.optional(Schema.Boolean),
 });
 
 /**

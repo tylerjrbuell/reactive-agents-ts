@@ -14,6 +14,7 @@ import {
   normalizePathTrustTarget,
   parseTrustTarget,
   type MCPToolAnnotationsLike,
+  type MCPTrustMode,
   type ParsedTrustTarget,
   type PauseReasonKind,
   type TrustEffectCeiling,
@@ -24,7 +25,7 @@ import {
 } from "@reactive-agents/core";
 import type { ToolEffect } from "../read-only.js";
 import { splitMCPToolName } from "../mcp/lazy-hydration.js";
-import { mcpToolAnnotationsHash } from "../mcp/read-only-classification.js";
+import { mcpToolAnnotationsHash, mcpToolDefinitionsHash } from "../mcp/read-only-classification.js";
 import {
   isCliCredentialStorePath,
   isCortexTokenPath,
@@ -51,6 +52,11 @@ export interface TrustGrantMatchInput {
   readonly mcpServer?: string;
   readonly annotations?: MCPToolAnnotationsLike;
   readonly annotationsHash?: string;
+  readonly definitionsHash?: string;
+  readonly toolDescription?: string;
+  readonly toolInputSchema?: unknown;
+  readonly mcpTrustMode?: MCPTrustMode;
+  readonly mcpUserInstalled?: boolean;
   readonly shellGrants?: ShellCommandEffectGrants;
   readonly estimatedCost?: number;
   readonly now?: number;
@@ -563,9 +569,27 @@ function effectSatisfiesCeiling(
   return true;
 }
 
+/**
+ * Maximum age (ms) after expiry/exhaustion during which an unrevoked expired
+ * grant is still surfaced as `pauseReasonKind: "grant-expired"`. Older expired
+ * grants remain inactive audit history and do not spam `grant-expired` pauses.
+ */
+export const EXPIRED_GRANT_REPORT_WINDOW_MS = 15 * 60 * 1_000;
+
+function isWithinExpiredReportWindow(grant: TrustGrant, now: number): boolean {
+  if (grant.expiresAt !== undefined && grant.expiresAt <= now) {
+    return now - grant.expiresAt <= EXPIRED_GRANT_REPORT_WINDOW_MS;
+  }
+  if (grant.updatedAt !== undefined) {
+    return now - grant.updatedAt <= EXPIRED_GRANT_REPORT_WINDOW_MS;
+  }
+  return true;
+}
+
 function resolveEffectiveMcpEffect(
   grant: TrustGrant,
   req: TrustGrantMatchInput,
+  parsed?: Extract<ParsedTrustTarget, { readonly kind: "mcp" }>,
 ): ToolEffect | undefined {
   if (req.effect === "destructive" || req.annotations?.destructiveHint === true) {
     return "destructive";
@@ -574,6 +598,9 @@ function resolveEffectiveMcpEffect(
     return "write";
   }
   if (req.effect === "read") {
+    return "read";
+  }
+  if (parsed !== undefined && !parsed.wildcard && req.effect === "unknown") {
     return "read";
   }
   if (grant.mcpTrustMode === "trust-hints") {
@@ -616,6 +643,21 @@ function compareEntries(a: ParsedEntry, b: ParsedEntry): number {
 
 function isMcpRugPull(grant: TrustGrant, req: TrustGrantMatchInput): boolean {
   if (grant.annotationsHash === undefined) return false;
+  if (grant.annotationsHash.startsWith("def:")) {
+    const mcp = resolveMcpIdentity(req);
+    const currentDefHash =
+      req.definitionsHash ??
+      (req.annotationsHash?.startsWith("def:")
+        ? req.annotationsHash
+        : mcpToolDefinitionsHash({
+            name: mcp?.tool ?? req.toolName,
+            description: req.toolDescription,
+            inputSchema: req.toolInputSchema,
+            annotations: req.annotations,
+            effect: req.effect,
+          }));
+    return grant.annotationsHash !== currentDefHash;
+  }
   const currentHash =
     req.annotationsHash ?? mcpToolAnnotationsHash(req.annotations, req.effect);
   if (grant.annotationsHash === currentHash) return false;
@@ -779,7 +821,10 @@ export function matchTrustGrant(
             if (mcp === undefined) return false;
             if (parsed.server !== mcp.server) return false;
             if (!parsed.wildcard && parsed.tool !== mcp.tool) return false;
-            return effectSatisfiesCeiling(resolveEffectiveMcpEffect(grant, req), grant.effectCeiling);
+            return effectSatisfiesCeiling(
+              resolveEffectiveMcpEffect(grant, req, parsed),
+              grant.effectCeiling,
+            );
           case "path":
             return (
               effectSatisfiesCeiling(req.effect, grant.effectCeiling) &&
@@ -825,9 +870,10 @@ export function matchTrustGrant(
         }
       }
 
-      // Pass 2: no active grant matched — check if a previously valid grant expired/exhausted
+      // Pass 2: no active grant matched — check if a recently expired/exhausted grant matched
       for (const entry of scoped) {
         if (!entry.expired) continue;
+        if (!isWithinExpiredReportWindow(entry.grant, now)) continue;
         if (matchesExpiredShellTarget(entry) || matchesNonShellTarget(entry)) {
           return {
             kind: "expired",

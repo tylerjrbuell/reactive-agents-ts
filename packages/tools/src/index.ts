@@ -74,10 +74,13 @@ export {
   classifyMCPToolMutation,
   resolveEffectiveMCPTrustMode,
   mcpToolAnnotationsHash,
+  mcpToolDefinitionsHash,
   pickMCPToolAnnotations,
   toMCPToolSchemaEntry,
   type MCPToolAnnotations,
   type MCPReadOnlyDeclaration,
+  type MCPToolDefinitionHashInput,
+  type MCPTrustModeResolutionOptions,
 } from "./mcp/read-only-classification.js";
 
 // ─── Typed tool-result content (Plan 9 Phase 4 stage E) ───
@@ -482,6 +485,7 @@ export {
   type ApprovalVerdictInput,
 } from "./governance/approval-verdict.js";
 export {
+  EXPIRED_GRANT_REPORT_WINDOW_MS,
   checkSafeFloor,
   checkMcpGrantRugPull,
   derivePauseReasonKind,
