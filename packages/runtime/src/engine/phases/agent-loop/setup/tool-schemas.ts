@@ -252,10 +252,7 @@ export const prepareReasoningToolSchemas = (
     });
 
     // ── Prompt visibility filter ──
-    // Priority: allowedTools (hard restriction) → focusedTools (soft guidance) → all tools.
-    // allowedTools: show only these in prompt AND block execution of non-listed tools
-    // (an explicit empty allowlist, e.g. from a disjoint intersection, fails closed).
-    // focusedTools: narrow prompt visibility further without widening past allowedTools.
+    // allowedTools (hard restriction, empty fails closed) → focusedTools (soft narrowing).
     if (allowListRestricted) {
       availableToolSchemas = availableToolSchemas.filter(ts =>
         matchesAllowedTool(ts.name, effectiveAllowedTools)
