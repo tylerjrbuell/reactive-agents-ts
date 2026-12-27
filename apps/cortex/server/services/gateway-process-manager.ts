@@ -670,103 +670,64 @@ export class GatewayProcessManager {
 
       cortexLog("info", "gateway", `Running "${name}"`, { agentId, runId });
 
-      // Durable HITL: retain a paused agent so approve/deny work from the shared
-      // /api/runs/pending-approvals endpoints (same as the runner path).
+      // Durable HITL: retain a paused agent (approval or question) so approve/deny and
+      // respondToInteraction work from the shared Cortex endpoints (same as runner).
       let paused = false;
-      // Teardown waits for the run's RunCostFinalized (published after the debrief; `run-cost-settled.ts`).
+      let counted = false;
+      const recordRunCount = () => {
+        if (counted) return;
+        counted = true;
+        try { this.db.prepare("UPDATE cortex_agents SET run_count = run_count + 1, last_run_at = ? WHERE agent_id = ?").run(Date.now(), agentId); } catch { /* ok */ }
+      };
       let costSettled: Promise<void> = Promise.resolve();
-      // A `detach` gate without durable runs, and a sub-agent's gate always, waits live: listed and answered via the registry while it runs.
       const unwatchLive = durableApprovals.watchLiveWaits(buildParams, { agentId: agentId_, agent });
-      // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
-      // none). Registered with a paused run too, so the resumed run's receipt is kept.
-      const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
       const startedAt = Date.now();
+      const onDispose = () => { try { unsubscribe(); } catch { /* ok */ } };
+      const onResult = (res: unknown) => {
+        storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
+        const r = res as { object?: unknown; objectError?: string };
+        if (r.object !== undefined || r.objectError !== undefined) {
+          Effect.runFork(
+            ingest.handleEvent(agentId_, runId, {
+              v: 1, agentId: agentId_, runId,
+              event: structuredOutputExtractedEvent(runId, agentId_, { object: r.object, objectError: r.objectError }),
+            }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/gateway-process-manager.ts:structured-output", tag: errorTag(err) }))),
+          );
+        }
+        const output = extractGatewayRunOutput(res);
+        notifyGatewayRunCompleted(onRunCompleted, {
+          runId, agentId: agentId_, status: "completed",
+          ...(output !== undefined ? { output } : {}), durationMs: Date.now() - startedAt,
+        }, name);
+        recordRunCount();
+      };
 
       void agent.run(prompt, { taskId: runId, origin: "gateway", ...toolPostureRunOption(posture.posture) })
         .then((result) => {
           costSettled = runCostSettled(result);
-          const r = result as { status?: string; pendingApproval?: { runId: string }; object?: unknown; objectError?: string };
-          if (r.status === "awaiting-approval" && r.pendingApproval) {
+          if (durableApprovals.keepIfPaused({ agentId: agentId_, cortexRunId: runId, agent, startedAt, onResult, onDispose }, result) !== undefined) {
             paused = true;
-            cortexLog("info", "gateway", `Agent "${name}" paused — awaiting approval`, { agentId, runId, durableRunId: r.pendingApproval.runId });
-            durableApprovals.register({ agentId: agentId_, durableRunId: r.pendingApproval.runId, agent, startedAt: Date.now(), onResult });
+            return;
           }
-          // No DebriefCompleted from `result.debrief`: the framework publishes
-          // it on the bus and the subscription above already stores it.
           onResult(result);
-          // Typed structured output (.withOutputSchema) — same synthetic event as the runner.
-          if (r.object !== undefined || r.objectError !== undefined) {
-            Effect.runFork(
-              ingest.handleEvent(agentId_, runId, {
-                v: 1, agentId: agentId_, runId,
-                event: structuredOutputExtractedEvent(runId, agentId_, { object: r.object, objectError: r.objectError }),
-              }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/gateway-process-manager.ts:structured-output", tag: errorTag(err) }))),
-            );
-          }
-          if (!paused) {
-            const output = extractGatewayRunOutput(result);
-            notifyGatewayRunCompleted(
-              onRunCompleted,
-              {
-                runId,
-                agentId: agentId_,
-                status: "completed",
-                ...(output !== undefined ? { output } : {}),
-                durationMs: Date.now() - startedAt,
-              },
-              name,
-            );
-          }
         })
         .catch((err) => {
-          cortexLog("warn", "gateway", `Agent "${name}" run failed`, {
-            agentId,
-            runId,
-            ...formatErrorDetails(err),
-          });
-          notifyGatewayRunCompleted(
-            onRunCompleted,
-            {
-              runId,
-              agentId: agentId_,
-              status: "failed",
-              error: extractGatewayRunErrorMessage(err),
-              durationMs: Date.now() - startedAt,
-            },
-            name,
-          );
+          cortexLog("warn", "gateway", `Agent "${name}" run failed`, { agentId, runId, ...formatErrorDetails(err) });
+          notifyGatewayRunCompleted(onRunCompleted, {
+            runId, agentId: agentId_, status: "failed",
+            error: extractGatewayRunErrorMessage(err), durationMs: Date.now() - startedAt,
+          }, name);
         })
         .finally(() => {
           shellLease?.end();
           unwatchLive();
-          // Paused (awaiting-approval) runs keep their agent + subscription alive
-          // for approve/deny via the shared registry; cleanup happens on resolve.
-          if (paused) {
-            if (proc) proc.running = false;
-            return;
-          }
           if (proc) proc.running = false;
-          // Release the agent's resources — MCP transports and their docker
-          // containers — now that the run is done. Without this the container
-          // leaks and a later run with the same name hits
-          // "container name already in use". Unsubscribe only after the run's
-          // final cost event was forwarded.
-          void costSettled.then(() => {
-            try { unsubscribe(); } catch { /* ok */ }
-            return agent.dispose();
-          }).catch((err) => {
-            cortexLog("warn", "gateway", `agent.dispose() failed for "${name}"`, {
-              agentId,
-              runId,
-              ...formatErrorDetails(err),
-            });
+          // Paused (awaiting-approval / awaiting-interaction) runs keep agent + subscription until resolved.
+          if (paused) return;
+          void costSettled.then(() => { onDispose(); return agent.dispose(); }).catch((err) => {
+            cortexLog("warn", "gateway", `agent.dispose() failed for "${name}"`, { agentId, runId, ...formatErrorDetails(err) });
           });
-          // Update run_count in DB
-          try {
-            this.db.prepare(
-              "UPDATE cortex_agents SET run_count = run_count + 1, last_run_at = ? WHERE agent_id = ?",
-            ).run(Date.now(), agentId);
-          } catch { /* ok */ }
+          recordRunCount();
         });
 
       return { runId, agentId: agentId_ };

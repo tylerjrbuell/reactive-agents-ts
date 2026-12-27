@@ -265,10 +265,7 @@ describe("a desk run with durable runs whose sub-agent needs approval", () => {
   const ended = (runner: Runner, runId: string, ms?: number) =>
     until(async () => !(await Effect.runPromise(runner.getActive())).has(runId) || undefined, "the desk run to end", ms);
 
-  // Known framework gap: the live gate (runtime `engine/human-gate.ts` `ask`) puts `ApprovalRequested`
-  // on a run's stream only, never on the bus, so `ingest-service.ts` cannot push the refresh that
-  // the toast, Beacon and the run view wait for (only the Runs page strip polls). Drop `.failing` once the gate publishes the event.
-  it.failing("the open UI is told to refresh its approvals when the sub-agent starts to wait", () =>
+  it("the open UI is told to refresh its approvals when the sub-agent starts to wait", () =>
     inRunner(async (runner) => {
       const changes: string[] = [];
       installResourceEventEmitter((resource, action) => void changes.push(`${resource}:${action}`));
