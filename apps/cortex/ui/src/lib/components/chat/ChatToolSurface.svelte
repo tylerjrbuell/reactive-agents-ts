@@ -10,6 +10,7 @@
    * cleanly to `Settings > Trust Rules`.
    */
   import { untrack } from "svelte";
+  import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Input from "$lib/components/kit/Input.svelte";
@@ -151,7 +152,7 @@
             data-testid="chat-tool-surface-row"
           >
             <div class="cts-row-head">
-              <code class="cts-name">{row.name}</code>
+              <code class="cts-name" use:tooltip={row.name}>{row.name}</code>
               <div class="cts-badges">
                 <Badge tone={chatToolSurfaceStatusTone(row.status)}>
                   {chatToolSurfaceStatusLabel(row.status)}

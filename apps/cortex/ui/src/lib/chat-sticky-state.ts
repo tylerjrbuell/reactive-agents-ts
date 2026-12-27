@@ -43,6 +43,45 @@ function formatCompactCount(n: number): string {
   return String(Math.round(n));
 }
 
+/** Optional run/approval context used to suppress stale paused-goal chips after resolution. */
+export interface StickyStateChipsOptions {
+  readonly nowMs?: number;
+  /**
+   * Whether the session currently has any unresolved pending approvals.
+   * When explicitly `false`, approval-waiting paused goals (`pending_decision_gate`, `paused`)
+   * are treated as resolved and hidden so a stale `Paused:` chip never lingers.
+   */
+  readonly hasPendingApprovals?: boolean;
+  /**
+   * Current run lifecycle state for the session. When `"completed"`, any stale paused goal
+   * is suppressed; when terminal/idle (`"failed" | "stopped" | "idle"`) with no pending
+   * approvals, approval-waiting paused goals are suppressed.
+   */
+  readonly runStatus?: "running" | "paused" | "completed" | "failed" | "stopped" | "idle";
+}
+
+const APPROVAL_WAIT_REASONS: ReadonlySet<string> = new Set([
+  "pending_decision_gate",
+  "paused",
+]);
+
+function isStalePausedGoal(
+  reason: string,
+  opts: StickyStateChipsOptions | undefined,
+): boolean {
+  if (!opts) return false;
+  if (opts.runStatus === "completed") return true;
+  if (!APPROVAL_WAIT_REASONS.has(reason)) return false;
+  if (opts.hasPendingApprovals === false) return true;
+  if (
+    (opts.runStatus === "failed" || opts.runStatus === "stopped" || opts.runStatus === "idle") &&
+    opts.hasPendingApprovals !== true
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Derive compact sticky session-state chips from `sessionSnapshot` and
  * `cacheTelemetry`. Returns `[]` when a session has no active sticky state or
@@ -51,12 +90,12 @@ function formatCompactCount(n: number): string {
 export function stickyStateChips(
   snapshot: SessionSnapshotWire | null | undefined,
   telemetry: SessionCacheTelemetryWire | null | undefined,
-  opts?: { readonly nowMs?: number },
+  opts?: StickyStateChipsOptions,
 ): readonly StickyStateChip[] {
   const chips: StickyStateChip[] = [];
   const nowMs = opts?.nowMs ?? Date.now();
 
-  if (snapshot?.suspendedGoal) {
+  if (snapshot?.suspendedGoal && !isStalePausedGoal(snapshot.suspendedGoal.reason, opts)) {
     const sg = snapshot.suspendedGoal;
     const reasonLabel = PAUSED_REASON_LABELS[sg.reason] ?? sg.reason;
     const shortGoal = truncateText(sg.goal, 38);

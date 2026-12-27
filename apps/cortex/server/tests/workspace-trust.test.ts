@@ -166,4 +166,162 @@ describe("Cortex Workspace Trust ops & /api/trust/workspaces routes (Item 355)",
 
     db.close();
   });
+
+  it("does not persist $HOME session-only trust across Cortex restarts over the same SQLite DB file while normal workspaces persist (P1-1)", async () => {
+    const root = makeTempDir("cortex-ws-restart-");
+    const dbPath = join(root, "cortex.db");
+    const fakeHome = join(root, "home");
+    const repoDir = join(root, "repo");
+    mkdirSync(fakeHome, { recursive: true });
+    mkdirSync(repoDir, { recursive: true });
+
+    const checkOp = getCortexOp("trust.workspaceCheck")!;
+    const grantOp = getCortexOp("trust.workspaceGrant")!;
+    const listOp = getCortexOp("trust.workspaceList")!;
+
+    // Process 1: grant $HOME (session-only) and a normal workspace (persistent).
+    const db1 = new Database(dbPath);
+    applySchema(db1);
+    const deps1 = { db: db1 } as unknown as CortexOpDeps;
+
+    const homeGranted = (await Effect.runPromise(
+      grantOp.run(deps1, { path: fakeHome, sessionId: "chat-restart", homeDir: fakeHome }),
+    )) as { grant: { scope: string }; status: { trusted: boolean; persistence: string } };
+    expect(homeGranted.grant.scope).toBe("session");
+    expect(homeGranted.status.trusted).toBe(true);
+    expect(homeGranted.status.persistence).toBe("session-only");
+
+    const repoGranted = (await Effect.runPromise(
+      grantOp.run(deps1, { path: repoDir, homeDir: fakeHome }),
+    )) as { grant: { scope: string }; status: { trusted: boolean; persistence: string } };
+    expect(repoGranted.grant.scope).toBe("workspace");
+    expect(repoGranted.status.trusted).toBe(true);
+    expect(repoGranted.status.persistence).toBe("persistent");
+
+    // During Process 1, $HOME is trusted for the same session.
+    const homeCheckLive = (await Effect.runPromise(
+      checkOp.run(deps1, { path: fakeHome, sessionId: "chat-restart", homeDir: fakeHome }),
+    )) as { trusted: boolean; persistence: string };
+    expect(homeCheckLive.trusted).toBe(true);
+    expect(homeCheckLive.persistence).toBe("session-only");
+
+    // Also seed a stale persisted session-scoped workspace-trust row simulating a prior binary.
+    db1
+      .prepare(
+        `INSERT OR REPLACE INTO cortex_trust_grants (
+           id, scope, scope_owner_id, workspace_root, target,
+           created_at, calls_used, cost_used
+         ) VALUES (?, 'session', ?, ?, 'tool:workspace-trust', ?, 0, 0)`,
+      )
+      .run("tg_stale_home", "chat-stale", realpathSync(fakeHome), Date.now());
+
+    db1.close();
+
+    // Process 2 (simulated Cortex restart over the SAME SQLite file):
+    const db2 = new Database(dbPath);
+    const deps2 = { db: db2 } as unknown as CortexOpDeps;
+
+    const homeCheckAfterRestart = (await Effect.runPromise(
+      checkOp.run(deps2, { path: fakeHome, sessionId: "chat-restart", homeDir: fakeHome }),
+    )) as { trusted: boolean; persistence: string };
+    expect(homeCheckAfterRestart.trusted).toBe(false);
+    expect(homeCheckAfterRestart.persistence).toBe("untrusted");
+
+    const staleHomeCheckAfterRestart = (await Effect.runPromise(
+      checkOp.run(deps2, { path: fakeHome, sessionId: "chat-stale", homeDir: fakeHome }),
+    )) as { trusted: boolean; persistence: string };
+    expect(staleHomeCheckAfterRestart.trusted).toBe(false);
+    expect(staleHomeCheckAfterRestart.persistence).toBe("untrusted");
+
+    const repoCheckAfterRestart = (await Effect.runPromise(
+      checkOp.run(deps2, { path: repoDir, homeDir: fakeHome }),
+    )) as { trusted: boolean; persistence: string };
+    expect(repoCheckAfterRestart.trusted).toBe(true);
+    expect(repoCheckAfterRestart.persistence).toBe("persistent");
+
+    const listAfterRestart = (await Effect.runPromise(
+      listOp.run(deps2, {}),
+    )) as { count: number; workspaces: Array<{ workspaceRoot: string; scope: string }> };
+    expect(listAfterRestart.count).toBe(1);
+    expect(listAfterRestart.workspaces[0]?.workspaceRoot).toBe(realpathSync(repoDir));
+    expect(listAfterRestart.workspaces[0]?.scope).toBe("workspace");
+
+    db2.close();
+  });
+
+  it("parses .rax/mcp.json in mcpServers object-map syntax, merged servers + mcpServers, and empty/malformed configs (P2-1)", async () => {
+    const db = makeMemoryDb();
+    const deps = { db } as unknown as CortexOpDeps;
+    const checkOp = getCortexOp("trust.workspaceCheck")!;
+
+    // 1. Standard Claude/MCP mcpServers object map syntax
+    const mapRoot = makeTempDir("cortex-mcp-map-");
+    mkdirSync(join(mapRoot, ".rax"), { recursive: true });
+    writeFileSync(
+      join(mapRoot, ".rax", "mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          "repo-mcp": { command: "npx", args: ["-y", "repo-mcp-server"] },
+          "local-db": { command: "bun", args: ["run", "db.ts"] },
+        },
+      }),
+    );
+    const mapCheck = (await Effect.runPromise(
+      checkOp.run(deps, { path: mapRoot }),
+    )) as {
+      hasProjectMcp: boolean;
+      projectMcpServers: Array<{ name: string; command: string; args: string[] }>;
+    };
+    expect(mapCheck.hasProjectMcp).toBe(true);
+    expect(mapCheck.projectMcpServers).toEqual([
+      { name: "repo-mcp", command: "npx", args: ["-y", "repo-mcp-server"] },
+      { name: "local-db", command: "bun", args: ["run", "db.ts"] },
+    ]);
+
+    // 2. Both servers array and mcpServers object map — deduplicated by server name
+    const bothRoot = makeTempDir("cortex-mcp-both-");
+    mkdirSync(join(bothRoot, ".rax"), { recursive: true });
+    writeFileSync(
+      join(bothRoot, ".rax", "mcp.json"),
+      JSON.stringify({
+        servers: [{ name: "shared", command: "bun", args: ["arr.ts"] }],
+        mcpServers: {
+          shared: { command: "node", args: ["map.js"] },
+          "map-only": { command: "python3", args: ["srv.py"] },
+        },
+      }),
+    );
+    const bothCheck = (await Effect.runPromise(
+      checkOp.run(deps, { path: bothRoot }),
+    )) as {
+      hasProjectMcp: boolean;
+      projectMcpServers: Array<{ name: string; command: string; args: string[] }>;
+    };
+    expect(bothCheck.hasProjectMcp).toBe(true);
+    expect(bothCheck.projectMcpServers).toEqual([
+      { name: "shared", command: "bun", args: ["arr.ts"] },
+      { name: "map-only", command: "python3", args: ["srv.py"] },
+    ]);
+
+    // 3. Empty object and malformed JSON still report hasProjectMcp: true with empty list
+    const emptyRoot = makeTempDir("cortex-mcp-empty-");
+    mkdirSync(join(emptyRoot, ".rax"), { recursive: true });
+    writeFileSync(join(emptyRoot, ".rax", "mcp.json"), "{}");
+    const emptyCheck = (await Effect.runPromise(
+      checkOp.run(deps, { path: emptyRoot }),
+    )) as { hasProjectMcp: boolean; projectMcpServers: unknown[] };
+    expect(emptyCheck.hasProjectMcp).toBe(true);
+    expect(emptyCheck.projectMcpServers).toEqual([]);
+
+    const badRoot = makeTempDir("cortex-mcp-bad-");
+    mkdirSync(join(badRoot, ".rax"), { recursive: true });
+    writeFileSync(join(badRoot, ".rax", "mcp.json"), "{ not valid json");
+    const badCheck = (await Effect.runPromise(
+      checkOp.run(deps, { path: badRoot }),
+    )) as { hasProjectMcp: boolean; projectMcpServers: unknown[] };
+    expect(badCheck.hasProjectMcp).toBe(true);
+    expect(badCheck.projectMcpServers).toEqual([]);
+
+    db.close();
+  });
 });

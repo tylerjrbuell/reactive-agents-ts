@@ -96,20 +96,30 @@
       </div>
     {/if}
 
-    {#if status.projectMcpServers.length > 0}
+    {#if status.hasProjectMcp || status.projectMcpServers.length > 0}
       <div class="wt-mcp-box" data-testid="workspace-trust-mcp-list">
         <div class="wt-mcp-head">
           <span>Project-local <code>.rax/mcp.json</code> servers</span>
-          <Badge tone="neutral">{status.projectMcpServers.length}</Badge>
+          {#if status.projectMcpServers.length > 0}
+            <Badge tone="neutral">{status.projectMcpServers.length}</Badge>
+          {:else}
+            <Badge tone="warn">Detected</Badge>
+          {/if}
         </div>
-        <ul class="wt-mcp-list">
-          {#each status.projectMcpServers as srv (srv.name)}
-            <li class="wt-mcp-row">
-              <span class="wt-mcp-name">{srv.name}</span>
-              <code class="wt-mcp-cmd">{[srv.command, ...srv.args].join(" ")}</code>
-            </li>
-          {/each}
-        </ul>
+        {#if status.projectMcpServers.length > 0}
+          <ul class="wt-mcp-list">
+            {#each status.projectMcpServers as srv (srv.name)}
+              <li class="wt-mcp-row">
+                <span class="wt-mcp-name">{srv.name}</span>
+                <code class="wt-mcp-cmd">{[srv.command, ...srv.args].join(" ")}</code>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="wt-mcp-fallback" data-testid="workspace-trust-mcp-fallback">
+            A project-local <code>.rax/mcp.json</code> file was detected in this workspace, though individual server entries could not be listed. Trusting this workspace allows Cortex to load project MCP configuration.
+          </p>
+        {/if}
       </div>
     {/if}
 
@@ -293,6 +303,12 @@
     font-size: 11px;
     color: var(--cortex-text-3);
     overflow-wrap: anywhere;
+  }
+  .wt-mcp-fallback {
+    margin: 0;
+    font-size: var(--cortex-t-xs, 12px);
+    line-height: 1.45;
+    color: var(--cortex-text-2);
   }
   .wt-error {
     margin: 0;
