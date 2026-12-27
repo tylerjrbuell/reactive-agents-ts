@@ -4,6 +4,15 @@ import { Effect, Layer, Option } from "effect";
 import { EventBusLive } from "@reactive-agents/core";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { TextParseDriver, ToolService, ToolServiceLive } from "@reactive-agents/tools";
+import type { Context } from "effect";
+
+type LiveTools = Context.Tag.Service<typeof ToolService>;
+const toKernelTools = (ts: LiveTools): ToolServiceInstance & { readonly listLazyMCPServers?: () => Effect.Effect<readonly string[], never> } => ({
+  execute: (req) => ts.execute({ toolName: req.toolName, arguments: req.arguments, agentId: req.agentId, sessionId: req.sessionId }),
+  getTool: (name) => ts.getTool(name),
+  listTools: (filter) => ts.listTools(filter),
+  ...(ts.listLazyMCPServers ? { listLazyMCPServers: () => ts.listLazyMCPServers!() } : {}),
+});
 import { handleActing } from "../../../src/kernel/capabilities/act/act.js";
 import { evaluateToolPolicy } from "../../../src/kernel/capabilities/act/tool-observe.js";
 import { repetitionGuard } from "../../../src/kernel/capabilities/act/guard.js";
@@ -126,7 +135,7 @@ describe("Issue #621 — one-hop cold <server>/<tool> bypasses availableToolGuar
             } as KernelContext["input"],
             profile: CONTEXT_PROFILES["mid"],
             compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
-            toolService: Option.some(ts as unknown as ToolServiceInstance),
+            toolService: Option.some(toKernelTools(ts)),
             hooks: noopHooks,
             toolCallingDriver: new TextParseDriver(),
           };
@@ -175,7 +184,7 @@ describe("Issue #621 — one-hop cold <server>/<tool> bypasses availableToolGuar
           } as KernelContext["input"],
           profile: CONTEXT_PROFILES["mid"],
           compression: { budget: 800, previewItems: 3, autoStore: true, codeTransform: true },
-          toolService: Option.some(ts as unknown as ToolServiceInstance),
+          toolService: Option.some(toKernelTools(ts)),
           hooks: noopHooks,
           toolCallingDriver: new TextParseDriver(),
         };
