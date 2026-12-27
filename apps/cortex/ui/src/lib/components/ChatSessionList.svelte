@@ -3,7 +3,6 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
-  import Select from "$lib/components/kit/Select.svelte";
   import ChatSessionRow from "$lib/components/chat/ChatSessionRow.svelte";
   import { sessionRailGroups } from "$lib/chat-session-rail.js";
   import { filterGeneralChatSessions } from "$lib/chat-session-filter.js";
@@ -14,13 +13,13 @@
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { loadProviders } from "$lib/providers.js";
-  import AgentConfigPanel from "$lib/components/AgentConfigPanel.svelte";
-  import { portal } from "$lib/actions/portal.js";
+  import ChatSessionConfigModal from "$lib/components/ChatSessionConfigModal.svelte";
   import { hydrateAgentConfig } from "$lib/types/agent-config.js";
   import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
   import { effectiveToolsEnabled } from "$lib/tool-selection.js";
   import { chatDefaultConfig, freshChatPayload } from "$lib/chat-defaults.js";
   import { normalizeToolPosture } from "$lib/tool-posture.js";
+  import { resolveChatDisplayPosture } from "$lib/effective-policy.js";
   interface Props {
     sessions: ChatSession[];
     activeSessionId: string | null;
@@ -45,9 +44,15 @@
   let toolsOverride = $state<boolean | undefined>(undefined);
   /** Name the chat from its first exchange (on by default). */
   let autoName = $state(true);
+  /** Auto-compact context around 75-80% of input budget (on by default). */
+  let autoCompact = $state(true);
   /** Full builder tool config (provider/model/strategy/tools/MCP/sub-agents/…). */
   let sessionAgentConfig = $state(chatDefaultConfig());
-  const enableTools = $derived(effectiveToolsEnabled(sessionAgentConfig, toolsOverride));
+  const enableTools = $derived(
+    sessionAgentConfig.toolPosture !== undefined && sessionAgentConfig.toolPosture !== "explicit"
+      ? true
+      : effectiveToolsEnabled(sessionAgentConfig, toolsOverride),
+  );
 
   // Selecting tools after switching them off means "I want tools": drop the explicit off,
   // so a visible selection is never silently ignored.
@@ -102,10 +107,11 @@
     const hydrated = hydrateAgentConfig(config);
     sessionAgentConfig = {
       ...hydrated,
-      toolPosture: normalizeToolPosture(config.toolPosture, "explicit"),
+      toolPosture: resolveChatDisplayPosture(config, normalizeToolPosture(settings.get().defaultToolPosture, "auto")),
     };
     toolsOverride = config.enableTools === false ? false : undefined;
     autoName = config.autoName !== false;
+    autoCompact = config.autoCompact !== false;
   }
 
   function currentConfigPayload() {
@@ -117,6 +123,7 @@
       ...typed,
       enableTools,
       autoName,
+      autoCompact,
       // Thinking + tool calls always stream (the transcript shows them); clears the legacy flag on edit.
       streamReasoningSteps: false,
       ...(selectedRunId ? { runId: selectedRunId } : {}),
@@ -194,6 +201,7 @@
     newName = "";
     toolsOverride = undefined;
     autoName = true;
+    autoCompact = true;
     selectedRunId = "";
     fromAgentId = "";
     editingSessionId = null;
@@ -289,10 +297,6 @@
     renamingSessionId = null;
     renameInputValue = "";
   }
-
-  const field = "cx-control mt-1";
-  const label = "text-[12px] font-medium text-[var(--cortex-text-2)]";
-  const hint = "mt-1 text-[12px] text-[var(--cortex-text-3)]";
 </script>
 
 <!-- Sessions rail (spec section 8): search, Today / Earlier, a status dot while a chat runs,
@@ -379,100 +383,24 @@
   </div>
 </aside>
 
-{#if showConfigModal}
-  <!-- Portaled to <body>: an ancestor's backdrop-filter would otherwise confine this fixed overlay to the narrow session list. -->
-  <div
-    use:portal={typeof document !== "undefined" ? document.body : undefined}
-    class="fixed inset-0 z-modal flex items-center justify-center bg-[rgb(var(--cortex-canvas-rgb)/0.7)] backdrop-blur-sm"
-    role="dialog"
-    aria-modal="true"
-    aria-label={configMode === "create" ? "New chat session config" : "Edit chat session config"}
-  >
-    <!-- Click outside → cancel via invisible full-size button behind modal -->
-    <button
-      type="button"
-      class="absolute inset-0 w-full h-full bg-transparent border-0 cursor-default"
-      onclick={closeConfigModal}
-      aria-label="Close dialog"
-    ></button>
-
-    <!-- Modal panel -->
-    <!-- Header/body/footer split: only the body scrolls, so Cancel/Create stay pinned. -->
-    <div
-      class="relative z-10 mx-4 flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl bg-[var(--cortex-surface-1)] shadow-[var(--cortex-shadow-pop)] animate-fade-up"
-    >
-      <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-4 flex flex-col gap-3" data-testid="chat-config-body">
-        <h3 class="m-0 text-[17px] font-semibold text-[var(--cortex-text)]">
-          {configMode === "create" ? "New chat" : "Chat settings"}
-        </h3>
-
-        {#if configMode === "create"}
-          <div>
-            <label class={label} for="chat-from-agent">Start from saved agent</label>
-            <Select
-              id="chat-from-agent"
-              class={field}
-              value={fromAgentId}
-              options={[{ value: "", label: "Blank (defaults)" }, ...savedAgents.map((a) => ({ value: a.agentId, label: a.name }))]}
-              onchange={(v) => {
-                fromAgentId = v;
-                snapshotFromAgent(v);
-              }}
-            />
-            <p class={hint}>
-              Copies the agent's settings into this chat. Later edits here do not change the saved agent.
-            </p>
-          </div>
-        {/if}
-
-        {#if configMode === "create"}
-          <div>
-            <label class={label} for="chat-new-name">Name</label>
-            <input id="chat-new-name" class={field} placeholder="Named from the first message if left empty" bind:value={newName} />
-          </div>
-        {/if}
-
-        <div>
-          <label class={label} for="chat-run">Prior run (optional)</label>
-          <Select
-            id="chat-run"
-            class={field}
-            value={selectedRunId}
-            options={[{ value: "", label: "None (a fresh chat)" }, ...runs.map((r) => ({ value: r.runId, label: r.label }))]}
-            onchange={onRunChange}
-          />
-          <p class={hint}>
-            Gives the agent that run's debrief and events as context.
-          </p>
-        </div>
-
-        <label class="flex cursor-pointer items-center gap-2 text-[13px] text-[var(--cortex-text)]">
-          <input type="checkbox" bind:checked={autoName} class="accent-accent-fill" />
-          Auto-name chat from the first message
-        </label>
-
-        <!-- Full builder config: provider/model, reasoning, tools, MCP, sub-agents, variables. -->
-        <AgentConfigPanel
-          bind:config={sessionAgentConfig}
-          toolsToggle={{
-            enabled: enableTools,
-            auto: toolsOverride === undefined,
-            onChange: (on) => (toolsOverride = on),
-          }}
-        />
-      </div>
-
-      <div
-        class="flex shrink-0 items-center justify-end gap-3 border-t border-[var(--cortex-line)] bg-[var(--cortex-surface-1)] px-6 py-3"
-        data-testid="chat-config-footer"
-      >
-        <Button variant="ghost" onclick={closeConfigModal}>Cancel</Button>
-        {#if configMode === "create"}
-          <Button variant="primary" disabled={creating} onclick={create}>{creating ? "Creating…" : "Create chat"}</Button>
-        {:else}
-          <Button variant="primary" onclick={() => void saveActiveConfig()}>Save</Button>
-        {/if}
-      </div>
-    </div>
-  </div>
-{/if}
+<ChatSessionConfigModal
+  open={showConfigModal}
+  mode={configMode}
+  bind:name={newName}
+  bind:config={sessionAgentConfig}
+  bind:autoName
+  bind:autoCompact
+  {enableTools}
+  bind:selectedRunId
+  bind:fromAgentId
+  {runs}
+  {savedAgents}
+  busy={creating}
+  onRunChange={onRunChange}
+  onSnapshotAgent={snapshotFromAgent}
+  onChatOnlyChange={(chatOnly) => {
+    toolsOverride = chatOnly ? false : undefined;
+  }}
+  onCancel={closeConfigModal}
+  onSubmit={() => (configMode === "create" ? create() : saveActiveConfig())}
+/>

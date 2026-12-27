@@ -25,7 +25,9 @@
     type AutonomicArchetype,
   } from "$lib/reflexes.js";
   import type { BotRole } from "$lib/fleet-team.js";
-  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
+  import EffectivePolicyStrip from "$lib/components/policy/EffectivePolicyStrip.svelte";
+  import PostureControl from "$lib/components/policy/PostureControl.svelte";
+  import { resolveEffectivePolicyView } from "$lib/effective-policy.js";
   import { fetchModelsForProvider, modelSelectOption } from "$lib/framework-models.js";
   import { PROVIDER_FALLBACK, loadProviders } from "$lib/providers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
@@ -100,6 +102,16 @@
   });
   const explicitCount = $derived(
     explicitToolLists.allow.length + explicitToolLists.requireApproval.length,
+  );
+  const autonomicPolicyView = $derived(
+    resolveEffectivePolicyView({
+      surface: "bot",
+      config: {
+        toolPosture: posture,
+        role,
+        tools: explicitToolLists.allow,
+      },
+    }),
   );
 
   async function ensureProviders(): Promise<void> {
@@ -446,10 +458,11 @@
 
         <div class="rail-section">
           <h3 class="rail-heading">Tool posture</h3>
-          <ToolPosturePicker
-            variant="inline"
+          <EffectivePolicyStrip view={autonomicPolicyView} compact testId="autonomic-policy-strip" />
+          <PostureControl
             value={posture}
-            {explicitCount}
+            surface="bot"
+            view={autonomicPolicyView}
             onchange={(v) => { posture = v; }}
             testId="autonomic-tool-posture"
           />

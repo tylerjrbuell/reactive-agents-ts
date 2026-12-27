@@ -13,7 +13,9 @@
   import { toolsOn } from "$lib/chat-quickbar.js";
   import StrategyConflictLive from "$lib/components/strategy/StrategyConflictLive.svelte";
   import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
-  import { normalizeToolPosture, type ToolPosture } from "$lib/tool-posture.js";
+  import { type ToolPosture } from "$lib/tool-posture.js";
+  import { resolveChatDisplayPosture } from "$lib/effective-policy.js";
+  import { getDefaultToolPosture } from "$lib/stores/settings.js";
   import { selectedTools } from "$lib/chat-quickbar.js";
 
   interface Props {
@@ -33,7 +35,7 @@
     onPatch?: (what: string, patch: Record<string, unknown>) => void;
   }
   let { queuedSkills, chips, hidden = 0, config = false, open = false, onRemoveSkill, onPick, cfg = {}, onPatch }: Props = $props();
-  const activePosture: ToolPosture = $derived(normalizeToolPosture(cfg.toolPosture, "explicit"));
+  const activePosture: ToolPosture = $derived(resolveChatDisplayPosture(cfg, getDefaultToolPosture()));
   const explicitToolCount = $derived(selectedTools(cfg).length);
   function setPosture(next: ToolPosture): void {
     onPatch?.("Tool posture", {

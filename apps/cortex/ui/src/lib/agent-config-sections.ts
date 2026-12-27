@@ -242,12 +242,34 @@ export function filterBuilderNav(query: string): BuilderNavEntry[] {
   return BUILDER_NAV.filter((e) => builderNavMatches(e, query));
 }
 
-/** The count a nav entry shows beside its title (Tools: the tools selected, the host shell included), else undefined. */
-export function builderNavCount(entryId: string, config: { readonly tools?: readonly string[]; readonly terminalTools?: boolean }): number | undefined {
+/**
+ * The count a nav entry shows beside its title (Tools: explicitly selected tools +
+ * host shell + attached MCP servers + additional tool names; `undefined` when tools
+ * are explicitly off or empty).
+ */
+export function builderNavCount(
+  entryId: string,
+  config: {
+    readonly tools?: readonly string[];
+    readonly terminalTools?: boolean;
+    readonly mcpServerIds?: readonly string[];
+    readonly additionalToolNames?: string;
+    readonly enableTools?: boolean;
+  },
+): number | undefined {
   if (entryId !== "tools") return undefined;
-  const names = new Set(config.tools ?? []);
+  if (config.enableTools === false) return undefined;
+  const names = new Set((config.tools ?? []).filter((t) => t.trim().length > 0));
   if (config.terminalTools) names.add("shell-execute");
-  return names.size > 0 ? names.size : undefined;
+  if (typeof config.additionalToolNames === "string" && config.additionalToolNames.trim().length > 0) {
+    for (const part of config.additionalToolNames.split(/[\n,]/)) {
+      const trimmed = part.trim();
+      if (trimmed.length > 0) names.add(trimmed);
+    }
+  }
+  const mcpCount = (config.mcpServerIds ?? []).filter((id) => id.trim().length > 0).length;
+  const total = names.size + mcpCount;
+  return total > 0 ? total : undefined;
 }
 
 /** Whether a section shows: active in this panel and matching the filter (title, keywords or id). */

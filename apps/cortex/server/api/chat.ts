@@ -32,6 +32,8 @@ export const ChatSessionConfigBody = t.Object({
   streamReasoningSteps: t.Optional(t.Boolean()),
   /** Auto-name the chat from its first exchange (default on). */
   autoName: t.Optional(t.Boolean()),
+  /** Auto-compact context around 78% of input budget before turns (default on). */
+  autoCompact: t.Optional(t.Boolean()),
   environmentUpdates: t.Optional(t.Boolean()),
   /** Persist a framework JSONL run trace per chat turn (default on). */
   traceRuns: t.Optional(t.Boolean()),

@@ -38,7 +38,9 @@
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import type { TriggerFiringRecord, TriggerRecord } from "$lib/triggers.js";
   import { tooltip } from "$lib/actions/tooltip.js";
-  import ToolPosturePicker from "$lib/components/ToolPosturePicker.svelte";
+  import EffectivePolicyStrip from "$lib/components/policy/EffectivePolicyStrip.svelte";
+  import PostureControl from "$lib/components/policy/PostureControl.svelte";
+  import { resolveEffectivePolicyView } from "$lib/effective-policy.js";
   import TriggersPanel from "$lib/components/autonomics/TriggersPanel.svelte";
   import BotSoulMemoryCard from "$lib/components/autonomics/BotSoulMemoryCard.svelte";
   import BotAccessCard from "$lib/components/autonomics/BotAccessCard.svelte";
@@ -122,6 +124,23 @@
   const explicitCount = $derived(
     (entry.policySummary?.allowedTools.length ?? 0) +
       (entry.policySummary?.requireApprovalTools.length ?? 0),
+  );
+  const botPolicyView = $derived(
+    resolveEffectivePolicyView({
+      surface: "bot",
+      config: {
+        toolPosture: currentPosture,
+        askBeforeRiskyTools: askRisky,
+        role: entry.role,
+        tools: entry.policySummary?.allowedTools ?? [],
+      },
+      mcpServers: mcpServers.map((m) => ({
+        serverId: m.serverId,
+        name: m.name,
+        enabled: m.enabled,
+        toolCount: m.tools.length,
+      })),
+    }),
   );
 
   function toggleSection(key: ExpandedSection): void {
@@ -506,10 +525,11 @@
             </Badge>
           </div>
           <div class="bs-posture-wrap">
-            <ToolPosturePicker
-              variant="inline"
+            <EffectivePolicyStrip view={botPolicyView} compact testId="bs-policy-strip" />
+            <PostureControl
               value={currentPosture}
-              {explicitCount}
+              surface="bot"
+              view={botPolicyView}
               onchange={(v) => void handlePostureChange(v)}
               testId="bs-tool-posture"
             />

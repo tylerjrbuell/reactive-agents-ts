@@ -8,12 +8,15 @@
   import { onMount } from "svelte";
   import { settings } from "$lib/stores/settings.js";
   import AgentConfigPanel from "$lib/components/AgentConfigPanel.svelte";
+  import EffectivePolicyStrip from "$lib/components/policy/EffectivePolicyStrip.svelte";
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
   import { offerPromptTools } from "$lib/prompt-tools-offer.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import { type AgentConfig, defaultConfig } from "$lib/types/agent-config.js";
   import { clickOutside } from "$lib/actions/click-outside.js";
+  import { fetchToolCatalogSummary, normalizeToolPosture, type ToolCatalogSummary } from "$lib/tool-posture.js";
+  import { resolveEffectivePolicyView } from "$lib/effective-policy.js";
 
   interface Props {
     placeholder?: string;
@@ -35,14 +38,28 @@
   /** The model chip's wrapper: a press on it toggles the panel, so it is not an outside press. */
   let chipWrap = $state<HTMLElement>();
   let config = $state<AgentConfig>(defaultConfig());
+  let catalogSummary = $state<ToolCatalogSummary | null>(null);
 
   onMount(() => {
     settings.init();
     const s = settings.get();
-    config = { ...defaultConfig(), provider: s.defaultProvider, model: s.defaultModel ?? "" };
+    config = {
+      ...defaultConfig(),
+      provider: s.defaultProvider,
+      model: s.defaultModel ?? "",
+      toolPosture: normalizeToolPosture(s.defaultToolPosture, "auto"),
+    };
+    void fetchToolCatalogSummary().then((sum) => {
+      if (sum) catalogSummary = sum;
+    });
     const unsub = settings.subscribe((s) => {
       if (!expanded) {
-        config = { ...config, provider: s.defaultProvider, model: s.defaultModel ?? "" };
+        config = {
+          ...config,
+          provider: s.defaultProvider,
+          model: s.defaultModel ?? "",
+          toolPosture: normalizeToolPosture(s.defaultToolPosture, "auto"),
+        };
       }
     });
     return unsub;
@@ -65,6 +82,14 @@
 
   /** `ollama / qwen3:14b`, or the provider alone while no model is chosen. */
   const modelLabel = $derived([config.provider, config.model].filter(Boolean).join(" / ") || "Choose a model");
+  const policyView = $derived(
+    resolveEffectivePolicyView({
+      surface: "desk",
+      config,
+      catalogSummary,
+    }),
+  );
+  const beaconPolicyLabel = $derived(`${policyView.postureShortLabel} · ${policyView.tools.countsLabel}`);
 </script>
 
 <div class="bar">
@@ -76,12 +101,18 @@
         aria-label="Agent settings for this run"
         use:clickOutside={{ onclose: () => (expanded = false), ignore: [chipWrap] }}
       >
-        <AgentConfigPanel bind:config compact={false} />
+        <div class="config-strip">
+          <EffectivePolicyStrip view={policyView} compact testId="beacon-policy-strip" />
+        </div>
+        <AgentConfigPanel bind:config surface="desk" compact={false} />
       </div>
     {/if}
     <div class="prompt">
       <span class="chip-wrap" bind:this={chipWrap}>
         <Chip icon="model" data on={expanded} title="Agent settings for this run" onclick={() => (expanded = !expanded)}>{modelLabel}</Chip>
+        <span data-testid="beacon-policy-pill" class="chip-wrap">
+          <Chip icon="shield" data on={expanded} title={policyView.postureSummary} onclick={() => (expanded = !expanded)}>{beaconPolicyLabel}</Chip>
+        </span>
       </span>
       <input
         bind:this={inputEl}
@@ -128,6 +159,7 @@
     border: 1px solid var(--cortex-line-strong);
     box-shadow: var(--cortex-shadow-pop);
   }
+  .config-strip { margin-bottom: 10px; }
   .prompt {
     display: flex;
     align-items: center;

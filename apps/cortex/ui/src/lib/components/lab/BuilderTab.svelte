@@ -6,6 +6,8 @@
    * every other surface does), and the "Run this agent" launch panel.
    */
   import AgentConfigPanel from "$lib/components/AgentConfigPanel.svelte";
+  import EffectivePolicyStrip from "$lib/components/policy/EffectivePolicyStrip.svelte";
+  import { resolveEffectivePolicyView } from "$lib/effective-policy.js";
   import LaunchPanel from "./LaunchPanel.svelte";
   import BuilderSectionNav from "./BuilderSectionNav.svelte";
   import { builderNavEntry } from "$lib/agent-config-sections.js";
@@ -31,6 +33,12 @@
   }: Props = $props();
 
   const entry = $derived(builderNavEntry(section));
+  const deskPolicyView = $derived(
+    resolveEffectivePolicyView({
+      surface: "desk",
+      config,
+    }),
+  );
 
   // A new section opens at its top.
   let formEl = $state<HTMLDivElement | null>(null);
@@ -48,7 +56,8 @@
       <h2 id="lab-section-title">{entry.label}</h2>
       <p>{entry.description}</p>
     </div>
-    <AgentConfigPanel bind:config navSection={entry.id} onNavigate={(id) => (section = id)} />
+    <EffectivePolicyStrip view={deskPolicyView} compact testId="lab-builder-policy-strip" />
+    <AgentConfigPanel bind:config surface="desk" navSection={entry.id} onNavigate={(id) => (section = id)} />
   </div>
 
   <LaunchPanel

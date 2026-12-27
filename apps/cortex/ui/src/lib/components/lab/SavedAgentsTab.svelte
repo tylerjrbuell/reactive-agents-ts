@@ -187,7 +187,7 @@
       </aside>
 
       <div class="min-w-0">
-        <AgentConfigPanel bind:config={ui.formConfig} name={ui.formName} />
+        <AgentConfigPanel bind:config={ui.formConfig} surface="desk" name={ui.formName} />
       </div>
     </div>
   </div>

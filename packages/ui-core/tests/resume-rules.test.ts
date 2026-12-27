@@ -55,10 +55,16 @@ describe("endingSupersededByContinue (one card per stop)", () => {
     expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "max_iterations" }, "user-stopped")).toBe(false);
   });
 
-  it("keeps the note when nothing is offered, the reason differs, or the stop is an error or the person's", () => {
+  it("collapses duplicate stacked error cards when the Continue card is offered for an error or crash", () => {
+    expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "llm_error" }, "error")).toBe(true);
+    expect(endingSupersededByContinue({ ending: "failed", error: "Provider 500" }, "error")).toBe(true);
+    expect(endingSupersededByContinue({ ending: "failed" }, "crash")).toBe(true);
+  });
+
+  it("keeps the note when nothing is offered or the stop reason differs", () => {
     expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "max_iterations" }, undefined)).toBe(false);
     expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "max_iterations" }, "loop")).toBe(false);
-    expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "llm_error" }, "error")).toBe(false);
+    expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "max_iterations" }, "error")).toBe(false);
     expect(endingSupersededByContinue({ ending: "failed", terminatedBy: "max_iterations" }, "crash")).toBe(false);
     expect(endingSupersededByContinue({ ending: "interrupted", terminatedBy: "max_iterations" }, "budget")).toBe(false);
     expect(endingSupersededByContinue({ ending: "abstained", terminatedBy: "max_iterations" }, "budget")).toBe(false);

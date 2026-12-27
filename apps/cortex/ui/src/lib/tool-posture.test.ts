@@ -76,14 +76,14 @@ describe("tool-posture UI helpers", () => {
     expect(normalizeToolPosture(undefined)).toBe("auto");
   });
 
-  it("formats live catalog badge counts for each posture", () => {
-    expect(toolPostureBadgeText("auto", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
-    expect(toolPostureBadgeText("require-approval", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
-    expect(toolPostureBadgeText("edits-only", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
-    expect(toolPostureBadgeText("answer-for-me", SAMPLE_SUMMARY, 2)).toBe("18 reachable");
-    expect(toolPostureBadgeText("read-only", SAMPLE_SUMMARY, 2)).toBe("12 read-only");
-    expect(toolPostureBadgeText("explicit", SAMPLE_SUMMARY, 3)).toBe("3/18 selected");
-    expect(toolPostureBadgeText("explicit", null, 0)).toBe("0 selected");
+  it("formats live catalog badge counts as active vs lazy for each posture (never misleading reachable totals)", () => {
+    expect(toolPostureBadgeText("auto", SAMPLE_SUMMARY, 2)).toBe("7 active · 7 lazy");
+    expect(toolPostureBadgeText("require-approval", SAMPLE_SUMMARY, 2)).toBe("0 active · 18 lazy");
+    expect(toolPostureBadgeText("edits-only", SAMPLE_SUMMARY, 2)).toBe("0 active · 18 lazy");
+    expect(toolPostureBadgeText("answer-for-me", SAMPLE_SUMMARY, 2)).toBe("7 active · 7 lazy");
+    expect(toolPostureBadgeText("read-only", SAMPLE_SUMMARY, 2)).toBe("8 active · 5 lazy");
+    expect(toolPostureBadgeText("explicit", SAMPLE_SUMMARY, 3)).toBe("3 active");
+    expect(toolPostureBadgeText("explicit", null, 0)).toBe("0 active");
     expect(formatMcpSummaryLabel(SAMPLE_SUMMARY)).toBe("2 MCP (0 connected)");
   });
 

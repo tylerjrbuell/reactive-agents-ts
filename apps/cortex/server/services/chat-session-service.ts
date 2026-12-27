@@ -51,6 +51,8 @@ import {
   type HydrateMcpServerResult,
   type LazyMcpLiveStatus,
 } from "./mcp-lazy-loader.js";
+import { McpSchemaLruTracker, evictIdleMcpServersLive } from "./mcp-schema-lru.js";
+import { maybeAutoCompactBeforeTurn } from "./auto-compact.js";
 import { preHydrateMatchedMcpServers } from "./mcp-pre-hydrate.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import { ChatApprovals, type ApprovableAgent, type ChatPendingApproval, type ChatPendingInteraction } from "./chat-approvals.js";
@@ -153,6 +155,7 @@ export class ChatSessionService {
   private shellCredentials: RunShellCredentials | undefined;
   private readonly cortexTurnPins = new CortexTurnPinState();
   private readonly mcpLazy = new McpLazyTurnState();
+  private readonly mcpLru = new McpSchemaLruTracker();
 
   constructor(
     db: Database,
@@ -457,6 +460,13 @@ export class ChatSessionService {
       prepareCortexPins: (id, cfg, pins) => this.prepareCortexPins(id, cfg, pins),
       getOrBuildSession: (id, cfg, stable) => this.getOrBuildSession(id, cfg, stable),
       persistTurn: (...args) => this.persistTurn(...args),
+      maybeAutoCompact: (id, cfg) =>
+        maybeAutoCompactBeforeTurn({
+          db: this.db,
+          sessionId: id,
+          cfg,
+          runCompact: () => compactChatSession(this.lifecycleDeps(), id, { keepLast: 0 }),
+        }),
     };
   }
 
@@ -500,6 +510,8 @@ export class ChatSessionService {
     this.documents.clear(sessionId);
     this.env.forget(sessionId);
     this.cortexTurnPins.forget(sessionId);
+    this.mcpLru.forget(sessionId);
+    this.mcpLazy.forget(sessionId);
     const deleted = deleteChatSession(this.db, sessionId);
     removeSessionScratchDir(this.dataDir, sessionId);
     return deleted;
@@ -605,7 +617,10 @@ export class ChatSessionService {
       const res = await hydrateMcpServerLive(this.db, serverId, (eff) =>
         agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
       );
-      if (res.ok) liveMcp.connectedNames.add(res.serverName);
+      if (res.ok) {
+        liveMcp.connectedNames.add(res.serverName);
+        this.mcpLru.touch(sessionId, serverId);
+      }
       return res;
     };
     // Cold `<server>/<tool>` calls connect in one hop (framework lazy hydrator). Servers already
@@ -687,7 +702,23 @@ export class ChatSessionService {
       });
       return res.tools;
     };
-    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn };
+    const pinnedMcpIds = new Set(explicitIds);
+    const evictIdleMcpAfterTurn = async (toolsUsed: readonly string[] | undefined): Promise<readonly string[]> => {
+      const loaded = this.mcpLazy.loadedIds(sessionId, this.db);
+      this.mcpLru.recordTurn(sessionId, toolsUsed, this.db, loaded);
+      const idleIds = this.mcpLru.selectIdleEvictions(sessionId, loaded, { pinnedServerIds: pinnedMcpIds });
+      if (idleIds.length === 0) return [];
+      return evictIdleMcpServersLive({
+        db: this.db,
+        sessionId,
+        serverIds: idleIds,
+        lazyState: this.mcpLazy,
+        lru: this.mcpLru,
+        mountedServerIds: liveMcp.mounted,
+        runOnRuntime: (eff) => agent.runtime.runPromise(eff as Effect.Effect<never, never, never>),
+      });
+    };
+    return { session, agent, unsubscribe, ...(shellLease ? { shellLease } : {}), ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings, preHydrateMcpForTurn, evictIdleMcpAfterTurn };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {

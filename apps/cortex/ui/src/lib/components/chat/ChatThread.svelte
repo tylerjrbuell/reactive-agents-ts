@@ -60,13 +60,14 @@
     onEdit: (turnId: number) => void | Promise<void>;
     onRewind: (turnId: number) => void | Promise<void>;
     onRerun: () => void | Promise<void>;
+    onCompactRetry?: (() => void | Promise<void>) | undefined;
     onTrace: (turnId: number, tab?: "steps" | "receipt") => void;
     onFork: (turnId: number) => void | Promise<void>;
   }
   let {
     sessionId, turns, sending, compaction, busy, compacting = false, entering, provider, model, planHidden, lastAssistantId, starters, toolCount = 0, toolPosture = "auto",
     atBottom = $bindable(true), editingSummaryId = $bindable(null), summaryDraft = $bindable(""),
-    onStarter, onSaveSummary, onCopy, strategyLabel, onEdit, onRewind, onRerun, onTrace, onFork,
+    onStarter, onSaveSummary, onCopy, strategyLabel, onEdit, onRewind, onRerun, onCompactRetry, onTrace, onFork,
   }: Props = $props();
 
   // Plan mode: the latest finished reply is the plan card (Execute switches the session and sends the follow-up).
@@ -187,7 +188,7 @@
         {:else if turn.role === "user"}
           <ChatUserTurn {turn} index={i} {entering} {idle} {onCopy} {strategyLabel} {onEdit} {onRewind} />
         {:else}
-          <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onTrace} {onFork} />
+          <ChatAssistantTurn {turn} index={i} {entering} {idle} {provider} {model} {planHidden} isLast={turn.id === lastAssistantId} planCard={turn.id === planTurnId} pastPlanCard={turn.id === pastPlanTurnId} onExecutePlan={executePlan} {onCopy} {strategyLabel} {onRerun} {onCompactRetry} {onTrace} {onFork} />
         {/if}
       {/each}
       {#if compacting && compactBoundary >= turns.length && turns.length > 0}
@@ -195,7 +196,7 @@
       {/if}
     {/if}
     <ChatApprovalCards {sessionId} />
-    <ChatContinueCard {sessionId} onRetry={() => void onRerun()} />
+    <ChatContinueCard {sessionId} onRetry={() => void onRerun()} onCompactRetry={onCompactRetry ? () => void onCompactRetry() : undefined} />
     {#each liveOrphans as approval (approval.runId)}
       <ChatLiveApproval {approval} />
     {/each}
