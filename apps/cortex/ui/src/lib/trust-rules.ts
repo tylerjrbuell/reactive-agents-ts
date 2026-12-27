@@ -69,8 +69,32 @@ export const MCP_TRUST_MODE_OPTIONS: readonly {
   },
 ];
 
-/** Resolve effective `MCPTrustModeWire` from a saved MCP server config object. */
-export function resolveMcpTrustMode(config: Record<string, unknown>): MCPTrustModeWire {
+/** Select value representing an unset server `trustMode` (defaults to `trust-hints` in `auto` / `answer-for-me`). */
+export const MCP_TRUST_MODE_AUTO_DEFAULT_VALUE = "" as const;
+
+/** Options for MCP server `trustMode` kit `Select` including the unset auto-default choice. */
+export const MCP_TRUST_MODE_SELECT_OPTIONS: readonly {
+  readonly value: "" | MCPTrustModeWire;
+  readonly label: string;
+  readonly description: string;
+}[] = [
+  {
+    value: MCP_TRUST_MODE_AUTO_DEFAULT_VALUE,
+    label: "Auto default: trust read-only hints",
+    description:
+      "In auto and answer-for-me postures, honor readOnlyHint: true lookups automatically; strict/ask modes still ask.",
+  },
+  ...MCP_TRUST_MODE_OPTIONS,
+];
+
+/**
+ * Resolve the explicit saved `MCPTrustModeWire` from a server config, or `""`
+ * when unset (so UI selects show `"Auto default: trust read-only hints"` while
+ * explicit `"ask"` overrides stay selected as `"Ask every time"`).
+ */
+export function resolveMcpTrustModeSelectValue(
+  config: Record<string, unknown>,
+): "" | MCPTrustModeWire {
   const mode = config.trustMode;
   if (
     mode === "ask" ||
@@ -82,6 +106,17 @@ export function resolveMcpTrustMode(config: Record<string, unknown>): MCPTrustMo
   }
   if (config.readOnly === true) return "read-only-server";
   if (config.trustAnnotations === true) return "trust-hints";
+  return MCP_TRUST_MODE_AUTO_DEFAULT_VALUE;
+}
+
+/** Resolve effective `MCPTrustModeWire` from a saved MCP server config object. */
+export function resolveMcpTrustMode(
+  config: Record<string, unknown>,
+  posture?: string,
+): MCPTrustModeWire {
+  const explicit = resolveMcpTrustModeSelectValue(config);
+  if (explicit !== MCP_TRUST_MODE_AUTO_DEFAULT_VALUE) return explicit;
+  if (posture === "auto" || posture === "answer-for-me") return "trust-hints";
   return "ask";
 }
 

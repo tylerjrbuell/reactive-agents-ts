@@ -9,7 +9,7 @@
   import Select from "$lib/components/kit/Select.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
   import { READ_ONLY_MODES } from "$lib/mcp-options.js";
-  import { MCP_TRUST_MODE_OPTIONS } from "$lib/trust-rules.js";
+  import { MCP_TRUST_MODE_OPTIONS, MCP_TRUST_MODE_SELECT_OPTIONS } from "$lib/trust-rules.js";
   import type { McpDraft } from "$lib/tool-workshop.js";
   import type { MCPTrustModeWire } from "@reactive-agents/ui-core";
 
@@ -22,12 +22,17 @@
 </script>
 
 <div class="of">
-  <Field id="{idBase}-trust-mode" label="MCP trust mode" hint="Controls whether read-only hints or non-destructive tools run without approval prompts. Destructive tools always pause.">
+  <Field id="{idBase}-trust-mode" label="MCP trust mode" hint="Unset servers use the auto default (trust read-only hints in auto/answer-for-me; ask in strict modes). Explicit Ask every time overrides the auto default. Destructive tools always pause.">
     <Select
       id="{idBase}-trust-mode"
-      value={draft.trustMode ?? "ask"}
-      options={MCP_TRUST_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+      value={draft.trustMode ?? ""}
+      options={MCP_TRUST_MODE_SELECT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
       onchange={(v) => {
+        if (v === "") {
+          draft.trustMode = undefined;
+          draft.trustAnnotations = false;
+          return;
+        }
         const mode = (MCP_TRUST_MODE_OPTIONS.find((o) => o.value === v)?.value ?? "ask") as MCPTrustModeWire;
         draft.trustMode = mode;
         draft.trustAnnotations = mode === "trust-hints";

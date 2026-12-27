@@ -37,6 +37,20 @@ describe("trust-approval headless rules", () => {
       }),
     ).toContain("used 5/5 calls");
     expect(approvalEffectLabelOf({ toolName: "shell-execute", effect: "destructive" })).toBe("Destructive");
+    expect(
+      approvalEffectLabelOf({ toolName: "docs/list_docs", pauseReasonKind: "mcp-untrusted-readonly-hint" }),
+    ).toBe("Read-only hint");
+  });
+
+  test("pre-highlights Allow read-only tools on <server> for unannotated non-mutating MCP tools", () => {
+    const opts = suggestGrantOptionsForApproval({
+      toolName: "airbnb/airbnb_search",
+      pauseReasonKind: "mcp-unannotated",
+      effect: "unknown",
+    });
+    expect(opts[0]?.id).toBe("mcp-server-readonly");
+    expect(opts[0]?.label).toBe("Allow read-only tools on airbnb");
+    expect(opts[1]?.id).toBe("mcp-tool");
   });
 
   test("suggests context-smart grants for MCP, shell, filesystem, and custom tools while blocking destructive/rug-pull", () => {

@@ -211,6 +211,13 @@ describe("Wave 2.4 — brace-free cortex SKILL.md & truthful read-only gating", 
     expect(catalog!.name).toBe(CORTEX_SKILL_NAME);
     expect(catalog!.catalogTokens).toBeLessThanOrEqual(CORTEX_SKILL_CATALOG_MAX_TOKENS);
 
+    // Fits comfortably under the 32K local-model skill activation cap (3,276 tokens at 10% of 32,768).
+    const strippedBody = raw.replace(/^---[\s\S]*?---\s*/, "");
+    const wrappedLen = strippedBody.length + 80; // matches buildSkillContentXml wrapper overhead
+    const bodyTokens = Math.ceil(wrappedLen / 4);
+    expect(bodyTokens).toBeLessThanOrEqual(3000);
+    expect(bodyTokens).toBeLessThanOrEqual(2850);
+
     // Every registered op ID is documented in the single SKILL.md.
     for (const op of CORTEX_OPS) {
       expect(raw).toContain(op.id);

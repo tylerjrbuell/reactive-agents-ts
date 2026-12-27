@@ -123,6 +123,8 @@ const BARE_INTERPRETERS = new Set([
 
 const SHELL_CHAIN_PATTERN = /[;&|`$<>]|\n|\r/;
 const INLINE_EVAL_FLAGS = new Set(["-e", "-c", "--eval", "-p", "--print"]);
+const MUTATING_MCP_VERB_RE =
+  /(?:^|[_-])(delete|remove|drop|destroy|purge|truncate|send|post|publish|write|create|update|edit|put|patch|modify|exec|run|kill|stop|revoke|reset|clear|wipe|move|rename|install|deploy)(?:$|[_-])/i;
 
 /** Minimal approval metadata consumed by the tone, copy, and suggestion rules. */
 export interface ApprovalContextInput {
@@ -173,7 +175,8 @@ export function approvalEffectLabelOf(req: ApprovalContextInput): string {
   if (req.effect === "write" || req.pauseReasonKind === "write") return "Write";
   if (req.pauseReasonKind === "shell-unknown-runner") return "Shell command";
   if (req.pauseReasonKind === "grant-expired") return "Grant expired";
-  if (req.effect === "read" || req.pauseReasonKind === "mcp-untrusted-readonly-hint") return "Read";
+  if (req.pauseReasonKind === "mcp-untrusted-readonly-hint") return "Read-only hint";
+  if (req.effect === "read") return "Read";
   return "Unannotated";
 }
 
@@ -265,26 +268,29 @@ export function suggestGrantOptionsForApproval(
   const mcp = splitMcpApprovalTool(req.toolName);
   if (mcp) {
     const isUntrustedReadOnlyHint = req.pauseReasonKind === "mcp-untrusted-readonly-hint";
-    const out: ApprovalGrantOption[] = [
-      {
-        id: "mcp-tool",
-        label: `Allow ${req.toolName}`,
-        detail: `Remember ${mcp.tool} on ${mcp.server}`,
-        target: `mcp:${mcp.server}:${mcp.tool}`,
-        defaultScope: "session",
-        effectCeiling: req.effect === "read" || isUntrustedReadOnlyHint ? "read" : "write",
-        ...(isUntrustedReadOnlyHint ? { mcpTrustMode: "trust-hints" as const } : {}),
-      },
-      {
-        id: "mcp-server-readonly",
-        label: `Allow read-only tools on ${mcp.server}`,
-        detail: `Skip prompts for read-only calls on ${mcp.server}`,
-        target: `mcp:${mcp.server}:*`,
-        defaultScope: "workspace",
-        effectCeiling: "read",
-        mcpTrustMode: "read-only-server",
-      },
-    ];
+    const isNonMutatingUnannotated =
+      req.pauseReasonKind === "mcp-unannotated" && !MUTATING_MCP_VERB_RE.test(mcp.tool);
+    const perToolOpt: ApprovalGrantOption = {
+      id: "mcp-tool",
+      label: `Allow ${req.toolName}`,
+      detail: `Remember ${mcp.tool} on ${mcp.server}`,
+      target: `mcp:${mcp.server}:${mcp.tool}`,
+      defaultScope: "session",
+      effectCeiling: req.effect === "read" || isUntrustedReadOnlyHint ? "read" : "write",
+      ...(isUntrustedReadOnlyHint ? { mcpTrustMode: "trust-hints" as const } : {}),
+    };
+    const serverReadOnlyOpt: ApprovalGrantOption = {
+      id: "mcp-server-readonly",
+      label: `Allow read-only tools on ${mcp.server}`,
+      detail: `Skip prompts for read-only calls on ${mcp.server}`,
+      target: `mcp:${mcp.server}:*`,
+      defaultScope: "workspace",
+      effectCeiling: "read",
+      mcpTrustMode: "read-only-server",
+    };
+    const out: ApprovalGrantOption[] = isNonMutatingUnannotated
+      ? [serverReadOnlyOpt, perToolOpt]
+      : [perToolOpt, serverReadOnlyOpt];
     if (req.pauseReasonKind === "mcp-untrusted-readonly-hint") {
       out.push({
         id: "mcp-trust-hints",

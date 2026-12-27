@@ -14,7 +14,10 @@
     type TrustScopeWire,
   } from "@reactive-agents/ui-core";
   import { portal } from "$lib/actions/portal.js";
-  import { resolveApprovalGrantScope } from "$lib/approval-split-scope.js";
+  import {
+    formatGrantOptionDetail,
+    resolveApprovalGrantScope,
+  } from "$lib/approval-split-scope.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
 
@@ -262,6 +265,7 @@
             </div>
             <div class="menu-opts">
               {#each grantOptions as opt, idx (opt.id)}
+                {@const effectiveScope = resolveApprovalGrantScope(opt, scopeOverride, availableScopeValues)}
                 <button
                   type="button"
                   role="menuitem"
@@ -271,7 +275,7 @@
                   onclick={() => pickOption(opt)}
                 >
                   <span class="opt-label">{opt.label}</span>
-                  <span class="opt-detail">{opt.detail}</span>
+                  <span class="opt-detail">{formatGrantOptionDetail(opt, effectiveScope, selectedTtlId)}</span>
                 </button>
               {/each}
             </div>

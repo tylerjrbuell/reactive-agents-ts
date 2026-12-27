@@ -4,6 +4,7 @@ import type {
   TrustGrantApprovalPayloadWire,
 } from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
+import type { PersistedTrace } from "$lib/stores/chat-hydrate.js";
 
 /** Per-item decision override map for a batched approval pause. */
 export type BatchItemDecisionsWire = Readonly<
@@ -38,6 +39,10 @@ export interface ChatPendingApprovalWire {
   readonly callsUsed?: number;
   readonly maxCalls?: number;
   readonly judgeRationale?: string;
+  /** Folded pre-pause trace projected from server `leg_events_json` (tool calls, thinking, checklist, strategy). */
+  readonly pausedTurnTrace?: PersistedTrace;
+  /** Bounded pre-pause narration streamed before the approval pause. */
+  readonly pausedNarration?: string;
 }
 
 /** What the user can do with a paused turn. */

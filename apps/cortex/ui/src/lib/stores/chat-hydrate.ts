@@ -5,10 +5,11 @@ import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
 import type { SteeringRow } from "../chat-steering.js";
 import type { CompactionState } from "../chat-compaction.js";
 import type { AutonomicCreateProposal, ConnectorOfferProposal } from "../chat-inline-cards.js";
+import type { ChatPendingApprovalWire } from "../chat-approvals.js";
 import type { ChatToolCall, ChatTurn } from "./chat-store.js";
 
-/** Server-persisted thinking + tool-call detail for a finished assistant turn. */
-type PersistedTrace = {
+/** Server-persisted thinking + tool-call detail for a finished or paused assistant turn. */
+export type PersistedTrace = {
   reasoningSteps?: ReadonlyArray<PersistedReasoningStep>;
   toolCalls?: ReadonlyArray<Omit<ChatToolCall, "status"> & { status: "done" | "failed" }>;
   subAgents?: ReadonlyArray<PersistedSubAgent>;
@@ -95,4 +96,118 @@ export function hydrateTurn(row: ChatTurn & { trace?: PersistedTrace }): ChatTur
     ...(trace.autonomicProposals && trace.autonomicProposals.length > 0 ? { autonomicProposals: trace.autonomicProposals } : {}),
     ...(trace.connectorOffers && trace.connectorOffers.length > 0 ? { connectorOffers: trace.connectorOffers } : {}),
   };
+}
+
+/**
+ * Hydrate a paused approval's pre-pause trace/narration into a synthetic assistant {@link ChatTurn}
+ * so `ChatApprovalCards` renders pre-pause tool calls, thinking, and narration using `ChatTranscript`.
+ * Returns `null` when the paused turn produced no pre-pause context.
+ */
+export function pausedTurnFromApproval(p: {
+  readonly runId: string;
+  readonly createdAt: number;
+  readonly pausedTurnTrace?: PersistedTrace;
+  readonly pausedNarration?: string;
+}): ChatTurn | null {
+  const trace = p.pausedTurnTrace;
+  const narration = typeof p.pausedNarration === "string" ? p.pausedNarration.trim() : "";
+  const hasTrace =
+    trace !== undefined &&
+    ((trace.toolCalls?.length ?? 0) > 0 ||
+      (trace.reasoningSteps?.length ?? 0) > 0 ||
+      (trace.subAgents?.length ?? 0) > 0 ||
+      trace.checklist !== undefined ||
+      trace.strategyRun !== undefined);
+  if (!hasTrace && narration.length === 0) return null;
+  return hydrateTurn({
+    id: -Math.max(1, Math.floor(p.createdAt || 1)),
+    role: "assistant",
+    content: narration,
+    tokensUsed: 0,
+    ts: p.createdAt,
+    runId: p.runId,
+    ...(trace !== undefined ? { trace } : {}),
+  });
+}
+
+const PAUSED_PLACEHOLDER_RE = /^run paused\b/i;
+
+/**
+ * Carry any live pre-pause optimistic work (tool calls, thinking, checklist, strategy card,
+ * or non-placeholder partial text) onto the matching pending approval when `refreshTurns`
+ * adopts server history on an approval pause.
+ */
+export function mergeLivePausedContext(
+  activeTurns: readonly ChatTurn[],
+  committedCount: number,
+  pendingApprovals: readonly ChatPendingApprovalWire[],
+): ChatPendingApprovalWire[] {
+  if (pendingApprovals.length === 0 || activeTurns.length <= committedCount) {
+    return [...pendingApprovals];
+  }
+  const optimisticTail = activeTurns.slice(committedCount);
+  const assistant = [...optimisticTail].reverse().find((t) => t.role === "assistant");
+  if (!assistant) return [...pendingApprovals];
+
+  const liveTools = assistant.toolCalls ?? [];
+  const liveSteps = assistant.reasoningSteps ?? [];
+  const liveNarration =
+    typeof assistant.content === "string" &&
+    assistant.content.trim().length > 0 &&
+    !PAUSED_PLACEHOLDER_RE.test(assistant.content.trim())
+      ? assistant.content.trim()
+      : "";
+  const hasLiveWork =
+    liveTools.length > 0 ||
+    liveSteps.length > 0 ||
+    (assistant.subAgents?.length ?? 0) > 0 ||
+    assistant.checklist !== undefined ||
+    assistant.strategyRun !== undefined ||
+    liveNarration.length > 0;
+  if (!hasLiveWork) return [...pendingApprovals];
+
+  const lastIdx = pendingApprovals.length - 1;
+  return pendingApprovals.map((p, idx) => {
+    if (idx !== lastIdx) return p;
+    const serverTrace = p.pausedTurnTrace;
+    const serverHasWork =
+      serverTrace !== undefined &&
+      (serverTrace.toolCalls?.length ?? 0) >= liveTools.length &&
+      (serverTrace.reasoningSteps?.length ?? 0) >= liveSteps.length;
+    if (serverHasWork && (p.pausedNarration || liveNarration.length === 0)) return p;
+    const mergedTrace: PersistedTrace = {
+      ...(serverTrace ?? {}),
+      ...((serverTrace?.toolCalls?.length ?? 0) < liveTools.length
+        ? {
+            toolCalls: liveTools.map((c) => ({
+              ...c,
+              status: c.status === "failed" ? ("failed" as const) : ("done" as const),
+            })),
+          }
+        : {}),
+      ...((serverTrace?.reasoningSteps?.length ?? 0) < liveSteps.length
+        ? {
+            reasoningSteps: liveSteps.map((r) => ({
+              iteration: r.iteration,
+              thought: r.thought ?? "",
+              ...(r.narration ? { narration: r.narration } : {}),
+              ...(r.thinking ? { thinking: r.thinking } : {}),
+            })),
+          }
+        : {}),
+      ...(serverTrace?.checklist === undefined && assistant.checklist !== undefined
+        ? { checklist: assistant.checklist }
+        : {}),
+      ...(serverTrace?.strategyRun === undefined && assistant.strategyRun !== undefined
+        ? { strategyRun: assistant.strategyRun }
+        : {}),
+    };
+    return {
+      ...p,
+      pausedTurnTrace: mergedTrace,
+      ...(p.pausedNarration === undefined && liveNarration.length > 0
+        ? { pausedNarration: liveNarration }
+        : {}),
+    };
+  });
 }

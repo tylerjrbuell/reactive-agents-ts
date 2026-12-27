@@ -505,7 +505,8 @@ export async function* executeChatStream(
     } finally {
       // A turn paused on an approval gate or a question has no reply yet: hold it (chat-approvals.ts).
       if (done && deps.approvals.holdIfPaused(sessionId, message, done, recorder)) {
-        // held: nothing lands in the thread until the user decides / answers
+        // Persist any pre-pause todo/plan items so refreshTurns and page reloads never wipe them.
+        persistSessionPlan(deps.db, sessionId, entry.session);
       } else if (completed && (replyText.length > 0 || outcome !== undefined || producedFiles)) {
         // Failed / abstained turns (empty output) and file-only answers are kept too.
         const trace = withTurnRecall(
