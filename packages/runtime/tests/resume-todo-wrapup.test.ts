@@ -2,10 +2,8 @@
  * resume-todo-wrapup.test.ts — a resumed durable run with open todo rows.
  *
  * Probe (zero token, scripted): the model adds todo rows, the run is paused with
- * rows open, `resumeRun` continues it. The kernel's todo wrap-up turn is opt-in
- * (`RA_TODO_WRAPUP=1`); when on it must fire on the resumed run too (the ledger
- * rides the checkpoint), and the resume guidance itself names the open rows so a
- * default-off run still reconciles its list.
+ * rows open, `resumeRun` continues it. The ledger rides the checkpoint and the
+ * resume guidance names the open rows so the resumed run can reconcile its list.
  */
 import { describe, it, expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -91,21 +89,6 @@ const pauseThenResume = async (
   await a2.dispose();
   return seenOnResume;
 };
-
-describe("kernel wrap-up on a resumed run when opted in", () => {
-  it("RA_TODO_WRAPUP=1: the ledger rides the checkpoint, so the wrap-up turn fires after resume", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ra-resume-todo-"));
-    process.env.RA_TODO_WRAPUP = "1";
-    try {
-      const reqs = await pauseThenResume(dir);
-      expect(reqs.length).toBe(2);
-      expect(seen(reqs, "still open")).toBe(true);
-    } finally {
-      delete process.env.RA_TODO_WRAPUP;
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
 
 describe("a resumed run with open todo rows", () => {
   it("names the open rows in the continue guidance (default harness, wrap-up off)", async () => {

@@ -69,8 +69,7 @@ describe("todo-seed helpers (pure)", () => {
 const TURN1 = [
   { toolCall: { name: "todo", args: { action: "add", items: ["step one", "step two", "step three"] } } },
   { toolCall: { name: "todo", args: { action: "done", id: 1 } } },
-  // Rows stay open at the final answer. The todo wrap-up turn is opt-in
-  // (RA_TODO_WRAPUP=1), so the first final answer ends the turn.
+  // Rows stay open at the final answer, so the first final answer ends the turn.
   { text: "FINAL ANSWER: turn one" },
 ];
 const TURN2 = [

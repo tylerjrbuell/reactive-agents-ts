@@ -29,8 +29,7 @@ import { Effect } from "effect";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
 import type { KernelInput, KernelState } from "../../state/kernel-state.js";
 import type { TerminalExtraMeta } from "../../state/terminal-authority.js";
-import { stepTodoWrapUp } from "./todo-wrap-up.js";
-import { DISPATCHER_EARLY_STOP, outstandingItems, proposeExit, type ExitGateDecision, type ExitProposal } from "../../loop/exit-gate.js";
+import { DISPATCHER_EARLY_STOP, proposeExit, type ExitGateDecision, type ExitProposal } from "../../loop/exit-gate.js";
 import { isTemplatedTerminateReason } from "../../loop/terminate-reason.js";
 import type { ArbitrationContext } from "./arbitration-types.js";
 import { arbitrateAndApply, arbitrationContextFromState } from "./arbitrator.js";
@@ -115,18 +114,6 @@ export function disposeModelExit(
       iteration: state.iteration,
     });
     const maxIterations = maxIterationsOf(state.meta);
-    // Todo wrap-up: the gate would accept (nothing outstanding) but todo rows are
-    // still open: one bounded turn to reconcile them (todo-wrap-up.ts).
-    // Opt-in (`harness.todoWrapUp`, `RA_TODO_WRAPUP=1`): it costs a model call
-    // and has no ablation yet (09 §2 lift law).
-    if (
-      input.harness?.todoWrapUp === true &&
-      origin.proposedBy === "model" &&
-      outstandingItems(state, input, deliverable).length === 0
-    ) {
-      const wrapUp = stepTodoWrapUp(state, maxIterations);
-      if (wrapUp !== undefined) return { decision: "deny", state: wrapUp };
-    }
     return yield* proposeExit({
       state,
       input,

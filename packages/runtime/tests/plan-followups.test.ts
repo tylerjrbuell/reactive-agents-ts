@@ -87,8 +87,7 @@ describe("provenance and tool hints (pure)", () => {
 
 const TURN1 = [
   { toolCall: { name: "todo", args: { action: "add", items: ["step one", "step two"] } } },
-  // Rows stay open at the final answer; the todo wrap-up turn is opt-in
-  // (RA_TODO_WRAPUP=1), so one final answer ends each turn.
+  // Rows stay open at the final answer, so one final answer ends each turn.
   { text: "FINAL ANSWER: one" },
 ];
 const TURN2 = [

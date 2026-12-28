@@ -96,7 +96,6 @@ import {
 import { answerGap, evidenceAfter, hasHandoffMaterial, latestModelDraft, salvagedEvidenceSummary } from "./exit-gate-answer.js";
 // The answer-shape reads live in exit-gate-answer.ts; importers keep reaching them here.
 export { hasHandoffMaterial, latestModelDraft };
-import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
 import { emitModelAnswerBoundRelease, modelDenialsSinceLastToolCall, modelDenialsSpent } from "./model-answer-bound.js";
 import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, standingClaimItems } from "./unverified-execution-claim.js";
@@ -590,28 +589,6 @@ export function proposeExit(args: {
         outcome: "block",
         reason: proposal.reason,
         metadata: { proposedBy: proposal.proposedBy, gateDecision: "deferred-to-cap", outstanding: [], handoffSynthesis: false },
-      });
-      return disposed("deny", transitionState(state, {
-        status: "thinking",
-        error: null,
-        meta: { ...state.meta, terminatedBy: undefined },
-      }));
-    }
-    if (
-      proposal.kind === "soft" &&
-      proposal.proposedBy !== "model" &&
-      args.input.harness?.todoWrapUp === true &&
-      todoWrapUpAwaitingReply(state.steps)
-    ) {
-      // The todo wrap-up turn (todo-wrap-up.ts) is owed its reply: a guard firing
-      // now would hand off the answer the model already wrote. Defer one pass.
-      yield* emitGuardFired({
-        taskId: args.taskId,
-        iteration: state.iteration,
-        guard: "exit_gate",
-        outcome: "block",
-        reason: proposal.reason,
-        metadata: { proposedBy: proposal.proposedBy, gateDecision: "deferred-to-todo-wrap-up", outstanding: [], handoffSynthesis: false },
       });
       return disposed("deny", transitionState(state, {
         status: "thinking",
