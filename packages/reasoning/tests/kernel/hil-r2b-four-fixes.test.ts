@@ -21,7 +21,7 @@ import {
   type StructuredCompletionRequest,
 } from "@reactive-agents/llm-provider";
 import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
-import { NativeFCStrategy } from "@reactive-agents/tools";
+import { NativeFCDriver, NativeFCStrategy } from "@reactive-agents/tools";
 import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { proposeBrokenToolExit } from "../../src/kernel/loop/broken-tool-exit.js";
@@ -349,11 +349,7 @@ describe("Fix 3: toolsWithheld disables provedNative bypass so <tool_call> text 
     const context: KernelContext = {
       input,
       profile: CONTEXT_PROFILES.mid,
-      toolCallingDriver: {
-        mode: "native-fc",
-        buildPromptInstructions: () => "",
-        parseResponse: () => ({ kind: "thought", thought: "" }),
-      } as unknown as KernelContext["toolCallingDriver"],
+      toolCallingDriver: new NativeFCDriver(),
       hooks: {
         onThought: () => Effect.void,
         onAction: () => Effect.void,
