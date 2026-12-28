@@ -14,16 +14,10 @@ describe("CONTEXT_PROFILES", () => {
     expect(CONTEXT_PROFILES.frontier).toBeDefined();
   });
 
-  it("local preserve budget matches mid after the D-2026-07-30-H fix (was an inversion)", () => {
-    // Pre-Wave-2a this asserted local.toolResultMaxChars > mid (4000 vs 1200)
-    // — the exact shape D-2026-07-30-H filed as an inverted budget ("capable
-    // model preserves LESS than a tiny one"). Dispatched fix (2026-10-13)
-    // chose local ≤ mid; the ratchet test owns the full ladder now. The
-    // preview-items budget keeps its sanctioned local exception (8) for
-    // filter tasks — see the 2026-05-28 comment in context-profile.ts.
+  it("local preserve budgets do not exceed mid (monotone ladder)", () => {
     const local = CONTEXT_PROFILES.local;
     expect(local.toolResultMaxChars).toBeLessThanOrEqual(CONTEXT_PROFILES.mid.toolResultMaxChars);
-    expect(local.toolResultPreviewItems).toBeGreaterThan(CONTEXT_PROFILES.mid.toolResultPreviewItems);
+    expect(local.toolResultPreviewItems).toBeLessThanOrEqual(CONTEXT_PROFILES.mid.toolResultPreviewItems);
   });
 
   it("local tier does not clamp below the default 10 iterations", () => {
@@ -66,7 +60,7 @@ describe("CONTEXT_PROFILES", () => {
     }
   });
 
-  it("toolResultMaxChars decreases from local to frontier (quality-first ordering)", () => {
+  it("toolResultMaxChars increases monotonically from local to frontier", () => {
     const budgets = [
       CONTEXT_PROFILES.local.toolResultMaxChars,
       CONTEXT_PROFILES.mid.toolResultMaxChars,
@@ -74,7 +68,7 @@ describe("CONTEXT_PROFILES", () => {
       CONTEXT_PROFILES.frontier.toolResultMaxChars,
     ];
     for (let i = 1; i < budgets.length; i++) {
-      expect(budgets[i]).toBeLessThanOrEqual(budgets[i - 1]);
+      expect(budgets[i]).toBeGreaterThanOrEqual(budgets[i - 1]);
     }
   });
 
@@ -84,9 +78,16 @@ describe("CONTEXT_PROFILES", () => {
     }
   });
 
-  it("local tier has more preview items than frontier", () => {
-    expect(CONTEXT_PROFILES.local.toolResultPreviewItems)
-      .toBeGreaterThanOrEqual(CONTEXT_PROFILES.frontier.toolResultPreviewItems);
+  it("toolResultPreviewItems increases monotonically from local to frontier", () => {
+    const items = [
+      CONTEXT_PROFILES.local.toolResultPreviewItems,
+      CONTEXT_PROFILES.mid.toolResultPreviewItems,
+      CONTEXT_PROFILES.large.toolResultPreviewItems,
+      CONTEXT_PROFILES.frontier.toolResultPreviewItems,
+    ];
+    for (let i = 1; i < items.length; i++) {
+      expect(items[i]).toBeGreaterThanOrEqual(items[i - 1]);
+    }
   });
 });
 

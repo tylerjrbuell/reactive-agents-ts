@@ -155,7 +155,7 @@ describe("shell-execute observation is the contract text", () => {
 // `compressShellObservation` branch in delegation-result.ts: every case fails.
 
 const LONG_OUT = Array.from({ length: 400 }, (_, i) => `out line ${i} ${"x".repeat(i % 90)}`).join("\n");
-const LONG_ERR = `first error\n${Array.from({ length: 400 }, (_, i) => `err line ${i}`).join("\n")}\nlast error\n`;
+const LONG_ERR = `first error\n${Array.from({ length: 1800 }, (_, i) => `err line ${i}`).join("\n")}\nlast error\n`;
 const NOTE = "Command timed out after 30000ms and was killed; output is partial. The exit code reflects the kill, not the command.";
 
 /** The fixture's parserRule: work from the end, the last marker wins. */

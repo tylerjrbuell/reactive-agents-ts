@@ -36,6 +36,8 @@ import type { ResultCompressionConfig, SubAgentChildEnvelope } from "@reactive-a
 import { evaluateTransform } from "../../utils/tool-parsing.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
 import { nextToolResultKey, toolResultBudget, truncateForDisplay, type ToolSchema } from "../attend/tool-formatting.js";
+import type { ObservationFidelitySignal } from "../attend/structured-envelope.js";
+import { emitGuardFired } from "../../utils/diagnostics.js";
 import { gatewayComplete } from "../../llm-gateway.js";
 import { extractDeliverableContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
@@ -73,12 +75,31 @@ export interface ToolExecutionConfig {
   readonly scratchpad?: Map<string, string>;
   readonly agentId?: string;
   readonly sessionId?: string;
+  readonly taskId?: string;
+  readonly iteration?: number;
   /**
    * The tool names EXPOSED to the model this turn (the LLM schema), not the
    * registry. A recovery hint may name a tool only if it appears here.
    */
   readonly exposedToolNames?: ReadonlySet<string>;
 }
+
+const emitObservationFidelity = (
+  fidelity: ObservationFidelitySignal | undefined,
+  toolName: string,
+  taskId: string,
+  iteration: number,
+): Effect.Effect<void, never> =>
+  fidelity
+    ? emitGuardFired({
+        taskId,
+        iteration,
+        guard: "observation_fidelity",
+        outcome: "pass",
+        reason: fidelity.reason,
+        metadata: { cause: fidelity.cause, tool: toolName },
+      })
+    : Effect.void;
 
 // ── Semantic memory persistence — REMOVED (Move 4, 2026-08) ───────────────────
 // The kernel used to fork a daemon that embedded + SQLite-wrote every successful
@@ -516,7 +537,7 @@ export function executeToolCall(
         sessionId: sessionId ?? "reasoning-session",
       })
       .pipe(
-        Effect.map((r) => {
+        Effect.flatMap((r) => Effect.gen(function* () {
           const delegatedToolsUsed = extractDelegatedToolsUsed(r.result);
           // Wave C.2 — same display-trimming as executeNativeToolCall below: a
           // sub-agent tool result carries the child's stamped `childRunLedger`,
@@ -577,6 +598,12 @@ export function executeToolCall(
             );
           }
           const content = compressed.finish?.(compressed.content) ?? compressed.content;
+          yield* emitObservationFidelity(
+            compressed.fidelity,
+            toolRequest.tool,
+            config.taskId ?? sessionId ?? "reasoning-session",
+            config.iteration ?? 0,
+          );
           return {
             content,
             observationResult: makeObservationResult(toolRequest.tool, resultOk, content, {
@@ -586,7 +613,7 @@ export function executeToolCall(
             delegatedToolsUsed,
             storedKey: compressed.stored?.key,
           } satisfies ToolExecutionResult;
-        }),
+        })),
         Effect.catchAll((e) => {
           const msg =
             e instanceof Error
@@ -688,6 +715,8 @@ export function executeNativeToolCall(
     preprocess?: (raw: string) => string;
     /** Characters the conversation already holds; bounds a full recall read (attend/recall-read.ts). */
     contextUsedChars?: number;
+    taskId?: string;
+    iteration?: number;
   },
 ): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> {
   return toolService
@@ -755,11 +784,13 @@ export function executeNativeToolCall(
         // Apply result compression for large outputs
         let storedKey: string | undefined;
         let spilled: ScratchpadSpills = [];
+        let fidelity: ObservationFidelitySignal | undefined;
         if (config?.compression && recallRead === undefined) {
           // A recall read gets a window-bounded budget, not the per-result one (R1).
           const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, config.profile?.maxTokens);
           const previewItems = config.compression.previewItems ?? config.profile?.toolResultPreviewItems ?? 5;
           const compressed = compressOrDelegation(r.result, content, toolCall.name, budget, previewItems, config.scratchpad, config.profile?.maxTokens);
+          fidelity = compressed.fidelity;
           content = compressed.content;
           if (compressed.stored) {
             storedKey = compressed.stored.key;
@@ -806,8 +837,12 @@ export function executeNativeToolCall(
         const notExecuted = !success && payloadSaysNothingRan(r.result);
         // The tool's typed failure kind (ToolOutput.failureKind), kept only on a failed call.
         const failureKind = success ? undefined : r.failureKind;
-        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), ...(failureKind !== undefined ? { failureKind } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
+        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), ...(failureKind !== undefined ? { failureKind } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}), _fidelity: fidelity };
       }),
+      Effect.tap((out) =>
+        emitObservationFidelity(out._fidelity, toolCall.name, config?.taskId ?? sessionId, config?.iteration ?? 0),
+      ),
+      Effect.map(({ _fidelity: _drop, ...out }) => out),
       Effect.catchAll((e) => {
         const msg = e instanceof Error ? e.message : String(e);
         // ToolNotFoundError carries availableTools — surface them so the model can self-correct.

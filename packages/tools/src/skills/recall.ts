@@ -96,6 +96,41 @@ export const recallTool: ToolDefinition = {
   category: "data",
 };
 
+/** Common 1-2 character English function words excluded when longer/meaningful tokens are present. */
+const SHORT_QUERY_STOPWORDS = new Set([
+  "a", "an", "as", "at", "be", "by", "do", "if", "in", "is",
+  "it", "no", "of", "on", "or", "so", "to", "up", "us", "we",
+]);
+
+const WRAP_PUNCTUATION_RE = /^[,.;:!?()[\]{}"'`]+|[,.;:!?()[\]{}"'`]+$/g;
+
+/**
+ * Split a recall search query into deduplicated lowercase search tokens.
+ * Retains tokens longer than 2 chars, numeric/digit-bearing tokens (e.g. `42`, `r1`),
+ * and meaningful 2-char tokens (e.g. `ts`, `pr`, `id`) while excluding short stopwords
+ * when other tokens are present. Falls back to all non-empty tokens if every term is short.
+ */
+export const tokenizeRecallQuery = (query: string): readonly string[] => {
+  const trimmed = query.toLowerCase().trim();
+  if (!trimmed) return [];
+
+  const seen = new Set<string>();
+  const allTokens: string[] = [];
+  for (const raw of trimmed.split(/\s+/)) {
+    const cleaned = raw.replace(WRAP_PUNCTUATION_RE, "");
+    const token = cleaned.length > 0 ? cleaned : raw;
+    if (token.length > 0 && !seen.has(token)) {
+      seen.add(token);
+      allTokens.push(token);
+    }
+  }
+
+  const meaningful = allTokens.filter(
+    (t) => t.length > 2 || /\d/.test(t) || (t.length === 2 && !SHORT_QUERY_STOPWORDS.has(t)),
+  );
+  return meaningful.length > 0 ? meaningful : allTokens;
+};
+
 /**
  * Build the `recall` handler.
  *
@@ -223,7 +258,7 @@ export const makeRecallHandler =
 
       // ── Search mode
       if (query !== undefined && key === undefined) {
-        const terms = query.toLowerCase().split(/\s+/).filter((t) => t.length > 2);
+        const terms = tokenizeRecallQuery(query);
         if (terms.length === 0) return { query, matches: [], totalMatches: 0 };
 
         const matches = [...store.entries()]
@@ -315,19 +350,70 @@ export const makeRecallHandler =
         if (query !== undefined) {
           const q = query.toLowerCase().trim();
           if (!q) return { found: true, key, mode: "in-entry-search", matches: [], totalMatches: 0 };
+          const terms = tokenizeRecallQuery(query);
+          if (terms.length === 0) {
+            return { found: true, key, mode: "in-entry-search", matches: [], totalMatches: 0 };
+          }
+
+          const normalizedPhrase = q.replace(/\s+/g, " ");
+          const exactPhraseBoost = terms.length + 1;
           const lines = value.split("\n");
-          const matches = lines
-            .map((line, idx) => ({ lineNumber: idx, line }))
-            .filter((m) => m.line.toLowerCase().includes(q));
-          const limited = matches.slice(0, 50);
+
+          const scored: Array<{
+            readonly lineNumber: number;
+            readonly line: string;
+            readonly score: number;
+            readonly matchedTerms: readonly string[];
+            readonly exactPhrase: boolean;
+          }> = [];
+
+          for (let idx = 0; idx < lines.length; idx++) {
+            const line = lines[idx]!;
+            const lower = line.toLowerCase();
+            const matchedTerms: string[] = [];
+            for (const term of terms) {
+              if (lower.includes(term)) matchedTerms.push(term);
+            }
+            const exactPhrase = lower.includes(q) || lower.includes(normalizedPhrase);
+            if (matchedTerms.length === 0 && !exactPhrase) continue;
+            const score = matchedTerms.length + (exactPhrase ? exactPhraseBoost : 0);
+            scored.push({ lineNumber: idx, line, score, matchedTerms, exactPhrase });
+          }
+
+          scored.sort((a, b) => b.score - a.score || a.lineNumber - b.lineNumber);
+
+          const limited = scored.slice(0, 50);
+          // Deduplicate +/-1 context lines across returned matches: never repeat a
+          // returned match line or a neighbor already attached to an earlier match.
+          const emittedLines = new Set<number>(limited.map((m) => m.lineNumber));
+          const matches = limited.map((m) => {
+            const context: Array<{ readonly lineNumber: number; readonly line: string }> = [];
+            for (const neighborIdx of [m.lineNumber - 1, m.lineNumber + 1]) {
+              if (neighborIdx < 0 || neighborIdx >= lines.length) continue;
+              if (emittedLines.has(neighborIdx)) continue;
+              const neighborLine = lines[neighborIdx]!;
+              if (neighborLine.trim().length === 0) continue;
+              emittedLines.add(neighborIdx);
+              context.push({ lineNumber: neighborIdx, line: neighborLine });
+            }
+            return {
+              lineNumber: m.lineNumber,
+              line: m.line,
+              score: m.score,
+              matchedTerms: m.matchedTerms,
+              ...(m.exactPhrase ? { exactPhrase: true } : {}),
+              ...(context.length > 0 ? { context } : {}),
+            };
+          });
+
           return {
             found: true,
             key,
             mode: "in-entry-search",
             query,
-            matches: limited,
-            totalMatches: matches.length,
-            truncated: matches.length > limited.length,
+            matches,
+            totalMatches: scored.length,
+            truncated: scored.length > limited.length,
           };
         }
 

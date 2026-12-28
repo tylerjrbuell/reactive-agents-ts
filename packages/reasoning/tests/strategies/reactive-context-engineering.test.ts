@@ -267,8 +267,8 @@ describe("Sprint 1C: Tool result summarization", () => {
     ]);
 
     const toolsLayer = createToolsLayer();
-    // Generate a result larger than the mid-tier compression budget (1200 chars)
-    const largeResult = "A".repeat(1500);
+    // Generate a result larger than the mid-tier compression budget (6000 chars)
+    const largeResult = "A".repeat(7000);
 
     const program = Effect.gen(function* () {
       const tools = yield* ToolService;

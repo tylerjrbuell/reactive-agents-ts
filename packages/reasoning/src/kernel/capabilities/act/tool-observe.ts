@@ -774,13 +774,11 @@ export function executeToolAndObserve(
         ...(config.preprocess ? { preprocess: config.preprocess } : {}),
         // The kernel's state carries its conversation; a synthetic view has none (0 used).
         contextUsedChars: conversationChars("messages" in ctx.state ? ctx.state.messages : undefined),
-        // The model's ACTUAL toolbox this turn. A recovery hint may name a tool
-        // only if it is here — the registry lists built-ins the schema withheld.
-        // Absent schemas ⇒ empty set ⇒ hints name no tool, which is the safe
-        // direction (see getRecoveryHint).
+        // Recovery hints may only name tools exposed to the model this turn.
         exposedToolNames: new Set((ctx.schemas ?? []).map((s) => s.name)),
-        // The called tool's exposed schema: a rejected-arguments hint shows it.
         ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),
+        taskId: config.taskId ?? ("taskId" in ctx.state && typeof ctx.state.taskId === "string" ? ctx.state.taskId : "reasoning"),
+        iteration: ctx.iteration,
       },
     );
     const exec = yield* (approval.gated && approval.approved ? withPreApprovedToolCall(toolName, args)(rawExec) : rawExec).pipe(

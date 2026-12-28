@@ -21,14 +21,26 @@ describe("Capability — single source of model truth", () => {
     expect(cap.model).toBe("unknown-model");
   });
 
-  it("TIER_TOOL_RESULT_PRESERVE mirrors the legacy CONTEXT_PROFILES empirical table", () => {
-    // local 1200 since the D-2026-07-30-H fix (Wave 2a) — was 4000, an
-    // inversion against mid. Kept in lockstep by reasoning's
+  it("TIER_TOOL_RESULT_PRESERVE pins the monotone tier preservation ladder", () => {
+    // Harness Improvement Loop round 1 (HIL R1): monotonically non-decreasing
+    // per-result preservation cap so capable tiers are never blindfolded below
+    // weaker tiers. Kept in lockstep with reasoning's CONTEXT_PROFILES by
     // context-profile-ratchet.test.ts.
-    expect(TIER_TOOL_RESULT_PRESERVE.local).toBe(1200);
-    expect(TIER_TOOL_RESULT_PRESERVE.mid).toBe(1200);
-    expect(TIER_TOOL_RESULT_PRESERVE.large).toBe(800);
-    expect(TIER_TOOL_RESULT_PRESERVE.frontier).toBe(600);
+    expect(TIER_TOOL_RESULT_PRESERVE).toEqual({
+      local: 3000,
+      mid: 6000,
+      large: 12000,
+      frontier: 20000,
+    });
+    expect(TIER_TOOL_RESULT_PRESERVE.local).toBeLessThanOrEqual(
+      TIER_TOOL_RESULT_PRESERVE.mid,
+    );
+    expect(TIER_TOOL_RESULT_PRESERVE.mid).toBeLessThanOrEqual(
+      TIER_TOOL_RESULT_PRESERVE.large,
+    );
+    expect(TIER_TOOL_RESULT_PRESERVE.large).toBeLessThanOrEqual(
+      TIER_TOOL_RESULT_PRESERVE.frontier,
+    );
   });
 
   it("effectiveWindowFromClaimedTokens applies the ~65% × 4 chars/token derivation", () => {

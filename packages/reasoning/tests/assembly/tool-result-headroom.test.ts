@@ -43,7 +43,7 @@ function prose(n: number): string {
 }
 
 const OLD_A = sourceFile(5947, "a"); // _tool_result_1 in the trace (5947 chars)
-const OLD_B = sourceFile(2352, "b"); // _tool_result_6 in the trace (2352 chars)
+const OLD_B = sourceFile(3600, "b"); // > local tier floor (3000 chars) so pressure cuts it
 const LATEST = sourceFile(497, "c");
 
 const recallSchema = { name: "recall", description: "", parameters: [] };
@@ -105,10 +105,9 @@ describe("tool result budget follows window headroom", () => {
   });
 
   it("prompt near the 75% headroom ceiling → the newest older result is kept whole over the oldest", () => {
-    // inputBudget = 30768, 75% ceiling = 23076 tokens. ~20.8k tokens of system
-    // prompt leaves ~1k tokens of headroom: enough for B's extra (~0.4k tokens
-    // over its preview), not for A's (~1.6k).
-    const { results, projections } = render({ window: 32768, systemChars: 83_200 });
+    // inputBudget = 30768, 75% ceiling = 23076 tokens. Leave enough headroom
+    // for B's extra over its 3000-char floor, not for A's (~5947 chars).
+    const { results, projections } = render({ window: 32768, systemChars: 81_500 });
     expect(projections).toEqual(["preview+ref", "full", "full"]);
     expect(results[0]!.content).toContain('result_ref="_tool_result_1"');
     expect(results[1]!.content).toBe(OLD_B);

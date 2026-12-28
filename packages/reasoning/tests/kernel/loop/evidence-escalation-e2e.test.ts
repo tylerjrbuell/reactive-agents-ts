@@ -24,9 +24,9 @@ import { compileRunContract } from "../../../src/kernel/contract/run-contract.js
 const TASK = "Find and list all three episode names for season 1.";
 const TOOL = "web-search";
 
-/** Far larger than any tier's default per-result budget, so it MUST truncate. */
+/** Far larger than mid-tier's default per-result budget (6000 chars), so it MUST truncate. */
 const BIG_RESULT = Array.from(
-  { length: 34 },
+  { length: 120 },
   (_, i) => `Episode candidate ${i}: a long descriptive sentence about season 1 material.`,
 ).join("\n");
 

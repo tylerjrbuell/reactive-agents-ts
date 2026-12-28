@@ -9,6 +9,11 @@
 import type { ShellCommandPolicy, ToolParameter } from "@reactive-agents/tools";
 import { HEADER_OVERHEAD, guidanceCap, isGuidanceKey, renderRecordEnvelopePreview } from "./envelope-preview.js";
 import { orderObjectPreviewEntries } from "./object-preview.js";
+import {
+  LEGACY_OBSERVATION_CAP_CHARS,
+  unwrapStructuredEnvelope,
+  type ObservationFidelitySignal,
+} from "./structured-envelope.js";
 
 // ── Tool Schema Formatting ────────────────────────────────────────────────────
 
@@ -452,6 +457,11 @@ export interface CompressResult {
    * the return value instead.
    */
   finish?: (shown: string) => string;
+  /**
+   * Set when observation fidelity preserved or unwrapped an observation
+   * (`bounded-read-passthrough`, `envelope-unwrapped`, or `tier-budget-preserved`).
+   */
+  fidelity?: ObservationFidelitySignal;
 }
 
 /**
@@ -551,7 +561,29 @@ export function compressToolResult(
   // treatment designed for noisy CLI/JSON payloads, not a curated listing
   // meant to be read whole.
   if (toolName === "discover-tools") return { content: result };
-  if (result.length <= budget) return { content: result };
+
+  const unwrapped = unwrapStructuredEnvelope(
+    result,
+    toolName,
+    budget,
+    previewItems,
+    () => nextToolResultKey(scratchpad),
+    previewPlainText,
+  );
+  if (unwrapped !== undefined) return unwrapped;
+
+  if (result.length <= budget) {
+    if (result.length > LEGACY_OBSERVATION_CAP_CHARS && budget > LEGACY_OBSERVATION_CAP_CHARS) {
+      return {
+        content: result,
+        fidelity: {
+          cause: "tier-budget-preserved",
+          reason: `preserved ${result.length}-char observation within widened tier budget (${budget} chars)`,
+        },
+      };
+    }
+    return { content: result };
+  }
 
   const key = nextToolResultKey(scratchpad);
 
@@ -609,6 +641,7 @@ export function compressToolResult(
           content: prefix + inner.content,
           stored: inner.stored,
           ...(inner.continuation !== undefined ? { continuation: inner.continuation } : {}),
+          ...(inner.fidelity !== undefined ? { fidelity: inner.fidelity } : {}),
         };
       }
     }
@@ -830,9 +863,9 @@ export function compressToolResult(
 }
 
 /**
- * The line preview of plain text stored under `key`: skips box-drawing banners
- * (common in CLIs) and prefers Usage/flags lines. Shows at most `previewItems`
- * lines, fewer when they would pass `maxChars` (one line always shows).
+ * The line preview of plain text stored under `key`: skips leading box-drawing
+ * banners (common in CLIs) and shows at most `previewItems` lines, fewer when
+ * they would pass `maxChars` (one line always shows).
  */
 export function previewPlainText(
   text: string,
@@ -883,43 +916,23 @@ function isMostlyBannerLine(line: string): boolean {
   return false;
 }
 
-function looksLikeCliHelpLine(line: string): boolean {
-  const t = line.trim();
-  if (/^usage:/i.test(t)) return true;
-  if (/\s--[\w][\w-]*/.test(t)) return true;
-  if (/^(options|flags|commands|subcommands|examples?|arguments?):?\s*$/i.test(t)) return true;
-  return false;
-}
-
 /**
- * Pick a preview window for large plain-text tool output so previews are not only ASCII art.
+ * Pick a preview window for large plain-text tool output so previews skip
+ * leading ASCII art / box-drawing banners without dropping substantive content.
  */
 function buildPlainTextToolPreview(
   lines: readonly string[],
   previewItems: number,
   maxChars: number,
 ): { previewStart: number; previewText: string; shownLineCount: number; bannerLinesSkipped: number } {
-  let i = 0;
-  while (i < lines.length && isMostlyBannerLine(lines[i]!)) {
-    i++;
-  }
-  let previewStart = i;
-  // Text that opens as JSON (a truncated file or payload that failed to parse)
-  // is content from its first line: a ` --flag` inside a value is not a help
-  // line, and seeking to it would drop the opening lines as "banner".
-  // A cat -n line-number prefix (file-read output) may precede the JSON token.
-  const startsAsJson = i < lines.length && /^\s*(?:\d+\s*[\t|:]\s*)?(?:[{[\]}]|"[^"\n]*"\s*:)/.test(lines[i]!);
-  const scanEnd = startsAsJson ? i : Math.min(lines.length, i + 100);
-  for (let j = i; j < scanEnd; j++) {
-    if (looksLikeCliHelpLine(lines[j]!)) {
-      previewStart = j;
-      break;
-    }
+  let previewStart = 0;
+  while (previewStart < lines.length && isMostlyBannerLine(lines[previewStart]!)) {
+    previewStart++;
   }
   const shown: string[] = [];
   let used = 0;
   for (const l of lines.slice(previewStart, previewStart + previewItems)) {
-    const line = l.length > 120 ? `${l.slice(0, 120)}…` : l;
+    const line = l.length > 300 ? `${l.slice(0, 300)}…` : l;
     used += line.length + 1;
     if (shown.length > 0 && used > maxChars) break;
     shown.push(line);

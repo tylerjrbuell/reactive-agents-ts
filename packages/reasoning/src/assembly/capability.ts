@@ -33,16 +33,9 @@ export interface ResolvedCapability {
   /**
    * Per-tool-result preservation cap (chars). Above this, `projectResultsStage`
    * replaces the raw payload with a structural preview+ref (full content
-   * stays recoverable via `ResultStore`). Mirrors the empirically-tuned
-   * legacy `CONTEXT_PROFILES[tier].toolResultMaxChars` table:
-   *   local 4000 / mid 1200 / large 800 / frontier 600
-   * Phase-A (2026-06-02) measured 27% mean token bloat when project() reused
-   * `recencyBudgetChars` (window×0.35×4) as the per-result gate — that's
-   * 38× more permissive than the legacy curator on mid tier (45875 vs 1200),
-   * so any tool result under one third of window stayed FULL and stacked
-   * linearly across iters. Separating "total recency" from "per-result cap"
-   * recovers the legacy compression invariant without re-introducing the
-   * legacy code path. Env override: `RA_TOOL_RESULT_BUDGET_CHARS`.
+   * stays recoverable via `ResultStore`). Mirrors `CONTEXT_PROFILES[tier].toolResultMaxChars`:
+   *   local 3000 / mid 6000 / large 12000 / frontier 20000
+   * Env override: `RA_TOOL_RESULT_BUDGET_CHARS`.
    *
    * Since 2026-12-05 the tier value is a floor for context PRESSURE: an older
    * result renders whole while the projected prompt fits the window minus the
@@ -80,15 +73,13 @@ export function nextNumCtx(
 
 // Phase 1b (2026-07-07): single source of truth — derive from CONTEXT_PROFILES
 // instead of maintaining a mirror table that can drift (sweep report 02, F4).
-// Wave 2a (2026-10-13): fallback literals below are DEAD defaults kept in sync
-// with the table by tests/context/context-profile-ratchet.test.ts — the D-H
-// fix moved local 4000 → 1200; update mirrors here AND in
-// @reactive-agents/core TIER_TOOL_RESULT_PRESERVE together, or the ratchet fails.
+// HIL R1: monotone non-decreasing fallback literals kept in sync with
+// CONTEXT_PROFILES and @reactive-agents/core TIER_TOOL_RESULT_PRESERVE.
 const TIER_TOOL_RESULT_PRESERVE: Record<Tier, number> = {
-  local: CONTEXT_PROFILES.local.toolResultMaxChars ?? 1200,
-  mid: CONTEXT_PROFILES.mid.toolResultMaxChars ?? 1200,
-  large: CONTEXT_PROFILES.large.toolResultMaxChars ?? 800,
-  frontier: CONTEXT_PROFILES.frontier.toolResultMaxChars ?? 600,
+  local: CONTEXT_PROFILES.local.toolResultMaxChars ?? 3000,
+  mid: CONTEXT_PROFILES.mid.toolResultMaxChars ?? 6000,
+  large: CONTEXT_PROFILES.large.toolResultMaxChars ?? 12000,
+  frontier: CONTEXT_PROFILES.frontier.toolResultMaxChars ?? 20000,
 };
 
 /** Fraction of input budget (`window - outputBudget`) a single recent tool result may occupy. */

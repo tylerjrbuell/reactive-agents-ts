@@ -19,21 +19,18 @@ describe("resolveCapability — single source; budgets derived", () => {
       delete process.env.RA_RECENCY_BUDGET_CHARS;
     }
   });
-  it("toolResultPreserveBudget is tier-aware (mirrors legacy CONTEXT_PROFILES.toolResultMaxChars)", () => {
-    // Phase-A 2026-06-02: separating per-result preservation from total
-    // recency-window. Tier-aware defaults match the empirically-tuned
-    // legacy table — local 1200 / mid 1200 / large 800 / frontier 600
-    // (local re-aligned by the D-2026-07-30-H fix, Wave 2a 2026-10-13) —
-    // so canonical project() compresses raw tool results at the same
-    // threshold legacy curate() did, closing the 27% token-bloat gap.
+  it("toolResultPreserveBudget is tier-aware (mirrors CONTEXT_PROFILES.toolResultMaxChars)", () => {
+    // HIL R1: monotone non-decreasing tier defaults — local 3000 / mid 6000 /
+    // large 12000 / frontier 20000 — in lockstep with CONTEXT_PROFILES and
+    // @reactive-agents/core TIER_TOOL_RESULT_PRESERVE.
     const local = resolveCapability({ window: 32768, outputBudget: 2000, dialect: "native-fc", tier: "local" });
     const mid = resolveCapability({ window: 32768, outputBudget: 2000, dialect: "native-fc", tier: "mid" });
     const large = resolveCapability({ window: 200000, outputBudget: 2000, dialect: "native-fc", tier: "large" });
     const frontier = resolveCapability({ window: 200000, outputBudget: 2000, dialect: "native-fc", tier: "frontier" });
-    expect(local.toolResultPreserveBudget).toBe(1200);
-    expect(mid.toolResultPreserveBudget).toBe(1200);
-    expect(large.toolResultPreserveBudget).toBe(800);
-    expect(frontier.toolResultPreserveBudget).toBe(600);
+    expect(local.toolResultPreserveBudget).toBe(3000);
+    expect(mid.toolResultPreserveBudget).toBe(6000);
+    expect(large.toolResultPreserveBudget).toBe(12000);
+    expect(frontier.toolResultPreserveBudget).toBe(20000);
   });
 
   it("RA_TOOL_RESULT_BUDGET_CHARS overrides the tier default (ablation knob)", () => {
@@ -53,8 +50,8 @@ describe("resolveCapability — single source; budgets derived", () => {
     // regardless of window scale.
     const tinyWindow = resolveCapability({ window: 1000, outputBudget: 100, dialect: "native-fc", tier: "local" });
     const hugeWindow = resolveCapability({ window: 200000, outputBudget: 2000, dialect: "native-fc", tier: "local" });
-    expect(tinyWindow.toolResultPreserveBudget).toBe(1200);
-    expect(hugeWindow.toolResultPreserveBudget).toBe(1200);
+    expect(tinyWindow.toolResultPreserveBudget).toBe(3000);
+    expect(hugeWindow.toolResultPreserveBudget).toBe(3000);
     // recency still scales with window
     expect(tinyWindow.recencyBudgetChars).toBeLessThan(hugeWindow.recencyBudgetChars);
   });
