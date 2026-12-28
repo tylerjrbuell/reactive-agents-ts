@@ -32,6 +32,7 @@
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { createResourceSyncHandler } from "$lib/resource-sync.js";
+  import { markBotSessionRead, recordBotRunReportFrame } from "$lib/stores/bot-report-notifications.js";
   import { opOffersStore, parseOfferWsMessage } from "$lib/stores/op-offers.js";
   import { startBudgets } from "$lib/stores/budget-start.js";
   import { refreshBudgets } from "$lib/stores/budget-watcher.js";
@@ -256,7 +257,9 @@
       }
     });
 
+    const offOpenSession = chatStore.subscribe((s) => markBotSessionRead(s.activeSessionId));
     wsUnsub = wsClient.onMessage((raw) => {
+      recordBotRunReportFrame(raw, get(chatStore).activeSessionId);
       if (resourceSync.handle(raw)) return;
       const offerMsg = parseOfferWsMessage(raw);
       if (offerMsg) {
@@ -359,6 +362,7 @@
       wsUnsub?.();
       wsUnsub = null;
       offWsStatus();
+      offOpenSession();
       resourceSync.dispose();
       stopApprovalWatcher?.();
       stopApprovalWatcher = null;

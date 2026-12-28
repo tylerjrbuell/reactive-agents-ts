@@ -33,6 +33,7 @@
   } from "$lib/bot-workers.js";
   import { autonomicsStore } from "$lib/stores/autonomics-store.js";
   import { botInboxStore } from "$lib/stores/bot-inbox-store.js";
+  import { unreadBotReports, unreadChipLabel, unreadForBot } from "$lib/stores/bot-report-notifications.js";
   import { requestedBotRightTab } from "$lib/stores/inspector-host.js";
   import { toast } from "$lib/stores/toast-store.js";
 
@@ -304,6 +305,7 @@
           })}
           {@const collapsed = isCollapsed(bot.id)}
           {@const elapsed = formatWorkerElapsed(bot.lastTs)}
+          {@const unread = unreadForBot($unreadBotReports, bot.id)}
           <li class="bot-tree-group" data-testid="sidebar-bot-group-{bot.id}">
             <div
               class="daemon-row-wrap"
@@ -330,6 +332,11 @@
                 {#if bot.role === "orchestrator"}
                   <span class="orch-tag" use:tooltip={"Fleet Orchestrator"}>
                     <Icon name="agents" size="sm" />
+                  </span>
+                {/if}
+                {#if unread}
+                  <span data-testid="sidebar-bot-unread-{bot.id}" use:tooltip={`${unreadChipLabel(unread)}${unread.last.name ? ` · ${unread.last.name}` : ""}`}>
+                    <Badge tone={unread.last.status === "failed" ? "bad" : "accent"}>{unread.count}</Badge>
                   </span>
                 {/if}
                 {#if bot.attentionCount > 0}

@@ -377,7 +377,8 @@ function extractRunSummary(row: AutonomousRunQueryRow): string {
   if (row.rendered_prompt && row.rendered_prompt.trim().length > 0) {
     return row.rendered_prompt.trim();
   }
-  if (row.status === "live") return "Autonomous run in progress…";
+  // A live row has nothing true to say yet: no placeholder text (the UI shows the live state itself).
+  if (row.status === "live") return "";
   return row.status === "failed" ? "Run ended with an error." : "Autonomous run finished.";
 }
 

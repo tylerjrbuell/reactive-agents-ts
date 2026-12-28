@@ -22,6 +22,7 @@
     floatingRunningSummary,
     mergeLiveTurnApprovals,
     steerDrilledAgent,
+    steerAutonomousRun,
     type FloatingWorkerPopoverRow,
     type SteerDrilledResult,
   } from "$lib/floating-running-pill.js";
@@ -41,6 +42,8 @@
   import { collapseContinuedWorkers, type BotWorkerRecord } from "$lib/bot-workers.js";
   import { collapseSubAgentLineage } from "$lib/sub-agent-view.js";
   import type { LiveApproval } from "$lib/chat-live-approval.js";
+  import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
+  import { requestedRunDrill } from "$lib/stores/run-drill.js";
 
   interface BotSubAgentNavigator {
     readonly getBotId: () => string;
@@ -101,9 +104,37 @@
       return sa ? { kind: "subagent", agent: sa } : null;
     }
     const run = (botCtx?.autonomousRuns ?? []).find((r) => r.runId === dk.runId);
-    if (!run) return null;
-    return { kind: "run", run: resolveCanonicalAutonomousRun(run, canonicalRuns) };
+    // A run named by a report card may not be in the bot's recent-run list: open it by id; its real status comes from the hydrated events.
+    return { kind: "run", run: resolveCanonicalAutonomousRun(run ?? stubRunCard(dk.runId, botCtx?.botId ?? ""), canonicalRuns) };
   });
+
+  // "Inspect run" on an agent-message card (or anywhere else) asks this host to open the run's sheet.
+  $effect(() => {
+    const requested = $requestedRunDrill;
+    if (requested === null) return;
+    drilledKey = { kind: "run", runId: requested };
+    requestedRunDrill.set(null);
+  });
+
+  function stubRunCard(runId: string, agentId: string): BotAutonomousRunCard {
+    return {
+      runId,
+      agentId,
+      status: "unknown",
+      ending: null,
+      startedAt: 0,
+      completedAt: null,
+      durationMs: null,
+      tokensUsed: 0,
+      costUsd: 0,
+      costComplete: false,
+      provider: null,
+      model: null,
+      triggerLabel: `Run ${runId.slice(0, 12)}`,
+      triggerKind: null,
+      summary: "",
+    };
+  }
 
   const drilledApprovals = $derived.by<readonly LiveApproval[]>(() => {
     const dt = drilledTarget;
@@ -192,9 +223,10 @@
   }
 
   async function steerDrilled(message: string): Promise<SteerDrilledResult> {
+    const dt = drilledTarget;
+    if (dt?.kind === "run") return steerAutonomousRun({ runId: dt.run.runId, message });
     const sid = chat.activeSessionId;
     if (!sid) return { ok: false, error: "No active chat session to steer." };
-    const dt = drilledTarget;
     return steerDrilledAgent({
       sessionId: sid,
       message,

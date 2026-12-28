@@ -85,6 +85,7 @@ import { listBotWorkers, updateBotWorkerRuntimeState } from "./services/bot-work
 import { triggersRouter } from "./api/triggers.js";
 import { reflexesRouter } from "./api/reflexes.js";
 import { persistReflexInboxDelivery } from "./services/reflex-delivery.js";
+import { makeGatewayRunDeliverySink } from "./services/autonomous-run-delivery.js";
 import { ReflexRuntimeSupervisor } from "./services/reflex-supervisor.js";
 import { mintStimulusId } from "./services/stimulus/types.js";
 import type { TriggerRecord } from "./services/triggers-eval.js";
@@ -268,6 +269,9 @@ export async function startCortexServer(
   installBotWorkerDetachedTurns(detachedTurns);
   installBotWorkerStreamBroadcaster(createBridgeWorkerStreamBroadcaster(bridgeSvc));
   const runDetached = makeDetachedRunner(chatSessionService, detachedTurns);
+
+  // Cron, heartbeat and manual "Run now" runs end in the same single post-run handler Reflex delivery uses.
+  runtime.gateway.attachRunDelivery(makeGatewayRunDeliverySink(runtime.rawDb, (sessionId, message) => runDetached(sessionId, message)));
 
   // Supervise all enabled Cortex Reflexes (schedules, pollers, watches, sockets, webhooks, metrics, events)
   const reflexSupervisor = new ReflexRuntimeSupervisor(runtime.rawDb, {
@@ -469,7 +473,7 @@ export async function startCortexServer(
     // One diagnosis cache feeds the run view's cause card and the failure dashboard (`/api/runs/failures`).
     .use(
       new Elysia()
-        .use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader, undefined, (request) => savedRunDefaults(runtime.rawDb, request)))
+        .use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader, undefined, (request) => savedRunDefaults(runtime.rawDb, request), runtime.gateway))
         .use(runFailuresRouter(runFactsReader))
         .use(runDelegationsRouter(runtime.rawDb)),
     )

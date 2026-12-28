@@ -7,7 +7,7 @@
  * or `[Peer reply from Name (bot-id) · re question peer_x]`. `parsePeerMessageTurn` turns that
  * text into card metadata so `ChatUserTurn.svelte` can render a compact `PeerMessageCard`.
  */
-import { parseAgentMessageFence } from "./bot-worker-wakeup.js";
+import { parseAgentMessageFence } from "./agent-message-envelope.js";
 
 /** Peer message kinds accepted by `peer.send`. */
 export type PeerMessageKind = "question" | "handoff" | "status";

@@ -119,9 +119,9 @@ function mergeRecord(
   };
 }
 
-const STALE_IN_PROGRESS_RE = /^\s*autonomous run in progress(?:\.{3}|…)?\s*$/i;
+const STALE_IN_PROGRESS_RE = /^\s*autonomous run (?:in progress|output streams here)(?:\.{3}|…)?\s*$/i;
 
-/** True when a run summary is only the placeholder "Autonomous run in progress..." copy. */
+/** True when a run summary is only a generated placeholder (the server's `live` row copy), never real run output. */
 export function isStaleInProgressSummary(text: string | undefined): boolean {
   return typeof text === "string" && STALE_IN_PROGRESS_RE.test(text);
 }

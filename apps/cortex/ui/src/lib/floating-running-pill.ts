@@ -23,10 +23,42 @@ import type { PendingApprovalWire } from "./waiting-on-you.js";
 import type { LiveApproval } from "./chat-live-approval.js";
 import { requestLiveSteer } from "./stores/chat-steering.js";
 import {
+  isStaleInProgressSummary,
   isTerminalRunStatus,
   resolveCanonicalAutonomousRun,
   type CanonicalRunRecord,
 } from "./stores/canonical-runs.js";
+import { CORTEX_SERVER_URL } from "./constants.js";
+import { previewLabelForAgentMessage } from "./agent-message-envelope.js";
+
+/**
+ * Steer an autonomous run from `SubAgentSessionSheet`: `POST /api/runs/:runId/steer { text }`
+ * answers `{ ok: true }` or `{ ok: false, error }` (404 / 409 when the run is not live).
+ * Never swallows non-2xx responses or network errors.
+ */
+export async function steerAutonomousRun(input: {
+  readonly runId: string;
+  readonly message: string;
+  readonly fetchImpl?: typeof fetch;
+}): Promise<SteerDrilledResult> {
+  const text = input.message.trim();
+  if (!text) return { ok: false, error: "Guidance cannot be empty." };
+  const doFetch = input.fetchImpl ?? fetch;
+  try {
+    const res = await doFetch(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(input.runId)}/steer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: unknown; error?: unknown } | null;
+    if (res.ok && body?.ok !== false) return { ok: true, message: "Guidance sent to run." };
+    if (typeof body?.error === "string" && body.error !== "") return { ok: false, error: body.error };
+    if (res.status === 404 || res.status === 409) return { ok: false, error: "This run is no longer live." };
+    return { ok: false, error: `Could not steer run (HTTP ${res.status}).` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not steer run." };
+  }
+}
 
 /** Result returned by steering a drilled sub-agent or autonomous run from `SubAgentSessionSheet`. */
 export type SteerDrilledResult =
@@ -344,7 +376,11 @@ export function floatingRunningSummary(input: {
       elapsedLabel: formatPopoverElapsed(run.durationMs ?? now - run.startedAt),
       summary: needsApproval
         ? "Paused — waiting on you"
-        : run.summary || (isTerminalRunStatus(run.status) ? "" : "Autonomous run in progress"),
+        : run.summary && !isStaleInProgressSummary(run.summary)
+          ? previewLabelForAgentMessage(run.summary)
+          : isTerminalRunStatus(run.status)
+            ? ""
+            : "Working…",
       ...(needsApproval ? { needsApproval: true } : {}),
       ...(tokensLabel ? { tokensLabel } : {}),
       target: { kind: "run", run },

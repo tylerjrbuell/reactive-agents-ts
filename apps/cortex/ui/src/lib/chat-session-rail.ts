@@ -5,6 +5,7 @@
  * and its test share it.
  */
 import { formatRelativeTime } from "@reactive-agents/ui-core";
+import { previewLabelForAgentMessage } from "./agent-message-envelope.js";
 
 /** The session fields the rail reads. */
 export interface RailSession {
@@ -56,7 +57,7 @@ export function sessionRailGroups(sessions: readonly RailSession[], now: number,
       group: s.lastUsedAt >= today ? ("Today" as const) : ("Earlier" as const),
       row: {
         sessionId: s.sessionId,
-        name: s.name,
+        name: previewLabelForAgentMessage(s.name),
         model: typeof s.agentConfig.model === "string" ? s.agentConfig.model : "",
         when: formatRelativeTime(s.lastUsedAt, Math.max(now, s.lastUsedAt)),
         whenTitle: new Date(s.lastUsedAt).toLocaleString(),

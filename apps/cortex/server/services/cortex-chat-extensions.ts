@@ -20,7 +20,7 @@ import {
 import type { CortexOpDeps } from "../ops/types.js";
 import type { CortexDb } from "../db/toolset-queries.js";
 import type { CortexSkillsConfig } from "./cortex-agent-config.js";
-import { buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
+import { buildBotCommsProtocolLines, buildBotDelegationSystemLines } from "./bot-delegation-prompt.js";
 import type { SessionControlPort } from "./chat-proposal-service.js";
 import {
   availableLazyServers,
@@ -266,6 +266,10 @@ export function composeChatControlExtensions(params: {
       }),
     );
     systemLines.push(isReadOnly ? CORTEX_READ_ONLY_SYSTEM_LINE : CORTEX_SYSTEM_LINE);
+  }
+
+  if (isBotHomeChat && !isReadOnly) {
+    systemLines.push(...buildBotCommsProtocolLines());
   }
 
   if (isBotHomeChat && (botRole === "orchestrator" || dynamicSubAgentsEnabled) && !isReadOnly) {

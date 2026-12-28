@@ -12,6 +12,75 @@ export interface GatewayRunCompletedOutcome {
   readonly output?: string;
   readonly error?: string;
   readonly durationMs?: number;
+  /** How the loop ended (`max_iterations`, `final_answer`, ...), when the result says. */
+  readonly terminatedBy?: string;
+  /** Total tokens the run spent, when the result reports it. */
+  readonly tokensUsed?: number;
+}
+
+/** How a finished `agent.run()` result reads: ended well, ended badly, or paused for a person. */
+export interface GatewayRunClassification {
+  readonly status: "completed" | "failed" | "paused";
+  readonly output?: string;
+  /** The exact failure reason; present iff `status === "failed"`. */
+  readonly error?: string;
+  readonly terminatedBy?: string;
+  readonly tokensUsed?: number;
+}
+
+/** Loop endings that mean the agent did NOT deliver an answer. */
+const FAILED_TERMINATIONS: ReadonlySet<string> = new Set([
+  "max_iterations",
+  "guard_stop",
+  "budget_exceeded",
+  "llm_error",
+  "abstained",
+]);
+
+/**
+ * Truthfully classify an `agent.run()` result. A run that hit `max_iterations`, reported
+ * `success: false`, `outcome: "failed"`, an `error`, or ended on a failure termination is `failed`
+ * with the exact reason: never `completed`. A result paused for approval or a question is `paused`
+ * (no delivery until it is resolved and finishes).
+ */
+export function classifyGatewayRunResult(result: unknown): GatewayRunClassification {
+  const r = (result && typeof result === "object" ? result : {}) as {
+    readonly success?: unknown;
+    readonly status?: unknown;
+    readonly outcome?: unknown;
+    readonly terminatedBy?: unknown;
+    readonly error?: unknown;
+    readonly abstention?: { readonly reason?: unknown } | null;
+    readonly metadata?: { readonly tokensUsed?: unknown } | null;
+  };
+  const output = extractGatewayRunOutput(result);
+  const terminatedBy = typeof r.terminatedBy === "string" && r.terminatedBy !== "" ? r.terminatedBy : undefined;
+  const tokens = r.metadata?.tokensUsed;
+  const tokensUsed = typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined;
+  const extras = {
+    ...(output !== undefined ? { output } : {}),
+    ...(terminatedBy !== undefined ? { terminatedBy } : {}),
+    ...(tokensUsed !== undefined ? { tokensUsed } : {}),
+  };
+  if (r.status === "awaiting-approval" || r.status === "awaiting-interaction") {
+    return { status: "paused", ...extras };
+  }
+  const explicitError = typeof r.error === "string" && r.error.trim() !== "" ? r.error.trim() : undefined;
+  const failedByTermination = terminatedBy !== undefined && FAILED_TERMINATIONS.has(terminatedBy);
+  if (r.success === false || r.outcome === "failed" || explicitError !== undefined || failedByTermination) {
+    const abstainReason = typeof r.abstention?.reason === "string" ? r.abstention.reason : undefined;
+    const error =
+      explicitError ??
+      (terminatedBy === "max_iterations"
+        ? "Run ended without finishing: it hit the iteration limit (max_iterations)."
+        : terminatedBy === "abstained"
+          ? `Run abstained${abstainReason ? `: ${abstainReason}` : ""}.`
+          : terminatedBy !== undefined
+            ? `Run did not complete (terminated by ${terminatedBy}).`
+            : "Run did not complete (the agent reported failure).");
+    return { status: "failed", error, ...extras };
+  }
+  return { status: "completed", ...extras };
 }
 
 /** Extract trimmed text output from a completed `agent.run()` result. */

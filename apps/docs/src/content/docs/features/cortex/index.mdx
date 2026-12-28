@@ -45,6 +45,8 @@ Cortex separates **WHO** runs persistently from **WHEN + WHAT** wakes it up — 
 
 <CortexShot id="reflex-studio-modal" />
 
+**Run delivery.** Every autonomous run (schedule, heartbeat, **Run now**, Reflex) ends in one shared handler that reports its true outcome to the Autonomic's Home Chat as a single self-contained message: status (a run that hit its iteration limit is shown as failed, with the exact reason), duration, tokens, bounded output and a pointer to the full run. A busy or paused Home Chat gets the report once and a queued wake, never a duplicate. An open Home Chat updates live and the sidebar gets an unread notification. You can also steer a running autonomous run with `POST /api/runs/:runId/steer` (`{ "text": "..." }`).
+
 ### 3. Interactive Steering, Subagent Continuity & Background Processes
 
 Long-running work should never lock you out of your agent:
