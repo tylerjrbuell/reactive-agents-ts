@@ -108,10 +108,11 @@ describe("A: a shell command's target is the whole command, not its first two to
     expect(checkToolCall(defaultGuards)(call(SOLAR_BUILD), state, input).pass).toBe(true);
   });
 
-  it("a CLI tool's `command` keeps its subcommand target (gws-cli `keep notes get y` after `get x` is the same unit of work)", () => {
+  it("distinct CLI commands (gws-cli `keep notes get y` after `get x`) are never blocked, while exact repeats are", () => {
     const cli = (command: string): Call => ({ tool: "gws-cli", args: { command } });
     const state = ran([cli("keep notes list"), cli("keep notes get x")]);
-    expect(repetitionGuard(call(cli("keep notes get y")), state, input).pass).toBe(false);
+    expect(repetitionGuard(call(cli("keep notes get y")), state, input).pass).toBe(true);
+    expect(repetitionGuard(call(cli("keep notes get x")), state, input).pass).toBe(false);
   });
 });
 

@@ -12,7 +12,6 @@ import {
   tryAutoJoinBackgroundChildren,
   type BackgroundChildrenJoiner,
 } from "../../../src/kernel/utils/background-children.js";
-import { evaluateManageAgentsRepetition } from "../../../src/kernel/utils/manage-agents-guard.js";
 import { makeObservationResult } from "../../../src/kernel/utils/observation-helpers.js";
 import { makeKernelInput } from "../../../src/testing/kernel-fixtures.js";
 import type { ReasoningStep } from "../../../src/types/index.js";
@@ -118,30 +117,6 @@ describe("Item 221 Slice A — steering wakeup during auto-join & live status gu
     expect(lastObs).toContain("eth (c2)");
     expect(lastObs).not.toContain("Use these background sub-agent results to write your final answer");
   }, 10_000);
-
-  it("bypasses duplicate replay for manage-agents list after continue and allows repeat continue calls", () => {
-    const listDone = ran(
-      { id: "1", name: "manage-agents", arguments: { action: "list" } },
-      JSON.stringify([{ id: "c1", name: "btc", status: "completed", done: true, elapsedMs: 1200 }]),
-    );
-    const contCall = ran(
-      { id: "2", name: "manage-agents", arguments: { action: "continue", id: "c1", message: "add ETF flows" } },
-      JSON.stringify({ ok: true, id: "c1-v2", name: "btc", status: "running", continued: true }),
-    );
-    const state = makeState([...listDone, ...contCall]);
-
-    expect(
-      duplicateGuard({ id: "3", name: "manage-agents", arguments: { action: "list" } }, state, input),
-    ).toEqual({ pass: true });
-
-    expect(
-      evaluateManageAgentsRepetition(
-        { id: "4", name: "manage-agents", arguments: { action: "continue", id: "c1", message: "add macro" } },
-        state.steps,
-        2,
-      ),
-    ).toEqual({ pass: true });
-  });
 
   it("exempts manage-processes(action='list') from duplicate_guard stale replay", () => {
     const state = makeState(

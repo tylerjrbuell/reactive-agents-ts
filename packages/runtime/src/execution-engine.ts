@@ -11,7 +11,6 @@ import type { Task, TaskResult } from "@reactive-agents/core";
 import type { TaskError } from "@reactive-agents/core";
 import type { ContextProfile } from "@reactive-agents/reasoning";
 import {
-  classifyToolRelevance,
   filterToolsByRelevance,
   ReasoningService,
   CurrentRunBudget,
@@ -29,7 +28,6 @@ import { PlanStoreService, ProceduralMemoryService } from "@reactive-agents/memo
 import { classifyTaskCategory as classifyTaskCategoryFn, skillFragmentToProceduralEntry } from "@reactive-agents/reactive-intelligence";
 import { resolveModelCalibration, resolveModelCalibrationAsync } from "./calibration-resolver.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
-import { literalMentionRequired } from "./classifier-bypass.js";
 import { resolveSynthesisConfigForStrategy } from "./synthesis-resolve.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 

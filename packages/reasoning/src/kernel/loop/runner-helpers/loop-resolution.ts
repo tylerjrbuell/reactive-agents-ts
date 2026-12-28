@@ -1,39 +1,20 @@
 /**
- * runner-helpers/loop-resolution.ts — Loop-detected resolution phase-step.
+ * runner-helpers/loop-resolution.ts — Bounded soft-nudge guidance and terminal
+ * loop resolution.
  *
- * Extracted from `iterate-pass.ts` in WS-6 CORRECTION 5 (2026-05-29). Reached
- * ONLY when the loop detector trips (`loopMsg !== null`) AND a strategy switch
- * was not taken (switching disabled, exhausted, or the evaluator declined).
- * The switch-evaluation orchestration stays inline in `runIterationPass`; this
- * step owns the "what do we do with a confirmed loop and no switch" tree:
- *
- *   1. Failed tool path with viable alternatives → recovery-steering redirect.
- *   2. Artifacts on hand:
- *        a. required-tool quota still missing → nudge (or deliver once budget
- *           is spent).
- *        b. quota met → deliver the assembled artifacts.
- *   3. No artifacts:
- *        a. tool calls were attempted → genuine failure (loopMsg in `error`).
- *        b. pure thought loop with a substantive last thought → graceful
- *           delivery of that thought.
- *        c. otherwise → failure.
- *
- * Always resolves to `"break"` or `"next"` — a confirmed loop never proceeds to
- * the rest of the iteration body. The two counters it mutates
- * (`failureRecoveryRedirects`, `requiredToolNudgeCount`) are explicit in/out
- * params — same shape as the stall step.
- *
- * Invariant (Plan 8 item 3): every guard exit here is a PROPOSAL to the exit
- * gate (`../exit-gate.ts`), which accepts, denies once ("next"), or hands off.
- * The protocol terminal (`tool_call_unresolved`) is not a guard exit, it is the
- * shaped-reply contract: a harness-authority proposal the gate accepts outright
- * (Plan 9 Phase 4). Every gate disposition rides back as `exit`.
+ * First detections within {@link loopGuidanceBudget} emit model-visible
+ * PendingGuidance (`applyLoopGuidance`) and let the pass continue. Once the
+ * guidance budget is exhausted with no intervening progress, `resolveDetectedLoop`
+ * routes confirmed runaway loops through recovery steering, deliverable assembly,
+ * or the sole exit gate (`proposeExit` / `proposeHarnessExit`).
  */
-
 import { Effect } from "effect";
 import type { LogEvent } from "@reactive-agents/observability";
+import { modelSynthesisDeliverable, sentinelDeliverable, type Deliverable } from "@reactive-agents/core";
 import { makeStep } from "../../../kernel/capabilities/sense/step-utils.js";
 import { authorityOf } from "../../../kernel/capabilities/decide/authority.js";
+import { classifyActions, type LoopDetection } from "../../capabilities/reflect/loop-detector.js";
+import { stepsSinceLoopResume } from "../../capabilities/reflect/loop-resume-epoch.js";
 import { hasUnresolvedThoughts, lastDeliverableText } from "../../capabilities/reflect/unresolved-steps.js";
 import { injectSignal, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
 import { UNRESOLVED_DELIVERABLE, carriedProtocolStrikes } from "../../capabilities/reason/unresolved-tool-call.js";
@@ -43,10 +24,10 @@ import {
   type KernelInput,
   type KernelRunOptions,
 } from "../../../kernel/state/kernel-state.js";
-import { contributeGuidance } from "../../state/guidance-channel.js";
-import { missingRequiredToolsForInput } from "./state-queries.js";
-import type { LoopDetection } from "../../capabilities/reflect/loop-detector.js";
-import { modelSynthesisDeliverable, sentinelDeliverable, type Deliverable } from "@reactive-agents/core";
+import { contributeGuidance, type GuidanceSignal } from "../../state/guidance-channel.js";
+import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import { resolveToolRecovery, toolRecoveryTarget } from "../../state/tool-recovery.js";
+import { emitGuardFired } from "../../utils/diagnostics.js";
 import {
   proposeExit,
   proposeHarnessExit,
@@ -60,8 +41,110 @@ import {
   deliverableTerminationReason,
   countDeliverableCandidates,
 } from "./deliverable.js";
-import { getToolFailureRecovery, steerRecoveryDecision } from "./recovery-steering.js";
-import { toolRecoveryTarget } from "../../state/tool-recovery.js";
+import { getToolFailureRecovery, steerRecoveryDecision, stepRecoveryFacts } from "./recovery-steering.js";
+import { missingRequiredToolsForInput } from "./state-queries.js";
+
+export const LOOP_GUIDANCE_ACTOR = "loop-guidance";
+
+const BASE_BUDGET = 2;
+const PER_ITERATIONS = 20;
+const BUDGET_CAP = 6;
+const LONG_HORIZON_BONUS = 2;
+const LONG_HORIZON_CAP = 8;
+
+/** Guidance cycles a run gets per stretch of zero progress before loop resolution may stop it. */
+export function loopGuidanceBudget(maxIterations: number, longHorizon: boolean): number {
+  const base = Math.min(BUDGET_CAP, BASE_BUDGET + Math.floor(Math.max(0, maxIterations) / PER_ITERATIONS));
+  return longHorizon ? Math.min(LONG_HORIZON_CAP, base + LONG_HORIZON_BONUS) : base;
+}
+
+/** Guidance cycles issued since the last substantive action (resets on progress or loop resume). */
+export function loopGuidanceCycles(allSteps: readonly KernelState["steps"][number][]): number {
+  const steps = stepsSinceLoopResume(allSteps);
+  const verdicts = classifyActions(steps);
+  let cycles = 0;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.type === "action" && verdicts.get(s)?.kind === "substantive") break;
+    if (s.type === "harness_signal" && (s.metadata?.intervention as { actor?: string } | undefined)?.actor === LOOP_GUIDANCE_ACTOR) {
+      cycles++;
+    }
+  }
+  return cycles;
+}
+
+/**
+ * Answer a loop detection with bounded soft-nudge PendingGuidance while budget
+ * lasts. Returns guided state (`status: "thinking"`), or `null` once exhausted.
+ */
+export function applyLoopGuidance(args: {
+  readonly state: KernelState;
+  readonly detection: LoopDetection;
+  readonly maxIterations: number;
+  readonly longHorizon: boolean;
+  readonly taskId: string;
+  readonly budgetOverride?: number;
+  readonly guidanceOff?: boolean;
+}): Effect.Effect<KernelState | null, never> {
+  return Effect.gen(function* () {
+    const { state, detection } = args;
+    const budget = args.budgetOverride ?? loopGuidanceBudget(args.maxIterations, args.longHorizon);
+    const used = loopGuidanceCycles(state.steps);
+    if (used >= budget) return null;
+    const count = `loop warning ${used + 1} of ${budget}: the run is stopped only if this continues with no progress`;
+    const loopTool =
+      detection.tool !== undefined && !META_TOOLS.has(detection.tool) && !HARNESS_PSEUDO_TOOLS.has(detection.tool)
+        ? detection.tool
+        : undefined;
+    const guidanceSignals: readonly GuidanceSignal[] =
+      loopTool !== undefined
+        ? [{
+            kind: "toolRecovery",
+            decision: resolveToolRecovery(state.pendingGuidance?.toolRecovery, {
+              facts: {
+                ...stepRecoveryFacts(state.steps, { tool: loopTool, streak: 1 }),
+                loop: { note: `Loop detected: ${loopTool} repeated without progress (${count}).` },
+              },
+              source: "loop-guidance",
+              trigger: "stall",
+            }),
+          }]
+        : [{ kind: "loopDetected", detected: true }, { kind: "loopWarning", text: `${detection.message} (${count}.)` }];
+    const text = guidanceSignals
+      .map((s) => (s.kind === "toolRecovery" ? s.decision.text : s.kind === "loopWarning" ? s.text : ""))
+      .join("");
+    const off = args.guidanceOff === true;
+    if (!off) {
+      yield* emitGuardFired({
+        taskId: args.taskId,
+        iteration: state.iteration,
+        guard: "loop_guidance",
+        outcome: "redirect",
+        reason: detection.pattern.name,
+        metadata: { pattern: detection.pattern.id, cycle: used + 1, budget, ...detection.evidence },
+      });
+    }
+    return transitionState(state, {
+      status: "thinking",
+      steps: [
+        ...state.steps,
+        makeStep("harness_signal", off ? `loop warning ${used + 1}/${budget} not sent (loop_guidance off)` : `⚠️ ${text}`, {
+          intervention: {
+            actor: LOOP_GUIDANCE_ACTOR,
+            authorityClass: authorityOf(LOOP_GUIDANCE_ACTOR),
+            evidence: `pattern ${detection.pattern.id} (${detection.pattern.name}); warning ${used + 1}/${budget}`,
+            whatChanged: off
+              ? "loop-guidance off: cycle counted, no warning sent"
+              : "loop-guidance: graduated warning instead of stopping the run",
+            iter: state.iteration,
+          },
+        }),
+      ],
+      ...(off ? {} : { pendingGuidance: contributeGuidance(state.pendingGuidance, guidanceSignals) }),
+      error: null,
+    });
+  });
+}
 
 export type LoopResolutionOutcome = "break" | "next";
 
@@ -70,11 +153,8 @@ export interface LoopResolutionArgs {
   readonly currentInput: KernelInput;
   readonly currentOptions: KernelRunOptions;
   readonly loopMsg: string;
-  /** The detection behind `loopMsg` (pattern id + counter evidence), for trace provenance only. */
   readonly detection?: LoopDetection | null;
-  /** Recovery redirects so far (mutated and returned). */
   readonly failureRecoveryRedirects: number;
-  /** Nudge budget consumed so far (mutated and returned). */
   readonly requiredToolNudgeCount: number;
   readonly maxFailureRecoveryRedirects: number;
   readonly maxRequiredToolNudges: number;
@@ -83,7 +163,6 @@ export interface LoopResolutionArgs {
 
 export interface LoopResolutionResult {
   readonly outcome: LoopResolutionOutcome;
-  /** The exit gate's disposition when this step proposed an exit (the turn runner ends the pass on it). */
   readonly exit?: ExitDisposition;
   readonly state: KernelState;
   readonly failureRecoveryRedirects: number;
@@ -91,8 +170,8 @@ export interface LoopResolutionResult {
 }
 
 /**
- * Resolve a confirmed loop (no switch taken) for one iteration. Always returns
- * "break" or "next" — never proceeds.
+ * Resolve a confirmed runaway loop (after guidance budget is exhausted and no
+ * strategy switch was taken). Every terminal exit proposes to the exit gate.
  */
 export function resolveDetectedLoop(
   args: LoopResolutionArgs,
@@ -108,23 +187,11 @@ export function resolveDetectedLoop(
     } = args;
     const det = args.detection;
     const loopMeta = det ? { pattern: det.pattern.id, patternName: det.pattern.name, ...det.evidence } : {};
-    // Truth item 4 (2026-11-06): builder-config advice is for the developer.
-    // It rides the run error (the developer-facing failure) only; `loopMsg`,
-    // the model-actionable summary, stays the gate `detail` and sentinel text.
     const loopError = det?.devHint !== undefined ? `${loopMsg}\n${det.devHint}` : loopMsg;
     let state = args.state;
     let failureRecoveryRedirects = args.failureRecoveryRedirects;
     let requiredToolNudgeCount = args.requiredToolNudgeCount;
-    // Plan 8 item 3: every guard exit below is a proposal to the exit gate.
-    // With nothing to hand off, the first soft proposal is still denied once
-    // (a "write the final answer" nudge); after that the loop's honest failure
-    // (loopMsg) stands, and
-    // it is STAMPED with the loop's reason (K2, 2026-11-04): unstamped, the
-    // failed run carried no terminatedBy, so it narrowed to `max_iterations`,
-    // its terminal authority read `none-recorded`, and the user was told the
-    // budget ran out at iteration 4 of 16.
-    // `event` = this guard's guard-fired record; the gate emits it with an
-    // outcome from its decision (never a pre-gate `terminate`, Task #43).
+
     const propose = (
       kind: ExitProposal["kind"],
       reason: TerminateReason,
@@ -135,7 +202,10 @@ export function resolveDetectedLoop(
         proposeExit({
           state,
           proposal: {
-            proposedBy: "loop_resolution", kind, reason, deliverable,
+            proposedBy: "loop_resolution",
+            kind,
+            reason,
+            deliverable,
             extraMeta: { terminalSite: "loop-resolution", loopStop: buildLoopStopRecord(state, { reason, detection: det }) },
             failure: { error: loopError, stampReason: true },
             detail: loopMsg,
@@ -155,11 +225,7 @@ export function resolveDetectedLoop(
       );
 
     const recovery = getToolFailureRecovery(state, currentInput);
-    const shouldNudgeRecovery =
-      recovery.failedUnresolved.length > 0 &&
-      failureRecoveryRedirects < maxFailureRecoveryRedirects;
-
-    if (shouldNudgeRecovery) {
+    if (recovery.failedUnresolved.length > 0 && failureRecoveryRedirects < maxFailureRecoveryRedirects) {
       failureRecoveryRedirects++;
       const decision = steerRecoveryDecision(state, recovery, failureRecoveryRedirects, maxFailureRecoveryRedirects, "loop");
       const guidance = decision.text;
@@ -177,22 +243,25 @@ export function resolveDetectedLoop(
           branch: decision.branch,
         },
       });
-      state = recoverySignal.state;
-      state = transitionState(state, {
+      state = transitionState(recoverySignal.state, {
         status: "thinking",
         steps: [
-          ...state.steps,
+          ...recoverySignal.state.steps,
           makeStep("harness_signal", `⚠️ ${guidance}`, {
             intervention: {
               actor: "recovery-steering",
               authorityClass: authorityOf("recovery-steering"),
               evidence: `unresolved tool failure(s): ${recovery.failedUnresolved.join(", ")}; redirect #${failureRecoveryRedirects}`,
               whatChanged: "recovery-steering: injected failure-recovery steering (loop)",
-              iter: state.iteration,
+              iter: recoverySignal.state.iteration,
             },
           }),
         ],
-        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "toolRecovery", decision }], recoverySignal.pendingSignals),
+        pendingGuidance: contributeGuidance(
+          recoverySignal.state.pendingGuidance,
+          [{ kind: "toolRecovery", decision }],
+          recoverySignal.pendingSignals,
+        ),
         error: null,
       });
       return { outcome: "next", state, failureRecoveryRedirects, requiredToolNudgeCount };
@@ -204,7 +273,11 @@ export function resolveDetectedLoop(
       if (missingRequiredByCount.length > 0) {
         requiredToolNudgeCount++;
         if (requiredToolNudgeCount > maxRequiredToolNudges) {
-          yield* emitLog({ _tag: "warning", message: `[harness-deliverable] Required-tool nudge budget exhausted in loop detection (${maxRequiredToolNudges}) — delivering ${loopArtifactCount} artifacts`, timestamp: new Date() });
+          yield* emitLog({
+            _tag: "warning",
+            message: `[harness-deliverable] Required-tool nudge budget exhausted in loop detection (${maxRequiredToolNudges}) — delivering ${loopArtifactCount} artifacts`,
+            timestamp: new Date(),
+          });
           const d = assembleDeliverable(state);
           return yield* propose("cap", deliverableTerminationReason(d), d, {
             reason: deliverableTerminationReason(d),
@@ -223,51 +296,43 @@ export function resolveDetectedLoop(
           field: "errorRecovery",
           metadata: { missingTools: missingRequiredByCount, trigger: "loop-with-missing-tools" },
         });
-        state = nudgeSignal.state;
-        state = transitionState(state, {
+        state = transitionState(nudgeSignal.state, {
           status: "thinking",
           steps: [
-            ...state.steps,
+            ...nudgeSignal.state.steps,
             makeStep("harness_signal", `⚠️ ${guidance}`, {
               intervention: {
                 actor: "loop-missing-tools",
                 authorityClass: authorityOf("loop-missing-tools"),
                 evidence: `loop detected; missing required tool(s): ${missingRequiredByCount.join(", ")}`,
                 whatChanged: "loop-missing-tools: steered model to call missing required tool(s)",
-                iter: state.iteration,
+                iter: nudgeSignal.state.iteration,
               },
             }),
           ],
-          pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "loopDetected", detected: true }, { kind: "requiredToolsPending", tools: missingRequiredByCount }, { kind: "errorRecovery", text: guidance }], nudgeSignal.pendingSignals),
+          pendingGuidance: contributeGuidance(
+            nudgeSignal.state.pendingGuidance,
+            [{ kind: "loopDetected", detected: true }, { kind: "requiredToolsPending", tools: missingRequiredByCount }, { kind: "errorRecovery", text: guidance }],
+            nudgeSignal.pendingSignals,
+          ),
           error: null,
         });
         return { outcome: "next", state, failureRecoveryRedirects, requiredToolNudgeCount };
       }
 
       const loopDeliverable = assembleDeliverable(state);
-      yield* emitLog({ _tag: "warning", message: `[harness-deliverable] Loop detected but ${loopArtifactCount} artifacts gathered — delivering instead of failing (source=${loopDeliverable.source})`, timestamp: new Date() });
+      yield* emitLog({
+        _tag: "warning",
+        message: `[harness-deliverable] Loop detected but ${loopArtifactCount} artifacts gathered — delivering instead of failing (source=${loopDeliverable.source})`,
+        timestamp: new Date(),
+      });
       return yield* propose("soft", deliverableTerminationReason(loopDeliverable), loopDeliverable, {
         reason: deliverableTerminationReason(loopDeliverable),
         metadata: { loopArtifactCount, source: loopDeliverable.source, ...loopMeta },
       });
     }
 
-    // Distinguish: if no tool calls were attempted, it's a pure thought loop.
-    // Degrade gracefully — deliver the last thought rather than a cryptic error.
-    // If tool calls were attempted but produced no deliverable results, it IS
-    // a genuine failure (the agent tried tools and got stuck).
-    //
-    // Output-boundary discipline (per types/step.ts isUserVisibleStep):
-    // when the lastThought has no real content, do NOT substitute the
-    // loop-detector diagnostic as the user-visible answer — that's a
-    // harness internal. Instead, fail with the diagnostic in `error`
-    // so the transitionState invariant nulls the output and the user
-    // sees a structured failure rather than developer-targeted advice.
     const hasToolAttempts = state.steps.some((s) => s.type === "action");
-    // Plan 8 item 3: a loop with no usable answer used to fail bare here
-    // (loopMsg in `error`). It is now a soft proposal carrying a sentinel: the
-    // gate denies it once (naming the missing answer) or hands off — the handoff
-    // synthesis writes what the evidence supports plus the unfinished list.
     const noAnswer = sentinelDeliverable("no_substantive_output", loopMsg.slice(0, 200));
     if (hasToolAttempts) {
       return yield* propose("soft", "loop_graceful", noAnswer, {
@@ -275,8 +340,7 @@ export function resolveDetectedLoop(
         metadata: { loopArtifactCount: 0, trigger: "loop_with_tool_attempts", ...loopMeta },
       });
     }
-    // Shaped-reply artifacts (tagged unresolved-tool-call thoughts + twins) are
-    // never model prose: skip them, and if ONLY they exist terminate honestly.
+
     const lastThoughtContent = lastDeliverableText(state.steps);
     if (!lastThoughtContent && (hasUnresolvedThoughts(state.steps) || carriedProtocolStrikes(state.ledger) > 0)) {
       const exit = proposeHarnessExit(state, {

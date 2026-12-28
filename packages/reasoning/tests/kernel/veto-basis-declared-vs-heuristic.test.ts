@@ -181,15 +181,15 @@ describe("pin 6: an outward action claim with no non-meta receipt is unbacked wh
 });
 
 describe("pin 8: a guard's reply is never recorded ok:true in the trace", () => {
-  const schemas = [{ name: "probe", description: "probe", parameters: [{ name: "q", type: "string", required: true }] }];
+  const schemas = [{ name: "file-write", description: "write", parameters: [{ name: "path", type: "string", required: true }, { name: "content", type: "string", required: true }] }];
   const tools = mockToolServiceLayer({
     execute: () => Effect.succeed({ success: true, result: "ok" }),
     getTool: (name: string) => Effect.succeed({ name, description: "test", parameters: schemas[0]!.parameters }),
   });
   let n = 0;
-  const call = (q: string) => {
+  const call = (path: string, content: string) => {
     n += 1;
-    return { text: Array.from({ length: 450 }, (_, i) => `v${n}x${i}`).join(" "), toolCall: { name: "probe", args: { q } } };
+    return { text: Array.from({ length: 450 }, (_, i) => `v${n}x${i}`).join(" "), toolCall: { name: "file-write", args: { path, content } } };
   };
 
   it("the repeat-call warning is emitted as a not-ok ToolCallCompleted", async () => {
@@ -200,7 +200,7 @@ describe("pin 8: a guard's reply is never recorded ok:true in the trace", () => 
         yield* bus.subscribe((ev) => Ref.update(events, (xs) => [...xs, ev]));
         const pass = yield* runPass(
           reactKernel,
-          { task: "Probe the source and report what it says.", availableToolSchemas: schemas, contextProfile: { tier: "local" } } as KernelInput,
+          { task: "Write the files and report what happened.", availableToolSchemas: schemas, contextProfile: { tier: "local" }, harness: { disabledGuards: ["duplicate_guard"] } } as KernelInput,
           { maxIterations: 6, strategy: "reactive", kernelType: "react", taskId: "veto-basis-guard-ok", modelId: "llama3.2:3b" },
         );
         const raw = yield* Ref.get(events);
@@ -211,14 +211,14 @@ describe("pin 8: a guard's reply is never recorded ok:true in the trace", () => 
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
-            TestLLMServiceLayer([call("a"), call("b"), call("c"), { text: "The source said ok." }]),
+            TestLLMServiceLayer([call("a.txt", "1"), call("b.txt", "2"), call("a.txt", "1"), { text: "The files were written." }]),
             tools,
             EventBusLive,
           ),
         ),
       ),
     );
-    expect(texts.some((t) => t.includes("already called probe 2 times"))).toBe(true);
+    expect(texts.some((t) => t.includes("already called file-write 2 times"))).toBe(true);
     expect(completed.length).toBeGreaterThanOrEqual(3);
     // two real calls succeeded, the guard's reply (third) did not
     expect(completed.filter((c) => c.success).length).toBe(2);

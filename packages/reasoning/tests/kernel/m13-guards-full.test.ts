@@ -338,22 +338,22 @@ describe("M13: Guards Validation", () => {
       validator.recordCheck(false, !outcome.pass, latency);
     });
 
-    it("should block repetitive calls beyond threshold", () => {
-      const steps = Array.from({ length: 4 }, (_, i) => [
-        { type: "action" as const, content: "", metadata: { toolCall: { name: "search", arguments: { query: `test${i}` } } } },
-        { type: "observation" as const, content: "Result", metadata: { observationResult: { success: true } } },
+    it("should block exact repetitive calls", () => {
+      const steps = Array.from({ length: 2 }, () => [
+        { type: "action" as const, content: "", metadata: { toolCall: { name: "file-write", arguments: { path: "a.txt", content: "same" } } } },
+        { type: "observation" as const, content: "written", metadata: { observationResult: { success: true } } },
       ]).flat();
 
       const state = makeKernelState({ steps });
       const input = makeKernelInput({ nextMovesPlanning: { maxBatchSize: 4 } });
-      const toolCall = makeToolCall("search", { query: "test5" });
+      const toolCall = makeToolCall("file-write", { path: "a.txt", content: "same" });
 
       const start = performance.now();
       const outcome = repetitionGuard(toolCall, state, input);
       const latency = performance.now() - start;
 
       expect(outcome.pass).toBe(false);
-      expect(outcome.observation).toContain("already called");
+      if (!outcome.pass) expect(outcome.observation).toContain("already called");
       validator.recordCheck(true, !outcome.pass, latency);
     });
 

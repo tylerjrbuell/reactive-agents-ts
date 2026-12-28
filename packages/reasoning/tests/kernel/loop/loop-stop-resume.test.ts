@@ -24,7 +24,7 @@ import { makeStep } from "../../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../../src/kernel/utils/observation-helpers.js";
 import { recordChecklistItems } from "../../../src/kernel/ledger/emit.js";
 import { detectLoopPattern } from "../../../src/kernel/capabilities/reflect/loop-detector.js";
-import { loopGuidanceCycles, LOOP_GUIDANCE_ACTOR } from "../../../src/kernel/loop/runner-helpers/loop-guidance.js";
+import { loopGuidanceCycles, LOOP_GUIDANCE_ACTOR } from "../../../src/kernel/loop/runner-helpers/loop-resolution.js";
 import {
   buildLoopStopRecord,
   isLoopStopped,

@@ -103,12 +103,11 @@ describe("repetitionGuard — failed calls are recovery, not repetition", () => 
     expect(out.observation).not.toContain(longError.slice(0, 201));
   });
 
-  it("(c) successful repeats still count: the 3rd call of a tool that succeeded twice with the same result is refused", () => {
+  it("(c) exact repeats of a succeeded call are caught, while distinct args pass", () => {
     const steps = [1, 2].flatMap(() => ran(call({ page_ids: ["same"] }), "deleted", true));
-    const out = repetitionGuard(call({ page_ids: ["other"] }), stateOf(steps), input);
+    expect(repetitionGuard(call({ page_ids: ["other"] }), stateOf(steps), input).pass).toBe(true);
+    const out = repetitionGuard(call({ page_ids: ["same"] }), stateOf(steps), input);
     expect(out.pass).toBe(false);
-    if (out.pass) return;
-    expect(out.observation).toContain("already called");
   });
 
   it("(d) trace 01M915NT52QKY75G4QBCZRSRQK iterations 3-6: 3-5 run, 6 is refused with the error and no final-answer nudge", () => {

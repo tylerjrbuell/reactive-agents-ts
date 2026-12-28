@@ -16,7 +16,27 @@
  * on the failed tool instead. Under-naming is the safe direction.
  */
 
-import { writeVerbGroupOfTool } from "../../capabilities/comprehend/requested-write.js";
+import { tokenizeToolName } from "@reactive-agents/tools";
+
+const WRITE_VERB_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  create: ["create", "add", "new", "make", "write", "insert", "append", "save", "file", "submit", "publish", "upload"],
+  update: ["update", "edit", "modify", "change", "patch", "replace", "rename", "fix", "apply"],
+  relocate: ["move", "copy", "duplicate", "restore"],
+  delete: ["delete", "remove", "archive", "trash", "erase"],
+  send: ["send", "post", "email", "message", "notify", "reply"],
+};
+
+const WRITE_GROUP_OF: ReadonlyMap<string, string> = new Map(
+  Object.entries(WRITE_VERB_GROUPS).flatMap(([group, verbs]) => verbs.map((v) => [v, group] as const)),
+);
+
+function writeVerbGroupOfTool(name: string): string | undefined {
+  const segments = name.toLowerCase().split("/");
+  const local = segments.pop() ?? "";
+  const nsWords = new Set(segments.flatMap((s) => tokenizeToolName(s)));
+  const verb = tokenizeToolName(local).find((w) => !nsWords.has(w) && WRITE_GROUP_OF.has(w));
+  return verb === undefined ? undefined : WRITE_GROUP_OF.get(verb);
+}
 
 type ToolMode = "read" | "write" | "execute";
 

@@ -85,9 +85,7 @@ function currentValueFor(
     case "citation-needed":
       return String(classification.shape.needsCitation);
     default:
-      // `requires::<toolName>` — the boolean the guard-fallback floor already
-      // derived from `nominateRequiredTools` (any confidence, not just ≥0.7 —
-      // the shadow compares against the raw nomination, not the guard's floor).
+      // `requires::<toolName>` — compares against explicitly declared required tools.
       return String(nominatedToolNames.has(id.slice("requires::".length)));
   }
 }
@@ -142,7 +140,7 @@ function publishChunkShadow(
 export interface JudgmentComprehendShadowInput {
   readonly task: string;
   readonly classification: TaskClassification;
-  /** Names of every tool actually nominated (any confidence) by `nominateRequiredTools` for this run. */
+  /** Explicitly required tool names for this run (shadow comparison baseline). */
   readonly nominatedToolNames: ReadonlySet<string>;
   /** The run's full available-tool surface — every tool gets its own `requires::<toolName>` shadow question. */
   readonly availableToolNames: readonly string[];
@@ -151,9 +149,7 @@ export interface JudgmentComprehendShadowInput {
 /**
  * Task 10 (shadow-only). Fires the batched (possibly chunked) judgment
  * comprehend-classification questions via `Effect.forkDaemon` — never
- * awaited, never altering `classification`/`nominatedToolNames` (the values
- * actually used by the rest of the kernel, produced by the existing
- * regex-only `classifyTask()` / `nominateRequiredTools()` path).
+ * awaited, never altering `classification`/`nominatedToolNames`.
  *
  * Wave 7.1 inversion gate (recorded, not implemented): consuming these
  * answers (replacing the regex path) requires (1) sink-measured agreement

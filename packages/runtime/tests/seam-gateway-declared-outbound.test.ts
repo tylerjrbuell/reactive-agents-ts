@@ -151,11 +151,11 @@ describe("execute-event carries the outbound server onto the task context", () =
 });
 
 describe("pre-loop dispatch applies the declaration", () => {
-  it("setup/pre-loop-dispatch.ts feeds classified required tools through withDeclaredOutbound", () => {
+  it("setup/pre-loop-dispatch.ts feeds configured required tools through withDeclaredOutbound", () => {
     const src = readFileSync(
       new URL("../src/engine/phases/agent-loop/setup/pre-loop-dispatch.ts", import.meta.url),
       "utf8",
     );
-    expect(src).toMatch(/withDeclaredOutbound\(\s*classified\.effectiveRequiredTools/);
+    expect(src).toMatch(/withDeclaredOutbound\(\s*config\.requiredTools\?\.tools/);
   });
 });
