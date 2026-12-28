@@ -371,6 +371,157 @@ describe("recall search mode", () => {
     expect(result.totalMatches).toBe(2);
     expect(result.matches[0].line).toContain("match");
   });
+
+  // Post-v0.23.0 forensic audit Rank #1 (Domain 2D): multi-keyword in-entry
+  // search previously used literal line.includes(query), returning matches: []
+  // whenever query keywords spanned multiple lines.
+  it("in-entry search matches multi-keyword queries spanning multiple lines and ranks by distinct matched tokens", async () => {
+    const doc = [
+      "# Workspace Notes",
+      "Last updated: 2026-12-25",
+      "Unrelated intro paragraph",
+      "## Backlog",
+      "Top items in the current queue: open work status review",
+      "Assigned to tools-warden",
+      "## Other Sections",
+      "Archive of closed tickets",
+      "Single hit: status only",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "backlog-doc", content: doc }));
+
+    const result = (await Effect.runPromise(
+      handler({
+        key: "backlog-doc",
+        query: "Backlog top current queue 2026-12-25 open work sections status",
+      }),
+    )) as any;
+
+    expect(result.found).toBe(true);
+    expect(result.mode).toBe("in-entry-search");
+    expect(result.matches.length).toBeGreaterThan(0);
+    expect(result.totalMatches).toBe(result.matches.length);
+
+    // Line 4 matches 6 distinct tokens (top, current, queue, open, work, status),
+    // so it must rank strictly above single-token lines like line 1 (2026-12-25) or line 8 (status).
+    expect(result.matches[0].lineNumber).toBe(4);
+    expect(result.matches[0].line).toBe("Top items in the current queue: open work status review");
+    expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 1)).toBe(true);
+    expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 3)).toBe(true);
+    expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 6)).toBe(true);
+    // Unrelated lines do not match.
+    expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 2)).toBe(false);
+    expect(result.matches.some((m: { lineNumber: number }) => m.lineNumber === 7)).toBe(false);
+  });
+
+  it("in-entry search boosts exact-phrase matches strictly above out-of-order and partial token matches", async () => {
+    const doc = [
+      "header line",
+      "queue status for open work items", // all 3 tokens, out of order
+      "separator one",
+      "only open items here", // 1 token
+      "separator two",
+      "review the open work queue today", // exact phrase
+      "footer line",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "phrase-doc", content: doc }));
+
+    const result = (await Effect.runPromise(
+      handler({ key: "phrase-doc", query: "open work queue" }),
+    )) as any;
+
+    expect(result.mode).toBe("in-entry-search");
+    expect(result.totalMatches).toBe(3);
+    // Exact phrase match ranks #1, all-tokens out-of-order ranks #2, partial match ranks #3.
+    expect(result.matches.map((m: { lineNumber: number }) => m.lineNumber)).toEqual([5, 1, 3]);
+    expect(result.matches[0].line).toBe("review the open work queue today");
+    expect(result.matches[0].exactPhrase).toBe(true);
+    expect(result.matches[1].exactPhrase).toBeUndefined();
+  });
+
+  it("in-entry search includes deduplicated +/-1 line context without inflating totalMatches", async () => {
+    const doc = [
+      "line 0: before first",
+      "line 1: alpha target",
+      "line 2: shared middle",
+      "line 3: beta target",
+      "line 4: after second",
+      "line 5: filler",
+      "line 6: adjacent match A target",
+      "line 7: adjacent match B target",
+      "line 8: after adjacent",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "ctx-doc", content: doc }));
+
+    const result = (await Effect.runPromise(
+      handler({ key: "ctx-doc", query: "target" }),
+    )) as any;
+
+    expect(result.totalMatches).toBe(4);
+    expect(result.matches.map((m: { lineNumber: number }) => m.lineNumber)).toEqual([1, 3, 6, 7]);
+
+    // First match (line 1) gets both line 0 and line 2 as +/-1 context.
+    expect(result.matches[0].context).toEqual([
+      { lineNumber: 0, line: "line 0: before first" },
+      { lineNumber: 2, line: "line 2: shared middle" },
+    ]);
+    // Second match (line 3) does NOT duplicate shared line 2, only adds line 4.
+    expect(result.matches[1].context).toEqual([
+      { lineNumber: 4, line: "line 4: after second" },
+    ]);
+    // Adjacent matches (lines 6 & 7) do not include each other as context.
+    expect(result.matches[2].context).toEqual([
+      { lineNumber: 5, line: "line 5: filler" },
+    ]);
+    expect(result.matches[3].context).toEqual([
+      { lineNumber: 8, line: "line 8: after adjacent" },
+    ]);
+
+    // Global deduplication invariant: every emitted line number appears at most once.
+    const emittedLineNumbers: number[] = [];
+    for (const m of result.matches) {
+      emittedLineNumbers.push(m.lineNumber);
+      for (const c of m.context ?? []) {
+        emittedLineNumbers.push(c.lineNumber);
+      }
+    }
+    expect(new Set(emittedLineNumbers).size).toBe(emittedLineNumbers.length);
+  });
+
+  it("in-entry search and cross-entry search handle empty, whitespace, 2-char, and numeric queries cleanly", async () => {
+    const doc = [
+      "Milestone R1 shipped",
+      "Issue 42 resolved in TS",
+      "Plain filler row",
+    ].join("\n");
+    await Effect.runPromise(handler({ key: "short-doc", content: doc }));
+
+    // Empty / whitespace queries return empty matches cleanly.
+    const emptyRes = (await Effect.runPromise(handler({ key: "short-doc", query: "   " }))) as any;
+    expect(emptyRes.found).toBe(true);
+    expect(emptyRes.mode).toBe("in-entry-search");
+    expect(emptyRes.matches).toEqual([]);
+    expect(emptyRes.totalMatches).toBe(0);
+
+    // Meaningful 2-char and numeric tokens match in-entry and cross-entry.
+    const numRes = (await Effect.runPromise(handler({ key: "short-doc", query: "R1 42 TS" }))) as any;
+    expect(numRes.totalMatches).toBe(2);
+    expect(numRes.matches[0].lineNumber).toBe(1); // matches both "42" and "ts"
+    expect(numRes.matches[1].lineNumber).toBe(0); // matches "r1"
+
+    const crossRes = (await Effect.runPromise(handler({ query: "R1 42" }))) as any;
+    expect(crossRes.totalMatches).toBe(1);
+    expect(crossRes.matches[0].key).toBe("short-doc");
+
+    // All-short/stopword query falls back cleanly instead of returning empty.
+    const fallbackRes = (await Effect.runPromise(handler({ key: "short-doc", query: "in" }))) as any;
+    expect(fallbackRes.totalMatches).toBe(2);
+    expect(fallbackRes.matches.map((m: { lineNumber: number }) => m.lineNumber)).toEqual([1, 2]);
+
+    // Multi-word query with a short stopword ("in") does not match unrelated lines containing "in" (like "Plain").
+    const stopwordRes = (await Effect.runPromise(handler({ key: "short-doc", query: "in Milestone" }))) as any;
+    expect(stopwordRes.totalMatches).toBe(1);
+    expect(stopwordRes.matches[0].lineNumber).toBe(0);
+  });
 });
 
 describe("recall segmented retrieval", () => {
