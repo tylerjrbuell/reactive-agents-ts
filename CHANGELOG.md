@@ -1,3 +1,40 @@
+## [Unreleased] — v0.24.0 in preparation on `dev` (through #688, 2026-12-28)
+
+### Security, Approvals & Trust Grants
+- **Five approval postures:** `read-only`, `require-approval`, `edits-only`, `auto`, and opt-in `answer-for-me` presets over `ToolPolicyConfig`, with per-call `effectOf` classification (`read`, `write`, `destructive`) and an explicit red-line floor (`#674`).
+- **Scoped `TrustGrant`s & workspace trust:** SQLite-backed `TrustGrantStore`, batch approval coalescing, compound shell trust suggestions, `rax policy check` / `rax trust` CLI parity, one-time workspace trust prompt (`.rax/mcp.json` gating + Cortex modal), and unified 5-tab Cortex policy/config modal (`#665`, `#667`–`#669`, `#676`, `#681`).
+- **Fail-closed tool boundaries:** empty `allowedTools` fails closed, forbidden tools cannot be reached by misspelled names or allow-list overrides, approval pause preserves sibling tool calls in a batch, and `ApprovalRequested` is emitted on `CoreAgentEvent` (`#657`, `#674`).
+- **Durable & sub-agent approvals:** sub-agent approvals inherit the parent's `answer-for-me` judge and timeout (with per-backend judge deadlines: 10s `ollama`, 3s others), and continued/forked paused runs are answerable (`#642`, `#643`, `#645`).
+
+### Shell, Tools, MCP & Memory
+- **Classified shell & `builtins: "coding"`:** `classifyShellCommand` (`read`, `write`, `destructive`, `unknown`), productive non-lethal shell classification, pre-act shell-first orientation, `ShellResult` / `renderShellResult` / `parseShellResultText`, and confined `shell-execute({ background: true })` with capped output (`#659`, `#661`).
+- **Lazy 1-hop MCP auto-hydration & `<server>/*`:** `ToolService.registerLazyMCPServer` connects cold `<server>/<tool>` calls on first use; `<server>/*` in `allowedTools` grants loaded MCP server tools; `spawn-agents` expands and auto-hydrates MCP servers; Turn-0 `spawn-agent`/`spawn-agents`/`manage-agents`/`cortex` surface in `auto` mode (`#679`, `#685`).
+- **Anthropic `defer_loading` (adapter only) & opt-in additions:** adapter supports `deferLoading: true` and `tool_reference` results; opt-in `MemoryConfig.markdownSync`, observation masking with restorable spillover, and `.withReasoning({ modelEscalation })` (`#591`, `#592`, `#597`, `#598`).
+- **Pluggable `RunStore` / `BudgetStore` & durable `ChatSession`:** `.withDurableRuns({ store })` and `.withCostTracking({ store })` accept custom stores; `RunStore`-backed durable `ChatSession` DAG + `SessionSnapshot` replaces flattened history (`#677`, closes `#611`).
+
+### Kernel, Honesty, Cortex & CLI
+- **Honesty & outcome truthfulness:** new `TerminatedBy` member `budget_exceeded`; unbacked tool-claim, credited-value, and `groundedIds` identifier checks; empty tool results no longer count as evidence; structured output schema failures return `objectError` (`#658`, `#675`, `#677`).
+- **HIL R1–R4D & QA R6–R11 polish:** monotone tier observation caps (`3000/6000/12000/20000`), tokenized `recall(key, query)` search, KV-cache prefix stability, mid-tier compact schemas, post-runaway cascade break, dead `todoWrapUp` (`RA_TODO_WRAPUP`) removal, and `NO_COLOR` / `rax-diagnose` / `ChatTraceDrawer` / toast polish (`#660`, `#662`, `#670`–`#673`, `#678`, `#680`, `#682`–`#686`, `#688`).
+- **Cortex Ops & Reflexes:** typed `/api/ops` + `rax cortex <noun> <verb>`, Offer Cards, `rax reflex` (`rax autonomic` deprecated alias) + `scaffold`/`validate`, signed-by-default webhook Reflexes with replay protection, bulk clear-all memory, honest Deny/Dismiss/Deny-and-stop, answer receipt flags, and Chat Inspector Tool Surface tab (`#649`, `#650`, `#652`, `#653`, `#676`).
+
+## [0.23.0] — 2026-12-22
+
+Tagged at `225952981` (through PR #512).
+
+### Tool Boundary, Governance & A2A v1.0
+- **`ToolPolicyGate` at `ToolService.execute`:** fail-closed per-tool allow/deny/approval and atomic call/cost budgets enforced inside `ToolService.execute` for all callers, wired via `.withPolicy()` (`#417`, `#419`, `#438`).
+- **A2A v1.0 & governed delegation:** `/.well-known/agent-card.json`, `SendMessage`/`SendStreamingMessage`, JWS-signed Agent Cards, `tasks/cancel` run termination, C5 `RunAssessment` & contract, governed fleet schemas, canonical `AgentConfig` compilation, `withDurableRuns()` option truthfulness, and `agent.dispose()` background work join (`#368`, `#382`, `#383`, `#449`, `#454`, `#456`, `#457`, `#463`, `#470`, `#473`, `#474`).
+
+### Cortex Autonomics, Persistent Bot Mode & External MCP
+- **Autonomics & Reflexes:** 2-entity split in Cortex Studio with Identity/SOUL, Home Chat, 4-tier SQLite Memory (Pinned Core, Zettelkasten graph, zero-token `Tidy memory`), `CostService` budgets, zero-token gateway automation primitives, and connector-to-trigger bridge (`#486`, `#487`, `#494`).
+- **Persistent Bot Mode:** `BotHome` manifests compiled via `compileBotHomePolicy`, `WorkItem`/`DecisionGate` facts on `RunStore`, zero-token `StimulusPipeline`, `WaitService`, `BotLifecycleHooks` with single-hop `bot:send`, `rax bot` CLI, and Cortex Bot Inbox (`#420`–`#434`, `#470`, `#492`).
+- **Interactive steering, background processes & lazy MCP:** live user steering waking background work, subagent `/steer` and `/continue`, `shell-execute({ background: true })` + `manage-processes` + unified floating `Agents | Background processes` popover, and mid-run lazy MCP hydration (`#491`, `#496`, `#497`, `#500`, `#502`).
+- **Opt-in External Cortex MCP Server (`rax cortex --mcp`):** disabled by default (`404`); serves `POST /mcp` with 11 read-only tools by default, 9 write tools behind `--mcp-scopes read,write`, `request-guard`, and secret scrubbing (`#493`).
+
+### Differentiator Hardening, Evals & Harness Efficiency
+- **Differentiator fixes & unified evals:** `CostService` budget/cache-token accounting, OTLP hardening + default event redaction, optional `vec0` + bounded JS-cosine search, honest `verification` error status, Lift-Rule opt-in defaults in `@reactive-agents/reactive-intelligence`, unified `@reactive-agents/eval` ↔ Cortex `/api/evals`, Bedrock `cacheSystemPrompt` (`#371`), and 30-task local BFCL v4 receipt (`#458`).
+- **Harness efficiency:** current-turn projected context pressure gate, `STORED_RECALLABLE_REF` recall-overflow deadlock fix, budget-overrun schema compaction, `gpt-6*` `max_completion_tokens` family, `discover-tools` / `unresolved-steps` fixes, and efficiency polish (`#503`, `#508`, `#509`).
+
 ## [0.22.0] — 2026-12-17
 
 **BREAKING: read these upgrade notes before moving from v0.21.0.**
