@@ -1,11 +1,10 @@
 /**
  * The kernel loop: what one iteration does, in order, and how a pass ends.
  *
- * Source (read 2026-12-02): `KERNEL_TURN_OPERATIONS` in
+ * Source (read 2026-12-28): `KERNEL_TURN_OPERATIONS` in
  * packages/reasoning/src/kernel/loop/turn-operations.ts is the one ordered
  * list an iteration runs. Its operations map to capability folders under
  * packages/reasoning/src/kernel/capabilities/ like this:
- *   recall                      -> recall/recall-service.ts
  *   think (the kernel step)     -> reason/think.ts, then act/act.ts
  *   reactive-observer           -> reflect/reactive-observer.ts
  *   oracle-gate, early stop     -> decide/arbitrator.ts
@@ -14,11 +13,9 @@
  * An operation never ends the run itself: it proposes to the exit gate
  * (loop/exit-gate.ts); a denial continues the loop, an accept ends the pass.
  *
- * Six of the ten kernel capabilities are steps of that list. The other four
+ * Five of the nine kernel capabilities are steps of that list. The other four
  * (sense, comprehend, attend, verify) are code those steps call, so they are
- * drawn as "inside these steps", not as stops on the loop. The ontology lists
- * the ten capabilities in a reading order; the code does not run them as a
- * ten-stop chain, and this diagram follows the code.
+ * drawn as "inside these steps", not as stops on the loop.
  */
 import { arrow, box, defs, label, type SvgArt } from "./svg";
 import type { TextForm } from "./text";
@@ -35,7 +32,6 @@ interface Step {
 
 /** The kernel capabilities an iteration runs as steps, in code order. */
 export const LOOP_STEPS: readonly Step[] = [
-  { id: "recall", lines: ["bring back memory", "and skills"], line: "bring back memory and skills", text: "bring back relevant memory and skills" },
   { id: "reason", lines: ["assemble context,", "call the model"], line: "assemble context, call the model", text: "assemble the context and call the model (the think step)" },
   { id: "act", lines: ["guards check, then", "tools run and report"], line: "guards check, tools run and report", text: "guards check the tool calls, then the tools run and their results are recorded" },
   { id: "reflect", lines: ["score the iteration,", "detect loops"], line: "score the iteration, detect loops", text: "score the iteration and detect loops" },
@@ -51,24 +47,24 @@ const GATE_READS = "open work, evidence, verification";
 function wide(): SvgArt {
   const uid = "klw";
   const out: string[] = [defs(uid, 760, 400)];
-  const top = [24, 208, 392, 576];
-  out.push(label(104, 22, "A pass starts", "dg-s", "middle"), arrow(uid, "M104 30V61"));
-  LOOP_STEPS.slice(0, 4).forEach((s, i) => {
-    out.push(box(top[i]!, 64, 160, 76, { title: s.id, sub: s.lines, step: i }));
-    if (i > 0) out.push(arrow(uid, `M${top[i]! - 23} 102H${top[i]! - 3}`, { loop: true }));
+  const cols = [148, 356, 564];
+  out.push(label(236, 22, "A pass starts", "dg-s", "middle"), arrow(uid, "M236 30V61"));
+  LOOP_STEPS.slice(0, 3).forEach((s, i) => {
+    out.push(box(cols[i]!, 64, 176, 76, { title: s.id, sub: s.lines, step: i }));
+    if (i > 0) out.push(arrow(uid, `M${cols[i]! - 31} 102H${cols[i]! - 3}`, { loop: true }));
   });
-  out.push(arrow(uid, "M656 141V213", { loop: true }));
-  out.push(box(576, 216, 160, 76, { title: "decide", sub: LOOP_STEPS[4]!.lines, step: 4 }));
-  out.push(arrow(uid, "M575 254H555", { loop: true }));
-  out.push(box(392, 216, 160, 76, { title: "learn", sub: LOOP_STEPS[5]!.lines, step: 5 }));
-  out.push(arrow(uid, "M391 254H371", { loop: true }));
-  out.push(box(208, 216, 160, 76, { title: "exit gate", sub: ["reads open work,", "evidence, verification"], kind: "gate", step: 6 }));
-  out.push(arrow(uid, "M207 254H104V143", { loop: true }));
-  out.push(label(96, 192, "denied:", "dg-s", "end"), label(96, 209, "next iteration", "dg-s", "end"));
-  out.push(arrow(uid, "M288 293V329"), label(298, 316, "accepted"));
-  out.push(box(188, 332, 200, 52, { title: "The pass ends", sub: "with one outcome", kind: "accent" }));
+  out.push(arrow(uid, "M652 141V213", { loop: true }));
+  out.push(box(564, 216, 176, 76, { title: "decide", sub: LOOP_STEPS[3]!.lines, step: 3 }));
+  out.push(arrow(uid, "M563 254H535", { loop: true }));
+  out.push(box(356, 216, 176, 76, { title: "learn", sub: LOOP_STEPS[4]!.lines, step: 4 }));
+  out.push(arrow(uid, "M355 254H327", { loop: true }));
+  out.push(box(148, 216, 176, 76, { title: "exit gate", sub: ["reads open work,", "evidence, verification"], kind: "gate", step: 5 }));
+  out.push(arrow(uid, "M147 254H104V102H145", { loop: true }));
+  out.push(label(96, 174, "denied:", "dg-s", "end"), label(96, 191, "next iteration", "dg-s", "end"));
+  out.push(arrow(uid, "M236 293V329"), label(246, 316, "accepted"));
+  out.push(box(136, 332, 200, 52, { title: "The pass ends", sub: "with one outcome", kind: "accent" }));
   out.push(
-    box(420, 326, 316, 58, {
+    box(420, 326, 320, 58, {
       sub: ["Four more capabilities work inside these", `steps: ${INNER_CAPABILITIES.join(", ")}`],
       kind: "ghost",
       dashed: true,
@@ -79,26 +75,26 @@ function wide(): SvgArt {
 
 function narrow(): SvgArt {
   const uid = "kln";
-  const out: string[] = [defs(uid, 330, 730)];
+  const out: string[] = [defs(uid, 330, 658)];
   out.push(label(189, 18, "A pass starts", "dg-s", "middle"), arrow(uid, "M189 24V37"));
   LOOP_STEPS.forEach((s, i) => {
     const y = 40 + i * 72;
     out.push(box(64, y, 250, 56, { title: s.id, sub: s.line, step: i }));
     out.push(arrow(uid, `M189 ${y + 57}V${y + 69}`, { loop: true }));
   });
-  out.push(box(64, 472, 250, 56, { title: "exit gate", sub: GATE_READS, kind: "gate", step: 6 }));
-  out.push(arrow(uid, "M63 500H28V68H61", { loop: true }));
-  out.push(label(20, 548, "denied:"), label(20, 565, "next iteration"));
-  out.push(arrow(uid, "M189 529V583"), label(199, 560, "accepted"));
-  out.push(box(64, 586, 250, 52, { title: "The pass ends", sub: "with one outcome", kind: "accent" }));
+  out.push(box(64, 400, 250, 56, { title: "exit gate", sub: GATE_READS, kind: "gate", step: 5 }));
+  out.push(arrow(uid, "M63 428H28V68H61", { loop: true }));
+  out.push(label(20, 476, "denied:"), label(20, 493, "next iteration"));
+  out.push(arrow(uid, "M189 457V511"), label(199, 488, "accepted"));
+  out.push(box(64, 514, 250, 52, { title: "The pass ends", sub: "with one outcome", kind: "accent" }));
   out.push(
-    box(4, 654, 322, 62, {
+    box(4, 582, 322, 62, {
       sub: ["Four more capabilities work inside these", `steps: ${INNER_CAPABILITIES.join(", ")}`],
       kind: "ghost",
       dashed: true,
     }),
   );
-  return { w: 330, h: 730, body: out.join("") };
+  return { w: 330, h: 658, body: out.join("") };
 }
 
 export const kernelLoop = {
@@ -106,7 +102,7 @@ export const kernelLoop = {
   title: "The kernel loop: one iteration, step by step",
   desc:
     `A loop. A pass starts at ${LOOP_STEPS[0]!.id}, then runs ${LOOP_STEPS.slice(1).map((s) => s.id).join(", ")} and reaches the exit gate. ` +
-    "If the exit gate denies the exit, the loop returns to recall for the next iteration. If it accepts, the pass ends with one outcome.",
+    `If the exit gate denies the exit, the loop returns to ${LOOP_STEPS[0]!.id} for the next iteration. If it accepts, the pass ends with one outcome.`,
   caption:
     "One iteration of the kernel loop. A step that wants to end the pass proposes it to the exit gate; " +
     "a denial sends the loop round again. Hover or focus the diagram to step through the order.",
@@ -120,7 +116,7 @@ export const kernelLoop = {
       ...LOOP_STEPS.map((s) => `\`${s.id}\`: ${s.text}.`),
       {
         text: `Exit gate: reads ${GATE_READS}.`,
-        children: ["Denied: the loop returns to `recall` for the next iteration.", "Accepted: the pass ends with one outcome."],
+        children: [`Denied: the loop returns to \`${LOOP_STEPS[0]!.id}\` for the next iteration.`, "Accepted: the pass ends with one outcome."],
       },
     ],
     outro: [

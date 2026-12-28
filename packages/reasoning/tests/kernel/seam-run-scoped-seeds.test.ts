@@ -38,7 +38,7 @@ const PER_PASS_META_KEYS: Readonly<Record<string, readonly string[]>> = {
     "evidenceGroundingDone", "executionLane", "finalTurnThinkingAtActions", "gateBlockedTools",
     "groundingBlockRetry", "groundingRedirectCount", "guidanceCost", "kernelPass", "lastDialectObserved",
     "lastMissingRequiredCount", "lastShippedMcpTools", "lastShippedTools", "lastThinking", "lastThought",
-    "lastToolSchemaHash", "lastTriageSignature", "leanFinalTurnAtActions", "llmCallId", "missingRequiredTools",
+    "lastToolSchemaHash", "lastTriageSignature", "llmCallId", "missingRequiredTools",
     "pendingNativeToolCalls", "pendingToolCalls", "qualityCheckDone", "recoveryAlternativeCandidates",
     "recoveryFailedTools", "recoveryPending", "redirectCount", "riBudget", "stableToolList",
     "strictBudgetRefusal", "synthesisRetryCount", "thinkingOffIneffective",

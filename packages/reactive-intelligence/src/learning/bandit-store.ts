@@ -1,8 +1,9 @@
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { Database } from "@reactive-agents/runtime-shim";
 import type { DatabaseLike } from "@reactive-agents/runtime-shim";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 export type ArmStats = {
   readonly contextBucket: string;
@@ -42,8 +43,14 @@ type ArmRow = {
   updated_at: string;
 };
 
+const REACTIVE_AGENTS_HOME_PREFIX = "~/.reactive-agents/";
+
 const expandPath = (p: string): string => {
   if (p === ":memory:") return p;
+  if (p === "~/.reactive-agents") return resolveReactiveAgentsHome();
+  if (p.startsWith(REACTIVE_AGENTS_HOME_PREFIX)) {
+    return join(resolveReactiveAgentsHome(), p.slice(REACTIVE_AGENTS_HOME_PREFIX.length));
+  }
   if (p.startsWith("~/")) return homedir() + p.slice(1);
   return p;
 };

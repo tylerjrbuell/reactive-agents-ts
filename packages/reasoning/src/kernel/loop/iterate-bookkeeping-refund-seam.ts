@@ -34,7 +34,6 @@ import { Effect } from "effect";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { isPlanPosture } from "../policy/run-posture.js";
-import { planReconOn, reconEligibleSchemas } from "../policy/plan-recon.js";
 import {
   transitionState,
   type KernelInput,
@@ -107,14 +106,6 @@ export const isBookkeepingRound = (toolsThisStep: readonly string[]): boolean =>
   toolsThisStep.length > 0 && toolsThisStep.every((t) => BOOKKEEPING_TOOLS.has(t));
 
 /**
- * A plan-posture round (recon on) of recon calls, with at most `todo` beside
- * them: it gathered facts for the plan, no step of the budget. At least one
- * call must be a recon tool, so a todo-only plan round counts as it always did.
- */
-export const isReconRound = (toolsThisStep: readonly string[], reconTools: ReadonlySet<string>): boolean =>
-  toolsThisStep.some((t) => reconTools.has(t)) && toolsThisStep.every((t) => BOOKKEEPING_TOOLS.has(t) || reconTools.has(t));
-
-/**
  * The refund for the act round that just ended, or undefined when it does not
  * apply: not a seeded execute run, the pass spent no iteration (a think pass),
  * the round made a real call, the run is over, or the refund cap is reached.
@@ -129,14 +120,12 @@ export function proposeBookkeepingRefund(args: {
 }): { readonly state: KernelState; readonly options: KernelRunOptions } | undefined {
   const { state, input, options } = args;
   if (input.harness?.bookkeepingRefund === false) return undefined;
-  const planRecon = planReconOn(input);
-  if (isPlanPosture(input) && !planRecon) return undefined;
-  const modelList = !isPlanPosture(input) && (input.initialAdvisory?.length ?? 0) === 0;
+  if (isPlanPosture(input)) return undefined;
+  const modelList = (input.initialAdvisory?.length ?? 0) === 0;
   if (state.status === "done" || state.status === "failed") return undefined;
-  const reconTools = new Set(reconEligibleSchemas(input).map((t) => t.name));
-  const refundable = planRecon ? isReconRound(args.toolsThisStep, reconTools) : isBookkeepingRound(args.toolsThisStep);
+  const refundable = isBookkeepingRound(args.toolsThisStep);
   if (state.iteration <= args.iterationAtPassStart || !refundable) return undefined;
-  if (consecutiveBookkeepingRefunds(state, planRecon ? reconTools : undefined) >= MAX_CONSECUTIVE_BOOKKEEPING_REFUNDS) return undefined;
+  if (consecutiveBookkeepingRefunds(state) >= MAX_CONSECUTIVE_BOOKKEEPING_REFUNDS) return undefined;
   const issued = bookkeepingRefundsIssued(state);
   const halfCap = bookkeepingRefundCap(options.maxIterations, issued, options.configuredMaxIterations);
   const cap = modelList ? modelListRefundCap(halfCap) : halfCap;
@@ -149,9 +138,7 @@ export function proposeBookkeepingRefund(args: {
       actor: BOOKKEEPING_REFUND_ACTOR,
       authorityClass: authorityOf(BOOKKEEPING_REFUND_ACTOR),
       evidence: `iteration ${state.iteration} called only ${[...new Set(args.toolsThisStep)].join(", ")}`,
-      whatChanged: planRecon
-        ? "bookkeeping-refund: the plan recon round did not count against maxIterations"
-        : "bookkeeping-refund: the todo-only round did not count against maxIterations",
+      whatChanged: "bookkeeping-refund: the todo-only round did not count against maxIterations",
       iter: state.iteration,
     },
   });

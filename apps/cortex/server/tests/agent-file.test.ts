@@ -113,7 +113,7 @@ function richLabConfig(mcpServerIds: string[]): BuilderAgentConfig {
     fabricationGuard: { mode: "warn" },
     outputSchema: JSON.stringify({ type: "object", properties: { answer: { type: "string" } } }),
     outputSchemaOnParseFail: "throw",
-    harness: JSON.stringify({ planRecon: true }),
+    harness: JSON.stringify({ planBudget: true }),
     documents: JSON.stringify([{ source: "notes.md", content: "hello" }]),
     durableRuns: { enabled: true },
     approvalPolicy: { mode: "block", tools: ["file-write"], commands: ["git push"] },

@@ -78,7 +78,7 @@ describe("tool parameter projection keeps every ToolParameter field", () => {
     expect(KERNEL_SCHEMA.parameters[1]?.enum).toEqual(["json", "text"]);
   });
 
-  it("FC wire schema: semantic widens content, enum survives, compact drops only description", () => {
+  it("FC wire schema: semantic widens content, enum and description survive losslessly", () => {
     const [content, format] = KERNEL_SCHEMA.parameters;
     const contentWire = buildWireParameterSchema(content!, false);
     expect(contentWire.type).toBeUndefined();
@@ -88,7 +88,11 @@ describe("tool parameter projection keeps every ToolParameter field", () => {
       description: "Output format",
       enum: ["json", "text"],
     });
-    expect(buildWireParameterSchema(format!, true)).toEqual({ type: "string", enum: ["json", "text"] });
+    expect(buildWireParameterSchema(format!, true)).toEqual({
+      type: "string",
+      description: "Output format",
+      enum: ["json", "text"],
+    });
   });
 
   it("tool-observe heal map: semantic reaches the value-shape stage", async () => {

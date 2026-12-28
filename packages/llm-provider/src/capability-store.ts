@@ -45,8 +45,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { Schema } from "effect";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { CapabilitySchema, CURRENT_PROBE_VERSION, type Capability } from "./capability.js";
 import { normalizeModelId } from "./calibration.js";
 import type { CapabilityCache } from "./capability-resolver.js";
@@ -71,8 +71,7 @@ function capabilityStoreDir(): string {
   if (storeDirOverride) return storeDirOverride;
   const envDir = process.env.REACTIVE_AGENTS_CAPABILITY_STORE_DIR;
   if (envDir && envDir.length > 0) return envDir;
-  const home = process.env.HOME ?? os.homedir();
-  return path.join(home, ".reactive-agents", "capabilities");
+  return path.join(resolveReactiveAgentsHome(), "capabilities");
 }
 
 /**

@@ -18,9 +18,9 @@ import type { MessageContent } from "@reactive-agents/core";
  * Append-once KV-cache-stable projection (HIL R2): every tool result is
  * formatted ONCE at append time using the turn-independent window-scaled budget
  * (`recencyBudgetChars`, or `toolResultPreserveBudget` when explicitly pinned
- * via `toolResultBudgetChars`, plus per-ref escalation when stalled). There is
- * no `isLatest` recency-split and no retroactive `keepWithinHeadroom` second
- * pass, so historical messages remain byte-identical across turns until
+ * via `toolResultBudgetChars`). There is no `isLatest` recency-split, no
+ * mid-history `refEscalation` rewrite, and no retroactive `keepWithinHeadroom`
+ * second pass, so historical messages remain byte-identical across turns until
  * `compactHistoryStage` fires under context pressure, while bounded file-reads
  * up to 25% of inputBudget (<=32K chars) are never blindfolded. Full data stays
  * recoverable system-side via the ResultStore.
@@ -48,13 +48,6 @@ function renderThread(
   let trace: AssemblyTrace = c.trace;
   let full = 0;
   let summarized = 0;
-
-  // Aggregate escalation cap (2026-08-14): bounds the total extra chars granted
-  // across all stalled refs in one pass so simultaneous escalation cannot push
-  // the thread past the compaction threshold.
-  const AGGREGATE_ESCALATION_FRACTION = 0.5;
-  const aggregateEscalationCap = Math.round(c.capability.window * 4 * AGGREGATE_ESCALATION_FRACTION);
-  let escalationCharsGranted = 0;
 
   // 1. Opening user turn = goal on single-turn threads. Provider threads must
   // begin with a user message. For structured multi-turn session threads
@@ -134,22 +127,10 @@ function renderThread(
       const call = c.log.byKind("tool_called").find((x) => x.callId === e.callId);
       const toolName = call?.tool ?? stored.tool ?? "tool";
       const fullText = c.store.materialize(e.ref, "bullets");
-      const ESCALATION_FACTOR = 1.5;
-      const baseBudget =
+      const budget =
         c.capability.toolResultBudgetPinned === true
           ? c.capability.toolResultPreserveBudget
           : c.capability.recencyBudgetChars;
-      let escalationLevel = 0;
-      for (const p of c.assessment?.requirementProgress.values() ?? []) {
-        escalationLevel = Math.max(escalationLevel, p.refEscalation.get(e.ref) ?? 0);
-      }
-      let budget = baseBudget;
-      if (escalationLevel > 0) {
-        const requestedExtra = Math.round(baseBudget * ESCALATION_FACTOR * escalationLevel);
-        const grantedExtra = Math.max(0, Math.min(requestedExtra, aggregateEscalationCap - escalationCharsGranted));
-        budget = baseBudget + grantedExtra;
-        escalationCharsGranted += grantedExtra;
-      }
       // Bounded recall output is never re-spilled into preview+ref res_<hex>,
       // which would create an un-recallable spillover loop on paged reads.
       const RECALL_PASSTHROUGH_CAP_CHARS = 20_000;

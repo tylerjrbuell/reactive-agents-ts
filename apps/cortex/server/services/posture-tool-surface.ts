@@ -77,7 +77,7 @@ export const shellUsesClassifier = (posture: ToolPosture | undefined): boolean =
   posture !== undefined && usesLeanCore(posture);
 
 /** Default Turn-0 `tools.schemaBudget` (wire tokens) for `auto` / `answer-for-me` on local models. */
-export const AUTO_POSTURE_SCHEMA_BUDGET_LOCAL = 5200;
+export const AUTO_POSTURE_SCHEMA_BUDGET_LOCAL = 5600;
 
 /** Default Turn-0 `tools.schemaBudget` (wire tokens) for `auto` / `answer-for-me` on mid/large/frontier models. */
 export const AUTO_POSTURE_SCHEMA_BUDGET_CLOUD = 6000;

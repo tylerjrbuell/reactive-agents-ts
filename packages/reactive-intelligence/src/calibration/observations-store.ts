@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import {
   emptyObservations,
   OBSERVATIONS_SCHEMA_VERSION,
@@ -15,7 +15,7 @@ export interface StoreOptions {
 }
 
 function defaultBaseDir(): string {
-  return join(homedir(), ".reactive-agents", "observations");
+  return join(resolveReactiveAgentsHome(), "observations");
 }
 
 export function normalizeModelIdForFile(modelId: string): string {

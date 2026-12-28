@@ -55,8 +55,8 @@ const NOTION: readonly ToolSchema[] = catalog.map((t) => ({
 
 const WINDOW = 32768;
 const SYSTEM = "s".repeat(4000);
-/** What the allocator would spend shipping all 40 compact (the local tier's pinned rule). */
-const SPENT = NOTION.reduce((n, t) => n + schemaCostFor({ nativeFC: true }).compact(t), 0);
+/** What the allocator spends shipping the top-ranked Notion slice within a 4K budget. */
+const SPENT = NOTION.slice(0, 4).reduce((n, t) => n + schemaCostFor({ nativeFC: true }).full(t), 0);
 
 /** `schemaTokens: null` builds a context with no allocator spend at all. */
 const ctx = (messages: ProviderRequest["messages"] = [], schemaTokens: number | null = SPENT): AssemblyCtx => {

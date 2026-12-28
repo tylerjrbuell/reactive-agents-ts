@@ -20,7 +20,6 @@
  */
 import { describe, it, expect } from "bun:test";
 import {
-  callConstraintNote,
   compactToolDescription,
   formatToolSchemaCompact,
   type ToolSchema,
@@ -52,65 +51,48 @@ const ENUM_TOOL: ToolSchema = {
 };
 
 describe("compact format: call constraints are opt-in", () => {
-  it("flag off: the pre-change format (bare type, no note)", () => {
+  it("flag off: bare types, no description", () => {
     expect(formatToolSchemaCompact(ENUM_TOOL)).toBe(
       "- umami_get_metrics(websiteId: string, type: string, unit: string?)",
     );
     expect(formatToolSchemaCompact(GET_METRICS)).toBe("- umami_get_metrics(websiteId: string, type: string)");
   });
 
-  it("flag on: enum values replace the bare type, and the constraint follows", () => {
+  it("flag on: enum values replace the bare type, and full description follows", () => {
     const line = formatToolSchemaCompact(ENUM_TOOL, true);
     expect(line).toContain("type: url|referrer|browser");
     expect(line).toContain("websiteId: string");
-    expect(line).toContain(" — unit: Must be hour, day or month.");
+    expect(line).toContain(" — Get ranked metrics for a website.");
   });
 });
 
-describe("compactToolDescription — the one trimmer", () => {
+describe("compactToolDescription", () => {
   it("none: no prose", () => {
     expect(compactToolDescription(GET_METRICS, "none")).toBe("");
   });
 
-  it("constraints: value-constraint sentences only", () => {
-    expect(compactToolDescription(GET_METRICS, "constraints")).toBe(
-      "type is one of url, referrer, browser, os, device, country, event.",
-    );
-    expect(compactToolDescription(ENUM_TOOL, "constraints")).toBe("unit: Must be hour, day or month.");
+  it("constraints: lossless full tool description", () => {
+    expect(compactToolDescription(GET_METRICS, "constraints")).toBe(GET_METRICS.description);
+    expect(compactToolDescription(ENUM_TOOL, "constraints")).toBe(ENUM_TOOL.description);
   });
 
-  it("summary: first sentence plus constraint sentences, other prose dropped", () => {
-    expect(compactToolDescription(GET_METRICS, "summary")).toBe(
-      "Get ranked metrics for a website. type is one of url, referrer, browser, os, device, country, event.",
-    );
-  });
-
-  it("summary of a one-sentence description is that sentence", () => {
+  it("summary: first sentence of tool description", () => {
+    expect(compactToolDescription(GET_METRICS, "summary")).toBe("Get ranked metrics for a website.");
     expect(compactToolDescription(ENUM_TOOL, "summary")).toBe("Get ranked metrics for a website.");
     expect(compactToolDescription({ name: "x", description: "", parameters: [] }, "summary")).toBe("");
-  });
-
-  it("a tool with no constraint prose has an empty note", () => {
-    expect(
-      callConstraintNote({
-        name: "web-search",
-        description: "Search the web. Returns one of the best pages.",
-        parameters: [{ name: "query", type: "string", required: true }],
-      }),
-    ).toBe("");
   });
 });
 
 describe("names-and-types tool reference follows the flag", () => {
-  it("flag off: no constraint, no prose", () => {
+  it("flag off: no description", () => {
     const ref = buildToolReference("explore umami", [GET_METRICS], [], "names-and-types", "local");
     expect(ref).not.toContain("type is one of");
     expect(ref).not.toContain("Get ranked metrics");
   });
 
-  it("flag on: the constraint, no prose", () => {
+  it("flag on: full description preserved losslessly", () => {
     const ref = buildToolReference("explore umami", [GET_METRICS], [], "names-and-types", "local", true);
     expect(ref).toContain("type is one of url, referrer");
-    expect(ref).not.toContain("Get ranked metrics");
+    expect(ref).toContain("Get ranked metrics");
   });
 });

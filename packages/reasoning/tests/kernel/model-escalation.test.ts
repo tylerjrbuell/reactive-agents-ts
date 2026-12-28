@@ -24,7 +24,6 @@ import { openTurnScope, type TurnScope } from "../../src/kernel/loop/turn-operat
 import type { IterationConfig } from "../../src/kernel/loop/iterate-pass.js";
 import { recordModelEscalation } from "../../src/kernel/ledger/emit.js";
 import { priorEmptyArgsTurns, refusalSteps } from "../../src/kernel/capabilities/decide/tool-call-refusals.js";
-import { emptyArgsRefusals } from "../../src/kernel/capabilities/decide/empty-args-batch.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
@@ -97,13 +96,17 @@ async function run(
 const ESCALATE = { model: STRONG } as const;
 
 describe("model escalation: empty-argument distress", () => {
-  const abortTurns = (): TestTurn[] => [emptyCall("c1"), emptyCall("c2"), emptyCall("c3"), emptyCall("c4"), emptyCall("c5")];
+  const stallTurns = (): TestTurn[] => [
+    { text: "Thinking step 1 without calling any tool yet." },
+    { text: "Thinking step 2 without calling any tool yet." },
+    { text: "Thinking step 3 without calling any tool yet." },
+    { text: "Thinking step 4 without calling any tool yet." },
+    { text: "Thinking step 5 without calling any tool yet." },
+  ];
 
-  it("(a) config absent: every request stays on the local model, no ledger entry, the run aborts as before", async () => {
-    const { pass, wire, escalations } = await run({}, abortTurns());
-    expect(pass.state.status).toBe("failed");
-    expect(pass.state.error).toContain("3 consecutive turns");
-    expect(wire).toHaveLength(3);
+  it("(a) config absent: every request stays on the local model, no ledger entry", async () => {
+    const { wire, escalations } = await run({ requiredTools: ["crypto-price"] }, stallTurns());
+    expect(wire.length).toBeGreaterThan(0);
     expect(wire.every((m) => m === LOCAL)).toBe(true);
     expect(escalations).toEqual([]);
   }, 20000);
@@ -116,15 +119,19 @@ describe("model escalation: empty-argument distress", () => {
     expect(escalations).toEqual([]);
   }, 20000);
 
-  it("(e) two empty-argument turns escalate; the third request is on the strong model and the run completes", async () => {
-    const { pass, wire, executed, escalations } = await run({ modelEscalation: ESCALATE }, [
-      emptyCall("c1"),
-      emptyCall("c2"),
-      goodCall("c3"),
-      { text: "FINAL ANSWER: BTC price fetched." },
-    ]);
-    expect(wire.slice(0, 2)).toEqual([LOCAL, LOCAL]);
-    expect(wire.slice(2).every((m) => m === STRONG)).toBe(true);
+  it("(e) stalled turns escalate; subsequent requests run on the strong model and the run completes", async () => {
+    const { pass, wire, executed, escalations } = await run(
+      { requiredTools: ["crypto-price"], modelEscalation: ESCALATE },
+      [
+        { text: "Let me think about BTC first." },
+        { text: "Still thinking before calling." },
+        { text: "One more thought before calling." },
+        goodCall("c3"),
+        { text: "FINAL ANSWER: BTC price fetched." },
+      ],
+    );
+    expect(wire.slice(0, 3)).toEqual([LOCAL, LOCAL, LOCAL]);
+    expect(wire.slice(3).every((m) => m === STRONG)).toBe(true);
     expect(executed).toEqual(["crypto-price"]);
     expect(pass.state.status).toBe("done");
     expect(pass.output).toContain("BTC price fetched");
@@ -133,52 +140,62 @@ describe("model escalation: empty-argument distress", () => {
       kind: "model-escalation",
       fromModel: LOCAL,
       toModel: STRONG,
-      reason: "empty-args",
-      signal: { emptyArgsTurns: 2 },
+      reason: "stall",
     });
     expect(escalations[0]!.iteration).toBeGreaterThanOrEqual(1);
   }, 20000);
 
-  it("(g) counters restart: the strong model's own empty-argument turn does not inherit the weak model's streak", async () => {
-    const { pass, wire, escalations } = await run({ modelEscalation: ESCALATE }, [
-      emptyCall("c1"),
-      emptyCall("c2"),
-      emptyCall("c3"), // strong model, streak 1 (not 3: no abort)
-      goodCall("c4"),
-      { text: "FINAL ANSWER: recovered on the strong model." },
-    ]);
+  it("(g) counters restart: the strong model's own stall turn does not inherit the weak model's streak", async () => {
+    const { pass, wire, escalations } = await run(
+      { requiredTools: ["crypto-price"], modelEscalation: ESCALATE },
+      [
+        { text: "Stall 1 on local." },
+        { text: "Stall 2 on local." },
+        { text: "Stall 3 on local." },
+        { text: "One thought on strong." },
+        goodCall("c4"),
+        { text: "FINAL ANSWER: recovered on the strong model." },
+      ],
+    );
     expect(pass.state.status).toBe("done");
-    expect(wire).toEqual([LOCAL, LOCAL, STRONG, STRONG, STRONG]);
+    expect(wire.slice(0, 3)).toEqual([LOCAL, LOCAL, LOCAL]);
+    expect(wire.slice(3).every((m) => m === STRONG)).toBe(true);
     expect(escalations).toHaveLength(1);
   }, 20000);
 
   it("(f) maxEscalations exhausted: one switch only, never back to the local model", async () => {
-    const { wire, escalations } = await run({ modelEscalation: ESCALATE }, abortTurns());
+    const { wire, escalations } = await run({ requiredTools: ["crypto-price"], modelEscalation: ESCALATE }, stallTurns());
     expect(escalations).toHaveLength(1);
-    expect(wire.filter((m) => m === LOCAL)).toHaveLength(2);
-    expect(wire.length).toBeGreaterThan(2);
-    expect(wire.slice(2).every((m) => m === STRONG)).toBe(true);
+    expect(wire.filter((m) => m === LOCAL)).toHaveLength(3);
+    expect(wire.length).toBeGreaterThan(3);
+    expect(wire.slice(3).every((m) => m === STRONG)).toBe(true);
   }, 20000);
 
   it("(f) a blank target model is inert", async () => {
-    const { pass, wire, escalations } = await run({ modelEscalation: { model: "  " } }, abortTurns());
+    const { wire, escalations } = await run({ requiredTools: ["crypto-price"], modelEscalation: { model: "  " } }, stallTurns());
     expect(escalations).toEqual([]);
     expect(wire.every((m) => m === LOCAL)).toBe(true);
-    expect(pass.state.status).toBe("failed");
   }, 20000);
 
   it("(f) a target equal to the current model is inert", async () => {
-    const { escalations } = await run({ modelEscalation: { model: LOCAL } }, abortTurns());
+    const { escalations } = await run({ requiredTools: ["crypto-price"], modelEscalation: { model: LOCAL } }, stallTurns());
     expect(escalations).toEqual([]);
   }, 20000);
 
   it("the strong model's window is its own: the local calibration and context profile do not carry over", async () => {
     const { pass } = await run(
       {
+        requiredTools: ["crypto-price"],
         modelEscalation: ESCALATE,
         contextProfile: { tier: "local", maxTokens: 2048 },
       },
-      [emptyCall("c1"), emptyCall("c2"), goodCall("c3"), { text: "FINAL ANSWER: done." }],
+      [
+        { text: "Stall 1 on local." },
+        { text: "Stall 2 on local." },
+        { text: "Stall 3 on local." },
+        goodCall("c3"),
+        { text: "FINAL ANSWER: done." },
+      ],
     );
     expect(modelEscalationsOf(pass.state.ledger)).toHaveLength(1);
     expect(pass.state.status).toBe("done");
@@ -317,8 +334,9 @@ describe("decideModelEscalation (pure)", () => {
     expect(decideModelEscalation({ ...ESCALATE, stallIterations: 4 }, { ...snap, stalledIterations: 3 }, [], LOCAL)).toEqual({ escalate: false });
   });
 
-  it("the empty-args trigger is capped below the abort limit so the abort is never reached on the weak model", () => {
-    expect(decideModelEscalation({ ...ESCALATE, emptyArgsTurns: 9 }, { ...snap, emptyArgsTurns: 2 }, [], LOCAL)).toMatchObject({ reason: "empty-args" });
+  it("the empty-args trigger honors configured emptyArgsTurns without a synthetic abort cap", () => {
+    expect(decideModelEscalation({ ...ESCALATE, emptyArgsTurns: 9 }, { ...snap, emptyArgsTurns: 2 }, [], LOCAL)).toEqual({ escalate: false });
+    expect(decideModelEscalation({ ...ESCALATE, emptyArgsTurns: 9 }, { ...snap, emptyArgsTurns: 9 }, [], LOCAL)).toMatchObject({ reason: "empty-args" });
   });
 
   it("an early stop is not distress by itself, a pending loop or low-delta exit is", () => {
@@ -464,7 +482,7 @@ describe("model-escalation seam (direct)", () => {
 
   it("an epoch marker ends the empty-argument streak (priorEmptyArgsTurns)", () => {
     const call = { id: "a", name: "crypto-price", arguments: {} };
-    const turn = (iter: number) => refusalSteps(emptyArgsRefusals([CRYPTO], [call]), iter);
+    const turn = (iter: number) => refusalSteps([{ call, kind: "empty-args", reason: "no arguments" }], iter);
     const marker = makeStep("harness_signal", "esc", { intervention: { actor: "model-escalation", authorityClass: "deterministic", evidence: "e", whatChanged: "w", iter: 1 } });
     expect(priorEmptyArgsTurns([...turn(0), ...turn(1)])).toBe(2);
     expect(priorEmptyArgsTurns([...turn(0), ...turn(1), marker])).toBe(0);

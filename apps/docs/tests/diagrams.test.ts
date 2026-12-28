@@ -240,7 +240,6 @@ describe("diagrams: every claim is read back from the code", () => {
     const list = ops.slice(ops.indexOf("export const KERNEL_TURN_OPERATIONS = ["));
     // operation -> the capability it belongs to (see the header of kernel-loop.ts)
     const order = [
-      ["recall", "recall"],
       ["think", "reason"],
       ["reactive-observer", "reflect"],
       ["oracle-gate", "decide"],

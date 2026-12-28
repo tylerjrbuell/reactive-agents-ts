@@ -156,8 +156,8 @@ describe("each former overlay maps onto its AgentConfig path", () => {
     expect(merged.reasoning?.harness).toEqual({ verboseRules: true, toolIndex: true });
   });
 
-  it("plan harness switches (planRecon, planBudget, wrapUpReserve, planToolCatalog) reach reasoning.harness and the framework's schema accepts them", () => {
-    const harness = { planRecon: true, planBudget: false, wrapUpReserve: true, planToolCatalog: false };
+  it("plan harness switches (planBudget, planToolCatalog) reach reasoning.harness and the framework's schema accepts them", () => {
+    const harness = { planBudget: false, planToolCatalog: false };
     const config = cortexParamsToAgentConfig({ provider: "test", harness });
     expect(config.reasoning?.harness).toEqual(harness);
     expect(Either.isRight(Schema.decodeUnknownEither(AgentConfigSchema)(config))).toBe(true);

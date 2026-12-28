@@ -19,14 +19,11 @@ function indexLine(ts: ToolSchema): string {
 }
 
 /**
- * The index tools that ship as callable wire stubs on native FC (harness tools
- * never; `maxEntries` caps them like the index text). Empty when the driver is
- * not native FC: the index text lists them instead.
+ * Index tools no longer ship as empty-parameter native-FC wire stubs (removed
+ * with INDEX_STUB_WIRE_PROFILE); they are listed in the prompt index text.
  */
-export function indexStubTools(listed: readonly ToolSchema[], nativeFC: boolean, maxEntries?: number): readonly ToolSchema[] {
-  if (!nativeFC) return [];
-  const lines = listed.filter((ts) => !isHarnessTool(ts));
-  return maxEntries && maxEntries > 0 && lines.length > maxEntries ? lines.slice(0, maxEntries) : lines;
+export function indexStubTools(_listed: readonly ToolSchema[], _nativeFC: boolean, _maxEntries?: number): readonly ToolSchema[] {
+  return [];
 }
 
 /**

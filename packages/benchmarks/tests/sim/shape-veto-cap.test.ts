@@ -7,7 +7,7 @@ import { verdictOf } from "./matrix.js";
 import { runArm } from "./run-shape.js";
 
 const hint = findMechanism("parallelToolHint")!;
-const wrap = findMechanism("wrapUpReserve")!;
+const budget = findMechanism("budgetAnswerTurn")!;
 
 describe("shape 4: correct derived answer vetoed as fabrication (rw-6)", () => {
   it("a projection beyond measured timings (no comparison claim) ships with an advisory, not a terminal failure", async () => {
@@ -19,9 +19,9 @@ describe("shape 4: correct derived answer vetoed as fabrication (rw-6)", () => {
     expect(off.meetsIdeal).toBe(true);
   }, 30000);
 
-  it("no swept mechanism repairs it: wrapUpReserve is inert", async () => {
+  it("no swept mechanism repairs it: budgetAnswerTurn is inert", async () => {
     const off = await runArm(fabricationVeto, armConfig());
-    const on = await runArm(fabricationVeto, armConfig(wrap));
+    const on = await runArm(fabricationVeto, armConfig(budget));
     expect(verdictOf(off, on)).toBe("inert");
   }, 30000);
 });

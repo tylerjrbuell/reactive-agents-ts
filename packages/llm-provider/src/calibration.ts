@@ -54,6 +54,7 @@
 import { Schema } from "effect";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import type { ProviderAdapter } from "./adapter.js";
 import { checkDigest, getLiveDigest, reportModelDigestStale } from "./model-digest.js";
 import type { ToolCallObservation } from "@reactive-agents/memory";
@@ -218,8 +219,7 @@ function calibrationCandidatePaths(modelId: string): string[] {
   }
 
   // Try user cache
-  const userHome = process.env.HOME ?? "~";
-  prebakedCandidates.push(path.join(userHome, ".reactive-agents", "calibrations", `${key}.json`));
+  prebakedCandidates.push(path.join(resolveReactiveAgentsHome(), "calibrations", `${key}.json`));
   return prebakedCandidates;
 }
 

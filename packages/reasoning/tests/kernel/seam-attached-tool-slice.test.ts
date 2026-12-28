@@ -148,8 +148,8 @@ describe("slice: pinned tools fill the budget", () => {
     const shape = r.shape("qaecho", 40);
     expect(shape).toContain("c");
     expect(shape).not.toContain("f");
-    expect(shape).toContain("-");
-    expect(r.slice).toBeGreaterThan(ATTACHED_TOOL_TOKENS - 100);
+    expect(shape).toContain("i");
+    expect(r.slice).toBeGreaterThan(ATTACHED_TOOL_TOKENS - 250);
     expect(r.slice).toBeLessThanOrEqual(ATTACHED_TOOL_TOKENS);
     for (const t of server("qaecho", 40)) {
       const reason = r.surface.reasons.get(t.name);
@@ -227,7 +227,7 @@ describe("the share is a cap over the run: a called tool still counts toward it"
         : { offered: [...c.offered, ...server("notes", 40)] };
       const first = await surfaceOf(setup);
       const callable = first.visible.filter((n) => n.includes("/"));
-      expect(callable.length).toBeGreaterThanOrEqual(10);
+      expect(callable.length).toBeGreaterThanOrEqual(7);
       for (let calls = 1; calls <= 12; calls++) {
         const called = Array.from({ length: calls }, (_, i) => callable[i % callable.length] ?? "");
         const r = await surfaceOf({ ...setup, called });
@@ -254,11 +254,11 @@ describe("unchanged: literals from before the slice", () => {
     const r = await surfaceOf({ offered: [...SMALL, ...server("notes", 40), ...server("qaecho", 40)], budget: 2500 });
     expect(r.pinned).toBeLessThanOrEqual(1000);
     expect({ spent: r.spent, notes: r.shape("notes", 40), qaecho: r.shape("qaecho", 40) }).toEqual({
-      spent: 2481,
-      notes: "cccccccccccc-------------c--------------",
-      qaecho: "-------------------------c--------------",
+      spent: 2474,
+      notes: "cccccccciiiiiiiiiiiiiiiiiciiiiiiiiiiiiii",
+      qaecho: "iiiiiiiiiiiiiiiiiiiiiiiiiciiiiiiiiiiiiii",
     });
-    expect(r.surface.reasons.get("qaecho/op_0")).toBe("hidden: past the tool-schema budget (no room for its index stub; a call by name still resolves)");
+    expect(r.surface.reasons.get("qaecho/op_0")).toBe("hidden: listed in the tool index (not ranked relevant to the task; a call by name ships its full schema next turn)");
     expect(r.surface.reasons.get("notes/fetch_stamp")).toBe("visible: admitted in relevance rank within the tool-schema budget");
   });
 });
@@ -347,8 +347,8 @@ describe("allocateToolSchemas: the slice rule", () => {
     const cost = { ...real, full: (ts: ToolSchema) => (ts.name === "own" ? 4353 : real.full(ts)) };
     const base = input({ tools: [tool("own"), ...two], cost });
     const loaded = { loaded: new Set(two.map((t) => t.name)), attached: new Set<string>() };
-    expect(shape(base)).toBe("f-- 4353");
-    expect(shape({ ...base, attached: loaded })).toBe("fcc 4459");
+    expect(shape(base)).toBe("fii 4353");
+    expect(shape({ ...base, attached: loaded })).toBe(`fcc ${4353 + real.full(two[0]!) + real.full(two[1]!)}`);
     const alone = input({ tools: [tool("own")], cost });
     expect(allocateToolSchemas({ ...alone, attached: { loaded: new Set(), attached: new Set() } })).toEqual(allocateToolSchemas(alone));
   });

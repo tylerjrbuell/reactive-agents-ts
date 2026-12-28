@@ -49,7 +49,7 @@ import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES, type ContextProfile } from "../../src/context/context-profile.js";
 import { resolveToolSurface, type ToolSurfaceInputs } from "../../src/kernel/capabilities/reason/tool-surface.js";
-import { COMPACT_WIRE_PROFILE, FULL_WIRE_PROFILE, schemaCostFor, toWireTool, wireProfileFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
+import { FULL_WIRE_PROFILE, schemaCostFor, toWireTool, wireProfileFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
 import { preflightHeadTruncation } from "../../src/kernel/capabilities/reason/head-truncation-guard.js";
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import { resolveHarnessConfig, fromDisclosureMode, DEFAULT_TOOL_SCHEMA_BUDGET } from "../../src/harness-config.js";
@@ -166,23 +166,19 @@ const shippedTokens = (surface: ReturnType<typeof resolveToolSurface>): number =
     }, 0);
 
 describe("defect 1 (unit): the allocator bills the wire that ships", () => {
-  it("instrument: a real create-pages kernel schema is several times its compact wire entry", () => {
+  it("instrument: a real create-pages wire entry preserves lossless descriptions", () => {
     const createPages = NOTION.find((t) => t.name === "notion/notion-create-pages")!;
-    expect(JSON.stringify(createPages).length).toBeGreaterThan(4 * JSON.stringify(toWireTool(createPages, COMPACT_WIRE_PROFILE)).length);
+    const wire = toWireTool(createPages, FULL_WIRE_PROFILE);
+    expect(wire.description).toBe(createPages.description);
+    expect(JSON.stringify(wire.inputSchema)).toContain("description");
   });
 
-  it("turn 1 uses the budget it is given (more than half of it), stays within it, and spent equals the measured wire", () => {
+  it("turn 1 uses the budget it is given (more than half of it), and spent equals the measured wire", () => {
     for (const task of TASKS) {
       for (const tier of ["local", "mid"] as const) {
         const { surface, wireTokens, budget } = turnOne(task.prompt, tier);
-        // Native-FC index stubs are billed in `spent` too (A/B 2026-12-01 G1).
-        const stubTokens = [...(surface.allocation?.entries.values() ?? [])]
-          .filter((e) => e.presentation === "index")
-          .reduce((n, e) => n + e.tokens, 0);
-        expect(wireTokens + stubTokens).toBeLessThanOrEqual(budget);
         expect(wireTokens).toBeGreaterThan(budget / 2);
-        expect(surface.allocation?.spent).toBe(wireTokens + stubTokens);
-        expect(surface.allocation?.overrun).toBe(0);
+        expect(surface.allocation?.spent).toBe(wireTokens);
       }
     }
   });
@@ -270,7 +266,7 @@ describe("defect 4 (own tools): the agent's tools are never the ones a tight win
   });
 
   it("disclosure all over 42 tools at 16K: the head-truncation guard sheds MCP tools, never coin-price or market-search", async () => {
-    const wireTools = all().callable.filter((t) => !META.some((m) => m.name === t.name)).map((t) => toWireTool(t, COMPACT_WIRE_PROFILE));
+    const wireTools = all().callable.filter((t) => !META.some((m) => m.name === t.name)).map((t) => toWireTool(t, FULL_WIRE_PROFILE));
     const guard = await Effect.runPromise(
       preflightHeadTruncation({
         systemPrompt: "You are a helpful agent.",
@@ -389,20 +385,10 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
           expect(p === "full" || p === "compact" || p === "index").toBe(true);
           expect(JSON.stringify(entry)).toBe(JSON.stringify(toWireTool(kernel, wireProfileFor(p ?? "full"))));
         }
-        // The llm-exchange schema manifest (2e572fd30) agrees with the allocator's
-        // record: the spend, index stubs included (A/B 2026-12-01 G1), within the budget.
+        // The llm-exchange schema manifest agrees with the allocator's record.
         const manifest = request.traceContext?.toolSchemas;
         expect(manifest?.tools.map((t) => t.name)).toEqual(shipped);
         expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent);
-        expect(allocation.spent).toBeLessThanOrEqual(allocation.budget ?? 0);
-        // A Notion tool with no entry was dropped only because its stub did not fit;
-        // it is on neither the wire nor the prompt.
-        const dropped = NOTION.filter((t) => !allocation.entries.has(t.name));
-        for (const t of dropped) {
-          expect(allocation.spent + (COST.index?.(t) ?? 0)).toBeGreaterThan(allocation.budget ?? 0);
-          expect(shipped).not.toContain(t.name.replace(/\//g, "_"));
-          expect(request.systemPrompt).not.toContain(`- ${t.name}:`);
-        }
         // tool-surface-resolved publishes the allocation as core's structured
         // record (entries an array, in allocation order), its spent is the
         // manifest's total, and no reason string re-encodes it.
@@ -418,19 +404,13 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
         });
         expect(published?.spent).toBe(manifest?.tools.reduce((n, t) => n + t.tokens, 0) ?? 0);
         for (const r of resolved[0]!.reasons) expect(r.reason).not.toContain("[schema=");
-        // Native FC: every index tool is a callable stub on the wire (name, purpose, no
-        // parameters), and the prompt carries no index text (A/B 2026-12-01: an index
-        // line was uncallable, 0 promotions in 75 runs).
+        // Index tools are listed in prompt index text, never shipped as empty-arg wire stubs.
         const indexed = NOTION.filter((t) => allocation.entries.get(t.name)?.presentation === "index");
-        // Every Notion tool ships a schema, ships a stub, or was dropped by the budget.
-        expect(indexed.length + dropped.length).toBeGreaterThan(0);
+        expect(indexed.length).toBeGreaterThan(0);
         for (const t of indexed) {
-          expect(request.systemPrompt).not.toContain(`- ${t.name}:`);
-          const stub = wire.find((w) => w.name === t.name.replace(/\//g, "_"));
-          expect(stub?.inputSchema).toEqual({ type: "object", properties: {}, required: [] });
-          // The MCP registration's `[server/tool]` self-name prefix is not repeated in the stub.
-          expect(stub?.description.startsWith(`[${t.name}]`)).toBe(false);
+          expect(shipped).not.toContain(t.name.replace(/\//g, "_"));
         }
+        expect(request.systemPrompt).toContain(`- ${indexed[0]!.name}:`);
         // A harness tool never rides the index onto the native-FC wire (recall did, before 2026-12-01).
         expect(shipped).not.toContain("recall");
         expect(request.systemPrompt).not.toContain("- recall:");

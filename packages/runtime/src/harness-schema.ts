@@ -85,7 +85,6 @@ export const HarnessConfigSchema = Schema.Struct({
    * `RA_BUDGET_ANSWER_TURN=0`) to turn it off.
    */
   budgetAnswerTurn: Schema.optional(Schema.Boolean),
-  wrapUpReserve: Schema.optional(Schema.Boolean),
   /**
    * Lean thinking. Opt-in: on a thinking model, a tool-selection turn (tools
    * on the wire, last tool result not a failure) is requested with
@@ -122,21 +121,12 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   autoTick: Schema.optional(Schema.Boolean),
   /**
-   * Bookkeeping refund: a round that only called `todo` (or, in plan posture
-   * with `planRecon`, only recon tools) does not count against
+   * Bookkeeping refund: a round that only called `todo` does not count against
    * `maxIterations`. Seeded-plan runs: at most half the budget is refunded. A
    * list the model wrote itself: at most 2 refunds per pass and 4 per run.
    * Default ON; `false` or `RA_BOOKKEEPING_REFUND=0` turns it off.
    */
   bookkeepingRefund: Schema.optional(Schema.Boolean),
-  /**
-   * Plan recon: under plan posture the model may call tools whose effect is
-   * `read` (bounded: 6 calls per run, 2 per tool) to look up facts the plan
-   * needs. Each successful result is recorded as a plan finding (`Plan.findings`)
-   * and seeds the execute run. Default OFF pending an ablation; `true` or
-   * `RA_PLAN_RECON=1` turns it on.
-   */
-  planRecon: Schema.optional(Schema.Boolean),
   /**
    * Parallel tool hint: a short prompt line telling the model it may make
    * independent tool calls together in one reply. `true` shows it only when
@@ -148,15 +138,6 @@ export const HarnessConfigSchema = Schema.Struct({
    * `RA_PARALLEL_TOOL_HINT=0` (or `off`) turns it off, `=always` forces it.
    */
   parallelToolHint: Schema.optional(Schema.Union(Schema.Boolean, Schema.Literal("always"))),
-  /**
-   * Lean final turn: once the run's declared tool work is done and only the
-   * answer is left, the next think call ships with no tools and no thinking
-   * allowance. Opt-in, default OFF: the 2026-11-18 ablation rejected it
-   * (significant accuracy loss on a small local model, where the turn fired
-   * before all named inputs were read). It stays off until a re-ablation
-   * clears it. Env: `RA_LEAN_FINAL_TURN=1`.
-   */
-  leanFinalTurn: Schema.optional(Schema.Boolean),
   /**
    * Resource meter: each iteration's request ends with one short line (at
    * most 25 tokens) naming what the run has left: share of the context window

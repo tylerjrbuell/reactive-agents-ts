@@ -58,15 +58,14 @@ import type { ContextProfile } from "../../../context/context-profile.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import type { RunPosture } from "@reactive-agents/core";
 import { PLAN_POSTURE_TOOLS, planPostureBlockMessage } from "../../policy/run-posture.js";
-import { planTurnTools, type PlanReconInput } from "../../policy/plan-recon.js";
 import type {
+  KernelInput,
   KernelState,
   ToolServiceInstance,
 } from "../../state/kernel-state.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { conversationChars } from "../attend/recall-read.js";
 import { standingRunControl } from "../../utils/run-control-race.js";
-import { maxIterationsOf } from "../../state/max-iterations.js";
 
 /**
  * Marks a call refused before execution (tool policy, call budget, approval,
@@ -268,29 +267,21 @@ export interface ToolPolicy {
   readonly forbiddenTools?: readonly string[];
   /** Run posture: `"plan"` blocks every tool (`PLAN_POSTURE_TOOLS` is empty) and, unlike the META bypass, applies to META tools too. */
   readonly posture?: RunPosture;
-  /** Plan recon (opt-in): read-only tools plan posture still lets run this turn (`policy/plan-recon.ts`). Absent ⇒ none. */
-  readonly reconAllowed?: ReadonlySet<string>;
 }
 
 /**
  * Policy fields a `KernelInput` carries (act.ts spreads this at both gate sites).
- * `state` + `steps` (+ `pending`: calls dispatched earlier in the same batch) let
- * plan recon enforce its budget at the gate; without the recon flag they are unread.
  */
 export function toolPolicyFromInput(
-  input: PlanReconInput,
-  state?: Pick<KernelState, "iteration" | "meta">,
+  input: Pick<KernelInput, "posture" | "allowedTools">,
+  _state?: Pick<KernelState, "iteration" | "meta">,
   steps: readonly ReasoningStep[] = [],
-  pending: readonly { readonly name: string }[] = [],
-): Pick<ToolPolicy, "allowedTools" | "posture" | "reconAllowed"> {
-  const recon = input.posture === "plan" && input.harness?.planRecon === true && state !== undefined
-    ? planTurnTools(input, { iteration: state.iteration, maxIterations: maxIterationsOf(state.meta), steps, pending: pending.map((c) => c.name) }).recon
-    : undefined;
+  _pending: readonly { readonly name: string }[] = [],
+): Pick<ToolPolicy, "allowedTools" | "posture"> {
   const effectiveAllowed = dynamicAllowedFromLoadedMcp(input.allowedTools, steps);
   return {
     ...(effectiveAllowed !== undefined ? { allowedTools: effectiveAllowed } : {}),
     ...(input.posture === "plan" ? { posture: input.posture } : {}),
-    ...(recon !== undefined ? { reconAllowed: recon } : {}),
   };
 }
 
@@ -324,8 +315,8 @@ export function forbiddenToolsFromContract(contract?: TaskContract): readonly st
 }
 
 export function evaluateToolPolicy(toolName: string, policy: ToolPolicy): ToolPolicyDecision {
-  if (policy.posture === "plan" && !PLAN_POSTURE_TOOLS.has(toolName) && policy.reconAllowed?.has(toolName) !== true) {
-    return { blocked: true, message: planPostureBlockMessage(toolName, policy.reconAllowed !== undefined) };
+  if (policy.posture === "plan" && !PLAN_POSTURE_TOOLS.has(toolName)) {
+    return { blocked: true, message: planPostureBlockMessage(toolName) };
   }
   if (META_TOOLS.has(toolName)) return { blocked: false };
   const forbidden = policy.forbiddenTools ?? [];

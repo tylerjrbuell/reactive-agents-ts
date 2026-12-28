@@ -28,7 +28,6 @@
  * `loop/model-escalation-seam.ts`. Pure and Effect-free so it is unit-testable.
  */
 import type { ModelEscalationReason } from "@reactive-agents/core";
-import { MAX_CONSECUTIVE_EMPTY_ARGS_TURNS } from "../capabilities/decide/empty-args-batch.js";
 import { entriesOfKind, type ModelEscalationEntry, type ModelEscalationSignal, type RunLedger } from "../ledger/run-ledger.js";
 
 /**
@@ -99,10 +98,7 @@ export function decideModelEscalation(
   if (modelEscalationsOf(ledger).length >= Math.max(0, Math.floor(config.maxEscalations ?? DEFAULT_MAX_MODEL_ESCALATIONS))) {
     return { escalate: false };
   }
-  const emptyArgsAt = Math.min(
-    Math.max(1, Math.floor(config.emptyArgsTurns ?? DEFAULT_ESCALATION_EMPTY_ARGS_TURNS)),
-    MAX_CONSECUTIVE_EMPTY_ARGS_TURNS - 1,
-  );
+  const emptyArgsAt = Math.max(1, Math.floor(config.emptyArgsTurns ?? DEFAULT_ESCALATION_EMPTY_ARGS_TURNS));
   if (snapshot.emptyArgsTurns >= emptyArgsAt) return { escalate: true, reason: "empty-args", toModel };
   const stalledAt = Math.max(1, Math.floor(config.stallIterations ?? DEFAULT_ESCALATION_STALL_ITERATIONS));
   const stalled =

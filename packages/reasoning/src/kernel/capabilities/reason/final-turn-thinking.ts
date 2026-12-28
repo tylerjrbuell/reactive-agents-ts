@@ -48,7 +48,7 @@ import { emitGuardFired } from "../../utils/diagnostics.js";
 import { transitionState, type KernelContext, type KernelState } from "../../state/kernel-state.js";
 import { guardDisabled, type ResolvedHarness } from "../../../harness-config.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
-import { answerOnlyFacts, isAnswerOnly, type AnswerOnlyFacts } from "./lean-final-turn.js";
+import { answerOnlyFacts, isAnswerOnly, type AnswerOnlyFacts } from "./answer-only-facts.js";
 
 // Interface merging keeps kernel-state.ts (LOC-pinned) untouched.
 declare module "../../state/kernel-state.js" {

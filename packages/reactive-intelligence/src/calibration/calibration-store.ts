@@ -1,15 +1,20 @@
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { Database } from "@reactive-agents/runtime-shim";
 import type { DatabaseLike } from "@reactive-agents/runtime-shim";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { ModelCalibration } from "../types.js";
 import type { Capability } from "@reactive-agents/llm-provider";
 
-const DEFAULT_DB_PATH = "~/.reactive-agents/calibration.db";
+const REACTIVE_AGENTS_HOME_PREFIX = "~/.reactive-agents/";
 
 function expandPath(p: string): string {
   if (p === ":memory:") return p;
+  if (p === "~/.reactive-agents") return resolveReactiveAgentsHome();
+  if (p.startsWith(REACTIVE_AGENTS_HOME_PREFIX)) {
+    return join(resolveReactiveAgentsHome(), p.slice(REACTIVE_AGENTS_HOME_PREFIX.length));
+  }
   if (p.startsWith("~/")) return homedir() + p.slice(1);
   return p;
 }
@@ -17,7 +22,7 @@ function expandPath(p: string): string {
 export class CalibrationStore {
   private db: DatabaseLike;
 
-  constructor(dbPath: string = DEFAULT_DB_PATH) {
+  constructor(dbPath: string = join(resolveReactiveAgentsHome(), "calibration.db")) {
     const resolved = expandPath(dbPath);
     if (resolved !== ":memory:") {
       try {

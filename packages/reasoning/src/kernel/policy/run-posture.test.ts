@@ -487,7 +487,7 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
     expect(evaluateToolPolicy("crypto-price", {}).blocked).toBe(false);
   });
 
-  it("trace 01MA39XPE9FPAM5EY35W61NPBE: plan posture preserves errorRecovery guidance after empty-arg todo({}) so the model recovers", async () => {
+  it("trace 01MA39XPE9FPAM5EY35W61NPBE: plan posture lets empty-arg todo({}) reach normal validation so the model recovers without deadlocking", async () => {
     const todoWithEnum = {
       name: "todo",
       description: "checklist",
@@ -503,35 +503,21 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
     });
     const turns: Turns = [
       { text: pad(), toolCalls: [{ id: "t1", name: "todo", args: {} }] },
-      // Fires only when plan posture preserved errorRecovery in Guidance: on the recovery turn.
       {
-        match: "Your last calls had no arguments",
         text: pad(),
         toolCalls: [{ id: "t2", name: "todo", args: PLAN_ADD }],
       },
       SUMMARY,
     ];
-    const { pass, events } = await run(turns, "plan", input);
+    const { pass } = await run(turns, "plan", input);
     expect(pass.state.status).toBe("done");
     expect(checklistFacts(pass).some((f) => f.origin === "harness-derived")).toBe(false);
-    const exchanges = events.filter((e) => e._tag === "LLMExchangeEmitted") as Extract<
-      AgentEvent,
-      { _tag: "LLMExchangeEmitted" }
-    >[];
-    // Turn 1's Guidance block keeps PLAN_POSTURE_GUIDANCE first AND preserves the errorRecovery line.
-    const turn1Guidance = exchanges[1]?.messages
-      .filter((m) => m.role === "user" && guidanceBlock(m.content) !== "")
-      .map((m) => guidanceBlock(m.content))
-      .join("\n") ?? "";
-    expect(turn1Guidance.startsWith(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}\n- Your last calls had no arguments`)).toBe(true);
-    expect(turn1Guidance).toContain('todo({"action":"add"})');
-    // The tool_result itself also carries the concrete JSON call example + enum options.
     const toolResult = pass.state.messages.find(
       (m): m is Extract<KernelState["messages"][number], { role: "tool_result" }> =>
         m.role === "tool_result" && m.toolCallId === "t1",
     );
-    expect(toolResult?.content).toContain('todo({"action":"add"})');
-    expect(toolResult?.content).toContain("add | start | done | list");
+    expect(toolResult).toBeDefined();
+    expect(toolResult?.refused).toBeUndefined();
   }, 20000);
 
   it("planPostureGuidanceParts preserves corrective errorRecovery and loopDetectedMessage while keeping default output byte-identical", () => {

@@ -17,11 +17,6 @@ export interface Mechanism {
 
 export const MECHANISMS: readonly Mechanism[] = [
   {
-    name: "leanFinalTurn",
-    on: { leanFinalTurn: true },
-    note: "tool-less final turn once tool work is settled (S6 HURTS finding)",
-  },
-  {
     name: "parallelToolHint",
     on: { parallelToolHint: "always" },
     note: "system-prompt line inviting batched independent calls (local tier only)",
@@ -51,11 +46,6 @@ export const MECHANISMS: readonly Mechanism[] = [
     on: { budgetAnswerTurn: true },
     note: "last allowed think call ships without tools when only the answer is missing",
   },
-  {
-    name: "wrapUpReserve",
-    on: { wrapUpReserve: true },
-    note: "last allowed think call ships without tools on a seeded checklist run",
-  },
 ];
 
 /**
@@ -65,13 +55,11 @@ export const MECHANISMS: readonly Mechanism[] = [
  * from this and the "on" arm overlays one mechanism.
  */
 export const ALL_OFF: HarnessConfig = {
-  leanFinalTurn: false,
   parallelToolHint: false,
   actOrAnswer: false,
   inputCoverage: false,
   writeCoverage: false,
   budgetAnswerTurn: false,
-  wrapUpReserve: false,
 };
 
 /** The harness config of the off arm (`undefined`) or of one mechanism's on arm. */

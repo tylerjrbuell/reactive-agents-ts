@@ -1,6 +1,6 @@
 import { Effect, Context, Layer } from "effect";
 import * as path from "node:path";
-import { EventBus } from "@reactive-agents/core";
+import { EventBus, emitErrorSwallowed, errorTag, resolveReactiveAgentsHome } from "@reactive-agents/core";
 import type {
   MemoryBootstrapResult,
   MemoryConfig,
@@ -23,7 +23,6 @@ import {
   syncMarkdownOnFlush,
 } from "../fs/markdown-sync.js";
 import { ZettelkastenService } from "../indexing/zettelkasten.js";
-import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { buildBootstrapRecallEvents, buildCapabilityClaimsFilteredEvent } from "./recall-event.js";
 import { filterSemanticForRecall, scrubEpisodesForRecall } from "../self-capability-claim.js";
 import { filterToolGateRefusals, scrubEpisodesToolGateRefusals } from "../tool-gate-error.js";
@@ -135,31 +134,38 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
       // this agent; otherwise fall back to dbPath's own directory so
       // memory.md still lands beside memory.db instead of at an unrelated
       // hardcoded path.
-      // `:memory:` (test-only in-process db) has no real directory — fall
-      // back to the historical cwd-relative default so tests keep working.
-      const basePath =
+      // `:memory:` (test-only in-process db) has no real directory — resolve
+      // dynamically via `resolveReactiveAgentsHome()` at call time so setting
+      // `REACTIVE_AGENTS_HOME` redirects markdown and sync projections away
+      // from the real `~/.reactive-agents` home.
+      const resolveBasePath = (): string =>
         config.dbPath === ":memory:"
-          ? `.reactive-agents/memory`
+          ? path.join(resolveReactiveAgentsHome(), "memory")
           : path.basename(path.dirname(config.dbPath)) === safeAgentPathSegment(config.agentId)
             ? path.dirname(path.dirname(config.dbPath))
             : path.dirname(config.dbPath);
 
       const syncEnabled = config.markdownSync?.enabled === true;
-      const syncBasePath = config.markdownSync?.dir ?? basePath;
+      const resolveSyncBasePath = (): string =>
+        config.markdownSync?.dir ?? resolveBasePath();
 
       return {
         bootstrap: (agentId, taskId) =>
           Effect.gen(function* () {
-            // Ensure directory exists
-            yield* fileSystem
-              .ensureDirectory(agentId, basePath)
-              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:107", tag: errorTag(err) })));
+            // Skip disk directory creation for in-memory databases unless markdown sync is enabled.
+            if (config.dbPath !== ":memory:" || syncEnabled) {
+              const basePath = resolveBasePath();
+              // Ensure directory exists
+              yield* fileSystem
+                .ensureDirectory(agentId, basePath)
+                .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:107", tag: errorTag(err) })));
+            }
 
             // Opt-in run-boundary Markdown sync (zero extra I/O when disabled).
             if (syncEnabled) {
               yield* syncMarkdownOnBootstrap({
                 agentId,
-                basePath: syncBasePath,
+                basePath: resolveSyncBasePath(),
                 semantic,
                 selfNames: config.selfNames,
               }).pipe(
@@ -259,6 +265,7 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
 
         flush: (agentId) =>
           Effect.gen(function* () {
+            const basePath = resolveBasePath();
             const markdown = yield* semantic.generateMarkdown(
               agentId,
               config.semantic.maxMarkdownLines,
@@ -267,7 +274,7 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
             if (syncEnabled) {
               yield* syncMarkdownOnFlush({
                 agentId,
-                basePath: syncBasePath,
+                basePath: resolveSyncBasePath(),
                 semantic,
                 procedural: _procedural,
                 episodic,

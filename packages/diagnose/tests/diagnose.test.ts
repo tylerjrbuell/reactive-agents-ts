@@ -218,7 +218,9 @@ describe("candidateTraceDirs", () => {
 
   it("searches both the home-dir and cwd-relative trace dirs when no override is set", () => {
     const prior = process.env.REACTIVE_AGENTS_TRACE_DIR;
+    const priorHome = process.env.REACTIVE_AGENTS_HOME;
     delete process.env.REACTIVE_AGENTS_TRACE_DIR;
+    delete process.env.REACTIVE_AGENTS_HOME;
     try {
       const dirs = candidateTraceDirs("/some/repo/root");
       expect(dirs).toEqual([
@@ -227,6 +229,7 @@ describe("candidateTraceDirs", () => {
       ]);
     } finally {
       if (prior !== undefined) process.env.REACTIVE_AGENTS_TRACE_DIR = prior;
+      if (priorHome !== undefined) process.env.REACTIVE_AGENTS_HOME = priorHome;
     }
   });
 });

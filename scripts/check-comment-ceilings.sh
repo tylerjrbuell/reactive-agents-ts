@@ -31,7 +31,7 @@ SCOPES="packages/reasoning/src/kernel/loop packages/runtime/src/engine"
 # characters inside the array literal; the mutation test patches this block by
 # regex. Captured 2026-12-09, after the comment deletion pass.
 COMMENT_BASELINE=(
-  "packages/reasoning/src/kernel/loop/budget-answer-turn.ts:8"
+  "packages/reasoning/src/kernel/loop/budget-answer-turn.ts:5"
   "packages/reasoning/src/kernel/loop/budget-pre-call.ts:2"
   "packages/reasoning/src/kernel/loop/contract-outstanding.ts:20"
   "packages/reasoning/src/kernel/loop/exit-gate.ts:58"
@@ -90,7 +90,6 @@ COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/turn-guard-operations.ts:156"
   "packages/reasoning/src/kernel/loop/turn-operations.ts:87"
   "packages/reasoning/src/kernel/loop/unverified-execution-claim.ts:43"
-  "packages/reasoning/src/kernel/loop/wrap-up-reserve.ts:18"
   "packages/runtime/src/engine/abstention-projection.ts:19"
   "packages/runtime/src/engine/bootstrap/skill-postprocess.ts:16"
   "packages/runtime/src/engine/bootstrap/skill-resolve.ts:2"

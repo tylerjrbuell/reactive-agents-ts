@@ -138,14 +138,14 @@ describe("Cortex auto mode Turn-0 tool surface (spawn-agent, spawn-agents, corte
     expect(report.allocation!.spent).toBeLessThanOrEqual(report.allocation!.budget);
   }, 15000);
 
-  it("calibrates local-tier Turn-0 schemaBudget to 5200 with zero overrun and respects explicit rawConfig.tools.schemaBudget", async () => {
+  it("calibrates local-tier Turn-0 schemaBudget to 5600 with zero overrun and respects explicit rawConfig.tools.schemaBudget", async () => {
     const localReport = await runTurn0Surface({
       agentConfig: { toolPosture: "auto", enableTools: true, tierProfile: "local" },
       attachCortexOps: true,
     });
     expect(localReport.visible.length).toBeGreaterThanOrEqual(16);
     expect(localReport.allocation).toBeDefined();
-    expect(localReport.allocation!.budget).toBe(5200);
+    expect(localReport.allocation!.budget).toBe(5600);
     expect(localReport.allocation!.overrun).toBe(0);
 
     const explicitReport = await runTurn0Surface({

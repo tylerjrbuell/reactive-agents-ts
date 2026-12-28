@@ -1,4 +1,6 @@
+import * as path from "node:path";
 import { Schema } from "effect";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { safeAgentPathSegment } from "./path-safety.js";
 
 // ─── Memory ID (branded string) ───
@@ -527,16 +529,13 @@ export type MemoryConfig = typeof MemoryConfigSchema.Type;
  * A CLI or a second `.withMemory()` call from a different cwd would look in
  * the wrong place and find nothing. One resolver, one location, always.
  *
- * Resolution: `$HOME/.reactive-agents/memory/<agentId>/memory.db`. Falls
- * back to the cwd-relative `.reactive-agents/memory/<agentId>/memory.db`
- * only when `$HOME` is unavailable (sandboxed/non-POSIX runtimes) — a
- * degenerate case, not a routine default.
+ * Resolution: `<REACTIVE_AGENTS_HOME>/memory/<agentId>/memory.db` via
+ * `resolveReactiveAgentsHome()` (honors `REACTIVE_AGENTS_HOME`, then
+ * `$HOME/.reactive-agents`, `$USERPROFILE/.reactive-agents`, or `os.homedir()`).
  */
 export const defaultUserMemoryPath = (agentId: string): string => {
-  const home = process.env.HOME ?? process.env.USERPROFILE;
   const seg = safeAgentPathSegment(agentId);
-  if (!home) return `.reactive-agents/memory/${seg}/memory.db`;
-  return `${home}/.reactive-agents/memory/${seg}/memory.db`;
+  return path.join(resolveReactiveAgentsHome(), "memory", seg, "memory.db");
 };
 
 export const defaultMemoryConfig = (agentId: string): MemoryConfig => ({

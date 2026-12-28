@@ -44,7 +44,7 @@ import type { ToolSchema } from "../attend/tool-formatting.js";
 import { forbiddenTools, type RunContract } from "../../contract/run-contract.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
-import { unreadNamedInputs } from "../reason/lean-final-turn.js";
+import { unreadNamedInputs } from "../reason/answer-only-facts.js";
 import { deriveWriteTargets } from "../verify/derive-inputs.js";
 import { shouldGate } from "../decide/tool-gating.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";

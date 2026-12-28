@@ -266,36 +266,6 @@ describe("run-started config + origin", () => {
     }
   });
 
-  test(".withHarness({ wrapUpReserve: true }) is recorded as a mechanism (default off)", async () => {
-    const mechanismsOf = async (agentRun: Promise<{ metadata: { tracePath?: string } }>) => {
-      const started = (await eventsOf((await agentRun).metadata.tracePath!)).find((e) => e.kind === "run-started");
-      return ((started?.kind === "run-started" ? started.config : {}) as { mechanisms?: Record<string, unknown> })
-        .mechanisms;
-    };
-    const prior = process.env.RA_WRAPUP_RESERVE;
-    delete process.env.RA_WRAPUP_RESERVE;
-    try {
-      const on = await ReactiveAgents.create()
-        .withTestScenario([{ text: "FINAL ANSWER: ok" }])
-        .withReasoning({ defaultStrategy: "reactive" })
-        .withHarness({ wrapUpReserve: true })
-        .build();
-      const onMech = await mechanismsOf(on.run("wrapup-reserve pin"));
-      await on.dispose();
-      expect(onMech?.wrapUpReserve).toBe(true);
-
-      const off = await ReactiveAgents.create()
-        .withTestScenario([{ text: "FINAL ANSWER: ok" }])
-        .withReasoning({ defaultStrategy: "reactive" })
-        .build();
-      const offMech = await mechanismsOf(off.run("wrapup-reserve default pin"));
-      await off.dispose();
-      expect(offMech?.wrapUpReserve).toBe(false);
-    } finally {
-      if (prior !== undefined) process.env.RA_WRAPUP_RESERVE = prior;
-    }
-  });
-
   test("budgetAnswerTurn is recorded as a mechanism (default on; .withHarness({ budgetAnswerTurn: false }) turns it off)", async () => {
     const mechanismsOf = async (agentRun: Promise<{ metadata: { tracePath?: string } }>) => {
       const started = (await eventsOf((await agentRun).metadata.tracePath!)).find((e) => e.kind === "run-started");
@@ -426,7 +396,7 @@ describe("run-started config + origin", () => {
     }
   });
 
-  test("planBudget and wrapUpReserve are recorded as mechanisms: both default OFF; explicit config and env flip them", async () => {
+  test("planBudget is recorded as a mechanism: default OFF; explicit config and env flip it", async () => {
     const mechanismsOf = async (agentRun: Promise<{ metadata: { tracePath?: string } }>) => {
       const started = (await eventsOf((await agentRun).metadata.tracePath!)).find((e) => e.kind === "run-started");
       return ((started?.kind === "run-started" ? started.config : {}) as { mechanisms?: Record<string, unknown> })
@@ -439,16 +409,13 @@ describe("run-started config + origin", () => {
       return (harness ? b.withHarness(harness) : b).build();
     };
     const priorPb = process.env.RA_PLAN_BUDGET;
-    const priorWr = process.env.RA_WRAPUP_RESERVE;
     delete process.env.RA_PLAN_BUDGET;
-    delete process.env.RA_WRAPUP_RESERVE;
     try {
       const dflt = await build();
       const dfltMech = await mechanismsOf(dflt.run("plan-budget default pin"));
       await dflt.dispose();
       // Opt-in (2026-11-16 plan-posture ablation: +15-36% tokens, no lift).
       expect(dfltMech?.planBudget).toBe(false);
-      expect(dfltMech?.wrapUpReserve).toBe(false);
 
       const on = await build({ planBudget: true });
       const onMech = await mechanismsOf(on.run("plan-budget explicit-on pin"));
@@ -456,12 +423,10 @@ describe("run-started config + origin", () => {
       expect(onMech?.planBudget).toBe(true);
 
       process.env.RA_PLAN_BUDGET = "1";
-      process.env.RA_WRAPUP_RESERVE = "1";
       const env = await build();
       const envMech = await mechanismsOf(env.run("plan-budget env pin"));
       await env.dispose();
       expect(envMech?.planBudget).toBe(true);
-      expect(envMech?.wrapUpReserve).toBe(true);
 
       // explicit config beats env
       const explicitOff = await build({ planBudget: false });
@@ -470,9 +435,7 @@ describe("run-started config + origin", () => {
       expect(offMech?.planBudget).toBe(false);
     } finally {
       delete process.env.RA_PLAN_BUDGET;
-      delete process.env.RA_WRAPUP_RESERVE;
       if (priorPb !== undefined) process.env.RA_PLAN_BUDGET = priorPb;
-      if (priorWr !== undefined) process.env.RA_WRAPUP_RESERVE = priorWr;
     }
   });
 
@@ -518,48 +481,6 @@ describe("run-started config + origin", () => {
       delete process.env.RA_BOOKKEEPING_REFUND;
       if (prior.tick !== undefined) process.env.RA_AUTO_TICK = prior.tick;
       if (prior.refund !== undefined) process.env.RA_BOOKKEEPING_REFUND = prior.refund;
-    }
-  });
-
-  test("planRecon is recorded as a mechanism: default OFF; explicit config and RA_PLAN_RECON=1 turn it on", async () => {
-    const mechanismsOf = async (agentRun: Promise<{ metadata: { tracePath?: string } }>) => {
-      const started = (await eventsOf((await agentRun).metadata.tracePath!)).find((e) => e.kind === "run-started");
-      return ((started?.kind === "run-started" ? started.config : {}) as { mechanisms?: Record<string, unknown> })
-        .mechanisms;
-    };
-    const build = (harness?: { planRecon?: boolean }) => {
-      const b = ReactiveAgents.create()
-        .withTestScenario([{ text: "FINAL ANSWER: ok" }])
-        .withReasoning({ defaultStrategy: "reactive" });
-      return (harness ? b.withHarness(harness) : b).build();
-    };
-    const prior = process.env.RA_PLAN_RECON;
-    delete process.env.RA_PLAN_RECON;
-    try {
-      const dflt = await build();
-      const dfltMech = await mechanismsOf(dflt.run("plan-recon default pin"));
-      await dflt.dispose();
-      expect(dfltMech?.planRecon).toBe(false);
-
-      const on = await build({ planRecon: true });
-      const onMech = await mechanismsOf(on.run("plan-recon explicit-on pin"));
-      await on.dispose();
-      expect(onMech?.planRecon).toBe(true);
-
-      process.env.RA_PLAN_RECON = "1";
-      const env = await build();
-      const envMech = await mechanismsOf(env.run("plan-recon env pin"));
-      await env.dispose();
-      expect(envMech?.planRecon).toBe(true);
-
-      // explicit config beats env
-      const off = await build({ planRecon: false });
-      const offMech = await mechanismsOf(off.run("plan-recon explicit-off pin"));
-      await off.dispose();
-      expect(offMech?.planRecon).toBe(false);
-    } finally {
-      delete process.env.RA_PLAN_RECON;
-      if (prior !== undefined) process.env.RA_PLAN_RECON = prior;
     }
   });
 

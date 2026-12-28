@@ -60,7 +60,6 @@ import { buildEffectiveToolsUsed } from "./runner-helpers/deliverable.js";
 import { raceRunControl } from "../utils/run-control-race.js";
 import { runPassBoundaryCheckpoint, runPostPhaseCheckpointSeams } from "./iterate-run-ctl-checkpoint.js";
 import { assessAfterAct, assessAndRecordPass } from "./iterate-assessment-seam.js";
-import { runPerIterRecall } from "./iterate-recall-seam.js";
 import { prefetchNamedInputs } from "../capabilities/act/input-prefetch.js";
 import { runBeforeThinkHooks } from "./iterate-before-think-seam.js";
 import { handleDispatcherEarlyStop } from "./iterate-early-stop-seam.js";
@@ -142,7 +141,6 @@ export const KERNEL_TURN_OPERATIONS = [
     writes: ["state.meta.assessment", "state.meta.harnessPlan", "state.ledger", "state.status", "pass.evidenceStaleIterations"],
     proposesExit: true,
   },
-  { name: "recall", reads: ["state"], writes: [], proposesExit: false },
   { name: "input-prefetch", reads: ["state", "carry.currentContext"], writes: ["state"], proposesExit: false },
   {
     name: "think",
@@ -263,7 +261,7 @@ const NEXT = "next" as const;
 
 /** The operations implemented in this module (the rest: `turn-guard-operations.ts`). */
 export type SeamOperationName =
-  | "run-control-checkpoint" | "iteration-start" | "recall" | "input-prefetch" | "think" | "auto-checkpoint"
+  | "run-control-checkpoint" | "iteration-start" | "input-prefetch" | "think" | "auto-checkpoint"
   | "scratchpad-sync" | "reactive-observer" | "dispatcher-early-stop"
   | "iteration-progress" | "execution-lane" | "broken-tool-exit" | "ics-nudge"
   | "post-iteration-snapshot" | "learn-write";
@@ -303,28 +301,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         taskId: t.currentOptions.taskId ?? t.state.taskId,
         iteration: t.state.iteration,
       });
-      return NEXT;
-    }),
-
-  recall: (t) =>
-    Effect.gen(function* () {
-      // ── Recall capability — per-iter RecallService dispatch ──────────────
-      // Issue #129 / North Star §4.3 / Audit G-C — the per-iter recall seam.
-      // Fires EXACTLY ONCE per iter at iter-start, AFTER the snapshot emit and
-      // BEFORE the think phase dispatches (so Phase 2 consumers can thread
-      // results into the model prompt). Uses `Effect.serviceOption` so the
-      // kernel works with no RecallService layer provided (returns None →
-      // empty locals). Plain `yield*` (NOT `forkDaemon` like Learn) because
-      // recall PRODUCES values consumed in-iter — forking would leave the
-      // per-iter locals empty in the main loop.
-      //
-      // Wire-spot rationale: chosen here (between iter-snapshot and the
-      // `before think` phase hooks) so recall fires for EVERY iter — even
-      // ones a `before think` hook aborts. Phase 1 stores results in
-      // per-iter LOCALS (not KernelState); Phase 2 decides persistence
-      // shape after the migration of upstream recall (engine/bootstrap)
-      // through this seam.
-      yield* runPerIterRecall({ state: t.state });
       return NEXT;
     }),
 

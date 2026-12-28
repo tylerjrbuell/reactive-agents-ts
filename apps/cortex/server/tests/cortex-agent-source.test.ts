@@ -100,7 +100,7 @@ describe("Export as code", () => {
       grounding: { mode: "warn", tolerance: 0.1 },
       outputSchema: { type: "object", properties: { a: { type: "string" } } },
       outputSchemaOnParseFail: "throw",
-      harness: { planRecon: true },
+      harness: { planBudget: true },
       documents: [{ source: "notes.md", content: "hello" }],
       healthCheck: true,
       observabilityVerbosity: "verbose",
