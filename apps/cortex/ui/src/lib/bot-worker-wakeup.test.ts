@@ -105,14 +105,17 @@ Should we add a unique index?
     const headerSrc = readUi("lib/components/autonomics/BotWorkspaceHeader.svelte");
     const workspaceSrc = readUi("lib/components/autonomics/BotWorkspace.svelte");
     const userTurnSrc = readUi("lib/components/chat/ChatUserTurn.svelte");
+    const cardSrc = readUi("lib/components/chat/AgentMessageCard.svelte");
     const pillSrc = readUi("lib/components/chat/FloatingRunningPill.svelte");
 
     expect(headerSrc).toContain("bot-waiting-workers-indicator");
     expect(headerSrc).toContain("formatWaitingWorkersLabel");
     expect(workspaceSrc).toContain("activeWorkerWaits");
     expect(pillSrc).toContain("activeWorkerWaits");
-    expect(userTurnSrc).toContain("parseWorkerWakeTurn");
-    expect(userTurnSrc).toContain("worker-wake-badge");
-    expect(userTurnSrc).toContain("openWorker");
+    expect(userTurnSrc).toContain("parseAgentMessageEnvelope");
+    expect(userTurnSrc).toContain("AgentMessageCard");
+    expect(userTurnSrc).not.toContain("<agent_message");
+    expect(cardSrc).toContain("worker-wake-badge");
+    expect(cardSrc).toContain("openWorker");
   });
 });

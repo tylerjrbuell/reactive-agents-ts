@@ -29,35 +29,11 @@ export interface WorkerWakeBadgeInfo {
   readonly summary: string;
 }
 
-const AGENT_MESSAGE_RE = /^<agent_message\s+([^>]+)>\s*\n([\s\S]*?)\n<\/agent_message>$/;
-const ATTR_RE = /([a-zA-Z0-9_]+)="([^"]*)"/g;
 const WORKER_HEADER_RE = /^\[Worker (report|question):\s+(.+?)\s+\(([^)]+)\)\s+·\s+(completed|failed|question)\]\s*(?:\n|$)/;
 
-function unescapeAttr(val: string): string {
-  return val
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
+import { parseAgentMessageFence } from "./agent-message-envelope.js";
 
-/** Attributes and body of one `WakeupBoundary` `<agent_message ...>` fence. */
-export interface AgentMessageFence {
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly body: string;
-}
-
-/** Parse a fenced `<agent_message ...>` user turn. Returns `null` for ordinary user messages. */
-export function parseAgentMessageFence(content: string): AgentMessageFence | null {
-  const match = AGENT_MESSAGE_RE.exec(content.trim());
-  if (!match) return null;
-  const attrs: Record<string, string> = {};
-  for (const m of (match[1] ?? "").matchAll(ATTR_RE)) {
-    const key = m[1];
-    if (key) attrs[key] = unescapeAttr(m[2] ?? "");
-  }
-  return { attrs, body: (match[2] ?? "").trim() };
-}
+export { parseAgentMessageFence, type AgentMessageFence } from "./agent-message-envelope.js";
 
 /**
  * Parse a `WakeupBoundary`-fenced worker report or question turn into badge

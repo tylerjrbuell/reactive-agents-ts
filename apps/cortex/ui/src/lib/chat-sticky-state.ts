@@ -1,4 +1,5 @@
 import type { SessionCacheTelemetryWire, SessionSnapshotWire } from "./stores/chat-types.js";
+import { previewLabelForAgentMessage } from "./agent-message-envelope.js";
 
 /** Category of a sticky session-state chip rendered above the chat composer. */
 export type StickyStateChipKind =
@@ -98,8 +99,8 @@ export function stickyStateChips(
   if (snapshot?.suspendedGoal && !isStalePausedGoal(snapshot.suspendedGoal.reason, opts)) {
     const sg = snapshot.suspendedGoal;
     const reasonLabel = PAUSED_REASON_LABELS[sg.reason] ?? sg.reason;
-    const shortGoal = truncateText(sg.goal, 38);
-    const titleParts = [`Paused goal (${reasonLabel}): ${sg.goal}`];
+    const shortGoal = truncateText(previewLabelForAgentMessage(sg.goal), 38);
+    const titleParts = [`Paused goal (${reasonLabel}): ${previewLabelForAgentMessage(sg.goal)}`];
     if (sg.pendingSummary?.trim()) titleParts.push(sg.pendingSummary.trim());
     titleParts.push('Send "continue" to resume.');
     chips.push({

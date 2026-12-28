@@ -23,6 +23,7 @@ export const CORTEX_RESOURCE_NAMES = [
   "interactions",
   "budgets",
   "processes",
+  "notifications",
 ] as const;
 
 /** Union of valid resource names. */
@@ -33,6 +34,8 @@ export interface CortexResourceChangedEvent {
   readonly resource: CortexResourceName;
   readonly action?: string;
   readonly id?: string;
+  /** Structured extras some resources carry (`notifications` / `bot-run-report`). */
+  readonly detail?: Readonly<Record<string, unknown>>;
   readonly ts: number;
 }
 
@@ -52,6 +55,7 @@ export function parseResourceChangedMessage(raw: unknown): CortexResourceChanged
     resource: p.resource as CortexResourceName,
     ...(typeof p.action === "string" ? { action: p.action } : {}),
     ...(typeof p.id === "string" ? { id: p.id } : {}),
+    ...(typeof p.detail === "object" && p.detail !== null && !Array.isArray(p.detail) ? { detail: p.detail as Record<string, unknown> } : {}),
     ts,
   };
 }

@@ -24,6 +24,8 @@
   import ChatInlineCards from "./ChatInlineCards.svelte";
   import AnswerFlag from "$lib/components/answer/AnswerFlag.svelte";
   import { chatReceiptRunId } from "$lib/chat-receipt.js";
+  import { parseAgentMessageEnvelope } from "$lib/agent-message-envelope.js";
+  import AgentMessageCard from "./AgentMessageCard.svelte";
 
   interface Props {
     turn: ChatTurn;
@@ -56,6 +58,8 @@
   const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onCompactRetry, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false }: Props = $props();
 
   let savingCase = $state(false);
+  // A delivered run report as a plain assistant turn (no tools of its own) shows as the envelope card.
+  const reportEnvelope = $derived(!turn.streaming && !(turn.toolCalls?.length) ? parseAgentMessageEnvelope(turn.content) : null);
   const TONE = { error: "bad", warn: "warn", quiet: "neutral" } as const;
   // Copy and read-aloud take the answer only: reasoning lives in the Thinking pill.
   const answerText = $derived(turnAnswerText(turn));
@@ -108,7 +112,11 @@
   </header>
 
   {#snippet transcript()}
+    {#if reportEnvelope}
+      <AgentMessageCard envelope={reportEnvelope} />
+    {:else}
     <ChatTranscript {turn} {planHidden} answerCopy={false} onRetry={canRetry ? () => void onRerun() : undefined} onCompactRetry={canRetry && onCompactRetry ? () => void onCompactRetry() : undefined} continueOffered={isLast ? $continueOffer : undefined} />
+    {/if}
   {/snippet}
   {#if planCard && onExecutePlan}
     <ChatModePlanCard turnId={turn.id} onExecute={onExecutePlan}>{@render transcript()}</ChatModePlanCard>

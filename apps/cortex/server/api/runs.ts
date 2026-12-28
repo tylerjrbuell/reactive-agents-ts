@@ -31,6 +31,15 @@ import { withRunDefaults, type ResolvedRunDefaults, type RunDefaultsRequest } fr
 import { runLineageRouter } from "./run-lineage-routes.js";
 import { runReceiptRouter } from "./run-receipt-routes.js";
 import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
+import { steerRefusalText, steerStatusOf, validateSteerText } from "../services/chat-turn-steering.js";
+import type { LiveGatewaySteerOutcome } from "../services/gateway-live-runs.js";
+
+/** Control surface over gateway-managed runs (cron, heartbeat, manual Run now, Reflex): `GatewayProcessManager` satisfies it. */
+export interface GatewayRunControl {
+  readonly isRunLive: (runId: string) => boolean;
+  readonly steerRun: (runId: string, text: string) => LiveGatewaySteerOutcome;
+  readonly stopRun: (runId: string) => Promise<boolean>;
+}
 
 /**
  * Body schema for `POST /api/runs`: the run-launch inputs plus the shared
@@ -177,6 +186,8 @@ export const runsRouter = (
   compareReader: RunCompareReader = makeRunCompareReader(),
   /** Saved Settings defaults for the fields a body leaves unset (`services/run-defaults.ts`); absent = none applied. */
   runDefaults?: (request: RunDefaultsRequest) => ResolvedRunDefaults,
+  /** Live gateway runs, so steer / stop reach a run `CortexRunnerService` does not own; absent = desk runs only. */
+  gatewayRuns?: GatewayRunControl,
 ) =>
   new Elysia({ prefix: "/api/runs" })
     // Rerun, Fork and lineage (`run-lineage-routes.ts`).
@@ -242,6 +253,18 @@ export const runsRouter = (
       }
     })
     .post("/:runId/stop", async ({ params, set }) => {
+      // A gateway-managed run (cron / heartbeat / Run now / Reflex) is not a desk run: stop it through its agent.
+      if (gatewayRuns?.isRunLive(params.runId)) {
+        const requestedAt = Date.now();
+        try {
+          await gatewayRuns.stopRun(params.runId);
+        } catch (e) {
+          set.status = 500;
+          return { error: String(e) };
+        }
+        emitResourceChanged("runs", "stop", params.runId);
+        return runControlAck("stop", params.runId, true, "not-live", requestedAt);
+      }
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;
         const requestedAt = Date.now();
@@ -257,6 +280,29 @@ export const runsRouter = (
         return { error: String(e) };
       }
     })
+    // Inject guidance into a live gateway run: `{ text }` → `{ ok: true, receipt }`; 404 not live, 409 refused, 422 bad text.
+    .post(
+      "/:runId/steer",
+      ({ params, body, set }) => {
+        const valid = validateSteerText(body.text);
+        if (!valid.ok) {
+          set.status = steerStatusOf(valid.reason);
+          return { ok: false as const, reason: valid.reason, error: steerRefusalText(valid.reason) };
+        }
+        const out = gatewayRuns?.steerRun(params.runId, valid.trimmed) ?? { live: false as const };
+        if (!out.live) {
+          set.status = 404;
+          return { ok: false as const, reason: "no-live-run" as const, error: `Run ${params.runId} is not live: nothing to steer` };
+        }
+        if (!out.receipt.accepted) {
+          set.status = steerStatusOf(out.receipt.reason);
+          return { ok: false as const, reason: out.receipt.reason, error: steerRefusalText(out.receipt.reason) };
+        }
+        emitResourceChanged("runs", "steer", params.runId);
+        return { ok: true as const, receipt: out.receipt };
+      },
+      { body: t.Object({ text: t.String() }) },
+    )
     .post("/:runId/resume", async ({ params, set }) => {
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;

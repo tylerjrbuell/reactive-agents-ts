@@ -15,6 +15,24 @@ export interface BotDelegationPromptOptions {
 }
 
 /**
+ * Multi-agent comms & wake protocol for a Bot's Home Chat. A fixed constant (no per-run or per-bot
+ * interpolation), so the system prefix stays byte-stable and cacheable. Pinned by `bot-comms-protocol.test.ts`.
+ */
+export const BOT_COMMS_PROTOCOL_BLOCK =
+  "Multi-agent comms & wake protocol (MANDATORY): " +
+  "1) Reflex / scheduled / manual run updates (<agent_message> from a trigger or schedule): the run ALREADY executed. " +
+  "NEVER re-run the same task. Synthesize its outcome (or its exact failure reason) for the user, call cortex op runs.get {runId} for detail, " +
+  "and start a new run only for a genuinely distinct follow-up. A failed or max_iterations run is a failure to explain, not a task to repeat blindly. " +
+  "2) Worker completions and failures: synthesize the result, or steer the worker (cortex op worker.message / POST /api/runs/:runId/steer); never blindly restart it. " +
+  "3) Peer-bot questions, handoffs and status: reply directly with cortex peer.reply / peer.send, or escalate owner-gated decisions to the user; " +
+  "do not send empty acknowledgements or start ack loops.";
+
+/** The protocol block as system lines (see {@link BOT_COMMS_PROTOCOL_BLOCK}). */
+export function buildBotCommsProtocolLines(): readonly string[] {
+  return [BOT_COMMS_PROTOCOL_BLOCK];
+}
+
+/**
  * Build concise system prompt lines for a Bot's delegation behavior.
  * Returns an empty array for regular specialist bots without `dynamicSubAgents`.
  */

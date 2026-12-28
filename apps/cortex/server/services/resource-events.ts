@@ -31,6 +31,7 @@ export const CORTEX_RESOURCE_NAMES = [
   "budgets",
   "processes",
   "trust",
+  "notifications",
 ] as const;
 
 /** Union of resource names invalidated over WS. */
@@ -41,6 +42,8 @@ export interface CortexResourceChangedPayload {
   readonly resource: CortexResourceName;
   readonly action?: string;
   readonly id?: string;
+  /** Structured extra for `notifications` events (e.g. a Bot run report: `botId`, `sessionId`, `runId`, `status`). */
+  readonly detail?: Readonly<Record<string, unknown>>;
   readonly ts: number;
 }
 
@@ -49,6 +52,7 @@ export type ResourceChangeEmitter = (
   resource: CortexResourceName,
   action?: string,
   id?: string,
+  detail?: Readonly<Record<string, unknown>>,
 ) => void;
 
 let installedEmitter: ResourceChangeEmitter | null = null;
@@ -75,17 +79,18 @@ export function emitResourceChanged(
   resource: CortexResourceName,
   action?: string,
   id?: string,
+  detail?: Readonly<Record<string, unknown>>,
 ): void {
   if (installedEmitter) {
     try {
-      installedEmitter(resource, action, id);
+      installedEmitter(resource, action, id, detail);
     } catch {
       /* WS fan-out must never fail a committed mutation */
     }
   }
   for (const listener of listeners) {
     try {
-      listener(resource, action, id);
+      listener(resource, action, id, detail);
     } catch {
       /* secondary listener errors must never fail a committed mutation */
     }
@@ -96,12 +101,13 @@ export function emitResourceChanged(
 export function createBridgeResourceEmitter(
   bridge: Context.Tag.Service<CortexEventBridge>,
 ): ResourceChangeEmitter {
-  return (resource, action, id) => {
+  return (resource, action, id, detail) => {
     const ts = Date.now();
     const payload: CortexResourceChangedPayload = {
       resource,
       ...(action !== undefined ? { action } : {}),
       ...(id !== undefined ? { id } : {}),
+      ...(detail !== undefined ? { detail } : {}),
       ts,
     };
     const msg: CortexLiveMessage = {

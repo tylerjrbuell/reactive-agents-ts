@@ -13,7 +13,6 @@
    * - Secondary `Open inspector` / `Open trace` toggle keeping the Inspector drawer on demand.
    */
   import { portal } from "$lib/actions/portal.js";
-  import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
@@ -23,7 +22,13 @@
   import type { BotAutonomousRunCard } from "$lib/bot-home-chat.js";
   import type { LiveApproval } from "$lib/chat-live-approval.js";
   import type { SteerDrilledResult } from "$lib/floating-running-pill.js";
-  import { formatRunDuration, runStatusLabel, runStatusTone } from "$lib/bot-home-chat.js";
+  import { formatRunDuration, runStatusLabel } from "$lib/bot-home-chat.js";
+  import { createRunTranscriptStore, type RunTranscriptStore, type RunTranscriptView } from "$lib/stores/run-transcript-store.js";
+  import { runTranscriptTurn } from "$lib/run-transcript.js";
+  import { secondClock } from "$lib/stores/clock.js";
+  import { previewLabelForAgentMessage } from "$lib/agent-message-envelope.js";
+  import { isStaleInProgressSummary } from "$lib/stores/canonical-runs.js";
+  import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
 
   export type DrilledAgentTarget =
     | { readonly kind: "subagent"; readonly agent: ChatSubAgent }
@@ -65,28 +70,64 @@
   let steerNote = $state<string | null>(null);
   let steerError = $state<string | null>(null);
 
+  // Live transcript of an autonomous run: hydrated from the stored events, then streamed.
+  const runId = $derived(target.kind === "run" ? target.run.runId : null);
+  let runView = $state<RunTranscriptView | null>(null);
+  let runStore = $state<RunTranscriptStore | null>(null);
+  $effect(() => {
+    const id = runId;
+    if (id === null) return;
+    const store = createRunTranscriptStore(id);
+    runStore = store;
+    const unsub = store.subscribe((v) => (runView = v));
+    return () => {
+      unsub();
+      store.destroy();
+      runStore = null;
+      runView = null;
+    };
+  });
+  const runEnded = $derived(runView !== null && runView.state.trace.ended !== undefined);
+  const runStatus = $derived(
+    target.kind !== "run" ? "" : target.run.status === "unknown" ? (runEnded ? "completed" : "running") : target.run.status,
+  );
+  const runTurn = $derived(
+    runView !== null
+      ? runTranscriptTurn(runView.state, { live: !runEnded && (runStatus === "running" || runStatus === "live" || runStatus === "awaiting-approval") })
+      : null,
+  );
+  const now = $derived($secondClock);
+
   const title = $derived(
     target.kind === "subagent"
       ? target.agent.name
       : target.run.triggerLabel || target.run.runId.slice(0, 12),
   );
 
-  const statusTone = $derived<"running" | "attention" | "done" | "failed" | "stopped">(
+  const statusTone = $derived<"running" | "attention" | "done" | "failed" | "stopped" | "idle">(
     pendingApprovals.length > 0
       ? "attention"
+      : target.kind === "run" && runView !== null && runView.load === "loading"
+        ? "idle"
+        : target.kind === "run" && runEnded && runTurn
+          ? runTurn.cancelled
+            ? "stopped"
+            : runTurn.runFailed
+              ? "failed"
+              : "done"
       : target.kind === "subagent"
         ? target.agent.status === "running"
           ? "running"
           : target.agent.status === "failed"
             ? "failed"
             : "done"
-        : target.run.status === "running" || target.run.status === "live"
+        : runStatus === "running" || runStatus === "live"
           ? "running"
-          : target.run.status === "failed" || target.run.status === "error"
+          : runStatus === "failed" || runStatus === "error"
             ? "failed"
-            : target.run.status === "stopped"
+            : runStatus === "stopped"
               ? "stopped"
-              : target.run.status === "awaiting-approval"
+              : runStatus === "awaiting-approval"
                 ? "attention"
                 : "done",
   );
@@ -100,10 +141,35 @@
           : target.agent.status === "failed"
             ? "Failed"
             : "Completed"
-        : runStatusLabel(target.run.status),
+        : runView !== null && runView.load === "loading"
+          ? "Loading…"
+          : runEnded && runTurn
+            ? runTurn.cancelled
+              ? "Stopped"
+              : runTurn.runFailed
+                ? "Failed"
+                : "Completed"
+            : runStatusLabel(runStatus),
   );
 
   const isLive = $derived(statusTone === "running" || statusTone === "attention");
+
+  /** Plain mono chip next to the one status pill: the run's duration, never a second status. */
+  const durationLabel = $derived.by(() => {
+    if (target.kind !== "run") return null;
+    const st = runView?.state;
+    if (target.run.durationMs !== null && Number.isFinite(target.run.durationMs)) return formatRunDuration(target.run.durationMs);
+    if (st?.startedAt !== undefined && st.endedAt !== undefined) return formatRunDuration(Math.max(0, st.endedAt - st.startedAt));
+    const startedAt = st?.startedAt ?? target.run.startedAt;
+    return isLive && startedAt > 0 ? formatRunDuration(Math.max(0, now - startedAt)) : null;
+  });
+
+  const composerDisabled = $derived(target.kind === "run" && !isLive);
+  const taskLabel = $derived(
+    target.kind === "run"
+      ? (runView?.state.task ?? (target.run.summary && !isStaleInProgressSummary(target.run.summary) ? previewLabelForAgentMessage(target.run.summary) : ""))
+      : "",
+  );
 
   const resolvedErrorDetail = $derived.by(() => {
     const fromAgent = target.kind === "subagent" ? target.agent.reason?.trim() : undefined;
@@ -120,14 +186,16 @@
   async function handleSendSteer(e: Event): Promise<void> {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || !onSteer || steering) return;
+    if (!text || !onSteer || steering || composerDisabled) return;
     steering = true;
     steerNote = null;
     steerError = null;
+    runStore?.addSteer(text);
     try {
       const res = await onSteer(text);
       if (res && typeof res === "object" && "ok" in res && res.ok === false) {
         steerError = res.error || "Could not send guidance to agent.";
+        runStore?.dropFailedSteers();
         return;
       }
       draft = "";
@@ -137,6 +205,7 @@
           : "Guidance sent to agent.";
     } catch (err) {
       steerError = err instanceof Error ? err.message : "Could not send guidance to agent.";
+      runStore?.dropFailedSteers();
     } finally {
       steering = false;
     }
@@ -205,7 +274,7 @@
     <div class="sheet-meta">
       <h2 class="sheet-title">{title}</h2>
       <div class="sheet-chips">
-        <Status tone={statusTone} label={statusLabel} />
+        <span data-testid="drill-status-pill"><Status tone={statusTone} label={statusLabel} /></span>
         {#if target.kind === "subagent" && (target.agent.attempts ?? 1) > 1}
           <span class="mono-chip" data-testid="subagent-attempts-chip">
             {target.agent.status === "running"
@@ -213,8 +282,8 @@
               : `${target.agent.attempts} attempts`}
           </span>
         {/if}
-        {#if target.kind === "run"}
-          <Badge tone={runStatusTone(target.run.status)}>{formatRunDuration(target.run.durationMs)}</Badge>
+        {#if durationLabel}
+          <span class="mono-chip" data-testid="drill-duration">{durationLabel}</span>
         {/if}
         {#if tokensLabel}
           <span class="mono-chip">{tokensLabel}</span>
@@ -242,33 +311,24 @@
       {/if}
 
       {#if target.kind === "subagent"}
-        <ChatTranscript turn={target.agent.turn} />
+        <div data-testid="drill-transcript"><ChatTranscript turn={target.agent.turn} /></div>
       {:else}
-        <div class="run-summary-card">
-          <p class="run-summary">{target.run.summary || "Autonomous run output streams here."}</p>
-          <dl class="run-stats">
-            <div>
-              <dt>Run ID</dt>
-              <dd class="mono">{target.run.runId}</dd>
-            </div>
-            <div>
-              <dt>Duration</dt>
-              <dd class="mono">{formatRunDuration(target.run.durationMs)}</dd>
-            </div>
-            {#if target.run.toolCalls !== undefined}
-              <div>
-                <dt>Calls</dt>
-                <dd class="mono">{target.run.toolCalls}</dd>
-              </div>
-            {/if}
-            {#if tokensLabel}
-              <div>
-                <dt>Tokens</dt>
-                <dd class="mono">{tokensLabel}</dd>
-              </div>
-            {/if}
-          </dl>
-        </div>
+        {#if taskLabel}
+          <section class="run-task" data-testid="run-task-prompt">
+            <span class="run-task-label">Task</span>
+            <div class="run-task-body"><GuardedMarkdown markdown={taskLabel} showCopy={false} /></div>
+          </section>
+        {/if}
+        {#if runView !== null && (runView.load === "missing" || runView.load === "error")}
+          <p class="run-note" role="status" data-testid="run-transcript-unavailable">
+            {runView.load === "missing" ? "This run's events are no longer stored." : "Could not load this run's events."}
+          </p>
+        {/if}
+        {#if runTurn && runView !== null && runView.load !== "loading"}
+          <div data-testid="drill-transcript" data-run-id={target.run.runId}><ChatTranscript turn={runTurn} /></div>
+        {:else if runView === null || runView.load === "loading"}
+          <p class="run-note" data-testid="run-transcript-loading">Loading transcript…</p>
+        {/if}
       {/if}
     </div>
 
@@ -284,12 +344,13 @@
             type="text"
             class="steer-input"
             bind:value={draft}
-            placeholder={isLive ? `Steer ${title}…` : `Send a follow-up to ${title}…`}
-            aria-label="Steer or send follow-up"
+            placeholder={composerDisabled ? "Run finished · follow up in the chat" : isLive ? `Steer ${title}…` : `Send a follow-up to ${title}…`}
+            aria-label={isLive ? "Steer" : "Follow up"}
+            disabled={composerDisabled}
             data-testid="drill-steer-input"
           />
-          <Button type="submit" size="sm" variant="primary" icon="send" disabled={steering || !draft.trim()}>
-            {steering ? "Sending…" : isLive ? "Steer" : "Send"}
+          <Button type="submit" size="sm" variant="primary" icon="send" disabled={composerDisabled || steering || !draft.trim()} data-testid="drill-steer-send">
+            {steering ? "Sending…" : isLive ? "Steer" : "Follow up"}
           </Button>
         </div>
       </form>
@@ -422,40 +483,28 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .run-summary-card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px 14px;
+  .run-task {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
     border: 1px solid var(--cortex-line);
     border-radius: var(--cortex-r-panel);
     background: var(--cortex-surface-1);
-  }
-  .run-summary {
-    margin: 0;
     font-size: var(--cortex-t-sm);
-    color: var(--cortex-text);
-    line-height: 1.5;
+    color: var(--cortex-text-2);
+    max-height: 9em;
+    overflow-y: auto;
   }
-  .run-stats {
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-    gap: 10px;
-  }
-  .run-stats dt {
+  .run-task-label {
     font-size: var(--cortex-t-2xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--cortex-text-3);
   }
-  .run-stats dd {
-    margin: 2px 0 0;
+  .run-note {
+    margin: 0;
     font-size: var(--cortex-t-xs);
-    color: var(--cortex-text);
-  }
-  .mono {
-    font-family: var(--cortex-font-data);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
+    color: var(--cortex-text-3);
   }
   .sheet-composer {
     padding: 10px 14px;

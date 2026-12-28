@@ -5,6 +5,7 @@ import {
   floatingRunningSummary,
   mergeLiveTurnApprovals,
   steerDrilledAgent,
+  steerAutonomousRun,
 } from "./floating-running-pill.js";
 import type { BotAutonomousRunCard } from "./bot-home-chat.js";
 import type { FleetDelegationBatch } from "./fleet-team.js";
@@ -254,6 +255,40 @@ describe("floating-running-pill", () => {
       fetchImpl: notFoundFetch,
     });
     expect(nfRes.ok).toBe(false);
+  });
+
+  test("steerAutonomousRun POSTs { text } to /api/runs/:id/steer and surfaces 404/409 truthfully", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const ok = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: JSON.parse(String(init?.body ?? "{}")) });
+      return new Response(JSON.stringify({ ok: true, receipt: { id: "s1" } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await steerAutonomousRun({ runId: "run 1", message: "  tighten scope ", fetchImpl: ok })).toEqual({ ok: true, message: "Guidance sent to run." });
+    expect(calls[0]?.url).toContain("/api/runs/run%201/steer");
+    expect(calls[0]?.body).toEqual({ text: "tighten scope" });
+
+    const notLive = (async () =>
+      new Response(JSON.stringify({ ok: false, reason: "not-live", error: "Run is not live" }), { status: 409 })) as unknown as typeof fetch;
+    expect(await steerAutonomousRun({ runId: "r", message: "x", fetchImpl: notLive })).toEqual({ ok: false, error: "Run is not live" });
+    const bare404 = (async () => new Response("nope", { status: 404 })) as unknown as typeof fetch;
+    const nf = await steerAutonomousRun({ runId: "r", message: "x", fetchImpl: bare404 });
+    expect(nf.ok).toBe(false);
+    expect((await steerAutonomousRun({ runId: "r", message: "  ", fetchImpl: ok })).ok).toBe(false);
+  });
+
+  test("a live run row without a summary says Working, never the removed stub copy", () => {
+    const out = floatingRunningSummary({
+      autonomousRuns: [{ ...makeRun("r-live", "running"), summary: "" }],
+      delegationBatches: [],
+      now: 5_000,
+    });
+    expect(out.agentRows[0]?.summary).toBe("Working…");
+    const stale = floatingRunningSummary({
+      autonomousRuns: [{ ...makeRun("r-live", "running"), summary: "Autonomous run in progress…" }],
+      delegationBatches: [],
+      now: 5_000,
+    });
+    expect(stale.agentRows[0]?.summary).toBe("Working…");
   });
 
   test("P1-4: mergeLiveTurnApprovals immediately surfaces live child approval in Agents popover without reload", () => {

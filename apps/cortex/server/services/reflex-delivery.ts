@@ -10,22 +10,16 @@ import { Effect } from "effect";
 import {
   RunStoreLive,
   RunStoreService,
-  translateAgentMessageToLLMMessage,
-  type AgentMessage,
 } from "@reactive-agents/runtime";
 import {
-  appendChatTurn,
   createChatSession,
   getChatSession,
-  updateSessionLastUsed,
 } from "../db/chat-queries.js";
-import { enqueueQueuedWake } from "../db/queued-wake-queries.js";
 import { getGatewayAgent } from "../db/queries.js";
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 import type { AutonomicsDb } from "./autonomics.js";
 import { ensureBotHomeSession } from "./bot-home-chat.js";
-import { getBotWorkerWakeupService } from "./bot-worker-wakeup.js";
-import { isChatBusyRefusal } from "./chat-busy-refusal.js";
+import { deliverAutonomousRun, type SessionTurnRunner } from "./autonomous-run-delivery.js";
 import { emitResourceChanged } from "./resource-events.js";
 import type { McpToolInvoker } from "./stimulus/mcp-tool-delta-poller.js";
 import type { FetchFn, SecretResolver, Stimulus } from "./stimulus/types.js";
@@ -50,6 +44,8 @@ export interface ReflexRunCompletedOutcome {
   readonly output?: string;
   readonly error?: string;
   readonly durationMs?: number;
+  readonly tokensUsed?: number;
+  readonly terminatedBy?: string;
 }
 
 export interface TriggerFireMeta {
@@ -71,10 +67,7 @@ export type TriggerFireFn = (
   meta: TriggerFireMeta,
 ) => Promise<{ readonly runId: string; readonly agentId: string } | { readonly error: string }>;
 
-export type SessionTurnRunner = (
-  sessionId: string,
-  message: string,
-) => Promise<unknown>;
+export type { SessionTurnRunner };
 
 export type InboxDeliveryHandler = (entry: {
   readonly trigger: TriggerRecord;
@@ -351,7 +344,10 @@ export async function routeReflexDelivery(params: {
   readonly outputText?: string | null | undefined;
   readonly errorText: string | null;
   readonly durationMs?: number | undefined;
+  readonly tokensUsed?: number | undefined;
+  readonly terminatedBy?: string | undefined;
   readonly runSessionTurn?: SessionTurnRunner | undefined;
+  /** @deprecated Unused: the shared handler persists exactly one report turn (no passive note path). */
   readonly appendSessionNote?: ((sessionId: string, content: string) => Promise<void>) | undefined;
   readonly onInboxDelivery?: InboxDeliveryHandler | undefined;
 }): Promise<void> {
@@ -365,7 +361,6 @@ export async function routeReflexDelivery(params: {
     errorText,
     durationMs,
     runSessionTurn,
-    appendSessionNote,
     onInboxDelivery,
   } = params;
   const delivery = trigger.config.delivery;
@@ -397,111 +392,31 @@ export async function routeReflexDelivery(params: {
     return;
   }
 
-  const targetHome = ensureBotHomeSession(db, targetBotId);
-  if (!targetHome.ok) return;
-
-  const deliverPassively = async (): Promise<void> => {
-    if (appendSessionNote) {
-      await appendSessionNote(targetHome.homeSessionId, summary);
-    } else {
-      appendChatTurn(db, {
-        sessionId: targetHome.homeSessionId,
-        role: "assistant",
-        content: summary,
-        tokensUsed: 0,
-        ...(runId ? { runId } : {}),
-      });
-      updateSessionLastUsed(db, targetHome.homeSessionId);
-      emitResourceChanged("chat", "turn", targetHome.homeSessionId);
-    }
-  };
-
-  if (delivery.letAutonomicReact && runSessionTurn) {
-    const wakeId = `reflex_${firingId || randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    const rawWakePayload = `[Reflex "${trigger.name}" update] ${summary}\n\nReview this outcome and react if follow-up action is needed.`;
-    let wakeContent = rawWakePayload;
-    try {
-      const agentMessage: AgentMessage = {
-        messageId: wakeId,
-        senderId: trigger.id,
-        recipientId: targetBotId,
-        kind: isAlert ? "status" : "handoff",
-        hopCount: 1,
-        trust: "verified-peer",
-        origin: `cortex:reflex:${trigger.id}`,
-        payload: rawWakePayload,
-        correlationId: runId ?? firingId,
-        timestamp: Date.now(),
-        metadata: {
-          triggerId: trigger.id,
-          triggerName: trigger.name,
-          firingId,
-          ...(runId ? { runId } : {}),
-        },
-      };
-      const translated = await Effect.runPromise(
-        translateAgentMessageToLLMMessage(agentMessage).pipe(Effect.either),
-      );
-      if (translated._tag === "Right") {
-        wakeContent = translated.right.content;
-      }
-    } catch {
-      /* fallback to rawWakePayload if boundary translation fails */
-    }
-
-    const queueReflexWake = (reason: "paused" | "busy"): void => {
-      enqueueQueuedWake(db, {
-        wakeId,
-        botId: targetBotId,
-        source: "reflex",
-        content: wakeContent,
-        meta: {
-          triggerId: trigger.id,
-          triggerName: trigger.name,
-          firingId,
-          ...(runId ? { runId } : {}),
-          reason,
-        },
-        queuedAt: Date.now(),
-      });
-      if (reason === "busy") {
-        getBotWorkerWakeupService()?.requestDrain(targetBotId, { busy: true });
-      }
-    };
-
-    const targetAgent = getGatewayAgent(db, targetBotId);
-    if (targetAgent?.status === "paused") {
-      cortexLog("info", "reflex-delivery", "Target bot is paused; queueing Reflex wake and delivering passively", {
-        triggerId: trigger.id,
-        targetBotId,
-        homeSessionId: targetHome.homeSessionId,
-      });
-      queueReflexWake("paused");
-      await deliverPassively();
-      return;
-    }
-
-    try {
-      await runSessionTurn(targetHome.homeSessionId, wakeContent);
-      return;
-    } catch (err) {
-      // Busy session, pending approval, or turn failure must never throw out of Reflex delivery.
-      if (isChatBusyRefusal(err)) {
-        queueReflexWake("busy");
-      }
-      cortexLog("warn", "reflex-delivery", "Home Chat wake fell back to passive delivery", {
-        triggerId: trigger.id,
-        targetBotId,
-        homeSessionId: targetHome.homeSessionId,
-        queued: isChatBusyRefusal(err),
-        ...formatErrorDetails(err),
-      });
-      await deliverPassively();
-      return;
-    }
-  }
-
-  await deliverPassively();
+  // THE single post-run handler: one self-contained report turn, truthful status, WS + unread events.
+  await deliverAutonomousRun({
+    db,
+    report: {
+      runId,
+      botId: trigger.autonomicId,
+      name: trigger.name,
+      source: "reflex",
+      status: isAlert ? "failed" : "completed",
+      error: errorText,
+      output: outputText,
+      durationMs,
+      tokensUsed: params.tokensUsed,
+      terminatedBy: params.terminatedBy,
+      eventName: stimulus.eventName,
+      firingId,
+      triggerId: trigger.id,
+    },
+    delivery: {
+      target: delivery.target === "silent-unless-alert" ? "silent-unless-alert" : "home-chat",
+      letAutonomicReact: delivery.letAutonomicReact,
+      ...(delivery.targetBotId ? { targetBotId: delivery.targetBotId } : {}),
+    },
+    runSessionTurn,
+  });
 }
 
 /**
@@ -543,6 +458,8 @@ export async function executeAndDeliverReflex(params: {
     readonly outputText?: string | null;
     readonly errorText: string | null;
     readonly durationMs?: number;
+    readonly tokensUsed?: number;
+    readonly terminatedBy?: string;
   }): Promise<void> => {
     if (delivered) return;
     delivered = true;
@@ -556,6 +473,8 @@ export async function executeAndDeliverReflex(params: {
         outputText: outcome.outputText ?? null,
         errorText: outcome.errorText,
         ...(outcome.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
+        ...(outcome.tokensUsed !== undefined ? { tokensUsed: outcome.tokensUsed } : {}),
+        ...(outcome.terminatedBy !== undefined ? { terminatedBy: outcome.terminatedBy } : {}),
         runSessionTurn,
         appendSessionNote,
         onInboxDelivery,
@@ -593,9 +512,11 @@ export async function executeAndDeliverReflex(params: {
             }
             await deliverOutcome({
               runId: outcome.runId || null,
-              outputText: outcome.status === "completed" ? (outcome.output ?? null) : null,
+              outputText: outcome.output ?? null,
               errorText: outcome.status === "failed" ? (outcome.error ?? "Run failed") : null,
               ...(outcome.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
+              ...(outcome.tokensUsed !== undefined ? { tokensUsed: outcome.tokensUsed } : {}),
+              ...(outcome.terminatedBy !== undefined ? { terminatedBy: outcome.terminatedBy } : {}),
             });
           },
         }

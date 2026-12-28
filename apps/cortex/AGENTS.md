@@ -97,6 +97,12 @@ Read the matching section there before editing that area.
 
 ---
 
+## Autonomous-Run Delivery (cron, heartbeat, Run now, Reflex)
+
+Every autonomous run ends in ONE handler, `server/services/autonomous-run-delivery.ts` (`deliverAutonomousRun`). `GatewayProcessManager` classifies the result truthfully (`classifyGatewayRunResult`: `max_iterations` or `success:false` is `failed` with the exact reason, never `completed`; awaiting-approval waits) and persists exactly one self-contained report turn in the Bot's Home Chat (status, name, duration, tokens, output or reason bounded to 1500 chars, run id, `cortex({ op: "runs.get" })` hint). A busy or paused Home Chat gets the report once plus a durable queued wake that only points at it; there is no second passive stub. Delivery emits `cortex.resource.changed` for `chat`/`turn` and for the new `notifications` resource (`action: "bot-run-report"`, `id` = botId, `detail` = `{ botId, sessionId, runId, status, source, name, delivery, ts }`); there is no server-side unread counter, so the UI counts per session. `POST /api/runs/:runId/steer` `{ text }` injects guidance into a live gateway run (200 `{ ok, receipt }`; 404 not live, 409 refused, 422 bad text), and `/stop` also stops live gateway runs. Home Chat's system prompt carries a fixed comms and wake protocol block (`BOT_COMMS_PROTOCOL_BLOCK`): reflex updates mean the run already executed, so never re-run it.
+
+---
+
 ## UI Rules That Always Apply
 
 - Visual language is fixed (Bench, `wiki/Architecture/Design-Specs/2026-11-10-cortex-ui-modernization.md`): semantic `--cortex-*` tokens in `ui/src/app.css`, Geist for words, JetBrains Mono for machine values, nothing under 11px, no uppercase labels. `NeuralMark` is the only logo. The signal gradient, live glow and sonar ring mean "running now" and appear nowhere else, with one carve-out (owner decision 2026-11-17): the Beacon first-run hero mark shows calm ambient sonar rings (`kit/SonarRings.svelte`, switched on by `EmptyState markRings`, faster and brighter while a run launches, still under reduced motion); `no-legacy-visuals.test.ts` pins that no other surface uses them. Every motion has a reduced-motion fallback. Token and per-page detail: [[Cortex-Reference]].

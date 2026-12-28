@@ -61,11 +61,17 @@ import { buildGatewayFleetTool, withCortexToolName, type GatewayFleetTool } from
 import type { CortexOpDeps } from "../ops/types.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 import {
+  classifyGatewayRunResult,
   extractGatewayRunErrorMessage,
-  extractGatewayRunOutput,
-  notifyGatewayRunCompleted,
   type GatewayRunCompletedOutcome,
 } from "./gateway-run-outcome.js";
+import {
+  GatewayLiveRuns,
+  settleGatewayRun,
+  type GatewayRunDeliverySink,
+  type GatewayRunSource,
+  type LiveGatewaySteerOutcome,
+} from "./gateway-live-runs.js";
 
 export type { GatewayRunCompletedOutcome } from "./gateway-run-outcome.js";
 
@@ -313,6 +319,30 @@ export class GatewayProcessManager {
   /** Called when an agent is saved, activated, paused or removed; the channel hub re-derives the rows migrated from it. */
   private agentHook: ((agentId: string) => Promise<void>) | null = null;
 
+  /** The shared post-run handler for runs no caller supplied an `onRunCompleted` for (cron, heartbeat, manual Run now). */
+  private runDelivery: GatewayRunDeliverySink | null = null;
+  attachRunDelivery(sink: GatewayRunDeliverySink): void {
+    this.runDelivery = sink;
+  }
+
+  /** Live gateway runs by run id (steer / stop reach them through here). */
+  private readonly liveRuns = new GatewayLiveRuns();
+
+  /** Whether `runId` is a gateway run that is executing in this process right now. */
+  isRunLive(runId: string): boolean {
+    return this.liveRuns.isLive(runId);
+  }
+
+  /** Inject guidance into a live gateway run (`agent.steer(runId, text)`); `live: false` when no such run is executing. */
+  steerRun(runId: string, text: string): LiveGatewaySteerOutcome {
+    return this.liveRuns.steer(runId, text);
+  }
+
+  /** Stop a live gateway run at its next step (`agent.stop`); `false` when no such run is executing. */
+  stopRun(runId: string, reason = "Stopped from Cortex"): Promise<boolean> {
+    return this.liveRuns.stop(runId, reason);
+  }
+
   /**
    * Hand channel hosting to the hub: `owns` is the single-poller rule (a channel the hub hosts is never
    * also built by {@link GatewayChannelHost}); `onAgentChanged` keeps the hub's migrated rows in step with
@@ -468,6 +498,7 @@ export class GatewayProcessManager {
         config,
         variableValues,
         reflexOptions?.onRunCompleted,
+        "reflex",
       );
       if (!result) return { error: `Failed to start agent "${row.name}" — check server logs` };
       return result;
@@ -491,7 +522,7 @@ export class GatewayProcessManager {
 
     const config = JSON.parse(row.config) as Record<string, unknown>;
     try {
-      const result = await this.fireAgent(agentId, row.name, config, variableValues);
+      const result = await this.fireAgent(agentId, row.name, config, variableValues, undefined, "manual");
       if (!result) return { error: `Failed to start agent "${row.name}" — check server logs` };
       return result;
     } catch (e) {
@@ -566,6 +597,7 @@ export class GatewayProcessManager {
     configRaw: Record<string, unknown>,
     variableValues: Record<string, string | number> = {},
     onRunCompleted?: (outcome: GatewayRunCompletedOutcome) => void | Promise<void>,
+    source: GatewayRunSource = "cron",
   ): Promise<{ runId: string; agentId: string } | null> {
     const proc = this.processes.get(agentId);
     if (proc) proc.running = true;
@@ -682,7 +714,11 @@ export class GatewayProcessManager {
       let costSettled: Promise<void> = Promise.resolve();
       const unwatchLive = durableApprovals.watchLiveWaits(buildParams, { agentId: agentId_, agent });
       const startedAt = Date.now();
-      const onDispose = () => { try { unsubscribe(); } catch { /* ok */ } };
+      this.liveRuns.add(runId, agent);
+      const onDispose = () => { this.liveRuns.remove(runId); try { unsubscribe(); } catch { /* ok */ } };
+      // One settle path: the caller's own callback (Reflex runs it through the shared handler), else the shared handler itself.
+      const settle = (outcome: GatewayRunCompletedOutcome): void =>
+        settleGatewayRun(onRunCompleted, this.runDelivery, { agentName: name, source }, outcome);
       const onResult = (res: unknown) => {
         storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
         const r = res as { object?: unknown; objectError?: string };
@@ -694,11 +730,19 @@ export class GatewayProcessManager {
             }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/gateway-process-manager.ts:structured-output", tag: errorTag(err) }))),
           );
         }
-        const output = extractGatewayRunOutput(res);
-        notifyGatewayRunCompleted(onRunCompleted, {
-          runId, agentId: agentId_, status: "completed",
-          ...(output !== undefined ? { output } : {}), durationMs: Date.now() - startedAt,
-        }, name);
+        // Classify truthfully: a max_iterations / success:false result is `failed`, never `completed`.
+        // A paused result is not finished: delivery waits until it is resolved and ends.
+        const verdict = classifyGatewayRunResult(res);
+        if (verdict.status !== "paused") {
+          settle({
+            runId, agentId: agentId_, status: verdict.status,
+            ...(verdict.output !== undefined ? { output: verdict.output } : {}),
+            ...(verdict.error !== undefined ? { error: verdict.error } : {}),
+            ...(verdict.terminatedBy !== undefined ? { terminatedBy: verdict.terminatedBy } : {}),
+            ...(verdict.tokensUsed !== undefined ? { tokensUsed: verdict.tokensUsed } : {}),
+            durationMs: Date.now() - startedAt,
+          });
+        }
         recordRunCount();
       };
 
@@ -713,17 +757,17 @@ export class GatewayProcessManager {
         })
         .catch((err) => {
           cortexLog("warn", "gateway", `Agent "${name}" run failed`, { agentId, runId, ...formatErrorDetails(err) });
-          notifyGatewayRunCompleted(onRunCompleted, {
+          settle({
             runId, agentId: agentId_, status: "failed",
             error: extractGatewayRunErrorMessage(err), durationMs: Date.now() - startedAt,
-          }, name);
+          });
         })
         .finally(() => {
           shellLease?.end();
           unwatchLive();
           if (proc) proc.running = false;
           // Paused (awaiting-approval / awaiting-interaction) runs keep agent + subscription until resolved.
-          if (paused) return;
+          if (paused) { this.liveRuns.remove(runId); return; }
           void costSettled.then(() => { onDispose(); return agent.dispose(); }).catch((err) => {
             cortexLog("warn", "gateway", `agent.dispose() failed for "${name}"`, { agentId, runId, ...formatErrorDetails(err) });
           });
