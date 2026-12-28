@@ -393,6 +393,7 @@ export function fromKernelState(
     capability,
     store,
     persona: personaWithEnv,
+    iteration: state.iteration,
     ...(harnessActedFirst ? { restateTask: true } : {}),
     ...(state.skillsContext ? { skillsContext: state.skillsContext } : {}),
     tools: toolsWithPolicy,

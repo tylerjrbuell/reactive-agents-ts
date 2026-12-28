@@ -91,57 +91,43 @@ function render(opts: {
   return { ctx, results, projections };
 }
 
-describe("tool result budget follows window headroom", () => {
-  it("trace shape: window 32768, ~10k-token prompt → older 5947- and 2352-char file-reads stay whole", () => {
-    const { results, projections } = render({ window: 32768, systemChars: 40_000 });
-    expect(projections).toEqual(["full", "full", "full"]);
-    expect(results[0]!.content).toBe(OLD_A);
-    expect(results[1]!.content).toBe(OLD_B);
+describe("tool result budget is append-once window-scaled (no retroactive headroom rewriting)", () => {
+  it("bounded file-reads within 25% of inputBudget stay full stably regardless of system prompt size", () => {
+    const a = render({ window: 32768, systemChars: 40_000 });
+    const b = render({ window: 32768, systemChars: 72_000 });
+    const c = render({ window: 32768, systemChars: 113_600 });
+    expect(a.projections).toEqual(["full", "full", "full"]);
+    expect(b.projections).toEqual(["full", "full", "full"]);
+    expect(c.projections).toEqual(["full", "full", "full"]);
+    // Prefix stability: historical tool_result content never changes as system/thread grows.
+    expect(a.results[0]!.content).toBe(OLD_A);
+    expect(b.results[0]!.content).toBe(OLD_A);
+    expect(c.results[0]!.content).toBe(OLD_A);
+    expect(a.results[1]!.content).toBe(OLD_B);
+    expect(a.results[2]!.content).toBe(LATEST);
   });
 
-  it("trace shape at the run's peak (~18k-token prompt) → still whole", () => {
-    const { projections } = render({ window: 32768, systemChars: 72_000 });
-    expect(projections).toEqual(["full", "full", "full"]);
-  });
-
-  it("prompt near the 75% headroom ceiling → the newest older result is kept whole over the oldest", () => {
-    // inputBudget = 30768, 75% ceiling = 23076 tokens. Leave enough headroom
-    // for B's extra over its 3000-char floor, not for A's (~5947 chars).
-    const { results, projections } = render({ window: 32768, systemChars: 81_500 });
-    expect(projections).toEqual(["preview+ref", "full", "full"]);
-    expect(results[0]!.content).toContain('result_ref="_tool_result_1"');
-    expect(results[1]!.content).toBe(OLD_B);
-  });
-
-  it("prompt above the 75% headroom ceiling → older results stay compressed", () => {
-    const { projections } = render({ window: 32768, systemChars: 113_600 });
-    expect(projections).toEqual(["preview+ref", "preview+ref", "full"]);
-  });
-
-  it("small window (8000) under real pressure → older results are still cut", () => {
-    const { projections } = render({ window: 8000, systemChars: 20_000 });
-    expect(projections).toEqual(["preview+ref", "preview+ref", "full"]);
-  });
-
-  it("an explicit toolResultBudgetChars override wins: older results are cut even with room", () => {
+  it("an explicit toolResultBudgetChars override pins the append-once budget for every result", () => {
     const harness = resolveHarnessConfig({ toolResultBudgetChars: 1200 });
     const { projections, ctx } = render({ window: 32768, systemChars: 40_000, harness });
     expect(projections).toEqual(["preview+ref", "preview+ref", "full"]);
-    expect(ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.budget).slice(0, 2)).toEqual([
-      1200, 1200,
+    expect(ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.budget)).toEqual([
+      1200, 1200, 1200,
     ]);
   });
 
-  it("a result kept by headroom is marked so in the trace (the curator rationale reads it)", () => {
+  it("never sets retroactive headroom flag on projected results", () => {
     const { ctx } = render({ window: 32768, systemChars: 40_000 });
-    const older = ctx.trace.messages.filter((m) => m.role === "tool_result").slice(0, 2);
-    expect(older.map((m) => m.headroom)).toEqual([true, true]);
+    const toolTraces = ctx.trace.messages.filter((m) => m.role === "tool_result");
+    expect(toolTraces.every((m) => m.headroom === undefined)).toBe(true);
   });
 });
 
 describe("a cut string result names the call that returns the rest", () => {
   it("file-read preview: recall pointer starts where the shown text ends, and the gate keeps recall on the wire", () => {
-    const { results, ctx } = render({ window: 8000, systemChars: 20_000 });
+    // Explicit toolResultBudgetChars override exercises the cut-string preview path deterministically.
+    const harness = resolveHarnessConfig({ toolResultBudgetChars: 1200 });
+    const { results, ctx } = render({ window: 8000, systemChars: 20_000, harness });
     const cut = results[0]!.content;
     expect(typeof cut).toBe("string");
     const text = cut as string;

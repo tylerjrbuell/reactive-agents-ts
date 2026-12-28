@@ -78,6 +78,12 @@ export interface StandingFrameInput {
    * gate's answer floor is unchanged.
    */
   readonly holdAnswer?: boolean;
+  /**
+   * Omit the outstanding requirements section (used by `volatileTailStage` on
+   * Turn 0 when the thread contains only the opening user message so `msg[0]`
+   * is never mutated with ephemeral standing-frame text).
+   */
+  readonly suppressOutstanding?: boolean;
 }
 
 // ─── Render profiles keyed by run phase (spec §3) ─────────────────────────────
@@ -215,6 +221,21 @@ function outstandingRequirementIds(
   return out;
 }
 
+/**
+ * True for the compiler's implicit floor `answer` requirement (`run-contract.ts`:
+ * id `"answer"`, kind `"question-answered"`, no deterministic `condition`,
+ * provenance absent or `"floor"`). When no concrete requirement is outstanding,
+ * reciting this implicit floor every turn adds zero signal and churns the tail.
+ */
+function isImplicitAnswerFloor(r: RunContract["requirements"][number]): boolean {
+  return (
+    r.id === "answer" &&
+    r.kind === "question-answered" &&
+    r.spec.condition === undefined &&
+    (r.provenance === undefined || r.provenance.source === "floor")
+  );
+}
+
 // ─── The render (pure) ─────────────────────────────────────────────────────────
 
 /**
@@ -257,13 +278,16 @@ export function renderStandingFrame(input: StandingFrameInput): StandingFrame {
   //    phase emphasis still only under the long-horizon profile. Bounded to
   //    MAX_OUTSTANDING_ITEMS with a `(+K more)` overflow marker.
   const profile = selectProfile(input);
-  if (profile.showOutstanding && input.contract) {
+  if (profile.showOutstanding && input.contract && input.suppressOutstanding !== true) {
     const ids = outstandingRequirementIds(input.contract, input.ledger, input.assessment);
     const byId = new Map(input.contract.requirements.map((r) => [r.id, r]));
-    const items = ids
+    const rawItems = ids
       .map((id) => byId.get(id))
       .filter((r): r is NonNullable<typeof r> => r !== undefined)
       .filter((r) => !(input.holdAnswer === true && r.kind === "question-answered"));
+    // Suppress the no-op implicit floor `[answer]` requirement when no
+    // concrete requirement is outstanding (KV-cache prefix stability).
+    const items = rawItems.some((r) => !isImplicitAnswerFloor(r)) ? rawItems : [];
     if (items.length > 0) {
       const shown = items.slice(0, MAX_OUTSTANDING_ITEMS);
       const more = items.length - shown.length;

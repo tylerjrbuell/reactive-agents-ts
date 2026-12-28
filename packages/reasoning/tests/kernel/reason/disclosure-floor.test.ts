@@ -111,31 +111,35 @@ describe("discover-tools offer gating (resolver seam)", () => {
   })
 })
 
-// 2026-11-06: models called `recall` before any tool had run, when it could
-// only answer "not found". The same precondition table that gates
-// discover-tools withholds recall until a tool that can store a result ran.
+// HIL R2 KV-cache stability: `recall` ships stably from Turn 0 whenever it is
+// in `augmented`, keeping toolSurfaceHash constant; premature blind reads are
+// refused at call time via callNotReadyReason instead of hiding on iter 0.
 describe("recall offer gating (resolver seam)", () => {
   const RECALL = schema("recall", "Recall a stored tool result")
   const recallInputs = (over: Partial<ToolSurfaceInputs> = {}) =>
     inputs({ augmented: [WEATHER, RECALL], catalog: [WEATHER], ...over })
 
-  test("turn 0, no tool has run: recall is hidden with a reason", () => {
+  test("turn 0, no tool has run: recall is listed stably from start with not-ready reason", () => {
     const s = resolveToolSurface(recallInputs())
-    expect(names(s.visible)).not.toContain("recall")
-    expect(names(s.callable)).not.toContain("recall")
-    expect(s.reasons.get("recall")).toBe("hidden: nothing to recall yet (no tool has run)")
+    expect(names(s.visible)).toContain("recall")
+    expect(names(s.callable)).toContain("recall")
+    expect(s.reasons.get("recall")).toContain("not ready")
   })
 
-  test("after a domain tool ran: recall is offered", () => {
+  test("after a domain tool ran: recall is offered as ready", () => {
     const s = resolveToolSurface(recallInputs({ toolsUsed: ["weather-lookup"] }))
     expect(names(s.visible)).toContain("recall")
     expect(names(s.callable)).toContain("recall")
+    expect(s.reasons.get("recall")).not.toContain("not ready")
   })
 
-  test("a meta tool whose result can be stored (find) unlocks recall; recall-silent ones do not", () => {
-    expect(names(resolveToolSurface(recallInputs({ toolsUsed: ["find"] })).visible)).toContain("recall")
+  test("a meta tool whose result can be stored (find) marks recall ready; recall-silent ones stay not-ready", () => {
+    const withFind = resolveToolSurface(recallInputs({ toolsUsed: ["find"] }))
+    expect(names(withFind.visible)).toContain("recall")
+    expect(withFind.reasons.get("recall")).not.toContain("not ready")
     const silent = resolveToolSurface(recallInputs({ toolsUsed: ["discover-tools", "brief", "pulse", "todo", "recall"] }))
-    expect(names(silent.visible)).not.toContain("recall")
+    expect(names(silent.visible)).toContain("recall")
+    expect(silent.reasons.get("recall")).toContain("not ready")
   })
 
   test("a required recall is never hidden", () => {

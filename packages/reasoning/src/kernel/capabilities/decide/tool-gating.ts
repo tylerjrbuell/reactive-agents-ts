@@ -264,6 +264,18 @@ export const budgetExhaustedReason = (toolName: string, used: number, max: numbe
   `its per-tool call budget is used up (${used} of ${max} calls). Do not call ${toolName} again; work with the results you already have.`;
 
 /**
+ * Local read-only evidence tools that may run alongside missing required tool
+ * calls in a parallel batch (unless strictDependencyChain is active) so the
+ * gate never withholds local file/scratchpad/index evidence requested alongside
+ * a required write (HIL R2, trace 01MAWZ3PQHRJPQ7QN1XWN3MA56).
+ */
+const LOCAL_READ_ONLY_EVIDENCE_TOOLS: ReadonlySet<string> = new Set([
+  "file-read",
+  "recall",
+  "find",
+]);
+
+/**
  * Gate native parallel tool batches against {@link requiredTools} so optional tools
  * (e.g. http-get) cannot run while a required tool (e.g. file-write) is still missing.
  *
@@ -389,21 +401,31 @@ export function gateNativeToolCallsForRequiredTools<T extends { readonly name: s
     }), { blockedOptionalBatch: true, quotaBudgetConflict });
   }
 
+  const satisfiedRequired = new Set(
+    requiredTools.filter((t) => isRequiredSatisfied(t)),
+  );
   // Every call toward a missing required tool runs this turn, in emitted order;
   // Act batches them (planNextMoveBatches) and runs non-parallel-safe calls one
   // at a time. Deferring correct required calls to later turns was churn (H3 at
   // 6a6a7f4d5: 5 of 6 correct file-writes refused in one turn).
+  // Unless strictDependencyChain is active, already-satisfied required tools,
+  // relevantTools, and local read-only evidence tools (file-read, recall, find)
+  // run alongside the missing required calls so local evidence is never
+  // withheld (HIL R2, trace 01MAWZ3PQHRJPQ7QN1XWN3MA56).
   const towardMissing = budgeted.filter((c) => missing.includes(c.name));
   if (towardMissing.length > 0) {
-    return settle(towardMissing, () => ({
+    const companionAllowed = strictDependencyChain
+      ? undefined
+      : new Set([...(relevantTools ?? []), ...satisfiedRequired, ...LOCAL_READ_ONLY_EVIDENCE_TOOLS]);
+    const selected = companionAllowed
+      ? budgeted.filter((c) => missing.includes(c.name) || companionAllowed.has(c.name))
+      : towardMissing;
+    return settle(selected, () => ({
       kind: "required-first",
       reason: `required tool(s) ${missingList} are still missing, so only calls to them run this turn. Call it again after they succeed if you still need it.`,
     }));
   }
   // Allow relevant tools and re-calls of already-satisfied required tools.
-  const satisfiedRequired = new Set(
-    requiredTools.filter((t) => isRequiredSatisfied(t)),
-  );
   const allowedSet = new Set([...(relevantTools ?? []), ...satisfiedRequired]);
   if (allowedSet.size > 0) {
     const allowedCalls = budgeted.filter((c) => allowedSet.has(c.name));

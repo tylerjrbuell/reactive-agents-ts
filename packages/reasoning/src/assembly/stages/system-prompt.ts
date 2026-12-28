@@ -108,7 +108,7 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   if (c.skillsContext?.activatedXml || c.skillsContext?.catalogXml) {
     const skillParts: string[] = [
       hasUnloadedActivatableSkills(c.skillsContext)
-        ? "\nSkills: call `activate-skill` to load one before you start that kind of work."
+        ? "\nSkills: call `activate-skill` only when a task directly needs that specific skill."
         : "\n## Skills (procedural instructions — follow these)",
     ];
     if (c.skillsContext.catalogXml) {

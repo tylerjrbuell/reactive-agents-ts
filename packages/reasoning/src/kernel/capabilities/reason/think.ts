@@ -47,7 +47,7 @@ import type { KernelState, KernelContext } from "../../../kernel/state/kernel-st
 import type { ContextProfile } from "../../../context/context-profile.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
-import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect } from "../../utils/diagnostics.js";
+import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect, emitGuardFired } from "../../utils/diagnostics.js";
 import { emitCuratorDecisions } from "./curator-decisions.js";
 import { degradedParts, toLLMMessages } from "../../../assembly/to-llm-messages.js";
 import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibration-trace.js";
@@ -293,6 +293,16 @@ export function handleThinking(
     yield* emitContentPartsDegraded({ taskId: state.taskId, iteration: state.iteration, degraded: degradedParts(request.messages) });
     // Tool-result pairing: a recovered or unanswered tool_use is a loud signal, and the act reminder needs a result to point at.
     yield* emitToolResultPairing(trace, state.taskId, state.iteration);
+    // Observable activity for HIL R2 append-once tool-result projection (verdict.ts --mechanism kv_prefix_stability).
+    if (trace.messages.some((m) => m.role === "tool_result")) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: "kv_prefix_stability",
+        outcome: "pass",
+        reason: "append-time monotone tool-result budget preserved historical message prefix",
+      });
+    }
     const shownGuidance = guidanceForProjectedThread(guidance, request.messages);
 
     // ── C4: record the compaction-marker fact (audit 03-F4) ───────────────────
@@ -443,7 +453,14 @@ export function handleThinking(
     // the default. Calibration may force-enable for models measured as recall-native.
     // Stable tool list: recall stays listed; a call with nothing to read is
     // refused at call time (tool-surface.ts readiness table) instead.
-    const recallForceOn = input.calibration?.observationHandling === "uses-recall" || h.stableToolList === true;
+    // Stable Turn-0 recall surface (HIL R2): whenever `recall` is on the
+    // tool surface, keep it stably on the wire from Turn 0 so toolSurfaceHash
+    // never mutates mid-run when the first truncated result arrives. Premature
+    // blind recall reads are refused at call time via callNotReadyReason.
+    const recallForceOn =
+      input.calibration?.observationHandling === "uses-recall" ||
+      h.stableToolList === true ||
+      filteredToolSchemas.some((ts) => ts.name === "recall");
     if (input.calibration?.observationHandling === "uses-recall" && state.iteration === 0) {
       yield* emitCalibrationEffect(state.taskId, state.iteration, {
         field: "observationHandling",

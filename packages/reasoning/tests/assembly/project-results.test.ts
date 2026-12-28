@@ -80,12 +80,11 @@ describe("projectResults — full | preview+ref | cleared", () => {
     expect(ctx.trace.messages.some((m) => m.projection === "full")).toBe(true);
   });
 
-  it("recency-split: latest result keeps full content even when older results compress", () => {
-    // Phase-A 2026-06-02: the previous flat-cap projection regressed verbatim
-    // tasks (transcribe / recall) because a single large tool_result was
-    // preview+ref'd and the model lost the content it needed. Recency split
-    // keeps the LATEST result under the model's attention budget (full),
-    // while OLDER results take the tight preserve cap (preview+ref).
+  it("append-once window-scaled budget: adding a newer result never retroactively rewrites an older result", () => {
+    // HIL R2 KV-cache stability: every tool result is projected ONCE at append
+    // time using the constant window-scaled budget (recencyBudgetChars unless
+    // toolResultBudgetPinned), with no isLatest split or retroactive headroom
+    // rewriting. Historical tool_result messages stay byte-identical across turns.
     const cap = resolveCapability({
       window: 32768,
       outputBudget: 2000,
@@ -93,40 +92,48 @@ describe("projectResults — full | preview+ref | cleared", () => {
       tier: "local",
     });
     const store = new ResultStore();
-    const bigA = Array.from({ length: 200 }, (_, i) => ({ id: i, value: `vA-${i} ${"x".repeat(40)}` }));
-    const bigB = Array.from({ length: 200 }, (_, i) => ({ id: i, value: `vB-${i} ${"x".repeat(40)}` }));
+    // >32KB payloads exceed recencyBudgetChars so both render preview+ref once at append time.
+    const bigA = Array.from({ length: 650 }, (_, i) => ({ id: i, value: `vA-${i} ${"x".repeat(40)}` }));
+    const bigB = Array.from({ length: 650 }, (_, i) => ({ id: i, value: `vB-${i} ${"x".repeat(40)}` }));
     const refA = store.put("read", bigA);
     const refB = store.put("read", bigB);
-    const log = new EventLog()
+    const log1 = new EventLog()
       .append({ kind: "tool_called", tool: "read", callId: "c1", args: {} })
-      .append({ kind: "tool_result", callId: "c1", ref: refA, shape: "Array" })
+      .append({ kind: "tool_result", callId: "c1", ref: refA, shape: "Array" });
+    const log2 = log1
       .append({ kind: "tool_called", tool: "read", callId: "c2", args: {} })
       .append({ kind: "tool_result", callId: "c2", ref: refB, shape: "Array" });
-    const ctx = projectResultsStage({
-      log,
+    const ctx1 = projectResultsStage({
+      log: log1,
       capability: cap,
       store,
       persona: { system: "" },
       tools: { schemas: [] },
-      // Window pressure: a system prompt filling the window leaves no headroom,
-      // so the older result takes the preserve floor (result-headroom.ts).
-      systemPrompt: "p ".repeat(cap.window * 2),
+      systemPrompt: "",
       messages: [],
       toolSchemas: [],
       trace: emptyTrace(cap),
     });
-    const results = ctx.messages.filter((m) => m.role === "tool_result");
-    expect(results.length).toBe(2);
-    // Older result: tight preserve budget → preview+ref (does not contain
-    // every row sentinel; structural preview only).
-    expect(results[0].content).toContain(`result_ref="${refA}"`);
-    expect(results[0].content).not.toContain("vA-199"); // last sentinel of A
-    // Latest result: full attention budget → verbatim sentinel preserved.
-    expect(results[1].content).toContain("vB-199");
-    // Trace records the split per-projection.
-    const projections = ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.projection);
-    expect(projections[0]).toBe("preview+ref");
-    expect(projections[1]).toBe("full");
+    const ctx2 = projectResultsStage({
+      log: log2,
+      capability: cap,
+      store,
+      persona: { system: "" },
+      tools: { schemas: [] },
+      systemPrompt: "",
+      messages: [],
+      toolSchemas: [],
+      trace: emptyTrace(cap),
+    });
+    const results1 = ctx1.messages.filter((m) => m.role === "tool_result");
+    const results2 = ctx2.messages.filter((m) => m.role === "tool_result");
+    expect(results2.length).toBe(2);
+    // Byte-identical prefix: adding bigB did not rewrite bigA.
+    expect(results2[0]!.content).toBe(results1[0]!.content);
+    expect(results2[0]!.content).toContain(`result_ref="${refA}"`);
+    expect(results2[1]!.content).toContain(`result_ref="${refB}"`);
+    const projections = ctx2.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.projection);
+    expect(projections).toEqual(["preview+ref", "preview+ref"]);
   });
 
   it("escalates the render budget for a ref backing a stalled enumeration requirement (FM-17 layer 3)", () => {
@@ -314,12 +321,11 @@ describe("projectResults — full | preview+ref | cleared", () => {
   });
 });
 
-// F8 (root-cause taxonomy 2026-12-02, row 3): a refused call's tool_result
-// took the "latest result" slot. In 5 of 5 cut runs the tool gate refused the
-// file-write sent in the same round as the file-read; the refusal became the
-// latest tool_result and the CSV got the tighter budget for older results.
-// A call that never ran carries no data, so it never takes the latest slot.
-describe("projectResults — a refused call never takes the latest-result slot", () => {
+// HIL R2 append-once stability: every tool result renders with the monotone
+// tier budget (`toolResultPreserveBudget`) regardless of subsequent refusals,
+// replays, skipped refs, or newer results, so historical tool_result messages
+// remain byte-identical across turns.
+describe("projectResults — append-once monotone budget is invariant to subsequent refusals and results", () => {
   const STORED = "_tool_result_1";
   const baseState = (extra: Partial<KernelState>): KernelState =>
     ({
@@ -328,7 +334,7 @@ describe("projectResults — a refused call never takes the latest-result slot",
       status: "thinking", output: null, error: null, llmCalls: 0, meta: {}, controllerDecisionLog: [],
       messages: [], ...extra,
     }) as KernelState;
-  const round = (csv: string, refused: KernelMessage): Partial<KernelState> => ({
+  const round = (csv: string, second?: KernelMessage): Partial<KernelState> => ({
     messages: [
       { role: "user", content: "Summarize the CSV into report.md" },
       {
@@ -336,92 +342,69 @@ describe("projectResults — a refused call never takes the latest-result slot",
         content: "",
         toolCalls: [
           { id: "r1", name: "file-read", arguments: { path: "data.csv" } },
-          { id: "w1", name: "file-write", arguments: { path: "report.md", content: "x" } },
+          ...(second ? [{ id: "w1", name: "file-write", arguments: { path: "report.md", content: "x" } }] : []),
         ],
       },
       { role: "tool_result", toolCallId: "r1", toolName: "file-read", content: "preview", storedKey: STORED },
-      refused,
+      ...(second ? [second] : []),
     ],
     scratchpad: new Map([[STORED, csv]]),
   });
-  /** A CSV longer than the older-result budget and within the latest-result budget. */
   const sizedCsv = (): string => {
     const cap = fromKernelState(baseState({}), CONTEXT_PROFILES.local, { system: "" }, { schemas: [] }, "goal").capability;
-    expect(cap.recencyBudgetChars).toBeGreaterThan(cap.toolResultPreserveBudget + 200);
     const rows: string[] = ["sku,price"];
     for (let i = 0; rows.join("\n").length < cap.toolResultPreserveBudget + 100; i++) rows.push(`sku-${i},${i}.00`);
     return rows.join("\n");
   };
   const project = (state: KernelState) => {
     const input = fromKernelState(state, CONTEXT_PROFILES.local, { system: "" }, { schemas: [] }, "goal");
-    // Window pressure (a system prompt filling the window): an older result takes
-    // the preserve floor, so which result holds the latest slot stays observable.
-    const systemPrompt = "p ".repeat(input.capability.window * 2);
-    return projectResultsStage({ ...input, systemPrompt, messages: [], toolSchemas: [], trace: emptyTrace(input.capability) });
+    return projectResultsStage({ ...input, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(input.capability) });
   };
 
-  it("tool-gate refusal (refused: true) after a real result: the real result renders in full", () => {
+  it("tool-gate refusal after a real result leaves the real result byte-identical", () => {
     const csv = sizedCsv();
-    const lastRow = csv.split("\n").at(-1)!;
     const refusal: KernelMessage = {
       role: "tool_result", toolCallId: "w1", toolName: "file-write",
       content: "file-write was not run: required tool(s) file-read are still missing", isError: true, refused: true,
     };
-    const ctx = project(baseState(round(csv, refusal)));
-    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
-    expect(read.content).toContain(lastRow);
-    const projections = ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.projection);
-    expect(projections[0]).toBe("full");
+    const alone = project(baseState(round(csv)));
+    const withRefusal = project(baseState(round(csv, refusal)));
+    const rAlone = alone.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    const rWithRefusal = withRefusal.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(rWithRefusal.content).toBe(rAlone.content);
   });
 
-  it("act-phase guard refusal (guard-tagged observation step) after a real result: the real result renders in full", () => {
+  it("act-phase guard refusal after a real result leaves the real result byte-identical", () => {
     const csv = sizedCsv();
-    const lastRow = csv.split("\n").at(-1)!;
     const text = "file-write was refused by a guard";
     const [action, observation] = blockedCallSteps({ id: "w1", name: "file-write", arguments: {} }, text, true, { guard: true, toolUsed: true });
     const refusal: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-write", content: text };
-    const ctx = project(baseState({ ...round(csv, refusal), steps: [action, observation] }));
-    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
-    expect(read.content).toContain(lastRow);
+    const alone = project(baseState(round(csv)));
+    const withRefusal = project(baseState({ ...round(csv, refusal), steps: [action, observation] }));
+    const rAlone = alone.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    const rWithRefusal = withRefusal.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(rWithRefusal.content).toBe(rAlone.content);
   });
 
-  it("a duplicate replay (guard-tagged, returns the earlier data) keeps the latest slot", () => {
+  it("a duplicate replay and a real subsequent result leave the earlier result byte-identical", () => {
     const csv = sizedCsv();
-    const lastRow = csv.split("\n").at(-1)!;
     const text = `${csv} [${DUPLICATE_REFUSAL_TAG} Already fetched at step 2; this is that result.]`;
     const [action, observation] = blockedCallSteps({ id: "w1", name: "file-read", arguments: { path: "data.csv" } }, text, true, { guard: true, toolUsed: true });
     const replay: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-read", content: text };
-    const ctx = project(baseState({ ...round(csv, replay), steps: [action, observation] }));
-    const replayed = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "w1")!;
-    expect(replayed.content).toContain(lastRow);
-    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
-    expect(read.content).not.toContain(lastRow);
-  });
-
-  it("control: a real result after the CSV still takes the latest slot (the CSV compresses)", () => {
-    const csv = sizedCsv();
-    const lastRow = csv.split("\n").at(-1)!;
     const realWrite: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-write", content: "written" };
-    const ctx = project(baseState(round(csv, realWrite)));
-    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
-    expect(read.content).not.toContain(lastRow);
+    const alone = project(baseState(round(csv)));
+    const withReplay = project(baseState({ ...round(csv, replay), steps: [action, observation] }));
+    const withWrite = project(baseState(round(csv, realWrite)));
+    const baseContent = alone.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!.content;
+    expect(withReplay.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!.content).toBe(baseContent);
+    expect(withWrite.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!.content).toBe(baseContent);
   });
-});
 
-// The latest-result slot is matched by event identity, not by a running count
-// of rendered results. A tool_result whose ref has no stored value is skipped
-// (its call stays unpaired), and the count-based match then lagged by one: the
-// slot went to the event after the newest executed result, here a refusal that
-// carries no data, and the result the model is acting on got the older-result
-// budget.
-describe("projectResults — the latest-result slot survives a skipped result", () => {
-  it("an unstored result before the newest executed one does not shift the slot onto a later refusal", () => {
+  it("an unstored result before a real result gives every rendered result the constant append-once budget", () => {
     const cap = resolveCapability({ window: 8000, outputBudget: 100, dialect: "native-fc", tier: "local" });
-    expect(cap.recencyBudgetChars).toBeGreaterThan(cap.toolResultPreserveBudget + 200);
     const rows: string[] = ["sku,price"];
     for (let i = 0; rows.join("\n").length < cap.toolResultPreserveBudget + 100; i++) rows.push(`sku-${i},${i}.00`);
     const csv = rows.join("\n");
-    const lastRow = rows.at(-1)!;
     const store = new ResultStore();
     const csvRef = store.put("file-read", csv);
     const refusedRef = store.put("file-write", "file-write was refused by a guard");
@@ -434,9 +417,7 @@ describe("projectResults — the latest-result slot survives a skipped result", 
       .append({ kind: "tool_result", callId: "w1", ref: refusedRef, shape: "String", notRun: true });
     const input = { log, capability: cap, store, persona: { system: "" }, tools: { schemas: [] } };
     const ctx = projectResultsStage({ ...input, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(cap) });
-    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
-    expect(read.content).toContain(lastRow);
     const budgets = ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.budget);
-    expect(budgets).toEqual([cap.recencyBudgetChars, cap.toolResultPreserveBudget]);
+    expect(budgets).toEqual([cap.recencyBudgetChars, cap.recencyBudgetChars]);
   });
 });

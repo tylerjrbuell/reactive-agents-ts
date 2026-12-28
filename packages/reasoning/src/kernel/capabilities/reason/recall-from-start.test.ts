@@ -91,10 +91,10 @@ describe("RESOLVER: recall listed from the first turn", () => {
     expect(s.reasons.get("recall")?.startsWith(RECALL_FROM_START_REASON)).toBe(true);
   });
 
-  it("off (control): recall is hidden until a tool has run", () => {
+  it("default (HIL R2): recall ships stably from turn 0 even without explicit flag", () => {
     const s = resolveToolSurface(surfaceInputs({ harness: OFF }));
-    expect(names(s.visible)).not.toContain("recall");
-    expect(s.reasons.get("recall")).toBe("hidden: nothing to recall yet (no tool has run)");
+    expect(names(s.visible)).toContain("recall");
+    expect(s.reasons.get("recall")?.startsWith(RECALL_FROM_START_REASON)).toBe(true);
   });
 
   it("on: once a tool ran the surface equals the default one", () => {
@@ -194,12 +194,11 @@ const afterAct = (s: KernelState, tool: string): KernelState =>
   transitionState(s, { toolsUsed: new Set([...s.toolsUsed, tool]), iteration: s.iteration + 1, status: "thinking" });
 
 describe("WIRING: the tool list across turns", () => {
-  it("off (control), calibrated uses-recall: recall joins the FC array after the first tool (the census break)", async () => {
+  it("default (HIL R2), calibrated uses-recall: recall ships stably from turn 0 so the FC array never mutates", async () => {
     const t0 = await turn(freshState(), passInput(OFF));
     const t1 = await turn(afterAct(t0.state, "file-read"), passInput(OFF));
-    expect(t0.fc).not.toContain("recall");
-    expect(t1.fc).toContain("recall");
-    expect(t1.fc).not.toEqual(t0.fc);
+    expect(t0.fc).toContain("recall");
+    expect(t1.fc).toEqual(t0.fc);
   });
 
   it("on, calibrated uses-recall: the FC array is identical across turns", async () => {
@@ -255,8 +254,8 @@ describe("CALL TIME: recall before anything is stored", () => {
     expect(g.refused).toHaveLength(0);
   });
 
-  it("off (control): no readiness refusal", async () => {
+  it("default (HIL R2): premature blind recall read is also refused with not-ready", async () => {
     const g = await Effect.runPromise(gateTurnToolCalls(freshState(), passInput(OFF), [call("recall", { key: "x" })]));
-    expect(g.refused.filter((r) => r.kind === "not-ready")).toHaveLength(0);
+    expect(g.refused.map((r) => r.kind)).toEqual(["not-ready"]);
   });
 });

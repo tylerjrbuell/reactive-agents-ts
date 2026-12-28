@@ -133,10 +133,7 @@ describe("SkillResolverService", () => {
         ];
         const xml = resolver.generateCatalogXml(skills);
         expect(xml).toContain("<available_skills>");
-        expect(xml).toContain("<name>test-skill</name>");
-        expect(xml).toContain("<description>Does things</description>");
-        expect(xml).toContain("<source>installed</source>");
-        expect(xml).toContain("<confidence>trusted</confidence>");
+        expect(xml).toContain("- `test-skill`: Does things");
         expect(xml).toContain("</available_skills>");
       }),
     );
@@ -182,7 +179,7 @@ describe("SkillResolverService", () => {
         // The catalog points at no tool: the system-prompt header names
         // `activate-skill`, the one way to load a skill's instructions.
         expect(xml).not.toContain("get_skill_section");
-        expect(xml).toContain("<description>Big skill</description>");
+        expect(xml).toContain("- `big-skill`: Big skill");
       }),
     );
   });
@@ -229,7 +226,7 @@ describe("SkillResolverService", () => {
         ];
         const xml = resolver.generateCatalogXml(skills);
         expect(xml).not.toContain("get_skill_section");
-        expect(xml).toContain("<name>skill-with-summary</name>");
+        expect(xml).toContain("- `skill-with-summary`: Has summary");
       }),
     );
   });
@@ -808,10 +805,10 @@ describe("SkillResolverService", () => {
           },
         ];
         const xml = resolver.generateCatalogXml(skills);
-        // Count skill entries
-        const skillMatches = xml.match(/<skill>/g) ?? [];
-        expect(skillMatches).toHaveLength(2);
-        // XML structure
+        // Count skill entries (1-line terse Markdown bullets)
+        const bulletMatches = xml.split("\n").filter((l) => l.startsWith("- `"));
+        expect(bulletMatches).toHaveLength(2);
+        // Wrapper structure
         expect(xml.startsWith("<available_skills>")).toBe(true);
         expect(xml.endsWith("</available_skills>")).toBe(true);
       }),

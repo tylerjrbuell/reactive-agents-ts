@@ -97,8 +97,9 @@ describe("seam-answer-turn: the exit gate's write-the-answer turn ships no tools
   });
 
   it("(c) the answer turn's prompt carries the task plus the compacted evidence and fits an 8k window", async () => {
-    // 12 results × 3,000 chars ≈ 9k tokens raw: more than an 8k window holds.
-    const { messages, steps } = gatheredThread(12, 3000);
+    // 12 results × 2,800 chars ≈ 8.4k tokens raw: more than an 8k window holds,
+    // while each individual result fits within local's 3,000-char preserve cap.
+    const { messages, steps } = gatheredThread(12, 2800);
     const denied = gateStep({ proposedBy: "low_delta_guard", gateDecision: "deny-once", reason: "low_delta_guard", outstanding: ["write the final answer"], answerTurnAt: 12 });
     const profile = { ...CONTEXT_PROFILES.local, maxTokens: 8192 };
     const seen = await thinkOnce(

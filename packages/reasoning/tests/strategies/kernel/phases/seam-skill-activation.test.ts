@@ -251,7 +251,7 @@ describe("activate-skill on a run with a skill catalog (skills step 4)", () => {
     // System-prompt bytes and the wire tools array are identical before and after activation.
     expect(requests[1]!.systemPrompt).toBe(requests[0]!.systemPrompt);
     expect(JSON.stringify(requests[1]!.tools)).toBe(JSON.stringify(requests[0]!.tools));
-    expect(requests[0]!.systemPrompt).toContain("Skills: call `activate-skill` to load one before you start that kind of work.");
+    expect(requests[0]!.systemPrompt).toContain("Skills: call `activate-skill` only when a task directly needs that specific skill.");
     expect(requests[0]!.systemPrompt).not.toContain(BODY_MARKER);
     expect(skillObservations(state)[0]!.metadata?.observationResult?.preserveOnCompaction).toBe(true);
   });
@@ -394,7 +394,7 @@ describe("a run without skills is unchanged", () => {
     expect(prompt).not.toContain("do NOT call them as tools");
     expect(prompt).not.toContain("activate-skill");
     const withSkills = systemPromptFor(skillsContext({ a: skill("A", 10) }));
-    expect(withSkills).toContain("Skills: call `activate-skill` to load one before you start that kind of work.");
+    expect(withSkills).toContain("Skills: call `activate-skill` only when a task directly needs that specific skill.");
     expect(withSkills).not.toContain("do NOT call them as tools");
   });
 });

@@ -61,6 +61,7 @@ async function run(opts: {
   readonly failWith?: "exhausted" | "overflow";
   readonly providerName?: string;
   readonly iterations?: number;
+  readonly requiredTools?: readonly string[];
 }) {
   const requests: CompletionRequest[] = [];
   const failsAt = (n: number): boolean => (opts.failAt !== undefined ? opts.failAt.includes(n) : n < (opts.failures ?? 0));
@@ -92,6 +93,7 @@ async function run(opts: {
       task: "Answer the question",
       maxIterations: opts.iterations ?? 3,
       ...(opts.iterations !== undefined && opts.iterations > 1 ? { blockedTools: ["signal/send_message_to_user"] } : {}),
+      ...(opts.requiredTools !== undefined ? { requiredTools: opts.requiredTools } : {}),
       ...(opts.providerName !== undefined ? { providerName: opts.providerName } : {}),
     });
     const signals = (yield* Ref.get(events)).flatMap((e) =>
@@ -148,11 +150,11 @@ describe("stable prefix: joinRequestTail reports the messages the tail leaves un
 
 describe("stable prefix: the think call sends stableMessageCount", () => {
   it("a later think request carries the thread before the rewritten tail as stable, and that prefix never changes between iterations", async () => {
-    const { requests } = await run({ iterations: 4 });
+    const { requests } = await run({ iterations: 4, requiredTools: ["file-read"] });
     expect(requests.length).toBeGreaterThanOrEqual(3);
-    // Iteration 1: the standing frame is merged into the one task message, so nothing is stable: no hint.
+    // Iteration 0: msg[0] is never mutated by standing-frame outstanding requirements, so msg[0] is stable from Turn 0.
     expect(requests[0]!.messages).toHaveLength(1);
-    expect(requests[0]!.stableMessageCount).toBeUndefined();
+    expect(requests[0]!.stableMessageCount).toBe(1);
     // Later iterations: the trailing labelled frame is the only rewritten message.
     for (const req of requests.slice(1)) {
       expect(req.stableMessageCount).toBe(req.messages.length - 1);
@@ -160,7 +162,7 @@ describe("stable prefix: the think call sends stableMessageCount", () => {
       expect(typeof tail.content === "string" && tail.content.startsWith(HARNESS_STATUS_LABEL)).toBe(true);
     }
     // The prefix an earlier call called stable is byte-identical in every later call.
-    for (let i = 1; i < requests.length - 1; i++) {
+    for (let i = 0; i < requests.length - 1; i++) {
       const n = requests[i]!.stableMessageCount!;
       expect(requests[i + 1]!.messages.slice(0, n)).toEqual(requests[i]!.messages.slice(0, n));
     }
@@ -177,7 +179,7 @@ describe("stable prefix: the think call sends stableMessageCount", () => {
   });
 
   it("the overflow compaction re-send (reprojected thread) states its own stable count", async () => {
-    const { requests } = await run({ iterations: 3, failAt: [1], failWith: "overflow" });
+    const { requests } = await run({ iterations: 3, failAt: [1], failWith: "overflow", requiredTools: ["file-read"] });
     expect(requests).toHaveLength(4);
     const resent = requests[2]!;
     expect(resent.stableMessageCount).toBe(resent.messages.length - 1);
