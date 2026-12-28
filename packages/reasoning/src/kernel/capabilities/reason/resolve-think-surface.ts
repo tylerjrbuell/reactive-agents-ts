@@ -34,13 +34,9 @@ import { classifyToolProvenance } from "./wire-facts.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
-import { owedToolNames, owedTools } from "../comprehend/owed-tools.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { maxIterationsOf } from "../../state/max-iterations.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
-
-/** Trace `guard` name of the event recording owed tools the surface pinned (comprehend/owed-tools.ts). */
-export const OWED_TOOL_PINNED_GUARD = "owed-tool-pinned";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -281,9 +277,6 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       harness: h,
       iteration: state.iteration,
       withheld,
-      // The tools the exit gate's open work owes (comprehend/owed-tools.ts): one
-      // set read by the gate and the surface, so the gate never demands a hidden tool.
-      owedTools: owedToolNames(owedTools(input)),
       ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Tool schema allocator (tool-schema-allocator.ts): an absolute budget
@@ -322,17 +315,6 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
           name: requestUserInputTool.name, description: requestUserInputTool.description, parameters: requestUserInputTool.parameters,
         } as ToolSchema)
       : resolvedSurface;
-    // Activity key `guard:owed-tool-pinned:redirect`: the owed pin put a tool on this turn's surface.
-    if (toolSurface === resolvedSurface && resolvedSurface.owedPinned !== undefined) {
-      yield* emitGuardFired({
-        taskId: state.taskId,
-        iteration: state.iteration,
-        guard: OWED_TOOL_PINNED_GUARD,
-        outcome: "redirect",
-        reason: "owed tools shipped past the disclosure rule (the exit gate demands them)",
-        metadata: { tools: resolvedSurface.owedPinned, disclosure: h.disclosureMode ?? null },
-      });
-    }
     // Activity key `guard:recall-from-start:redirect`: recall listed before it is ready.
     const recallReason = toolSurface.reasons.get("recall");
     if (recallFromStart && recallReason?.startsWith(RECALL_FROM_START_REASON) === true) {

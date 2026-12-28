@@ -1400,7 +1400,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     withRequiredTools(config: {
         /** Tool names that must be called during execution */
         tools?: readonly string[]
-        /** Enable adaptive LLM inference of required tools */
+        /** @deprecated No-op: pre-loop LLM tool classifier was removed; specify explicit `tools` instead. */
         adaptive?: boolean
         /** Max redirect attempts before failing (default: 2) */
         maxRetries?: number

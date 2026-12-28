@@ -682,7 +682,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
   requiredTools?: {
     /** Tool names that must be called during execution */
     readonly tools?: readonly string[];
-    /** When true, the LLM analyzes task + available tools to infer required tools */
+    /** @deprecated No-op: pre-loop LLM tool classifier was removed; specify explicit `tools` instead. */
     readonly adaptive?: boolean;
     /** Max redirects when required tools are missing (default: 2) */
     readonly maxRetries?: number;

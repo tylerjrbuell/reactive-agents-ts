@@ -638,6 +638,7 @@ export const OutputSchemaOptionsSchema = Schema.Struct({
 /** Tools that must be called before the agent may declare success. */
 export const RequiredToolsConfigSchema = Schema.Struct({
   tools: Schema.optional(Schema.Array(Schema.String)),
+  /** @deprecated No-op: pre-loop LLM tool classifier was removed; specify explicit `tools` instead. */
   adaptive: Schema.optional(Schema.Boolean),
   maxRetries: Schema.optional(Schema.Number),
 });

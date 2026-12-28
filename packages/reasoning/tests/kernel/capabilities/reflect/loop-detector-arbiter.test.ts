@@ -35,31 +35,24 @@ function thought(text: string): ReasoningStep {
 // is max(2,3)=3. maxConsecutiveThoughts high so (c) does not pre-empt these.
 const A = 2, RT = 5, CT = 10;
 
-describe("detectLoop × arbiter — meta thrash trips (d) (W4.7)", () => {
-  it("3 same-name META calls, VARIED args, all success:true → trips (the frozen-thrash shape)", () => {
+describe("detectLoop × arbiter — exact-repeat meta thrash trips (a)", () => {
+  it("2 identical META calls with zero yield → trips pattern (a)", () => {
+    const steps = [
+      act("discover-tools", { query: "read file" }, "t1"), obs(true, "t1", "Top 1 TOOLS matching …"),
+      act("discover-tools", { query: "read file" }, "t2"), obs(true, "t2", "Top 1 TOOLS matching …"),
+    ];
+    const msg = detectLoop(steps, A, RT, CT);
+    expect(msg).not.toBeNull();
+    expect(msg).toContain("meta-tool");
+  }, 15000);
+
+  it("varied-args calls do NOT trip distinct-command heuristics", () => {
     const steps = [
       act("discover-tools", { query: "read file" }, "t1"), obs(true, "t1", "Top 1 TOOLS matching …"),
       act("discover-tools", { query: "write file" }, "t2"), obs(true, "t2", "Top 1 TOOLS matching …"),
       act("discover-tools", { query: "list files" }, "t3"), obs(true, "t3", "Top 1 TOOLS matching …"),
     ];
-    const msg = detectLoop(steps, A, RT, CT);
-    expect(msg).not.toBeNull();
-    expect(msg).toContain("discover-tools");
-  }, 15000);
-
-  it("interleaved thoughts + same-name META no-op actions → trips (d) (meta is not progress)", () => {
-    const steps = [
-      thought("let me find a tool"),
-      act("discover-tools", { query: "read" }, "t1"), obs(true, "t1", "Top 1 TOOLS matching …"),
-      thought("still looking"),
-      act("discover-tools", { query: "write" }, "t2"), obs(true, "t2", "Top 1 TOOLS matching …"),
-      thought("hmm"),
-      act("discover-tools", { query: "list" }, "t3"), obs(true, "t3", "Top 1 TOOLS matching …"),
-      thought("let me try again"),
-    ];
-    const msg = detectLoop(steps, A, RT, 3);
-    expect(msg).not.toBeNull();
-    expect(msg).toContain("discover-tools");
+    expect(detectLoop(steps, A, RT, CT)).toBeNull();
   }, 15000);
 });
 

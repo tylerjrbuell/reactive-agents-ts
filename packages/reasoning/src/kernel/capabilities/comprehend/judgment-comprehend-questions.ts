@@ -13,7 +13,7 @@
  *    FORMAT_RULES).
  *  - `citation-needed` — Noul (task-shape.ts's needsCitation).
  *  - `requires::<toolName>` — one Noul per tool in the run's available-tool
- *    surface (task-intent.ts's `nominateRequiredTools`).
+ *    surface (shadow comparison against explicit requiredTools).
  *
  * SHADOW ONLY — nothing here consumes an answer to change `TaskClassification`
  * or `nominatedTools`. See `judgmentComprehendShadow` in

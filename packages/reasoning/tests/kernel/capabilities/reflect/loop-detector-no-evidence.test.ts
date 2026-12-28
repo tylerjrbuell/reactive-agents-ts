@@ -33,16 +33,13 @@ function obs(success: boolean, toolCallId: string): ReasoningStep {
 const A = 2, RT = 3, CT = 4;
 
 describe("detectLoop — no-new-evidence (pattern d)", () => {
-  it("fires: 3 same-tool calls with VARIED args, all failing", () => {
+  it("does NOT fire on distinct arguments even when calls fail (no distinct-command heuristic)", () => {
     const steps = [
       act("file-read", { path: "./a" }, "t1"), obs(false, "t1"),
       act("file-read", { path: "./b" }, "t2"), obs(false, "t2"),
       act("file-read", { path: "./c" }, "t3"), obs(false, "t3"),
     ];
-    const msg = detectLoop(steps, A, RT, CT);
-    expect(msg).not.toBeNull();
-    expect(msg).toContain("file-read");
-    expect(msg).toContain("no successful result");
+    expect(detectLoop(steps, A, RT, CT)).toBeNull();
   }, 15000);
 
   it("does NOT fire when one of the recent calls SUCCEEDED (progress)", () => {

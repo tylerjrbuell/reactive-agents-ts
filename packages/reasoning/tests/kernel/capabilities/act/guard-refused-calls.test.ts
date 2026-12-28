@@ -158,11 +158,11 @@ describe("repetitionGuard — a write superseded by new evidence may be rewritte
     expect(repetitionGuard(rewrite, stalled(stateOf(afterRead)), input)).toEqual({ pass: true });
   });
 
-  it("a rewrite with no new evidence since the last write to the target is still blocked", () => {
-    expect(repetitionGuard(rewrite, stateOf(batch), input).pass).toBe(false);
+  it("a rewrite with different content runs even without an intervening read", () => {
+    expect(repetitionGuard(rewrite, stateOf(batch), input).pass).toBe(true);
   });
 
-  it("rewriting the same content after the read is still blocked", () => {
+  it("rewriting the exact same content is still blocked", () => {
     expect(repetitionGuard(writeOf("same", "out-2.txt", "34"), stateOf(afterRead), input).pass).toBe(false);
   });
 });

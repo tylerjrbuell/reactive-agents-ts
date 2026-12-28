@@ -39,8 +39,7 @@ import {
   nextRefusedStallHoldStreak,
   nextStalledCount,
 } from "../assessment/guard-adapters.js";
-import { resolveDetectedLoop } from "./runner-helpers/loop-resolution.js";
-import { applyLoopGuidance } from "./runner-helpers/loop-guidance.js";
+import { applyLoopGuidance, resolveDetectedLoop } from "./runner-helpers/loop-resolution.js";
 import { detectLoopPattern, lastDeliverableText } from "../capabilities/reflect/loop-detector.js";
 import { buildOracleNudge } from "../capabilities/decide/oracle-nudge.js";
 import { shouldInjectOracleNudge } from "../utils/lane-controller.js";

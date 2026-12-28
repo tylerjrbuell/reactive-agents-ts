@@ -248,7 +248,7 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
     const proseOnlyReply =
       "The bug is in math.ts: add(a, b) returns a - b instead of a + b. Changing it to a + b will make math.test.ts pass.";
 
-    it("blocks prose-only exit in openWork when only file-read ran on a file-fix task", () => {
+    it("reports advisory openWork when only file-read ran on a file-fix task", () => {
       const readStep = makeObsStep("file-read", "export const add = (a: number, b: number) => a - b;", true);
       const state: KernelState = {
         ...initialKernelState({ taskId: "t-p1-7", strategy: "reactive", kernelType: "react", maxIterations: 8 }),
@@ -261,8 +261,9 @@ describe("QA Round 1 Batch B — kernel fixes", () => {
         allToolSchemas: [FILE_READ, FILE_EDIT, FILE_WRITE, SHELL_EXECUTE],
       };
 
-      const blocking = blockingWork(openWork(state, input, proseOnlyReply));
-      expect(blocking.length).toBeGreaterThan(0);
+      const work = openWork(state, input, proseOnlyReply);
+      expect(work.length).toBeGreaterThan(0);
+      expect(blockingWork(work)).toEqual([]);
     });
 
     it("rejects prose-only terminal answer in defaultVerifier when zero mutating tools were attempted on a file-fix task", () => {

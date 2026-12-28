@@ -270,9 +270,9 @@ describe("Issue #655 — human-approved tool call is never refused by repetition
     const observations = state.steps.filter((s) => s.type === "observation").map((s) => s.content).join("\n");
     expect(observations).not.toContain("You have already called risky-tool");
 
-    // Without approvalBypass, a 4th unapproved call with identical low-yield history is still checked by repetitionGuard.
+    // Without approvalBypass, an unapproved exact repeat of a prior call is still checked by repetitionGuard.
     const unapprovedOutcome = repetitionGuard(
-      { id: "call-4", name: "risky-tool", arguments: { note: "fourth" } },
+      { id: "call-4", name: "risky-tool", arguments: payloads[0]! },
       state,
       makeCtx().input,
     );

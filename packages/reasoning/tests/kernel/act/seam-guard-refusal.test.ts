@@ -35,17 +35,15 @@ const call = (args: Record<string, unknown>): ToolCallSpec => {
   return { id: `c${seq}`, name: METRICS, arguments: args };
 };
 
-const ran = (tc: ToolCallSpec, result: string): ReasoningStep[] => [
+const ran = (tc: ToolCallSpec, result: string, success = true): ReasoningStep[] => [
   makeStep("action", `${tc.name}(${JSON.stringify(tc.arguments)})`, { toolCall: tc }),
-  makeStep("observation", result, { toolCallId: tc.id, observationResult: makeObservationResult(tc.name, true, result) }),
+  makeStep("observation", result, { toolCallId: tc.id, observationResult: makeObservationResult(tc.name, success, result) }),
 ];
 
-// Four prior calls whose last two results repeat earlier ones: the 5th is a repetition block.
+// Two prior identical failed calls: the 3rd identical send hits repetitionGuard's failed-resend limit.
 const priorSteps = (): ReasoningStep[] => [
-  ...ran(call({ type: "url" }), "rows: /a 10, /b 5"),
-  ...ran(call({ type: "referrer" }), "rows: google 9"),
-  ...ran(call({ type: "country" }), "rows: /a 10, /b 5"),
-  ...ran(call({ type: "browser" }), "rows: google 9"),
+  ...ran(call({ type: "url" }), "Error: invalid websiteId", false),
+  ...ran(call({ type: "url" }), "Error: invalid websiteId", false),
 ];
 
 function stateWith(steps: ReasoningStep[], pending: readonly ToolCallSpec[]): KernelState {
@@ -97,32 +95,29 @@ const capture = <A>(program: Effect.Effect<A, never, never>) =>
 
 describe("act-phase guard refusals emit guard-fired", () => {
   it("repetitionGuard names itself on a block", () => {
-    const outcome = repetitionGuard(call({ type: "os" }), stateWith(priorSteps(), []), context().input as KernelInput);
+    const outcome = repetitionGuard(call({ type: "url" }), stateWith(priorSteps(), []), context().input as KernelInput);
     expect(outcome.pass).toBe(false);
     if (!outcome.pass) expect(outcome.guard).toBe("repetition_guard");
   });
 
   it("a repetitionGuard block in act emits guard-fired{repetition_guard, block}", async () => {
-    const tc = call({ type: "os" });
+    const tc = call({ type: "url" });
     const { value: state, fired } = await capture(
       handleActing(stateWith(priorSteps(), [tc]), context()).pipe(Effect.provide(TestLLMServiceLayer())),
     );
     const blocks = fired.filter((f) => f.guard === "repetition_guard");
     expect(blocks).toHaveLength(1);
-    // F5: the event carries what the count rule saw, so a refused repeat is explainable from the trace.
     expect(blocks[0]).toMatchObject({
       outcome: "block",
-      metadata: { toolName: METRICS, toolCallId: tc.id, priorCalls: 4, threshold: 4, noNewInformation: true },
+      metadata: { toolName: METRICS, toolCallId: tc.id, priorCalls: 2, identicalCalls: 2, identicalFailed: 2, failedResend: true },
     });
-    expect(typeof blocks[0]!.metadata?.backstop).toBe("number");
-    expect(blocks[0]!.reason).toContain("Stop repeating this tool.");
-    // The refusal still answers the call with the guard's text.
+    expect(blocks[0]!.reason).toContain("Error: invalid websiteId");
     const obs = state.steps.find((s) => s.type === "observation" && s.metadata?.toolCallId === tc.id);
     expect(obs?.content).toBe(blocks[0]!.reason);
   });
 
   it("a refusal from an unnamed (custom) guard emits under the fallback name", async () => {
-    const tc = call({ type: "os" });
+    const tc = call({ type: "url" });
     const { value: pair, fired } = await capture(
       refuseGuardedCall(stateWith([], []), [], tc, { observation: "custom refusal" }, noopHooks),
     );

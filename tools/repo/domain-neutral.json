@@ -85,13 +85,6 @@
       "reviewBy": "2027-02-01"
     },
     {
-      "path": "packages/reasoning/src/structured-output/infer-required-tools.ts",
-      "term": "github",
-      "reason": "Required-tool inference prompt example names `github/list_commits`. Fix: a neutral placeholder tool name.",
-      "owner": "kernel-warden",
-      "reviewBy": "2027-02-01"
-    },
-    {
       "path": "packages/tools/src/skills/todo.ts",
       "term": "umami",
       "reason": "The todo tool description (sent to the model every run) uses `umami/list_websites` as its example tool. Fix: a neutral placeholder tool name.",

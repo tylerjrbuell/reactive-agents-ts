@@ -180,17 +180,17 @@ describe("sideEffectGuard", () => {
 // ── repetitionGuard ───────────────────────────────────────────────────────────
 
 describe("repetitionGuard", () => {
-  it("passes when tool called fewer than 2 times", () => {
+  it("passes when tool is called with distinct arguments", () => {
     const action = {
-      id: "s1", type: "action" as const, content: "web-search({})",
-      metadata: { toolCall: { name: "web-search", arguments: {} } }, timestamp: new Date(),
+      id: "s1", type: "action" as const, content: 'web-search({"query":"a"})',
+      metadata: { toolCall: { name: "web-search", arguments: { query: "a" } } }, timestamp: new Date(),
     };
     const state = makeState({ steps: [action] as any });
-    const result = repetitionGuard(makeTc("web-search"), state, baseInput);
+    const result = repetitionGuard(makeTc("web-search", { query: "b" }), state, baseInput);
     expect(result.pass).toBe(true);
   });
 
-  it("blocks sequential-only tool (file-write) when called 2 or more times", () => {
+  it("blocks an exact repeat of file-write", () => {
     const makeAction = (id: string) => ({
       id, type: "action" as const, content: "file-write({})",
       metadata: { toolCall: { name: "file-write", arguments: {} } }, timestamp: new Date(),
@@ -199,18 +199,19 @@ describe("repetitionGuard", () => {
     const result = repetitionGuard(makeTc("file-write"), state, baseInput);
     expect(result.pass).toBe(false);
     if (!result.pass) {
-      expect(result.observation).toContain("Stop repeating this tool");
+      expect(result.observation).toContain("Stop repeating this identical call;");
     }
   });
 
-  it("allows parallel-safe tool (web-search) to be called up to maxBatchSize times", () => {
-    const makeAction = (id: string) => ({
-      id, type: "action" as const, content: "web-search({})",
-      metadata: { toolCall: { name: "web-search", arguments: {} } }, timestamp: new Date(),
+  it("allows parallel-safe tool (web-search) across distinct queries regardless of batch count", () => {
+    const makeAction = (id: string, query: string) => ({
+      id, type: "action" as const, content: `web-search(${JSON.stringify({ query })})`,
+      metadata: { toolCall: { name: "web-search", arguments: { query } } }, timestamp: new Date(),
     });
-    const threeCallState = makeState({ steps: [makeAction("s1"), makeAction("s2"), makeAction("s3")] as any });
-    const result = repetitionGuard(makeTc("web-search"), threeCallState, baseInput);
-    // web-search is parallel-safe; threshold is maxBatchSize (4) not 2
+    const threeCallState = makeState({
+      steps: [makeAction("s1", "q1"), makeAction("s2", "q2"), makeAction("s3", "q3")] as any,
+    });
+    const result = repetitionGuard(makeTc("web-search", { query: "q4" }), threeCallState, baseInput);
     expect(result.pass).toBe(true);
   });
 
@@ -254,22 +255,14 @@ describe("repetitionGuard", () => {
     expect(result.pass).toBe(true);
   });
 
-  it("caps a conversational reply tool at 2 calls — ack + answer pass, the 3rd is nudged", () => {
-    // A reply tool is exempt from the once-only sideEffectGuard, so repetitionGuard
-    // is the remaining backstop. The default sequential ceiling (2) is the right
-    // bound: it lets the documented ack + answer through but nudges further sends,
-    // keeping post-answer spam tight. (No widening to maxBatchSize — no observed
-    // multi-part reply justifies it.)
-    const makeAction = (id: string) => ({
-      id, type: "action" as const, content: "signal/send_message_to_user({})",
-      metadata: { toolCall: { name: "signal/send_message_to_user", arguments: {} } }, timestamp: new Date(),
+  it("allows distinct conversational reply messages (ack + answer) while blocking identical re-sends", () => {
+    const makeAction = (id: string, message: string) => ({
+      id, type: "action" as const, content: `signal/send_message_to_user(${JSON.stringify({ message })})`,
+      metadata: { toolCall: { name: "signal/send_message_to_user", arguments: { message } } }, timestamp: new Date(),
     });
-    // 1 prior call (ack sent) → answer passes.
-    const oneCall = makeState({ steps: [makeAction("s1")] as any });
-    expect(repetitionGuard(makeTc("signal/send_message_to_user"), oneCall, baseInput).pass).toBe(true);
-    // 2 prior calls (ack + answer sent) → the 3rd is nudged.
-    const twoCalls = makeState({ steps: [makeAction("s1"), makeAction("s2")] as any });
-    expect(repetitionGuard(makeTc("signal/send_message_to_user"), twoCalls, baseInput).pass).toBe(false);
+    const oneCall = makeState({ steps: [makeAction("s1", "On it")] as any });
+    expect(repetitionGuard(makeTc("signal/send_message_to_user", { message: "Here is the answer" }), oneCall, baseInput).pass).toBe(true);
+    expect(repetitionGuard(makeTc("signal/send_message_to_user", { message: "On it" }), oneCall, baseInput).pass).toBe(false);
   });
 });
 
@@ -346,7 +339,7 @@ describe("checkToolCall", () => {
 
 // ── repetitionGuard — requiredToolQuantities ──────────────────────────────────
 
-describe("repetitionGuard — requiredToolQuantities threshold", () => {
+describe("repetitionGuard — requiredToolQuantities hint", () => {
   function makeActions(name: string, count: number) {
     return Array.from({ length: count }, (_, i) => ({
       id: `s${i}`,
@@ -357,24 +350,28 @@ describe("repetitionGuard — requiredToolQuantities threshold", () => {
     }));
   }
 
-  it("allows calls up to minCalls when requiredToolQuantities specifies 4", () => {
+  it("allows distinct calls to a required tool without artificial count blocking", () => {
     const inputWith4 = {
       ...baseInput,
       requiredToolQuantities: { "http-get": 4 },
       nextMovesPlanning: { enabled: true, maxBatchSize: 4, allowParallelBatching: true },
     };
-    // 3 prior calls → should still pass (3 < 4)
-    const state = makeState({ steps: makeActions("http-get", 3) as any });
-    expect(repetitionGuard(makeTc("http-get"), state, inputWith4).pass).toBe(true);
+    const steps = ["https://a", "https://b", "https://c", "https://d"].map((url, i) => ({
+      id: `s${i}`,
+      type: "action" as const,
+      content: `http-get(${JSON.stringify({ url })})`,
+      metadata: { toolCall: { name: "http-get", arguments: { url } } },
+      timestamp: new Date(),
+    }));
+    expect(repetitionGuard(makeTc("http-get", { url: "https://e" }), makeState({ steps: steps as any }), inputWith4).pass).toBe(true);
   });
 
-  it("blocks when prior calls reach minCalls from requiredToolQuantities", () => {
+  it("blocks an identical repeat of a required tool", () => {
     const inputWith4 = {
       ...baseInput,
       requiredToolQuantities: { "http-get": 4 },
       nextMovesPlanning: { enabled: true, maxBatchSize: 4, allowParallelBatching: true },
     };
-    // 4 prior calls → block the 5th
     const state = makeState({ steps: makeActions("http-get", 4) as any });
     const result = repetitionGuard(makeTc("http-get"), state, inputWith4);
     expect(result.pass).toBe(false);
@@ -387,37 +384,12 @@ describe("repetitionGuard — requiredToolQuantities threshold", () => {
       requiredToolQuantities: { "http-get": 4 },
       nextMovesPlanning: { enabled: true, maxBatchSize: 4, allowParallelBatching: true },
     };
-    // 2 of 4 calls done — guard on a file-write (different tool) triggers the nudge path
-    const state = makeState({ steps: makeActions("http-get", 2) as any });
-    // Trigger repetitionGuard on file-write (which has 5 prior calls, exceeds threshold 2)
-    const fileWriteState = makeState({ steps: makeActions("file-write", 5) as any });
+    const fileWriteState = makeState({ steps: makeActions("file-write", 2) as any });
     const result = repetitionGuard(makeTc("file-write"), fileWriteState, inputWith4);
+    expect(result.pass).toBe(false);
     if (!result.pass) {
-      // The observation should mention http-get with count progress
       expect(result.observation).toContain("http-get");
-      expect(result.observation).toMatch(/\d+\/\d+/); // e.g. "0/4" or "2/4"
+      expect(result.observation).toMatch(/\d+\/\d+/);
     }
-  });
-
-  it("low minCalls does NOT shrink the parallel-safe ceiling (floor vs ceiling bug)", () => {
-    // Regression: classifier returns minCalls:1 for web-search (a single-query task).
-    // The agent then calls web-search again for a follow-up query.
-    // The guard must NOT block because web-search is parallel-safe (ceiling = maxBatchSize=4).
-    const inputWithLowMinCalls = {
-      ...baseInput,
-      requiredToolQuantities: { "web-search": 1 },
-      nextMovesPlanning: { enabled: true, maxBatchSize: 4, allowParallelBatching: true },
-    };
-    // 1 prior call — the classifier says minCalls=1 but the ceiling should still be maxBatchSize=4
-    const state = makeState({ steps: makeActions("web-search", 1) as any });
-    expect(repetitionGuard(makeTc("web-search"), state, inputWithLowMinCalls).pass).toBe(true);
-
-    // 3 prior calls — still below the parallel-safe ceiling of 4
-    const state3 = makeState({ steps: makeActions("web-search", 3) as any });
-    expect(repetitionGuard(makeTc("web-search"), state3, inputWithLowMinCalls).pass).toBe(true);
-
-    // 4 prior calls — now we hit the ceiling
-    const state4 = makeState({ steps: makeActions("web-search", 4) as any });
-    expect(repetitionGuard(makeTc("web-search"), state4, inputWithLowMinCalls).pass).toBe(false);
   });
 });

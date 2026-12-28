@@ -57,7 +57,7 @@ import type { ReasoningStep } from "../../src/types/index.js";
 import type { StrategyServices } from "../../src/kernel/utils/service-utils.js";
 import { evidenceOf } from "./tool-evidence-fixture.js";
 import { detectLoopPattern } from "../../src/kernel/capabilities/reflect/loop-detector.js";
-import { applyLoopGuidance } from "../../src/kernel/loop/runner-helpers/loop-guidance.js";
+import { applyLoopGuidance } from "../../src/kernel/loop/runner-helpers/loop-resolution.js";
 import { arbitrateAndApply, arbitrationContextFromState } from "../../src/kernel/capabilities/decide/arbitrator.js";
 
 const failedObs = (tool: string, error: string, notExecuted = false): ReasoningStep =>

@@ -448,13 +448,13 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     const sixthSearchCall: ToolCallSpec = {
       id: "search-6",
       name: "web-search",
-      arguments: { query: "test-6" },
+      arguments: { query: "test-0" },
     };
 
     const result = checkToolCall(defaultGuards)(sixthSearchCall, state, input);
     expect(result.pass).toBe(false);
     if (!result.pass) {
-      expect(result.observation).toContain("already called");
+      expect(result.observation).toContain("Already done");
     }
   });
 
@@ -515,20 +515,22 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     expect(repetitionGuard(identicalRetry, state, input).pass).toBe(false);
   });
 
-  it("still BLOCKS post-success churn at the ceiling (preserves the nudge)", () => {
+  it("allows distinct CLI commands while blocking exact repeats", () => {
     const state = createMinimalState({
       steps: [
         actionStep("gws-cli", { command: "keep notes list" }, 0),
         obsStep(true, 0),
         actionStep("gws-cli", { command: "keep notes get x" }, 1),
-        obsStep(true, 1), // last call SUCCEEDED — no failure to adapt to
+        obsStep(true, 1),
       ] as any,
     });
     const input = createMinimalInput({
       allToolSchemas: [{ name: "gws-cli", description: "gws", parameters: [] }],
     });
     const thirdDistinct: ToolCallSpec = { id: "gws-3", name: "gws-cli", arguments: { command: "keep notes get y" } };
-    expect(repetitionGuard(thirdDistinct, state, input).pass).toBe(false);
+    expect(repetitionGuard(thirdDistinct, state, input).pass).toBe(true);
+    const exactRepeat: ToolCallSpec = { id: "gws-4", name: "gws-cli", arguments: { command: "keep notes get x" } };
+    expect(repetitionGuard(exactRepeat, state, input).pass).toBe(false);
   });
 
   // ─── Test: Blocked tools ───

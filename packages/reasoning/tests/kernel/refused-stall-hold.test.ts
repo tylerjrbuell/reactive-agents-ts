@@ -31,7 +31,7 @@ import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { isRefusedOnlyPass, nextStalledCount } from "../../src/kernel/assessment/guard-adapters.js";
 import type { KernelInput, KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
 
-const LOOKUP = { name: "lookup", description: "look up a coin", parameters: [{ name: "q", type: "string", required: true }] };
+const LOOKUP = { name: "file-write", description: "write coin notes", parameters: [{ name: "q", type: "string", required: true }] };
 const SCHEMAS = [
   LOOKUP,
   {
@@ -59,6 +59,7 @@ const input: KernelInput = {
   availableToolSchemas: SCHEMAS,
   metaTools: { todo: true },
   contextProfile: { tier: "local" },
+  harness: { disabledGuards: ["duplicate_guard"] },
 } as KernelInput;
 
 const opts: KernelRunOptions = {
@@ -86,7 +87,6 @@ async function run(turns: Parameters<typeof TestLLMServiceLayer>[0]) {
       Effect.provide(
         Layer.mergeAll(
           TestLLMServiceLayer(turns),
-          // Every lookup returns the same page: the yield rule sees no new information.
           succeedingToolLayer({ page: "Bitcoin market overview: BTC near $60,000." }, LOOKUP.parameters),
           EventBusLive,
         ),
@@ -101,15 +101,14 @@ const guardFires = (trace: readonly TraceEvent[], guard: string) =>
 describe("a guard-refused iteration holds the stall count", () => {
   it("two iterations of refused lookups, then a todo call: the stall exit never fires and the model answers", async () => {
     const { state, trace } = await run([
-      call("lookup", { q: "BTC price" }),
-      call("lookup", { q: "BTC trend" }),
-      call("lookup", { q: "ETH price trend" }),
-      call("lookup", { q: "XRP XLM price trend" }),
+      call("file-write", { q: "BTC price" }),
+      call("file-write", { q: "BTC trend" }),
+      call("file-write", { q: "BTC price" }),
+      call("file-write", { q: "BTC trend" }),
       call("todo", { action: "add", items: ["look up coins", "report"] }),
       { text: FINAL_TEXT },
     ]);
     expect(guardFires(trace, "stall_deliverable")).toEqual([]);
-    // The refusing guard's rule is unchanged: both new lookups were refused.
     expect(guardFires(trace, "repetition_guard").filter((e) => e.outcome === "block")).toHaveLength(2);
     expect(state.status).toBe("done");
     expect(state.output ?? "").toContain("BTC trades near $60,000");

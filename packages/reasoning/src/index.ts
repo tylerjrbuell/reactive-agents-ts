@@ -1,4 +1,5 @@
 // File: src/index.ts
+import { Effect } from "effect";
 
 // ─── Types (pure type-only exports) ───
 export type {
@@ -546,8 +547,42 @@ export type {
 } from "./kernel/capabilities/verify/verifier.js";
 
 // ─── Structured Output ───
-export { classifyToolRelevance } from "./structured-output/infer-required-tools.js";
-export type { ToolSummary, InferRequiredToolsConfig, ToolClassificationResult } from "./structured-output/infer-required-tools.js";
+/** @deprecated Compatibility type retained after infer-required-tools removal. */
+export interface ToolSummary {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: readonly {
+    name: string;
+    type: string;
+    description: string;
+    required: boolean;
+  }[];
+  readonly cardinality?: "single" | "batch" | "per-entity";
+}
+
+/** @deprecated Compatibility type retained after infer-required-tools removal. */
+export interface InferRequiredToolsConfig {
+  readonly taskDescription: string;
+  readonly availableTools: readonly ToolSummary[];
+  readonly systemPrompt?: string;
+}
+
+/** @deprecated Compatibility type retained after infer-required-tools removal. */
+export interface ToolClassificationResult {
+  readonly required: readonly string[];
+  readonly relevant: readonly string[];
+  readonly requiredToolQuantities: Readonly<Record<string, number>>;
+}
+
+/**
+ * @deprecated LLM-driven tool-relevance classification was removed (Catalyst 2.0 Spike 2 Rank #6:
+ * 0pp lift at +25%–167% token cost). Retained as a zero-cost no-op for API compatibility;
+ * declare explicit `requiredTools` instead.
+ */
+export const classifyToolRelevance = (
+  _config: InferRequiredToolsConfig,
+): Effect.Effect<ToolClassificationResult, never, never> =>
+  Effect.succeed({ required: [], relevant: [], requiredToolQuantities: {} });
 export { toSchemaContract } from "./structured-output/schema-contract.js";
 export type { SchemaContract, SchemaIssue, SchemaValidationResult } from "./structured-output/schema-contract.js";
 export { extractStructuredOutput } from "./structured-output/pipeline.js";

@@ -21,8 +21,6 @@ import {
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
 import { toolsNamedInTask } from "./named-tools.js";
-import { requestedChange } from "@reactive-agents/core";
-import { lookupTools, rankForRequestedChange, requestedWriteTools, toolEffectClass } from "../comprehend/requested-write.js";
 import { matchesAllowedTool } from "@reactive-agents/tools";
 
 /**
@@ -414,15 +412,6 @@ export interface ToolSurfaceInputs {
    */
   readonly allocator?: AllocatorSettings;
   /**
-   * The owed tools (comprehend/owed-tools.ts): the write tool a requested
-   * change names and its server's lookup tools, the set the exit gate's open
-   * work demands. A visibility pin in every disclosure mode, shipped at least
-   * compact, so the gate never demands a tool the surface hid (2026-12-02
-   * small-model report, D1). Bounded by permission (deny-list, a non-empty
-   * allowlist) and dropped by the pressure arm. Absent: none.
-   */
-  readonly owedTools?: readonly string[];
-  /**
    * Recall from start (`harness.recallFromStart`, active only when
    * calibration keeps `recall` on the wire once a tool has run): `recall` is
    * read the stable-list way, listed from the first turn and refused at call
@@ -483,12 +472,6 @@ export interface ResolvedToolSurface {
    * it, the tool index lists its `index` tools, compaction reads `spent`.
    */
   readonly allocation?: ToolSchemaAllocation;
-  /**
-   * Owed tools (`inputs.owedTools`) the owed pin put on this turn's surface:
-   * appended past the disclosure rule, or (under "auto") made essential
-   * beyond the change ranking's own set. Absent when none.
-   */
-  readonly owedPinned?: readonly string[];
 }
 
 /**
@@ -531,7 +514,6 @@ function visibleReason(
   if (heuristicSet.has(name)) return "heuristic-relevant (unclassified run)";
   if (usedSet.has(name)) return "already-used";
   if (discoveredSet.has(name)) return "discovered";
-  if ((inputs.owedTools ?? []).includes(name)) return "owed (the requested change names it or looks up its target; the exit gate demands it)";
   if ((inputs.allocator?.focused ?? []).includes(name)) return "focused";
   if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
   if (autoMode && entry?.reason === "ranked") {
@@ -650,22 +632,21 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     floor: [...(strictDiscover ? (inputs.lazyLoadTools ?? []) : [...(inputs.floorTools ?? []), ...(inputs.lazyLoadTools ?? [])]), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
   const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
-  // Owed tools (comprehend/owed-tools.ts) are a visibility pin in every mode:
-  // the allocator's essential set under "auto", appended below otherwise.
-  // Permission still bounds them: the deny-list (`permitted`) and a non-empty allowlist.
-  // The tools the task names outright (named-tools.ts) ride the same pin;
-  // strict discover too: naming a tool is the task's own disclosure, and only
-  // tools already in the permitted catalog can be named into view.
+  // The tools the task names outright (named-tools.ts) are a visibility pin
+  // in every mode (strict discover too: naming a tool is the task's own
+  // disclosure, and only tools already in the permitted catalog can be named
+  // into view). Permission still bounds them: the deny-list (`permitted`) and
+  // a non-empty allowlist.
   const permittedDomain = dedupeByName(permitted([...inputs.augmented, ...(inputs.catalog ?? [])]))
     .filter((ts) => !META_TOOL_SET.has(ts.name));
   const namedSet = new Set(toolsNamedInTask(inputs.taskText, permittedDomain));
-  const owedSet = new Set(
-    [...(inputs.owedTools ?? []), ...namedSet].filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
+  const namedPinnedSet = new Set(
+    [...namedSet].filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
   const focusedSet = new Set(
     (settings.focused ?? []).filter((n) => inputs.allowedTools.length === 0 || matchesAllowedTool(n, inputs.allowedTools) || inputs.requiredTools.includes(n)),
   );
-  const essential = new Set([...(change?.essential ?? []), ...owedSet]);
+  const essential = new Set([...(change?.essential ?? []), ...namedPinnedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
   // (compact), unless it needed promotion to full first.
   const compactSuccess = settings.compactSuccess ?? new Set<string>();
@@ -713,28 +694,26 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
   // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
   const pressureArm = pressureCritical && !inputs.lazyMode;
-  // Owed and task-named tools the disclosure rule left out ship anyway (strict discover, the
-  // lazy prune, a catalog-only owed tool under "auto"); the pressure arm's
-  // final-answer-only narrowing is deliberate and stays.
+  // Task-named tools the disclosure rule left out ship anyway; the pressure
+  // arm's final-answer-only narrowing is deliberate and stays.
   const prunedNames = new Set(pruned.map((ts) => ts.name));
-  const owedAdded: readonly ToolSchema[] = pressureArm
+  const namedAdded: readonly ToolSchema[] = pressureArm
     ? []
-    : permittedDomain.filter((ts) => owedSet.has(ts.name) && !prunedNames.has(ts.name));
+    : permittedDomain.filter((ts) => namedPinnedSet.has(ts.name) && !prunedNames.has(ts.name));
   const goalAdded: readonly ToolSchema[] = pressureArm
     ? []
-    : permittedDomain.filter((ts) => goalRequiredSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name));
+    : permittedDomain.filter((ts) => goalRequiredSet.has(ts.name) && !prunedNames.has(ts.name) && !namedPinnedSet.has(ts.name));
   const focusedAdded: readonly ToolSchema[] = pressureArm
     ? []
-    : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !owedSet.has(ts.name) && !goalRequiredSet.has(ts.name));
-  const budgeted = owedAdded.length > 0 || goalAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...owedAdded, ...goalAdded, ...focusedAdded] : pruned;
+    : permittedDomain.filter((ts) => focusedSet.has(ts.name) && !prunedNames.has(ts.name) && !namedPinnedSet.has(ts.name) && !goalRequiredSet.has(ts.name));
+  const budgeted = namedAdded.length > 0 || goalAdded.length > 0 || focusedAdded.length > 0 ? [...pruned, ...namedAdded, ...goalAdded, ...focusedAdded] : pruned;
   // Never-zero floor: a surface with no domain tool while some tool is
   // permitted gets the floor's picks (the pressure arm's final-answer-only
   // narrowing is deliberate and stays). A task-named pin alone does not count
   // as a surviving domain tool: the floor still adds the required tools.
   const budgetedNames = new Set(budgeted.map((ts) => ts.name));
-  const namedOnly = (ts: ToolSchema): boolean => namedSet.has(ts.name) && !(inputs.owedTools ?? []).includes(ts.name);
   const floor: readonly ToolSchema[] =
-    !pressureArm && !strictDiscover && !pruned.some((ts) => !META_TOOL_SET.has(ts.name)) && !owedAdded.some((ts) => !namedOnly(ts)) && permittedDomain.length > 0
+    !pressureArm && !strictDiscover && !pruned.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
       ? neverZeroFloor(permittedDomain, inputs).filter((ts) => !budgetedNames.has(ts.name))
       : [];
   // Delegation companion: `manage-agents` rides with any spawn or agent-* tool
@@ -812,7 +791,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       pinned: need(visible),
       promoted: settings.argumentErrors ?? new Set(),
       ranked: [],
-      ...(owedSet.size > 0 ? { essential: owedSet } : {}),
+      ...(namedPinnedSet.size > 0 ? { essential: namedPinnedSet } : {}),
       budget: settings.budget,
       tier: settings.tier,
       ...(settings.maxContextTokens !== undefined ? { maxContextTokens: settings.maxContextTokens } : {}),
@@ -896,23 +875,12 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const universe = pinnedSchemas.length > 0
     ? dedupeByName([...effectiveSchemas, ...floor, ...companion, ...pinnedSchemas])
     : floor.length + companion.length > 0 ? dedupeByName([...effectiveSchemas, ...floor, ...companion]) : effectiveSchemas;
-  // Owed tools visible only because they are owed: appended above, or essential
-  // under "auto" without being part of the change ranking's own essential set.
-  const owedPinned = [
-    ...owedAdded.map((ts) => ts.name),
-    ...[...owedSet].filter((n) => autoMode && !(change?.essential.has(n) ?? false) && prunedNames.has(n)),
-  ].filter((n) => visibleNames.has(n));
-  return { universe, visible, callable, reasons, allocation, ...(owedPinned.length > 0 ? { owedPinned } : {}) };
+  return { universe, visible, callable, reasons, allocation };
 }
 
 /**
- * The allocator's relevance order and essential set. A live classification is
- * the better signal (keyword rank does not widen it); otherwise keyword rank
- * over the task text. When the task asks for a change (core `requestedChange`
- * over the surface's non-read tools), the write tool it names and its server's
- * lookup tools rank first and ship at least compact, and write tools it did
- * not ask for rank after the read tools (comprehend/requested-write.ts; A/B
- * 2026-12-01 F1).
+ * The allocator's relevance order. A live classification is the better signal
+ * (keyword rank does not widen it); otherwise keyword rank over the task text.
  */
 function changeRanking(
   inputs: ToolSurfaceInputs,
@@ -923,16 +891,7 @@ function changeRanking(
   const base: readonly ToolSchema[] = inputs.hasClassification
     ? inputs.relevantTools.flatMap((n) => byName.get(n) ?? [])
     : inputs.taskText ? rankToolsByRelevance(inputs.taskText, domain) : [];
-  const request = inputs.taskText
-    ? requestedChange(inputs.taskText, domain.filter((ts) => toolEffectClass(ts) !== "read").map((ts) => ts.name))
-    : undefined;
-  const requested = request !== undefined ? requestedWriteTools(request, domain) : [];
-  if (requested.length === 0) return { ranked: base.map((ts) => ts.name), essential: new Set() };
-  const lookups = lookupTools(requested, domain);
-  return {
-    ranked: rankForRequestedChange(base, requested, lookups).map((ts) => ts.name),
-    essential: new Set([...requested, ...lookups].map((ts) => ts.name)),
-  };
+  return { ranked: base.map((ts) => ts.name), essential: new Set() };
 }
 
 /** Allocator settings for a caller that passes none (unit callers): default budget and cost, `mid` tier. */

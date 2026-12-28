@@ -1,34 +1,14 @@
 /**
  * Loop Detector — pure synchronous loop pattern detection and early-exit helpers.
  *
- * Checks the current step history for loop patterns:
- *   (a) Repeated tool calls — same tool + same args N times in a row
+ * Checks the current step history for deterministic loop patterns:
+ *   (a) Repeated tool calls — exact (tool, canonicalArgs) zero-yield repeats
  *   (b) Repeated thoughts — identical thought content N times without interleaved actions
- *   (c) Consecutive thoughts — thoughts with no interleaved action
- *   (d) No-new-evidence — same-name calls (varied args) with no SUBSTANTIVE result
- *   (e) Evidence staleness — N iterations with assess() evidenceDelta == 0
- *
- * (a)/(d)/(e) classify steps through the ONE progress arbiter
- * (kernel/assessment/progress-arbiter.ts, design law #5): a META / pseudo /
- * no-op / failed call is NON-PROGRESS and cannot masquerade as progress. (c)
- * keeps its IC-1 "any action resets" rule (see its note).
- *
- * `detectLoopPattern` returns the message + the ACTUAL pattern id (W4.5 — the
- * strategy handoff carries the id, not just a free-text description).
- * `detectLoop` is the message-only wrapper for existing callers.
- *
- * Extracted from kernel-runner.ts to keep the main loop focused on control flow.
+ *   (c) Consecutive thoughts — trailing thoughts with no interleaved action (IC-1)
+ *   (e) Evidence staleness — N consecutive iterations with assess() evidenceDelta == 0
  */
 import { guardEvidence, type GuardEvidence } from "../../utils/guard-evidence.js";
-import {
-  isActiveManageAgentsObservation,
-  isManageAgentsTool,
-  MANAGE_AGENTS_ACTIVE_POLL_LIMIT,
-} from "../../utils/manage-agents-guard.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
-// Design law #5 (W4.7): ONE progress arbiter. Patterns (a)/(c)/(d) and the new
-// (e) classify every step through this predicate — a META/no-op call is NOT
-// progress, so the guards stop being blind to the varied-args thrash.
 import {
   actionToolName,
   changesTrackedState,
@@ -41,15 +21,27 @@ import { unresolvedThoughtSet } from "./unresolved-steps.js";
 import { stepsSinceLoopResume } from "./loop-resume-epoch.js";
 export { lastDeliverableThought, lastDeliverableText } from "./unresolved-steps.js";
 
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeValue);
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(value as Record<string, unknown>).sort()) {
+      out[k] = canonicalizeValue((value as Record<string, unknown>)[k]);
+    }
+    return out;
+  }
+  return value;
+}
+
 /**
  * Normalize action content for comparison — parses JSON and re-serializes with
- * sorted keys so that `{"a":1,"b":2}` and `{"b":2,"a":1}` are treated as equal.
+ * recursively sorted keys so that `{"a":1,"b":2}` and `{"b":2,"a":1}` (at any
+ * nesting depth) are treated as equal without stripping nested argument keys.
  * Falls back to trimmed string comparison on parse failure.
  */
 export function normalizeActionContent(content: string): string {
   try {
-    const parsed = JSON.parse(content);
-    return JSON.stringify(parsed, Object.keys(parsed).sort());
+    return JSON.stringify(canonicalizeValue(JSON.parse(content)));
   } catch {
     return content.trim();
   }
@@ -63,84 +55,45 @@ interface ObservationResultMeta {
   readonly success?: boolean;
 }
 
-/**
- * Optional loop-detector inputs for the evidence-staleness pattern (e). Kept in
- * an options bag so the four positional params stay stable for existing callers.
- */
+/** Optional loop-detector inputs for evidence-staleness and posture exemptions. */
 export interface LoopDetectorOptions {
-  /**
-   * Consecutive iterations ending here whose `assess()` produced
-   * `evidenceDelta == 0` while work remained (task 4.1). The loop-detector does
-   * NOT count this itself — the control plane owns the counter and feeds it in,
-   * so (e) is consumed through the shared currency, not a private counter.
-   */
+  /** Consecutive iterations ending here whose `assess()` produced `evidenceDelta == 0` while work remained. */
   readonly evidenceStaleIterations?: number;
-  /** Threshold for (e); defaults to 3 (mirrors the (d) floor). */
+  /** Threshold for (e); defaults to 3. */
   readonly evidenceStaleThreshold?: number;
-  /**
-   * Run posture. Under `"plan"` a repeated `todo` call is exempt from (a)/(d):
-   * re-adding an already-recorded plan is idempotent ("Skipped N duplicate
-   * item(s)") and means the plan IS recorded, not that the run is stuck. This is
-   * NOT subsumed by the state-delta rule (a duplicate add leaves state unchanged),
-   * so it stays as the one posture-scoped exemption.
-   */
+  /** Run posture. Under `"plan"`, repeated `todo` calls are idempotent plan recording, not a stall. */
   readonly posture?: "plan" | "execute";
 }
 
-/** Plan posture + todo: a repeated add is "plan recorded", not a stall. */
 function planRecordedRepeat(opts: LoopDetectorOptions | undefined, toolName: string | undefined): boolean {
   return opts?.posture === "plan" && toolName === "todo";
 }
 
 const DEFAULT_EVIDENCE_STALE_THRESHOLD = 3;
 
-/** The stable loop-pattern id (W4.5 — carried into the strategy handoff). */
+/** The stable loop-pattern id carried into strategy handoff and trace provenance. */
 export interface LoopPatternId {
   readonly id: "a" | "b" | "c" | "d" | "e";
   readonly name: string;
 }
 
-/** A detected loop: the human message + the ACTUAL pattern id that tripped. */
+/** A detected loop: model-actionable message + pattern id + optional diagnostic evidence. */
 export interface LoopDetection {
-  /**
-   * What happened, in words the MODEL can act on. It reaches the model through
-   * the strategy-switch handoff (`Failure reason:`), so it never carries
-   * builder-config advice (truthfulness audit 2026-11-06, item 4).
-   */
   readonly message: string;
-  /**
-   * Developer remediation (persona text, `.withReasoning`, `.withContextProfile`).
-   * The model cannot act on it: it goes to the run error and the log only,
-   * never into model-visible text.
-   */
   readonly devHint?: string;
   readonly pattern: LoopPatternId;
-  /**
-   * Decision provenance (trace-feedback item 4): the counter the pattern reads,
-   * the value it observed and the threshold it compared against. Diagnostic
-   * only — nothing branches on it.
-   */
   readonly evidence?: GuardEvidence;
-  /**
-   * The tool the loop repeats, for the patterns that are about one tool
-   * (a: identical calls, d: same-name calls with no new evidence). Loop
-   * guidance feeds it to the one tool-recovery decision as a switch fact.
-   */
   readonly tool?: string;
 }
 
 const PATTERN_A: LoopPatternId = { id: "a", name: "repeated-tool-call" };
 const PATTERN_B: LoopPatternId = { id: "b", name: "repeated-thought" };
 const PATTERN_C: LoopPatternId = { id: "c", name: "consecutive-thoughts" };
-const PATTERN_D: LoopPatternId = { id: "d", name: "no-new-evidence" };
 const PATTERN_E: LoopPatternId = { id: "e", name: "evidence-staleness" };
 
 /**
  * The observation that answered each ACTION step (joined by toolCallId), with
- * the STATE DELTA computed in step order: `stateChanged` is true when a
- * state-mutating META call's result differs from the tool's previous successful
- * result (arbiter `changesTrackedState`). Shared by the detector and the
- * graduated-response counter so both read ONE notion of progress.
+ * state-delta tracking (`changesTrackedState`).
  */
 export function answeredActions(
   steps: readonly ReasoningStep[],
@@ -175,11 +128,7 @@ export function answeredActions(
   return out;
 }
 
-/**
- * Law-#5 verdict per ANSWERED action step, state-delta aware. An action with no
- * observation yet carries no verdict: it proves nothing either way (the
- * graduated-response counter must not read an unanswered call as progress).
- */
+/** Progress verdict per answered action step, state-delta aware. */
 export function classifyActions(steps: readonly ReasoningStep[]): ReadonlyMap<ReasoningStep, ProgressVerdict> {
   const out = new Map<ReasoningStep, ProgressVerdict>();
   for (const [a, obs] of answeredActions(steps)) {
@@ -189,16 +138,12 @@ export function classifyActions(steps: readonly ReasoningStep[]): ReadonlyMap<Re
 }
 
 /**
- * Detect loop patterns in the current step history.
+ * Detect deterministic loop patterns in the current step history.
  *
- * Every action step is classified through the ONE progress arbiter (design law
- * #5): a failed / no-op call or a META call that left tracked state unchanged is
- * NON-PROGRESS, so patterns (a)/(c)/(d) stop being blind to the varied-args,
- * success:true thrash the byte-shape guards missed — and a call that CHANGED
- * state (a todo list moving, a read returning new content) is never thrash.
- * Pattern (e) fires on sustained `evidenceDelta == 0`.
- *
- * Returns the message + the ACTUAL pattern id, or null if none.
+ * Distinct commands / distinct arguments never trip this detector: only exact
+ * `(tool, canonicalArgs)` zero-yield repeats, repeated identical thoughts,
+ * consecutive thought streaks (IC-1: only ACTION steps reset), or sustained
+ * `evidenceDelta == 0` staleness.
  */
 export function detectLoopPattern(
   allSteps: readonly ReasoningStep[],
@@ -207,188 +152,87 @@ export function detectLoopPattern(
   maxConsecutiveThoughts: number,
   opts?: LoopDetectorOptions,
 ): LoopDetection | null {
-  let loop: LoopDetection | null = null;
-  // A resumed loop stop starts a new epoch: the steps that tripped the guard do not count again.
   const steps = stepsSinceLoopResume(allSteps);
-
-  // Every ACTION step is classified against the observation that answered it
-  // (law #5: one predicate, state-delta aware).
   const answered = answeredActions(steps);
-  const verdictOf = (a: ReasoningStep): ProgressVerdict =>
-    classifyActionStep(a, answered.get(a));
 
-  // (a) Repeated tool calls: same tool + same args N times in a row
-  //     Filter first, then take the last N — ensures we compare actual
-  //     actions, not a mix of action/thought/observation steps. Routed through
-  //     the arbiter only to annotate a META repeat (law #5) — the byte-identical
-  //     trigger itself is unchanged.
+  // (a) Exact (tool, canonicalArgs) zero-yield repeat N times in a row.
   const allActions = steps.filter((s) => s.type === "action");
   if (allActions.length >= maxSameTool) {
     const recentActions = allActions.slice(-maxSameTool);
     const firstNorm = normalizeActionContent(recentActions[0]!.content);
     const allSame = recentActions.every((s) => normalizeActionContent(s.content) === firstNorm);
-    // STATE DELTA: an identical call that keeps returning DIFFERENT successful
-    // results (polling a status, a list that moves) is observing change, not
-    // looping. Unanswered / failed / identical-result repeats still trip, and a
-    // harness guard's reply ("already wrote this") is not the tool's result.
     const observed = recentActions.map((a) => answered.get(a));
     const resultsVary =
       observed.every((o) => o !== undefined && o.success === true && o.harnessAuthored !== true) &&
       new Set(observed.map((o) => (o!.content ?? "").trim())).size > 1;
     const repeatedTool = actionToolName(recentActions[0]!);
-    const activeManagePoll =
-      repeatedTool !== undefined &&
-      isManageAgentsTool(repeatedTool) &&
-      observed.every((o) => {
-        if (o === undefined || o.success !== true || o.harnessAuthored === true) return false;
-        const rawArgs = (recentActions[0]!.metadata?.toolCall as { readonly arguments?: Record<string, unknown> } | undefined)?.arguments;
-        const action = typeof rawArgs?.action === "string" ? rawArgs.action.trim().toLowerCase() : undefined;
-        return isActiveManageAgentsObservation(action, o.content);
-      });
-    // Legitimate active `manage-agents` polling (`list` / `await` while a child is
-    // still running) uses the wider active-poll threshold before Pattern (a) fires.
-    let activePollExceeded = true;
-    if (activeManagePoll) {
-      const pollWindow = Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT);
-      if (allActions.length < pollWindow) {
-        activePollExceeded = false;
-      } else {
-        const recentPolls = allActions.slice(-pollWindow);
-        activePollExceeded = recentPolls.every((s) => normalizeActionContent(s.content) === firstNorm);
-      }
-    }
-    if (allSame && !resultsVary && activePollExceeded && !planRecordedRepeat(opts, repeatedTool)) {
-      const metaRepeat = verdictOf(recentActions[0]!).reason === "meta-tool";
-      loop = {
+    if (allSame && !resultsVary && !planRecordedRepeat(opts, repeatedTool)) {
+      const metaRepeat = classifyActionStep(recentActions[0]!, answered.get(recentActions[0]!)).reason === "meta-tool";
+      return {
         ...(repeatedTool !== undefined ? { tool: repeatedTool } : {}),
         pattern: PATTERN_A,
-        evidence: guardEvidence("sameToolCallRun", activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool, activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool),
+        evidence: guardEvidence("sameToolCallRun", maxSameTool, maxSameTool),
         message:
-          `Loop detected: same tool call repeated ${activeManagePoll ? Math.max(maxSameTool, MANAGE_AGENTS_ACTIVE_POLL_LIMIT) : maxSameTool} times` +
+          `Loop detected: same tool call repeated ${maxSameTool} times` +
           (metaRepeat ? ` (a meta-tool call is not progress)` : ""),
       };
     }
   }
 
-  // (d) No-new-evidence loop (Move 5 / ground-truth progress): N calls to the
-  //     SAME tool (by NAME — arguments may vary) that produce NO SUBSTANTIVE
-  //     observation among them. This catches the thrash pattern (a) misses —
-  //     re-reading different bad paths, reworded failing searches, paging a
-  //     failing API — which otherwise burns silently to maxIterations. W4.7: the
-  //     gate is the ARBITER's "substantive" (not raw `success`), so a
-  //     success:true META/no-op result (discover-tools → "No tools registered.")
-  //     no longer counts as progress. Floor of 3 so a local tier's
-  //     maxSameTool=2 does not fire on a single legitimate retry (tool healing
-  //     owns small retry bursts).
-  if (loop === null) {
-    const threshold = Math.max(maxSameTool, 3);
-    if (allActions.length >= threshold) {
-      const recent = allActions.slice(-threshold);
-      const name0 = actionToolName(recent[0]!);
-      const ids = recent.map((a) => (a.metadata?.toolCall as ToolCallMeta | undefined)?.id);
-      const allLinkable = ids.every((id): id is string => typeof id === "string" && id.length > 0);
-      const sameName = name0 !== undefined && recent.every((a) => actionToolName(a) === name0);
-      if (sameName && allLinkable && !planRecordedRepeat(opts, name0)) {
-        const anySubstantive = recent.some((a) => verdictOf(a).kind === "substantive");
-        if (!anySubstantive) {
-          loop = {
-            tool: name0,
-            pattern: PATTERN_D,
-            evidence: guardEvidence("nonSubstantiveSameToolCalls", threshold, threshold),
-            message:
-              `Loop detected: ${threshold} consecutive '${name0}' calls produced no successful result with new task evidence — ` +
-              `the tool keeps failing, is a harness helper, or returns nothing new. Change the approach ` +
-              `substantially or give your best answer with what you already have.`,
-          };
-        }
+  // (b) Repeated identical thoughts without interleaved actions.
+  const shaped = unresolvedThoughtSet(steps);
+  const allThoughts = steps.filter((s) => s.type === "thought" && !shaped.has(s));
+  if (allThoughts.length >= maxRepeatedThought) {
+    const recentThoughts = allThoughts.slice(-maxRepeatedThought);
+    const lastThought = recentThoughts[recentThoughts.length - 1]!.content;
+    if (recentThoughts.every((s) => s.content === lastThought)) {
+      const firstThoughtIdx = steps.indexOf(recentThoughts[0]!);
+      const hasInterleavedAction = steps.some((s, idx) => s.type === "action" && idx >= firstThoughtIdx);
+      if (!hasInterleavedAction) {
+        return {
+          pattern: PATTERN_B,
+          evidence: guardEvidence("repeatedThoughts", maxRepeatedThought, maxRepeatedThought),
+          message:
+            `Loop detected: the same thought was repeated ${maxRepeatedThought} times without progress. ` +
+            `Take a concrete step now: call a tool, or give your best answer with what you already have.`,
+          devHint:
+            `Fix: (1) Add a persona instruction like "Think step-by-step then call tools immediately", ` +
+            `(2) Use .withReasoning({ defaultStrategy: 'plan-execute-reflect' }) for multi-step tasks, ` +
+            `(3) Check that tool descriptions are clear and unambiguous.`,
+        };
       }
     }
   }
 
-  // (b) Repeated thoughts: identical thought content N times in recent history
-  //     Only flag when NO action steps are interleaved — if the model is
-  //     making tool calls between identical thoughts, it is progressing
-  //     (FC models often produce brief/identical reasoning text before each
-  //     tool call; the real work is in the tool calls themselves).
-  if (loop === null) {
-    // Shaped-reply artifacts (unresolved-tool-call) are the strike guard's
-    // domain: it terminates honestly before a loop verdict should preempt it.
-    const shaped = unresolvedThoughtSet(steps);
-    const allThoughts = steps.filter((s) => s.type === "thought" && !shaped.has(s));
-    if (allThoughts.length >= maxRepeatedThought) {
-      const recentThoughts = allThoughts.slice(-maxRepeatedThought);
-      const lastThought = recentThoughts[recentThoughts.length - 1]!.content;
-      const allSameThought = recentThoughts.every((s) => s.content === lastThought);
-      if (allSameThought) {
-        const recentActions = steps.filter((s) => s.type === "action");
-        const hasRecentProgress = recentActions.length > 0
-          && recentActions.some((a) => {
-            const idx = steps.indexOf(a);
-            const firstThoughtIdx = steps.indexOf(recentThoughts[0]!);
-            return idx >= firstThoughtIdx;
-          });
-        if (!hasRecentProgress) {
-          loop = {
-            pattern: PATTERN_B,
-            evidence: guardEvidence("repeatedThoughts", maxRepeatedThought, maxRepeatedThought),
-            message:
-              `Loop detected: the same thought was repeated ${maxRepeatedThought} times without progress. ` +
-              `Take a concrete step now: call a tool, or give your best answer with what you already have.`,
-            devHint:
-              `Fix: (1) Add a persona instruction like "Think step-by-step then call tools immediately", ` +
-              `(2) Use .withReasoning({ defaultStrategy: 'plan-execute-reflect' }) for multi-step tasks, ` +
-              `(3) Check that tool descriptions are clear and unambiguous.`,
-          };
-        }
-      }
+  // (c) Consecutive thoughts without any action (IC-1: only ACTION steps reset; observations do not).
+  let consecutiveThoughts = 0;
+  for (let i = steps.length - 1; i >= 0; i--) {
+    if (steps[i]!.type === "thought") {
+      if (!shaped.has(steps[i]!)) consecutiveThoughts++;
+    } else if (steps[i]!.type === "action") {
+      break;
     }
   }
-
-  // (c) Consecutive thoughts without any action — agent is stuck thinking
-  //     without making progress. Count trailing thought steps (no action between
-  //     them). IC-1 rule (unchanged): any ACTION step resets the streak,
-  //     observations do NOT. W4.7 NOTE: (c) deliberately keeps "any action
-  //     resets" — reclassifying META actions as non-resetting fired the streak on
-  //     legitimate recall/find loops (runtime regression). The law-#5 thrash
-  //     shape is caught by (d) (same-name, arbiter-gated) and (e) (variety-proof),
-  //     so no false-positive-prone change is needed here.
-  if (loop === null) {
-    let consecutiveThoughts = 0;
-    const shapedThoughts = unresolvedThoughtSet(steps); // strike guard owns these (see (b))
-    for (let i = steps.length - 1; i >= 0; i--) {
-      if (steps[i]!.type === "thought") { if (!shapedThoughts.has(steps[i]!)) consecutiveThoughts++; }
-      else if (steps[i]!.type === "action") break; // any real action resets the streak
-    }
-    if (consecutiveThoughts >= maxConsecutiveThoughts) {
-      loop = {
-        pattern: PATTERN_C,
-        evidence: guardEvidence("consecutiveThoughts", consecutiveThoughts, maxConsecutiveThoughts),
-        message:
-          `Loop detected: ${consecutiveThoughts} consecutive thinking steps with no tool calls. ` +
-          `Call the tool the task needs now, or give your best answer with what you already have.`,
-        devHint:
-          `Fix: (1) Verify the model supports function calling for your provider, ` +
-          `(2) Simplify the task description — the model may not know which tool to use, ` +
-          `(3) For local models, try .withContextProfile({ tier: 'local' }) for stronger tool guidance.`,
-      };
-    }
+  if (consecutiveThoughts >= maxConsecutiveThoughts) {
+    return {
+      pattern: PATTERN_C,
+      evidence: guardEvidence("consecutiveThoughts", consecutiveThoughts, maxConsecutiveThoughts),
+      message:
+        `Loop detected: ${consecutiveThoughts} consecutive thinking steps with no tool calls. ` +
+        `Call the tool the task needs now, or give your best answer with what you already have.`,
+      devHint:
+        `Fix: (1) Verify the model supports function calling for your provider, ` +
+        `(2) Simplify the task description — the model may not know which tool to use, ` +
+        `(3) For local models, try .withContextProfile({ tier: 'local' }) for stronger tool guidance.`,
+    };
   }
 
-  // (e) Evidence staleness (task 4.1, W4.7-routed): N consecutive iterations
-  //     whose assessment produced NO new substantive evidence (evidenceDelta==0)
-  //     while work remained. Fires REGARDLESS of tool variety / args — the
-  //     variety-proof backstop for the thrash (a)/(d) still miss. The counter is
-  //     fed in from the control plane (see LoopDetectorOptions), never held here.
-  if (loop === null && opts?.evidenceStaleIterations !== undefined) {
+  // (e) Sustained evidence staleness (evidenceDelta == 0) after at least one tool attempt.
+  if (opts?.evidenceStaleIterations !== undefined) {
     const threshold = opts.evidenceStaleThreshold ?? DEFAULT_EVIDENCE_STALE_THRESHOLD;
-    // Only meaningful once the model has ATTEMPTED a tool call: a run that never
-    // calls a tool is a thought-stall (pattern c's domain), not evidence
-    // staleness — firing (e) there would pre-empt the specific diagnosis.
-    const attemptedToolCall = steps.some(
-      (s) => s.type === "action" && actionToolName(s) !== undefined,
-    );
+    const attemptedToolCall = steps.some((s) => s.type === "action" && actionToolName(s) !== undefined);
     if (attemptedToolCall && opts.evidenceStaleIterations >= threshold) {
-      loop = {
+      return {
         pattern: PATTERN_E,
         evidence: guardEvidence("evidenceStaleIterations", opts.evidenceStaleIterations, threshold),
         message:
@@ -399,7 +243,7 @@ export function detectLoopPattern(
     }
   }
 
-  return loop;
+  return null;
 }
 
 /**
@@ -415,8 +259,3 @@ export function detectLoop(
 ): string | null {
   return detectLoopPattern(steps, maxSameTool, maxRepeatedThought, maxConsecutiveThoughts, opts)?.message ?? null;
 }
-
-// `checkAllToolsCalled` (the composite-step "every listed tool succeeded once"
-// exit) was deleted 2026-12-01: tool coverage is not evidence a step's work is
-// done (a five-city lookup step ended after Tokyo). Steps end on the model's
-// answer through the shared exit gate, like every other kernel pass.

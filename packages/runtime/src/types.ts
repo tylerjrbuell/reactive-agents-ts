@@ -599,7 +599,7 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
     Schema.Struct({
       /** Tool names that must be called during execution */
       tools: Schema.optional(Schema.Array(Schema.String)),
-      /** When true, the LLM analyzes the task + available tools before reasoning to infer which tools are required. Inferred tools are merged with any explicitly listed tools. */
+      /** @deprecated No-op: pre-loop LLM tool classifier was removed; specify explicit `tools` instead. */
       adaptive: Schema.optional(Schema.Boolean),
       /** Max redirects when required tools are missing (default: 2) */
       maxRetries: Schema.optional(Schema.Number),

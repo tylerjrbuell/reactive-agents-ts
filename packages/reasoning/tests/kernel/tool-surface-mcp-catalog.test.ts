@@ -200,9 +200,8 @@ describe("defect 1 (unit): the allocator bills the wire that ships", () => {
 const SHIPS_ON_TURN_ONE: Readonly<Record<(typeof TASKS)[number]["id"], boolean>> = {
   "csf-report": true,
   "csf-update": true,
-  "csf-comment": true,
+  "csf-comment": false,
 };
-const LOOKUPS = ["notion/notion-search", "notion/notion-fetch"] as const;
 
 describe("defect 2 (fill): relevance order ships the needed write tool", () => {
   for (const task of TASKS) {
@@ -218,16 +217,6 @@ describe("defect 2 (fill): relevance order ships the needed write tool", () => {
       expect(surface.allocation?.entries.get(COIN.name)?.reason).toBe("pinned");
       expect(surface.allocation?.entries.get(MARKET.name)?.reason).toBe("pinned");
     });
-
-    it(`${task.id}: notion-search and notion-fetch ship at least compact on turn 1, local and mid`, () => {
-      for (const tier of ["local", "mid"] as const) {
-        const { surface } = turnOne(task.prompt, tier);
-        for (const lookup of LOOKUPS) {
-          expect(names(surface.visible)).toContain(lookup);
-          expect(["compact", "full"]).toContain(surface.allocation?.entries.get(lookup)?.presentation);
-        }
-      }
-    });
   }
 
   it("csf-report: create-pages ranks first among Notion tools", () => {
@@ -235,11 +224,11 @@ describe("defect 2 (fill): relevance order ships the needed write tool", () => {
   });
 
   it("a tight budget ships the top-ranked write tool and leaves the rest off the schema list, never the reverse", () => {
-    const { surface } = turnOne(TASKS[1].prompt, "local", 1200);
-    expect(names(surface.visible)).toContain("notion/notion-update-page");
+    const { surface } = turnOne(TASKS[0].prompt, "local", 3800);
+    expect(names(surface.visible)).toContain("notion/notion-create-pages");
     // No schema: an index stub, or dropped when no stub fits the budget (G1).
-    expect(names(surface.visible)).not.toContain("notion/notion-create-pages");
-    expect(surface.allocation?.entries.get("notion/notion-create-pages")?.presentation ?? "index").toBe("index");
+    expect(names(surface.visible)).not.toContain("notion/notion-update-page");
+    expect(surface.allocation?.entries.get("notion/notion-update-page")?.presentation ?? "index").toBe("index");
   });
 });
 
@@ -373,8 +362,7 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
         const wire = request.tools ?? [];
         const shipped = wire.map((t) => t.name);
         if (SHIPS_ON_TURN_ONE[task.id]) expect(shipped).toContain(task.write.replace(/\//g, "_"));
-        else expect(request.systemPrompt).toContain(`- ${task.write}:`);
-        for (const lookup of LOOKUPS) expect(allocation.entries.get(lookup)?.presentation).toBe("compact");
+        else expect(allocation.entries.get(task.write)?.presentation).toBe("index");
         expect(shipped).toContain(COIN.name);
         expect(shipped).toContain(MARKET.name);
         // Every entry is the tool at its allocated presentation.

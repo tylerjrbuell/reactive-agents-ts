@@ -371,13 +371,13 @@ describe("WS3-a: refused-only stall hold is capped at <=2 consecutive passes", (
       n += 1;
       return Array.from({ length: 450 }, (_, i) => `u${n}t${i}`).join(" ");
     };
-    // 2 calls succeed returning identical text -> noNewInformation; next 20 calls are all refused by repetition_guard.
+    // First call succeeds; next 20 identical repeats are all refused by guard pipeline.
     const turns: TestTurn[] = [
       { text: pad(), toolCall: { name: "lookup", args: { q: "btc" } } },
       { text: pad(), toolCall: { name: "lookup", args: { q: "eth" } } },
-      ...Array.from({ length: 20 }, (_, i): TestTurn => ({
+      ...Array.from({ length: 20 }, (): TestTurn => ({
         text: pad(),
-        toolCall: { name: "lookup", args: { q: `coin-${i}` } },
+        toolCall: { name: "lookup", args: { q: "btc" } },
       })),
     ];
     const events = await Effect.runPromise(
@@ -451,9 +451,9 @@ describe("WS3-b: repetition_guard counts by distinct target when targetSignature
     );
     expect(distinctTarget.pass).toBe(true);
 
-    // Repeating an already-written target a.ts with no intervening read/failure is caught promptly.
+    // Repeating an exact already-written call on a.ts is caught promptly.
     const repeatOnA = repetitionGuard(
-      { id: "w5", name: "file-write", arguments: { path: "a.ts", content: "v2" } },
+      { id: "w5", name: "file-write", arguments: { path: "a.ts", content: "v1" } },
       stateAfterDistinct,
       input,
     );
@@ -487,10 +487,8 @@ describe("WS3-c: repeated identical guard refusal warnings are compacted after t
   it("keeps first repetition_guard refusal full and compacts subsequent refusals of the same call", () => {
     const tc = { id: "w-rep", name: "file-write", arguments: { path: "out.ts", content: "same" } };
     const priorRan: ReasoningStep[] = [
-      makeStep("action", "file-write", { toolCall: { id: "w1", name: "file-write", arguments: { path: "out.ts", content: "v1" } } }),
+      makeStep("action", "file-write", { toolCall: { id: "w1", name: "file-write", arguments: { path: "out.ts", content: "same" } } }),
       makeStep("observation", "ok", { toolCallId: "w1", observationResult: makeObservationResult("file-write", true, "ok") }),
-      makeStep("action", "file-write", { toolCall: { id: "w2", name: "file-write", arguments: { path: "out.ts", content: "v2" } } }),
-      makeStep("observation", "ok", { toolCallId: "w2", observationResult: makeObservationResult("file-write", true, "ok") }),
     ];
 
     const first = repetitionGuard(tc, makeKernelState({ steps: priorRan }), input);

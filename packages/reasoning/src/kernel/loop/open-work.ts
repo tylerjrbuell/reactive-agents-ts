@@ -64,7 +64,7 @@
 // Pure reads of the kernel state; no I/O.
 
 import { Effect } from "effect";
-import { isActionTool } from "@reactive-agents/core";
+import { isActionTool, requestedChange } from "@reactive-agents/core";
 import type { KernelInput, KernelState } from "../state/kernel-state.js";
 import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 import { classifyContractOutstanding } from "./contract-outstanding.js";
@@ -73,8 +73,8 @@ import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 import { requestedActionTools, succeededToolNames } from "../capabilities/verify/claimed-actions.js";
 import { rowsOwedWork } from "../capabilities/verify/checklist-evidence.js";
 import { answerTurnSlips } from "../capabilities/reason/unresolved-tool-call.js";
-import { owedTools } from "../capabilities/comprehend/owed-tools.js";
-import { primaryWriteTools, toolEffectClass } from "../capabilities/comprehend/requested-write.js";
+import { resolveCurrentTurn } from "../contract/current-turn.js";
+import { isStepScope } from "../contract/delivery-scope.js";
 import { owedCallRetriedWithChangedArgs } from "./owed-call-retries.js";
 import { isPlanPosture } from "../policy/run-posture.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
@@ -117,20 +117,6 @@ const ADVISORY_TEXT: Readonly<Record<OpenWorkAdvisoryCause, string>> = {
   "owed-tool-unshipped": "the tool was not on this turn's tool list, so it cannot be called now",
   "owed-call-retried": "the tool failed twice with different arguments; say plainly that it was not done",
 };
-
-/**
- * Why the named-write item is advisory, or undefined when it may block. Plan
- * posture first; then the wire check: the last think call shipped a tool list
- * (`lastShippedTools`, sanitized wire names; empty = text-parse or an answer
- * turn, unknown) and none of the named tools was on it.
- */
-function requestedWriteAdvisory(state: KernelState, input: KernelInput, named: readonly string[]): OpenWorkAdvisoryCause | undefined {
-  if (isPlanPosture(input)) return "plan-posture";
-  const shipped = state.meta.lastShippedTools ?? [];
-  if (shipped.length === 0) return undefined;
-  const wire = new Set(shipped);
-  return named.some((t) => wire.has(t) || wire.has(sanitizeToolName(t))) ? undefined : "owed-tool-unshipped";
-}
 
 /**
  * Record each would-block item that open work made advisory, as one
@@ -224,46 +210,15 @@ function collectOpenWork(
 
   const schemas = input.allToolSchemas ?? input.availableToolSchemas ?? [];
   const succeeded = succeededToolNames(state.steps);
-  // The owed-tool rule (comprehend/owed-tools.ts), shared with the tool surface.
-  const owedNow = owedTools(input);
-  const { change, mutating } = owedNow;
-  const named = change === undefined ? owedNow.writes : primaryWriteTools(change, owedNow.writes);
-  // Fix 2 of the peer-review brief (a write made before the request closing a
-  // later one) has no kernel-side boundary to read: a chat turn is a fresh run
-  // whose steps hold only this request's work, and a resumed state carries no
-  // turn marker. Not changed here; see the mission report.
+  const mutating = isStepScope(input)
+    ? []
+    : schemas.filter((t) => isActionTool(t.name) && !declaredRead(t)).map((t) => t.name);
+  const change =
+    mutating.length > 0
+      ? requestedChange(resolveCurrentTurn(input.task, input.currentTurnText).text, mutating)
+      : undefined;
   const ran = (t: string): boolean => succeeded.has(t) || succeeded.has(sanitizeToolName(t));
-  // The write tool the request names (verb group + object word, e.g. "update
-  // that page" -> `update-page`) is a literal anchor checked against the
-  // receipts: until it succeeds the change is not made, whatever other write
-  // ran (A/B 2026-12-01 F4: `create-pages` in place of `update-page` ended
-  // success 9 of 10 times). No named tool: any write closes it, advisory only.
-  // It blocks only when the run could make it (2026-12-02 small-model report):
-  // in plan posture the recorded plan is the deliverable and writes are
-  // withheld (C2), and the gate never demands a tool the last think call did
-  // not ship (C1). Either way the item stays, advisory, and says why.
-  // A write of the request's own verb group does NOT close it. A same-group
-  // write on a different object ("create the database" made by `create-pages`;
-  // "add a comment" made by `create-issue`) is not the change asked for, and a
-  // false completion is worse than a false outstanding item (peer review of
-  // d341690b6, 2026-12-04). Trace 01M917YZ ("add it to the database", a correct
-  // `create-pages` row denied against `create-database`) is told apart by the
-  // request itself since 2026-12-05: "database" follows "to", so it names where
-  // the change lands and the write whose schema targets it (comprehend/requested-write.ts).
-  if (named.length > 0 && !named.some((t) => ran(t.name))) {
-    const tools = named.map((t) => `\`${t.name}\``).join(" or ");
-    // Said only when a write ran (declared, or a write verb in its name): a
-    // fetch or a tool of unknown effect is not "a different write" (trace
-    // 01M929DR said it after only reads had run).
-    const wroteOther = schemas.some((t) => mutating.includes(t.name) && toolEffectClass(t) === "write" && ran(t.name));
-    const other = wroteOther ? "; a different write tool succeeded, which is not the change asked for" : "";
-    const text = `make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`;
-    const why =
-      requestedWriteAdvisory(state, input, named.map((t) => t.name)) ??
-      (named.some((t) => retriedAdvisory(state, output, t.name)) ? "owed-call-retried" : undefined);
-    if (why === undefined) add(text, "requested-action", "evidence", named.map((t) => t.name));
-    else addAdvisory(`${text} (advisory: ${ADVISORY_TEXT[why]})`, "requested-action", why);
-  } else if (named.length === 0 && change !== undefined && !mutating.some(ran)) {
+  if (change !== undefined && !mutating.some(ran)) {
     add(`make the requested change ("${change}"): no tool that can make it has succeeded yet`, "requested-action", "heuristic");
   }
   const offered = (input.availableToolSchemas ?? []).map((t) => t.name);

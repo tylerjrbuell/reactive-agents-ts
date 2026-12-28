@@ -12,27 +12,23 @@
  *   3. CONFLICT RULE — both spellings combined: tool lists UNION (deduped,
  *      first-seen order); scalar fields (`adaptive`, `maxRetries`) are
  *      last-call-wins.
- *   4. CLASSIFIER SUPPRESSION — a static required list set via the NEW
- *      option suppresses the adaptive tool classifier exactly like the old
- *      method (mirrors "preserves caller-supplied requiredTools.tools" in
- *      engine-phases-classifier.test.ts, driven through the builder).
+ *   4. PRE-LOOP PASS-THROUGH — a static required list set via the NEW
+ *      option flows verbatim through runPreLoopDispatch without any LLM call.
  *   5. BACK-COMPAT — old method keeps working standalone; no new builder
  *      method exists (fold is a config option, not a wither).
  */
 import { describe, it, expect } from "bun:test";
-import { Context, Effect, Layer } from "effect";
-import { LLMService } from "@reactive-agents/llm-provider";
+import { Effect } from "effect";
 import {
-  makeModelCalibration,
+  makeExecutionContext,
+  makePhaseDeps,
   makeRuntimeConfig,
   makeTask as makeFixtureTask,
 } from "../src/testing/index.js";
 import { ReactiveAgents } from "../src/index.js";
-import { classifyTools } from "../src/engine/phases/agent-loop/setup/classifier.js";
-import type { ReactiveAgentsConfig } from "../src/types.js";
+import { runPreLoopDispatch } from "../src/engine/phases/agent-loop/setup/pre-loop-dispatch.js";
 import type { Task } from "@reactive-agents/core";
-
-// ─── Fixtures (mirrors engine-phases-classifier.test.ts) ───
+import type { Phase } from "../src/engine/phase.js";
 
 const makeTask = (input: unknown): Task =>
   makeFixtureTask({
@@ -42,13 +38,11 @@ const makeTask = (input: unknown): Task =>
     metadata: { tags: [] },
   });
 
-// LLMService stub that fails if invoked — verifies the "no LLM call" branch
-const FailIfInvokedLLMLayer = Layer.succeed(LLMService, {
-  complete: () =>
-    Effect.die(new Error("LLM should not be invoked on this branch")),
-  stream: () =>
-    Effect.die(new Error("LLM should not be invoked on this branch")),
-} as unknown as Context.Tag.Service<typeof LLMService>); // boundary: partial LLMService double that must never be invoked
+const makeNoopPhase = (name: Phase["name"]): Phase => ({
+  name,
+  skip: () => false,
+  run: (ctx) => Effect.succeed(ctx),
+});
 
 const baseBuilder = () =>
   ReactiveAgents.create().withName("required-fold").withProvider("test");
@@ -123,10 +117,7 @@ describe(".withTools({ required }) ≡ .withRequiredTools() (consolidation fold)
     });
   });
 
-  it("static list via NEW option suppresses the adaptive classifier (no LLM call)", async () => {
-    // Drive the requiredTools config through the builder's new spelling,
-    // then feed it to classifyTools with an LLM layer that dies if invoked —
-    // exactly the guarantee the old .withRequiredTools() path pins.
+  it("static list via NEW option flows through runPreLoopDispatch with no LLM requirement", async () => {
     const built = baseBuilder()
       .withTools({ required: { tools: ["search", "summarize"] } })
       .toConfig();
@@ -134,31 +125,36 @@ describe(".withTools({ required }) ≡ .withRequiredTools() (consolidation fold)
     const config = makeRuntimeConfig({
       agentId: "agent-required-option",
       enableGuardrails: false,
-      // reasoning enabled → classifier would default ON without a static list
+      enableCostTracking: false,
       reasoningOptions: {},
       requiredTools: built.requiredTools,
     });
+    const task = makeTask("research a topic");
+    const ctx = makeExecutionContext({
+      taskId: task.id,
+      agentId: config.agentId,
+      sessionId: "s-required-option",
+    });
+    const deps = makePhaseDeps({ config, task });
 
     const result = await Effect.runPromise(
-      classifyTools({
+      runPreLoopDispatch({
+        ctx,
+        task,
         config,
-        task: makeTask("research a topic"),
-        cachedToolDefs: [{ name: "search" }, { name: "summarize" }],
-        resolvedCalibration: makeModelCalibration({ classifierReliability: "high" }),
+        deps,
+        resolvedCalibration: undefined,
         obs: null,
         isNormal: false,
-      }).pipe(Effect.provide(FailIfInvokedLLMLayer)) as Effect.Effect<
-        {
-          effectiveRequiredTools: readonly string[] | undefined;
-        },
-        never,
-        never
-      >,
+        guardrail: makeNoopPhase("guardrail"),
+        costRoute: makeNoopPhase("cost-route"),
+        strategySelect: makeNoopPhase("strategy-select"),
+      }),
     );
 
-    // Static list preserved verbatim — enforcement quota identical to the
-    // old method (same config path into KernelInput.requiredTools).
     expect(result.effectiveRequiredTools).toEqual(["search", "summarize"]);
+    expect(result.effectiveRequiredToolQuantities).toBeUndefined();
+    expect(result.classifiedRelevantTools).toBeUndefined();
   });
 
   it("old method still works standalone (back-compat, no delegation regression)", () => {

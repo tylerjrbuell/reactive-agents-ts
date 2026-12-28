@@ -7,10 +7,7 @@
 // RED-ON-CUT: drop the resolveCurrentTurn scoping in task-intent.ts and the
 // history tests fail.
 import { describe, expect, it } from "bun:test";
-import {
-  extractOutputFormat,
-  nominateRequiredTools,
-} from "../../src/kernel/capabilities/comprehend/task-intent.js";
+import { extractOutputFormat } from "../../src/kernel/capabilities/comprehend/task-intent.js";
 import { classifyTask } from "../../src/kernel/capabilities/comprehend/task-classification.js";
 
 const HISTORY =
@@ -33,11 +30,5 @@ describe("intent reads the current turn only", () => {
   it("typed current-turn text wins over history", () => {
     const task = "Assistant: it is in JSON.\nReply with only the word ok.";
     expect(extractOutputFormat(task, "Reply with only the word ok.").format).toBeNull();
-  });
-
-  it("tool nomination ignores history cues", () => {
-    const tools = [{ name: "web-search", description: "search the web" }];
-    const hist = "--- Conversation history ---\nUser: search the web for cats\n--- Current message ---\n";
-    expect(nominateRequiredTools(`${hist}Reply with only the word ok.`, tools)).toEqual([]);
   });
 });

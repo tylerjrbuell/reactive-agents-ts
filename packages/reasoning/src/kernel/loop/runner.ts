@@ -25,7 +25,7 @@ import {
 import { RunEnvelope, mergeRunEnvelopeIntoKernelInput } from "../envelope/run-envelope.js";
 import { resolveRunStartHarness } from "../../harness-config.js";
 import { runPhaseHooks, killswitchTerminatedBy } from "./phase-hooks.js";
-import { extractOutputFormat, nominateRequiredTools } from "../../kernel/capabilities/comprehend/task-intent.js";
+import { extractOutputFormat } from "../../kernel/capabilities/comprehend/task-intent.js";
 import { defaultVerifier } from "../../kernel/capabilities/verify/verifier.js";
 import { deriveConditions, seedPostConditions } from "../../kernel/capabilities/verify/derive-conditions.js";
 import { compileRunContract, deliveryRails } from "../../kernel/contract/run-contract.js";
@@ -230,29 +230,11 @@ export function runKernel(
 
     const taskIntent = extractOutputFormat(effectiveInput.task, effectiveInput.currentTurnText);
 
-    // ── 5b. Nominate plausibly-required tools (HS-115 / Audit G-E) ─────────
-    // Pure keyword-cue match against this run's available tool surface. Names
-    // are always real (no phantoms). The runner seeds meta.nominatedTools;
-    // act/guard.ts consumes it as a required-tool floor when input.requiredTools
-    // is empty. Same-commit emit+consumer per North Star §9 (anti-scaffold F4/F5).
-    const nominatedTools = nominateRequiredTools(
-      effectiveInput.task,
-      effectiveInput.availableToolSchemas ?? [], effectiveInput.currentTurnText,
-    );
-
-    // ── 5c. Task 10 (shadow-only): judgment comprehend classifier ───────────
-    // Fires the batched (possibly chunked) Choice+Score+Nouls speculatively
-    // via `Effect.forkDaemon` (same fire-and-forget pattern as adaptive.ts's
-    // Task 9 `judgmentClassifyShadow` / complexity-router.ts's Task 9b
-    // `judgmentComplexityShadow`) so it never blocks or alters
-    // `classifyTask()`'s regex-derived verdict or `nominatedTools` above.
-    // Absent JudgmentService (no `.withJudgment()` on the builder) is a clean
-    // no-op.
     yield* judgmentComprehendShadow(
       () => ({
         task: effectiveInput.task,
         classification: classifyTask(effectiveInput.task),
-        nominatedToolNames: new Set(nominatedTools.map((t) => t.name)),
+        nominatedToolNames: new Set(effectiveInput.requiredTools ?? []),
         availableToolNames: (effectiveInput.availableToolSchemas ?? []).map((t) => t.name),
       }),
       eventBus,
@@ -298,14 +280,6 @@ export function runKernel(
     }
     if (effectiveInput.skillsContext) {
       state = transitionState(state, { skillsContext: effectiveInput.skillsContext });
-    }
-    // HS-115 — seed nominated tools BEFORE other meta-merging blocks so
-    // subsequent meta updates compose cleanly. Skipped when no nominations
-    // were produced to avoid spurious meta churn.
-    if (nominatedTools.length > 0) {
-      state = transitionState(state, {
-        meta: { ...state.meta, nominatedTools },
-      });
     }
     // Issue #128 — seed declarative budget limits onto state.meta so the
     // Arbitrator's pre-intent guard can derive a BudgetSignal each iteration
@@ -548,7 +522,7 @@ export function runKernel(
         task: effectiveInput.task,
         availableSchemas,
         requiredTools,
-        nominatedNames: nominatedTools.map((t) => t.name),
+        nominatedNames: [],
       });
       if (preflight !== null) {
         yield* emitGuardFired({

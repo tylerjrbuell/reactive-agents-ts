@@ -2,7 +2,7 @@
  * Pre-loop dispatchers — the orchestration block that runs immediately after
  * BOOTSTRAP and before the AGENT_LOOP branch selector. Fires Phase 2
  * (GUARDRAIL), Phase 3 (COST_ROUTE + budget pre-flight), and Phase 4
- * (STRATEGY_SELECT), then fetches the tool registry and classifies tools.
+ * (STRATEGY_SELECT), then fetches the tool registry and resolves required tools.
  *
  * No per-tool call budget is derived here; the only caps are the user's
  * `.withTools({ maxCallsPerTool })`. An auto budget of `minCalls + 2` per
@@ -23,13 +23,12 @@ import { resolveToolNameList } from "../../../../tool-name-resolution.js";
 import { BudgetExceededError, type RuntimeErrors } from "../../../../errors.js";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../../../../types.js";
 import type { Task } from "@reactive-agents/core";
-import { priceFor, type ModelCalibration, type LLMService } from "@reactive-agents/llm-provider";
+import { priceFor, type ModelCalibration } from "@reactive-agents/llm-provider";
 import type { PhaseDeps, ObsLike } from "../../../runtime-context.js";
 import { runGuardedPhase } from "../../../pipeline.js";
 import type { Phase } from "../../../phase.js";
 import { extractIntentText, resolveModelName } from "../../../util.js";
 import { fetchToolsRegistry } from "./tools-registry.js";
-import { classifyTools } from "./classifier.js";
 import { withDeclaredOutbound } from "../../../../agent/gateway-outbound-requirement.js";
 import { withAttachedMcpTools } from "./mcp-allowlist.js";
 import { pruneDiscoveredTools } from "../../../../chat/discovered-tools-carry.js";
@@ -91,9 +90,9 @@ export interface PreLoopDispatchResult {
  */
 export const runPreLoopDispatch = (
   params: PreLoopDispatchDeps,
-): Effect.Effect<PreLoopDispatchResult, RuntimeErrors, LLMService> =>
+): Effect.Effect<PreLoopDispatchResult, RuntimeErrors> =>
   Effect.gen(function* () {
-    const { task, config, deps, resolvedCalibration, obs, isNormal, guardrail, costRoute, strategySelect } = params;
+    const { task, config, deps, obs, isNormal, guardrail, costRoute, strategySelect } = params;
     let ctx = params.ctx;
 
     ctx = yield* runGuardedPhase(guardrail, ctx, deps);
@@ -160,19 +159,12 @@ export const runPreLoopDispatch = (
     });
     const effectiveFocusedTools = config.focusedTools ?? [];
 
-    const classified = yield* classifyTools({
-      config,
-      task,
-      cachedToolDefs,
-      resolvedCalibration,
-      obs,
-      isNormal,
-    });
-    const { effectiveRequiredToolQuantities, classifiedRelevantTools } = classified;
+    const effectiveRequiredToolQuantities = undefined;
+    const classifiedRelevantTools = undefined;
     // `requiredTools: ["git-cli"]` is met by a shell-execute call (same
     // resolution as allowedTools above).
     const effectiveRequiredTools = resolveToolNameList(
-      withDeclaredOutbound(classified.effectiveRequiredTools, task, cachedToolDefs),
+      withDeclaredOutbound(config.requiredTools?.tools, task, cachedToolDefs),
       registeredNames,
     );
 

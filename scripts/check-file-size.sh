@@ -253,20 +253,21 @@ GIANT_BAR=1000
 # 2026-12-20 Phase 7A.3: tree-of-thought.ts 904->849 (shared scoreOuterPass RI observer with BFS parity flags), plan-execute.ts 735->733 (unified RunScope spend), reflexion.ts 821->819 (ledger-backed completed-actions).
 # 2026-12-20 Train 8 Slice 1: runtime.ts 1100->1094 (light profile fixed overrides moved to runtime-profile.ts).
 # 2026-12-22 withCostTracking store: builder/types.ts 1061->1060 (CostTrackingOptions example JSDoc condensed; +store field).
+# 2026-12-28 Catalyst 2 Wave B-1: execution-engine.ts 944->942 (2 dead imports removed), runner.ts 796->770 and kernel-state.ts 1249->1246 (deleted loop-guidance and heuristic-guard wiring).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2192"
-  "runtime/src/execution-engine.ts:944"
+  "runtime/src/execution-engine.ts:942"
   "reasoning/src/kernel/capabilities/decide/arbitrator.ts:794"
-  "reasoning/src/kernel/loop/runner.ts:796"
+  "reasoning/src/kernel/loop/runner.ts:770"
   "reasoning/src/kernel/loop/iterate-pass.ts:235"
   "reasoning/src/strategies/plan-execute.ts:733"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
   "runtime/src/runtime.ts:1094"
   "benchmarks/src/tasks/real-world.ts:1481"
-  "reasoning/src/kernel/state/kernel-state.ts:1249"
+  "reasoning/src/kernel/state/kernel-state.ts:1246"
   "llm-provider/src/providers/local.ts:1069"
   "runtime/src/builder/types.ts:1060"
   "llm-provider/src/types.ts:961"

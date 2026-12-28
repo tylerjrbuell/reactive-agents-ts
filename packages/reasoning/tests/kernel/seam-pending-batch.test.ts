@@ -278,12 +278,20 @@ const CREATE_PAGES = {
   parameters: [{ name: "pages", type: "array", required: true }],
 };
 
-async function runOwedCapped(turns: TestTurn[], maxIterations: number) {
+async function runOwedCapped(
+  turns: TestTurn[],
+  maxIterations: number,
+  failFirstWrite = false,
+) {
   const executed: string[] = [];
   const guards: GuardEvent[] = [];
+  let writeAttempts = 0;
   const tools = mockToolServiceLayer({
     execute: (req) => {
       executed.push(req.toolName);
+      if (failFirstWrite && req.toolName === CREATE_PAGES.name && writeAttempts++ === 0) {
+        return Effect.succeed({ success: false, result: { error: "transient schema error" } });
+      }
       return Effect.succeed({ success: true, result: { ok: true } });
     },
   });
@@ -310,13 +318,14 @@ describe("(o) owed call at the iteration cap", () => {
   it("(o) a last-think call to a tool the exit gate still owes runs once: drained, not dropped", async () => {
     const { state, executed, guards } = await runOwedCapped(
       [
-        { toolCalls: [{ id: "q1", name: "coin-quote", args: { coins: ["BTC"] } }] },
+        { toolCalls: [{ id: "c0", name: "notion/notion-create-pages", args: { pages: [{ title: "bad" }] } }] },
         { toolCalls: [{ id: "c1", name: "notion/notion-create-pages", args: { pages: [{ title: "BTC report" }] } }] },
         { text: "FINAL ANSWER: should never be asked for" },
       ],
       2,
+      true,
     );
-    expect(executed).toEqual(["coin-quote", "notion/notion-create-pages"]);
+    expect(executed).toEqual(["notion/notion-create-pages", "notion/notion-create-pages"]);
     expect(state.llmCalls).toBe(2);
     expect(state.meta.pendingNativeToolCalls).toBeUndefined();
     expect(pendingRecord(state.steps)).toHaveLength(0);
