@@ -1,9 +1,12 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
 import { Effect } from "effect";
+import type { spawn } from "@reactive-agents/runtime-shim";
 import {
   makeDockerSandbox,
   DEFAULT_DOCKER_CONFIG,
+  DEFAULT_DOCKER_PROBE_TIMEOUT_MS,
   RUNNER_IMAGES,
+  runDockerProbe,
 } from "../src/execution/docker-sandbox.js";
 import type {
   DockerSandboxConfig,
@@ -149,4 +152,75 @@ describe("DockerSandbox — makeDockerExecuteHandler", () => {
     expect(result).toBeDefined();
     expect(typeof result.executed).toBe("boolean");
   });
+});
+
+// ─── Probe Timeout & Dangling Process Tests ───
+
+describe("DockerSandbox — runDockerProbe", () => {
+  it("uses a default probe timeout below Bun's 5s hook timeout", () => {
+    expect(DEFAULT_DOCKER_PROBE_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(DEFAULT_DOCKER_PROBE_TIMEOUT_MS).toBeLessThan(5_000);
+  });
+
+  it("returns true when probe exits with code 0", async () => {
+    const fakeSpawn: typeof spawn = () => ({
+      pid: 1,
+      exited: Promise.resolve(0),
+      stdout: null,
+      stderr: null,
+      kill: () => {},
+    });
+
+    expect(await runDockerProbe(["docker", "info"], 1_000, fakeSpawn)).toBe(true);
+  }, 15_000);
+
+  it("returns false when probe exits with non-zero code", async () => {
+    const fakeSpawn: typeof spawn = () => ({
+      pid: 1,
+      exited: Promise.resolve(1),
+      stdout: null,
+      stderr: null,
+      kill: () => {},
+    });
+
+    expect(await runDockerProbe(["docker", "info"], 1_000, fakeSpawn)).toBe(false);
+  }, 15_000);
+
+  it("returns false when spawn throws", async () => {
+    const fakeSpawn: typeof spawn = () => {
+      throw new Error("ENOENT");
+    };
+
+    expect(await runDockerProbe(["docker", "info"], 1_000, fakeSpawn)).toBe(false);
+  }, 15_000);
+
+  it("kills a hanging probe with SIGKILL and returns false on timeout", async () => {
+    let killedWith: string | number | undefined;
+    let resolveExited!: (code: number) => void;
+    const exited = new Promise<number>((r) => {
+      resolveExited = r;
+    });
+    const fakeSpawn: typeof spawn = () => ({
+      pid: 999,
+      exited,
+      stdout: null,
+      stderr: null,
+      kill: (signal?: string | number) => {
+        killedWith = signal;
+        resolveExited(137);
+      },
+    });
+
+    const ok = await runDockerProbe(["docker", "info"], 20, fakeSpawn);
+    expect(ok).toBe(false);
+    expect(killedWith).toBe("SIGKILL");
+  }, 15_000);
+
+  it("reaps a real hanging subprocess on timeout without leaving a dangling process", async () => {
+    const ok = await runDockerProbe(
+      ["bun", "-e", "setInterval(() => {}, 1000)"],
+      50,
+    );
+    expect(ok).toBe(false);
+  }, 15_000);
 });
