@@ -29,7 +29,7 @@ const TOOLS: Pick<LaunchParams, "tools" | "terminalTools"> = {
   terminalTools: true,
 };
 
-function startRun(dataDir: string, params: Partial<LaunchParams>) {
+function startRun(scratchBaseDir: string, params: Partial<LaunchParams>) {
   const db = openDatabase(":memory:");
   dbs.push(db);
   const ingestLayer = Layer.succeed(CortexIngestService, {
@@ -37,7 +37,7 @@ function startRun(dataDir: string, params: Partial<LaunchParams>) {
     getRecentEvents: () => Effect.succeed([]),
     getRunEvents: () => Effect.succeed([]),
   } as unknown as CortexIngestService["Type"]);
-  const runnerLayer = makeCortexRunnerServiceLive({ db, dataDir }).pipe(
+  const runnerLayer = makeCortexRunnerServiceLive({ db, scratchBaseDir }).pipe(
     Layer.provide(Layer.merge(CortexStoreServiceLive(db), ingestLayer)),
   );
   return Effect.runPromise(
@@ -58,39 +58,38 @@ async function eventually(cond: () => boolean, timeoutMs = 5000): Promise<boolea
 }
 
 describe("desk run scratch directory cleanup", () => {
-  it("creates scratch/<runId> for the run and removes it once the run completes", async () => {
-    const dataDir = makeTempDir("cortex-desk-scratch-");
-    const { runId } = await startRun(dataDir, { ...TOOLS, testScenario: [{ text: "hello", delayMs: 400 }] });
-    const scratch = resolveSessionScratchDir(dataDir, runId);
+  it("creates <scratchBaseDir>/<runId> for the run and removes it once the run completes", async () => {
+    const scratchBaseDir = join(makeTempDir("cortex-desk-scratch-"), "rax-scratch");
+    const { runId } = await startRun(scratchBaseDir, { ...TOOLS, testScenario: [{ text: "hello", delayMs: 400 }] });
+    const scratch = resolveSessionScratchDir(scratchBaseDir, runId);
     if (!scratch.ok) throw new Error(scratch.reason);
     expect(existsSync(scratch.dir)).toBe(true); // the slow scripted turn keeps the run live
     expect(await eventually(() => !existsSync(scratch.dir))).toBe(true);
   });
 
-  it("removes scratch/<runId> when the run fails", async () => {
-    const dataDir = makeTempDir("cortex-desk-scratch-");
-    const { runId } = await startRun(dataDir, { ...TOOLS, testScenario: [{ error: "model exploded", delayMs: 300 }] });
-    const scratch = resolveSessionScratchDir(dataDir, runId);
+  it("removes <scratchBaseDir>/<runId> when the run fails", async () => {
+    const scratchBaseDir = join(makeTempDir("cortex-desk-scratch-"), "rax-scratch");
+    const { runId } = await startRun(scratchBaseDir, { ...TOOLS, testScenario: [{ error: "model exploded", delayMs: 300 }] });
+    const scratch = resolveSessionScratchDir(scratchBaseDir, runId);
     if (!scratch.ok) throw new Error(scratch.reason);
     expect(existsSync(scratch.dir)).toBe(true);
     expect(await eventually(() => !existsSync(scratch.dir))).toBe(true);
   });
 
   it("removes the scratch directory when the agent cannot be built", async () => {
-    const dataDir = makeTempDir("cortex-desk-scratch-");
-    await expect(startRun(dataDir, { ...TOOLS, provider: "no-such-provider" })).rejects.toBeDefined();
-    const scratchRoot = join(dataDir, "scratch");
-    const leftovers = existsSync(scratchRoot) ? Bun.spawnSync(["ls", scratchRoot]).stdout.toString().trim() : "";
+    const scratchBaseDir = join(makeTempDir("cortex-desk-scratch-"), "rax-scratch");
+    await expect(startRun(scratchBaseDir, { ...TOOLS, provider: "no-such-provider" })).rejects.toBeDefined();
+    const leftovers = existsSync(scratchBaseDir) ? Bun.spawnSync(["ls", scratchBaseDir]).stdout.toString().trim() : "";
     expect(leftovers).toBe("");
   });
 
   it("never removes an explicit workspace the user attached", async () => {
-    const dataDir = makeTempDir("cortex-desk-scratch-");
+    const scratchBaseDir = join(makeTempDir("cortex-desk-scratch-"), "rax-scratch");
     const workspace = makeTempDir("cortex-desk-explicit-ws-");
     mkdirSync(join(workspace, "keep"), { recursive: true });
     writeFileSync(join(workspace, "keep", "notes.txt"), "mine");
-    const { runId } = await startRun(dataDir, { ...TOOLS, workspace, testScenario: [{ text: "hello" }] });
-    const scratch = resolveSessionScratchDir(dataDir, runId);
+    const { runId } = await startRun(scratchBaseDir, { ...TOOLS, workspace, testScenario: [{ text: "hello" }] });
+    const scratch = resolveSessionScratchDir(scratchBaseDir, runId);
     if (!scratch.ok) throw new Error(scratch.reason);
     await new Promise((r) => setTimeout(r, 600)); // let the run settle and tear down
     expect(existsSync(scratch.dir)).toBe(false); // never created

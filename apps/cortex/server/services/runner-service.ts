@@ -37,7 +37,7 @@ import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
 import { deskGateParams, toolPostureRunOption, type ToolPosture } from "./tool-posture.js";
 import { deskShellLease, withDeskVerifyCommand, type DeskShellOptions } from "./desk-run-shell.js";
-import { resolveScratchDataDir, scratchRemover, withSessionScratchWorkspace } from "./session-scratch-dir.js";
+import { resolveScratchBaseDir, scratchRemover, withSessionScratchWorkspace } from "./session-scratch-dir.js";
 import { settingsFastOllamaModel } from "./cortex-judgment-layer.js";
 import { listPendingInteractionRows, type PendingInteractionRow } from "./pending-interactions.js";
 
@@ -294,8 +294,10 @@ export interface CortexRunnerOptions extends DeskShellOptions {
   readonly stopGraceMs?: number;
   /** How long Terminate waits for `agent.run()` to settle before disposing the agent anyway. Default 5s. */
   readonly settleTimeoutMs?: number;
-  /** Optional Cortex data dir holding per-run scratch workspaces (`<dataDir>/scratch/<safeId>`). */
+  /** Deprecated: retained for caller compatibility (scratch workspaces default to `<realTmpdir>/rax-scratch`). */
   readonly dataDir?: string;
+  /** Optional override for the per-run scratch workspace root (defaults to `<realTmpdir>/rax-scratch`). */
+  readonly scratchBaseDir?: string;
 }
 
 export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
@@ -372,7 +374,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
   return Layer.effect(
   CortexRunnerService,
   Effect.gen(function* () {
-    const scratchDataDir = resolveScratchDataDir(options.db as { readonly filename?: string } | undefined, options.dataDir); // layer build, not module load: avoids an import-cycle TDZ in cortex-data-dir
+    const scratchBaseDir = resolveScratchBaseDir(options.scratchBaseDir);
     // Services captured here during Layer composition — NOT inside method bodies.
     // Effect-TS Layer context is only available during build time; method closures
     // must reference captured values, not yield from the service context.
@@ -568,8 +570,8 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           };
           // Unattached desk runs share one isolated scratch root across file-*, code-execute, and shell-execute.
           // Stored launchParamsJson stays unchanged; the directory is dropped when the run ends (`scratchRemover`).
-          const { params: scopedBuildParams, scratchDir } = withSessionScratchWorkspace(buildParams, scratchDataDir, runId);
-          const removeRunScratch = scratchRemover(scratchDataDir, runId, scratchDir);
+          const { params: scopedBuildParams, scratchDir } = withSessionScratchWorkspace(buildParams, scratchBaseDir, runId);
+          const removeRunScratch = scratchRemover(scratchBaseDir, runId, scratchDir);
           // The run's shell token: its env is handed to the build, the token is minted just before
           // `agent.run` and revoked when the run settles or is terminated (`desk-run-shell.ts`).
           const shellLease = deskShellLease(options, params, runId);

@@ -74,7 +74,11 @@ describe("file-root seam — root survives Effect scheduling", () => {
           ),
         ),
       );
-      expect(result).toEqual({ written: true, path: path.join(root, name) });
+      expect(result).toEqual({
+        written: true,
+        path: path.join(root, name),
+        resolvedPath: path.join(root, name),
+      });
       expect(existsSync(path.join(root, name))).toBe(true);
       expect(existsSync(path.join(process.cwd(), name))).toBe(false);
     } finally {

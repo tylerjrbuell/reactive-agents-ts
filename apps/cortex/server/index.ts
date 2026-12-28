@@ -100,6 +100,7 @@ import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { EvalRunService } from "./services/eval-runner.js";
 import { getCase } from "./db/eval-queries.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
+import { sweepStaleSessionScratchDirs } from "./services/session-scratch-dir.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
 import { ChatGoalService } from "./services/chat-goal-service.js";
 import { DetachedTurns } from "./services/chat-detached-turn.js";
@@ -259,6 +260,7 @@ export async function startCortexServer(
   });
   // Chat turns paused on a durable approval gate before a restart: list them again (desk + chat).
   chatSessionService.approvals.restore();
+  sweepStaleSessionScratchDirs(() => chatSessionService.listSessions().map((s) => s.sessionId));
 
   // Goal segments, schedule fires and loop ticks run as detached streamed turns in this shared buffer,
   // so the open chat shows them live and a reload re-attaches (chat-detached-run.ts).

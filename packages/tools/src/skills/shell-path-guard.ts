@@ -17,6 +17,8 @@
  *
  * Pure: no I/O. Symlinks are not resolved here (the file tools do that).
  */
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
 import { isCliCredentialStorePath, isCortexTokenPath } from "./file-root.js";
@@ -37,15 +39,35 @@ const TMP_SECRET_PATTERNS: readonly RegExp[] = [
   /(^|\/)(credentials|secrets?)\.(json|ya?ml|toml)$/,
 ];
 
+function tmpScratchRoots(): ReadonlyArray<string> {
+  const candidates = new Set<string>(["/tmp", "/private/tmp"]);
+  const osTmp = resolve(tmpdir());
+  candidates.add(osTmp);
+  try {
+    candidates.add(realpathSync(osTmp));
+  } catch {
+    // Keep resolved os.tmpdir() when realpath is unavailable.
+  }
+  return [...candidates];
+}
+
+function isUnderTmpRoot(normalized: string, roots: ReadonlyArray<string>): boolean {
+  return roots.some((root) => {
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    return normalized.startsWith(prefix) && normalized.length > prefix.length;
+  });
+}
+
 /**
- * True when `raw` names a safe scratch file or directory strictly beneath `/tmp/`
- * after normalization (never `/tmp` itself, never `..` escaping `/tmp/`, never `.git`,
- * and never credential/secret paths). Shared with `shell-command-effect.ts`.
+ * True when `raw` names a safe scratch file or directory strictly beneath a
+ * temp root (`/tmp/`, `/private/tmp/`, or `realpath(os.tmpdir())/`) after
+ * normalization (never the temp root itself, never `..` escaping it, never
+ * `.git`, and never credential/secret paths). Shared with `shell-command-effect.ts`.
  */
 export function isTmpScratchPath(raw: string): boolean {
   if (!raw.startsWith("/") || /[$`]/.test(raw)) return false;
   const normalized = resolve(raw);
-  if (!normalized.startsWith("/tmp/") || normalized.length <= "/tmp/".length) return false;
+  if (!isUnderTmpRoot(normalized, tmpScratchRoots())) return false;
   if (isCortexTokenPath(normalized) || isCliCredentialStorePath(normalized)) return false;
   return !TMP_SECRET_PATTERNS.some((re) => re.test(raw) || re.test(normalized));
 }
@@ -255,7 +277,10 @@ function collectTmpScratchTokens(command: string): Map<string, number> {
   const isReadableTmpScratch = (tok: string): boolean => {
     if (!isTmpScratchPath(tok)) return false;
     const norm = resolve(tok);
-    if (norm.startsWith("/tmp/rax-")) return true;
+    for (const root of tmpScratchRoots()) {
+      const prefix = root.endsWith("/") ? root : `${root}/`;
+      if (norm.startsWith(`${prefix}rax-`)) return true;
+    }
     if (createdPaths.has(norm)) return true;
     for (const dir of createdPaths) {
       if (norm.startsWith(`${dir}/`)) return true;
