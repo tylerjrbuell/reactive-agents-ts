@@ -2,7 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
 import { insertMcpServer, replaceMcpCachedTools, setMcpServerEnabled } from "../db/mcp-queries.js";
-import { availableLazyServers, LOAD_MCP_SERVER_TOOL_NAME, McpLazyTurnState } from "../services/mcp-lazy-loader.js";
+import {
+  availableLazyServers,
+  formatMcpCatalogSystemLine,
+  LOAD_MCP_SERVER_TOOL_NAME,
+  McpLazyTurnState,
+} from "../services/mcp-lazy-loader.js";
 import { composeChatControlExtensions } from "../services/cortex-chat-extensions.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
@@ -167,10 +172,13 @@ describe("Item 161: live availableLazyServers wiring in Cortex Chat", () => {
         loadToolParam: "server",
       },
     ]);
-    expect(ext.systemLines.length).toBe(1);
-    // The prompt line names every enabled server; which of them are loaded is on the tool list.
-    expect(ext.systemLines[0]).toContain("MCP servers: airbnb, notion, umami.");
-    expect(ext.systemLines[0]).toContain("next turn");
+    // Pre-Act Orientation renders the enriched MCP server directory from availableLazyServers;
+    // composeChatControlExtensions omits the redundant plain-name paragraph from systemLines.
+    expect(ext.systemLines).toEqual([]);
+    // Direct callers of formatMcpCatalogSystemLine still get every enabled server by name.
+    const catalogLine = formatMcpCatalogSystemLine(db);
+    expect(catalogLine).toContain("MCP servers: airbnb, notion, umami.");
+    expect(catalogLine).toContain("next turn");
 
     const loadTool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
     expect(loadTool?.definition.description).toContain("next turn");

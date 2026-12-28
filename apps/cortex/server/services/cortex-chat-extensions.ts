@@ -276,6 +276,8 @@ export function composeChatControlExtensions(params: {
       ...(lazyMcp.hydrateServer ? { hydrateServer: lazyMcp.hydrateServer } : {}),
       ...(lazyMcp.onHydrationStatus ? { onHydrationStatus: lazyMcp.onHydrationStatus } : {}),
       ...(lazyMcp.liveStatus ? { liveHydration: true } : {}),
+      // Pre-Act Orientation renders the enriched MCP server directory from `availableLazyServers`.
+      includeSystemLine: false,
     });
     extraTools.push(...mcpExt.extraTools);
     systemLines.push(...mcpExt.systemLines);

@@ -272,25 +272,35 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
     setMcpServerEnabled(db, "srv-slack", false);
 
     const state = new McpLazyTurnState();
-    const compose = (connectedServerIds: readonly string[] = []) =>
-      composeLazyMcpExtensions({ sessionId: "sess-connected", db, state, posture: "auto", connectedServerIds });
+    const compose = (connectedServerIds: readonly string[] = [], includeSystemLine?: boolean) =>
+      composeLazyMcpExtensions({
+        sessionId: "sess-connected",
+        db,
+        state,
+        posture: "auto",
+        connectedServerIds,
+        ...(includeSystemLine !== undefined ? { includeSystemLine } : {}),
+      });
     const before = compose();
+    const beforeWithLine = compose([], true);
     const line = formatMcpCatalogSystemLine(db);
     expect(line).toContain("MCP servers: airbnb, notion. ");
     expect(line).not.toContain("slack");
     expect(line).toContain("next turn");
-    expect(before.systemLines).toEqual([line ?? ""]);
+    // By default, composeLazyMcpExtensions omits systemLines because Pre-Act Orientation owns the MCP directory.
+    expect(before.systemLines).toEqual([]);
+    expect(beforeWithLine.systemLines).toEqual([line ?? ""]);
     const tool = before.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
     expect(tool?.definition.description).toContain("next turn");
 
-    expect(compose(["srv-notion"]).systemLines).toEqual(before.systemLines);
+    expect(compose(["srv-notion"], true).systemLines).toEqual(beforeWithLine.systemLines);
     state.load("sess-connected", "srv-notion");
     state.load("sess-connected", "srv-airbnb");
     replaceMcpCachedTools(db, "srv-airbnb", [
       { toolName: "airbnb/search", description: "Search listings" },
       { toolName: "airbnb/book", description: "Book a listing" },
     ]);
-    expect(compose().systemLines).toEqual(before.systemLines);
+    expect(compose([], true).systemLines).toEqual(beforeWithLine.systemLines);
     db.close();
   });
 
@@ -363,7 +373,8 @@ describe("makeLoadMcpServerTool connector offer metadata", () => {
       onHydrationStatus: (id, status, error) => statuses.push([id, status, error]),
     });
 
-    expect(ext.systemLines[0]).toContain("connects live");
+    expect(ext.systemLines).toEqual([]);
+    expect(formatMcpCatalogSystemLine(db, { liveHydration: true })).toContain("connects live");
     const tool = ext.extraTools.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME)!;
     expect(tool.definition.description).toContain("live");
 
@@ -517,7 +528,10 @@ describe("load_mcp_server wording names discover-tools only when it is registere
     expect(message).toContain("discover-tools");
     expect(message).toContain("do NOT call load_mcp_server again");
     expect(tool.definition.description).toContain("discover-tools");
-    expect(ext.systemLines[0]).toContain("discover-tools");
+    expect(ext.systemLines).toEqual([]);
+    const db = setup();
+    expect(formatMcpCatalogSystemLine(db, { liveHydration: true, toolDiscovery: true })).toContain("discover-tools");
+    db.close();
   });
 
   it("auto mode (discovery off) never names discover-tools and says to call the tool by name", async () => {
@@ -526,8 +540,12 @@ describe("load_mcp_server wording names discover-tools only when it is registere
     expect(message).toContain("Call qaecho/echo_stamp directly");
     expect(message).toContain("do NOT call load_mcp_server again");
     expect(tool.definition.description).not.toContain("discover-tools");
-    expect(ext.systemLines[0]).not.toContain("discover-tools");
-    expect(ext.systemLines[0]).toContain("by name");
+    expect(ext.systemLines).toEqual([]);
+    const db = setup();
+    const line = formatMcpCatalogSystemLine(db, { liveHydration: true, toolDiscovery: false });
+    expect(line).not.toContain("discover-tools");
+    expect(line).toContain("by name");
+    db.close();
   });
 
   it("empty sample tools, discovery off: tells the model to call tools by name", async () => {
@@ -595,6 +613,10 @@ describe("load_mcp_server wording names discover-tools only when it is registere
       onLazyMcpLoaded: () => {},
       hydrateMcpServer: async () => ({ ok: true, serverName: "context7", tools: ["query-docs"] }),
     });
-    expect(params.systemPrompt ?? "").toContain("discover-tools");
+    const loadTool = params.extraTools?.find((t) => t.definition.name === LOAD_MCP_SERVER_TOOL_NAME);
+    expect(loadTool?.definition.description).toContain("discover-tools");
+    expect(params.availableLazyServers?.().map((s) => s.name)).toEqual(["context7"]);
+    expect(params.systemPrompt ?? "").not.toContain("MCP servers:");
+    db.close();
   });
 });

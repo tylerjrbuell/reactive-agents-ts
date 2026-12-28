@@ -696,8 +696,12 @@ export class McpLazyTurnState {
 }
 
 /**
- * Compose the `load_mcp_server` tool and the prompt line naming the enabled MCP servers
+ * Compose the `load_mcp_server` tool and optional prompt line naming the enabled MCP servers
  * for `auto`/`read-only` sessions when enabled MCP servers exist.
+ *
+ * Pre-Act Orientation (`availableLazyServers`) is the single enriched MCP server directory owner
+ * on Cortex Turn 0, so `systemLines` omits the redundant plain-name `MCP servers:` paragraph by
+ * default (pass `includeSystemLine: true` only for standalone callers without Pre-Act Orientation).
  */
 export function composeLazyMcpExtensions(params: {
   readonly sessionId: string;
@@ -711,6 +715,12 @@ export function composeLazyMcpExtensions(params: {
   readonly liveHydration?: boolean | undefined;
   /** True when `discover-tools` is registered on the run; default true when unknown. */
   readonly toolDiscovery?: boolean | undefined;
+  /**
+   * When true, include the plain-name `MCP servers:` paragraph in `systemLines`.
+   * Defaults to `false` because Pre-Act Orientation emits the enriched MCP server directory
+   * from `availableLazyServers`.
+   */
+  readonly includeSystemLine?: boolean | undefined;
 }): { readonly extraTools: readonly DefinedTool[]; readonly systemLines: readonly string[] } {
   if (params.posture === "explicit") return { extraTools: [], systemLines: [] };
   const loadedSet = new Set<string>([
@@ -743,6 +753,6 @@ export function composeLazyMcpExtensions(params: {
         onAttached: (serverId, tools) => params.state.recordAttached(params.sessionId, serverId, tools),
       }),
     ],
-    systemLines: [systemLine],
+    systemLines: params.includeSystemLine === true ? [systemLine] : [],
   };
 }

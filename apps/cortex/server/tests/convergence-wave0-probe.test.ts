@@ -220,9 +220,10 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     // plus `discover-tools` (because safe read-only built-ins `crypto-price` and `http-get` stay
     // deferred in `mergedTools` rather than shipping on iteration 0). No `cortex` tool here.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "spawn-agent", "spawn-agents", "manage-agents"]));
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "file-edit", "file-write", "grep", "list-directory", "web-search", "discover-tools", "spawn-agent", "spawn-agents", "manage-agents", "recall"]));
     for (const dropped of ["crypto-price", "code-execute", "http-get"]) expect(names).not.toContain(dropped);
-    expect(names).toHaveLength(14);
+    // 14 core/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability.
+    expect(names).toHaveLength(15);
   });
 
   it("cortex-read-only: toolPosture read-only", async () => {
@@ -231,9 +232,10 @@ describe("convergence wave 0 probe: Cortex arms on the wire (zero token)", () =>
     await measure("cortex-read-only", `buildChatAgentParams session agentConfig=${JSON.stringify(cfg)}`, paramsOf(sid));
     // Wave 3.4 pin: Read-only sees the read-only shell and no write tool.
     const names = records.at(-1)!.iterations[0]!.visibleToolNames;
-    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "web-search"]));
+    expect(names).toEqual(expect.arrayContaining(["shell-execute", "file-read", "grep", "list-directory", "web-search", "recall"]));
     for (const write of ["file-write", "file-edit", "code-execute"]) expect(names).not.toContain(write);
-    expect(names).toHaveLength(10);
+    // 10 read-only/meta tools + `recall` listed from Turn 0 for KV-cache prefix stability.
+    expect(names).toHaveLength(11);
   });
 
   it("cortex-orchestrator-home: Orchestrator Autonomic Home Chat, posture auto", async () => {
