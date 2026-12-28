@@ -8,8 +8,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Effect } from "effect";
 import { existsSync, mkdtempSync, readdirSync, readlinkSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveReactiveAgentsHome } from "@reactive-agents/core";
 import { listDurableRuns } from "../src/engine/durable-resume.js";
 import { RunStoreLive, RunStoreService, defaultDurableRunsDir } from "../src/services/run-store.js";
 
@@ -77,9 +78,16 @@ describe("defaultDurableRunsDir", () => {
   };
 
   it("is ~/.reactive-agents/<agentId> by default", () => {
-    withEnv(undefined, () => {
-      expect(defaultDurableRunsDir("agent-7")).toBe(join(homedir(), ".reactive-agents", "agent-7"));
-    });
+    const savedHome = process.env["REACTIVE_AGENTS_HOME"];
+    delete process.env["REACTIVE_AGENTS_HOME"];
+    try {
+      withEnv(undefined, () => {
+        expect(defaultDurableRunsDir("agent-7")).toBe(join(resolveReactiveAgentsHome(), "agent-7"));
+      });
+    } finally {
+      if (savedHome === undefined) delete process.env["REACTIVE_AGENTS_HOME"];
+      else process.env["REACTIVE_AGENTS_HOME"] = savedHome;
+    }
   });
 
   it("explicit home beats REACTIVE_AGENTS_RUNS_DIR; env applies only when home is omitted", () => {

@@ -15,7 +15,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   resolveTracePath,
@@ -223,8 +223,9 @@ describe("candidateTraceDirs", () => {
     delete process.env.REACTIVE_AGENTS_HOME;
     try {
       const dirs = candidateTraceDirs("/some/repo/root");
+      const expectedHome = process.env.HOME ?? process.env.USERPROFILE ?? homedir();
       expect(dirs).toEqual([
-        join(require("node:os").homedir(), ".reactive-agents", "traces"),
+        join(expectedHome, ".reactive-agents", "traces"),
         join("/some/repo/root", ".reactive-agents", "traces"),
       ]);
     } finally {
