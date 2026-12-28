@@ -21,13 +21,29 @@ describe("planFromWorkflow", () => {
   test("the real ci.yml maps with no unknown step", () => {
     const plan = planFromWorkflow(readFileSync(join(REPO, WORKFLOW), "utf8"))
     const runs = plan.jobs.flatMap((j) => j.steps)
-    const test = runs.find((s) => s.run === "bun test")
-    expect(test?.env.REPO_BUDGET_FACTOR).toBe("3")
+    const shards = runs.filter((s) => s.run.startsWith("bun run scripts/test-shard.ts --shard "))
+    expect(shards).toHaveLength(5)
+    expect(shards.map((s) => s.run)).toEqual([
+      "bun run scripts/test-shard.ts --shard 1/5",
+      "bun run scripts/test-shard.ts --shard 2/5",
+      "bun run scripts/test-shard.ts --shard 3/5",
+      "bun run scripts/test-shard.ts --shard 4/5",
+      "bun run scripts/test-shard.ts --shard 5/5",
+    ])
+    for (const shard of shards) expect(shard.env.REPO_BUDGET_FACTOR).toBe("3")
     expect(runs.some((s) => s.run === "bun run repo check --all")).toBe(true)
     expect(runs.some((s) => s.run === "bun run typecheck")).toBe(true)
+    const buildJob = plan.jobs.find((j) => j.id === "build")
+    expect(buildJob?.steps.map((s) => s.run)).not.toContain("bun run docs:build")
+    expect(buildJob?.steps.map((s) => s.run)).not.toContain("bun run build:apps")
     expect(plan.bunVersion).toMatch(/^\d+\.\d+\.\d+$/)
     const skipped = plan.jobs.flatMap((j) => j.skipped.map((s) => s.reason))
     expect(skipped.some((r) => r.includes("pull_request"))).toBe(true)
+    expect(selectSteps(plan, { kind: "full", only: "test" }).filter((i) => "step" in i && i.step.run.includes("test-shard.ts"))).toHaveLength(5)
+    expect(selectSteps(plan, { kind: "full", only: "test[1]" }).filter((i) => "step" in i && i.step.run.includes("test-shard.ts"))).toHaveLength(1)
+    expect(selectSteps(plan, { kind: "fast", testDirs: ["tools/repo"] }).at(-1)).toEqual({
+      step: expect.objectContaining({ job: "fast", run: "bun test ./tools/repo" }),
+    })
   })
   test("maps run steps with working-directory and env; handled actions add no step", () => {
     const plan = planFromWorkflow(
@@ -72,6 +88,44 @@ describe("planFromWorkflow", () => {
     expect(plan.jobs[0]?.steps).toEqual([])
     expect(plan.jobs[0]?.skipped[0]?.reason).toContain("pull_request")
     expect(plan.jobs[1]?.steps.map((s) => s.run)).toEqual(["bun run docs:build"])
+  })
+  test("expands strategy.matrix and substitutes matrix expressions", () => {
+    const plan = planFromWorkflow(
+      wf(
+        [
+          "  test:",
+          "    name: Test (${{ matrix.shard }}/2)",
+          "    runs-on: ubuntu-latest",
+          "    strategy:",
+          "      fail-fast: false",
+          "      matrix:",
+          "        shard: [1, 2]",
+          "    steps:",
+          "      - name: Run shard ${{ matrix.shard }}",
+          "        run: bun run scripts/test-shard.ts --shard ${{ matrix.shard }}/2",
+          "        env:",
+          "          SHARD: ${{ matrix.shard }}",
+        ].join("\n"),
+      ),
+    )
+    expect(plan.jobs.map((j) => ({ id: j.id, matrixOf: j.matrixOf, name: j.name }))).toEqual([
+      { id: "test[1]", matrixOf: "test", name: "Test (1/2)" },
+      { id: "test[2]", matrixOf: "test", name: "Test (2/2)" },
+    ])
+    expect(plan.jobs[0]?.steps).toEqual([
+      { job: "test[1]", name: "Run shard 1", run: "bun run scripts/test-shard.ts --shard 1/2", env: { SHARD: "1" } },
+    ])
+    expect(plan.jobs[1]?.steps).toEqual([
+      { job: "test[2]", name: "Run shard 2", run: "bun run scripts/test-shard.ts --shard 2/2", env: { SHARD: "2" } },
+    ])
+  })
+  test("rejects unsupported strategy.matrix constructs and unknown matrix keys", () => {
+    expect(() =>
+      planFromWorkflow(wf("  a:\n    strategy:\n      matrix:\n        shard: [1]\n        include:\n          - shard: 2\n    steps:\n      - run: echo ok")),
+    ).toThrow(/strategy\.matrix\.include/)
+    expect(() =>
+      planFromWorkflow(wf("  a:\n    strategy:\n      matrix:\n        shard: [1]\n    steps:\n      - run: echo ${{ matrix.nope }}")),
+    ).toThrow(/GitHub expression/)
   })
 })
 
@@ -136,7 +190,7 @@ describe("repo ci CLI", () => {
   test("--dry-run prints the mapped plan without cloning", async () => {
     const c = capture()
     expect(await main(["ci", "--dry-run"], c.s)).toBe(0)
-    expect(c.out()).toContain("test · bun test")
+    expect(c.out()).toMatch(/test(?:\[1\])? · (?:bun test|bun run scripts\/test-shard\.ts --shard 1\/5)/)
     expect(c.out()).toContain("skipped (pull_request only")
   })
   test("bad usage exits 2", async () => {

@@ -81,7 +81,10 @@ describe("release preflight is one step list shared by publish.yml and release-r
     // action lacked ci.yml's REPO_BUDGET_FACTOR. Two definitions of "run the
     // tests" must not drift.
     const ciJobs = yaml(".github/workflows/ci.yml").jobs as Obj
-    const ciTests = Object.values(ciJobs).flatMap((j) => ((j as Obj).steps as Step[] | undefined) ?? []).filter((s) => s.run?.trim() === "bun test")
+    const isCiTestStep = (run: string | undefined): boolean => /^(?:bun test$|bun run scripts\/test-shard\.ts\b)/.test(run?.trim() ?? "")
+    const ciTests = Object.values(ciJobs)
+      .flatMap((j) => ((j as Obj).steps as Step[] | undefined) ?? [])
+      .filter((s) => isCiTestStep(s.run))
     expect(ciTests).toHaveLength(1)
     const actionTests = actionSteps.filter((s) => s.run?.trim() === "bun test")
     expect(actionTests).toHaveLength(1)
