@@ -35,15 +35,40 @@ type RawProviderError = {
   readonly statusCode?: number;
   readonly code?: number;
   readonly message?: string;
+  readonly error?: string | { readonly code?: number; readonly message?: string };
   readonly headers?: Record<string, string>;
 };
 
 const MAX_REASON_LEN = 300;
 const MODEL_NOT_FOUND = /model\s+['"]?(\S+?)['"]?\s+not found/i;
 
-const statusOf = (e: RawProviderError): number | undefined => {
+const isHttpStatus = (n: unknown): n is number =>
+  typeof n === "number" && Number.isInteger(n) && n >= 100 && n < 600;
+
+const extractJsonStatus = (raw: string | undefined): number | undefined => {
+  if (!raw) return undefined;
+  const jsonStart = raw.indexOf("{");
+  if (jsonStart === -1) return undefined;
+  try {
+    const body = JSON.parse(raw.slice(jsonStart)) as {
+      error?: { code?: unknown; status?: unknown };
+      code?: unknown;
+      status?: unknown;
+    };
+    const candidate = body.error?.code ?? body.code ?? body.status;
+    return isHttpStatus(candidate) ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const statusOf = (error: unknown, e: RawProviderError): number | undefined => {
   const s = e.status ?? e.status_code ?? e.statusCode ?? e.code;
-  return typeof s === "number" ? s : undefined;
+  if (typeof s === "number") return s;
+  if (typeof e.error === "object" && e.error !== null && isHttpStatus(e.error.code)) {
+    return e.error.code;
+  }
+  return extractJsonStatus(typeof error === "string" ? error : e.message);
 };
 
 /**
@@ -89,10 +114,18 @@ function isTransientFailure(status: number | undefined, reason: string, raw: Raw
  * @internal exported for unit testing.
  */
 export function oneLineReason(error: unknown): string {
+  const errObj =
+    typeof error === "object" && error !== null ? (error as RawProviderError) : undefined;
+  const nestedErrorMessage =
+    errObj !== undefined
+      ? typeof errObj.error === "string"
+        ? errObj.error
+        : errObj.error?.message
+      : undefined;
   const raw =
     typeof error === "string"
       ? error
-      : (error as RawProviderError)?.message ?? String(error);
+      : errObj?.message ?? nestedErrorMessage ?? String(error);
 
   let reason = raw;
   const jsonStart = raw.indexOf("{");
@@ -153,7 +186,7 @@ export function mapProviderError(
 ): LLMErrors {
   if (isTaggedLLMError(error)) return error;
   const err = (error ?? {}) as RawProviderError;
-  const status = statusOf(err);
+  const status = statusOf(error, err);
   const reason = oneLineReason(error);
   const codeStr = (err as { code?: unknown }).code;
   const cls = classifyProviderError({
@@ -199,6 +232,20 @@ export function mapProviderError(
   // unexpected EOF" also matches NETWORK_FAULT.
   if (cls.errorClass === "malformed_output") {
     return new LLMMalformedOutputError({ message: reason, provider, status });
+  }
+
+  // Billing / quota / credit depletion (HTTP 402, Anthropic credit balance,
+  // OpenAI insufficient_quota / billing hard limit): fatal, never retried and
+  // never mapped to LLMRateLimitError.
+  if (cls.errorClass === "quota") {
+    const detail =
+      reason || (status === 402 ? "HTTP 402 Payment Required" : "quota or billing credits exhausted");
+    return new LLMError({
+      message: `${provider} billing/quota error: ${detail}`,
+      provider,
+      cause: detail,
+      ...meta,
+    });
   }
 
   if (status === 429) {

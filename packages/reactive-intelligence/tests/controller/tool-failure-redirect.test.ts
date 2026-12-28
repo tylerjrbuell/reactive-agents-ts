@@ -317,3 +317,58 @@ describe("(u) a named untried route is offered before any early stop", () => {
     ).toEqual([["tool-recovery"], ["early-stop"]]);
   });
 });
+
+// HIL Round 4B: suppress contradictory "try a different approach" prose whenever
+// kernel recovery-steering applies, while keeping the structural early-stop
+// backstop on repeated identical failing calls intact.
+describe("(rs) recovery-steering suppresses contradictory prose while preserving early-stop", () => {
+  it("(rs-prose) default streak decision carries factual reason without contradictory 'try a different approach' prose", () => {
+    const decision = evaluateToolFailureStreak(base)!;
+    expect(decision.decision).toBe("tool-failure-redirect");
+    expect(decision.reason).toContain("file-read");
+    expect(decision.reason).not.toMatch(/try a different approach/i);
+  });
+
+  it("(rs-suppress) when recoverySteeringActive is true (or kernel redirectsIssued > 0) and no identical retry is pending: no decision", () => {
+    expect(evaluateToolFailureStreak({ ...base, recoverySteeringActive: true, pendingToolCalls: [] })).toBeNull();
+    expect(
+      evaluateToolFailureStreak({
+        ...base,
+        recoverySteeringActive: true,
+        pendingToolCalls: [call("file-read", "new-path")],
+      }),
+    ).toBeNull();
+    expect(
+      evaluateToolFailureStreak({
+        ...base,
+        kernelLoopSignal: { redirectsIssued: 1 },
+        pendingToolCalls: [],
+      }),
+    ).toBeNull();
+  });
+
+  it("(rs-early-stop) when recoverySteeringActive is true and an identical failing call IS repeated: escalates to early-stop without contradictory prose", async () => {
+    const decision = evaluateToolFailureStreak({
+      ...base,
+      recoverySteeringActive: true,
+      pendingToolCalls: [call("file-read", "clean")],
+    })!;
+    expect(decision).not.toBeNull();
+    expect(decision.decision).toBe("tool-failure-redirect");
+    expect(decision.reason).not.toMatch(/try a different approach/i);
+    const out = await fire(decision, []);
+    expect(out.patches.map((p) => p.kind)).toEqual(["early-stop"]);
+  });
+
+  it("(rs-kernel-redirects-stop) kernelLoopSignal.redirectsIssued > 0 + identical retry pending escalates to early-stop", async () => {
+    const decision = evaluateToolFailureStreak({
+      ...base,
+      kernelLoopSignal: { redirectsIssued: 1 },
+      pendingToolCalls: [call("file-read", "clean")],
+    })!;
+    expect(decision).not.toBeNull();
+    expect(decision.reason).not.toMatch(/try a different approach/i);
+    const out = await fire(decision, []);
+    expect(out.patches.map((p) => p.kind)).toEqual(["early-stop"]);
+  });
+});

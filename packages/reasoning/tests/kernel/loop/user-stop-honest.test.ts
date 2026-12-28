@@ -13,8 +13,8 @@
  *   4. the stop record builds for non-loop reasons and from a serialized state.
  */
 import { describe, it, expect } from "bun:test";
-import { Effect } from "effect";
-import { modelSynthesisDeliverable } from "@reactive-agents/core";
+import { Effect, Ref } from "effect";
+import { EventBus, EventBusLive, modelSynthesisDeliverable, type AgentEvent } from "@reactive-agents/core";
 import { rootContext, type RunControllerLike } from "@reactive-agents/core";
 import { bindRun, runControllerSlot, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
@@ -209,24 +209,84 @@ describe("the mint reports a stop as partial, not success", () => {
     }),
   ];
 
-  it("empty-output stop keeps the GH #206 cause (what was attempted) on error", async () => {
+  it("empty-output stop ends cleanly as partial with 'Stopped by user.' (no abstention synthesis or failed/labelsDisagree override)", async () => {
+    const events: AgentEvent[] = [];
     const r = await Effect.runPromise(
+      Effect.gen(function* () {
+        const bus = yield* EventBus;
+        const captured = yield* Ref.make<AgentEvent[]>([]);
+        yield* bus.subscribe((ev) => Ref.update(captured, (xs) => [...xs, ev]));
+        const res = yield* provideTestEnvelope(
+          finalizeStrategyResult({
+            ...params,
+            steps: readStep(),
+            output: "",
+            status: "partial",
+            kernelMeta: {
+              terminatedBy: "stop_requested",
+              terminalDecision: {
+                taskId: "user-stop-mint",
+                iteration: 1,
+                status: "done",
+                authority: "user-stop",
+                finalStatus: "partial",
+              },
+            },
+          }),
+        );
+        events.push(...(yield* Ref.get(captured)));
+        return res;
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(r.status).toBe("partial");
+    expect(r.output).toBe("Stopped by user.");
+    expect(r.error).toBeUndefined();
+    expect(String(r.output)).not.toContain("Could not complete the task");
+    const md = r.metadata as { outstandingCriteria?: readonly string[]; extensions?: Record<string, unknown> };
+    expect(md.outstandingCriteria).toEqual(["stopped_by_request"]);
+    const outcome = md.extensions?.["terminalOutcome"] as { status: string; authority: string; success: boolean; terminatedBy: string };
+    expect(outcome).toMatchObject({ status: "partial", authority: "user-stop", success: false, terminatedBy: "stop_requested" });
+    const overrides = events.filter((e) => e._tag === "GuardFiredEmitted" && e.guard === "terminal_status_override");
+    for (const ov of overrides) {
+      const m = (ov as { metadata?: Record<string, unknown> }).metadata ?? {};
+      expect(m["finalStatus"]).not.toBe("failed");
+      expect(m["labelsDisagree"]).not.toBe(true);
+    }
+  });
+
+  it("empty-output terminate_requested and relayed stop_requested also preserve clean partial with 'Stopped by user.'", async () => {
+    const hard = await Effect.runPromise(
       provideTestEnvelope(
         finalizeStrategyResult({
           ...params,
           steps: readStep(),
-          output: "",
-          status: "failed",
-          kernelMeta: { terminatedBy: "stop_requested" },
+          output: null,
+          status: "partial",
+          kernelMeta: { terminatedBy: "terminate_requested" },
         }),
       ),
     );
-    expect(r.status).toBe("failed");
-    expect(r.error).toBeDefined();
-    expect(r.error).toContain("stopped on request (stop_requested)");
-    expect(r.error).not.toContain("within the available budget");
-    const outcome = (r.metadata as { extensions?: Record<string, unknown> }).extensions?.["terminalOutcome"] as { authority: string };
-    expect(outcome.authority).toBe("user-stop");
+    expect(hard.status).toBe("partial");
+    expect(hard.output).toBe("Stopped by user.");
+    expect(hard.error).toBeUndefined();
+
+    const relayed = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...params,
+          strategy: "adaptive",
+          steps: readStep(),
+          output: "",
+          status: "failed",
+          extraMetadata: { terminatedBy: "end_turn", rawTerminatedBy: "stop_requested" },
+        }),
+      ),
+    );
+    expect(relayed.status).toBe("partial");
+    expect(relayed.output).toBe("Stopped by user.");
+    expect(relayed.error).toBeUndefined();
+    const outcome = (relayed.metadata as { extensions?: Record<string, unknown> }).extensions?.["terminalOutcome"] as { status: string; authority: string };
+    expect(outcome).toMatchObject({ status: "partial", authority: "user-stop" });
   });
 
   it("a stop on a fabrication-guard enforced run keeps the guard cause and the abstained terminal", async () => {

@@ -17,24 +17,24 @@
  * keeps the file open after `close()` until garbage collection.
  */
 import { Context, Effect, Layer } from "effect";
-import { Database, hash, type DatabaseLike } from "@reactive-agents/runtime-shim";
-import { chmodSync, mkdirSync } from "node:fs";
+import { hash, type DatabaseLike } from "@reactive-agents/runtime-shim";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pruneRunStoreDb, type DurableRetention, type PruneResult } from "./run-store-retention.js";
 import {
-  initRunLedgerFactsSchema,
   makeRunLedgerFactsStore,
   type RunLedgerFactsStore,
 } from "./run-ledger-facts.js";
 import {
-  initDurableWaitSchema,
   makeDurableWaitStore,
   type DurableWaitStore,
 } from "./wait-service.js";
-import { initSessionEntrySchema, makeSessionEntryStore, type SessionEntryStore } from "./session-entry-store.js";
+import { makeSessionEntryStore, type SessionEntryStore } from "./session-entry-store.js";
+import { openRunStoreDb } from "./run-store-schema.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
-import type { RunControlKind } from "@reactive-agents/core";
+import { isRunOrigin, type RunControlKind, type RunOrigin } from "@reactive-agents/core";
+import { parseToolPosture } from "../engine/execute-run-config.js";
+import type { ToolPosture } from "../chat/todo-seed.js";
 
 /** Narrow a stored `interrupt_kind` cell to a run-control verb. */
 const isRunControlKind = (value: string | null): value is RunControlKind =>
@@ -158,6 +158,10 @@ export interface RunRecord {
   readonly workspace?: string;
   /** Per-run model override (e.g. `fork(id, { model })`), kept across subsequent resumes/answers. */
   readonly modelOverride?: string;
+  /** Tool posture the run was started under (`run(task, { toolPosture })`); preserved across durable resume/fork. */
+  readonly toolPosture?: ToolPosture;
+  /** Caller origin that started the run (`run(task, { origin })`); preserved across durable resume/fork. */
+  readonly origin?: RunOrigin;
   /**
    * Why a loop guard stopped this run (reason, repeated tool, tools done,
    * unfinished rows). Present only while the run is loop-stopped; a resume
@@ -254,6 +258,10 @@ export interface RunStore extends RunLedgerFactsStore, DurableWaitStore, Session
     workspace?: string;
     /** Per-run model override — see {@link RunRecord.modelOverride}. */
     modelOverride?: string;
+    /** Tool posture — see {@link RunRecord.toolPosture}. */
+    toolPosture?: ToolPosture;
+    /** Caller origin — see {@link RunRecord.origin}. */
+    origin?: RunOrigin;
   }) => Effect.Effect<void, never>;
   /** Transition a run to a new lifecycle status. */
   readonly setStatus: (
@@ -422,6 +430,8 @@ interface RunRow {
   continued_from: string | null;
   workspace: string | null;
   model_override: string | null;
+  tool_posture: string | null;
+  origin: string | null;
   loop_stop_json: string | null;
   has_checkpoint: number;
 }
@@ -434,6 +444,8 @@ const runRecordOf = (row: RunRow): RunRecord => {
   const stop = parseLoopStopSummary(row.loop_stop_json);
   const loopStop = stop !== undefined && stopKindOf(stop) === "loop" ? stop : undefined;
   const resumable = stop !== undefined || (row.has_checkpoint === 1 && !NOT_RESUMABLE.has(row.status));
+  const toolPosture = parseToolPosture(row.tool_posture);
+  const origin = isRunOrigin(row.origin) ? row.origin : undefined;
   return {
   runId: row.run_id,
   agentId: row.agent_id,
@@ -448,6 +460,8 @@ const runRecordOf = (row: RunRow): RunRecord => {
   ...(row.continued_from !== null ? { continuedFrom: row.continued_from } : {}),
   workspace: row.workspace ?? undefined,
   ...(row.model_override !== null ? { modelOverride: row.model_override } : {}),
+  ...(toolPosture !== undefined ? { toolPosture } : {}),
+  ...(origin !== undefined ? { origin } : {}),
   ...(loopStop !== undefined ? { loopStop } : {}),
   ...(stop !== undefined ? { stop } : {}),
   ...(resumable ? { resumable: true } : {}),
@@ -456,7 +470,7 @@ const runRecordOf = (row: RunRow): RunRecord => {
 
 /** Columns selected for a {@link RunRow}. */
 const RUN_COLUMNS =
-  "run_id, agent_id, task, status, config_hash, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override, loop_stop_json, EXISTS(SELECT 1 FROM run_checkpoints c WHERE c.run_id = runs.run_id) AS has_checkpoint";
+  "run_id, agent_id, task, status, config_hash, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override, tool_posture, origin, loop_stop_json, EXISTS(SELECT 1 FROM run_checkpoints c WHERE c.run_id = runs.run_id) AS has_checkpoint";
 
 interface ApprovalRow {
   run_id: string;
@@ -520,143 +534,6 @@ export function RunStoreLive(dbPath: string): Layer.Layer<RunStoreService> {
   );
 }
 
-/** Open the SQLite file at `dbPath` and create the schema idempotently. */
-function openRunStoreDb(dbPath: string): DatabaseLike {
-    // Ensure the parent dir exists before opening. The write path (execute-stream)
-    // mkdirs, but the READ path (listRuns / listPendingApprovals / resumeRun /
-    // approveRun) opens the same db on a fresh agent that has never persisted a
-    // run — without this, SQLite fails with "unable to open database file".
-    if (dbPath !== ":memory:") {
-      mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
-    }
-    const db = new Database(dbPath);
-    if (dbPath !== ":memory:") {
-      try {
-        chmodSync(dbPath, 0o600); // run state holds task text + checkpoints: owner-only
-      } catch {
-        // best effort: filesystems without POSIX modes (e.g. Windows) ignore chmod
-      }
-    }
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS runs (
-        run_id      TEXT PRIMARY KEY,
-        agent_id    TEXT NOT NULL,
-        task        TEXT NOT NULL,
-        status      TEXT NOT NULL,
-        config_hash TEXT NOT NULL,
-        created_at  INTEGER NOT NULL,
-        updated_at  INTEGER NOT NULL
-      )`,
-    );
-    // Identity columns on `runs` — guarded ALTER so pre-existing DBs (created
-    // before per-user/per-org identity was tracked) pick them up idempotently.
-    const runsCols = db
-      .query("PRAGMA table_info(runs)")
-      .all()
-      .map((c) => (c as { name: string }).name);
-    if (!runsCols.includes("user_id")) {
-      db.exec("ALTER TABLE runs ADD COLUMN user_id TEXT");
-    }
-    if (!runsCols.includes("org_id")) {
-      db.exec("ALTER TABLE runs ADD COLUMN org_id TEXT");
-    }
-    // Fork lineage columns (Arc 1 Task 6) — guarded ALTER for the same reason
-    // as user_id/org_id above: pre-existing DBs predate fork() support.
-    if (!runsCols.includes("forked_from")) {
-      db.exec("ALTER TABLE runs ADD COLUMN forked_from TEXT");
-    }
-    if (!runsCols.includes("forked_at_iteration")) {
-      db.exec("ALTER TABLE runs ADD COLUMN forked_at_iteration INTEGER");
-    }
-    if (!runsCols.includes("continued_from")) {
-      db.exec("ALTER TABLE runs ADD COLUMN continued_from TEXT");
-    }
-    // Per-run working directory — guarded ALTER, same reason as above.
-    if (!runsCols.includes("workspace")) {
-      db.exec("ALTER TABLE runs ADD COLUMN workspace TEXT");
-    }
-    if (!runsCols.includes("model_override")) {
-      db.exec("ALTER TABLE runs ADD COLUMN model_override TEXT");
-    }
-    // Loop-stop summary (resume of a loop-stopped run) — guarded ALTER, additive.
-    if (!runsCols.includes("loop_stop_json")) {
-      db.exec("ALTER TABLE runs ADD COLUMN loop_stop_json TEXT");
-    }
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS run_checkpoints (
-        run_id     TEXT NOT NULL,
-        iteration  INTEGER NOT NULL,
-        state_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (run_id, iteration)
-      )`,
-    );
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS run_approvals (
-        run_id     TEXT NOT NULL,
-        gate_id    TEXT NOT NULL,
-        tool_name  TEXT NOT NULL,
-        args_json  TEXT NOT NULL,
-        status     TEXT NOT NULL,
-        reason     TEXT,
-        created_at INTEGER NOT NULL,
-        decided_at INTEGER,
-        PRIMARY KEY (run_id, gate_id)
-      )`,
-    );
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS run_events (
-        run_id     TEXT NOT NULL,
-        seq        INTEGER NOT NULL,
-        event_json TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        PRIMARY KEY (run_id, seq)
-      )`,
-    );
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS run_interactions (
-        run_id        TEXT NOT NULL,
-        interaction_id TEXT NOT NULL,
-        kind          TEXT NOT NULL,
-        schema_json   TEXT NOT NULL,
-        prompt        TEXT NOT NULL,
-        status        TEXT NOT NULL,
-        value_json    TEXT,
-        created_at    INTEGER NOT NULL,
-        decided_at    INTEGER,
-        PRIMARY KEY (run_id, interaction_id)
-      )`,
-    );
-    db.exec(
-      `CREATE TABLE IF NOT EXISTS run_effects (
-        run_id         TEXT NOT NULL,
-        effect_id      TEXT NOT NULL,
-        tool_name      TEXT NOT NULL,
-        tool_call_id   TEXT NOT NULL,
-        iteration      INTEGER NOT NULL,
-        args_json      TEXT NOT NULL,
-        status         TEXT NOT NULL,
-        result_content TEXT,
-        error_text     TEXT,
-        created_at     INTEGER NOT NULL,
-        committed_at   INTEGER,
-        PRIMARY KEY (run_id, effect_id)
-      )`,
-    );
-    // Run-control verb of an `interrupted` effect — guarded ALTER, additive.
-    const effectCols = db
-      .query("PRAGMA table_info(run_effects)")
-      .all()
-      .map((c) => (c as { name: string }).name);
-    if (!effectCols.includes("interrupt_kind")) {
-      db.exec("ALTER TABLE run_effects ADD COLUMN interrupt_kind TEXT");
-    }
-    initRunLedgerFactsSchema(db);
-    initDurableWaitSchema(db);
-    initSessionEntrySchema(db);
-    return db;
-}
-
 /** The RunStore operations over an open database. */
 function makeRunStore(db: DatabaseLike): RunStore {
     const now = (): number => Date.now();
@@ -680,13 +557,13 @@ function makeRunStore(db: DatabaseLike): RunStore {
           }
         }),
 
-      createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride }) =>
+      createRun: ({ runId, agentId, task, configHash, userId, orgId, forkedFrom, forkedAtIteration, continuedFrom, workspace, modelOverride, toolPosture, origin }) =>
         Effect.sync(() => {
           const ts = now();
           db.query(
             `INSERT OR REPLACE INTO runs
-               (run_id, agent_id, task, status, config_hash, created_at, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override)
-             VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               (run_id, agent_id, task, status, config_hash, created_at, updated_at, user_id, org_id, forked_from, forked_at_iteration, continued_from, workspace, model_override, tool_posture, origin)
+             VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             runId,
             agentId,
@@ -701,6 +578,8 @@ function makeRunStore(db: DatabaseLike): RunStore {
             continuedFrom ?? null,
             workspace ?? null,
             modelOverride ?? null,
+            parseToolPosture(toolPosture) ?? null,
+            isRunOrigin(origin) ? origin : null,
           );
         }),
 

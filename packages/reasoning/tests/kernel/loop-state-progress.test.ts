@@ -120,6 +120,71 @@ describe("state-delta progress: unit (detector + assess)", () => {
     }
     expect(detectLoopPattern(steps, 3, RT, CT)).toBeNull();
   });
+
+  it("PIN 6a: 4 distinct activate-skill loads count as state-delta progress (0 loop verdicts, evidenceDelta=1)", () => {
+    const names = ["skill-alpha", "skill-beta", "skill-gamma", "skill-delta"];
+    const steps: ReasoningStep[] = [];
+    const contract = makeRunContract({ requirements: [], deliverables: [] });
+    let ledger = appendEntries([], []);
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i]!;
+      const body = `<skill_content name="${name}" version="1" source="installed">Instructions for ${name}.</skill_content>`;
+      steps.push(act("activate-skill", { name }, `sk${i}`));
+      steps.push(obs(`sk${i}`, body));
+      expect(detectLoopPattern(steps, A, RT, CT)).toBeNull();
+      ledger = appendEntries(ledger, [
+        { kind: "tool-invocation", iteration: i + 1, toolName: "activate-skill", args: { name }, toolCallId: `sk${i}` },
+        { kind: "tool-result", iteration: i + 1, toolName: "activate-skill", success: true, preview: body, toolCallId: `sk${i}` },
+      ]);
+      const a = assess(contract, ledger, { iteration: i + 1, maxIterations: 20, tokensUsed: 0, costUsd: 0 });
+      expect(a.evidenceDelta).toBe(1);
+      expect(a.health.iterationsSinceEvidence).toBe(0);
+    }
+  });
+
+  it("PIN 6b: consecutive and interleaved duplicate activate-skill reloads ('is already loaded') are non-progress and still caught", () => {
+    // Consecutive reload A -> A -> A -> A: after the initial load, the 3 already-loaded replies trip pattern (d)/(a).
+    const consec: ReasoningStep[] = [
+      act("activate-skill", { name: "skill-alpha" }, "c1"),
+      obs("c1", `<skill_content name="skill-alpha" version="1" source="installed">Body A</skill_content>`),
+      act("activate-skill", { name: "skill-alpha" }, "c2"),
+      obs("c2", 'Skill "skill-alpha" is already loaded; its instructions are earlier in this conversation.'),
+      act("activate-skill", { name: "skill-alpha" }, "c3"),
+      obs("c3", 'Skill "skill-alpha" is already loaded; its instructions are earlier in this conversation.'),
+      act("activate-skill", { name: "skill-alpha" }, "c4"),
+      obs("c4", 'Skill "skill-alpha" is already loaded; its instructions are earlier in this conversation.'),
+    ];
+    expect(detectLoopPattern(consec, A, RT, CT)).not.toBeNull();
+
+    // Interleaved reload A -> B -> A -> B -> A: each already-loaded reply differs in skill name from the prior reply
+    // yet leaves tracked state unchanged, so the 3 trailing reloads trip pattern (d) no-new-evidence.
+    const interleaved: ReasoningStep[] = [
+      act("activate-skill", { name: "skill-a" }, "i1"),
+      obs("i1", `<skill_content name="skill-a" version="1" source="installed">Body A</skill_content>`),
+      act("activate-skill", { name: "skill-b" }, "i2"),
+      obs("i2", `<skill_content name="skill-b" version="1" source="installed">Body B</skill_content>`),
+      act("activate-skill", { name: "skill-a" }, "i3"),
+      obs("i3", 'Skill "skill-a" is already loaded; its instructions are earlier in this conversation.'),
+      act("activate-skill", { name: "skill-b" }, "i4"),
+      obs("i4", 'Skill "skill-b" is already loaded; its instructions are earlier in this conversation.'),
+      act("activate-skill", { name: "skill-a" }, "i5"),
+      obs("i5", 'Skill "skill-a" is already loaded; its instructions are earlier in this conversation.'),
+    ];
+    expect(detectLoopPattern(interleaved, A, RT, CT)?.pattern.id).toBe("d");
+
+    // assess() also gives evidenceDelta === 0 on an interleaved already-loaded reply.
+    const contract = makeRunContract({ requirements: [], deliverables: [] });
+    let ledger = appendEntries([], [
+      { kind: "tool-invocation", iteration: 1, toolName: "activate-skill", args: { name: "skill-a" }, toolCallId: "i1" },
+      { kind: "tool-result", iteration: 1, toolName: "activate-skill", success: true, preview: `<skill_content name="skill-a">A</skill_content>`, toolCallId: "i1" },
+      { kind: "tool-invocation", iteration: 2, toolName: "activate-skill", args: { name: "skill-b" }, toolCallId: "i2" },
+      { kind: "tool-result", iteration: 2, toolName: "activate-skill", success: true, preview: `<skill_content name="skill-b">B</skill_content>`, toolCallId: "i2" },
+      { kind: "tool-invocation", iteration: 3, toolName: "activate-skill", args: { name: "skill-a" }, toolCallId: "i3" },
+      { kind: "tool-result", iteration: 3, toolName: "activate-skill", success: true, preview: 'Skill "skill-a" is already loaded; its instructions are earlier in this conversation.', toolCallId: "i3" },
+    ]);
+    const a = assess(contract, ledger, { iteration: 3, maxIterations: 20, tokensUsed: 0, costUsd: 0 });
+    expect(a.evidenceDelta).toBe(0);
+  });
 });
 
 describe("graduated response: budget + derived cycle counter", () => {
@@ -151,6 +216,7 @@ const SCHEMAS = [
   { name: "probe", description: "probe a source", parameters: [P("q")] },
   { name: "file-read", description: "read a file", parameters: [P("path")] },
   { name: "todo", description: "checklist", parameters: [P("action"), { name: "items", type: "array", required: false }] },
+  { name: "activate-skill", description: "load a skill", parameters: [P("name")] },
 ];
 
 let padN = 0;
@@ -177,12 +243,19 @@ const opts = (maxIterations: number): KernelRunOptions => ({
 });
 
 const tools = mockToolServiceLayer({
-  execute: (req) =>
-    Effect.succeed(
-      req.toolName === "file-read"
-        ? { success: true, result: `file body for ${JSON.stringify(req.arguments)} — unique content ${Math.random()}` }
-        : { success: true, result: "No results found." },
-    ),
+  execute: (req) => {
+    if (req.toolName === "file-read") {
+      return Effect.succeed({ success: true, result: `file body for ${JSON.stringify(req.arguments)} — unique content ${Math.random()}` });
+    }
+    if (req.toolName === "activate-skill") {
+      const name = String((req.arguments as { name?: unknown }).name ?? "unknown");
+      return Effect.succeed({
+        success: true,
+        result: `<skill_content name="${name}" version="1" source="installed">Instructions for ${name}.</skill_content>`,
+      });
+    }
+    return Effect.succeed({ success: true, result: "No results found." });
+  },
   getTool: (name: string) =>
     Effect.succeed({ name, description: "test", parameters: SCHEMAS.find((s) => s.name === name)?.parameters ?? [] }),
 });
@@ -229,6 +302,21 @@ describe("loop detection never force-finalizes varied-progress work (kernel, scr
     const { state, trace } = await run(turns, 60);
     expect(guards(trace, "loop_guidance")).toEqual([]);
     expect(guards(trace, "loop_resolution")).toEqual([]);
+    expect(state.status).toBe("done");
+  });
+
+  it("PIN 6 (kernel): 4 distinct activate-skill loads emit 0 loop_guidance: no-new-evidence", async () => {
+    const turns = [
+      call("activate-skill", { name: "skill-1" }),
+      call("activate-skill", { name: "skill-2" }),
+      call("activate-skill", { name: "skill-3" }),
+      call("activate-skill", { name: "skill-4" }),
+      { text: FINAL_TEXT },
+    ];
+    const { state, trace } = await run(turns, 20);
+    expect(guards(trace, "loop_guidance")).toEqual([]);
+    expect(guards(trace, "loop_resolution")).toEqual([]);
+    expect(state.steps.some((s) => s.content.includes("Loop detected"))).toBe(false);
     expect(state.status).toBe("done");
   });
 

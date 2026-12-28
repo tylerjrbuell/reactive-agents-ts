@@ -444,3 +444,100 @@ describe("Ollama xml.UnmarshalError and llama-server invalid tool call arguments
     expect(isRetryableLLMError(err)).toBe(true);
   });
 });
+
+describe("Gemini HTTP 402 billing/quota classification", () => {
+  it.each([
+    ["bare 402 Payment Required", 402, "402 Payment Required"],
+    ["Payment Required", 402, "Payment Required"],
+    ["empty body on 402", 402, ""],
+    ["prepayment credits depleted", 402, "Your prepayment credits are depleted."],
+    [
+      "JSON RESOURCE_EXHAUSTED with code 402",
+      402,
+      JSON.stringify({
+        error: {
+          code: 402,
+          status: "RESOURCE_EXHAUSTED",
+          message: "Account billing credits exhausted.",
+        },
+      }),
+    ],
+  ] as const)("classifyProviderError(%s) -> quota, non-retryable", (_label, status, message) => {
+    expect(classifyProviderError({ providerId: "gemini", status, message })).toEqual({
+      errorClass: "quota",
+      retryable: false,
+    });
+  });
+
+  const gemini402Inputs: ReadonlyArray<readonly [string, unknown]> = [
+    [
+      "prepayment credits depleted body",
+      {
+        status: 402,
+        message:
+          "Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing.",
+      },
+    ],
+    ["bare 402 Payment Required", { status: 402, message: "402 Payment Required" }],
+    [
+      "stringified JSON with status 402",
+      {
+        status: 402,
+        message: JSON.stringify({
+          error: {
+            code: 402,
+            status: "RESOURCE_EXHAUSTED",
+            message: "Your prepayment credits are depleted.",
+          },
+        }),
+      },
+    ],
+    [
+      "stringified JSON without top-level status",
+      {
+        message: JSON.stringify({
+          error: {
+            code: 402,
+            status: "RESOURCE_EXHAUSTED",
+            message: "Billing account requires credits.",
+          },
+        }),
+      },
+    ],
+    [
+      "plain nested JSON object with code 402",
+      {
+        error: {
+          code: 402,
+          status: "RESOURCE_EXHAUSTED",
+          message: "Your prepayment credits are depleted.",
+        },
+      },
+    ],
+  ];
+
+  for (const [label, raw] of gemini402Inputs) {
+    it(`mapProviderError(gemini, ${label}) -> non-retryable LLMError with quota class, never LLMRateLimitError`, () => {
+      const mapped = mapProviderError(raw, "gemini", "gemini-2.5-flash");
+      expect(mapped._tag).toBe("LLMError");
+      expect(mapped._tag).not.toBe("LLMRateLimitError");
+      expect((mapped as { errorClass?: string }).errorClass).toBe("quota");
+      expect((mapped as { retryable?: boolean }).retryable).toBe(false);
+      expect((mapped as { status?: number }).status).toBe(402);
+      expect(isRetryableLLMError(mapped)).toBe(false);
+      expect(mapped.message.toLowerCase()).not.toContain("rate limit");
+      expect(mapped.message.toLowerCase()).toContain("billing");
+    });
+  }
+
+  it("openai 429 insufficient_quota maps to non-retryable LLMError (never LLMRateLimitError)", () => {
+    const mapped = mapProviderError(
+      { status: 429, code: "insufficient_quota", message: "You exceeded your current quota" },
+      "openai",
+    );
+    expect(mapped._tag).toBe("LLMError");
+    expect((mapped as { errorClass?: string }).errorClass).toBe("quota");
+    expect((mapped as { retryable?: boolean }).retryable).toBe(false);
+    expect(isRetryableLLMError(mapped)).toBe(false);
+  });
+});

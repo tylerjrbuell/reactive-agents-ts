@@ -71,28 +71,38 @@ describe("registerUserSuppliedCapability", () => {
     // A discovered hosted model (no probe, no static row) carries the
     // provider-reported shape. The caller's numCtx is a better window than the
     // reported one, and the dialect/thinking facts are worth keeping.
-    registerReportedModelMetadata("openai", "gpt-6-sol", {
+    registerReportedModelMetadata("openai", "gpt-9-unlisted", {
       maxContextTokens: 200_000,
       supportsThinkingMode: true,
     });
-    expect(resolveCapability("openai", "gpt-6-sol").source).toBe("inferred");
+    expect(resolveCapability("openai", "gpt-9-unlisted").source).toBe("inferred");
 
-    registerUserSuppliedCapability("openai", "gpt-6-sol", 400_000);
+    registerUserSuppliedCapability("openai", "gpt-9-unlisted", 400_000);
 
-    const cap = resolveCapability("openai", "gpt-6-sol");
+    const cap = resolveCapability("openai", "gpt-9-unlisted");
     expect(cap.source).toBe("user");
     expect(cap.maxContextTokens).toBe(400_000);
     expect(cap.recommendedNumCtx).toBe(400_000);
     expect(cap.toolCallDialect).toBe("native-fc");
     expect(cap.supportsThinkingMode).toBe(true);
-    expect(cap.chatToolsRequireNoReasoning).toBe(true);
+
+    // Cross-tier chat-tool rules still apply on top of a user-overridden inferred variant.
+    registerReportedModelMetadata("openai", "gpt-6-sol-2026-08-01", {
+      maxContextTokens: 200_000,
+      supportsThinkingMode: true,
+    });
+    expect(resolveCapability("openai", "gpt-6-sol-2026-08-01").source).toBe("inferred");
+    registerUserSuppliedCapability("openai", "gpt-6-sol-2026-08-01", 400_000);
+    const dated = resolveCapability("openai", "gpt-6-sol-2026-08-01");
+    expect(dated.source).toBe("user");
+    expect(dated.chatToolsRequireNoReasoning).toBe(true);
   });
 
   it("refuses to override a row the caller already registered", () => {
-    registerUserSuppliedCapability("openai", "gpt-6-luna", 300_000);
-    registerUserSuppliedCapability("openai", "gpt-6-luna", 12_000);
+    registerUserSuppliedCapability("openai", "gpt-9-other", 300_000);
+    registerUserSuppliedCapability("openai", "gpt-9-other", 12_000);
 
-    const cap = resolveCapability("openai", "gpt-6-luna");
+    const cap = resolveCapability("openai", "gpt-9-other");
     expect(cap.source).toBe("user");
     expect(cap.recommendedNumCtx).toBe(300_000);
   });

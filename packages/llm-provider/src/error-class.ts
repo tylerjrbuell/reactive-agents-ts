@@ -138,7 +138,7 @@ export function classifyProviderError(f: ProviderErrorFacts): ProviderErrorClass
   });
 
   if (TOKEN_RATE_EXCEEDED.test(hay)) return is("token_rate_exceeded");
-  if (QUOTA_EXHAUSTED.test(hay)) return is("quota");
+  if (status === 402 || QUOTA_EXHAUSTED.test(hay)) return is("quota");
   if (status === 429) return is("rate_limit", true);
   if (status === 413) return is("request_too_large");
   if (CONTEXT_OVERFLOW.test(hay)) return is("context_overflow");

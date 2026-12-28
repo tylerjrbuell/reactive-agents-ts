@@ -19,6 +19,10 @@ import {
   fallbackCapability,
   type Capability,
 } from "../src/capability.js";
+import {
+  CHAT_TOOLS_REQUIRE_NO_REASONING,
+  CHAT_TOOLS_REQUIRE_RESPONSES,
+} from "../src/capability-chat-tools.js";
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -289,5 +293,113 @@ describe("resolveCapability — edge cases", () => {
     const b = resolveCapability("u", "m");
     expect(a).not.toBe(b);
     expect(a).toEqual(b);
+  });
+});
+
+// ─── Bedrock cross-region Anthropic aliases ──────────────────────────────────
+
+describe("resolveCapability — Bedrock cross-region Anthropic aliases", () => {
+  it("resolves anthropic/claude-opus-4-6 directly as a frontier static row", () => {
+    const cap = resolveCapability("anthropic", "claude-opus-4-6");
+    expect(cap.source).toBe("static-table");
+    expect(cap.tier).toBe("frontier");
+    expect(cap.maxContextTokens).toBe(1_000_000);
+    expect(cap.maxOutputTokens).toBe(128_000);
+    expect(cap.tokenizerFamily).toBe("claude");
+    expect(cap.supportsPromptCaching).toBe(true);
+    expect(cap.supportsVision).toBe(true);
+    expect(cap.supportsThinkingMode).toBe(true);
+  });
+
+  it.each([
+    ["us.anthropic.claude-sonnet-4-6", "large", 1_000_000, 64_000, true],
+    ["us.anthropic.claude-opus-4-6", "frontier", 1_000_000, 128_000, true],
+    ["eu.anthropic.claude-sonnet-4-6", "large", 1_000_000, 64_000, true],
+    ["ap.anthropic.claude-sonnet-4-5-20250929-v1:0", "large", 1_000_000, 64_000, true],
+    ["apac.anthropic.claude-opus-4-6-v1:0", "frontier", 1_000_000, 128_000, true],
+    ["global.anthropic.claude-sonnet-4-6", "large", 1_000_000, 64_000, true],
+    ["anthropic.claude-sonnet-4-6-v1:0", "large", 1_000_000, 64_000, true],
+    ["eu.anthropic.claude-haiku-4-5-20251001-v1:0", "mid", 200_000, 64_000, false],
+    ["us.anthropic.claude-haiku-4-5-v1:0", "mid", 200_000, 64_000, false],
+  ] as const)(
+    "bedrock/%s resolves from ANTHROPIC_STATIC_CAPABILITIES with bedrock identity preserved",
+    (model, expectedTier, expectedCtx, expectedOut, expectedThinking) => {
+      const onProbeFailed = mock((_args: { provider: string; model: string }) => {});
+      const cap = resolveCapability("bedrock", model, { onProbeFailed });
+      expect(cap.source).toBe("static-table");
+      expect(cap.source).not.toBe("fallback");
+      expect(cap.provider).toBe("bedrock");
+      expect(cap.model).toBe(model);
+      expect(cap.tier).toBe(expectedTier);
+      expect(cap.maxContextTokens).toBe(expectedCtx);
+      expect(cap.maxOutputTokens).toBe(expectedOut);
+      expect(cap.tokenizerFamily).toBe("claude");
+      expect(cap.supportsPromptCaching).toBe(true);
+      expect(cap.supportsVision).toBe(true);
+      expect(cap.supportsThinkingMode).toBe(expectedThinking);
+      expect(cap.provisional).toBeUndefined();
+      expect(onProbeFailed).not.toHaveBeenCalled();
+    },
+  );
+
+  it("unknown Bedrock Anthropic model still falls back to provisional with claude tokenizer", () => {
+    const cap = resolveCapability("bedrock", "us.anthropic.claude-zz-unlisted-99-v1:0");
+    expect(cap.source).toBe("fallback");
+    expect(cap.provisional).toBe(true);
+    expect(cap.tokenizerFamily).toBe("claude");
+  });
+});
+
+// ─── OpenAI gpt-6* chat-tools models ─────────────────────────────────────────
+
+describe("resolveCapability — OpenAI gpt-6* chat-tools models", () => {
+  it("every model in CHAT_TOOLS_REQUIRE_NO_REASONING resolves non-fallback, non-mid, with truthful flags", () => {
+    for (const model of CHAT_TOOLS_REQUIRE_NO_REASONING) {
+      const cap = resolveCapability("openai", model);
+      expect(cap.source).not.toBe("fallback");
+      expect(cap.source).toBe("static-table");
+      expect(cap.tier).not.toBe("mid");
+      expect(cap.requiresMaxCompletionTokens).toBe(true);
+      expect(cap.supportsPromptCaching).toBe(true);
+      expect(cap.supportsVision).toBe(true);
+      expect(cap.supportsThinkingMode).toBe(true);
+      expect(cap.tokenizerFamily).toBe("tiktoken-cl100k");
+      expect(cap.chatToolsRequireNoReasoning).toBe(true);
+      expect(cap.chatToolsRequireResponses).toBeUndefined();
+    }
+  });
+
+  it("every model in CHAT_TOOLS_REQUIRE_RESPONSES resolves non-fallback, non-mid, with truthful flags", () => {
+    for (const model of CHAT_TOOLS_REQUIRE_RESPONSES) {
+      const cap = resolveCapability("openai", model);
+      expect(cap.source).not.toBe("fallback");
+      expect(cap.source).toBe("static-table");
+      expect(cap.tier).not.toBe("mid");
+      expect(cap.requiresMaxCompletionTokens).toBe(true);
+      expect(cap.supportsPromptCaching).toBe(true);
+      expect(cap.supportsVision).toBe(true);
+      expect(cap.supportsThinkingMode).toBe(true);
+      expect(cap.tokenizerFamily).toBe("tiktoken-cl100k");
+      expect(cap.chatToolsRequireResponses).toBe(true);
+      expect(cap.chatToolsRequireNoReasoning).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ["gpt-6-sol-2026-08-01", "noReasoning"],
+    ["gpt-6-luna-2026-08-01", "noReasoning"],
+    ["gpt-6-astra-2026-08-01", "responses"],
+    ["gpt-6.1-sol-2026-09-01", "responses"],
+    ["gpt-6.1-terra-2026-09-01", "responses"],
+  ] as const)("dated variant openai/%s resolves non-fallback, non-mid with %s chat-tool rule", (model, rule) => {
+    const cap = resolveCapability("openai", model);
+    expect(cap.source).not.toBe("fallback");
+    expect(cap.tier).not.toBe("mid");
+    expect(cap.requiresMaxCompletionTokens).toBe(true);
+    expect(cap.supportsPromptCaching).toBe(true);
+    expect(cap.supportsVision).toBe(true);
+    expect(cap.supportsThinkingMode).toBe(true);
+    expect(cap.chatToolsRequireNoReasoning === true).toBe(rule === "noReasoning");
+    expect(cap.chatToolsRequireResponses === true).toBe(rule === "responses");
   });
 });

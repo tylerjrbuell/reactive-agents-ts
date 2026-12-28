@@ -246,6 +246,12 @@ export type ControllerDecision =
        * handler points the redirect at it before it would early-stop.
        */
       readonly untriedRoute?: string;
+      /**
+       * Kernel recovery-steering already redirected this failure streak and the
+       * pending batch repeats an identical failing call: escalate directly to
+       * early-stop without emitting a redundant nudge.
+       */
+      readonly priorSteeringApplied?: true;
     };
 
 /**
@@ -365,6 +371,14 @@ export type ControllerEvalParams = {
    * iteration 4 of 15 without pointing at it).
    */
   readonly untriedRoute?: string;
+  /**
+   * True when kernel recovery-steering already owns the recovery instruction
+   * for this tool failure (either `pendingGuidance.toolRecovery` is active on
+   * this turn or a prior kernel steer already ran). `evaluateToolFailureStreak`
+   * suppresses redundant redirect nudges / contradictory prose while keeping
+   * the structural `early-stop` backstop when an identical failing call repeats.
+   */
+  readonly recoverySteeringActive?: boolean;
   /**
    * True when `state.output` is a non-empty user-facing string.
    *

@@ -39,11 +39,20 @@ export function evaluateToolFailureStreak(
   // A pending batch that avoids the failing tool is a changed approach.
   if (pendingToolCalls !== undefined && pendingToolCalls.length > 0 && pendingOnTool.length === 0) return null;
 
+  const failed = new Set(failingArgsKeys ?? []);
+  const hasIdenticalPendingRetry = pendingOnTool.some((c) => failed.has(c.argsKey));
+
   const nudged = (priorDecisionsThisRun ?? []).includes("tool-failure-redirect");
-  if (nudged) {
-    const failed = new Set(failingArgsKeys ?? []);
-    if (!pendingOnTool.some((c) => failed.has(c.argsKey))) return null;
-  }
+  if (nudged && !hasIdenticalPendingRetry) return null;
+
+  const recoverySteeringActive =
+    params.recoverySteeringActive === true ||
+    (params.kernelLoopSignal !== undefined && params.kernelLoopSignal.redirectsIssued > 0);
+  // When kernel recovery-steering already owns the model-visible recovery line,
+  // suppress redundant redirect nudges and contradictory prose; keep only the
+  // structural early-stop backstop when an identical failing call repeats.
+  if (recoverySteeringActive && !hasIdenticalPendingRetry) return null;
+  const priorSteeringApplied = recoverySteeringActive && hasIdenticalPendingRetry;
 
   // Rejected arguments are fixed on the same tool, never by another one
   // (kernel recovery steer a591f253e; coverage map 2026-12-01 OPEN #5).
@@ -54,6 +63,7 @@ export function evaluateToolFailureStreak(
       streakCount: consecutiveToolFailures,
       reason: `"${failingToolName}" rejected its arguments ${consecutiveToolFailures} consecutive times — retry it with corrected arguments`,
       argumentsRejected: true,
+      ...(priorSteeringApplied ? { priorSteeringApplied: true as const } : {}),
     };
   }
   // A route the model named and has not tried, while budget remains (at least
@@ -67,7 +77,8 @@ export function evaluateToolFailureStreak(
     streakCount: consecutiveToolFailures,
     reason: route !== undefined
       ? `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times — try the untried route the model named: ${route}`
-      : `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times — try a different approach or tool`,
+      : `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times`,
     ...(route !== undefined ? { untriedRoute: route } : {}),
+    ...(priorSteeringApplied ? { priorSteeringApplied: true as const } : {}),
   };
 }

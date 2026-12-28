@@ -537,25 +537,35 @@ export function finalizeStrategyResult(
     // `kernel_error` from `max_iterations`, which the narrowed public enum
     // collapses), falling back to the strategy-forwarded public value.
     const metaTerminatedBy = params.extraMetadata?.["terminatedBy"];
+    const metaRawTerminal = params.extraMetadata?.["rawTerminatedBy"];
     const rawTerminatedBy =
       typeof params.kernelMeta?.terminatedBy === "string"
         ? params.kernelMeta.terminatedBy
         : typeof metaTerminatedBy === "string"
           ? metaTerminatedBy
           : undefined;
+    const rawTerminal =
+      typeof params.kernelMeta?.terminatedBy === "string"
+        ? params.kernelMeta.terminatedBy
+        : typeof metaRawTerminal === "string"
+          ? metaRawTerminal
+          : undefined;
+    const stopReason = rawTerminal ?? rawTerminatedBy;
     const outputEmpty =
       finalBase.output == null ||
       (typeof finalBase.output === "string" && finalBase.output.trim().length === 0);
-    const resolved =
-      !enforced &&
-      finalBase.status === "failed" &&
-      outputEmpty &&
-      shouldSynthesizeAbstention(rawTerminatedBy)
+    const emptyUserStop = !enforced && outputEmpty && isUserStopReason(stopReason);
+    const resolved = emptyUserStop
+      ? buildStrategyResult({ ...params, output: "Stopped by user.", status: "partial" })
+      : !enforced &&
+          finalBase.status === "failed" &&
+          outputEmpty &&
+          shouldSynthesizeAbstention(stopReason)
         ? buildStrategyResult({
             ...params,
             output: "",
             status: "failed",
-            error: describeEmptyFailure(params.steps, { terminatedBy: rawTerminatedBy, error: params.error }),
+            error: describeEmptyFailure(params.steps, { terminatedBy: stopReason, error: params.error }),
           })
         : finalBase;
 
@@ -579,13 +589,6 @@ export function finalizeStrategyResult(
     // rawTerminatedBy guard; paused terminals are never harness-forced), and a
     // run that DID gather data is never downgraded.
     const resolvedText = typeof resolved.output === "string" ? resolved.output : "";
-    const metaRawTerminal = params.extraMetadata?.["rawTerminatedBy"];
-    const rawTerminal =
-      typeof params.kernelMeta?.terminatedBy === "string"
-        ? params.kernelMeta.terminatedBy
-        : typeof metaRawTerminal === "string"
-          ? metaRawTerminal
-          : undefined;
     // The decision (no-tools and plan-posture fences included) lives in
     // `decideGiveUpGate`; this mint only applies it.
     const { fires: gateFires, giveUpArm } = decideGiveUpGate({
@@ -657,7 +660,6 @@ export function finalizeStrategyResult(
     // Budget stop: the same fence terminate.ts applies to `budget_terminal`.
     // The run's budget-honesty marker or a terminator the canonical authority
     // classifier labels `budget` (budget_terminal / budget_exceeded / budget-limit:*).
-    const stopReason = rawTerminal ?? rawTerminatedBy;
     const budgetStopped =
       params.extraMetadata?.["budgetTerminalPartial"] === true ||
       (stopReason !== undefined && deriveTerminalAuthority({ terminatedBy: stopReason }) === "budget");
@@ -835,7 +837,10 @@ export function finalizeStrategyResult(
     const td = params.kernelMeta?.terminalDecision;
     if (td !== undefined) {
       const kernelOk = td.status === "done";
-      const finalOk = terminalOutcome.status === "completed" || terminalOutcome.status === "abstained";
+      const finalOk =
+        terminalOutcome.status === "completed" ||
+        terminalOutcome.status === "abstained" ||
+        (userStopped && terminalOutcome.status === "partial");
       const abstainedRun = terminalOutcome.status === "abstained" && kernelOk;
       if (authorityArm !== undefined || kernelOk !== finalOk || abstainedRun) {
         yield* emitGuardFired({
@@ -886,7 +891,7 @@ export function finalizeStrategyResult(
     const finalCause =
       finalOutputEmpty &&
       (delegationResult.status === "failed" || abstained) &&
-      shouldSynthesizeAbstention(rawTerminatedBy)
+      shouldSynthesizeAbstention(stopReason)
         ? withAttemptSummary(delegationResult.error ?? ENFORCED_ABSTENTION_OUTPUT, params.steps)
         : undefined;
     const judged: ReasoningResult = {

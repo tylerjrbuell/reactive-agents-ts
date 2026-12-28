@@ -261,6 +261,8 @@ export function runReactiveObserver(
             })
           : undefined;
 
+        const recoverySteeringActive =
+          s.pendingGuidance?.toolRecovery !== undefined || (redirectsIssued !== undefined && redirectsIssued > 0);
         const outputs = yield* services.reactiveController.value.evaluate({
           entropyHistory,
           iteration: s.iteration,
@@ -279,6 +281,7 @@ export function runReactiveObserver(
           ...(failingArgumentsRejected ? { failingArgumentsRejected } : {}),
           pendingToolCalls,
           ...(untriedRoute !== undefined ? { untriedRoute } : {}),
+          ...(recoverySteeringActive ? { recoverySteeringActive: true } : {}),
           // FM-A3 backstop — empty-output invariant for RI early-stop.
           hasUserOutput: typeof s.output === "string" && s.output.trim().length > 0,
           // RC-3 — single loop-stuck trigger authority. The kernel's redirect
@@ -466,6 +469,8 @@ export function runReactiveObserver(
                   });
                   break
                 case "append-system-nudge": {
+                  // Suppress duplicate recovery prose when kernel tool-recovery steering is already active.
+                  if (decisionType === "tool-failure-redirect" && s.pendingGuidance?.toolRecovery !== undefined) break;
                   const np = patch as { kind: "append-system-nudge"; text: string };
                   // Merge into errorRecovery so think.ts renders it in the next Guidance: block
                   s = transitionState(s, { pendingGuidance: appendGuidanceText(s.pendingGuidance, "errorRecovery", np.text) });
